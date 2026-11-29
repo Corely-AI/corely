@@ -88,6 +88,7 @@ describe("issued invoice PDF model", () => {
 
     expect(await getModel()).toMatchObject({
       billFromName: currentIssuer.legalName,
+      serviceDate: undefined,
       totals: {
         subtotal: "60,00 EUR",
         vatRate: undefined,

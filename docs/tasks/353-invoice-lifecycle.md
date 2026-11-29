@@ -142,3 +142,18 @@ shows the exact 7.5% label. The
 [mixed-rate invoice](../frontend/images/invoice-correction/issued-pdf-mixed-vat.png)
 shows the VAT amount without a single rate. The capture command timed out
 during browser shutdown after both PDFs were written.
+
+The existing invoice form now saves its selected service date or range through
+the shared create and update contracts. The service period can be edited and
+cleared on drafts. Issued invoices preserve the period, and generated PDFs
+omit the field for older invoices with no saved dates. The migration
+`20261129150000_invoice_service_period` adds two nullable calendar dates with a
+database constraint for complete, ordered ranges.
+
+Prisma applied the migration to the disposable PostgreSQL database and generated
+the updated client. The 10-case invoice lifecycle suite and eight focused PDF,
+create, and update tests passed in a run with one Vitest worker. The new case
+checks invalid ranges, saved and cleared draft values, post-issuance rejection,
+separate PDF issue and service dates, and per-line VAT totals. The earlier
+parallel run hit the existing five-second Prisma transaction timeout in an
+inventory case. The stock test passed in the single-worker run.

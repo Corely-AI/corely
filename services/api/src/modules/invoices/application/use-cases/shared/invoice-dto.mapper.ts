@@ -19,6 +19,7 @@ export const toInvoiceDto = (invoice: InvoiceAggregate): InvoiceDto => ({
   notes: invoice.notes ?? undefined,
   terms: invoice.terms ?? undefined,
   invoiceDate: invoice.invoiceDate,
+  servicePeriod: invoice.servicePeriod,
   dueDate: invoice.dueDate,
   issuedAt: invoice.issuedAt ? invoice.issuedAt.toISOString() : null,
   sentAt: invoice.sentAt ? invoice.sentAt.toISOString() : null,

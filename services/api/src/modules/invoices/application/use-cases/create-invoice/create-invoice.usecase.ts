@@ -134,6 +134,12 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       notes: input.notes,
       terms: input.terms,
       invoiceDate,
+      servicePeriod: input.servicePeriod
+        ? {
+            startDate: parseLocalDate(input.servicePeriod.startDate),
+            endDate: parseLocalDate(input.servicePeriod.endDate),
+          }
+        : null,
       dueDate,
       lineItems: lines,
       createdAt,

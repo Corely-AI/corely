@@ -198,7 +198,14 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
     const issueDateValue = invoice.invoiceDate ?? invoice.issuedAt ?? new Date();
     const issueDate = formatDate(issueDateValue);
     const dueDate = invoice.dueDate ? formatDate(invoice.dueDate) : undefined;
-    const serviceDate = `${issueDate} - ${issueDate}`;
+    const serviceStart = invoice.serviceDateStart && formatDate(invoice.serviceDateStart);
+    const serviceEnd = invoice.serviceDateEnd && formatDate(invoice.serviceDateEnd);
+    const serviceDate =
+      serviceStart && serviceEnd
+        ? serviceStart === serviceEnd
+          ? serviceStart
+          : `${serviceStart} - ${serviceEnd}`
+        : undefined;
 
     const lockedTaxSnapshot = readLockedTaxSnapshot(invoice.taxSnapshot);
     const subtotalCents =

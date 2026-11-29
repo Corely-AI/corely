@@ -15,6 +15,7 @@ import { RecordPaymentUseCase } from "../application/use-cases/record-payment/re
 import { UpdateInvoiceUseCase } from "../application/use-cases/update-invoice/update-invoice.usecase";
 import { registerInvoiceTimeLifecycleTests } from "./invoice-time-lifecycle.cases";
 import { assertFractionalStockInvoiceRules } from "./invoice-stock-quantity.cases";
+import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
@@ -244,6 +245,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       numbers.mockRestore();
     }
   });
+
+  it("persists the reviewed service period and uses it on the issued PDF", () =>
+    assertInvoiceServicePeriod({ ctx, draft, repo, update, finalize, prisma }));
 
   it("retains issued details and delivery history and limits an original to one issued correction", async () => {
     const original = await draft();

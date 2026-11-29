@@ -13,6 +13,11 @@ Drafts and issued invoices use the same line totals, rounded to the nearest cent
 with half cents rounded up. The subtotal can be at most 2,147,483,647 cents.
 Use a supported currency with two minor-unit digits.
 
+Enter the service date or period separately from the invoice date. Drafts save
+it as calendar dates and can clear it before issuing. Issuance preserves the
+reviewed dates. A new PDF prints the saved date or range when present. Earlier
+invoices with no stored period have no service-date entry on a new render.
+
 Time-derived line amounts are calculated from the tracked whole seconds and the
 hourly rate in cents. A monthly draft fixes the customer, currency, and line
 items while it reserves the time entries. Notes, terms, dates, and payment
@@ -87,6 +92,11 @@ index. Keep invoice writes paused if rolling back to code that cannot enforce
 revision checks, read fractional draft quantities, or preserve invoice list
 visibility and lot consumption. Before the first updated writer runs, verify
 that the correction index exists and is valid.
+
+Apply the additive service-period migration before starting updated Invoice
+writers and PDF workers. Roll back application code with the service date
+columns in place. Keep PDF renders for invoices with saved service dates on
+workers that can display them.
 
 During rollback, identify persisted invoices with an issuance timestamp and a
 populated fractional line quantity (`InvoiceLine.draftQuantity`), including

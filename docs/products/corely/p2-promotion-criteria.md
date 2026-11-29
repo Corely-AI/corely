@@ -1,8 +1,8 @@
 # Conditional P2 promotion criteria
 
 7 November 2026 · [STR-04 / #300](https://github.com/Corely-AI/corely/issues/300).
-All eight epics below are **conditional / not committed**. Evidence for these
-promotion decisions is **not collected**; none is promoted by this document.
+At publication, all eight epics below were **conditional / not committed**.
+Later promotion decisions are linked in their respective sections.
 Existing capabilities remain maintained regardless of new investment priority.
 
 Use the [research protocol and measurement dictionary](pilot-research-protocol.md)
@@ -121,7 +121,12 @@ volume, lost ownership or response delays justify a shared queue.
 
 [Epic](https://github.com/Corely-AI/corely/issues/295) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-invoices).
-**State: conditional / not committed. Evidence: not collected.**
+**State: approved for implementation on 29 November 2026.**
+The [recorded maintainer decision](https://github.com/Corely-AI/corely/issues/295#issuecomment-7259165611)
+covers the remaining scope of #353–#356 and directs reuse of the merged invoice
+work. Pilot-demand evidence and qualified format and accountant review are
+still outstanding.
+
 Problem hypothesis: teams actually need outgoing customer invoices in their
 operational workflow and their existing billing tool/handoff is inadequate.
 
