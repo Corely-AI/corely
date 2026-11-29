@@ -32,13 +32,12 @@ import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
-
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useSendInvoice } from "../hooks/use-send-invoice";
+import { useInvoiceAccountantExport } from "../hooks/use-invoice-accountant-export";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
 import { InvoiceTimeDraftNotice, InvoiceTimeSourceLink } from "../components/invoice-time-controls";
-import { useInvoiceExports } from "../hooks/use-invoice-exports";
-
+import { downloadInvoiceExportCsv } from "../utils/invoice-export";
 import { CustomerSelection } from "../components/invoice-form/CustomerSelection";
 import { InvoiceMetadata } from "../components/invoice-form/InvoiceMetadata";
 import { InvoiceLineItems } from "../components/invoice-form/InvoiceLineItems";
@@ -190,8 +189,7 @@ export default function InvoiceDetailPage() {
     },
     [id, invoice, queryClient]
   );
-
-  const exportInvoice = useInvoiceExports();
+  const downloadAccountantExport = useInvoiceAccountantExport();
   const handleAction = useCallback(
     async (actionKey: string) => {
       if (!id || !invoice) {
@@ -246,8 +244,11 @@ export default function InvoiceDetailPage() {
             return;
           }
           case "export_accountant":
+            await downloadAccountantExport(invoice);
+            return;
           case "export":
-            await exportInvoice(actionKey, invoice);
+            downloadInvoiceExportCsv(invoice, i18n.language);
+            toast.success(t("common.success"));
             return;
           case "view_audit":
             navigate(`/audit?entity=invoice&id=${id}`);
@@ -268,7 +269,8 @@ export default function InvoiceDetailPage() {
     [
       downloadPdfWithWait,
       ensureInvoicePdfDefaults,
-      exportInvoice,
+      downloadAccountantExport,
+      i18n.language,
       id,
       invoice,
       invoice?.status,
@@ -293,7 +295,6 @@ export default function InvoiceDetailPage() {
         notes: createInput.notes,
         terms: createInput.terms,
       };
-
       if (isDraft) {
         headerPatch.customerPartyId = timeInvoice ? undefined : createInput.customerPartyId;
         headerPatch.currency = timeInvoice ? undefined : createInput.currency;
@@ -306,7 +307,6 @@ export default function InvoiceDetailPage() {
         headerPatch,
         ...(isDraft && !timeInvoice ? { lineItems: createInput.lineItems } : {}),
       };
-
       await updateInvoice.mutateAsync(updateInput);
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id ?? "") });
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });

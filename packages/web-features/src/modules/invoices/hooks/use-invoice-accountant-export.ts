@@ -5,20 +5,14 @@ import { invoiceAccountantExportFilename, type InvoiceDto } from "@corely/contra
 import { SessionRequestError } from "@corely/web-shared/session/session-client";
 import { useInvoicesApi } from "../invoice-runtime";
 import { invoiceActionError } from "../utils/invoice-action-error";
-import { downloadInvoiceExportCsv, downloadInvoiceFile } from "../utils/invoice-export";
+import { downloadInvoiceFile } from "../utils/invoice-export";
 
-export function useInvoiceExports() {
+export function useInvoiceAccountantExport() {
   const invoicesApi = useInvoicesApi();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   return useCallback(
-    async (action: "export" | "export_accountant", invoice: InvoiceDto) => {
-      if (action === "export") {
-        downloadInvoiceExportCsv(invoice, i18n.language);
-        toast.success(t("common.success"));
-        return;
-      }
-
+    async (invoice: InvoiceDto) => {
       try {
         const archive = await invoicesApi.downloadAccountantExport(invoice.id);
         downloadInvoiceFile(archive, invoiceAccountantExportFilename(invoice.number ?? invoice.id));
@@ -34,6 +28,6 @@ export function useInvoiceExports() {
         toast.error(invoiceActionError(error, fallback));
       }
     },
-    [i18n.language, invoicesApi, t]
+    [invoicesApi, t]
   );
 }

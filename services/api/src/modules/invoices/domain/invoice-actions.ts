@@ -186,16 +186,6 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
       break;
   }
 
-  if (status !== "DRAFT" && invoice.number && invoice.issuedAt) {
-    actions.push({
-      key: "export_accountant",
-      label: "Download for accountant",
-      icon: "Download",
-      placement: "overflow",
-      enabled: true,
-      dangerous: false,
-    });
-  }
   return actions;
 }
 
