@@ -230,7 +230,7 @@ describe.skipIf(!database)("Expenses-owned MCP operations in disposable PostgreS
       currency: "USD",
       expenseDate: "2026-11-18",
       totalAmountCents: 4_123,
-      sourceUrl: `https://backoffice.test/expenses/${emailed.id}`,
+      sourceUrl: `https://backoffice.test/expenses/${emailed.id}?workspaceId=${ctx.workspaceId}`,
     });
     expect(first.expenses[1].currency).toBe("EUR");
     expect(JSON.stringify(first)).not.toContain("Private synthetic");
@@ -288,7 +288,7 @@ describe.skipIf(!database)("Expenses-owned MCP operations in disposable PostgreS
     const saved = await uow.withinTransaction((tx) => tools.applyDraft(command, ctx, tx));
     expect(saved).toEqual({
       id: saved.id,
-      sourceUrl: `https://backoffice.test/expenses/${saved.id}`,
+      sourceUrl: `https://backoffice.test/expenses/${saved.id}?workspaceId=${ctx.workspaceId}`,
     });
     expect(await prisma.expense.findUniqueOrThrow({ where: { id: saved.id } })).toMatchObject({
       ...createInput,

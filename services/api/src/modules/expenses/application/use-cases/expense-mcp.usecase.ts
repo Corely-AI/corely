@@ -83,7 +83,7 @@ export class ExpenseMcpUseCase {
         status: expense.status,
         currency: expense.currency,
         totalAmountCents: expense.totalCents,
-        sourceUrl: this.sourceUrl(expense.id),
+        sourceUrl: this.sourceUrl(expense.id, scope.workspaceId),
       })),
       retrievedAt: this.clock.now().toISOString(),
       truncated: items.length > lookupLimit,
@@ -165,7 +165,7 @@ export class ExpenseMcpUseCase {
           );
     return ExpenseMcpDraftResultSchema.parse({
       id: expense.id,
-      sourceUrl: this.sourceUrl(expense.id),
+      sourceUrl: this.sourceUrl(expense.id, scope.workspaceId),
     });
   }
 
@@ -177,11 +177,13 @@ export class ExpenseMcpUseCase {
     return parsed.data;
   }
 
-  private sourceUrl(id: string) {
+  private sourceUrl(id: string, workspaceId: string) {
     const origin =
       this.env?.getValue?.("CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN") ??
       this.env?.WEB_BASE_URL ??
       `http://localhost:${this.env?.WEB_PORT ?? 8080}`;
-    return new URL(`/expenses/${encodeURIComponent(id)}`, origin).href;
+    const url = new URL(`/expenses/${encodeURIComponent(id)}`, origin);
+    url.searchParams.set("workspaceId", workspaceId);
+    return url.href;
   }
 }
