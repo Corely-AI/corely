@@ -22,8 +22,14 @@ export interface ListExpensesQuery
 export class ListExpensesUseCase {
   constructor(
     private readonly repo: ExpenseRepositoryPort,
-    private readonly resolveByDimensions: ResolveEntityIdsByDimensionFiltersUseCase,
-    private readonly resolveByCustomFields: ResolveEntityIdsByCustomFieldFiltersUseCase
+    private readonly resolveByDimensions: Pick<
+      ResolveEntityIdsByDimensionFiltersUseCase,
+      "execute"
+    >,
+    private readonly resolveByCustomFields: Pick<
+      ResolveEntityIdsByCustomFieldFiltersUseCase,
+      "execute"
+    >
   ) {}
 
   async execute(input: ListExpensesQuery, ctx: UseCaseContext) {

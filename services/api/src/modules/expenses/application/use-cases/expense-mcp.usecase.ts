@@ -40,7 +40,8 @@ export class ExpenseMcpUseCase {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Optional()
     @Inject(EnvService)
-    private readonly env?: Pick<EnvService, "WEB_BASE_URL" | "WEB_PORT">
+    private readonly env?: Pick<EnvService, "WEB_BASE_URL" | "WEB_PORT"> &
+      Partial<Pick<EnvService, "getValue">>
   ) {}
 
   async authorize(action: "read" | "write", ctx: UseCaseContext, tx?: TransactionContext) {
@@ -153,6 +154,7 @@ export class ExpenseMcpUseCase {
         : await this.update.updateMcpDraft(
             {
               ...command.input,
+              expenseId: command.input.expenseId,
               expenseDate: command.input.expenseDate
                 ? new Date(command.input.expenseDate)
                 : undefined,
@@ -176,7 +178,10 @@ export class ExpenseMcpUseCase {
   }
 
   private sourceUrl(id: string) {
-    const origin = this.env?.WEB_BASE_URL ?? `http://localhost:${this.env?.WEB_PORT ?? 8080}`;
+    const origin =
+      this.env?.getValue?.("CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN") ??
+      this.env?.WEB_BASE_URL ??
+      `http://localhost:${this.env?.WEB_PORT ?? 8080}`;
     return new URL(`/expenses/${encodeURIComponent(id)}`, origin).href;
   }
 }
