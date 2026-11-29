@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  invoiceLineNetCents,
+  invoiceTimeLineNetCents,
   type InvoiceTimeEntry,
   type InvoiceTimePreview,
   type InvoiceTimeProject,
@@ -50,7 +50,7 @@ export function previewInvoiceTime(
         name,
         durationSeconds,
         hourlyRateCents,
-        subtotalCents: invoiceLineNetCents(quantityFromSeconds(durationSeconds), hourlyRateCents),
+        subtotalCents: invoiceTimeLineNetCents(durationSeconds, hourlyRateCents),
       };
     }).sort(
       (left, right) =>

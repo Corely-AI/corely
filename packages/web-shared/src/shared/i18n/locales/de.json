@@ -2213,6 +2213,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "Kunde, Währung und Positionen stammen aus der Zeiterfassung. Um sie zu ändern, storniere diesen Entwurf und bearbeite die Zeiteinträge.",
     "title": "Zeiterfassung",
     "subtitle": "Erfasse Projektzeit und rechne offene Stunden ab.",
     "timer": "Projekt-Timer",

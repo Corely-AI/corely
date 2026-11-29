@@ -274,7 +274,7 @@ export class InvoiceCapabilitiesBuilder {
         return {
           canEditHeader: true,
           canEditDates: true,
-          canEditLineItems: true,
+          canEditLineItems: this.invoice.sourceType !== "time_billing",
         };
 
       case "ISSUED":

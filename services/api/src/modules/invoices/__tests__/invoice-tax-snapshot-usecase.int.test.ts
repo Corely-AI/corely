@@ -14,6 +14,7 @@ import { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/ca
 import { RecordPaymentUseCase } from "../application/use-cases/record-payment/record-payment.usecase";
 import { UpdateInvoiceUseCase } from "../application/use-cases/update-invoice/update-invoice.usecase";
 import { registerInvoiceTimeLifecycleTests } from "./invoice-time-lifecycle.cases";
+import { assertFractionalStockInvoiceRules } from "./invoice-stock-quantity.cases";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
@@ -361,6 +362,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     create,
     finalize,
     cancel,
+    update,
     audit,
     workspaceId,
     otherWorkspaceId,
@@ -411,6 +413,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
         unitCostCents: 100,
       },
     });
+    await assertFractionalStockInvoiceRules({ draft, finalize, repo, prisma, ctx, lot });
     const first = await draft({
       lineItems: [
         { description: "Inventory line [product:fixture-stock]", qty: 2, unitPriceCents: 200 },

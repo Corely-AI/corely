@@ -2198,6 +2198,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "Le client, la devise et les lignes proviennent du temps suivi. Pour les modifier, annulez ce brouillon et modifiez les saisies de temps.",
     "title": "Temps",
     "subtitle": "Suivez le temps par projet et facturez les heures en attente.",
     "timer": "Chronomètre du projet",

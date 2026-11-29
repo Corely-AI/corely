@@ -2234,6 +2234,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "The customer, currency, and lines come from tracked time. To change them, cancel this draft and edit the time entries.",
     "title": "Time",
     "subtitle": "Track project time and turn unbilled hours into an invoice.",
     "timer": "Project timer",

@@ -69,6 +69,32 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
     if (!invoice) {
       return err(new NotFoundError("Invoice not found"));
     }
+    const isTimeDraft = invoice.status === "DRAFT" && invoice.sourceType === "time_billing";
+    if (isTimeDraft) {
+      const { customerPartyId, currency } = input.headerPatch ?? {};
+      const changesCustomer =
+        customerPartyId !== undefined && customerPartyId !== invoice.customerPartyId;
+      const changesCurrency = currency !== undefined && currency !== invoice.currency;
+      const changesLines =
+        input.lineItems &&
+        (input.lineItems.length !== invoice.lineItems.length ||
+          input.lineItems.some((line, index) => {
+            const original = invoice.lineItems[index];
+            return (
+              (line.id !== undefined && line.id !== original.id) ||
+              line.description !== original.description ||
+              line.qty !== original.qty ||
+              line.unitPriceCents !== original.unitPriceCents
+            );
+          }));
+      if (changesCustomer || changesCurrency || changesLines) {
+        return err(
+          new ConflictError(
+            "The customer, currency, and lines are linked to billed time. Cancel this draft to edit its time entries."
+          )
+        );
+      }
+    }
     const expectedRevision = invoice.revision;
 
     let draftCustomerSnapshot: {
@@ -84,7 +110,7 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
       };
     } | null = null;
 
-    if (input.headerPatch?.customerPartyId !== undefined) {
+    if (!isTimeDraft && input.headerPatch?.customerPartyId !== undefined) {
       if (invoice.status !== "DRAFT") {
         return err(new ConflictError("Cannot change customer after finalize"));
       }
@@ -144,8 +170,8 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
       if (input.headerPatch) {
         invoice.updateHeader(
           {
-            customerPartyId: input.headerPatch.customerPartyId,
-            currency: input.headerPatch.currency,
+            customerPartyId: isTimeDraft ? undefined : input.headerPatch.customerPartyId,
+            currency: isTimeDraft ? undefined : input.headerPatch.currency,
             notes: input.headerPatch.notes,
             terms: input.headerPatch.terms,
           },
@@ -192,7 +218,7 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
         invoice.setBillToSnapshot(draftCustomerSnapshot);
       }
 
-      if (input.lineItems) {
+      if (input.lineItems && !isTimeDraft) {
         const newLines = input.lineItems.map((line) => ({
           id: line.id ?? this.useCaseDeps.idGenerator.newId(),
           description: line.description,

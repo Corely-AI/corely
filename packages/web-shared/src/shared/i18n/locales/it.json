@@ -2198,6 +2198,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "Il cliente, la valuta e le righe derivano dal tempo registrato. Per modificarli, annulla questa bozza e modifica le registrazioni del tempo.",
     "title": "Tempo",
     "subtitle": "Registra il tempo per progetto e fattura le ore in sospeso.",
     "timer": "Timer del progetto",

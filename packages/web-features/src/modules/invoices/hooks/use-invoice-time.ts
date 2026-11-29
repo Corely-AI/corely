@@ -12,6 +12,12 @@ function useTimeKeys() {
   );
 }
 
+async function pendingEntryKey(fingerprint: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprint));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0"));
+  return `corely:invoice-time:add-entry:${hash.join("")}`;
+}
+
 export function useInvoiceTime(month?: string) {
   const api = useInvoicesApi();
   const keys = useTimeKeys();
@@ -31,6 +37,18 @@ export function useInvoiceTimeCommand() {
   return useMutation({
     mutationFn: async (command: InvoiceTimeCommand) => {
       const fingerprint = JSON.stringify([keys.all(), command]);
+      if (command.kind === "add-entry") {
+        // Keep only the operation identity so a lost response can be retried after reload.
+        const storageKey = await pendingEntryKey(fingerprint);
+        const storage = window.sessionStorage;
+        const id = storage.getItem(storageKey) ?? crypto.randomUUID();
+        storage.setItem(storageKey, id);
+        const result = await api.runInvoiceTimeCommand(command, id);
+        if (storage.getItem(storageKey) === id) {
+          storage.removeItem(storageKey);
+        }
+        return result;
+      }
       const id =
         request.current?.fingerprint === fingerprint ? request.current.id : crypto.randomUUID();
       request.current = { fingerprint, id };

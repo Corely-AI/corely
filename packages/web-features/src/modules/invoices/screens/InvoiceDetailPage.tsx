@@ -36,7 +36,7 @@ import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
-import { InvoiceTimeSourceLink } from "../components/invoice-time-controls";
+import { InvoiceTimeDraftNotice, InvoiceTimeSourceLink } from "../components/invoice-time-controls";
 import { downloadInvoiceExportCsv } from "../utils/invoice-export";
 
 import { CustomerSelection } from "../components/invoice-form/CustomerSelection";
@@ -68,6 +68,7 @@ export default function InvoiceDetailPage() {
   });
 
   const invoice = invoiceData?.invoice;
+  const timeInvoice = invoice?.sourceType === "time_billing" ? invoice : undefined;
   const originalInvoiceId = invoice?.sourceType === "invoice_correction" ? invoice.sourceId : null;
   const capabilities = invoiceData?.capabilities;
   const isViewOnly = invoice ? invoice.status !== "DRAFT" : false;
@@ -293,8 +294,8 @@ export default function InvoiceDetailPage() {
       };
 
       if (isDraft) {
-        headerPatch.customerPartyId = createInput.customerPartyId;
-        headerPatch.currency = createInput.currency;
+        headerPatch.customerPartyId = timeInvoice ? undefined : createInput.customerPartyId;
+        headerPatch.currency = timeInvoice ? undefined : createInput.currency;
         headerPatch.invoiceDate = createInput.invoiceDate;
         headerPatch.dueDate = createInput.dueDate;
         headerPatch.paymentMethodId = createInput.paymentMethodId;
@@ -302,7 +303,7 @@ export default function InvoiceDetailPage() {
 
       const updateInput: Omit<UpdateInvoiceInput, "invoiceId"> = {
         headerPatch,
-        ...(isDraft ? { lineItems: createInput.lineItems } : {}),
+        ...(isDraft && !timeInvoice ? { lineItems: createInput.lineItems } : {}),
       };
 
       await updateInvoice.mutateAsync(updateInput);
@@ -445,19 +446,22 @@ export default function InvoiceDetailPage() {
               {uiCopy("this-invoice-is-finalized")}
             </div>
           )}
+          {timeInvoice && !isViewOnly && <InvoiceTimeDraftNotice />}
           <Card>
             <CardContent className="p-4 sm:p-8 space-y-8">
               <fieldset disabled={isViewOnly} className="min-w-0 space-y-8">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  <CustomerSelection additionalOptions={additionalCustomerOptions} />
+                  <fieldset disabled={Boolean(timeInvoice)} className="min-w-0">
+                    <CustomerSelection additionalOptions={additionalCustomerOptions} />
+                  </fieldset>
                   <InvoiceMetadata onGenerateInvoiceNumber={generateInvoiceNumber} />
                 </div>
 
-                <InvoiceLineItems locale={locale} />
+                <InvoiceLineItems locale={locale} timeInvoice={timeInvoice} />
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <InvoiceNotes />
-                  <InvoiceTotals locale={locale} />
+                  <InvoiceTotals locale={locale} timeInvoice={timeInvoice} />
                 </div>
 
                 <InvoiceFooter

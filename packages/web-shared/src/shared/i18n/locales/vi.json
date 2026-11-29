@@ -2214,6 +2214,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "Khách hàng, đơn vị tiền tệ và các dòng hóa đơn lấy từ thời gian đã ghi. Để thay đổi, hãy hủy bản nháp này và sửa các mục thời gian.",
     "title": "Thời gian",
     "subtitle": "Theo dõi thời gian theo dự án và lập hóa đơn cho giờ chưa tính phí.",
     "timer": "Bộ đếm giờ dự án",

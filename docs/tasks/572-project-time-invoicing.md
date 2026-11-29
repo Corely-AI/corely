@@ -21,12 +21,16 @@ A server timer survives a browser reload. Work is assigned to the local date
 when the timer started, using the tenant timezone.
 
 Draft creation verifies the reviewed entry versions and reserves those entries
-in the same transaction as the invoice draft. Canceling an unissued draft
-returns its time to the preview. Entries on issued invoices stay linked if the
-invoice is later canceled. Use the invoice correction flow for those invoices.
+in the same transaction as the invoice draft. The draft's customer, currency,
+and line items come from the reserved entries. Canceling an unissued draft
+returns its time to the preview for editing. Entries on issued invoices stay
+linked if the invoice is later canceled. Use the invoice correction flow for
+those invoices.
 
-The draft and issued invoice retain fractional hours. Tax, PDF, email and the
-invoice editor use the same quantity and cent rounding. See the
+The draft and issued invoice retain fractional hours. Time-derived charges use
+whole seconds and the hourly rate, rounding half cents up. Retrying an unresolved
+manual time entry in the same tab after a reload reuses its request identity.
+See the
 [invoice lifecycle](../backend/invoice-lifecycle.md).
 
 ## Verification
@@ -43,6 +47,11 @@ invoice editor use the same quantity and cent rounding. See the
 - The focused Chrome tests passed the timer workflow and manual fractional
   invoice entry. The existing correction and bookmark cases also passed on
   rerun after the initial run timed out.
+- The [PR #578 review follow-up](https://github.com/Corely-AI/corely/pull/578)
+  passed 74 invoice unit tests, nine PostgreSQL integration tests, and four
+  focused Chrome checks. Coverage includes a lost response followed by a reload,
+  matching preview and issued amounts at a half-cent tie, fractional stock and
+  service lines, and editing draft notes while preserving billed lines.
 - Repository-wide Web typechecking, locale checking and architecture checking
   still report issues in unchanged areas. The new time-billing catalog entries
   have matching keys and placeholders for all supported locales.
@@ -56,6 +65,8 @@ phone widths.
 
 - [Desktop preview at 1280 × 720](../frontend/images/invoice-time/invoice-time-preview-desktop.png)
 - [Mobile preview at 390 × 844](../frontend/images/invoice-time/invoice-time-preview-mobile.png)
+- [Time draft form at 1280 × 720](../frontend/images/invoice-time/invoice-time-draft-locked-desktop.png)
+- [Time draft form at 390 × 844](../frontend/images/invoice-time/invoice-time-draft-locked-mobile.png)
 
 ## Impact and remaining work
 

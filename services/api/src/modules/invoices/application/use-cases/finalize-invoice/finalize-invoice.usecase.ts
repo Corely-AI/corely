@@ -107,7 +107,7 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
     }
 
     validateInvoiceCurrency(invoice.currency);
-    validateInvoiceLineAmounts(invoice.lineItems);
+    validateInvoiceLineAmounts(invoice.lineItems, invoice.sourceType);
     const customer = await customerQuery.getCustomerBillingSnapshot(
       tenantId,
       invoice.customerPartyId
@@ -145,7 +145,7 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
           id: line.id,
           description: line.description,
           qty: line.qty,
-          netAmountCents: invoiceLineNetCents(line.qty, line.unitPriceCents),
+          netAmountCents: invoiceLineNetCents(line.qty, line.unitPriceCents, invoice.sourceType),
         })),
       };
       const tax = await taxEngine

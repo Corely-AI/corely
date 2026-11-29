@@ -2198,6 +2198,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "Klient, waluta i pozycje pochodzą z ewidencji czasu. Aby je zmienić, anuluj ten szkic i edytuj wpisy czasu.",
     "title": "Czas",
     "subtitle": "Rejestruj czas pracy nad projektami i fakturuj nierozliczone godziny.",
     "timer": "Minutnik projektu",

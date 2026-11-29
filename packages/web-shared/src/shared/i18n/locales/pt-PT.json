@@ -2198,6 +2198,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "O cliente, a moeda e as linhas provêm do tempo registado. Para os alterar, anule este rascunho e edite os registos de tempo.",
     "title": "Tempo",
     "subtitle": "Registe o tempo por projeto e fature as horas pendentes.",
     "timer": "Cronómetro do projeto",

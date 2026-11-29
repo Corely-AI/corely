@@ -13,6 +13,12 @@ Drafts and issued invoices use the same line totals, rounded to the nearest cent
 with half cents rounded up. The subtotal can be at most 2,147,483,647 cents.
 Use a supported currency with two minor-unit digits.
 
+Time-derived line amounts are calculated from the tracked whole seconds and the
+hourly rate in cents. A monthly draft fixes the customer, currency, and line
+items while it reserves the time entries. Notes, terms, dates, and payment
+settings remain editable. Cancel the unissued draft to release and correct its
+source entries, then create a new draft.
+
 Issuance resolves the Tax profile effective on the invoice date, or the
 issuance date when the draft has no invoice date. It checks the tenant profile
 first and uses the configured workspace profile when the tenant has none.
@@ -73,6 +79,16 @@ index. Keep invoice writes paused if rolling back to code that cannot enforce
 revision checks, read fractional draft quantities, or preserve invoice list
 visibility and lot consumption. Before the first updated writer runs, verify
 that the correction index exists and is valid.
+
+During rollback, identify persisted invoices with an issuance timestamp and a
+populated fractional line quantity (`InvoiceLine.draftQuantity`), including
+invoices since canceled. Older readers may use the rounded legacy `qty` and show
+the wrong quantity or amount. Keep invoice writes, customer invoice reads, PDF
+generation, and queued or retried delivery for those records on compatible code.
+If they cannot be routed separately, keep the affected traffic and jobs paused
+until a compatible build is restored. Before resuming, verify the quantity, line
+amount, and total against a persisted issued fractional invoice and its tax
+snapshot.
 
 The index is built concurrently in its own migration. If the build is
 interrupted, inspect `pg_index.indisvalid` and the migration record. If duplicate

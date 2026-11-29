@@ -14,7 +14,8 @@ export function validateInvoiceCurrency(currency: string): void {
 }
 
 export function validateInvoiceLineAmounts(
-  lines: ReadonlyArray<{ qty?: number; unitPriceCents?: number }>
+  lines: ReadonlyArray<{ qty?: number; unitPriceCents?: number }>,
+  sourceType?: string | null
 ): void {
   let subtotalCents = 0;
   for (const { qty, unitPriceCents } of lines) {
@@ -32,7 +33,7 @@ export function validateInvoiceLineAmounts(
         "Invoice lines require a positive quantity and a valid price in cents."
       );
     }
-    subtotalCents += invoiceLineNetCents(qty, unitPriceCents);
+    subtotalCents += invoiceLineNetCents(qty, unitPriceCents, sourceType);
     if (subtotalCents > maxInteger) {
       throw new ValidationError("Invoice subtotal exceeds the supported amount.");
     }

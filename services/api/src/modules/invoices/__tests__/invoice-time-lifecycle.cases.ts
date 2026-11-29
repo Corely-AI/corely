@@ -6,6 +6,7 @@ import type { CreateInvoiceInput, InvoiceDto } from "@corely/contracts";
 import type { CreateInvoiceUseCase } from "../application/use-cases/create-invoice/create-invoice.usecase";
 import type { FinalizeInvoiceUseCase } from "../application/use-cases/finalize-invoice/finalize-invoice.usecase";
 import type { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/cancel-invoice.usecase";
+import type { UpdateInvoiceUseCase } from "../application/use-cases/update-invoice/update-invoice.usecase";
 import type { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { InvoiceTimeUseCase } from "../application/use-cases/invoice-time.usecase";
 import { ExtInvoiceTimeRepositoryAdapter } from "../infrastructure/adapters/ext-invoice-time-repository.adapter";
@@ -17,6 +18,7 @@ type InvoiceTimeTestFixture = {
   create: CreateInvoiceUseCase;
   finalize: FinalizeInvoiceUseCase;
   cancel: CancelInvoiceUseCase;
+  update: UpdateInvoiceUseCase;
   audit: PrismaAuditAdapter;
   workspaceId: string;
   otherWorkspaceId: string;
@@ -58,6 +60,7 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
       create,
       finalize,
       cancel,
+      update,
       audit,
       workspaceId,
       otherWorkspaceId,
@@ -96,7 +99,7 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
         kind: "create-project",
         name: "Brand guide",
         customerPartyId,
-        hourlyRateCents: 6000,
+        hourlyRateCents: 1800,
         currency: "EUR",
       },
       randomUUID(),
@@ -145,17 +148,16 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
       randomUUID(),
       ctx
     );
-    await time.command(
-      {
-        kind: "add-entry",
-        projectId: secondProjectId!,
-        workDate: "2026-11-27",
-        durationSeconds: 1800,
-        description: "Style guide",
-      },
-      randomUUID(),
-      ctx
-    );
+    const manualEntry = {
+      kind: "add-entry",
+      projectId: secondProjectId!,
+      workDate: "2026-11-27",
+      durationSeconds: 7,
+      description: "Style guide",
+    } as const;
+    const manualEntryKey = randomUUID();
+    await time.command(manualEntry, manualEntryKey, ctx);
+    await time.command(manualEntry, manualEntryKey, ctx);
     await expect(time.command(draftCommand, randomUUID(), ctx)).rejects.toThrow(
       "unbilled time changed"
     );
@@ -163,9 +165,9 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
       previews: [preview],
     } = await time.get("2026-11", ctx);
     expect(preview).toMatchObject({
-      subtotalCents: 21000,
+      subtotalCents: 18004,
       lines: [
-        { name: "Brand guide", durationSeconds: 1800, subtotalCents: 3000 },
+        { name: "Brand guide", durationSeconds: 7, subtotalCents: 4 },
         { name: "Website redesign", durationSeconds: 8100, subtotalCents: 18000 },
       ],
     });
@@ -197,6 +199,7 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
       status: "DRAFT",
       sourceType: "time_billing",
       sourceId: "2026-11",
+      totals: { subtotalCents: 18004 },
       lineItems: expect.arrayContaining([
         {
           qty: 2.25,
@@ -206,9 +209,22 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
         },
       ]),
     });
+    for (const change of [
+      { headerPatch: { customerPartyId: "other-customer" } },
+      { headerPatch: { currency: "USD" } },
+      { lineItems: [{ description: "Unrelated service", qty: 1, unitPriceCents: 1 }] },
+    ]) {
+      expect(await update.execute({ invoiceId: invoiceId!, ...change }, ctx)).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+    }
+    expect(
+      unwrap(await update.execute({ invoiceId: invoiceId!, headerPatch: { notes: "Review" } }, ctx))
+        .invoice
+    ).toMatchObject({ notes: "Review", totals: { subtotalCents: 18004 } });
     unwrap(await cancel.execute({ invoiceId: invoiceId! }, ctx));
     const released = (await time.get("2026-11", ctx)).previews[0];
-    expect(released.subtotalCents).toBe(21000);
+    expect(released.subtotalCents).toBe(18004);
     const next = await time.command(
       { ...draftCommand, version: released.version },
       randomUUID(),
@@ -220,7 +236,14 @@ export function registerInvoiceTimeLifecycleTests(fixture: () => InvoiceTimeTest
       .execute({ invoiceId: next.invoiceId! }, ctx)
       .finally(() => prisma.taxProfile.update({ where: { id: profile.id }, data: { tenantId } }));
     const issued = unwrap(result).invoice;
-    expect(issued).toMatchObject({ status: "ISSUED", totals: { subtotalCents: 21000 } });
+    expect(issued).toMatchObject({
+      status: "ISSUED",
+      totals: { subtotalCents: 18004 },
+      taxSnapshot: { subtotalAmountCents: 18004 },
+    });
+    expect(await repo.findById(workspaceId, issued.id)).toMatchObject({
+      totals: { subtotalCents: 18004 },
+    });
     unwrap(await cancel.execute({ invoiceId: issued.id }, ctx));
     expect((await time.get("2026-11", ctx)).previews).toEqual([]);
   });

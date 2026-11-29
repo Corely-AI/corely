@@ -55,7 +55,10 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
     if (!Array.isArray(input.lineItems) || input.lineItems.length === 0) {
       throw new ValidationError("At least one line item is required");
     }
-    validateInvoiceLineAmounts(input.lineItems);
+    validateInvoiceLineAmounts(
+      input.lineItems,
+      input.timeBillingMonth ? "time_billing" : undefined
+    );
     if (input.correctsInvoiceId && (input.sourceType || input.sourceId)) {
       throw new ValidationError("An invoice correction cannot specify a second source.");
     }

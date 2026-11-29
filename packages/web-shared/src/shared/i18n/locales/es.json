@@ -2198,6 +2198,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "El cliente, la moneda y las líneas proceden del tiempo registrado. Para cambiarlos, cancela este borrador y edita los registros de tiempo.",
     "title": "Tiempo",
     "subtitle": "Registra el tiempo por proyecto y factura las horas pendientes.",
     "timer": "Temporizador del proyecto",

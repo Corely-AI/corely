@@ -1,4 +1,17 @@
-export function invoiceLineNetCents(quantity: number, unitPriceCents: number): number {
+import type { TaxLineResultDto } from "../tax/tax.types";
+
+const secondsPerHour = 3600;
+
+export function invoiceTimeLineNetCents(durationSeconds: number, hourlyRateCents: number): number {
+  const centsTimesSeconds = BigInt(durationSeconds) * BigInt(hourlyRateCents);
+  return Number((centsTimesSeconds + 1800n) / 3600n);
+}
+
+export function invoiceLineNetCents(
+  quantity: number,
+  unitPriceCents: number,
+  sourceType?: string | null
+): number {
   if (
     !Number.isFinite(quantity) ||
     quantity <= 0 ||
@@ -10,6 +23,16 @@ export function invoiceLineNetCents(quantity: number, unitPriceCents: number): n
   if (Number.isInteger(quantity)) {
     return quantity * unitPriceCents;
   }
+  if (sourceType === "time_billing") {
+    // The database round-trip can lose the last digits of the stored hour quantity.
+    // Recover whole seconds within that precision and preserve other legacy decimals.
+    const storedSeconds = quantity * secondsPerHour;
+    const seconds = Math.round(storedSeconds);
+    const tolerance = Math.min(0.1, storedSeconds * 1e-14);
+    if (Number.isSafeInteger(seconds) && Math.abs(storedSeconds - seconds) <= tolerance) {
+      return invoiceTimeLineNetCents(seconds, unitPriceCents);
+    }
+  }
 
   // Round the decimal quantity times integer cents to the nearest cent, with ties rounded up.
   const [significand, exponent = "0"] = quantity.toString().split("e");
@@ -18,4 +41,25 @@ export function invoiceLineNetCents(quantity: number, unitPriceCents: number): n
   const divisor = 10n ** BigInt(scale);
   const cents = BigInt(integer + fraction) * BigInt(unitPriceCents);
   return Number((cents + divisor / 2n) / divisor);
+}
+
+export function invoiceDocumentLineNetCents(
+  invoice: { sourceType?: string | null; taxSnapshot?: unknown },
+  line: { id?: string; qty?: number; draftQuantity?: number | null; unitPriceCents?: number }
+): number {
+  if (invoice.sourceType === "time_billing" && line.id) {
+    // Keep amounts that were already committed under an earlier rounding policy.
+    const snapshot = invoice.taxSnapshot as { lines?: TaxLineResultDto[] } | null | undefined;
+    const committed = Array.isArray(snapshot?.lines)
+      ? snapshot.lines.find((item) => item.lineId === line.id)?.netAmountCents
+      : undefined;
+    if (typeof committed === "number" && Number.isSafeInteger(committed)) {
+      return committed;
+    }
+  }
+  return invoiceLineNetCents(
+    line.draftQuantity ?? line.qty ?? 0,
+    line.unitPriceCents ?? 0,
+    invoice.sourceType
+  );
 }

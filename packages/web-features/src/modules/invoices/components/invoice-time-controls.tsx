@@ -91,6 +91,15 @@ export function InvoiceTimeShortcut() {
   );
 }
 
+export function InvoiceTimeDraftNotice() {
+  const { t } = useTranslation();
+  return (
+    <p className="mb-4 rounded-md border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+      {t("invoiceTime.draftFieldsLocked")}
+    </p>
+  );
+}
+
 export function timeProject(state: InvoiceTimeState, selection: string) {
   return (
     state.projects.find(({ id }) => id === (state.timer?.projectId ?? selection)) ??

@@ -2198,6 +2198,7 @@
     }
   },
   "invoiceTime": {
+    "draftFieldsLocked": "Müşteri, para birimi ve satırlar kaydedilen süreden gelir. Bunları değiştirmek için bu taslağı iptal edin ve zaman kayıtlarını düzenleyin.",
     "title": "Zaman",
     "subtitle": "Proje süresini kaydedin ve bekleyen saatleri faturalandırın.",
     "timer": "Proje zamanlayıcısı",
