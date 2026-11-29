@@ -1,6 +1,8 @@
 import React from "react";
 import { Navigate, Route } from "react-router-dom";
-import { RequirePermission } from "@corely/web-shared/shared/permissions";
+import { RequirePermission, RequireSurface } from "@corely/web-shared/shared/permissions";
+import { remoteMcpSettingsPath } from "@corely/contracts";
+import { RemoteMcpConnectionsPage } from "../../modules/settings/screens/remote-mcp-connections-page";
 import {
   SettingsPage,
   RolesPage,
@@ -33,6 +35,14 @@ export const appSettingsRoutes = (
     <Route path="/settings/tax" element={<Navigate to="/tax/settings" replace />} />
 
     <Route path="/settings" element={<SettingsPage />} />
+    <Route
+      path={remoteMcpSettingsPath}
+      element={
+        <RequireSurface surfaces={["platform"]}>
+          <RemoteMcpConnectionsPage />
+        </RequireSurface>
+      }
+    />
     <Route path="/settings/payment-methods" element={<PaymentMethodsSettings />} />
     <Route path="/settings/workspace" element={<WorkspaceSettingsPage />} />
     <Route

@@ -1,6 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
 import { json, urlencoded, type Request, type Response, type NextFunction } from "express";
 import { isSsoRoute } from "./sso-http-security";
+import { isRemoteMcpOAuthPath } from "./remote-mcp-oauth-transport";
 
 /** Install before the legacy body parsers. Keep credentialed legacy CORS off SSO. */
 export function configureSsoHttpTransport(app: INestApplication) {
@@ -34,7 +35,8 @@ export function configureSsoHttpTransport(app: INestApplication) {
     });
   });
   app.enableCors((req: Request, callback) => {
-    const sso = isSsoRoute((req.originalUrl ?? req.url).split("?")[0]);
-    callback(null, { origin: !sso, credentials: !sso });
+    const path = (req.originalUrl ?? req.url).split("?")[0];
+    const restricted = isSsoRoute(path) || isRemoteMcpOAuthPath(path);
+    callback(null, { origin: !restricted, credentials: !restricted });
   });
 }
