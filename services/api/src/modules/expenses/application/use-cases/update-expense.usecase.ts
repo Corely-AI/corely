@@ -5,8 +5,11 @@ import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import type { ClockPort } from "../../../../shared/ports/clock.port";
 import { type PrismaService } from "@corely/data";
-import { ExpenseDeductibilityMetaSchema } from "@corely/contracts";
-import type { EntityDimensionAssignment, ExpenseDeductibilityMeta } from "@corely/contracts";
+import {
+  ExpenseDeductibilityMetaSchema,
+  type EntityDimensionAssignment,
+  type ExpenseDeductibilityMeta,
+} from "@corely/contracts";
 import {
   buildCustomFieldIndexes,
   type CustomFieldDefinitionPort,

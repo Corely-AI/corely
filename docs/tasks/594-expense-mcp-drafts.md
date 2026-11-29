@@ -17,6 +17,8 @@ the Backoffice browser and approved remote MCP clients. See the
   currencies, archived and emailed-expense visibility, workspace isolation and
   unknown inputs. Draft tests cover audit/outbox, rollback, denied and stale
   targets, one accepted concurrent update, and currency context in the review.
+- `pnpm arch:check` reported the same 53 existing findings on the invoice
+  prerequisite and this branch.
 
 To rerun against migrated disposable PostgreSQL, set
 `EXPENSE_MCP_TEST_DATABASE_URL` to a local `expense_mcp_test_<suffix>` database
@@ -52,6 +54,15 @@ and static client registration follow the
 | Disable or roll back                           | Expense tools disappeared from both surfaces when disabled, and pending proposals could no longer be confirmed. Invoice access on the same grant continued. Browser and remote switches worked independently, and an old expense proposal remained expired after an epoch change. |
 | Inspect outcome audit                          | Eight create/update outcomes across four saved drafts had the actor, workspace and record. Shared audit details contained the workspace and transport. Runtime logs contained no fixture tool arguments or bearer credentials.                                                    |
 
+## Rendered Backoffice
+
+Native Chrome 158.0.8127.88 opened the built Backoffice in an English 390 × 844
+viewport against the local Docker API. The expense workspace owner used keyboard
+opt-in on `/expenses`, created and edited a draft, confirmed both reviews, and
+opened the persisted expense. Switching workspaces, leaving the route and
+logging out removed the tools. Chrome with WebMCP disabled still opened the
+manual expense form. See the [native Chrome screenshots and test notes](./594-assets/README.md).
+
 The [Backoffice browser pilot guide](../frontend/backoffice-webmcp.md) describes
-native Chrome consent and disconnection. The live checks used local test data.
-Production rollout is tracked separately.
+consent and disconnection. The live checks used local test data. Production
+rollout is tracked separately.
