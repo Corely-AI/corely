@@ -81,7 +81,12 @@ export function AppSwitcher({
                 onSelect={() => onLaunch(item.appId)}
                 className="min-h-11 gap-3"
               >
-                <AppLogo logo={item.directory?.logo} iconKey={item.launch?.iconKey} compact />
+                <AppLogo
+                  appId={item.appId}
+                  logo={item.directory?.logo}
+                  iconKey={item.launch?.iconKey}
+                  compact
+                />
                 <span className="flex flex-col items-start">
                   <span>{localizedValue(launch.displayName, locale, item.appId)}</span>
                   {!enabled && <span className="text-xs">{reason}</span>}

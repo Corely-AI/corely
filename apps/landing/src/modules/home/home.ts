@@ -12,6 +12,10 @@ function icon(name: string, size = "") {
   return `<svg class="icon ${size}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 }
 
+function appSymbol(appId: string) {
+  return `<span class="app-symbol" data-app-icon="${appId}" aria-hidden="true"></span>`;
+}
+
 const contentDialog = requireElement("content-dialog", HTMLDialogElement);
 const contentBody = requireElement("content-body", HTMLDivElement);
 const briefDialog = requireElement("brief-dialog", HTMLDialogElement);
@@ -71,12 +75,13 @@ const previewNote =
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]")) {
   button.addEventListener("click", () => {
-    const app = appDetails[button.dataset.app ?? ""];
+    const appId = button.dataset.app ?? "";
+    const app = appDetails[appId];
     if (!app) {
       return;
     }
     showContent(
-      `<div class="app-symbol">${icon(app.icon)}</div>
+      `${appSymbol(appId)}
       <h2 id="content-title">${app.name}</h2>
       <p>${app.lead}</p>
       <ul>${app.items.map((item) => `<li>${item}</li>`).join("")}</ul>
@@ -159,9 +164,13 @@ wireTabs("flow", (key) => {
     .map(([symbol, title, description], index) => {
       const connector = index > 0 ? '<div class="flow-connector" aria-hidden="true"></div>' : "";
       const lastStep = index === workflow.steps.length - 1 ? "last" : "";
+      const mark =
+        symbol === "sparkles"
+          ? `<span class="flow-action-icon">${icon(symbol)}</span>`
+          : appSymbol(symbol);
       return `${connector}<div class="flow-step ${lastStep}">
         <span class="flow-step-num">0${index + 1}</span>
-        <span class="app-symbol">${icon(symbol)}</span>
+        ${mark}
         <div><h3>${title}</h3><p>${description}</p></div>
       </div>`;
     })

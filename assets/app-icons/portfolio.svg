@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="icon-title">
+  <title id="icon-title">Portfolio</title>
+  <defs>
+    <radialGradient id="highlight" cx="0" cy="0" r="1" gradientTransform="matrix(62 17 -17 62 3 1)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="hsl(199, 89%, 48%)" stop-opacity=".20"/>
+      <stop offset="1" stop-color="hsl(199, 89%, 48%)" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="hsl(222, 47%, 11%)"/>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#highlight)"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="hsl(199, 89%, 48%)" stroke-opacity=".2"/>
+  <g transform="translate(11 11) scale(1.75)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
+    <path stroke="hsl(210, 40%, 98%)" d="M5 7.3h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Zm4 0V4h6v3.3M3 12h18"/>
+    <path stroke="hsl(199, 89%, 48%)" d="M10 12v2h4v-2"/>
+  </g>
+</svg>

@@ -66,60 +66,48 @@
                 data-app="customers"
                 aria-label="Preview Customers"
               >
-                <span class="app-symbol"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-users"></use></svg></span
-                ><span>Customers</span></button
+                <span class="app-symbol" data-app-icon="customers" aria-hidden="true"></span>
+                <span>Customers</span></button
               ><button
                 type="button"
                 class="workspace-app"
                 data-app="invoices"
                 aria-label="Preview Invoices"
               >
-                <span class="app-symbol money"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-invoice"></use></svg></span
-                ><span>Invoices</span></button
+                <span class="app-symbol" data-app-icon="invoices" aria-hidden="true"></span>
+                <span>Invoices</span></button
               ><button
                 type="button"
                 class="workspace-app"
                 data-app="expenses"
                 aria-label="Preview Expenses"
               >
-                <span class="app-symbol money"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-receipt"></use></svg></span
-                ><span>Expenses</span></button
+                <span class="app-symbol" data-app-icon="expenses" aria-hidden="true"></span>
+                <span>Expenses</span></button
               ><button
                 type="button"
                 class="workspace-app"
                 data-app="booking"
                 aria-label="Preview Booking"
               >
-                <span class="app-symbol ops"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-calendar"></use></svg></span
-                ><span>Booking</span></button
+                <span class="app-symbol" data-app-icon="booking" aria-hidden="true"></span>
+                <span>Booking</span></button
               ><button
                 type="button"
                 class="workspace-app"
                 data-app="approvals"
                 aria-label="Preview Approvals"
               >
-                <span class="app-symbol ops"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-check-square"></use></svg></span
-                ><span>Approvals</span></button
+                <span class="app-symbol" data-app-icon="approvals" aria-hidden="true"></span>
+                <span>Approvals</span></button
               ><button
                 type="button"
                 class="workspace-app"
                 data-app="documents"
                 aria-label="Preview Documents"
               >
-                <span class="app-symbol ops"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-folder"></use></svg></span
-                ><span>Documents</span>
+                <span class="app-symbol" data-app-icon="documents" aria-hidden="true"></span>
+                <span>Documents</span>
               </button>
             </div>
             <div class="workspace-flow">
@@ -129,17 +117,15 @@
               </div>
               <div class="workspace-flow-line">
                 <span
-                  ><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>
+                  ><span class="app-symbol" data-app-icon="customers" aria-hidden="true"></span>
                   Customer</span
                 ><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg
                 ><span
-                  ><svg class="icon" aria-hidden="true"><use href="#i-invoice"></use></svg>
+                  ><span class="app-symbol" data-app-icon="invoices" aria-hidden="true"></span>
                   Invoice</span
                 ><svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg
                 ><span class="review"
-                  ><svg class="icon" aria-hidden="true">
-                    <use href="#i-check-square"></use>
-                  </svg>
+                  ><span class="app-symbol" data-app-icon="approvals" aria-hidden="true"></span>
                   Review</span
                 >
               </div>
@@ -214,9 +200,8 @@
     <div class="app-grid">
       <article class="app-card" data-category="customers">
         <div class="app-card-top">
-          <span class="app-symbol"
-            ><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></span
-          ><span class="app-category">Customers & sales</span>
+          <span class="app-symbol" data-app-icon="customers" aria-hidden="true"></span>
+          <span class="app-category">Customers & sales</span>
         </div>
         <h3>Customers</h3>
         <p>Keep customer details connected to the work they belong to.</p>
@@ -227,9 +212,8 @@
       </article>
       <article class="app-card" data-category="money">
         <div class="app-card-top">
-          <span class="app-symbol money"
-            ><svg class="icon" aria-hidden="true"><use href="#i-invoice"></use></svg></span
-          ><span class="app-category">Money & admin</span>
+          <span class="app-symbol" data-app-icon="invoices" aria-hidden="true"></span>
+          <span class="app-category">Money & admin</span>
         </div>
         <h3>Invoices</h3>
         <p>Turn customer work into clear, organized invoicing.</p>
@@ -240,9 +224,8 @@
       </article>
       <article class="app-card" data-category="money">
         <div class="app-card-top">
-          <span class="app-symbol money"
-            ><svg class="icon" aria-hidden="true"><use href="#i-receipt"></use></svg></span
-          ><span class="app-category">Money & admin</span>
+          <span class="app-symbol" data-app-icon="expenses" aria-hidden="true"></span>
+          <span class="app-category">Money & admin</span>
         </div>
         <h3>Expenses</h3>
         <p>Give expenses and their supporting documents one home.</p>
@@ -253,9 +236,8 @@
       </article>
       <article class="app-card" data-category="operations">
         <div class="app-card-top">
-          <span class="app-symbol ops"
-            ><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg></span
-          ><span class="app-category">Operations</span>
+          <span class="app-symbol" data-app-icon="booking" aria-hidden="true"></span>
+          <span class="app-category">Operations</span>
         </div>
         <h3>Booking</h3>
         <p>Bring appointments, customers, and resources together.</p>
@@ -266,10 +248,8 @@
       </article>
       <article class="app-card" data-category="operations">
         <div class="app-card-top">
-          <span class="app-symbol ops"
-            ><svg class="icon" aria-hidden="true">
-              <use href="#i-check-square"></use></svg></span
-          ><span class="app-category">Operations</span>
+          <span class="app-symbol" data-app-icon="approvals" aria-hidden="true"></span>
+          <span class="app-category">Operations</span>
         </div>
         <h3>Approvals</h3>
         <p>Give requests a clear path to the right decision.</p>
@@ -280,9 +260,8 @@
       </article>
       <article class="app-card" data-category="operations">
         <div class="app-card-top">
-          <span class="app-symbol ops"
-            ><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span
-          ><span class="app-category">Operations</span>
+          <span class="app-symbol" data-app-icon="documents" aria-hidden="true"></span>
+          <span class="app-category">Operations</span>
         </div>
         <h3>Documents</h3>
         <p>Keep the right files close to the right business records.</p>
@@ -369,10 +348,8 @@
         </div>
         <div id="flow-steps">
           <div class="flow-step">
-            <span class="flow-step-num">01</span
-            ><span class="app-symbol"
-              ><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg
-            ></span>
+            <span class="flow-step-num">01</span>
+            <span class="app-symbol" data-app-icon="customers" aria-hidden="true"></span>
             <div>
               <h3>Start with the customer</h3>
               <p>Use the relevant customer details.</p>
@@ -381,7 +358,7 @@
           <div class="flow-connector" aria-hidden="true"></div>
           <div class="flow-step">
             <span class="flow-step-num">02</span
-            ><span class="app-symbol"
+            ><span class="flow-action-icon"
               ><svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg
             ></span>
             <div>
@@ -391,10 +368,8 @@
           </div>
           <div class="flow-connector" aria-hidden="true"></div>
           <div class="flow-step last">
-            <span class="flow-step-num">03</span
-            ><span class="app-symbol"
-              ><svg class="icon" aria-hidden="true"><use href="#i-check-square"></use></svg
-            ></span>
+            <span class="flow-step-num">03</span>
+            <span class="app-symbol" data-app-icon="approvals" aria-hidden="true"></span>
             <div>
               <h3>Review before sending</h3>
               <p>You approve the next step.</p>

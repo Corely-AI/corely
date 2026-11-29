@@ -85,6 +85,33 @@ describe("workspace app directory", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open: Invoice" }));
     expect(props.onLaunch).toHaveBeenCalledWith("invoices");
   });
+  it("distinguishes apps with the same manifest icon key", () => {
+    setup({
+      apps: [
+        { ...invoice, launch: { ...invoice.launch, iconKey: "FileText" } },
+        {
+          ...crm,
+          appId: "sign",
+          name: "Corely Sign",
+          directory: {
+            menuId: "sign-home",
+            category: "operations",
+            displayName: { en: "Corely Sign", de: "Corely Sign", vi: "Corely Sign" },
+            logo: { iconKey: "FileText", tone: "accent" },
+            destination: { origin: "http://localhost:5173", path: "/sign" },
+          },
+        },
+      ],
+    });
+    const invoiceMark = screen
+      .getByRole("heading", { name: "Invoice" })
+      .parentElement?.querySelector("img");
+    const signMark = screen
+      .getByRole("heading", { name: "Corely Sign" })
+      .parentElement?.querySelector("img");
+    expect(invoiceMark?.getAttribute("src")).toMatch(/\/invoices\.svg$/);
+    expect(signMark?.getAttribute("src")).toMatch(/\/sign\.svg$/);
+  });
   it("filters by localized name and category and reports no matches", () => {
     setup({ locale: "de" });
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Personal" } });
