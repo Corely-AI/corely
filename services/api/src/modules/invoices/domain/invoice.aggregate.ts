@@ -314,6 +314,9 @@ export class InvoiceAggregate {
     if (this.status === "DRAFT") {
       throw new Error("Cannot record payment on draft invoice");
     }
+    if (payment.amountCents > this.totals.dueCents) {
+      throw new Error("The payment exceeds the invoice's outstanding balance");
+    }
     this.payments.push(payment);
     this.recalculateTotals();
     if (this.totals.paidCents >= this.totals.totalCents) {

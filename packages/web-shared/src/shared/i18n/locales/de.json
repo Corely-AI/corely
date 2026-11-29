@@ -2270,6 +2270,8 @@
       "payment": "Zahlungseingang",
       "credit": "Genehmigte Gutschrift",
       "creditReference": "Gutschriftsreferenz",
+      "amountExceedsBalance": "Der Betrag übersteigt den offenen Saldo.",
+      "reviewReminderChanged": "Die Rechnung wurde geändert. Prüfen Sie vor dem Senden einer Zahlungserinnerung den aktuellen Saldo.",
       "invalidCredit": "Geben Sie die Gutschriftsreferenz und einen Betrag bis zur offenen Summe ein.",
       "reviewReminder": "Zahlungserinnerung prüfen",
       "reviewReminderHint": "Prüfen Sie Empfänger und Nachricht vor dem Versand. Corely reiht pro Rechnung und Tag eine Erinnerung ein.",

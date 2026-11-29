@@ -175,6 +175,7 @@ export class SendInvoiceUseCase extends BaseUseCase<SendInvoiceInput, SendInvoic
               attachPdf: input.attachPdf,
               locale: input.locale,
               idempotencyKey: buildIdempotencyKey("invoice-delivery", deliveryId),
+              correlateProviderCallback: true,
               ...(isReminder ? { reminderRevision: invoice.revision } : {}),
             },
             correlationId: ctx.correlationId,

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createIdempotencyKey } from "@corely/api-client";
 import type { InvoiceDto } from "@corely/contracts";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,8 +22,24 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const [creditReference, setCreditReference] = useState("");
   const intents = useRef(new Map<string, string>());
   const inFlight = useRef(false);
+  const generation = useRef(0);
+  const identity = JSON.stringify(keys.detail(invoice?.id ?? ""));
   const dueCents = invoice?.totals.dueCents ?? 0;
   const timeZone = invoice?.receivablesTimeZone ?? "UTC";
+
+  useLayoutEffect(() => {
+    inFlight.current = false;
+    setOpen(false);
+    setIsProcessing(false);
+    setPaymentAmount("");
+    setPaymentDate("");
+    setPaymentNote("");
+    setSettlementKind("payment");
+    setCreditReference("");
+    return () => {
+      generation.current++;
+    };
+  }, [identity]);
 
   const openDialog = useCallback(() => {
     setPaymentAmount(dueCents > 0 ? (dueCents / 100).toFixed(2) : "");
@@ -55,8 +71,12 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       toast.error(t("invoices.errors.invalidAmount"));
       return;
     }
+    if (amountCents > dueCents) {
+      toast.error(t("invoices.receivables.amountExceedsBalance"));
+      return;
+    }
     const approvedCredit = settlementKind === "credit" ? creditReference.trim() : undefined;
-    if (settlementKind === "credit" && (!approvedCredit || amountCents > dueCents)) {
+    if (settlementKind === "credit" && !approvedCredit) {
       toast.error(t("invoices.receivables.invalidCredit"));
       return;
     }
@@ -67,7 +87,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       note: paymentNote || undefined,
       creditReference: approvedCredit,
     };
-    const intent = JSON.stringify(payload);
+    const intent = JSON.stringify([identity, payload]);
     let idempotencyKey = intents.current.get(intent);
     if (!idempotencyKey) {
       idempotencyKey = createIdempotencyKey();
@@ -75,21 +95,31 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
     }
     inFlight.current = true;
     setIsProcessing(true);
+    const submittedGeneration = generation.current;
+    const detailKey = keys.detail(invoice.id);
+    const invoiceListKey = keys.all();
     try {
       await invoicesApi.recordPayment({ ...payload, idempotencyKey });
       intents.current.delete(intent);
+      void queryClient.invalidateQueries({ queryKey: detailKey });
+      void queryClient.invalidateQueries({ queryKey: invoiceListKey });
+      if (generation.current !== submittedGeneration) {
+        return;
+      }
       setOpen(false);
       setPaymentNote("");
       setCreditReference("");
       setSettlementKind("payment");
-      void queryClient.invalidateQueries({ queryKey: keys.detail(invoice.id) });
-      void queryClient.invalidateQueries({ queryKey: keys.all() });
       toast.success(t("common.success"));
     } catch (error) {
-      toast.error(invoiceActionError(error, t("invoices.payments.recordFailed")));
+      if (generation.current === submittedGeneration) {
+        toast.error(invoiceActionError(error, t("invoices.payments.recordFailed")));
+      }
     } finally {
-      inFlight.current = false;
-      setIsProcessing(false);
+      if (generation.current === submittedGeneration) {
+        inFlight.current = false;
+        setIsProcessing(false);
+      }
     }
   };
 

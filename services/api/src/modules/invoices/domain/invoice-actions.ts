@@ -86,16 +86,7 @@ export function buildInvoiceActions(
         dangerous: false,
       });
 
-      // Secondary: Resend Email
-      actions.push({
-        key: "resend",
-        label: "Resend",
-        icon: "Mail",
-        placement: "secondary",
-        enabled: true,
-        dangerous: false,
-        endpoint: { method: "POST", path: `/invoices/${id}/send` },
-      });
+      addResendAction(actions, id, "secondary");
 
       // Secondary: Download PDF
       actions.push({
@@ -128,6 +119,7 @@ export function buildInvoiceActions(
       break;
 
     case "PAID":
+      addResendAction(actions, id, "overflow");
       // Secondary: Download PDF
       actions.push({
         key: "download_pdf",
@@ -199,6 +191,22 @@ export function buildInvoiceActions(
   }
 
   return actions;
+}
+
+function addResendAction(
+  actions: InvoiceAction[],
+  id: string,
+  placement: "secondary" | "overflow"
+) {
+  actions.push({
+    key: "resend",
+    label: "Resend",
+    icon: "Mail",
+    placement,
+    enabled: true,
+    dangerous: false,
+    endpoint: { method: "POST", path: `/invoices/${id}/send` },
+  });
 }
 
 function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggregate): void {

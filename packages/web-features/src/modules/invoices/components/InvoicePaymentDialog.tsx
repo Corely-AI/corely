@@ -105,6 +105,7 @@ export function InvoicePaymentDialog({
               type="number"
               step="0.01"
               min="0"
+              max={Math.min(dueCents, 2_147_483_647) / 100}
               value={paymentAmount}
               onChange={(e) => onPaymentAmountChange(e.target.value)}
             />

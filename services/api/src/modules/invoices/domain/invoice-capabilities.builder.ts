@@ -137,8 +137,7 @@ export class InvoiceCapabilitiesBuilder {
       badges.push({ key: "OVERDUE", label: "Overdue", tone: "warning" });
     }
 
-    // PARTIALLY_PAID: 0 < paidCents < totalCents
-    if (totals.paidCents > 0 && totals.paidCents < totals.totalCents) {
+    if (totals.paidCents > 0 && totals.dueCents > 0) {
       badges.push({
         key: "PARTIALLY_PAID",
         label: "Partially Paid",

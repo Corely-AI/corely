@@ -9,22 +9,7 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Resend } from "resend";
-import { PrismaInvoiceEmailDeliveryAdapter } from "@corely/data";
-import type { InvoiceEmailDeliveryStatus } from "@corely/kernel";
-import { z } from "zod";
-
-const relevantEvents = {
-  "email.delivered": "DELIVERED",
-  "email.bounced": "BOUNCED",
-  "email.complained": "BOUNCED",
-  "email.delivery_delayed": "DELAYED",
-  "email.failed": "FAILED",
-} satisfies Record<string, InvoiceEmailDeliveryStatus>;
-
-const webhookEventSchema = z.object({
-  type: z.string(),
-  data: z.object({ email_id: z.string().min(1), to: z.array(z.string().min(1)).min(1) }),
-});
+import { RecordInvoiceDeliveryCallbackUseCase } from "../../application/use-cases/record-invoice-delivery-callback.usecase";
 
 @Controller("webhooks/resend")
 export class ResendWebhookController {
@@ -34,7 +19,7 @@ export class ResendWebhookController {
     ? new Resend(process.env.RESEND_API_KEY)
     : null;
 
-  constructor(private readonly deliveryRepo: PrismaInvoiceEmailDeliveryAdapter) {}
+  constructor(private readonly recordDeliveryCallback: RecordInvoiceDeliveryCallbackUseCase) {}
 
   @Post()
   async handleWebhook(@Req() req: RawBodyRequest<Request>, @Res() res: Response): Promise<void> {
@@ -69,24 +54,15 @@ export class ResendWebhookController {
       return;
     }
 
-    const parsed = webhookEventSchema.safeParse(event);
-    if (!parsed.success) {
-      res.status(HttpStatus.OK).json({ received: true });
-      return;
-    }
-
-    const { type, data } = parsed.data;
-    if (Object.hasOwn(relevantEvents, type)) {
-      const status = relevantEvents[type as keyof typeof relevantEvents];
-      try {
-        for (const to of data.to) {
-          await this.deliveryRepo.updateStatusByProviderMessageId(data.email_id, status, { to });
-        }
-      } catch (error) {
-        this.logger.error("Could not persist invoice email delivery status", error);
-        res.status(HttpStatus.SERVICE_UNAVAILABLE).json({ error: "Delivery status update failed" });
+    try {
+      if ((await this.recordDeliveryCallback.execute(event)) === "retry") {
+        res.status(HttpStatus.SERVICE_UNAVAILABLE).json({ error: "Delivery status not ready" });
         return;
       }
+    } catch (error) {
+      this.logger.error("Could not persist invoice email delivery status", error);
+      res.status(HttpStatus.SERVICE_UNAVAILABLE).json({ error: "Delivery status update failed" });
+      return;
     }
 
     res.status(HttpStatus.OK).json({ received: true });

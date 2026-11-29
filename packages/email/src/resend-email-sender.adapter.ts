@@ -46,6 +46,9 @@ export class ResendEmailSenderAdapter implements EmailSenderPort {
     if (request.headers) {
       emailOptions.headers = request.headers;
     }
+    if (request.tags?.length) {
+      emailOptions.tags = request.tags;
+    }
     if (request.attachments?.length) {
       emailOptions.attachments = request.attachments.map(
         (att: NonNullable<SendEmailRequest["attachments"]>[number]) => ({

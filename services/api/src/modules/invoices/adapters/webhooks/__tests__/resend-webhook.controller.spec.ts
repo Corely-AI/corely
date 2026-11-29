@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ResendWebhookController } from "../resend-webhook.controller";
+import { RecordInvoiceDeliveryCallbackUseCase } from "../../../application/use-cases/record-invoice-delivery-callback.usecase";
 import { FakeInvoiceEmailDeliveryRepository } from "../../../testkit/fakes/fake-invoice-email-delivery-repo";
+import { INVOICE_DELIVERY_CALLBACK_TAG } from "@corely/kernel";
 import type { Request, Response } from "express";
 import type { Resend } from "resend";
 import { Resend as ResendClass } from "resend";
@@ -41,7 +43,9 @@ describe("ResendWebhookController", () => {
     process.env.RESEND_API_KEY = "test-api-key";
     process.env.RESEND_WEBHOOK_SECRET = "test-webhook-secret";
 
-    controller = new ResendWebhookController(deliveryRepo as any);
+    controller = new ResendWebhookController(
+      new RecordInvoiceDeliveryCallbackUseCase(deliveryRepo)
+    );
 
     // Setup mock request and response
     mockRequest = {
@@ -392,6 +396,41 @@ describe("ResendWebhookController", () => {
       await controller.handleWebhook(mockRequest as any, mockResponse as any);
 
       expect(mockResponse.status).toHaveBeenCalledWith(200);
+    });
+
+    it("requests a retry only for the matching tagged delivery until the provider ID is saved", async () => {
+      await deliveryRepo.create({
+        id: "delivery-early",
+        tenantId: "tenant-1",
+        invoiceId: "inv-1",
+        to: "customer@example.com",
+        status: "QUEUED",
+        provider: "resend",
+        idempotencyKey: "key-early",
+      });
+      const event = (to: string) => ({
+        type: "email.delivered",
+        data: {
+          email_id: "provider-early",
+          to: [to],
+          tags: { [INVOICE_DELIVERY_CALLBACK_TAG]: "delivery-early" },
+        },
+      });
+      mockResendInstance.webhooks.verify.mockReturnValue(event("unrelated@example.com"));
+      await controller.handleWebhook(mockRequest as Request, mockResponse as Response);
+      expect(mockResponse.status).toHaveBeenLastCalledWith(200);
+
+      mockResendInstance.webhooks.verify.mockReturnValue(event("CUSTOMER@example.com"));
+      await controller.handleWebhook(mockRequest as Request, mockResponse as Response);
+      expect(mockResponse.status).toHaveBeenLastCalledWith(503);
+      expect((await deliveryRepo.findById("tenant-1", "delivery-early"))?.status).toBe("QUEUED");
+
+      await deliveryRepo.updateStatus("tenant-1", "delivery-early", "SENT", {
+        providerMessageId: "provider-early",
+      });
+      await controller.handleWebhook(mockRequest as Request, mockResponse as Response);
+      expect(mockResponse.status).toHaveBeenLastCalledWith(200);
+      expect((await deliveryRepo.findById("tenant-1", "delivery-early"))?.status).toBe("DELIVERED");
     });
   });
 });

@@ -1,5 +1,7 @@
 import type { TransactionContext } from "./unit-of-work.port";
 
+export const INVOICE_DELIVERY_CALLBACK_TAG = "corely_invoice_delivery_id";
+
 export type InvoiceEmailDeliveryStatus =
   | "QUEUED"
   | "SENT"
@@ -46,6 +48,8 @@ export interface InvoiceEmailDeliveryRepoPort {
 
   findByProviderMessageId(providerMessageId: string): Promise<InvoiceEmailDelivery | null>;
 
+  hasUnlinkedResendDelivery(deliveryId: string, to: string): Promise<boolean>;
+
   create(
     delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">
   ): Promise<InvoiceEmailDelivery>;
@@ -63,6 +67,6 @@ export interface InvoiceEmailDeliveryRepoPort {
   updateStatusByProviderMessageId(
     providerMessageId: string,
     status: InvoiceEmailDeliveryStatus,
-    opts?: { lastError?: string | null }
+    opts?: { lastError?: string | null; to?: string }
   ): Promise<void>;
 }

@@ -2271,6 +2271,8 @@
       "payment": "Đã nhận thanh toán",
       "credit": "Khoản cấn trừ đã duyệt",
       "creditReference": "Tham chiếu chứng từ cấn trừ",
+      "amountExceedsBalance": "Số tiền vượt quá số dư còn phải trả.",
+      "reviewReminderChanged": "Hóa đơn đã thay đổi. Hãy kiểm tra số dư hiện tại trước khi gửi lời nhắc.",
       "invalidCredit": "Nhập tham chiếu chứng từ và số tiền không vượt quá số dư còn phải thu.",
       "reviewReminder": "Xem lại lời nhắc thanh toán",
       "reviewReminderHint": "Kiểm tra người nhận và nội dung trước khi gửi. Corely xếp hàng một lời nhắc cho mỗi hóa đơn mỗi ngày.",

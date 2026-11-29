@@ -2255,6 +2255,8 @@
       "payment": "Ödeme alındı",
       "credit": "Onaylanmış alacak",
       "creditReference": "Alacak belgesi referansı",
+      "amountExceedsBalance": "Tutar, kalan bakiyeyi aşıyor.",
+      "reviewReminderChanged": "Fatura değişti. Hatırlatma göndermeden önce güncel bakiyeyi inceleyin.",
       "invalidCredit": "Alacak referansını ve ödenmemiş bakiyeyi aşmayan bir tutar girin.",
       "reviewReminder": "Ödeme hatırlatmasını incele",
       "reviewReminderHint": "Göndermeden önce alıcıyı ve mesajı kontrol edin. Corely, fatura başına günde bir hatırlatmayı sıraya alır.",

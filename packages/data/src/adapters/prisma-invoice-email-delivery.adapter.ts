@@ -76,6 +76,20 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
     return (row as InvoiceEmailDelivery) || null;
   }
 
+  async hasUnlinkedResendDelivery(deliveryId: string, to: string): Promise<boolean> {
+    const delivery = await this.prisma.invoiceEmailDelivery.findFirst({
+      where: {
+        id: deliveryId,
+        to: { equals: to, mode: "insensitive" },
+        provider: "resend",
+        providerMessageId: null,
+        status: { in: ["QUEUED", "FAILED"] },
+      },
+      select: { id: true },
+    });
+    return Boolean(delivery);
+  }
+
   async create(
     delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">
   ): Promise<InvoiceEmailDelivery> {

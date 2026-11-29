@@ -24,14 +24,44 @@
   recorded recipient before advancing delivery status.
 - Reviewed reminders share the existing send dialog and outbox with configured
   automation. They require an overdue balance and retain the reviewed amount.
-  Both paths reserve the same tenant-local date, and stale queued reminders
-  stop before provider handoff.
+  Both paths reserve the same tenant-local date. The worker suppresses stale
+  queued reminders detected at its final revision check. Settlement can still
+  race with the subsequent provider call.
 - The additive migration requires applying Prisma migrations before releasing
-  the updated API and background runtime. Both surfaces share the existing API.
-  The default reminder policy uses manual review when no workspace policy was
-  explicitly configured. Workspaces with an explicit policy retain automation.
+  the updated API and background runtime. Pause affected writes and workers until
+  all instances account for credits and reviewed reminder revisions. The
+  [operator guide](../backend/invoice-receivables.md#deploy-and-roll-back) describes
+  the rollout and rollback sequence.
+
+## PR review follow-up
+
+- Changing invoices discards the settlement draft and isolates in-flight saves.
+  Cash and credit allocations are capped at the credit-adjusted balance.
+  Paid invoices offer Resend in the overflow menu. Credit approval remains in
+  the originating workflow, and the Copilot payment tool accepts cash only.
+- A stale reminder review refreshes the balance and resets the editing fields
+  to defaults for a fresh review. New delivery attempts retain the same
+  correlation tag across retries. The signed webhook asks Resend to retry an
+  early matching event while the provider message ID is pending.
 
 ## Verification
+
+### PR review rerun
+
+- Migrated a fresh disposable Docker PostgreSQL database with
+  `pnpm prisma:migrate` and regenerated Prisma Client. The receivables and
+  lifecycle suites passed 15 cases, including paid Resend and early delivery
+  callback replay.
+- API typecheck and build passed. The focused Invoice web-feature suite passed
+  ten cases and Chrome passed both receivables cases at desktop and mobile
+  sizes. The desktop test changes the balance mid-review and verifies the old
+  amount and edited message cannot be sent.
+- Verified the two new translation keys across all ten locale catalogs.
+  Repository-wide checks still report existing missing translations and
+  Prisma boundary violations. The web-features typecheck reports Cash
+  Management and People fixture errors.
+
+### Initial implementation
 
 - Existing invoice unit suite passed 74 tests. The calendar helper passed three
   cases after adding the daylight-saving boundary. Invoice web-feature tests
@@ -66,3 +96,4 @@ history showed a queued reminder separately from the earlier delivered email.
 - [Balance and delivery on phone at 390 × 844](../frontend/images/invoice-receivables/invoice-receivables-mobile.png)
 - [Approved credit dialog on phone](../frontend/images/invoice-receivables/invoice-credit-mobile.png)
 - [Reminder review on desktop](../frontend/images/invoice-receivables/invoice-reminder-desktop.png)
+- [Refreshed reminder review after a balance change](../frontend/images/invoice-receivables/invoice-reminder-refresh-desktop.png)

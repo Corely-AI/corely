@@ -10,7 +10,11 @@ import { EventHandler, OutboxEvent } from "../outbox/event-handler.interface";
 import { renderEmail } from "@corely/email-templates";
 import { InvoiceEmail, buildInvoiceEmailSubject } from "@corely/email-templates/invoices";
 import { mapToInvoiceEmailProps } from "./invoice-email-props.mapper";
-import { EMAIL_SENDER_PORT, OBJECT_STORAGE_PORT } from "@corely/kernel";
+import {
+  EMAIL_SENDER_PORT,
+  INVOICE_DELIVERY_CALLBACK_TAG,
+  OBJECT_STORAGE_PORT,
+} from "@corely/kernel";
 import type {
   EmailAttachment,
   EmailSenderPort,
@@ -31,6 +35,7 @@ export type InvoiceEmailRequestedPayload = {
   subject?: string;
   message?: string;
   reminderRevision?: number;
+  correlateProviderCallback?: true;
   attachPdf?: boolean;
   locale?: string;
   idempotencyKey: string;
@@ -114,6 +119,23 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
           }),
         ];
       }
+      const emailRequest: SendEmailRequest = {
+        tenantId: event.tenantId,
+        to: [payload.to],
+        subject,
+        html,
+        text,
+        idempotencyKey: payload.idempotencyKey,
+        ...(payload.correlateProviderCallback && {
+          tags: [{ name: INVOICE_DELIVERY_CALLBACK_TAG, value: payload.deliveryId }],
+        }),
+        ...(attachments && { attachments }),
+        ...(event.correlationId && { headers: { "X-Correlation-ID": event.correlationId } }),
+        ...(payload.cc && { cc: payload.cc }),
+        ...(payload.bcc && { bcc: payload.bcc }),
+      };
+
+      // Recheck after rendering and waiting for attachments, just before the provider call.
       const isReminder =
         payload.reminderRevision !== undefined ||
         payload.idempotencyKey.startsWith("invoice-reminder/");
@@ -132,21 +154,6 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
         });
         return;
       }
-
-      // 5. Send email via provider
-      const emailRequest: SendEmailRequest = {
-        tenantId: event.tenantId,
-        to: [payload.to],
-        subject,
-        html,
-        text,
-        idempotencyKey: payload.idempotencyKey,
-        ...(attachments && { attachments }),
-        ...(event.correlationId && { headers: { "X-Correlation-ID": event.correlationId } }),
-        ...(payload.cc && { cc: payload.cc }),
-        ...(payload.bcc && { bcc: payload.bcc }),
-      };
-
       const result = await this.emailSender.sendEmail(emailRequest);
 
       // 6. Update delivery record to SENT

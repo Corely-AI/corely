@@ -2255,6 +2255,8 @@
       "payment": "Paiement reçu",
       "credit": "Avoir approuvé",
       "creditReference": "Référence du document d’avoir",
+      "amountExceedsBalance": "Le montant dépasse le solde restant dû.",
+      "reviewReminderChanged": "La facture a changé. Vérifiez le solde actuel avant d’envoyer un rappel.",
       "invalidCredit": "Saisissez la référence et un montant qui ne dépasse pas le solde restant.",
       "reviewReminder": "Vérifier le rappel de paiement",
       "reviewReminderHint": "Vérifiez le destinataire et le message avant l’envoi. Corely met en file un rappel par facture et par jour.",

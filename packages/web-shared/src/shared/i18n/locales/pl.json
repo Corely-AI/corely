@@ -2255,6 +2255,8 @@
       "payment": "Otrzymana płatność",
       "credit": "Zatwierdzone uznanie",
       "creditReference": "Numer dokumentu uznania",
+      "amountExceedsBalance": "Kwota przekracza pozostałą należność.",
+      "reviewReminderChanged": "Faktura uległa zmianie. Sprawdź aktualne saldo przed wysłaniem przypomnienia.",
       "invalidCredit": "Wpisz numer uznania i kwotę nieprzekraczającą salda do zapłaty.",
       "reviewReminder": "Sprawdź przypomnienie o płatności",
       "reviewReminderHint": "Sprawdź odbiorcę i wiadomość przed wysłaniem. Corely dodaje do kolejki jedno przypomnienie na fakturę dziennie.",

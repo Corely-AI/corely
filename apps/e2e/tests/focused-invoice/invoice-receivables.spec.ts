@@ -151,6 +151,21 @@ for (const viewport of [
     await expect(review.getByLabel("Recipient", { exact: true })).toHaveValue(to);
     await expect(review.getByLabel("Message")).toHaveValue(/232\.00/);
     expect(requests).toHaveLength(1);
+    if (viewport.label === "desktop") {
+      await review.getByLabel("Message").fill("Reviewed the earlier balance");
+      invoice = { ...invoice, totals: { ...invoice.totals, paidCents: 11_000, dueCents: 22_200 } };
+      await review.getByRole("button", { name: "Send Email", exact: true }).click();
+      await expect(
+        page.getByText("The invoice changed. Review the current balance before sending a reminder.")
+      ).toBeVisible();
+      await expect(review.getByLabel("Message")).toHaveValue(/222\.00/);
+      expect(requests).toHaveLength(1);
+      await page.screenshot({
+        animations: "disabled",
+        path: testInfo.outputPath("invoice-reminder-refresh-desktop.png"),
+      });
+    }
+    const reviewedDueCents = invoice.totals.dueCents;
     await review.getByLabel("Message").fill("Reviewed payment reminder");
     await page.screenshot({
       animations: "disabled",
@@ -161,7 +176,7 @@ for (const viewport of [
     await expect(delivery.getByText(/Queued/)).toBeVisible();
     expect(requests).toHaveLength(2);
     expect(requests[1].body).toMatchObject({
-      reminderDueCents: 23_200,
+      reminderDueCents: reviewedDueCents,
       message: "Reviewed payment reminder",
     });
   });

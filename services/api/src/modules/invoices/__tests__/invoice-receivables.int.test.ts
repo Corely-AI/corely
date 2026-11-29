@@ -14,6 +14,7 @@ import {
   type ObjectStoragePort,
   type OutboxPort,
   FixedClock,
+  INVOICE_DELIVERY_CALLBACK_TAG,
   NoopLogger,
   isErr,
   parseLocalDate,
@@ -26,6 +27,7 @@ import { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/ca
 import { InvoiceAggregate } from "../domain/invoice.aggregate";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { RecordPaymentUseCase } from "../application/use-cases/record-payment/record-payment.usecase";
+import { RecordInvoiceDeliveryCallbackUseCase } from "../application/use-cases/record-invoice-delivery-callback.usecase";
 import { SendInvoiceUseCase } from "../application/use-cases/send-invoice/send-invoice.usecase";
 import { GetInvoiceByIdUseCase } from "../application/use-cases/get-invoice-by-id/get-invoice-by-id.usecase";
 
@@ -194,6 +196,7 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
     expect(
       isErr(await settle.execute({ ...credit, creditReference: "OVER", amountCents: 3_001 }, ctx))
     ).toBe(true);
+    expect(isErr(await settle.execute({ invoiceId, amountCents: 3_001 }, ctx))).toBe(true);
 
     const final = unwrap(
       await settle.execute({ ...credit, amountCents: 3_000, creditReference: "FINAL" }, ctx)
@@ -202,12 +205,34 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
       status: "SENT",
       totals: { paidCents: 2_000, creditedCents: 8_000, dueCents: 0 },
     });
+    expect(isErr(await settle.execute({ invoiceId, amountCents: 1 }, ctx))).toBe(true);
+    expect(
+      unwrap(await read.execute({ invoiceId }, ctx)).capabilities?.badges.map(({ key }) => key)
+    ).not.toContain("PARTIALLY_PAID");
     expect(await prisma.invoicePayment.count({ where: { invoiceId } })).toBe(1);
     expect(
       await prisma.auditLog.count({
         where: { tenantId, entityId: invoiceId, action: "invoice.credit.applied" },
       })
     ).toBe(2);
+  });
+
+  it("keeps Resend available for a paid invoice without changing its payment status", async () => {
+    const invoiceId = await issue();
+    expect(
+      unwrap(await settle.execute({ invoiceId, amountCents: 10_000 }, ctx)).invoice.status
+    ).toBe("PAID");
+    expect(unwrap(await read.execute({ invoiceId }, ctx)).capabilities?.actions).toContainEqual(
+      expect.objectContaining({ key: "resend", placement: "overflow", enabled: true })
+    );
+    const send = enqueueWith(new PrismaOutboxAdapter(prisma));
+    const delivery = unwrap(await send.execute({ invoiceId, to, attachPdf: false }, ctx));
+    const sendEmail = vi
+      .fn<EmailSenderPort["sendEmail"]>()
+      .mockResolvedValue({ provider: "resend" });
+    await worker(sendEmail).handle(await eventFor(delivery.deliveryId));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(unwrap(await read.execute({ invoiceId }, ctx)).invoice.status).toBe("PAID");
   });
 
   it("rolls back a failed enqueue and safely retries a real delivery record", async () => {
@@ -239,10 +264,17 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
       unwrap(await read.execute({ invoiceId }, ctx)).invoice.emailDeliveries?.[0]?.status
     ).toBe("QUEUED");
 
+    const providerId = randomUUID();
+    const tags = { [INVOICE_DELIVERY_CALLBACK_TAG]: first.deliveryId };
+    const callback = new RecordInvoiceDeliveryCallbackUseCase(deliveries);
+    const delivered = { type: "email.delivered", data: { email_id: providerId, to: [to], tags } };
     const sendEmail = vi
       .fn<EmailSenderPort["sendEmail"]>()
       .mockRejectedValueOnce(new Error("provider temporarily unavailable"))
-      .mockResolvedValue({ provider: "resend", providerMessageId: randomUUID() });
+      .mockImplementationOnce(async () => {
+        expect(await callback.execute(delivered)).toBe("retry");
+        return { provider: "resend", providerMessageId: providerId };
+      });
     const handler = worker(sendEmail);
     const event = await eventFor(first.deliveryId);
     await expect(handler.handle(event)).rejects.toThrow("provider temporarily unavailable");
@@ -253,13 +285,17 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
     expect(sendEmail.mock.calls[0][0].idempotencyKey).toEqual(
       sendEmail.mock.calls[1][0].idempotencyKey
     );
+    for (const [message] of sendEmail.mock.calls) {
+      expect(message.tags).toEqual([
+        { name: INVOICE_DELIVERY_CALLBACK_TAG, value: first.deliveryId },
+      ]);
+    }
 
-    const providerId = sent!.providerMessageId!;
     await deliveries.updateStatusByProviderMessageId(providerId, "DELIVERED", {
       to: "copy@example.invalid",
     });
     expect((await deliveries.findById(workspaceId, first.deliveryId))?.status).toBe("SENT");
-    await deliveries.updateStatusByProviderMessageId(providerId, "DELIVERED", { to });
+    expect(await callback.execute(delivered)).toBe("received");
     await deliveries.updateStatusByProviderMessageId(providerId, "DELAYED", { to });
     await handler.handle(event);
     expect(sendEmail).toHaveBeenCalledTimes(2);

@@ -15,6 +15,10 @@ import { buildToolCtx, validationError } from "../../../ai-copilot/infrastructur
 import { type InvoicesApplication } from "../../application/invoices.application";
 import { mapToolResult } from "./mappers";
 
+const RecordCashPaymentToolInputSchema = RecordPaymentInputSchema.omit({
+  creditReference: true,
+}).strict();
+
 export const buildInvoiceTools = (app: InvoicesApplication): DomainToolPort[] => [
   {
     name: "invoice_get",
@@ -130,9 +134,9 @@ export const buildInvoiceTools = (app: InvoicesApplication): DomainToolPort[] =>
     requiredPermissions: ["sales.payments.record"],
     description: "Record a payment for an invoice.",
     kind: "server",
-    inputSchema: RecordPaymentInputSchema,
+    inputSchema: RecordCashPaymentToolInputSchema,
     execute: async ({ tenantId, workspaceId, userId, input, toolCallId, runId }) => {
-      const parsed = RecordPaymentInputSchema.safeParse(input);
+      const parsed = RecordCashPaymentToolInputSchema.safeParse(input);
       if (!parsed.success) {
         return validationError(parsed.error.flatten());
       }

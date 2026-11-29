@@ -2255,6 +2255,8 @@
       "payment": "Pagamento recebido",
       "credit": "Crédito aprovado",
       "creditReference": "Referência do documento de crédito",
+      "amountExceedsBalance": "O montante excede o saldo em dívida.",
+      "reviewReminderChanged": "A fatura foi alterada. Reveja o saldo atual antes de enviar um lembrete.",
       "invalidCredit": "Introduza a referência do crédito e um valor que não exceda o saldo em dívida.",
       "reviewReminder": "Rever lembrete de pagamento",
       "reviewReminderHint": "Verifique o destinatário e a mensagem antes de enviar. A Corely coloca em fila um lembrete por fatura por dia.",

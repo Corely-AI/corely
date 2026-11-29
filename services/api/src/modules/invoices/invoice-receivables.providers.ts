@@ -15,9 +15,16 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { TENANT_TIMEZONE_PORT } from "../../shared/time/tenant-timezone.token";
 import { GetInvoiceByIdUseCase } from "./application/use-cases/get-invoice-by-id/get-invoice-by-id.usecase";
 import { RecordPaymentUseCase } from "./application/use-cases/record-payment/record-payment.usecase";
+import { RecordInvoiceDeliveryCallbackUseCase } from "./application/use-cases/record-invoice-delivery-callback.usecase";
 import { PrismaInvoiceRepoAdapter } from "./infrastructure/adapters/prisma-invoice-repository.adapter";
 
 export const invoiceReceivablesProviders: Provider[] = [
+  {
+    provide: RecordInvoiceDeliveryCallbackUseCase,
+    useFactory: (deliveries: PrismaInvoiceEmailDeliveryAdapter) =>
+      new RecordInvoiceDeliveryCallbackUseCase(deliveries),
+    inject: [PrismaInvoiceEmailDeliveryAdapter],
+  },
   {
     provide: RecordPaymentUseCase,
     useFactory: (

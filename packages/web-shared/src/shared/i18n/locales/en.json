@@ -2291,6 +2291,8 @@
       "payment": "Payment received",
       "credit": "Approved credit",
       "creditReference": "Credit document reference",
+      "amountExceedsBalance": "The amount exceeds the outstanding balance.",
+      "reviewReminderChanged": "The invoice changed. Review the current balance before sending a reminder.",
       "invalidCredit": "Enter the credit reference and an amount within the outstanding balance.",
       "reviewReminder": "Review payment reminder",
       "reviewReminderHint": "Check the recipient and message before sending. Corely queues one reminder per invoice per day.",

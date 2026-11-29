@@ -16,6 +16,7 @@ export type SendEmailRequest = {
   attachments?: EmailAttachment[];
   replyTo?: string | undefined;
   headers?: Record<string, string>;
+  tags?: Array<{ name: string; value: string }>;
   idempotencyKey?: string | undefined;
 };
 

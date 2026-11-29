@@ -1,6 +1,7 @@
 import { useInvoicesApi, useInvoiceKeys } from "../invoice-runtime";
 import { useRef, useState } from "react";
-import { createIdempotencyKey } from "@corely/api-client";
+import { createIdempotencyKey, normalizeError } from "@corely/api-client";
+import { SessionRequestError } from "@corely/web-shared/session/session-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -26,10 +27,12 @@ export function useSendInvoice() {
     mode: "invoice" | "reminder" = "invoice"
   ) => {
     setIsReminder(mode === "reminder");
-    if (typeof invoiceOrId === "string") {
+    if (typeof invoiceOrId === "string" || mode === "reminder") {
       setIsFetching(true);
       try {
-        const data = await invoicesApi.getInvoice(invoiceOrId);
+        const data = await invoicesApi.getInvoice(
+          typeof invoiceOrId === "string" ? invoiceOrId : invoiceOrId.id
+        );
         setCurrentInvoice(data.invoice);
         setIsOpen(true);
       } catch (err) {
@@ -56,6 +59,19 @@ export function useSendInvoice() {
 
     sending.current = true;
     setIsSending(true);
+    const detailKey = invoiceQueryKeys.detail(currentInvoice.id);
+    const updateReminderReview = (latest: InvoiceDto) => {
+      setCurrentInvoice(latest);
+      if (latest.status !== "SENT" || latest.totals.dueCents === 0 || !latest.dueDate) {
+        setIsOpen(false);
+      }
+      void queryClient.invalidateQueries({ queryKey: detailKey });
+      toast.error(t("invoices.receivables.reviewReminderChanged"));
+    };
+    const reminderChanged = (latest: InvoiceDto) =>
+      latest.status !== "SENT" ||
+      latest.totals.dueCents !== currentInvoice.totals.dueCents ||
+      latest.dueDate !== currentInvoice.dueDate;
     const payload = {
       to: data.to,
       subject: data.subject,
@@ -64,16 +80,20 @@ export function useSendInvoice() {
       ...(isReminder ? { reminderDueCents: currentInvoice.totals.dueCents } : {}),
     };
     const fingerprint = JSON.stringify([currentInvoice.id, payload]);
-    let idempotencyKey = deliveryIntents.current.get(fingerprint);
-    if (!idempotencyKey) {
-      idempotencyKey = createIdempotencyKey();
-      deliveryIntents.current.set(fingerprint, idempotencyKey);
-    }
     try {
       // A previous attempt may have finalized/queued the invoice before its response was lost.
       const latest = await invoicesApi.getInvoice(currentInvoice.id);
+      if (isReminder && reminderChanged(latest.invoice)) {
+        updateReminderReview(latest.invoice);
+        return;
+      }
       if (!isReminder && latest.invoice.status === "DRAFT") {
         await invoicesApi.finalizeInvoice(currentInvoice.id);
+      }
+      let idempotencyKey = deliveryIntents.current.get(fingerprint);
+      if (!idempotencyKey) {
+        idempotencyKey = createIdempotencyKey();
+        deliveryIntents.current.set(fingerprint, idempotencyKey);
       }
       const delivery = await invoicesApi.sendInvoice(currentInvoice.id, {
         ...payload,
@@ -86,9 +106,20 @@ export function useSendInvoice() {
         toast.success(t("invoices.receivables.queued"));
       }
       setIsOpen(false);
-      void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(currentInvoice.id) });
+      void queryClient.invalidateQueries({ queryKey: detailKey });
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
     } catch (err) {
+      const status = err instanceof SessionRequestError ? err.status : normalizeError(err).status;
+      if (isReminder && status === 409) {
+        const latest = await invoicesApi.getInvoice(currentInvoice.id).catch(() => null);
+        if (!latest) {
+          setIsOpen(false);
+          void queryClient.invalidateQueries({ queryKey: detailKey });
+        } else if (reminderChanged(latest.invoice)) {
+          updateReminderReview(latest.invoice);
+          return;
+        }
+      }
       console.error("Failed to send invoice", err);
       toast.error(invoiceActionError(err, t("invoices.email.sendFailed")));
     } finally {

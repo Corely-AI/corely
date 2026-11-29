@@ -29,12 +29,16 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
   }
 
   async createIfAbsent(delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">) {
-    if (await this.findByIdempotencyKey(delivery.tenantId, delivery.idempotencyKey)) {
-      return false;
-    }
     if (
-      delivery.reminderDate &&
-      (await this.findByReminderDate(delivery.tenantId, delivery.invoiceId, delivery.reminderDate))
+      this.deliveries.some(
+        (existing) =>
+          existing.id === delivery.id ||
+          (existing.tenantId === delivery.tenantId &&
+            (existing.idempotencyKey === delivery.idempotencyKey ||
+              (delivery.reminderDate &&
+                existing.invoiceId === delivery.invoiceId &&
+                existing.reminderDate === delivery.reminderDate)))
+      )
     ) {
       return false;
     }
@@ -48,6 +52,17 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
 
   async findByProviderMessageId(providerMessageId: string): Promise<InvoiceEmailDelivery | null> {
     return this.deliveries.find((d) => d.providerMessageId === providerMessageId) ?? null;
+  }
+
+  async hasUnlinkedResendDelivery(deliveryId: string, to: string): Promise<boolean> {
+    return this.deliveries.some(
+      (delivery) =>
+        delivery.id === deliveryId &&
+        delivery.to.toLowerCase() === to.toLowerCase() &&
+        delivery.provider === "resend" &&
+        !delivery.providerMessageId &&
+        (delivery.status === "QUEUED" || delivery.status === "FAILED")
+    );
   }
 
   async create(
@@ -89,7 +104,10 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
     const delivery = this.deliveries.find(
       (d) =>
         d.providerMessageId === providerMessageId &&
-        (!opts?.to || d.to.toLowerCase() === opts.to.toLowerCase())
+        (!opts?.to || d.to.toLowerCase() === opts.to.toLowerCase()) &&
+        (d.status === "SENT" ||
+          d.status === "DELAYED" ||
+          (d.status === "DELIVERED" && status === "BOUNCED"))
     );
     if (delivery) {
       delivery.status = status;
