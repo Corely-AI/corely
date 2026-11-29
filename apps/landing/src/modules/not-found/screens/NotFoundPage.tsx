@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
 import { Container } from "@/shared/components/Container";
 import { buttonVariants } from "@/shared/ui/button";
@@ -23,9 +22,9 @@ export function NotFoundPage() {
               The link might be broken or the page has moved. Use the navigation or head back to the
               homepage.
             </p>
-            <Link className={buttonVariants({ variant: "accent", size: "lg" })} to="/">
+            <a className={buttonVariants({ variant: "accent", size: "lg" })} href="/">
               Back to home
-            </Link>
+            </a>
           </div>
         </Container>
       </section>

@@ -3,6 +3,7 @@
     "deploymentEnabled": false
   },
   "rewrites": [
+    { "source": "/", "destination": "/index.html" },
     { "source": "/web", "destination": "https://corely-web-builder.vercel.app/" },
     { "source": "/web/:match*", "destination": "https://corely-web-builder.vercel.app/" },
     { "source": "/assets/(.*)", "destination": "https://nails.corely.one/assets/$1" },
@@ -13,6 +14,10 @@
       "source": "/docs/:match*",
       "destination": "https://corely-96b9fe9c.mintlify.dev/docs/:match*"
     },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/guides/:slug(from-spreadsheets-to-connected-workflows|self-hosting-business-apps-checklist|customer-details-to-invoice-draft)",
+      "destination": "/guides/:slug.html"
+    },
+    { "source": "/(.*)", "destination": "/secondary-pages.html" }
   ]
 }

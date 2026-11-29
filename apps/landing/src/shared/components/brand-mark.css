@@ -1,0 +1,9 @@
+.brand-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 33px;
+  height: 33px;
+  /* Fill the mark's display area without the PNG's transparent margins. */
+  background: url("../../../../../assets/corely_brand_images/corely_128x128.png") center / 235%
+    no-repeat;
+}

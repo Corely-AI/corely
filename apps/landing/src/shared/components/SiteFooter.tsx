@@ -24,6 +24,9 @@ export function SiteFooter() {
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
               Product
             </div>
+            <a href="/" className="block text-muted-foreground hover:text-foreground">
+              Home
+            </a>
             {footerNav.product.map((item) => (
               <Link
                 key={item.href}

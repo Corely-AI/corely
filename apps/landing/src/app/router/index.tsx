@@ -1,7 +1,6 @@
 import React from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/app/AppShell";
-import { HomePage } from "@/modules/home";
 import { FreelancerPage } from "@/modules/freelancer";
 import { CompanyPage } from "@/modules/company";
 import { DevelopersPage } from "@/modules/developers";
@@ -15,7 +14,6 @@ export const Router = () => (
     <ScrollToTop />
     <Routes>
       <Route element={<AppShell />}>
-        <Route path="/" element={<HomePage />} />
         <Route path="/freelancer" element={<FreelancerPage />} />
         <Route path="/company" element={<CompanyPage />} />
         <Route path="/developers" element={<DevelopersPage />} />
