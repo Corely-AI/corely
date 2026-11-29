@@ -157,3 +157,18 @@ checks invalid ranges, saved and cleared draft values, post-issuance rejection,
 separate PDF issue and service dates, and per-line VAT totals. The earlier
 parallel run hit the existing five-second Prisma transaction timeout in an
 inventory case. The stock test passed in the single-worker run.
+
+API typechecking, build, and the workspace dependency guard passed. The compiled
+API started in a local Docker runtime image with the updated contracts and
+generated Prisma client against the disposable database. `GET /health`
+returned `ok: true`.
+
+The [focused Chrome regression](../../apps/e2e/tests/focused-invoice/invoice-service-period.spec.ts)
+passed with the existing synthetic session fixture on an isolated Vite port.
+It selected the period with the keyboard, verified the invoice date stayed
+separate, reopened the saved draft, then cleared and saved the period. The
+reviewed English screenshots show the
+[desktop keyboard selection](../frontend/images/invoice-correction/invoice-service-period-desktop.png)
+at 1280 × 720 and the
+[saved period on a phone](../frontend/images/invoice-correction/invoice-service-period-mobile.png)
+at 390 × 844.

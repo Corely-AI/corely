@@ -15,10 +15,8 @@ test("saves the service period separately from the invoice date and restores it 
   await period.focus();
   await page.keyboard.press("Enter");
   const grid = page.getByRole("grid");
-  await grid.getByRole("button").filter({ hasText: /^10$/ }).focus();
-  await page.keyboard.press("Enter");
-  await grid.getByRole("button").filter({ hasText: /^13$/ }).focus();
-  await page.keyboard.press("Enter");
+  await grid.getByRole("gridcell", { name: "10", exact: true }).press("Enter");
+  await grid.getByRole("gridcell", { name: "13", exact: true }).press("Enter");
   await page.keyboard.press("Escape");
   await expect(period).toContainText("11/10/2026 → 11/13/2026");
   await page.screenshot({

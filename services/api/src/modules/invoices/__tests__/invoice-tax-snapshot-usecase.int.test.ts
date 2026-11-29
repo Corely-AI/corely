@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
@@ -15,7 +16,6 @@ import { RecordPaymentUseCase } from "../application/use-cases/record-payment/re
 import { UpdateInvoiceUseCase } from "../application/use-cases/update-invoice/update-invoice.usecase";
 import { registerInvoiceTimeLifecycleTests } from "./invoice-time-lifecycle.cases";
 import { assertFractionalStockInvoiceRules } from "./invoice-stock-quantity.cases";
-import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
