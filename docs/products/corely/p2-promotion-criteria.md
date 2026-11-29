@@ -15,7 +15,10 @@ runtime audit or permission to create domains, tables or product subscriptions.
 For each epic, attach a separately reviewed decision under
 [REL-04 / #334](https://github.com/Corely-AI/corely/issues/334), or a documented
 equivalent, **before implementation**. Discovery and backlog creation can proceed
-without promotion. Missing evidence means defer/continue discovery, not “passed.”
+without promotion. Missing evidence keeps the epic in discovery unless a
+recorded decision explicitly authorizes a bounded implementation while that
+evidence remains outstanding. Record any exception and its remaining acceptance
+requirements with the decision.
 
 - [ ] Cite actual recurring customer problems, affected buyer/staff roles,
       frequency/consequences and current workarounds, including negative evidence.
@@ -123,9 +126,10 @@ volume, lost ownership or response delays justify a shared queue.
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-invoices).
 **State: approved for implementation on 29 November 2026.**
 The [recorded maintainer decision](https://github.com/Corely-AI/corely/issues/295#issuecomment-7259165611)
-covers the remaining scope of #353–#356 and directs reuse of the merged invoice
-work. Pilot-demand evidence and qualified format and accountant review are
-still outstanding.
+authorizes the bounded work in #353–#356 to proceed ahead of pilot-demand evidence.
+This exception applies to implementation of those four issues and directs reuse
+of the merged invoice work. Pilot-demand evidence, qualified format review, and
+accountant acceptance remain open requirements.
 
 Problem hypothesis: teams actually need outgoing customer invoices in their
 operational workflow and their existing billing tool/handoff is inadequate.
@@ -182,6 +186,10 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decision for all eight: **conditional / not committed; actual evidence
-not collected; no P2 implementation authorized by STR-04**. REL-04 must attach
-real evidence and a separate decision. Maintenance of existing domains is unaffected.
+Current decisions on 29 November 2026:
+
+- **EP-INVOICES** has a separate maintainer decision authorizing the bounded
+  implementation described above while its evidence and acceptance remain open.
+- **The other seven epics** are conditional and uncommitted. STR-04 recorded
+  promotion criteria. REL-04 or a documented equivalent must provide a separate
+  decision before implementation.

@@ -143,9 +143,10 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
     }
 
     const issuerSnapshot = invoice.issuerSnapshot as IssuerSnapshot | null;
+    const currentLegalEntity = invoice.legalEntity ?? workspace?.legalEntity;
     // A saved issuer describes the issued document, even when optional fields are absent.
-    const legalEntity = issuerSnapshot ? null : (invoice.legalEntity ?? workspace?.legalEntity);
-    const issuerCountry = issuerSnapshot?.address?.country ?? legalEntity?.countryCode;
+    const legalEntity = issuerSnapshot ? null : currentLegalEntity;
+    const issuerCountry = issuerSnapshot?.address?.country ?? currentLegalEntity?.countryCode;
 
     type Address = {
       line1?: string | null;

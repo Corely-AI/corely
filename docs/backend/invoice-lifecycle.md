@@ -40,8 +40,10 @@ display the exact VAT percentage when all lines share one rate, and show the
 VAT amount without a single percentage when rates differ. When the invoice has
 a saved issuer snapshot, the PDF uses only that snapshot for issuer details.
 Older invoices without tax or issuer snapshots still use their respective
-fallbacks. The legacy tax fallback excludes small-business and VAT-exempt
-profiles.
+fallbacks. When the saved issuer is missing a country, the renderer can use the
+linked legal entity's country, or the workspace legal entity's country when the
+invoice has no linked entity, for legacy VAT and currency formatting. The
+fallback excludes small-business and VAT-exempt profiles.
 
 Accounting's existing stock-cost workflow applies
 when Accounting is configured and the invoice draws on recognized inventory.
@@ -67,9 +69,11 @@ archived ID can still resolve to an active product by code. An explicit
 
 API clients can create the linked draft through `POST /invoices` by providing
 `correctsInvoiceId` along with the normal draft fields. The source invoice must
-belong to the current workspace. Existing create, issue and cancel permissions
-apply independently. Invoices with a payment, recorded stock consumption, or
-a stock-cost journal entry require a specialist correction workflow.
+belong to the current workspace. Omit `servicePeriod` to carry forward the
+original dates, pass a revised period to replace them, or pass `null` to clear
+them on the correction draft. Existing create, issue and cancel permissions apply
+independently. Invoices with a payment, recorded stock consumption, or a
+stock-cost journal entry require a specialist correction workflow.
 
 The list's delete and bulk delete actions cancel and hide the invoice while
 preserving its original fields and direct link. Ordinary cancellation keeps
@@ -95,8 +99,10 @@ that the correction index exists and is valid.
 
 Apply the additive service-period migration before starting updated Invoice
 writers and PDF workers. Roll back application code with the service date
-columns in place. Keep PDF renders for invoices with saved service dates on
-workers that can display them.
+columns in place. Keep correction creation and PDF renders for invoices with
+saved service dates on compatible code, or pause the affected routes and render
+jobs until that code is restored. Verify that a correction created without a
+service period retains the original dates before resuming.
 
 During rollback, identify persisted invoices with an issuance timestamp and a
 populated fractional line quantity (`InvoiceLine.draftQuantity`), including

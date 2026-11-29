@@ -172,3 +172,23 @@ reviewed English screenshots show the
 at 1280 × 720 and the
 [saved period on a phone](../frontend/images/invoice-correction/invoice-service-period-mobile.png)
 at 390 × 844.
+
+## PR #587 review follow-up
+
+The legacy PDF renderer uses the linked or workspace legal entity's country
+when the saved issuer lacks one. Saved issuer details still come from the
+snapshot, and committed tax totals still take precedence. Correction creation
+now inherits the original service period when the request omits it. API callers
+can supply a revised period or explicitly clear it on the draft. The promotion
+criteria identify the maintainer's bounded implementation decision and the
+evidence and acceptance requirements that remain open.
+
+- Reproduced both legacy VAT cases and the omitted correction period before
+  fixing them. All ten targeted unit cases and ten migrated Docker PostgreSQL
+  lifecycle cases passed after the fixes.
+- All eight invoice HTTP integration cases passed against disposable Docker
+  PostgreSQL. The correction request omits the period, inherits it through the
+  normal route, and still returns 404 for a different tenant.
+- The three focused Chrome correction and service-period cases passed with
+  synthetic API transport. The changes use the existing screens and PDF layout.
+- API typecheck, build, and the service dependency check passed.

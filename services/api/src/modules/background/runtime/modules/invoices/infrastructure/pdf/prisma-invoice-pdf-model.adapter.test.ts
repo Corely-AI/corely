@@ -99,4 +99,34 @@ describe("issued invoice PDF model", () => {
     expect(prisma.taxProfile.findFirst).toHaveBeenCalledOnce();
     expect(prisma.taxRate.findFirst).not.toHaveBeenCalled();
   });
+
+  it.each(["invoice", "workspace"])(
+    "preserves legacy German VAT using the %s issuer country without adding live issuer fields",
+    async (entitySource) => {
+      const { prisma, getModel } = setup({
+        issuerSnapshot: { name: "Original issuer" },
+        legalEntity: entitySource === "invoice" ? currentIssuer : null,
+      });
+      if (entitySource === "workspace") {
+        prisma.workspace.findFirst.mockResolvedValue({
+          id: "workspace",
+          tenantId: "tenant",
+          legalEntity: currentIssuer,
+        });
+      }
+      prisma.taxProfile.findFirst.mockResolvedValue(null);
+
+      expect(await getModel()).toMatchObject({
+        billFromName: "Original issuer",
+        billFromAddress: undefined,
+        issuerInfo: { taxId: undefined, email: undefined },
+        totals: {
+          subtotal: "60,00 EUR",
+          vatRate: "19%",
+          vatAmount: "11,40 EUR",
+          total: "71,40 EUR",
+        },
+      });
+    }
+  );
 });
