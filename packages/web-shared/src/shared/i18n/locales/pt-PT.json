@@ -2240,6 +2240,35 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Saldo",
+      "outstanding": "Em dívida",
+      "paid": "Pagamentos registados",
+      "credited": "Créditos aplicados",
+      "delivery": "Entrega de e-mail",
+      "noDeliveries": "Não há tentativas de envio registadas.",
+      "queued": "E-mail colocado na fila de envio.",
+      "deliveryError": "O e-mail não foi entregue. Consulte o histórico de entrega.",
+      "recordSettlement": "Registar liquidação",
+      "settlementHint": "Registe dinheiro recebido ou aplique um crédito aprovado fora da Corely.",
+      "settlementKind": "Tipo de liquidação",
+      "payment": "Pagamento recebido",
+      "credit": "Crédito aprovado",
+      "creditReference": "Referência do documento de crédito",
+      "invalidCredit": "Introduza a referência do crédito e um valor que não exceda o saldo em dívida.",
+      "reviewReminder": "Rever lembrete de pagamento",
+      "reviewReminderHint": "Verifique o destinatário e a mensagem antes de enviar. A Corely coloca em fila um lembrete por fatura por dia.",
+      "reminderSubject": "Lembrete de pagamento · {{number}}",
+      "reminderMessage": "Lembramos que estão por pagar {{amount}} da fatura {{number}}.",
+      "deliveryStatus": {
+        "QUEUED": "Em fila",
+        "SENT": "Aceite pelo fornecedor",
+        "DELIVERED": "Entregue",
+        "BOUNCED": "Devolvido ou assinalado como spam",
+        "FAILED": "Falhou",
+        "DELAYED": "Atrasado"
+      }
+    },
     "title": "Faturas",
     "createInvoice": "Criar fatura",
     "createNewInvoice": "Criar nova fatura",

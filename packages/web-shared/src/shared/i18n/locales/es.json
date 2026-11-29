@@ -2240,6 +2240,35 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Saldo",
+      "outstanding": "Pendiente",
+      "paid": "Pagos registrados",
+      "credited": "Créditos aplicados",
+      "delivery": "Entrega de correo",
+      "noDeliveries": "No hay intentos de envío registrados.",
+      "queued": "Correo puesto en cola.",
+      "deliveryError": "El correo no se entregó. Consulta el historial de entrega.",
+      "recordSettlement": "Registrar liquidación",
+      "settlementHint": "Registra dinero recibido o aplica un crédito aprobado fuera de Corely.",
+      "settlementKind": "Tipo de liquidación",
+      "payment": "Pago recibido",
+      "credit": "Crédito aprobado",
+      "creditReference": "Referencia del documento de crédito",
+      "invalidCredit": "Introduce la referencia y un importe que no supere el saldo pendiente.",
+      "reviewReminder": "Revisar recordatorio de pago",
+      "reviewReminderHint": "Revisa el destinatario y el mensaje antes de enviarlo. Corely pone en cola un recordatorio por factura y día.",
+      "reminderSubject": "Recordatorio de pago · {{number}}",
+      "reminderMessage": "Te recordamos que queda pendiente {{amount}} de la factura {{number}}.",
+      "deliveryStatus": {
+        "QUEUED": "En cola",
+        "SENT": "Aceptado por el proveedor",
+        "DELIVERED": "Entregado",
+        "BOUNCED": "Rebotado o marcado como spam",
+        "FAILED": "Fallido",
+        "DELAYED": "Retrasado"
+      }
+    },
     "title": "Facturas",
     "createInvoice": "Crear factura",
     "createNewInvoice": "Crear nueva factura",

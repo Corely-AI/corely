@@ -13,6 +13,7 @@ import { Input } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { useTranslation } from "react-i18next";
+import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
 
 interface SendInvoiceDialogProps {
   open: boolean;
@@ -25,6 +26,7 @@ interface SendInvoiceDialogProps {
     sendCopy: boolean;
   }) => Promise<void>;
   isSending: boolean;
+  isReminder?: boolean;
 }
 
 export function SendInvoiceDialog({
@@ -33,6 +35,7 @@ export function SendInvoiceDialog({
   invoice,
   onSend,
   isSending,
+  isReminder = false,
 }: SendInvoiceDialogProps) {
   const { t } = useTranslation();
   const [to, setTo] = useState("");
@@ -43,28 +46,39 @@ export function SendInvoiceDialog({
     if (open && invoice) {
       setTo(invoice.billToEmail || "");
       setSubject(
-        t("invoices.email.subject", {
+        t(isReminder ? "invoices.receivables.reminderSubject" : "invoices.email.subject", {
           number: invoice.number ?? "",
           brand: t("common.appName"),
         })
       );
-      setMessage("");
+      setMessage(
+        isReminder
+          ? t("invoices.receivables.reminderMessage", {
+              number: invoice.number ?? "",
+              amount: formatMoney(invoice.totals.dueCents, t("common.locale"), invoice.currency),
+            })
+          : ""
+      );
     }
-  }, [open, invoice, t]);
+  }, [open, invoice, isReminder, t]);
 
   const handleSend = () => {
-    if (!to) {
+    if (!to.trim() || (isReminder && !message.trim())) {
       return;
     }
-    void onSend({ to, subject, message, sendCopy: false });
+    void onSend({ to: to.trim(), subject, message, sendCopy: false });
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[650px]">
         <DialogHeader>
-          <DialogTitle>{t("invoices.email.title")}</DialogTitle>
-          <DialogDescription>{t("invoices.email.subtitle")}</DialogDescription>
+          <DialogTitle>
+            {t(isReminder ? "invoices.receivables.reviewReminder" : "invoices.email.title")}
+          </DialogTitle>
+          <DialogDescription>
+            {t(isReminder ? "invoices.receivables.reviewReminderHint" : "invoices.email.subtitle")}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6 py-4">
@@ -115,7 +129,7 @@ export function SendInvoiceDialog({
             </Button>
             <Button
               onClick={handleSend}
-              disabled={isSending || !to}
+              disabled={isSending || !to.trim() || (isReminder && !message.trim())}
               className="bg-blue-500 hover:bg-blue-600 text-white"
             >
               {isSending ? t("invoices.email.sending") : t("invoices.email.send")}

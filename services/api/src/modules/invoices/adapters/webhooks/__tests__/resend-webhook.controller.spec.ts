@@ -57,7 +57,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -79,7 +79,7 @@ describe("ResendWebhookController", () => {
         data: {
           email_id: "email-123",
           from: "sender@example.com",
-          to: ["recipient@example.com"],
+          to: ["customer@example.com"],
           subject: "Test",
         },
       });
@@ -101,13 +101,13 @@ describe("ResendWebhookController", () => {
 
       // Assert
       expect(mockResendInstance.webhooks.verify).toHaveBeenCalledWith({
-        body: mockRequest.rawBody!.toString("utf-8"),
+        payload: mockRequest.rawBody!.toString("utf-8"),
         headers: {
-          "svix-id": "msg_123",
-          "svix-timestamp": "1234567890",
-          "svix-signature": "v1,signature123",
+          id: "msg_123",
+          timestamp: "1234567890",
+          signature: "v1,signature123",
         },
-        secret: "test-webhook-secret",
+        webhookSecret: "test-webhook-secret",
       });
 
       expect(mockResponse.status).toHaveBeenCalledWith(200);
@@ -163,7 +163,7 @@ describe("ResendWebhookController", () => {
     beforeEach(() => {
       // Mock verification to always succeed
       mockResendInstance.webhooks.verify.mockImplementation((arg: any) => {
-        const payload = typeof arg === "string" ? arg : arg.body;
+        const payload = typeof arg === "string" ? arg : arg.payload;
         return JSON.parse(payload);
       });
     });
@@ -188,7 +188,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -222,7 +222,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -256,7 +256,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -290,7 +290,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -324,7 +324,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -358,7 +358,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "email-123",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })
@@ -382,7 +382,7 @@ describe("ResendWebhookController", () => {
           data: {
             email_id: "non-existent-email",
             from: "sender@example.com",
-            to: ["recipient@example.com"],
+            to: ["customer@example.com"],
             subject: "Test",
           },
         })

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
 import type { InvoiceDto } from "@corely/contracts";
+import { invoiceActionError } from "../utils/invoice-action-error";
 
 export function useSendInvoice() {
   const invoicesApi = useInvoicesApi();
@@ -15,11 +16,16 @@ export function useSendInvoice() {
   const [isOpen, setIsOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
+  const [isReminder, setIsReminder] = useState(false);
   const [currentInvoice, setCurrentInvoice] = useState<InvoiceDto | null>(null);
   const sending = useRef(false);
   const deliveryIntents = useRef(new Map<string, string>());
 
-  const openSendDialog = async (invoiceOrId: InvoiceDto | string) => {
+  const openSendDialog = async (
+    invoiceOrId: InvoiceDto | string,
+    mode: "invoice" | "reminder" = "invoice"
+  ) => {
+    setIsReminder(mode === "reminder");
     if (typeof invoiceOrId === "string") {
       setIsFetching(true);
       try {
@@ -50,7 +56,13 @@ export function useSendInvoice() {
 
     sending.current = true;
     setIsSending(true);
-    const payload = { to: data.to, subject: data.subject, message: data.message, attachPdf: false };
+    const payload = {
+      to: data.to,
+      subject: data.subject,
+      message: data.message,
+      attachPdf: false,
+      ...(isReminder ? { reminderDueCents: currentInvoice.totals.dueCents } : {}),
+    };
     const fingerprint = JSON.stringify([currentInvoice.id, payload]);
     let idempotencyKey = deliveryIntents.current.get(fingerprint);
     if (!idempotencyKey) {
@@ -60,21 +72,25 @@ export function useSendInvoice() {
     try {
       // A previous attempt may have finalized/queued the invoice before its response was lost.
       const latest = await invoicesApi.getInvoice(currentInvoice.id);
-      if (latest.invoice.status === "DRAFT") {
+      if (!isReminder && latest.invoice.status === "DRAFT") {
         await invoicesApi.finalizeInvoice(currentInvoice.id);
       }
-      await invoicesApi.sendInvoice(currentInvoice.id, {
+      const delivery = await invoicesApi.sendInvoice(currentInvoice.id, {
         ...payload,
         idempotencyKey,
       });
       deliveryIntents.current.delete(fingerprint);
-      toast.success(t("invoices.email.sent"));
+      if (delivery?.status === "FAILED" || delivery?.status === "BOUNCED") {
+        toast.error(t("invoices.receivables.deliveryError"));
+      } else {
+        toast.success(t("invoices.receivables.queued"));
+      }
       setIsOpen(false);
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(currentInvoice.id) });
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
     } catch (err) {
       console.error("Failed to send invoice", err);
-      toast.error(t("invoices.email.sendFailed"));
+      toast.error(invoiceActionError(err, t("invoices.email.sendFailed")));
     } finally {
       sending.current = false;
       setIsSending(false);
@@ -85,6 +101,7 @@ export function useSendInvoice() {
     isOpen,
     setIsOpen,
     isSending,
+    isReminder,
     isFetching,
     currentInvoice,
     openSendDialog,

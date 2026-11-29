@@ -1,3 +1,4 @@
+import { invoiceReceivablesProviders } from "./invoice-receivables.providers";
 import { invoiceFinalizationPolicies } from "./invoice-extensions";
 import { Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
@@ -265,7 +266,8 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         repo: PrismaInvoiceRepoAdapter,
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         outbox: OutboxPort,
-        idGen: any,
+        unitOfWork: UnitOfWorkPort,
+        idGen: IdGeneratorPort,
         clock: any,
         reminderState: InvoiceReminderStatePort,
         reminderSettings: InvoiceReminderSettingsPort,
@@ -277,6 +279,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
           invoiceRepo: repo,
           deliveryRepo,
           outbox,
+          unitOfWork,
           idGenerator: idGen,
           clock,
           reminderState,
@@ -288,6 +291,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         PrismaInvoiceRepoAdapter,
         PrismaInvoiceEmailDeliveryAdapter,
         OUTBOX_PORT,
+        UNIT_OF_WORK,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         INVOICE_REMINDER_STATE_PORT,
@@ -330,17 +334,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         TENANT_TIMEZONE_PORT,
       ],
     },
-    {
-      provide: RecordPaymentUseCase,
-      useFactory: (repo: PrismaInvoiceRepoAdapter, idGen: any, clock: any) =>
-        new RecordPaymentUseCase({
-          logger: new NestLoggerAdapter(),
-          invoiceRepo: repo,
-          idGenerator: idGen,
-          clock,
-        }),
-      inject: [PrismaInvoiceRepoAdapter, ID_GENERATOR_TOKEN, CLOCK_PORT_TOKEN],
-    },
+    ...invoiceReceivablesProviders,
     {
       provide: CancelInvoiceUseCase,
       useFactory: (
@@ -365,12 +359,6 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         AUDIT_PORT,
         InvoiceAccountingAdapter,
       ],
-    },
-    {
-      provide: GetInvoiceByIdUseCase,
-      useFactory: (repo: PrismaInvoiceRepoAdapter) =>
-        new GetInvoiceByIdUseCase({ logger: new NestLoggerAdapter(), invoiceRepo: repo }),
-      inject: [PrismaInvoiceRepoAdapter],
     },
     {
       provide: ListInvoicesUseCase,

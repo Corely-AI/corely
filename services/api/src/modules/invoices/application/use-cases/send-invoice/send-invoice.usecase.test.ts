@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SendInvoiceUseCase } from "./send-invoice.usecase";
 import { InvoiceAggregate } from "../../../domain/invoice.aggregate";
@@ -17,6 +18,22 @@ class FakeDeliveryRepo implements InvoiceEmailDeliveryRepoPort {
 
   async findByIdempotencyKey(_tenantId: string, idempotencyKey: string) {
     return this.deliveries.find((d) => d.idempotencyKey === idempotencyKey) ?? null;
+  }
+
+  async findByReminderDate(tenantId: string, invoiceId: string, reminderDate: string) {
+    return (
+      this.deliveries.find(
+        (delivery) =>
+          delivery.tenantId === tenantId &&
+          delivery.invoiceId === invoiceId &&
+          delivery.reminderDate === reminderDate
+      ) ?? null
+    );
+  }
+
+  async createIfAbsent(delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">) {
+    await this.create(delivery);
+    return true;
   }
 
   async findById(_tenantId: string, deliveryId: string) {
@@ -160,6 +177,7 @@ describe("SendInvoiceUseCase", () => {
       invoiceRepo: repo,
       deliveryRepo,
       outbox,
+      unitOfWork: { withinTransaction: (fn) => fn({} as TransactionContext) },
       idGenerator: { newId: () => "id-1" } as any,
       clock,
       reminderState,

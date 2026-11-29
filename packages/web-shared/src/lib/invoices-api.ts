@@ -14,6 +14,7 @@ import type {
   InvoiceDto,
   InvoiceCapabilities,
   RecordPaymentInput,
+  SendInvoiceOutput,
   UpdateInvoiceInput,
   ListInvoicesInput,
   ListInvoicesOutput,
@@ -154,22 +155,18 @@ export class InvoicesApi {
       bcc?: string[];
       attachPdf?: boolean;
       idempotencyKey?: string;
+      reminderDueCents?: number;
     }
-  ): Promise<InvoiceDto> {
+  ): Promise<SendInvoiceOutput> {
     const requestIdempotencyKey = payload?.idempotencyKey ?? this.http.generateIdempotencyKey();
     const requestPayload = {
       ...(payload || {}),
       idempotencyKey: requestIdempotencyKey,
     };
-    const result = await this.http.post<{ invoice: InvoiceDto }>(
-      `/invoices/${id}/send`,
-      requestPayload,
-      {
-        idempotencyKey: requestIdempotencyKey,
-        correlationId: this.http.generateCorrelationId(),
-      }
-    );
-    return result.invoice;
+    return this.http.post<SendInvoiceOutput>(`/invoices/${id}/send`, requestPayload, {
+      idempotencyKey: requestIdempotencyKey,
+      correlationId: this.http.generateCorrelationId(),
+    });
   }
 
   /**
@@ -249,15 +246,16 @@ export class InvoicesApi {
    * Record a payment for an invoice
    */
   async recordPayment(input: RecordPaymentInput): Promise<InvoiceDto> {
-    const result = await this.http.post<{ invoice: InvoiceDto }>(
-      `/invoices/${input.invoiceId}/payments`,
-      { amountCents: input.amountCents, paidAt: input.paidAt, note: input.note },
+    const { invoiceId, ...settlement } = input;
+    const result = await this.http.post<InvoiceDto | { invoice: InvoiceDto }>(
+      `/invoices/${invoiceId}/payments`,
+      settlement,
       {
-        idempotencyKey: this.http.generateIdempotencyKey(),
+        idempotencyKey: input.idempotencyKey ?? this.http.generateIdempotencyKey(),
         correlationId: this.http.generateCorrelationId(),
       }
     );
-    return result.invoice;
+    return "invoice" in result ? result.invoice : result;
   }
 
   /**

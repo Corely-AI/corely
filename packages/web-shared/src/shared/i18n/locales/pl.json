@@ -2240,6 +2240,35 @@
     "hour": "godz."
   },
   "invoices": {
+    "receivables": {
+      "balance": "Saldo",
+      "outstanding": "Do zapłaty",
+      "paid": "Zarejestrowane płatności",
+      "credited": "Uwzględnione uznania",
+      "delivery": "Dostarczenie e-maila",
+      "noDeliveries": "Nie zarejestrowano prób wysyłki.",
+      "queued": "E-mail dodano do kolejki.",
+      "deliveryError": "E-mail nie został dostarczony. Sprawdź historię dostarczenia.",
+      "recordSettlement": "Zarejestruj rozliczenie",
+      "settlementHint": "Zarejestruj otrzymane środki lub zastosuj uznanie zatwierdzone poza Corely.",
+      "settlementKind": "Typ rozliczenia",
+      "payment": "Otrzymana płatność",
+      "credit": "Zatwierdzone uznanie",
+      "creditReference": "Numer dokumentu uznania",
+      "invalidCredit": "Wpisz numer uznania i kwotę nieprzekraczającą salda do zapłaty.",
+      "reviewReminder": "Sprawdź przypomnienie o płatności",
+      "reviewReminderHint": "Sprawdź odbiorcę i wiadomość przed wysłaniem. Corely dodaje do kolejki jedno przypomnienie na fakturę dziennie.",
+      "reminderSubject": "Przypomnienie o płatności · {{number}}",
+      "reminderMessage": "Przypominamy, że do zapłaty z faktury {{number}} pozostaje {{amount}}.",
+      "deliveryStatus": {
+        "QUEUED": "W kolejce",
+        "SENT": "Przyjęto przez dostawcę",
+        "DELIVERED": "Dostarczono",
+        "BOUNCED": "Odrzucono lub zgłoszono jako spam",
+        "FAILED": "Niepowodzenie",
+        "DELAYED": "Opóźniono"
+      }
+    },
     "title": "Faktury",
     "createInvoice": "Utwórz fakturę",
     "createNewInvoice": "Utwórz nową fakturę",

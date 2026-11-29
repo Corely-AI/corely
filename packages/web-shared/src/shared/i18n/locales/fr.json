@@ -2240,6 +2240,35 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Solde",
+      "outstanding": "Reste à payer",
+      "paid": "Paiements enregistrés",
+      "credited": "Avoirs appliqués",
+      "delivery": "Remise des e-mails",
+      "noDeliveries": "Aucune tentative d’envoi enregistrée.",
+      "queued": "E-mail mis en file d’attente.",
+      "deliveryError": "L’e-mail n’a pas été remis. Consultez l’historique des envois.",
+      "recordSettlement": "Enregistrer un règlement",
+      "settlementHint": "Enregistrez un paiement reçu ou appliquez un avoir approuvé en dehors de Corely.",
+      "settlementKind": "Type de règlement",
+      "payment": "Paiement reçu",
+      "credit": "Avoir approuvé",
+      "creditReference": "Référence du document d’avoir",
+      "invalidCredit": "Saisissez la référence et un montant qui ne dépasse pas le solde restant.",
+      "reviewReminder": "Vérifier le rappel de paiement",
+      "reviewReminderHint": "Vérifiez le destinataire et le message avant l’envoi. Corely met en file un rappel par facture et par jour.",
+      "reminderSubject": "Rappel de paiement · {{number}}",
+      "reminderMessage": "Nous vous rappelons qu’il reste {{amount}} à régler sur la facture {{number}}.",
+      "deliveryStatus": {
+        "QUEUED": "En attente d’envoi",
+        "SENT": "Accepté par le prestataire",
+        "DELIVERED": "Remis",
+        "BOUNCED": "Rejeté ou signalé comme indésirable",
+        "FAILED": "Échec",
+        "DELAYED": "Retardé"
+      }
+    },
     "title": "Factures",
     "createInvoice": "Créer une facture",
     "createNewInvoice": "Créer une nouvelle facture",

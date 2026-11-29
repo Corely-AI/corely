@@ -32,7 +32,7 @@ import {
 import { isErr } from "@corely/kernel";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import { parseListQuery } from "../../../../shared/http/pagination";
-import { buildUseCaseContext, mapResultToHttp } from "./mappers";
+import { buildUseCaseContext, mapResultToHttp, resolveIdempotencyKey } from "./mappers";
 import { ModuleRef } from "@nestjs/core";
 import { DocumentsApplication } from "../../../documents/application/documents.application";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
@@ -157,7 +157,11 @@ export class InvoicesHttpController {
     @Body() body: unknown,
     @Req() req: Request
   ) {
-    const input = RecordPaymentInputSchema.parse({ ...(body as object), invoiceId });
+    const input = RecordPaymentInputSchema.parse({
+      idempotencyKey: resolveIdempotencyKey(req),
+      ...(body as object),
+      invoiceId,
+    });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.recordPayment.execute(input, ctx);
     return mapResultToHttp(result).invoice;

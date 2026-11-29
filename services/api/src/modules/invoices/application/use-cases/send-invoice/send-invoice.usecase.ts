@@ -13,6 +13,9 @@ import {
   ok,
   RequireTenant,
   type ClockPort,
+  type TransactionContext,
+  type UnitOfWorkPort,
+  isErr,
 } from "@corely/kernel";
 import { type SendInvoiceInput, type SendInvoiceOutput } from "@corely/contracts";
 import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
@@ -23,18 +26,17 @@ import {
   type InvoiceEmailDeliveryRepoPort,
   type InvoiceReminderStatePort,
   type InvoiceReminderSettingsPort,
-  INVOICE_REMINDER_STATE_PORT,
-  INVOICE_REMINDER_SETTINGS_PORT,
 } from "@corely/kernel";
 import { createHash } from "crypto";
-import { computeNextReminderAt } from "../../helpers/reminder-schedule";
-import type { AuditPort } from "@/shared/ports/audit.port";
+import { computeNextReminderAt, reminderLocalDate } from "../../helpers/reminder-schedule";
+import type { AuditPort } from "@corely/kernel";
 
 type Deps = {
   logger: LoggerPort;
   invoiceRepo: InvoiceRepoPort;
   deliveryRepo: InvoiceEmailDeliveryRepoPort;
   outbox: OutboxPort;
+  unitOfWork: UnitOfWorkPort;
   idGenerator: IdGeneratorPort;
   clock: ClockPort;
   reminderState: InvoiceReminderStatePort;
@@ -53,8 +55,9 @@ export class SendInvoiceUseCase extends BaseUseCase<SendInvoiceInput, SendInvoic
     input: SendInvoiceInput,
     ctx: UseCaseContext
   ): Promise<Result<SendInvoiceOutput, UseCaseError>> {
-    if (!ctx.workspaceId) {
-      return err(new ValidationError("workspaceId missing from context"));
+    const { tenantId, workspaceId } = ctx;
+    if (!workspaceId || !tenantId) {
+      return err(new ValidationError("Tenant and workspace context are required"));
     }
 
     // 1. Validate invoice exists + belongs to workspace
@@ -72,66 +75,144 @@ export class SendInvoiceUseCase extends BaseUseCase<SendInvoiceInput, SendInvoic
       return err(new ConflictError("Cannot send a canceled invoice."));
     }
 
-    // 3. Compute idempotency key
+    const { deliveryRepo, outbox, unitOfWork, clock, idGenerator, tenantTimeZone, audit } =
+      this.useCaseDeps;
+    const isReminder = input.reminderDueCents !== undefined;
+    const scheduled = ctx.metadata?.scheduledInvoiceReminder === true;
+    const reminderDate = isReminder
+      ? reminderLocalDate(clock.now(), (await tenantTimeZone.getTenantTimeZone(tenantId)) ?? "UTC")
+      : undefined;
     const idempotencyKey =
-      input.idempotencyKey ?? this.generateIdempotencyKey(input.invoiceId, input.to);
+      input.idempotencyKey ??
+      (reminderDate
+        ? buildIdempotencyKey("invoice-reminder-reviewed", input.invoiceId, reminderDate)
+        : this.generateIdempotencyKey(input.invoiceId, input.to));
 
-    // 4. Check for existing delivery (idempotency)
-    const existingDelivery = await this.useCaseDeps.deliveryRepo.findByIdempotencyKey(
-      ctx.workspaceId,
-      idempotencyKey
+    const findExisting = async (tx: TransactionContext) =>
+      (await deliveryRepo.findByIdempotencyKey(workspaceId, idempotencyKey, tx)) ??
+      (reminderDate
+        ? await deliveryRepo.findByReminderDate(workspaceId, input.invoiceId, reminderDate, tx)
+        : null);
+
+    const result = await unitOfWork.withinTransaction(
+      async (tx): Promise<Result<SendInvoiceOutput, UseCaseError>> => {
+        const replay = async () => {
+          const existing = await findExisting(tx);
+          if (!existing) {
+            return null;
+          }
+          if (
+            existing.invoiceId !== input.invoiceId ||
+            existing.to.toLowerCase() !== input.to.toLowerCase()
+          ) {
+            return err(
+              new ConflictError(
+                "This email request has already been used for a different invoice or recipient."
+              )
+            );
+          }
+          return ok({ deliveryId: existing.id, status: existing.status });
+        };
+        const previous = await replay();
+        if (previous) {
+          return previous;
+        }
+
+        if (reminderDate) {
+          if (!scheduled && (!ctx.userId || !input.message?.trim())) {
+            return err(
+              new ValidationError("Review the reminder recipient and message before sending.")
+            );
+          }
+          if (invoice.status !== "SENT" || invoice.totals.dueCents !== input.reminderDueCents) {
+            return err(
+              new ConflictError(
+                "The outstanding balance has changed. Refresh the invoice before sending a reminder."
+              )
+            );
+          }
+          if (invoice.dueDate && invoice.dueDate >= reminderDate) {
+            return err(new ConflictError("The invoice is not overdue in the tenant's timezone."));
+          }
+          if (!scheduled && !invoice.dueDate) {
+            return err(new ConflictError("A reviewed reminder requires an invoice due date."));
+          }
+        }
+
+        const deliveryId = idGenerator.newId();
+        const created = await deliveryRepo.createIfAbsent(
+          {
+            id: deliveryId,
+            tenantId: workspaceId,
+            invoiceId: input.invoiceId,
+            to: input.to,
+            status: "QUEUED",
+            provider: process.env.EMAIL_PROVIDER ?? "resend",
+            idempotencyKey,
+            reminderDate,
+          },
+          tx
+        );
+        if (!created) {
+          return (
+            (await replay()) ??
+            err(new ConflictError("The delivery could not be queued. Try again."))
+          );
+        }
+
+        await outbox.enqueue(
+          {
+            tenantId: workspaceId,
+            eventType: "invoice.email.requested",
+            payload: {
+              deliveryId,
+              invoiceId: input.invoiceId,
+              to: input.to,
+              cc: input.cc,
+              bcc: input.bcc,
+              subject: input.subject,
+              message: input.message,
+              attachPdf: input.attachPdf,
+              locale: input.locale,
+              idempotencyKey: buildIdempotencyKey("invoice-delivery", deliveryId),
+              ...(isReminder ? { reminderRevision: invoice.revision } : {}),
+            },
+            correlationId: ctx.correlationId,
+          },
+          tx
+        );
+
+        if (isReminder && !scheduled) {
+          await audit.log(
+            {
+              tenantId,
+              userId: ctx.userId!,
+              action: "invoice.reminder.reviewed",
+              entityType: "Invoice",
+              entityId: invoice.id,
+              metadata: {
+                workspaceId,
+                deliveryId,
+                reminderDate,
+                outstandingCents: input.reminderDueCents,
+              },
+            },
+            tx
+          );
+        }
+        return ok({ deliveryId, status: "QUEUED" });
+      }
     );
 
-    if (existingDelivery) {
-      // Already queued or sent
+    if (!isErr(result) && !isReminder) {
       await this.ensureSentAndReminderState(invoice, ctx);
-      return ok({
-        deliveryId: existingDelivery.id,
-        status: existingDelivery.status,
-      });
     }
-
-    // 5. Create delivery record with status QUEUED
-    const deliveryId = this.useCaseDeps.idGenerator.newId();
-    await this.useCaseDeps.deliveryRepo.create({
-      id: deliveryId,
-      tenantId: ctx.workspaceId,
-      invoiceId: input.invoiceId,
-      to: input.to,
-      status: "QUEUED",
-      provider: process.env.EMAIL_PROVIDER ?? "resend",
-      idempotencyKey,
-    });
-
-    // 6. Write outbox event
-    const payload = {
-      deliveryId,
-      invoiceId: input.invoiceId,
-      to: input.to,
-      cc: input.cc,
-      bcc: input.bcc,
-      subject: input.subject,
-      message: input.message,
-      attachPdf: input.attachPdf,
-      locale: input.locale,
-      idempotencyKey,
-    };
-
-    await this.useCaseDeps.outbox.enqueue({
-      tenantId: ctx.workspaceId,
-      eventType: "invoice.email.requested",
-      payload,
-      correlationId: ctx.correlationId,
-    });
-
-    await this.ensureSentAndReminderState(invoice, ctx);
-
-    return ok({ deliveryId, status: "QUEUED" });
+    return result;
   }
 
   private async ensureSentAndReminderState(invoice: InvoiceAggregate, ctx: UseCaseContext) {
     const now = this.useCaseDeps.clock.now();
-    if (invoice.status !== "SENT") {
+    if (invoice.status !== "SENT" && !invoice.sentAt) {
       const expectedRevision: number = invoice.revision;
       invoice.markSent(now, now);
       try {
@@ -152,7 +233,12 @@ export class SendInvoiceUseCase extends BaseUseCase<SendInvoiceInput, SendInvoic
       ctx.tenantId,
       ctx.workspaceId!
     );
-    if (policy.maxReminders > 0 && policy.startAfterDays > 0) {
+    if (
+      policy.automaticSend !== false &&
+      policy.maxReminders > 0 &&
+      policy.startAfterDays > 0 &&
+      invoice.totals.dueCents > 0
+    ) {
       const existingState = await this.useCaseDeps.reminderState.findByInvoice(
         ctx.tenantId,
         invoice.id
@@ -167,6 +253,7 @@ export class SendInvoiceUseCase extends BaseUseCase<SendInvoiceInput, SendInvoic
         tenantTimeZone: tenantTz,
         baseInstant: sentAt,
         intervalDays: policy.startAfterDays,
+        notBeforeLocalDate: invoice.dueDate ?? undefined,
         sendOnlyOnWeekdays: policy.sendOnlyOnWeekdays,
       });
 

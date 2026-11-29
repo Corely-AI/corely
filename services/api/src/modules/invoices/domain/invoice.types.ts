@@ -23,6 +23,15 @@ export type InvoicePayment = {
   amountCents: number;
   paidAt: Date;
   note?: string;
+  idempotencyKey?: string;
+};
+
+export type InvoiceCreditAdjustment = {
+  id: string;
+  reference: string;
+  amountCents: number;
+  appliedAt: Date;
+  note?: string;
 };
 
 export type InvoiceTotals = {
@@ -31,6 +40,7 @@ export type InvoiceTotals = {
   discountCents: number;
   totalCents: number;
   paidCents: number;
+  creditedCents: number;
   dueCents: number;
 };
 

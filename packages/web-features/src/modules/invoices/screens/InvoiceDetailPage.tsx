@@ -29,11 +29,13 @@ import {
 import type { InvoiceEmailDraftLanguage, UpdateInvoiceInput } from "@corely/contracts";
 import { InvoiceFooter } from "../components/InvoiceFooter";
 import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
+import { InvoiceReceivables } from "../components/invoice-receivables";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
 
 import { generateInvoiceNumber } from "../utils/invoice-generators";
+import { useInvoiceSettlement } from "../hooks/use-invoice-settlement";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
 import { InvoiceTimeDraftNotice, InvoiceTimeSourceLink } from "../components/invoice-time-controls";
@@ -65,6 +67,17 @@ export default function InvoiceDetailPage() {
     queryKey: invoiceQueryKeys.detail(id ?? ""),
     queryFn: () => (id ? invoicesApi.getInvoice(id) : Promise.reject("Missing id")),
     enabled: Boolean(id),
+    refetchInterval: ({ state }) =>
+      state.data?.invoice.emailDeliveries?.some(
+        (delivery) =>
+          (delivery.status === "QUEUED" ||
+            delivery.status === "SENT" ||
+            delivery.status === "DELAYED" ||
+            delivery.status === "FAILED") &&
+          Date.now() - new Date(delivery.createdAt).getTime() < 5 * 60_000
+      )
+        ? 5_000
+        : false,
   });
 
   const invoice = invoiceData?.invoice;
@@ -72,20 +85,6 @@ export default function InvoiceDetailPage() {
   const originalInvoiceId = invoice?.sourceType === "invoice_correction" ? invoice.sourceId : null;
   const capabilities = invoiceData?.capabilities;
   const isViewOnly = invoice ? invoice.status !== "DRAFT" : false;
-  const outstandingGrossDueCents = useMemo(() => {
-    if (!invoice) {
-      return 0;
-    }
-
-    const dueCents = Math.max(0, invoice.totals?.dueCents ?? 0);
-    const totalMinusPaidCents = Math.max(
-      0,
-      (invoice.totals?.totalCents ?? 0) - (invoice.totals?.paidCents ?? 0)
-    );
-
-    // Prefer the gross outstanding amount if backend dueCents is lower.
-    return Math.max(dueCents, totalMinusPaidCents);
-  }, [invoice]);
 
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -93,17 +92,13 @@ export default function InvoiceDetailPage() {
     isOpen: sendDialogOpen,
     setIsOpen: setSendDialogOpen,
     isSending,
+    isReminder,
     currentInvoice,
     openSendDialog,
     handleSend: handleSendInvoice,
   } = useSendInvoice();
 
-  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
-  const [paymentAmount, setPaymentAmount] = useState<string>("");
-  const [paymentDate, setPaymentDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10)
-  );
-  const [paymentNote, setPaymentNote] = useState<string>("");
+  const settlement = useInvoiceSettlement(invoice);
 
   const methods = useForm<InvoiceFormData>({
     resolver: zodResolver(invoiceFormSchema),
@@ -129,10 +124,7 @@ export default function InvoiceDetailPage() {
       return;
     }
     reset(invoiceFormValues(invoice));
-    setPaymentAmount(
-      outstandingGrossDueCents > 0 ? (outstandingGrossDueCents / 100).toFixed(2) : ""
-    );
-  }, [invoice, outstandingGrossDueCents, reset]);
+  }, [invoice, reset]);
 
   const { downloadPdfWithWait, ensureInvoicePdfDefaults, logPdfDebug } = useInvoicePdfDownload({
     id,
@@ -223,7 +215,7 @@ export default function InvoiceDetailPage() {
             await downloadPdfWithWait(id, { forceRegenerate: true });
             return;
           case "record_payment":
-            setPaymentDialogOpen(true);
+            settlement.openDialog();
             return;
           case "cancel":
             await invoicesApi.cancelInvoice(id);
@@ -252,7 +244,7 @@ export default function InvoiceDetailPage() {
             navigate(`/audit?entity=invoice&id=${id}`);
             return;
           case "send_reminder":
-            toast.info(t("invoices.notifications.reminderSoon"));
+            await openSendDialog(invoice, "reminder");
             return;
         }
         void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id ?? "") });
@@ -270,7 +262,8 @@ export default function InvoiceDetailPage() {
       i18n.language,
       id,
       invoice,
-      invoice?.status,
+      settlement.openDialog,
+      openSendDialog,
       navigate,
       queryClient,
       t,
@@ -320,39 +313,6 @@ export default function InvoiceDetailPage() {
     }
   };
 
-  const recordPayment = () => {
-    if (!id) {
-      return;
-    }
-    const amountCents = Math.round(parseFloat(paymentAmount || "0") * 100);
-    if (!amountCents || Number.isNaN(amountCents)) {
-      toast.error(t("invoices.errors.invalidAmount"));
-      return;
-    }
-    setIsProcessing(true);
-    invoicesApi
-      .recordPayment({
-        invoiceId: id,
-        amountCents,
-        paidAt: paymentDate ? new Date(paymentDate).toISOString() : undefined,
-        note: paymentNote || undefined,
-      })
-      .then(() => {
-        setPaymentDialogOpen(false);
-        setPaymentNote("");
-        void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id ?? "") });
-        void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
-        toast.success(t("common.success"));
-      })
-      .catch((err) => {
-        console.error("Record payment failed", err);
-        toast.error(t("invoices.payments.recordFailed"));
-      })
-      .finally(() => {
-        setIsProcessing(false);
-      });
-  };
-
   if (isLoading) {
     return (
       <LoadingSkeleton
@@ -389,7 +349,7 @@ export default function InvoiceDetailPage() {
         <InvoiceDetailHeader
           invoice={invoice}
           capabilities={capabilities}
-          isProcessing={isProcessing}
+          isProcessing={isProcessing || settlement.dialogProps.isProcessing}
           onTransition={handleTransition}
           onAction={handleAction}
         />
@@ -415,21 +375,12 @@ export default function InvoiceDetailPage() {
           invoice={currentInvoice || invoice}
           onSend={handleSendInvoice}
           isSending={isSending}
+          isReminder={isReminder}
         />
 
         <InvoicePaymentDialog
-          open={paymentDialogOpen}
-          onOpenChange={setPaymentDialogOpen}
-          paymentAmount={paymentAmount}
-          paymentDate={paymentDate}
-          paymentNote={paymentNote}
-          onPaymentAmountChange={setPaymentAmount}
-          onPaymentDateChange={setPaymentDate}
-          onPaymentNoteChange={setPaymentNote}
-          onSave={recordPayment}
-          isProcessing={isProcessing}
-          dueCents={outstandingGrossDueCents}
-          locale={i18n.t("common.locale")}
+          {...settlement.dialogProps}
+          locale={locale}
           currency={invoice.currency}
         />
 
@@ -439,6 +390,8 @@ export default function InvoiceDetailPage() {
           amountDueCents={invoice.totals?.dueCents ?? 0}
           defaultLanguage={defaultCopilotLanguage}
         />
+
+        <InvoiceReceivables invoice={invoice} locale={locale} />
 
         <form onSubmit={handleSubmit(onFormSubmit)}>
           {isViewOnly && (

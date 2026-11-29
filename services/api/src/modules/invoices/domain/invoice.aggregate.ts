@@ -2,6 +2,7 @@ import { validateInvoiceDraft } from "@corely/invoices";
 import { invoiceDocumentLineNetCents } from "@corely/contracts";
 import { type LocalDate } from "@corely/kernel";
 import {
+  type InvoiceCreditAdjustment,
   type InvoiceLine,
   type InvoicePayment,
   type InvoiceStatus,
@@ -39,6 +40,7 @@ type InvoiceProps = {
   dueDate?: LocalDate | null;
   lineItems: InvoiceLine[];
   payments: InvoicePayment[];
+  credits?: InvoiceCreditAdjustment[];
   issuedAt?: Date | null;
   sentAt?: Date | null;
   billToName?: string | null;
@@ -83,6 +85,7 @@ export class InvoiceAggregate {
   dueDate: LocalDate | null;
   lineItems: InvoiceLine[];
   payments: InvoicePayment[];
+  credits: InvoiceCreditAdjustment[];
   issuedAt: Date | null;
   sentAt: Date | null;
   billToName: string | null;
@@ -127,6 +130,7 @@ export class InvoiceAggregate {
     this.dueDate = props.dueDate ?? null;
     this.lineItems = props.lineItems;
     this.payments = props.payments;
+    this.credits = props.credits ?? [];
     this.issuedAt = props.issuedAt ?? null;
     this.sentAt = props.sentAt ?? null;
     this.billToName = props.billToName ?? null;
@@ -318,6 +322,18 @@ export class InvoiceAggregate {
     this.touch(now);
   }
 
+  recordCreditAdjustment(credit: InvoiceCreditAdjustment, now: Date) {
+    if (this.status !== "ISSUED" && this.status !== "SENT") {
+      throw new Error("Only an issued invoice can receive a credit adjustment");
+    }
+    if (credit.amountCents > this.totals.dueCents) {
+      throw new Error("The credit adjustment exceeds the invoice's outstanding balance");
+    }
+    this.credits.push(credit);
+    this.recalculateTotals();
+    this.touch(now);
+  }
+
   cancel(now: Date, hideFromList = false) {
     if (this.status === "CANCELED") {
       if (hideFromList && this.hiddenFromList !== true) {
@@ -325,6 +341,9 @@ export class InvoiceAggregate {
         this.touch(now);
       }
       return;
+    }
+    if (this.credits.length > 0) {
+      throw new Error("Cannot cancel an invoice with recorded credits");
     }
     if (this.status === "PAID" || this.payments.length > 0) {
       throw new Error("Cannot cancel an invoice with recorded payments");
@@ -354,13 +373,15 @@ export class InvoiceAggregate {
     const discountCents = 0;
     const totalCents = subtotal + taxCents - discountCents;
     const paidCents = this.payments.reduce((sum, p) => sum + p.amountCents, 0);
-    const dueCents = Math.max(totalCents - paidCents, 0);
+    const creditedCents = this.credits.reduce((sum, credit) => sum + credit.amountCents, 0);
+    const dueCents = Math.max(totalCents - paidCents - creditedCents, 0);
     return {
       subtotalCents: subtotal,
       taxCents,
       discountCents,
       totalCents,
       paidCents,
+      creditedCents,
       dueCents,
     };
   }

@@ -102,11 +102,11 @@ const STATUS_CONFIG: Record<InvoiceStatus, { label: string; tone: StatusTone }> 
 
 export class InvoiceCapabilitiesBuilder {
   private readonly invoice: InvoiceAggregate;
-  private readonly now: Date;
+  private readonly todayLocalDate: string;
 
-  constructor(invoice: InvoiceAggregate, now: Date = new Date()) {
+  constructor(invoice: InvoiceAggregate, todayLocalDate = new Date().toISOString().slice(0, 10)) {
     this.invoice = invoice;
-    this.now = now;
+    this.todayLocalDate = todayLocalDate;
   }
 
   build(): InvoiceCapabilities {
@@ -114,7 +114,7 @@ export class InvoiceCapabilitiesBuilder {
       status: this.buildStatusCapability(),
       badges: this.buildBadges(),
       transitions: this.buildTransitions(),
-      actions: buildInvoiceActions(this.invoice),
+      actions: buildInvoiceActions(this.invoice, this.isOverdue()),
       editability: this.buildEditability(),
       audit: this.buildAuditInfo(),
     };
@@ -131,22 +131,10 @@ export class InvoiceCapabilitiesBuilder {
 
   private buildBadges(): InvoiceBadge[] {
     const badges: InvoiceBadge[] = [];
-    const { status, totals, dueDate, sentAt } = this.invoice;
+    const { status, totals, sentAt } = this.invoice;
 
-    // OVERDUE: status in [ISSUED, SENT] AND dueDate < today AND dueCents > 0
-    if ((status === "ISSUED" || status === "SENT") && dueDate && totals.dueCents > 0) {
-      const dueDateObj = new Date(dueDate);
-      const today = new Date(this.now);
-      today.setHours(0, 0, 0, 0);
-      dueDateObj.setHours(0, 0, 0, 0);
-
-      if (dueDateObj < today) {
-        badges.push({
-          key: "OVERDUE",
-          label: "Overdue",
-          tone: "warning",
-        });
-      }
+    if (this.isOverdue()) {
+      badges.push({ key: "OVERDUE", label: "Overdue", tone: "warning" });
     }
 
     // PARTIALLY_PAID: 0 < paidCents < totalCents
@@ -168,6 +156,14 @@ export class InvoiceCapabilitiesBuilder {
     }
 
     return badges;
+  }
+
+  private isOverdue(): boolean {
+    const { status, dueDate, totals } = this.invoice;
+    return (
+      (status === "ISSUED" || status === "SENT") &&
+      Boolean(dueDate && dueDate < this.todayLocalDate && totals.dueCents > 0)
+    );
   }
 
   private buildTransitions(): InvoiceTransition[] {
@@ -221,12 +217,14 @@ export class InvoiceCapabilitiesBuilder {
 
         // ISSUED → CANCELED (only if no payments)
         {
-          const hasPayments = payments.length > 0;
+          const hasPayments = payments.length > 0 || this.invoice.credits.length > 0;
           transitions.push({
             to: "CANCELED",
             label: "Cancel Invoice",
             enabled: !hasPayments,
-            reason: hasPayments ? "Cannot cancel invoice with recorded payments" : undefined,
+            reason: hasPayments
+              ? "Cannot cancel invoice with recorded payments or credits"
+              : undefined,
             dangerous: true,
             confirmTitle: `Cancel Invoice ${this.invoice.number}?`,
             confirmMessage:
@@ -239,12 +237,14 @@ export class InvoiceCapabilitiesBuilder {
       case "SENT":
         // SENT → CANCELED (only if no payments)
         {
-          const hasPayments = payments.length > 0;
+          const hasPayments = payments.length > 0 || this.invoice.credits.length > 0;
           transitions.push({
             to: "CANCELED",
             label: "Cancel Invoice",
             enabled: !hasPayments,
-            reason: hasPayments ? "Cannot cancel invoice with recorded payments" : undefined,
+            reason: hasPayments
+              ? "Cannot cancel invoice with recorded payments or credits"
+              : undefined,
             dangerous: true,
             confirmTitle: `Cancel Invoice ${this.invoice.number}?`,
             confirmMessage:
@@ -325,7 +325,7 @@ export class InvoiceCapabilitiesBuilder {
  */
 export function buildInvoiceCapabilities(
   invoice: InvoiceAggregate,
-  now: Date = new Date()
+  todayLocalDate?: string
 ): InvoiceCapabilities {
-  return new InvoiceCapabilitiesBuilder(invoice, now).build();
+  return new InvoiceCapabilitiesBuilder(invoice, todayLocalDate).build();
 }

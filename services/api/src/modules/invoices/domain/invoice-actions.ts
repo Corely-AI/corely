@@ -1,7 +1,10 @@
 import type { InvoiceAggregate } from "./invoice.aggregate";
 import type { InvoiceAction } from "./invoice-capabilities.builder";
 
-export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] {
+export function buildInvoiceActions(
+  invoice: InvoiceAggregate,
+  isOverdue: boolean
+): InvoiceAction[] {
   const actions: InvoiceAction[] = [];
   const { status, totals, id } = invoice;
   const hasDue = totals.dueCents > 0;
@@ -111,8 +114,12 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
         label: "Send Reminder",
         icon: "Bell",
         placement: "overflow",
-        enabled: Boolean(invoice.billToEmail),
-        reason: invoice.billToEmail ? undefined : "Customer email required",
+        enabled: isOverdue && Boolean(invoice.billToEmail),
+        reason: invoice.billToEmail
+          ? isOverdue
+            ? undefined
+            : "An overdue balance is required"
+          : "Customer email required",
         dangerous: false,
       });
 
@@ -153,7 +160,12 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
       break;
 
     case "CANCELED":
-      if (invoice.number && invoice.issuedAt && invoice.payments.length === 0) {
+      if (
+        invoice.number &&
+        invoice.issuedAt &&
+        invoice.payments.length === 0 &&
+        invoice.credits.length === 0
+      ) {
         actions.push({
           key: "create_correction",
           label: "Create correction draft",
@@ -221,7 +233,7 @@ function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggr
 
   // Danger: Cancel (added via transitions, but can also be in actions for overflow menu)
   const canCancel = invoice.status !== "PAID" && invoice.status !== "CANCELED";
-  const hasPayments = invoice.payments.length > 0;
+  const hasSettlement = invoice.payments.length > 0 || invoice.credits.length > 0;
 
   if (canCancel) {
     actions.push({
@@ -229,8 +241,8 @@ function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggr
       label: "Cancel Invoice",
       icon: "XCircle",
       placement: "danger",
-      enabled: !hasPayments,
-      reason: hasPayments ? "Cannot cancel invoice with recorded payments" : undefined,
+      enabled: !hasSettlement,
+      reason: hasSettlement ? "Cannot cancel invoice with recorded payments or credits" : undefined,
       dangerous: true,
       confirmTitle: `Cancel Invoice ${invoice.number}?`,
       confirmMessage: "This will void the invoice. This action cannot be undone.",

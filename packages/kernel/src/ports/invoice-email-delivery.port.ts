@@ -1,3 +1,5 @@
+import type { TransactionContext } from "./unit-of-work.port";
+
 export type InvoiceEmailDeliveryStatus =
   | "QUEUED"
   | "SENT"
@@ -15,6 +17,7 @@ export interface InvoiceEmailDelivery {
   provider: string;
   providerMessageId?: string | null;
   idempotencyKey: string;
+  reminderDate?: string | null;
   lastError?: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -23,8 +26,21 @@ export interface InvoiceEmailDelivery {
 export interface InvoiceEmailDeliveryRepoPort {
   findByIdempotencyKey(
     tenantId: string,
-    idempotencyKey: string
+    idempotencyKey: string,
+    tx?: TransactionContext
   ): Promise<InvoiceEmailDelivery | null>;
+
+  findByReminderDate(
+    tenantId: string,
+    invoiceId: string,
+    reminderDate: string,
+    tx?: TransactionContext
+  ): Promise<InvoiceEmailDelivery | null>;
+
+  createIfAbsent(
+    delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">,
+    tx: TransactionContext
+  ): Promise<boolean>;
 
   findById(tenantId: string, deliveryId: string): Promise<InvoiceEmailDelivery | null>;
 

@@ -2255,6 +2255,35 @@
     "hour": "Std."
   },
   "invoices": {
+    "receivables": {
+      "balance": "Rechnungsbilanz",
+      "outstanding": "Offen",
+      "paid": "Erfasste Zahlungen",
+      "credited": "Verrechnete Gutschriften",
+      "delivery": "E-Mail-Zustellung",
+      "noDeliveries": "Keine E-Mail-Versuche erfasst.",
+      "queued": "E-Mail zum Versand eingereiht.",
+      "deliveryError": "Die E-Mail wurde nicht zugestellt. Prüfen Sie den Zustellverlauf.",
+      "recordSettlement": "Ausgleich erfassen",
+      "settlementHint": "Erfassen Sie einen Zahlungseingang oder verrechnen Sie eine außerhalb von Corely genehmigte Gutschrift.",
+      "settlementKind": "Art des Ausgleichs",
+      "payment": "Zahlungseingang",
+      "credit": "Genehmigte Gutschrift",
+      "creditReference": "Gutschriftsreferenz",
+      "invalidCredit": "Geben Sie die Gutschriftsreferenz und einen Betrag bis zur offenen Summe ein.",
+      "reviewReminder": "Zahlungserinnerung prüfen",
+      "reviewReminderHint": "Prüfen Sie Empfänger und Nachricht vor dem Versand. Corely reiht pro Rechnung und Tag eine Erinnerung ein.",
+      "reminderSubject": "Zahlungserinnerung · {{number}}",
+      "reminderMessage": "Eine kurze Erinnerung: Für Rechnung {{number}} sind noch {{amount}} offen.",
+      "deliveryStatus": {
+        "QUEUED": "In Warteschlange",
+        "SENT": "Vom Anbieter angenommen",
+        "DELIVERED": "Zugestellt",
+        "BOUNCED": "Unzustellbar oder als Spam gemeldet",
+        "FAILED": "Fehlgeschlagen",
+        "DELAYED": "Verzögert"
+      }
+    },
     "title": "Rechnungen",
     "createInvoice": "Rechnung erstellen",
     "createNewInvoice": "Neue Rechnung erstellen",

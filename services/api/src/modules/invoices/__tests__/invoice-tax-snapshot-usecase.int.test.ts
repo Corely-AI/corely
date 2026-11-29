@@ -178,7 +178,14 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       unitOfWork,
       accounting,
     });
-    payment = new RecordPaymentUseCase({ logger, invoiceRepo: repo, clock, idGenerator });
+    payment = new RecordPaymentUseCase({
+      logger,
+      invoiceRepo: repo,
+      clock,
+      idGenerator,
+      audit,
+      unitOfWork,
+    });
   });
 
   afterAll(async () => {

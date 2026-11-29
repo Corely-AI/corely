@@ -17,6 +17,31 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
     );
   }
 
+  async findByReminderDate(tenantId: string, invoiceId: string, reminderDate: string) {
+    return (
+      this.deliveries.find(
+        (delivery) =>
+          delivery.tenantId === tenantId &&
+          delivery.invoiceId === invoiceId &&
+          delivery.reminderDate === reminderDate
+      ) ?? null
+    );
+  }
+
+  async createIfAbsent(delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">) {
+    if (await this.findByIdempotencyKey(delivery.tenantId, delivery.idempotencyKey)) {
+      return false;
+    }
+    if (
+      delivery.reminderDate &&
+      (await this.findByReminderDate(delivery.tenantId, delivery.invoiceId, delivery.reminderDate))
+    ) {
+      return false;
+    }
+    await this.create(delivery);
+    return true;
+  }
+
   async findById(tenantId: string, deliveryId: string): Promise<InvoiceEmailDelivery | null> {
     return this.deliveries.find((d) => d.id === deliveryId && d.tenantId === tenantId) ?? null;
   }
@@ -59,9 +84,13 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
   async updateStatusByProviderMessageId(
     providerMessageId: string,
     status: InvoiceEmailDeliveryStatus,
-    opts?: { lastError?: string | null }
+    opts?: { lastError?: string | null; to?: string }
   ): Promise<void> {
-    const delivery = this.deliveries.find((d) => d.providerMessageId === providerMessageId);
+    const delivery = this.deliveries.find(
+      (d) =>
+        d.providerMessageId === providerMessageId &&
+        (!opts?.to || d.to.toLowerCase() === opts.to.toLowerCase())
+    );
     if (delivery) {
       delivery.status = status;
       if (opts?.lastError !== undefined) {
