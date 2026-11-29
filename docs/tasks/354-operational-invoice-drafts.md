@@ -50,3 +50,9 @@ confirmation reached the existing draft detail page after the in-flight write se
 This code uses the existing customer invoice data and extension storage. Deployment does not
 require a new migration. Appointments without a Booking receipt, future or canceled appointments,
 and free bookings are outside the eligible source selection.
+
+The review follow-up documents the invoice writer pause, rollout verification, and rollback
+restrictions for persisted appointment drafts. An older build can edit or issue those drafts
+without the source checks. See the [deployment procedure](../backend/appointment-invoice-drafts.md#deploy-and-roll-back).
+The follow-up changes documentation only. Checked both Markdown files with Prettier and verified
+the local rollout links and diff whitespace.
