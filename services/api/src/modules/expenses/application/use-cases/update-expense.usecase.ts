@@ -1,10 +1,11 @@
 import { NotFoundError, ValidationFailedError } from "@corely/domain";
 import { isEmailedExpense } from "../../domain/emailed-expense";
-import type { UseCaseContext } from "@corely/kernel";
+import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import type { ClockPort } from "../../../../shared/ports/clock.port";
 import { type PrismaService } from "@corely/data";
+import { ExpenseDeductibilityMetaSchema } from "@corely/contracts";
 import type { EntityDimensionAssignment, ExpenseDeductibilityMeta } from "@corely/contracts";
 import {
   buildCustomFieldIndexes,
@@ -16,7 +17,7 @@ import type {
   CustomFieldsWritePort,
   DimensionsWritePort,
 } from "../../../platform-custom-attributes/application/ports/custom-attributes.ports";
-import { Inject } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, NotFoundException } from "@nestjs/common";
 import type { GiftThresholdQueryPort } from "../ports/gift-threshold-query.port";
 import { GIFT_THRESHOLD_QUERY_PORT } from "../ports/gift-threshold-query.port";
 import { computeDeDeductibility } from "../../domain/de-deductibility.service";
@@ -67,11 +68,6 @@ export class UpdateExpenseUseCase {
       throw new ValidationFailedError("Submitted receipt details are read-only", []);
     }
 
-    const totalCents = input.totalAmountCents ?? expense.totalCents;
-    const vatRate = input.vatRate;
-    const taxAmountCents =
-      vatRate != null ? Math.round((totalCents * vatRate) / 100) : expense.taxAmountCents;
-
     const incomingCustom = input.customFieldValues ?? input.custom ?? expense.custom ?? undefined;
     const definitions = await this.customFieldDefinitions.listActiveByEntityType(
       tenantId,
@@ -82,41 +78,11 @@ export class UpdateExpenseUseCase {
       incomingCustom ?? undefined
     );
 
-    expense.update({
-      merchant: input.merchantName,
-      totalCents,
-      taxAmountCents,
-      currency: input.currency ?? expense.currency,
-      category: input.category ?? expense.category,
-      issuedAt: input.expenseDate ?? expense.issuedAt,
-      custom: Object.keys(normalizedCustom).length ? normalizedCustom : null,
-    });
-
-    // Re-compute DE income-tax deductibility
-    const dm: ExpenseDeductibilityMeta | null =
-      input.deductibilityMeta ??
-      Expense.extractDeductibilityMeta(
-        Object.keys(normalizedCustom).length ? normalizedCustom : null
-      );
-
-    const effectiveCategory = input.category ?? expense.category;
-    let priorGiftCents = 0;
-    if (effectiveCategory === "GIFTS_BUSINESS_PARTNER" && dm?.recipient) {
-      priorGiftCents = await this.giftThresholdQuery.sumGiftsByRecipientForYear({
-        tenantId,
-        recipient: dm.recipient,
-        year: (input.expenseDate ?? expense.issuedAt).getFullYear(),
-        excludeExpenseId: expense.id,
-      });
-    }
-
-    const deductResult = computeDeDeductibility({
-      category: effectiveCategory,
-      totalAmountCents: totalCents,
-      meta: dm,
-      priorGiftCentsThisYear: priorGiftCents,
-    });
-    expense.applyDeductibility(deductResult);
+    await this.applyFields(
+      expense,
+      input,
+      Object.keys(normalizedCustom).length ? normalizedCustom : null
+    );
 
     await this.repo.update(expense);
     await this.audit.log({
@@ -195,5 +161,113 @@ export class UpdateExpenseUseCase {
     }
 
     return expense;
+  }
+
+  async previewMcpDraft(expenseId: string, workspaceId: string) {
+    const draft = isEmailedExpense(expenseId)
+      ? null
+      : await this.repo.getDraftSnapshot(workspaceId, expenseId);
+    if (!draft) {
+      throw new NotFoundException("Manual expense draft unavailable");
+    }
+    return draft;
+  }
+
+  async updateMcpDraft(
+    input: Pick<
+      UpdateExpenseInput,
+      "expenseId" | "merchantName" | "expenseDate" | "totalAmountCents" | "currency" | "category"
+    >,
+    ctx: { tenantId: string; workspaceId: string; userId: string },
+    tx: TransactionContext,
+    precondition?: string
+  ) {
+    const draft =
+      !precondition || isEmailedExpense(input.expenseId)
+        ? null
+        : await this.repo.getDraftSnapshot(ctx.workspaceId, input.expenseId, tx);
+    if (!draft || draft.revision !== precondition) {
+      throw new ConflictException("Manual expense draft changed or is unavailable");
+    }
+    const expense = await this.repo.findById(ctx.workspaceId, input.expenseId, {}, tx);
+    if (!expense) {
+      throw new ConflictException("Manual expense draft changed or is unavailable");
+    }
+    if (
+      input.totalAmountCents !== undefined &&
+      expense.taxAmountCents !== null &&
+      input.totalAmountCents < expense.taxAmountCents
+    ) {
+      throw new BadRequestException("Expense total is below the recorded tax amount");
+    }
+    const previousMetadata = expense.deductibilityMeta;
+    const preservedFields = ExpenseDeductibilityMetaSchema.safeParse(previousMetadata);
+    await this.applyFields(
+      expense,
+      { ...input, deductibilityMeta: preservedFields.success ? preservedFields.data : undefined },
+      expense.custom,
+      tx
+    );
+    if (previousMetadata) {
+      expense.deductibilityMeta = { ...previousMetadata, ...expense.deductibilityMeta };
+    }
+    await this.repo.update(expense, tx);
+    await this.audit.log(
+      {
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        action: "expense.updated",
+        entityType: "Expense",
+        entityId: expense.id,
+        metadata: { workspaceId: ctx.workspaceId, source: "mcp" },
+      },
+      tx
+    );
+    return expense;
+  }
+
+  private async applyFields(
+    expense: Expense,
+    input: UpdateExpenseInput,
+    custom: Record<string, unknown> | null,
+    tx?: TransactionContext
+  ) {
+    const totalCents = input.totalAmountCents ?? expense.totalCents;
+    const taxAmountCents =
+      input.vatRate != null
+        ? Math.round((totalCents * input.vatRate) / 100)
+        : expense.taxAmountCents;
+    expense.update({
+      merchant: input.merchantName,
+      totalCents,
+      taxAmountCents,
+      currency: input.currency ?? expense.currency,
+      category: input.category ?? expense.category,
+      issuedAt: input.expenseDate ?? expense.issuedAt,
+      custom,
+    });
+
+    const meta = input.deductibilityMeta ?? Expense.extractDeductibilityMeta(custom);
+    let priorGiftCents = 0;
+    if (expense.category === "GIFTS_BUSINESS_PARTNER" && meta?.recipient) {
+      const txArgs: [] | [TransactionContext] = tx ? [tx] : [];
+      priorGiftCents = await this.giftThresholdQuery.sumGiftsByRecipientForYear(
+        {
+          tenantId: expense.tenantId,
+          recipient: meta.recipient,
+          year: expense.issuedAt.getFullYear(),
+          excludeExpenseId: expense.id,
+        },
+        ...txArgs
+      );
+    }
+    expense.applyDeductibility(
+      computeDeDeductibility({
+        category: expense.category,
+        totalAmountCents: totalCents,
+        meta,
+        priorGiftCentsThisYear: priorGiftCents,
+      })
+    );
   }
 }

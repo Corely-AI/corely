@@ -12,3 +12,4 @@ export * from "./get-expense.schema";
 export * from "./create-expense-web.schema";
 
 export * from "./expense-receipt-email.schema";
+export * from "./expense-mcp.schema";

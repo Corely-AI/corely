@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import type { TransactionContext } from "@corely/kernel";
 import { PrismaService, getPrismaClient } from "@corely/data";
+import { Prisma } from "@prisma/client";
 import {
+  type ExpenseDraftSnapshot,
   type ExpenseListFilters,
   type ExpenseListResult,
   type ExpenseRepositoryPort,
@@ -42,7 +44,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
   async update(expense: Expense, tx?: TransactionContext): Promise<void> {
     const client = getPrismaClient(this.prisma, tx as any);
     await client.expense.update({
-      where: { id: expense.id },
+      where: { id: expense.id, tenantId: expense.tenantId },
       data: {
         status: expense.status,
         merchantName: expense.merchant,
@@ -74,6 +76,20 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
       where: { id, tenantId, archivedAt: opts?.includeArchived ? undefined : null },
     });
     return data ? this.mapExpense(data) : null;
+  }
+
+  async getDraftSnapshot(tenantId: string, id: string, tx?: TransactionContext) {
+    const [row] = await getPrismaClient(this.prisma, tx).$queryRaw<ExpenseDraftSnapshot[]>(
+      Prisma.sql`
+        SELECT xmin::text || ':' || extract(epoch FROM "updatedAt")::text AS "revision",
+          "merchantName", "expenseDate", "totalAmountCents", "currency", "category"
+        FROM "billing"."Expense"
+        WHERE "tenantId" = ${tenantId} AND "id" = ${id}
+          AND "status" = 'DRAFT' AND "archivedAt" IS NULL
+        ${tx ? Prisma.sql`FOR UPDATE` : Prisma.empty}
+      `
+    );
+    return row ?? null;
   }
 
   async list(
@@ -160,6 +176,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
       }
     }
 
+    orderBy.push({ id: "desc" });
     const [rows, total] = await Promise.all([
       client.expense.findMany({
         where,

@@ -2,6 +2,7 @@ import { expenseSubmissionPolicies } from "./expense-extensions";
 import { Module } from "@nestjs/common";
 import { WorkspacesModule } from "../workspaces";
 import { IdentityModule } from "../identity";
+import { PlatformModule } from "../platform";
 import { OUTBOX_PORT, AUDIT_PORT } from "@corely/kernel";
 import type { OutboxPort } from "@corely/kernel";
 import {
@@ -21,6 +22,7 @@ import { IdGeneratorPort, ID_GENERATOR_TOKEN } from "../../shared/ports/id-gener
 import { ClockPort, CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { EXPENSE_REPOSITORY } from "./application/ports/expense-repository.port";
 import { ArchiveExpenseUseCase } from "./application/use-cases/archive-expense.usecase";
+import { ExpenseMcpUseCase } from "./application/use-cases/expense-mcp.usecase";
 import { CreateExpenseUseCase } from "./application/use-cases/create-expense.usecase";
 import { ListExpensesUseCase } from "./application/use-cases/list-expenses.usecase";
 import { GetExpenseUseCase } from "./application/use-cases/get-expense.usecase";
@@ -48,11 +50,13 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
     KernelModule,
     PlatformCustomAttributesModule,
     IdentityModule,
+    PlatformModule,
     WorkspacesModule,
   ],
   controllers: [ExpensesController],
   providers: [
     ExpenseReceiptAccessGuard,
+    ExpenseMcpUseCase,
     // Repository
     PrismaExpenseRepository,
     { provide: EXPENSE_REPOSITORY, useExisting: PrismaExpenseRepository },
@@ -194,6 +198,6 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
       ],
     },
   ],
-  exports: [CreateExpenseUseCase, TransitionExpenseUseCase],
+  exports: [CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
 })
 export class ExpensesModule {}
