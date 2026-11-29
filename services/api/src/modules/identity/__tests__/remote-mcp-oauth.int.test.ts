@@ -1,5 +1,6 @@
 import supertest from "supertest";
 import { describe, expect, it } from "vitest";
+import { PrismaUnitOfWork } from "@corely/data";
 import {
   RemoteMcpConnectionsSchema,
   RemoteMcpConsentResultSchema,
@@ -19,6 +20,53 @@ const routes = {
 } as const;
 
 describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", () => {
+  it("requires explicit invoice scopes and locks grant validation against revocation", async () => {
+    const { fixture, client, browser, authQuery, authorize, preview, decide, exchange } =
+      await openFixture(true, true);
+    const { prisma, identity, userId, tenantId, workspace, membership } = fixture;
+    try {
+      const denied = await client
+        .get(routes.authorization)
+        .query({
+          ...authQuery,
+          client_id: inspectorClient.id,
+          redirect_uri: inspectorClient.redirectUris[0],
+        })
+        .expect(302);
+      expect(new URL(denied.headers.location).searchParams.get("error")).toBe("invalid_scope");
+
+      const request = await authorize();
+      expect((await preview(request)).canApprove).toBe(false);
+      await prisma.rolePermissionGrant.createMany({
+        data: ["sales.invoices.read", "sales.invoices.manage"].map((permissionKey) => ({
+          tenantId,
+          roleId: membership.roleId,
+          permissionKey,
+          effect: "ALLOW",
+        })),
+      });
+      const consent = await preview(request);
+      expect(consent).toMatchObject({
+        canApprove: true,
+        scopes: ["invoices.read", "invoices.write"],
+      });
+      const code = param(await decide(consent.approval), "code");
+      const response = await exchange(code).expect(200);
+      const principal = await identity.authenticate(`Bearer ${response.body.access_token}`);
+      expect(principal.scopes).toEqual(["invoices.read", "invoices.write"]);
+      const actor = { userId, tenantId, workspaceId: workspace.id };
+      const check = () =>
+        new PrismaUnitOfWork(prisma).withinTransaction((tx) =>
+          identity.assertActiveGrant(actor, principal.grantId, "invoices.write", tx)
+        );
+      await expect(check()).resolves.toBeUndefined();
+      await client.delete(`${routes.connections}/${principal.grantId}`).set(browser).expect(204);
+      await expect(check()).rejects.toHaveProperty("status", 403);
+    } finally {
+      await fixture.cleanup();
+    }
+  }, 15_000);
+
   it("exchanges one PKCE code for a narrowly scoped token and rechecks the active account and grant", async () => {
     const flow = await openFixture();
     const { fixture, client, browser, authorize, preview, decide, exchange } = flow;
@@ -102,12 +150,18 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", 
         workspaceId: workspace.id,
         roleIds: [fixture.membership.roleId],
         grantId: expect.any(String),
+        scopes: ["tasks.read"],
       });
       const joins = RemoteMcpConnectionsSchema.parse(
         (await client.get(routes.connections).set(browser).expect(200)).body
       );
       expect(joins.connections).toEqual([
-        { id: principal.grantId, clientName: inspectorClient.name, expiresAt: expect.any(String) },
+        {
+          id: principal.grantId,
+          clientName: inspectorClient.name,
+          expiresAt: expect.any(String),
+          scopes: ["tasks.read"],
+        },
       ]);
       for (const invalid of [undefined, browser.Authorization, `Bearer ${code}`]) {
         await expect(identity.authenticate(invalid)).rejects.toMatchObject({ status: 401 });
@@ -347,8 +401,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", 
   }, 15_000);
 });
 
-async function openFixture(enabled = true) {
-  const fixture = await createRemoteMcpTestContext({ enabled });
+async function openFixture(enabled = true, invoiceScopes = false) {
+  const fixture = await createRemoteMcpTestContext({ enabled, invoiceScopes });
   await fixture.app.init();
   const client = supertest(fixture.app.getHttpServer());
   const browser = {
@@ -359,10 +413,10 @@ async function openFixture(enabled = true) {
   const verifier = fixture.crypto.secret();
   const state = fixture.crypto.secret();
   const authQuery = {
-    client_id: inspectorClient.id,
-    redirect_uri: inspectorClient.redirectUris[0],
+    client_id: invoiceScopes ? sdkClient.id : inspectorClient.id,
+    redirect_uri: invoiceScopes ? sdkClient.redirectUris[0] : inspectorClient.redirectUris[0],
     response_type: "code",
-    scope: "tasks.read",
+    scope: invoiceScopes ? "invoices.read invoices.write" : "tasks.read",
     resource: fixture.registrations.resource,
     code_challenge: fixture.crypto.challenge(verifier),
     code_challenge_method: "S256",

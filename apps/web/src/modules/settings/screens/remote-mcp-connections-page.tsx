@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import localizedCopy from "./remote-mcp-copy.json";
+import { remoteMcpScopeCopy } from "./remote-mcp-scope-copy";
 
 const endpoint = "/identity/mcp-connections";
 const messages: Partial<Record<CorelyLocale, typeof localizedCopy.en>> = localizedCopy;
@@ -147,7 +148,7 @@ function Consent({
   challenge: string;
   locationKey: string;
 }) {
-  const { copy, loading } = useCopy();
+  const { copy, locale, loading } = useCopy();
   const query = useQuery({
     queryKey: [...connectionsKey(scope), "consent", locationKey],
     queryFn: async ({ signal }) =>
@@ -215,7 +216,17 @@ function Consent({
           </div>
           <div>
             <dt className="text-sm text-muted-foreground">{copy.access}</dt>
-            <dd>{copy.tasks}</dd>
+            <dd>
+              {view.scopes?.length ? (
+                <ul className="list-disc pl-4">
+                  {view.scopes.map((scope) => (
+                    <li key={scope}>{remoteMcpScopeCopy(locale, scope)}</li>
+                  ))}
+                </ul>
+              ) : (
+                copy.tasks
+              )}
+            </dd>
           </div>
         </dl>
         <p className="text-sm text-muted-foreground">

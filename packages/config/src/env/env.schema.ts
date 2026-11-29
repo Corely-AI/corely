@@ -282,6 +282,18 @@ export const envSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
   CORELY_REMOTE_MCP_API_ORIGIN: z.string().optional(),
+  CORELY_MCP_INVOICE_READ_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_MCP_INVOICE_WRITE_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_MCP_INVOICE_APPROVAL_EPOCH: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,64}$/)
+    .optional(),
   CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN: z.string().optional(),
   CORELY_REMOTE_MCP_CLIENTS: z.string().optional(),
   CORELY_REMOTE_MCP_SECRET: z

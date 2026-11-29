@@ -56,7 +56,7 @@ describe("Remote MCP Streamable HTTP", () => {
     if (!scope || !member || revoked) {
       throw new UnauthorizedException("internal identity error");
     }
-    return { ...scope, grantId: "synthetic-grant", roleIds: [] };
+    return { ...scope, grantId: "synthetic-grant", roleIds: [], scopes: ["tasks.read"] };
   });
   const authorizeToolLookup = vi.fn(async (_context: UseCaseContext) => {
     if (!canRead || !tasksEnabled) {
