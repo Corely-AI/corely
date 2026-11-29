@@ -95,3 +95,50 @@ to fence old API and background writers before applying the migrations.
 Pilot demand, specialist approval for broader tax or credited documents and
 the accountant handoff remain open. Provider delivery and production rollout
 are outside this ticket's verification.
+
+## Follow-up after promotion
+
+The maintainer [approved the remaining invoice scope on 2026-11-29](https://github.com/Corely-AI/corely/issues/295#issuecomment-7259165611).
+This follow-up targets `development` at `6cc3d2b0` from branch
+`353-complete-invoice-lifecycle`. It builds on [PR #568](https://github.com/Corely-AI/corely/pull/568)
+and [PR #578](https://github.com/Corely-AI/corely/pull/578).
+
+For the approved domestic billing slice, continue with native Invoices. It
+already owns numbering, corrections, payment references and the issued record.
+Party supplies the buyer snapshot, Tax calculates the committed amounts, and
+Documents stores the generated PDF. An external billing integration would
+require mapping the same lifecycle, identity and document data. The local
+implementation uses the existing owners and retains the option to integrate
+when pilot evidence supports it. No pilot-demand evidence or specialist review
+was supplied with the promotion decision.
+
+The API-hosted PDF worker already used the tax snapshot's totals. Its VAT label
+rounded fractional rates to a whole percent and used the first rate for
+mixed-rate snapshots. Issuer fields missing from a saved snapshot could come
+from the current legal entity. The legacy tax fallback also applied standard
+VAT to a small-business profile. The follow-up fixes those paths at render time.
+Stored original PDFs retain their existing bytes.
+
+Three focused PDF model regressions reproduced on the base and passed with the
+fix. The existing numbering, rounding, optional Accounting, correction,
+workspace isolation and rollback suite passed all nine cases against a fresh
+Docker PostgreSQL database with all five migrations applied. The focused run
+used:
+
+```sh
+pnpm --dir services/api exec vitest run \
+  src/modules/invoices/__tests__/invoice-tax-snapshot-usecase.int.test.ts \
+  src/modules/background/runtime/modules/invoices/infrastructure/pdf/prisma-invoice-pdf-model.adapter.test.ts \
+  --maxWorkers 2 --minWorkers 1 --testTimeout 30000
+```
+
+Set `INVOICE_TEST_DATABASE_URL` to a disposable migrated
+`corely_invoice_test_*` database before running it.
+
+The existing Playwright renderer printed two synthetic A4 invoices. The
+rendered pages were inspected with Poppler at 708 × 1,000 pixels. The
+[fractional-rate invoice](../frontend/images/invoice-correction/issued-pdf-fractional-vat.png)
+shows the exact 7.5% label. The
+[mixed-rate invoice](../frontend/images/invoice-correction/issued-pdf-mixed-vat.png)
+shows the VAT amount without a single rate. The capture command timed out
+during browser shutdown after both PDFs were written.

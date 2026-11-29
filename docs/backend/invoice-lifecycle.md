@@ -30,7 +30,15 @@ cases block issuance. Check the buyer's billing country before issuing.
 
 The invoice keeps the committed number, billing details and tax snapshot on
 retry. Tax comes from the owning pack and the snapshot retains its rounding
-method and computed totals. Accounting's existing stock-cost workflow applies
+method and computed totals. Newly rendered PDFs use the committed totals,
+display the exact VAT percentage when all lines share one rate, and show the
+VAT amount without a single percentage when rates differ. When the invoice has
+a saved issuer snapshot, the PDF uses only that snapshot for issuer details.
+Older invoices without tax or issuer snapshots still use their respective
+fallbacks. The legacy tax fallback excludes small-business and VAT-exempt
+profiles.
+
+Accounting's existing stock-cost workflow applies
 when Accounting is configured and the invoice draws on recognized inventory.
 Stock-tracked quantities must be whole numbers.
 Issuance consumes the allocated lots even when their cost is zero or missing.
