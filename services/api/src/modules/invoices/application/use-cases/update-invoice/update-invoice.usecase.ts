@@ -17,6 +17,7 @@ import {
 import { type UpdateInvoiceInput, type UpdateInvoiceOutput } from "@corely/contracts";
 import { type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import type { InvoiceMcpDraftOptions } from "../shared/invoice-mcp-draft-options";
 import { type CustomerQueryPort } from "../../ports/customer-query.port";
 import { type PaymentMethodQueryPort } from "../../ports/payment-method-query.port";
 import { type LegalEntityQueryPort } from "../../ports/legal-entity-query.port";
@@ -36,6 +37,14 @@ type Deps = {
 export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, UpdateInvoiceOutput> {
   constructor(private readonly useCaseDeps: Deps) {
     super({ logger: useCaseDeps.logger });
+  }
+
+  executeMcpDraft(
+    input: UpdateInvoiceInput,
+    ctx: UseCaseContext,
+    options: InvoiceMcpDraftOptions & { revision: number }
+  ) {
+    return this.handle(this.validate(input), ctx, options);
   }
 
   protected validate(input: UpdateInvoiceInput): UpdateInvoiceInput {
@@ -59,15 +68,23 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
 
   protected async handle(
     input: UpdateInvoiceInput,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    options?: InvoiceMcpDraftOptions & { revision: number }
   ): Promise<Result<UpdateInvoiceOutput, UseCaseError>> {
     if (!ctx.workspaceId) {
       return err(new ValidationError("workspaceId missing from context"));
     }
 
-    const invoice = await this.useCaseDeps.invoiceRepo.findById(ctx.workspaceId, input.invoiceId);
+    const invoice = await this.useCaseDeps.invoiceRepo.findById(
+      ctx.workspaceId,
+      input.invoiceId,
+      ...(options?.transaction ? [options.transaction] : [])
+    );
     if (!invoice) {
       return err(new NotFoundError("Invoice not found"));
+    }
+    if (options && (invoice.status !== "DRAFT" || invoice.revision !== options.revision)) {
+      return err(new ConflictError("Invoice draft changed since approval."));
     }
     const isTimeDraft = invoice.status === "DRAFT" && invoice.sourceType === "time_billing";
     if (isTimeDraft) {
@@ -234,8 +251,15 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
       return err(new ConflictError((error as Error).message));
     }
 
-    await this.useCaseDeps.invoiceRepo.save(ctx.workspaceId, invoice, { expectedRevision });
+    const dto = toInvoiceDto(invoice);
+    options?.verify?.(dto);
+    if (!options?.previewOnly) {
+      await this.useCaseDeps.invoiceRepo.save(ctx.workspaceId, invoice, {
+        expectedRevision,
+        ...(options?.transaction && { tx: options.transaction }),
+      });
+    }
 
-    return ok({ invoice: toInvoiceDto(invoice) });
+    return ok({ invoice: dto });
   }
 }

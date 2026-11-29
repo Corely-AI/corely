@@ -1,6 +1,6 @@
 import { type InvoiceAggregate } from "../../domain/invoice.aggregate";
 import { type InvoiceStatus } from "../../domain/invoice.types";
-import { ConflictError, type TransactionContext } from "@corely/kernel";
+import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
 
 export class InvoiceNumberConflictError extends ConflictError {}
 
@@ -15,6 +15,9 @@ export type ListInvoicesFilters = {
   customerPartyId?: string;
   fromDate?: Date;
   toDate?: Date;
+  dueFrom?: LocalDate;
+  dueTo?: LocalDate;
+  stableRecentOrder?: boolean;
   q?: string; // Standard search
   sort?: string; // Standard sort
   structuredFilters?: any[]; // Standard JSON list filters

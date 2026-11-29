@@ -255,6 +255,13 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       }
     }
 
+    if (filters.dueFrom || filters.dueTo) {
+      where.dueDate = {
+        gte: filters.dueFrom ? (toPrismaDate(filters.dueFrom) ?? undefined) : undefined,
+        lte: filters.dueTo ? (toPrismaDate(filters.dueTo) ?? undefined) : undefined,
+      };
+    }
+
     // New "q" search
     if (filters.q) {
       where.OR = [
@@ -298,7 +305,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         take: pageSize,
         skip: cursor ? 1 : (page - 1) * pageSize,
         ...(cursor ? { cursor: { id: cursor } } : {}),
-        orderBy,
+        orderBy: filters.stableRecentOrder ? [{ createdAt: "desc" }, { id: "asc" }] : orderBy,
         include: {
           lines: true,
           payments: {

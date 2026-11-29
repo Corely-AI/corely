@@ -77,6 +77,8 @@ import {
 import { AI_TEXT_PORT } from "../../shared/ai/ai-text.port";
 import { AiSdkTextAdapter } from "../../shared/ai/ai-sdk-text.adapter";
 import type { AiTextPort } from "../../shared/ai/ai-text.port";
+import { InvoiceMcpUseCase } from "./public";
+import { invoiceMcpProvider } from "./invoice-mcp.provider";
 
 @Module({
   imports: [
@@ -101,6 +103,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
     ResendWebhookController,
   ],
   providers: [
+    invoiceMcpProvider,
     PrismaInvoiceRepoAdapter,
     ExtInvoiceTimeRepositoryAdapter,
     {
@@ -482,6 +485,6 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
       useClass: InvoiceCommandService,
     },
   ],
-  exports: [InvoicesApplication, INVOICE_COMMANDS, PrismaInvoiceRepoAdapter],
+  exports: [InvoicesApplication, INVOICE_COMMANDS, PrismaInvoiceRepoAdapter, InvoiceMcpUseCase],
 })
 export class InvoicesModule {}

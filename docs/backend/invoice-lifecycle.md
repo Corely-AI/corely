@@ -69,6 +69,28 @@ Queued delivery checks for cancellation before handing a message to the provider
 Review jurisdiction, document format, export and accountant handoff with a
 specialist before extending the supported scope.
 
+## Backoffice MCP pilot
+
+The invoice lookup applies the existing workspace list visibility and
+`sales.invoices.read` permission. It orders by creation time and invoice ID
+and returns up to ten results with the existing invoice balance, currency,
+due date and a link to the protected invoice detail. Due-date bounds are
+inclusive and exclude undated invoices when applied. Undated and unnumbered
+drafts remain visible in unfiltered requests.
+
+Draft creation and editing use the existing Invoice commands and
+`sales.invoices.manage`. Customer references follow the existing Party
+catalog. Customers are shared across the tenant's workspaces, while invoices
+belong to the selected workspace. A reference from another tenant fails.
+
+The draft preview uses the same calculation and validation as the saved
+draft. Confirmation checks the exact normalized command, the invoice revision
+for an edit, and the proposed draft values inside the approval transaction.
+If the target or calculated result changes, the user must review a new
+proposal. The write tool supports customer references, currency, dates and up
+to 25 lines. Availability is controlled by both the transport and the invoice
+MCP pilot configuration.
+
 ## Deploy and roll back
 
 Pause invoice writes and drain in-flight invoice commands and deliveries before

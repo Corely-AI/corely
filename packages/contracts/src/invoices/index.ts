@@ -10,6 +10,7 @@ export * from "./record-payment.schema";
 export * from "./cancel-invoice.schema";
 export * from "./get-invoice.schema";
 export * from "./list-invoices.schema";
+export * from "./invoice-mcp.schema";
 export * from "./download-invoice-pdf.schema";
 export * from "./invoice-share-link.schema";
 export * from "./invoice-capabilities.schema";
