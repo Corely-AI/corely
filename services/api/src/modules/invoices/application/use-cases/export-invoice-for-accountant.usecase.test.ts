@@ -83,7 +83,10 @@ describe("accountant export", () => {
     const parts = unzipSync(archive.bytes);
     const manifest = readManifest(archive.bytes);
 
-    expect(execute).toHaveBeenCalledWith(context.workspaceId, "invoice-1", issuedAt);
+    expect(execute).toHaveBeenCalledWith(context.workspaceId, "invoice-1", {
+      number: "INV-2026-101",
+      issuedAt,
+    });
     expect(archive.filename).toBe("invoice-INV-2026-101-accountant.zip");
     expect(Object.keys(parts)).toEqual(["invoice.pdf", "invoice-manifest.json"]);
     expect(Buffer.from(parts["invoice.pdf"])).toEqual(pdf);
@@ -158,5 +161,26 @@ describe("accountant export", () => {
       code: "INVOICE_ACCOUNTANT_SOURCE_INVALID",
     });
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("bounds concurrent PDF buffering and releases an export slot after failure", async () => {
+    const read = Promise.withResolvers<never>();
+    execute.mockImplementation(() => read.promise);
+    const busy = Array.from({ length: 4 }, () => exporter.execute("invoice-1", context));
+    const settled = Promise.allSettled(busy);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(4));
+    await expect(exporter.execute("invoice-1", context)).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+    });
+    read.reject(new Error("Storage is unavailable"));
+    await settled;
+    execute.mockResolvedValue({
+      bytes: pdf,
+      documentId: "document-1",
+      fileId: "file-1",
+      sha256: createHash("sha256").update(pdf).digest("hex"),
+      checksumOrigin: "VERIFIED_AT_RENDER",
+    });
+    await expect(exporter.execute("invoice-1", context)).resolves.toHaveProperty("bytes");
   });
 });

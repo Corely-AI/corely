@@ -1,5 +1,6 @@
 import type { ObjectStoragePort, SignedDownload, SignedUpload, HeadObject } from "@corely/kernel";
 import type { GcsClient } from "./gcs.client";
+import { readBoundedObject } from "./read-bounded-object";
 
 export class GcsObjectStorageAdapter implements ObjectStoragePort {
   constructor(
@@ -76,8 +77,12 @@ export class GcsObjectStorageAdapter implements ObjectStoragePort {
     return { sizeBytes: args.bytes.length };
   }
 
-  async getObject(args: { tenantId: string; objectKey: string }): Promise<Buffer> {
-    const [buffer] = await this.client.bucket(this.bucketName).file(args.objectKey).download();
+  async getObject(args: Parameters<ObjectStoragePort["getObject"]>[0]): Promise<Buffer> {
+    const file = this.client.bucket(this.bucketName).file(args.objectKey);
+    if (args.maxBytes !== undefined) {
+      return readBoundedObject(file.createReadStream(), args.maxBytes);
+    }
+    const [buffer] = await file.download();
     return buffer;
   }
 }

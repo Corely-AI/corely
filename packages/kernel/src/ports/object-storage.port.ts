@@ -63,9 +63,9 @@ export interface ObjectStoragePort {
   }): Promise<{ etag?: string; sizeBytes: number }>;
 
   /**
-   * Download an object directly
+   * Download an object directly. A supplied size limit must be enforced while reading.
    */
-  getObject(args: { tenantId: string; objectKey: string }): Promise<Buffer>;
+  getObject(args: { tenantId: string; objectKey: string; maxBytes?: number }): Promise<Buffer>;
 }
 
 export { OBJECT_STORAGE_PORT } from "../tokens";

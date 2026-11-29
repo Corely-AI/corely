@@ -7,13 +7,20 @@ import {
   invoiceDocumentLineNetCents,
   type InvoiceAccountantManifest,
 } from "@corely/contracts";
-import { NotFoundError, ValidationError, type UseCaseContext } from "@corely/kernel";
+import {
+  NotFoundError,
+  RateLimitError,
+  ValidationError,
+  type UseCaseContext,
+} from "@corely/kernel";
 import type { InvoiceRepoPort } from "../ports/invoice-repository.port";
 import type { InvoiceAggregate } from "../../domain/invoice.aggregate";
 import type { ReadStoredInvoicePdfUseCase } from "../../../documents/public";
 import { RoundingPolicy } from "../../../tax/public";
 
 export class ExportInvoiceForAccountantUseCase {
+  private activeExports = 0;
+
   constructor(
     private readonly invoices: InvoiceRepoPort,
     private readonly pdf: Pick<ReadStoredInvoicePdfUseCase, "execute">
@@ -23,17 +30,33 @@ export class ExportInvoiceForAccountantUseCase {
     if (!context.tenantId || !context.workspaceId) {
       throw new ValidationError("Choose a workspace before exporting an invoice.");
     }
-    const invoice = await this.invoices.findById(context.workspaceId, invoiceId);
+    const workspaceId = context.workspaceId;
+    const invoice = await this.invoices.findById(workspaceId, invoiceId);
     if (!invoice) {
       throw new NotFoundError("Invoice not found.");
     }
 
     const sourceInvoice = this.buildSourceInvoice(invoice);
-    const { bytes, ...file } = await this.pdf.execute(
-      context.workspaceId,
-      invoiceId,
-      new Date(sourceInvoice.issuedAt)
-    );
+    // Each download buffers a PDF and its ZIP. Bound concurrent assembly per API instance.
+    if (this.activeExports >= 4) {
+      throw new RateLimitError("Invoice exports are busy. Try again shortly.");
+    }
+    this.activeExports += 1;
+    try {
+      return await this.buildArchive(workspaceId, sourceInvoice);
+    } finally {
+      this.activeExports -= 1;
+    }
+  }
+
+  private async buildArchive(
+    workspaceId: string,
+    sourceInvoice: InvoiceAccountantManifest["invoice"]
+  ) {
+    const { bytes, ...file } = await this.pdf.execute(workspaceId, sourceInvoice.id, {
+      number: sourceInvoice.number,
+      issuedAt: new Date(sourceInvoice.issuedAt),
+    });
     const original = { ...file, filename: "invoice.pdf" as const, sizeBytes: bytes.length };
     const sourceVersion = createHash("sha256")
       .update(JSON.stringify({ invoice: sourceInvoice, pdfSha256: original.sha256 }))

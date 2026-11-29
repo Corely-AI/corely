@@ -15,10 +15,9 @@ downloadable after cancellation and are marked as canceled in the manifest.
 A linked correction includes the original invoice ID.
 
 Download the issued PDF first if Corely has not generated it yet. The accountant
-export copies the stored PDF and never queues generation. When an intact old PDF
-lacks a renderer checksum, the export preserves its bytes and identifies the
-weaker legacy provenance. Missing, corrupt, or unsupported content returns a
-download error and leaves the record untouched. The stored PDF limit is 15 MiB.
+export copies the stored PDF. An intact legacy PDF can be packaged with its
+legacy provenance identified. Missing, corrupt, or unsupported content returns a
+download error and leaves the record untouched. The PDF limit is 15 MiB.
 
 ## What to review
 
@@ -36,11 +35,13 @@ does not change receivables. Store each accepted ZIP and any rejection report
 with the original billing records.
 
 The original's SHA-256 identifies the PDF bytes. `VERIFIED_AT_RENDER` means
-the archive matched the checksum saved by the renderer. `CAPTURED_AT_EXPORT`
-means an older linked PDF passed a structure and size check and was hashed
-when it was exported. Neither verifies the PDF's printed fields against the
-manifest. The package source version covers the stored issuance data and PDF
-digest. A changed document or cancellation yields a different source version.
+the archive matched the renderer's checksum and the PDF was published for that
+invoice ID, number, and issuance time. `CAPTURED_AT_EXPORT` identifies an older,
+unversioned linked PDF that passed structure and size checks. A legacy file has
+no recorded issuance association. For both, review the PDF's printed fields
+against the manifest. The package source version covers the stored issuance
+data and PDF digest. A changed document or cancellation yields a different
+source version.
 
 ## Format and acceptance
 
@@ -64,3 +65,36 @@ invoice read permission, and PDF capability. The optional `format` query accepts
 `zip`. The private download returns a ZIP on success and an HTTP problem with
 an error code on failure. Keep the reported code with a support request when
 reviewing a rejected handoff. A failed request returns no partial ZIP.
+The storage reader stops when a stream exceeds the recorded PDF size. An API
+instance can prepare four archives concurrently and returns HTTP 429 when its
+slots are busy. Retry when an export finishes.
+
+## Rollout, rollback and PDF recovery
+
+Pause PDF rendering and drain existing render jobs before enabling the new
+workers and accountant downloads. All workers that can render the same invoice
+must use the new publisher. It gives each distinct render its own object key and
+commits the file key, size, checksum, and ready status together. Earlier workers
+can overwrite a published object at its current key.
+
+On rollback, keep earlier workers away from versioned PDFs. Disable PDF
+generation and forced regeneration on earlier workers while those documents are
+reachable, or retain a compatible PDF worker. Keep the versioned and legacy
+objects with the original billing records.
+
+An interrupted or superseded render may leave an unpublished object, and a
+successful regeneration leaves the previous object in storage. Keep prior
+versions used for customer delivery, accounting, audits, or retention. For an
+operator cleanup of known unpublished objects, pause and drain render workers
+first, confirm each candidate is unreferenced by file metadata and retention
+records, and wait for any issued download links to expire. Apply the storage
+retention policy before removing confirmed orphan objects.
+
+For `INVOICE_ACCOUNTANT_PDF_MISMATCH` or `INVOICE_ACCOUNTANT_PDF_UNAVAILABLE`,
+check the document, issuance details, and stored original in the current
+workspace. Preserve the existing object and any accepted ZIP. If rendering a
+replacement is appropriate, an authorized operator can request
+`GET /invoices/:invoiceId/pdf?forceRegenerate=true` using the normal private
+Invoice authentication and PDF permission. Wait until the document is ready on
+a compatible worker, then download the package and reconcile it again. Keep the
+replacement separate from previously delivered originals.

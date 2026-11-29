@@ -7,6 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { InvoiceAccountantManifestSchema } from "@corely/contracts";
 import { createApiTestApp, createTestDb, type PostgresTestDb } from "@corely/testkit";
 import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
+import { invoicePdfObjectKey } from "../../../shared/infrastructure/invoice-pdf-object-key";
+import { GenerateInvoicePdfWorker } from "../../background/runtime/modules/invoices/workers/generate-invoice-pdf.worker";
+import { PlaywrightInvoicePdfRendererAdapter } from "../../background/runtime/modules/invoices/pdf/playwright-invoice-pdf-renderer.adapter";
 import { JwtTokenService } from "../../identity/infrastructure/security/jwt.token-service";
 import { EnableAppUseCase } from "../../platform/application/use-cases/enable-app.usecase";
 import type { TestHarnessService } from "../../test-harness/test-harness.service";
@@ -27,7 +30,7 @@ describe("accountant export HTTP with PostgreSQL", () => {
     await db?.down();
   });
 
-  it("returns the exact stored PDF ZIP to its workspace and rejects other workspaces and formats", async () => {
+  it("publishes one render atomically and exports its exact PDF only to the owning workspace", async () => {
     const harness = app.get<TestHarnessService>("TEST_HARNESS_SERVICE");
     const enableApp = app.get(EnableAppUseCase);
     const tokenService = new JwtTokenService();
@@ -110,39 +113,79 @@ describe("accountant export HTTP with PostgreSQL", () => {
     const pdf = await PDFDocument.create();
     pdf.addPage().drawText("Synthetic invoice INV-EXPORT-101");
     const original = Buffer.from(await pdf.save());
-    const objectKey = "accountant-export-fixture.pdf";
+    const legacyKey = `tenant/${owner.workspaceId}/invoices/${invoice.id}/invoice.pdf`;
     const sha256 = createHash("sha256").update(original).digest("hex");
-    let storedObject = original;
+    const objectKey = invoicePdfObjectKey({
+      objectKey: legacyKey,
+      invoiceId: invoice.id,
+      issuance: { number: invoice.number!, issuedAt: invoice.issuedAt! },
+      sha256,
+    });
+    const objects = new Map<string, Buffer>();
     const storage = app
       .get(InvoicePdfStorage)
       .forFile({ storageProvider: "gcs", bucket: "fixture" });
+    vi.spyOn(storage, "putObject").mockImplementation(async ({ objectKey: key, bytes }) => {
+      objects.set(key, bytes);
+      return { sizeBytes: bytes.length };
+    });
     const download = vi
       .spyOn(storage, "getObject")
-      .mockImplementation(async ({ objectKey: key }) => {
+      .mockImplementation(async ({ objectKey: key, maxBytes }) => {
         expect(key).toBe(objectKey);
-        return storedObject;
+        expect(maxBytes).toBe(original.length);
+        return objects.get(key)!;
       });
-    await db.client.document.create({
+    const document = await db.client.document.create({
       data: {
         tenantId: owner.workspaceId,
         type: "INVOICE_PDF",
-        status: "READY",
+        status: "PENDING",
         files: {
           create: {
             tenantId: owner.workspaceId,
             kind: "GENERATED",
             storageProvider: "gcs",
             bucket: "fixture",
-            objectKey,
+            objectKey: legacyKey,
             contentType: "application/pdf",
-            sizeBytes: original.length,
-            sha256,
           },
         },
         links: {
           create: { tenantId: owner.workspaceId, entityType: "INVOICE", entityId: invoice.id },
         },
       },
+      include: { files: true },
+    });
+
+    const anotherPdf = await PDFDocument.create();
+    anotherPdf.addPage().drawText("Slower rendering of the same invoice");
+    const slowBytes = Buffer.from(await anotherPdf.save());
+    const slowRender = Promise.withResolvers<Buffer>();
+    const renderStarted = Promise.withResolvers<void>();
+    vi.spyOn(app.get(PlaywrightInvoicePdfRendererAdapter), "renderInvoiceToPdf")
+      .mockImplementationOnce(() => {
+        renderStarted.resolve();
+        return slowRender.promise;
+      })
+      .mockResolvedValueOnce(original);
+    const worker = app.get(GenerateInvoicePdfWorker);
+    const event = {
+      tenantId: owner.workspaceId,
+      invoiceId: invoice.id,
+      documentId: document.id,
+      fileId: document.files[0].id,
+    };
+    const first = worker.handle(event);
+    await renderStarted.promise;
+    await worker.handle(event);
+    slowRender.resolve(slowBytes);
+    await first;
+    expect(objects.size).toBe(2);
+    expect(await db.client.file.findUnique({ where: { id: event.fileId } })).toMatchObject({
+      objectKey,
+      sha256,
+      sizeBytes: original.length,
     });
 
     await http.get(path).expect(401);
@@ -172,9 +215,41 @@ describe("accountant export HTTP with PostgreSQL", () => {
     expect(manifest.invoice.tax.totalAmountCents).toBe(11900);
 
     // A replacement object cannot masquerade as the file that was saved by the renderer.
-    storedObject = Buffer.from(original);
-    storedObject[9] ^= 1;
+    const modified = Buffer.from(original);
+    modified[9] ^= 1;
+    objects.set(objectKey, modified);
     await http.get(path).set(owner.headers).expect(409);
     expect(await db.client.document.count({ where: { tenantId: owner.workspaceId } })).toBe(1);
+
+    // Begin a new generation, then change the issuance represented by its render.
+    await db.client.document.update({
+      where: { id: document.id },
+      data: { status: "PENDING" },
+    });
+    const staleRender = Promise.withResolvers<Buffer>();
+    const staleStarted = Promise.withResolvers<void>();
+    vi.mocked(
+      app.get(PlaywrightInvoicePdfRendererAdapter).renderInvoiceToPdf
+    ).mockImplementationOnce(() => {
+      staleStarted.resolve();
+      return staleRender.promise;
+    });
+    const stalePublication = expect(worker.handle(event)).rejects.toThrow(
+      "The issued invoice changed during PDF generation"
+    );
+    await staleStarted.promise;
+    await db.client.invoice.update({
+      where: { id: invoice.id },
+      data: { number: "INV-EXPORT-102" },
+    });
+    staleRender.resolve(slowBytes);
+    await stalePublication;
+    expect(await db.client.file.findUnique({ where: { id: event.fileId } })).toMatchObject({
+      objectKey,
+      sha256,
+    });
+    expect(await db.client.document.findUnique({ where: { id: event.documentId } })).toMatchObject({
+      status: "FAILED",
+    });
   });
 });

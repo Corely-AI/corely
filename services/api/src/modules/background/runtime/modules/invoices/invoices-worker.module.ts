@@ -8,6 +8,7 @@ import { GenerateInvoicePdfWorker } from "./workers/generate-invoice-pdf.worker"
 import { PlaywrightInvoicePdfRendererAdapter } from "./pdf/playwright-invoice-pdf-renderer.adapter";
 import { PlaywrightBrowserLifecycle } from "./pdf/playwright-browser.lifecycle";
 import { PrismaInvoicePdfModelAdapter } from "./infrastructure/pdf/prisma-invoice-pdf-model.adapter";
+import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/pdf/prisma-invoice-pdf-publication.adapter";
 import { OBJECT_STORAGE_PORT, type ObjectStoragePort } from "@corely/kernel";
 import { InvoicePdfService } from "./application/invoice-pdf.service";
 import { type InvoicePdfModelPort } from "./application/ports/invoice-pdf-model.port";
@@ -47,6 +48,7 @@ async function launchBrowserWithTimeout(timeoutMs: number): Promise<Browser> {
   providers: [
     InvoiceReminderRunnerService,
     PrismaInvoicePdfModelAdapter,
+    PrismaInvoicePdfPublicationAdapter,
     { provide: INVOICE_PDF_MODEL_PORT, useExisting: PrismaInvoicePdfModelAdapter },
     {
       provide: "PLAYWRIGHT_BROWSER",

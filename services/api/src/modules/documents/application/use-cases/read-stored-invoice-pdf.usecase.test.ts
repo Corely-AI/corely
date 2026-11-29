@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
+import { invoicePdfObjectKey } from "@/shared/infrastructure/invoice-pdf-object-key";
 import { DocumentAggregate } from "../../domain/document.aggregate";
 import { InMemoryDocumentRepo } from "../../testkit/fakes/in-memory-document-repo";
 import { InMemoryFileRepo } from "../../testkit/fakes/in-memory-file-repo";
@@ -8,11 +9,14 @@ import { FakeObjectStoragePort } from "../../testkit/fakes/fake-object-storage";
 import { ReadStoredInvoicePdfUseCase } from "./read-stored-invoice-pdf.usecase";
 
 const issuedAt = new Date("2026-11-09T08:59:00Z");
+const issuance = { number: "INV-2026-101", issuedAt };
+const legacyKey = "tenant/workspace/invoices/invoice/invoice.pdf";
 
 async function setup() {
   const document = await PDFDocument.create();
   document.addPage().drawText("Synthetic invoice");
   const bytes = Buffer.from(await document.save());
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
   const storage = new FakeObjectStoragePort();
   const getObject = vi.spyOn(storage, "getObject").mockResolvedValue(bytes);
   const documents = new InMemoryDocumentRepo();
@@ -28,10 +32,15 @@ async function setup() {
       kind: "GENERATED",
       storageProvider: "gcs",
       bucket: storage.bucket(),
-      objectKey: "invoices/invoice.pdf",
+      objectKey: invoicePdfObjectKey({
+        objectKey: legacyKey,
+        invoiceId: "invoice",
+        issuance,
+        sha256,
+      }),
       contentType: "application/pdf",
       sizeBytes: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      sha256,
       createdAt: new Date("2026-11-09T09:00:00Z"),
     },
   });
@@ -51,11 +60,11 @@ async function setup() {
 describe("stored invoice PDF", () => {
   it("returns only the exact saved PDF bytes and authorized ownership metadata", async () => {
     const { read, bytes, file, getObject } = await setup();
-    await expect(read.execute("other-workspace", "invoice", issuedAt)).rejects.toMatchObject({
+    await expect(read.execute("other-workspace", "invoice", issuance)).rejects.toMatchObject({
       code: "INVOICE_ACCOUNTANT_PDF_PENDING",
     });
     expect(getObject).not.toHaveBeenCalled();
-    await expect(read.execute("workspace", "invoice", issuedAt)).resolves.toEqual({
+    await expect(read.execute("workspace", "invoice", issuance)).resolves.toEqual({
       bytes,
       fileId: "file",
       documentId: "document",
@@ -64,26 +73,34 @@ describe("stored invoice PDF", () => {
     });
     expect(getObject).toHaveBeenCalledWith({
       tenantId: "workspace",
-      objectKey: "invoices/invoice.pdf",
+      objectKey: file.objectKey,
+      maxBytes: bytes.length,
     });
   });
 
   it("blocks failed and pre-issuance PDFs even if an object exists", async () => {
     const { read, getObject, pdf } = await setup();
     await expect(
-      read.execute("workspace", "invoice", new Date("2026-11-10"))
+      read.execute("workspace", "invoice", { ...issuance, issuedAt: new Date("2026-11-10") })
     ).rejects.toMatchObject({ code: "INVOICE_ACCOUNTANT_PDF_UNAVAILABLE" });
     pdf.markFailed("Private storage error", new Date());
-    await expect(read.execute("workspace", "invoice", issuedAt)).rejects.toMatchObject({
+    await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
       code: "INVOICE_ACCOUNTANT_PDF_UNAVAILABLE",
     });
     expect(getObject).not.toHaveBeenCalled();
   });
 
   it("captures an intact legacy original without overwriting it or claiming renderer verification", async () => {
-    const { read, getObject, file, bytes } = await setup();
+    const { read, getObject, file, bytes, pdf } = await setup();
+    file.objectKey = legacyKey;
     file.sha256 = null;
-    await expect(read.execute("workspace", "invoice", issuedAt)).resolves.toMatchObject({
+    pdf.updatedAt = new Date("2026-11-01");
+    await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
+      code: "INVOICE_ACCOUNTANT_PDF_UNAVAILABLE",
+    });
+    expect(getObject).not.toHaveBeenCalled();
+    pdf.updatedAt = new Date("2026-11-10");
+    await expect(read.execute("workspace", "invoice", issuance)).resolves.toMatchObject({
       bytes,
       checksumOrigin: "CAPTURED_AT_EXPORT",
       sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -92,7 +109,7 @@ describe("stored invoice PDF", () => {
     const invalid = Buffer.from("%PDF-1.7\nInvalid legacy contents\n%%EOF");
     file.sizeBytes = invalid.length;
     getObject.mockResolvedValue(invalid);
-    await expect(read.execute("workspace", "invoice", issuedAt)).rejects.toMatchObject({
+    await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
       code: "INVOICE_ACCOUNTANT_PDF_MISMATCH",
     });
   });
@@ -102,8 +119,24 @@ describe("stored invoice PDF", () => {
     const changed = Buffer.from(bytes);
     changed[9] ^= 1;
     getObject.mockResolvedValue(changed);
-    await expect(read.execute("workspace", "invoice", issuedAt)).rejects.toMatchObject({
+    await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
       code: "INVOICE_ACCOUNTANT_PDF_MISMATCH",
     });
+  });
+
+  it("requires the versioned PDF to match issuance independently of the document timestamp", async () => {
+    const { read, pdf, getObject } = await setup();
+    pdf.updatedAt = new Date("2026-11-01");
+    await expect(read.execute("workspace", "invoice", issuance)).resolves.toMatchObject({
+      checksumOrigin: "VERIFIED_AT_RENDER",
+    });
+    pdf.updatedAt = new Date("2026-11-30");
+    getObject.mockClear();
+    await expect(
+      read.execute("workspace", "invoice", { ...issuance, number: "different" })
+    ).rejects.toMatchObject({
+      code: "INVOICE_ACCOUNTANT_PDF_UNAVAILABLE",
+    });
+    expect(getObject).not.toHaveBeenCalled();
   });
 });

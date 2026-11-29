@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { ConflictError, ExternalServiceError, type ObjectStoragePort } from "@corely/kernel";
+import {
+  classifyInvoicePdfObjectKey,
+  type InvoicePdfIssuance,
+} from "@/shared/infrastructure/invoice-pdf-object-key";
 import type { DocumentRepoPort } from "../ports/document-repository.port";
 import type { FileRepoPort } from "../ports/file-repository.port";
 
@@ -17,7 +21,7 @@ export class ReadStoredInvoicePdfUseCase {
     }) => ObjectStoragePort
   ) {}
 
-  async execute(workspaceId: string, invoiceId: string, issuedAt: Date) {
+  async execute(workspaceId: string, invoiceId: string, issuance: InvoicePdfIssuance) {
     const document = await this.documents.findByTypeAndEntityLink(
       workspaceId,
       "INVOICE_PDF",
@@ -32,12 +36,7 @@ export class ReadStoredInvoicePdfUseCase {
         "INVOICE_ACCOUNTANT_PDF_PENDING"
       );
     }
-    if (
-      document.tenantId !== workspaceId ||
-      document.status !== "READY" ||
-      document.archivedAt ||
-      document.updatedAt < issuedAt
-    ) {
+    if (document.tenantId !== workspaceId || document.status !== "READY" || document.archivedAt) {
       throw new ConflictError(
         "The stored invoice PDF is unavailable. Check the PDF before exporting.",
         undefined,
@@ -62,10 +61,32 @@ export class ReadStoredInvoicePdfUseCase {
       );
     }
 
+    const version = classifyInvoicePdfObjectKey({
+      objectKey: file.objectKey,
+      workspaceId,
+      invoiceId,
+      issuance,
+      sha256: file.sha256,
+    });
+    if (
+      version === "mismatch" ||
+      (version === "legacy" && document.updatedAt < issuance.issuedAt)
+    ) {
+      throw new ConflictError(
+        "The stored PDF cannot be linked to this issuance. Review the original before exporting.",
+        undefined,
+        "INVOICE_ACCOUNTANT_PDF_UNAVAILABLE"
+      );
+    }
+
     let bytes: Buffer;
     try {
       const storage = this.storageForFile(file);
-      bytes = await storage.getObject({ tenantId: workspaceId, objectKey: file.objectKey });
+      bytes = await storage.getObject({
+        tenantId: workspaceId,
+        objectKey: file.objectKey,
+        maxBytes: file.sizeBytes,
+      });
     } catch {
       throw new ExternalServiceError("The stored invoice PDF could not be read.");
     }
@@ -84,9 +105,8 @@ export class ReadStoredInvoicePdfUseCase {
       );
     }
 
-    // Older READY files lack a renderer checksum. Validate their PDF structure before
-    // capturing their current bytes. The manifest records the weaker provenance.
-    if (file.sha256 == null) {
+    // The legacy key does not prove which issuance was rendered, even if a checksum exists.
+    if (version === "legacy") {
       try {
         const parsed = await PDFDocument.load(bytes, {
           throwOnInvalidObject: true,
@@ -109,7 +129,7 @@ export class ReadStoredInvoicePdfUseCase {
       fileId: file.id,
       sha256,
       checksumOrigin:
-        file.sha256 == null ? ("CAPTURED_AT_EXPORT" as const) : ("VERIFIED_AT_RENDER" as const),
+        version === "legacy" ? ("CAPTURED_AT_EXPORT" as const) : ("VERIFIED_AT_RENDER" as const),
     };
   }
 }
