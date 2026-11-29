@@ -1,5 +1,5 @@
 import { resolveCorelyLocale } from "@corely/contracts";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { checklistsCopy } from "./checklists-copy";
 import "./checklists.css";
@@ -37,12 +37,14 @@ export function DailyWork({
   templatesHref = "/tasks/templates",
   taskId,
   creationGuidance,
+  afterHeading,
 }: {
   client: TasksClient;
   locale?: string;
   templatesHref?: string;
   taskId?: string;
   creationGuidance?: TaskCreationGuidance;
+  afterHeading?: ReactNode;
 }) {
   const c = checklistsCopy[resolveCorelyLocale(locale)];
   const t = tasksCopy[resolveCorelyLocale(locale)];
@@ -349,6 +351,7 @@ export function DailyWork({
           </div>
         )}
       </header>
+      {afterHeading}
       {notice && (
         <p className="task-notice" role="status">
           {t.updated}
