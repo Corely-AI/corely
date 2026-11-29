@@ -102,23 +102,27 @@ export class ExpenseMcpUseCase {
 
     const { expenseId, ...changes } = command.input;
     const draft = await this.update.previewMcpDraft(expenseId, scope.workspaceId);
-    const before = {
+    const fields = new Set(["merchantName", ...Object.keys(changes)]);
+    if (fields.has("totalAmountCents") || fields.has("currency")) {
+      fields.add("totalAmountCents");
+      fields.add("currency");
+    }
+    const current = {
       merchantName: draft.merchantName,
       expenseDate: draft.expenseDate.toISOString().slice(0, 10),
       totalAmountCents: draft.totalAmountCents,
       currency: draft.currency,
       category: draft.category,
     };
+    const before = {
+      expenseId,
+      ...Object.fromEntries(Object.entries(current).filter(([field]) => fields.has(field))),
+    };
     return {
       precondition: draft.revision,
       preview: {
-        before: {
-          expenseId,
-          ...Object.fromEntries(
-            Object.entries(before).filter(([field]) => Object.hasOwn(changes, field))
-          ),
-        },
-        after: command.input,
+        before,
+        after: { ...before, ...changes },
       },
     };
   }

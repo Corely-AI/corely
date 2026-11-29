@@ -45,6 +45,21 @@ The pilot writes manual drafts only. Receipt intake, status transitions and
 reimbursement follow their existing Backoffice flows. If a workspace requires
 additional fields for draft creation, enter the draft in Backoffice.
 
+## Pilot controls
+
+| Setting                                                                      | Effect                                                                                                                 |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `CORELY_MCP_EXPENSE_READ_ENABLED`                                            | Enables expense lookup and the `expenses.read` remote OAuth scope. Defaults to `false`.                                |
+| `CORELY_MCP_EXPENSE_WRITE_ENABLED`                                           | Enables manual draft proposals and confirmation when an approval epoch is set. Defaults to `false`.                    |
+| `CORELY_MCP_EXPENSE_APPROVAL_EPOCH`                                          | Binds pending expense proposals to the current write configuration.                                                    |
+| `BACKOFFICE_WEBMCP_ENABLED`                                                  | Enables browser MCP tools and confirmation of browser proposals.                                                       |
+| `CORELY_REMOTE_MCP_TRANSPORT_ENABLED` and `CORELY_REMOTE_MCP_GRANTS_ENABLED` | Enable the remote transport and authorization. Approve the appropriate expense scopes on each registered pilot client. |
+
+To roll back expense writes, turn off the write setting and change the approval
+epoch before re-enabling it, so previously pending approvals stay expired.
+Saved drafts remain visible through regular Backoffice permissions. The
+invoice pilot has its own read, write and epoch controls.
+
 ## Verify on disposable PostgreSQL
 
 Prepare a local database named `expense_mcp_test_<suffix>` using the checked-in

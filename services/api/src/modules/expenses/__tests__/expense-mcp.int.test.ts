@@ -320,8 +320,29 @@ describe.skipIf(!database)("Expenses-owned MCP operations in disposable PostgreS
     const approval = await tools.previewDraft(left, ctx);
     const otherApproval = await tools.previewDraft(right, ctx);
     expect(approval.preview).toEqual({
-      before: { expenseId: existing.id, totalAmountCents: existing.totalAmountCents },
-      after: { expenseId: existing.id, totalAmountCents: 9_000 },
+      before: {
+        expenseId: existing.id,
+        merchantName: existing.merchantName,
+        currency: existing.currency,
+        totalAmountCents: existing.totalAmountCents,
+      },
+      after: {
+        expenseId: existing.id,
+        merchantName: existing.merchantName,
+        currency: existing.currency,
+        totalAmountCents: 9_000,
+      },
+    });
+    await expect(
+      tools.previewDraft(
+        { operation: "expense.updateDraft", input: { expenseId: existing.id, currency: "JPY" } },
+        ctx
+      )
+    ).resolves.toMatchObject({
+      preview: {
+        before: { currency: existing.currency, totalAmountCents: existing.totalAmountCents },
+        after: { currency: "JPY", totalAmountCents: existing.totalAmountCents },
+      },
     });
     expect(approval.precondition).toBe(otherApproval.precondition);
     const changes = await Promise.allSettled([
