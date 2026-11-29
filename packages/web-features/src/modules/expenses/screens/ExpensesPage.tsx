@@ -1,5 +1,5 @@
 import { EMAILED_EXPENSE_PREFIX } from "@corely/contracts";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   useMutation,
@@ -56,7 +56,7 @@ const CATEGORY_VALUES = [
   "other",
 ] as const;
 
-export default function ExpensesPage() {
+export default function ExpensesPage({ afterHeading }: { afterHeading?: ReactNode } = {}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -218,6 +218,7 @@ export default function ExpensesPage() {
     <>
       <CrudListPageLayout
         title={t("expenses.title")}
+        afterHeading={afterHeading}
         subtitle={t("expenses.list.subtitle")}
         primaryAction={
           <div className="flex flex-wrap gap-2">
