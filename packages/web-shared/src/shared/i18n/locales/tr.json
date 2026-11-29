@@ -2240,11 +2240,6 @@
     "hour": "sa."
   },
   "invoices": {
-    "accountantExport": {
-      "downloaded": "Muhasebe paketi indirildi",
-      "unsupported": "Paket, vergi tutarları mutabık olan ve EUR cinsinden düzenlenmiş bir Alman faturası gerektirir.",
-      "pdfUnavailable": "Paketi indirmeden önce düzenlenen faturanın PDF dosyasının kullanılabilir olduğunu kontrol edin."
-    },
     "title": "Faturalar",
     "createInvoice": "Fatura oluştur",
     "createNewInvoice": "Yeni Fatura Oluştur",
@@ -2322,6 +2317,11 @@
       "pendingDescription": "PDF'yi oluşturmaya başladık. Lütfen kısa bir süre sonra tekrar deneyin.",
       "stillGeneratingTitle": "PDF hâlâ oluşturuluyor",
       "stillGeneratingDescription": "Bu işlem yük altında daha uzun sürebilir. Lütfen birkaç saniye sonra tekrar deneyin."
+    },
+    "accountantExport": {
+      "downloaded": "Muhasebe paketi indirildi",
+      "unsupported": "Paket, vergi tutarları mutabık olan ve EUR cinsinden düzenlenmiş bir Alman faturası gerektirir.",
+      "pdfUnavailable": "Paketi indirmeden önce düzenlenen faturanın PDF dosyasının kullanılabilir olduğunu kontrol edin."
     },
     "notifications": {
       "created": "Fatura oluşturuldu",

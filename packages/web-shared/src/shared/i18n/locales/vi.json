@@ -2256,11 +2256,6 @@
     "hour": "giờ"
   },
   "invoices": {
-    "accountantExport": {
-      "downloaded": "Đã tải gói hồ sơ kế toán",
-      "unsupported": "Gói hồ sơ yêu cầu hóa đơn Đức đã phát hành bằng EUR với số thuế đã đối chiếu.",
-      "pdfUnavailable": "Hãy kiểm tra PDF của hóa đơn đã phát hành trước khi tải gói hồ sơ kế toán."
-    },
     "title": "Hóa đơn",
     "createInvoice": "Tạo hóa đơn",
     "createNewInvoice": "Tạo hóa đơn mới",
@@ -2339,6 +2334,11 @@
       "pendingDescription": "Chúng tôi đang khởi tạo bản PDF. Vui lòng thử lại sau giây lát.",
       "stillGeneratingTitle": "PDF vẫn đang được tạo",
       "stillGeneratingDescription": "Khi hệ thống tải cao, quá trình có thể lâu hơn. Vui lòng thử lại sau vài giây."
+    },
+    "accountantExport": {
+      "downloaded": "Đã tải gói hồ sơ kế toán",
+      "unsupported": "Gói hồ sơ yêu cầu hóa đơn Đức đã phát hành bằng EUR với số thuế đã đối chiếu.",
+      "pdfUnavailable": "Hãy kiểm tra PDF của hóa đơn đã phát hành trước khi tải gói hồ sơ kế toán."
     },
     "notifications": {
       "canceled": "Hóa đơn đã bị hủy",

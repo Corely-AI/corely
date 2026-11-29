@@ -2240,11 +2240,6 @@
     "hour": "godz."
   },
   "invoices": {
-    "accountantExport": {
-      "downloaded": "Pobrano pakiet dla księgowości",
-      "unsupported": "Pakiet wymaga wystawionej niemieckiej faktury w EUR z uzgodnionym podatkiem.",
-      "pdfUnavailable": "Przed pobraniem pakietu sprawdź dostępność PDF wystawionej faktury."
-    },
     "title": "Faktury",
     "createInvoice": "Utwórz fakturę",
     "createNewInvoice": "Utwórz nową fakturę",
@@ -2322,6 +2317,11 @@
       "pendingDescription": "Rozpoczęliśmy generowanie pliku PDF. Spróbuj ponownie za chwilę.",
       "stillGeneratingTitle": "Plik PDF jest nadal generowany",
       "stillGeneratingDescription": "Może to potrwać dłużej pod obciążeniem. Spróbuj ponownie za kilka sekund."
+    },
+    "accountantExport": {
+      "downloaded": "Pobrano pakiet dla księgowości",
+      "unsupported": "Pakiet wymaga wystawionej niemieckiej faktury w EUR z uzgodnionym podatkiem.",
+      "pdfUnavailable": "Przed pobraniem pakietu sprawdź dostępność PDF wystawionej faktury."
     },
     "notifications": {
       "created": "Utworzono fakturę",

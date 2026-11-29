@@ -2240,11 +2240,6 @@
     "hour": "h"
   },
   "invoices": {
-    "accountantExport": {
-      "downloaded": "Pacchetto contabile scaricato",
-      "unsupported": "Il pacchetto richiede una fattura tedesca emessa in EUR con imposte riconciliate.",
-      "pdfUnavailable": "Verifica che il PDF della fattura emessa sia disponibile prima di scaricare il pacchetto."
-    },
     "title": "Fatture",
     "createInvoice": "Crea fattura",
     "createNewInvoice": "Crea nuova fattura",
@@ -2322,6 +2317,11 @@
       "pendingDescription": "Abbiamo iniziato a generare il PDF. Per favore riprova tra poco.",
       "stillGeneratingTitle": "Il PDF è ancora in fase di generazione",
       "stillGeneratingDescription": "Questa operazione può richiedere più tempo sotto carico. Riprova tra qualche secondo."
+    },
+    "accountantExport": {
+      "downloaded": "Pacchetto contabile scaricato",
+      "unsupported": "Il pacchetto richiede una fattura tedesca emessa in EUR con imposte riconciliate.",
+      "pdfUnavailable": "Verifica che il PDF della fattura emessa sia disponibile prima di scaricare il pacchetto."
     },
     "notifications": {
       "created": "Fattura creata",
