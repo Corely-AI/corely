@@ -51,6 +51,15 @@ Backoffice lookup on the same fixture. The retrieval times reflect their
 respective requests. The independent TypeScript test client uses
 `@modelcontextprotocol/client@2.4.0` and pins the same revision.
 
+For the standalone TypeScript client, register `corely-pilot-typescript` with
+`http://127.0.0.1:6277/oauth/callback`. Provide that client ID and redirect to
+the SDK OAuth provider, persist the PKCE verifier and issuer discovery state,
+and validate the callback before exchanging the code. Connect through
+`StreamableHTTPClientTransport` with the resulting access token and pin
+`2026-07-28` in the client's `versionNegotiation` options. Call
+`client.listTools()` before `client.callTool({ name: "daily_work_list_tasks" })`.
+[SDK OAuth guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/v2.4.0/docs/clients/oauth.md)
+
 ## Disable and troubleshoot
 
 - Revoke a single client under Backoffice **Settings → MCP connections** in the

@@ -48,8 +48,11 @@ export class RemoteMcpHttpTransport {
   private inFlight = 0;
 
   constructor(
+    @Inject(EnvService)
     private readonly env: EnvService,
+    @Inject(RemoteMcpIdentity)
     private readonly identity: RemoteMcpIdentity,
+    @Inject(EmployeeTasksUseCase)
     private readonly tasks: EmployeeTasksUseCase,
     @Inject(PrismaExtKvAdapter)
     private readonly counters: Pick<PrismaExtKvAdapter, "claimFixedWindow">
