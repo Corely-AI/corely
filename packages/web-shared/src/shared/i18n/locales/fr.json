@@ -2197,6 +2197,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Brouillon depuis un rendez-vous",
+    "help": "Choisissez la prestation effectuée, puis vérifiez le client et le prix convenu. La facture pourra être émise séparément.",
+    "date": "Date du rendez-vous",
+    "source": "Rendez-vous",
+    "choose": "Choisir un rendez-vous",
+    "alreadyBilled": "Déjà sur une facture",
+    "empty": "Aucun rendez-vous admissible à cette date.",
+    "loadError": "Impossible de charger les rendez-vous.",
+    "unavailable": "Votre espace ou votre rôle ne permet pas d’accéder aux rendez-vous. Vous pouvez toujours créer une facture manuellement.",
+    "bookedPrice": "Prix de réservation {{value}}",
+    "suggest": "Suggérer un libellé",
+    "proposal": "Libellé proposé pour le rendez-vous {{reference}}",
+    "useSuggestion": "Utiliser la suggestion",
+    "aiUnavailable": "Aucune suggestion disponible. Vous pouvez saisir la description vous-même.",
+    "netCharge": "Montant convenu hors taxes ({{currency}})",
+    "confirm": "Je confirme que la prestation a été effectuée et qu’il s’agit du montant total convenu.",
+    "createError": "Impossible de créer le brouillon. Actualisez le rendez-vous et vérifiez le client sélectionné.",
+    "refresh": "Actualiser les rendez-vous",
+    "save": "Créer le brouillon",
+    "draftNotice": "Le client et la ligne sont liés au rendez-vous. Annulez le brouillon pour revoir le rendez-vous ou le prix.",
+    "issuedNotice": "La ligne enregistre le rendez-vous d’origine et la date de la prestation.",
+    "taxAtIssue": "La taxe est calculée selon les paramètres de l’espace à l’émission de la facture."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "Le client, la devise et les lignes proviennent du temps suivi. Pour les modifier, annulez ce brouillon et modifiez les saisies de temps.",
     "title": "Temps",

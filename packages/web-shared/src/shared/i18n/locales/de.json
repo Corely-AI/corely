@@ -2212,6 +2212,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Entwurf aus Termin",
+    "help": "Wählen Sie erbrachte Leistungen und prüfen Sie Kunde und vereinbarten Preis. Der Entwurf kann anschließend ausgestellt werden.",
+    "date": "Termindatum",
+    "source": "Termin",
+    "choose": "Termin auswählen",
+    "alreadyBilled": "Bereits auf einer Rechnung",
+    "empty": "Keine passenden Termine an diesem Datum.",
+    "loadError": "Termine konnten nicht geladen werden.",
+    "unavailable": "Für diesen Arbeitsbereich oder diese Rolle sind Termine nicht verfügbar. Sie können weiterhin eine Rechnung manuell erstellen.",
+    "bookedPrice": "Buchungspreis {{value}}",
+    "suggest": "Formulierung vorschlagen",
+    "proposal": "Formulierungsvorschlag aus Termin {{reference}}",
+    "useSuggestion": "Vorschlag verwenden",
+    "aiUnavailable": "Kein Vorschlag verfügbar. Sie können die Beschreibung selbst eingeben.",
+    "netCharge": "Vereinbarter Nettopreis ({{currency}})",
+    "confirm": "Ich bestätige, dass die Leistung erbracht wurde und dies der vollständige vereinbarte Preis ist.",
+    "createError": "Der Entwurf konnte nicht erstellt werden. Aktualisieren Sie den Termin und prüfen Sie den ausgewählten Kunden.",
+    "refresh": "Termine aktualisieren",
+    "save": "Entwurf erstellen",
+    "draftNotice": "Kunde und Position sind mit dem Termin verknüpft. Stornieren Sie den Entwurf, um den Termin oder den Preis erneut zu prüfen.",
+    "issuedNotice": "Die Rechnungsposition dokumentiert den zugehörigen Termin und das Leistungsdatum.",
+    "taxAtIssue": "Bei der Ausstellung wird die Steuer anhand der Steuereinstellungen des Arbeitsbereichs berechnet."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "Kunde, Währung und Positionen stammen aus der Zeiterfassung. Um sie zu ändern, storniere diesen Entwurf und bearbeite die Zeiteinträge.",
     "title": "Zeiterfassung",

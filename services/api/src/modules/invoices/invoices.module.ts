@@ -9,6 +9,11 @@ import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { InvoicesHttpController } from "./adapters/http/invoices.controller";
 import { InvoiceTimeController } from "./adapters/http/invoice-time.controller";
+import { InvoiceAppointmentDraftController } from "./adapters/http/invoice-appointment-draft.controller";
+import { InvoiceAppointmentDraftUseCase } from "./application/use-cases/invoice-appointment-draft.usecase";
+import { ExtInvoiceAppointmentRepository } from "./infrastructure/adapters/ext-invoice-appointment-repository.adapter";
+import { BookingModule } from "../booking/booking.module";
+import { invoiceAppointmentDraftProvider } from "./invoice-appointment.provider";
 import { InvoiceTimeUseCase } from "./application/use-cases/invoice-time.usecase";
 import { ExtInvoiceTimeRepositoryAdapter } from "./infrastructure/adapters/ext-invoice-time-repository.adapter";
 import type { IdGeneratorPort } from "@corely/kernel";
@@ -91,10 +96,12 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
     AccountingModule,
     CatalogModule,
     InventoryModule,
+    BookingModule,
   ],
   controllers: [
     InvoicesHttpController,
     InvoiceTimeController,
+    InvoiceAppointmentDraftController,
     InvoicesPublicController,
     InvoicesInternalController,
     InvoicesCopilotController,
@@ -103,6 +110,8 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
   providers: [
     PrismaInvoiceRepoAdapter,
     ExtInvoiceTimeRepositoryAdapter,
+    ExtInvoiceAppointmentRepository,
+    invoiceAppointmentDraftProvider,
     {
       provide: InvoiceTimeUseCase,
       useFactory: (
@@ -232,7 +241,8 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         taxEngine: TaxEngineService,
         unitOfWork: UnitOfWorkPort,
         audit: AuditPort,
-        accounting: InvoiceAccountingAdapter
+        accounting: InvoiceAccountingAdapter,
+        appointments: InvoiceAppointmentDraftUseCase
       ) =>
         new FinalizeInvoiceUseCase({
           logger: new NestLoggerAdapter(),
@@ -245,6 +255,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
           unitOfWork,
           audit,
           accounting,
+          appointments,
           policies: invoiceFinalizationPolicies,
         }),
       inject: [
@@ -257,6 +268,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         UNIT_OF_WORK,
         AUDIT_PORT,
         InvoiceAccountingAdapter,
+        InvoiceAppointmentDraftUseCase,
       ],
     },
     {

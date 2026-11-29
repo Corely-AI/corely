@@ -27,6 +27,7 @@ import { validateInvoiceCurrency, validateInvoiceLineAmounts } from "../../../do
 type CreateInvoiceCommand = CreateInvoiceInput & {
   transaction?: TransactionContext;
   timeBillingMonth?: string;
+  appointmentBillingId?: string;
 };
 
 type Deps = {
@@ -151,12 +152,19 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
             }
           : undefined,
       },
-      sourceType: input.timeBillingMonth
-        ? "time_billing"
-        : input.correctsInvoiceId
-          ? "invoice_correction"
-          : (input.sourceType ?? null),
-      sourceId: input.timeBillingMonth ?? input.correctsInvoiceId ?? input.sourceId ?? null,
+      sourceType: input.appointmentBillingId
+        ? "appointment"
+        : input.timeBillingMonth
+          ? "time_billing"
+          : input.correctsInvoiceId
+            ? "invoice_correction"
+            : (input.sourceType ?? null),
+      sourceId:
+        input.appointmentBillingId ??
+        input.timeBillingMonth ??
+        input.correctsInvoiceId ??
+        input.sourceId ??
+        null,
       // New snapshots
       legalEntityId: input.legalEntityId ?? null,
       paymentMethodId: input.paymentMethodId ?? null,

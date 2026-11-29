@@ -2197,6 +2197,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Szkic z wizyty",
+    "help": "Wybierz wykonaną usługę i sprawdź klienta oraz uzgodnioną kwotę. Fakturę wystawisz osobno.",
+    "date": "Data wizyty",
+    "source": "Wizyta",
+    "choose": "Wybierz wizytę",
+    "alreadyBilled": "Już na fakturze",
+    "empty": "Brak odpowiednich wizyt w tym dniu.",
+    "loadError": "Nie udało się wczytać wizyt.",
+    "unavailable": "Obszar roboczy lub rola nie ma dostępu do wizyt. Nadal możesz utworzyć fakturę ręcznie.",
+    "bookedPrice": "Cena rezerwacji {{value}}",
+    "suggest": "Zaproponuj opis",
+    "proposal": "Proponowany opis wizyty {{reference}}",
+    "useSuggestion": "Użyj propozycji",
+    "aiUnavailable": "Brak propozycji. Możesz wpisać opis samodzielnie.",
+    "netCharge": "Uzgodniona kwota bez podatku ({{currency}})",
+    "confirm": "Potwierdzam, że usługa została wykonana i jest to pełna uzgodniona kwota.",
+    "createError": "Nie udało się utworzyć szkicu. Odśwież wizytę i sprawdź wybranego klienta.",
+    "refresh": "Odśwież wizyty",
+    "save": "Utwórz szkic",
+    "draftNotice": "Klient i pozycja są powiązani z wizytą. Anuluj szkic, aby ponownie sprawdzić wizytę lub cenę.",
+    "issuedNotice": "Pozycja zawiera wizytę źródłową i datę wykonania usługi.",
+    "taxAtIssue": "Podatek zostanie obliczony przy wystawieniu faktury zgodnie z ustawieniami obszaru."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "Klient, waluta i pozycje pochodzą z ewidencji czasu. Aby je zmienić, anuluj ten szkic i edytuj wpisy czasu.",
     "title": "Czas",

@@ -1,4 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PostgresTestDb } from "@corely/testkit";
@@ -113,6 +114,84 @@ describe("Invoices API (HTTP + Postgres)", () => {
     expect(response.status).toBe(201);
     return response.body.id as string;
   };
+
+  it("creates an appointment draft through both owner boundaries and leaves issuance separate", async () => {
+    const route = "/invoices/appointment-drafts";
+    const booking = await db.client.booking.create({
+      data: {
+        id: randomUUID(),
+        tenantId: tenantA.tenantId,
+        workspaceId: tenantA.workspaceId,
+        status: "COMPLETED",
+        bookedByPartyId: customerAId,
+        startAt: "2026-10-20T08:00:00Z",
+        endAt: "2026-10-20T09:00:00Z",
+      },
+    });
+    await db.client.extKv.create({
+      data: {
+        id: randomUUID(),
+        tenantId: tenantA.tenantId,
+        moduleId: "booking",
+        scope: `workspace:${tenantA.workspaceId}`,
+        key: `openbuk-appointment:${booking.id}`,
+        value: {
+          reference: "OB-1234",
+          serviceName: "Repair consultation",
+          staffName: "Fixture staff",
+          priceCents: 5950,
+          currency: "EUR",
+          timezone: "Europe/Berlin",
+          startAt: booking.startAt.toISOString(),
+          endAt: booking.endAt.toISOString(),
+        },
+      },
+    });
+    const appEnabler = app.get(EnableAppUseCase);
+    await appEnabler.execute({
+      tenantId: tenantA.tenantId,
+      appId: "booking",
+      actorUserId: tenantA.userId,
+    });
+    await appEnabler.execute({
+      tenantId: tenantB.tenantId,
+      appId: "booking",
+      actorUserId: tenantB.userId,
+    });
+    const input = {
+      customerPartyId: customerAId,
+      version: booking.updatedAt.toISOString(),
+      confirmedBillable: true,
+      description: "Repair consultation",
+      netAmountCents: 5000,
+    };
+    const post = (headers: ReturnType<typeof authHeaders>) =>
+      request(server)
+        .post(`${route}/${booking.id}`)
+        .set(headers)
+        .set("Idempotency-Key", randomUUID());
+    await request(server).post(`${route}/${booking.id}`).send(input).expect(401);
+    await post(authHeaders(tenantB)).send(input).expect(404);
+    await post(authHeaders(tenantA))
+      .send({ ...input, confirmedBillable: false })
+      .expect(400);
+    const created = await post(authHeaders(tenantA)).send(input).expect(201);
+    const invoiceId = created.body.invoiceId;
+    expect(await db.client.invoice.findUnique({ where: { id: invoiceId } })).toMatchObject({
+      sourceType: "appointment",
+      sourceId: booking.id,
+      status: "DRAFT",
+      issuedAt: null,
+    });
+    const detail = await request(server)
+      .get(`/invoices/${invoiceId}`)
+      .set(authHeaders(tenantA))
+      .expect(200);
+    expect(detail.body.capabilities.actions).not.toContainEqual(
+      expect.objectContaining({ key: "duplicate" })
+    );
+    await post(authHeaders(tenantA)).send(input).expect(409);
+  });
 
   it("keeps ordinary cancellations listed and hides deletions without overwriting notes", async () => {
     const headers = authHeaders(tenantA);

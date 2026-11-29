@@ -12,7 +12,7 @@ export class BookingSourceAccess {
     private readonly entitlements: TenantEntitlementService
   ) {}
 
-  async canRead(id: string, ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {
+  async canReadWorkspace(ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {
     if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId) {
       return false;
     }
@@ -27,7 +27,11 @@ export class BookingSourceAccess {
       }
       throw error;
     }
-    if (!(await this.entitlements.isAppEnabled(ctx.tenantId, "booking", tx))) {
+    return this.entitlements.isAppEnabled(ctx.tenantId, "booking", tx);
+  }
+
+  async canRead(id: string, ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {
+    if (!ctx.tenantId || !(await this.canReadWorkspace(ctx, tx))) {
       return false;
     }
     const booking = await this.bookings.findById(id, ctx.tenantId, tx);
