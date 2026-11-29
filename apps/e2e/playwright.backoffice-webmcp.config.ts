@@ -23,10 +23,9 @@ export default defineConfig({
       ? undefined
       : {
           cwd: "../web",
-          command: "pnpm exec vite --host 127.0.0.1 --port 5256 --strictPort",
+          command: "pnpm exec vite preview --host 127.0.0.1 --port 5256 --strictPort",
           url: baseURL,
           timeout: 90_000,
           reuseExistingServer: false,
-          env: { VITE_API_BASE_URL: "/api", VITE_BACKOFFICE_WEBMCP_ENABLED: "true" },
         },
 });

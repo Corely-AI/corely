@@ -71,7 +71,10 @@ async function configureFixture(context: BrowserContext) {
   await context.route("**/api/auth/logout", (route) => route.fulfill({ status: 204 }));
   await context.route(
     (url) => url.pathname === "/api/tasks",
-    (route) => {
+    async (route) => {
+      if (listGate) {
+        await listGate.wait;
+      }
       if (failList) {
         return route.fulfill({ status: 503, json: {} });
       }
@@ -218,7 +221,7 @@ test("native Chrome discovers and invokes one opt-in tool and revokes it across 
   try {
     const delayed = inspector.invoke({});
     await expect.poll(fixture.bodyReads).toBe(2);
-    await page.getByTestId("workspace-switcher-trigger").first().click();
+    await page.getByTestId("workspace-switcher-trigger").filter({ visible: true }).click();
     await page.getByTestId("workspace-option-workspace-b").click();
     await expect(page.getByRole("heading", { name: "No tasks here yet" })).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -239,7 +242,7 @@ test("native Chrome discovers and invokes one opt-in tool and revokes it across 
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await expect.poll(inspector.names).toEqual([toolName]);
-  await page.getByTestId("user-menu-trigger").click();
+  await page.getByRole("button", { name: /Alex Example River studio/ }).click();
   await page.getByTestId("logout").click();
   await expect(page).toHaveURL(/\/auth\/login/);
   await expect.poll(inspector.names).toEqual([]);
@@ -256,7 +259,9 @@ test("the German mobile opt-in yields to permission changes and ordinary task er
   const releaseList = fixture.delayList();
   try {
     await page.goto("/tasks?lang=de", { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("Tagesarbeit wird geladen…")).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Tagesarbeit wird geladen…" })
+    ).toHaveCount(1);
   } finally {
     releaseList();
   }
