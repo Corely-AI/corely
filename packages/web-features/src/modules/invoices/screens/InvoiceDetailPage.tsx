@@ -384,14 +384,14 @@ export default function InvoiceDetailPage() {
           currency={invoice.currency}
         />
 
+        <InvoiceReceivables invoice={invoice} locale={locale} />
+
         <InvoiceCopilotPanel
           invoiceId={invoice.id}
           invoiceStatus={invoice.status}
           amountDueCents={invoice.totals?.dueCents ?? 0}
           defaultLanguage={defaultCopilotLanguage}
         />
-
-        <InvoiceReceivables invoice={invoice} locale={locale} />
 
         <form onSubmit={handleSubmit(onFormSubmit)}>
           {isViewOnly && (

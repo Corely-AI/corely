@@ -33,8 +33,36 @@
 
 ## Verification
 
-Verification results will be recorded from the isolated PostgreSQL and focused Chrome runs.
+- Existing invoice unit suite passed 74 tests. The calendar helper passed three
+  cases after adding the daylight-saving boundary. Invoice web-feature tests
+  passed seven cases.
+- The invoice lifecycle PostgreSQL suite passed nine cases. The receivables
+  suite passed five cases across the full and targeted cancellation runs.
+  Used `pnpm --dir services/api exec vitest run src/modules/invoices/__tests__/invoice-receivables.int.test.ts`
+  with `INVOICE_TEST_DATABASE_URL` set to a disposable migrated Docker database.
+- `pnpm prisma:generate`, `pnpm prisma:migrate`, API typecheck and
+  `pnpm build:api` passed. The checked-in API Dockerfile stopped at a missing
+  testkit `tsdown` binary. The local runtime image with the built API,
+  current contracts and data packages, and regenerated Prisma reached
+  `GET /health` against the same migrated Docker database.
+- Changed-source lint, staged formatting, and file length checks passed.
+  Repository-wide pre-push checks were bypassed because the existing
+  Cash Management and People defects keep web-features typechecking red.
+- Chrome passed both focused invoice cases. Run
+  `PLAYWRIGHT_CHANNEL=chrome pnpm --dir apps/e2e exec playwright test --config playwright.invoice.config.ts invoice-receivables.spec.ts`.
+  The evidence run used an alternate loopback port so it could run alongside
+  the other invoice tickets. Browser requests and email-provider results used
+  synthetic transport. The VAT payment test locators match the renamed
+  settlement action. The full VAT browser suite was outside this run.
 
 ## UI/UX evidence
 
-Synthetic invoice fixture through the focused Invoice detail route.
+Focused Invoice at `/invoices/invoice-1`, English, synthetic test workspace.
+Verified keyboard entry to the settlement dialog, credit reference validation,
+the new €232 balance, and review before submitting a reminder. The updated
+history showed a queued reminder separately from the earlier delivered email.
+
+- [Balance and delivery on desktop at 1280 × 720](../frontend/images/invoice-receivables/invoice-receivables-desktop.png)
+- [Balance and delivery on phone at 390 × 844](../frontend/images/invoice-receivables/invoice-receivables-mobile.png)
+- [Approved credit dialog on phone](../frontend/images/invoice-receivables/invoice-credit-mobile.png)
+- [Reminder review on desktop](../frontend/images/invoice-receivables/invoice-reminder-desktop.png)

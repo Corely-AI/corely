@@ -22,6 +22,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { InvoiceEmailRequestedHandler } from "../../background/runtime/modules/invoices/invoice-email-requested.handler";
 import { PrismaInvoiceEmailRepository } from "../../background/runtime/modules/invoices/infrastructure/prisma-invoice-email-repository.adapter";
+import { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/cancel-invoice.usecase";
 import { InvoiceAggregate } from "../domain/invoice.aggregate";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { RecordPaymentUseCase } from "../application/use-cases/record-payment/record-payment.usecase";
@@ -309,6 +310,36 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
     const staleId = await issue();
     unwrap(await settle.execute({ invoiceId: staleId, amountCents: 1_000 }, ctx));
     expect(isErr(await send.execute({ ...input, invoiceId: staleId }, ctx))).toBe(true);
+  });
+
+  it("stops a reviewed reminder when the invoice is canceled before delivery", async () => {
+    const invoiceId = await issue();
+    const send = enqueueWith(new PrismaOutboxAdapter(prisma));
+    const output = unwrap(
+      await send.execute(
+        {
+          invoiceId,
+          to,
+          attachPdf: false,
+          reminderDueCents: 10_000,
+          message: "Reviewed reminder before cancellation",
+        },
+        ctx
+      )
+    );
+    const cancel = new CancelInvoiceUseCase({
+      clock,
+      logger,
+      audit,
+      unitOfWork,
+      invoiceRepo: invoices,
+    });
+    unwrap(await cancel.execute({ invoiceId, reason: "Canceled before handoff" }, ctx));
+
+    const sendEmail = vi.fn<EmailSenderPort["sendEmail"]>();
+    await worker(sendEmail).handle(await eventFor(output.deliveryId));
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect((await deliveries.findById(workspaceId, output.deliveryId))?.status).toBe("FAILED");
   });
 
   it("claims an eligible configured reminder by trusted tenant and invoice workspace", async () => {

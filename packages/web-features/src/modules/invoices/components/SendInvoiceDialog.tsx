@@ -115,11 +115,12 @@ export function SendInvoiceDialog({
             />
           </div>
 
-          {/* Delivery */}
-          <div className="space-y-2">
-            <Label>{t("invoices.email.deliveryLabel")}</Label>
-            <p className="text-sm text-muted-foreground">{t("invoices.email.deliveryHint")}</p>
-          </div>
+          {!isReminder && (
+            <div className="space-y-2">
+              <Label>{t("invoices.email.deliveryLabel")}</Label>
+              <p className="text-sm text-muted-foreground">{t("invoices.email.deliveryHint")}</p>
+            </div>
+          )}
         </div>
 
         <DialogFooter className="flex-col sm:flex-row sm:justify-between sm:items-center space-y-4 sm:space-y-0">
