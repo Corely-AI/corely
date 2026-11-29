@@ -17,7 +17,6 @@ export const primaryNav = [
 
 export const footerNav = {
   product: [
-    { label: "Home", href: "/" },
     { label: "Freelancer", href: "/freelancer" },
     { label: "Company", href: "/company" },
   ],
