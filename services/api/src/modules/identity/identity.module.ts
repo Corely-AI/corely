@@ -22,6 +22,15 @@ import {
 import { SSO_EMAIL } from "./application/ports/sso-email.port";
 import { ResendSsoEmailAdapter } from "./infrastructure/adapters/resend-sso-email.adapter";
 import { SsoCrypto } from "./infrastructure/security/sso-crypto";
+import {
+  REMOTE_MCP_CRYPTO,
+  RemoteMcpRegistration,
+} from "./application/services/remote-mcp-registration";
+import { RemoteMcpIdentity } from "./application/services/remote-mcp-identity";
+import {
+  RemoteMcpConnectionsController,
+  RemoteMcpOAuthController,
+} from "./adapters/http/remote-mcp-oauth.controller";
 import { INVITED_ACCOUNT_PORT } from "./application/ports/invited-account.port";
 import { PrismaInvitedAccountAdapter } from "./infrastructure/adapters/prisma-invited-account.adapter";
 /* eslint @typescript-eslint/no-explicit-any: "error" */
@@ -119,10 +128,19 @@ import { GetWorkspacePermissionsUseCase } from "./public";
     SsoController,
     CliSsoController,
     CliAgentController,
+    RemoteMcpOAuthController,
+    RemoteMcpConnectionsController,
   ],
   providers: [
     SsoRegistrationService,
     CliAgentGrantsService,
+    RemoteMcpRegistration,
+    RemoteMcpIdentity,
+    {
+      provide: REMOTE_MCP_CRYPTO,
+      useFactory: (registration: RemoteMcpRegistration) => new SsoCrypto(registration.secret),
+      inject: [RemoteMcpRegistration],
+    },
     { provide: CLI_GRANT_LOCK, useClass: PrismaCliGrantLock },
     SsoService,
     SsoSessionService,
@@ -277,6 +295,7 @@ import { GetWorkspacePermissionsUseCase } from "./public";
     PermissionCatalogRegistry,
   ],
   exports: [
+    RemoteMcpIdentity,
     TenantAdminSessions,
     DeliverSsoEmailCodeUseCase,
     AssociateInvitedAccountUseCase,

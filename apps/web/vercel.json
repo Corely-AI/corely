@@ -291,6 +291,14 @@
   ],
   "headers": [
     {
+      "source": "/settings/mcp-connections",
+      "headers": [
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    },
+    {
       "source": "/sign/:page(receive|receive\\.html)",
       "headers": [
         { "key": "Cache-Control", "value": "private, no-store" },

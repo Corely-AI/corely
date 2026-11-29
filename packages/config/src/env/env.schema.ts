@@ -269,6 +269,17 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  CORELY_REMOTE_MCP_GRANTS_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_REMOTE_MCP_API_ORIGIN: z.string().optional(),
+  CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN: z.string().optional(),
+  CORELY_REMOTE_MCP_CLIENTS: z.string().optional(),
+  CORELY_REMOTE_MCP_SECRET: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/i)
+    .optional(),
   CORELY_SSO_REGISTRATIONS: z.string().optional(),
   CORELY_SSO_SECRET: z
     .string()
@@ -312,6 +323,7 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "STRIPE_WEBHOOK_SECRET",
   "JWT_SECRET",
   "CORELY_SSO_SECRET",
+  "CORELY_REMOTE_MCP_SECRET",
   "CORELY_SSO_PROXY_KEY",
   "GOOGLE_APPLICATION_CREDENTIALS",
   "SUPABASE_STORAGE_S3_ACCESS_KEY_ID",
