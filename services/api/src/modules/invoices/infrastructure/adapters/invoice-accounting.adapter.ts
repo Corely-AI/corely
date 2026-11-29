@@ -42,6 +42,9 @@ export class InvoiceAccountingAdapter {
         "Invoice accounting requires an issued invoice and workspace context."
       );
     }
+    if (invoice.sourceType === "time_billing") {
+      return;
+    }
     const setup = await this.accounting.getSetupStatus.getStatus(tenantId, tx);
     if (
       !setup.isSetup ||
@@ -55,6 +58,9 @@ export class InvoiceAccountingAdapter {
     for (const line of invoice.lineItems) {
       const id = await this.resolveProductId(line.description, { tenantId, workspaceId }, tx);
       if (id) {
+        if (!Number.isInteger(line.qty)) {
+          throw new ValidationError("Stock-tracked invoice lines require a whole number of units.");
+        }
         quantities.set(id, (quantities.get(id) ?? 0) + line.qty);
       }
     }
@@ -125,7 +131,15 @@ export class InvoiceAccountingAdapter {
       if (idMatch && !activeId) {
         throw archivedProductReference(productId);
       }
-      return productId;
+      const tracksStock =
+        idMatch?.requiresLotTracking ||
+        (await this.lots.hasProductLots(scope.tenantId, productId, tx));
+      if (!idMatch && !tracksStock) {
+        throw new ValidationError("An invoice line references an unknown product.", {
+          reference: productId,
+        });
+      }
+      return tracksStock ? productId : null;
     }
     if (!idMatch && (await this.lots.hasProductLots(scope.tenantId, reference, tx))) {
       return reference;

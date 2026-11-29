@@ -20,6 +20,9 @@ import type {
   GenerateInvoiceShareLinkInput,
   GenerateInvoiceShareLinkOutput,
   GetInvoiceShareLinkOutput,
+  InvoiceTimeState,
+  InvoiceTimeCommand,
+  InvoiceTimeCommandResult,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
@@ -31,6 +34,17 @@ export type InvoicePdfResponse = RequestInvoicePdfOutput & {
 
 export class InvoicesApi {
   constructor(private readonly http: FeatureHttpClient = apiClient) {}
+
+  getInvoiceTime(month?: string) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : "";
+    return this.http.get<InvoiceTimeState>(`/invoices/time/tracker${query}`);
+  }
+
+  runInvoiceTimeCommand(command: InvoiceTimeCommand, idempotencyKey: string) {
+    return this.http.post<InvoiceTimeCommandResult>("/invoices/time/tracker", command, {
+      idempotencyKey,
+    });
+  }
 
   /**
    * Create a new invoice

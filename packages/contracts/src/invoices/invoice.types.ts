@@ -69,7 +69,15 @@ export const InvoiceDtoSchema = z.object({
   pdfFailureReason: z.string().nullable().optional(),
   // Sales source tracking
   sourceType: z
-    .enum(["order", "quote", "deal", "manual", "coaching_engagement", "invoice_correction"])
+    .enum([
+      "order",
+      "quote",
+      "deal",
+      "manual",
+      "coaching_engagement",
+      "invoice_correction",
+      "time_billing",
+    ])
     .nullable()
     .optional(),
   sourceId: z.string().nullable().optional(),

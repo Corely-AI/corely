@@ -1,6 +1,5 @@
 import type { InvoiceAggregate } from "./invoice.aggregate";
 import type { InvoiceAction } from "./invoice-capabilities.builder";
-import { fractionalQuantityIssueReason } from "./invoice-money";
 
 export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] {
   const actions: InvoiceAction[] = [];
@@ -9,12 +8,7 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
 
   switch (status) {
     case "DRAFT": {
-      const hasFractionalQuantity = invoice.lineItems.some(({ qty }) => !Number.isInteger(qty));
-      const issueReason = hasFractionalQuantity
-        ? fractionalQuantityIssueReason
-        : invoice.lineItems.length === 0
-          ? "Add at least one line item"
-          : undefined;
+      const issueReason = invoice.lineItems.length === 0 ? "Add at least one line item" : undefined;
       // Primary: Issue Invoice (via transition, but also as action button)
       actions.push({
         key: "issue",

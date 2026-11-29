@@ -41,7 +41,11 @@ export type InvoiceReminderCandidate = {
 };
 
 export interface InvoiceRepoPort {
-  findById(workspaceId: string, invoiceId: string): Promise<InvoiceAggregate | null>;
+  findById(
+    workspaceId: string,
+    invoiceId: string,
+    tx?: TransactionContext
+  ): Promise<InvoiceAggregate | null>;
   findBySource(
     workspaceId: string,
     sourceType: string,
@@ -61,6 +65,6 @@ export interface InvoiceRepoPort {
     invoice: InvoiceAggregate,
     options: { expectedRevision: number; tx?: TransactionContext }
   ): Promise<void>;
-  create(workspaceId: string, invoice: InvoiceAggregate): Promise<void>;
+  create(workspaceId: string, invoice: InvoiceAggregate, tx?: TransactionContext): Promise<void>;
   isInvoiceNumberTaken(workspaceId: string, number: string): Promise<boolean>;
 }

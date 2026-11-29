@@ -10,7 +10,6 @@
 import { type InvoiceAggregate } from "./invoice.aggregate";
 import { type InvoiceStatus } from "./invoice.types";
 import { buildInvoiceActions } from "./invoice-actions";
-import { fractionalQuantityIssueReason } from "./invoice-money";
 
 // -----------------------------------------------------------------------------
 // Types (mirroring contracts, but domain-local for computation)
@@ -186,8 +185,6 @@ export class InvoiceCapabilitiesBuilder {
             reason = "Customer is required";
           } else if (!hasLineItems) {
             reason = "At least one line item is required";
-          } else if (lineItems.some(({ qty }) => !Number.isInteger(qty))) {
-            reason = fractionalQuantityIssueReason;
           }
 
           transitions.push({
@@ -277,7 +274,7 @@ export class InvoiceCapabilitiesBuilder {
         return {
           canEditHeader: true,
           canEditDates: true,
-          canEditLineItems: true,
+          canEditLineItems: this.invoice.sourceType !== "time_billing",
         };
 
       case "ISSUED":

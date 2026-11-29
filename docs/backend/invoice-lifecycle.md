@@ -7,14 +7,22 @@ optional for issuing customer invoices.
 
 ## Issue a draft
 
-Draft lines, including lines copied from quotes, accept positive quantities and
-nonnegative integer prices in cents. Each draft line rounds to the nearest cent
-with half cents rounded up. Change fractional quantities to whole quantities
-before issuing. The invoice subtotal can be at most 2,147,483,647 cents. Use a
-supported currency with two minor-unit digits.
+Invoice lines, including lines copied from quotes or calculated from project time,
+accept positive fractional quantities and nonnegative integer prices in cents.
+Drafts and issued invoices use the same line totals, rounded to the nearest cent
+with half cents rounded up. The subtotal can be at most 2,147,483,647 cents.
+Use a supported currency with two minor-unit digits.
+
+Time-derived line amounts are calculated from the tracked whole seconds and the
+hourly rate in cents. A monthly draft fixes the customer, currency, and line
+items while it reserves the time entries. Notes, terms, dates, and payment
+settings remain editable. Cancel the unissued draft to release and correct its
+source entries, then create a new draft.
 
 Issuance resolves the Tax profile effective on the invoice date, or the
-issuance date when the draft has no invoice date. The currency and any explicit
+issuance date when the draft has no invoice date. It checks the tenant profile
+first and uses the configured workspace profile when the tenant has none.
+The currency and any explicit
 issuer country must match the profile. Initial coverage uses the German tax
 pack for domestic standard VAT and small business treatment. A missing or
 unsupported profile, a mismatched currency or issuer, and known cross-border
@@ -24,6 +32,7 @@ The invoice keeps the committed number, billing details and tax snapshot on
 retry. Tax comes from the owning pack and the snapshot retains its rounding
 method and computed totals. Accounting's existing stock-cost workflow applies
 when Accounting is configured and the invoice draws on recognized inventory.
+Stock-tracked quantities must be whole numbers.
 Issuance consumes the allocated lots even when their cost is zero or missing.
 Inventory records that consumption in the issuance transaction. An exact
 archived product ID or code blocks issuance. A plain reference matching an
@@ -70,6 +79,16 @@ index. Keep invoice writes paused if rolling back to code that cannot enforce
 revision checks, read fractional draft quantities, or preserve invoice list
 visibility and lot consumption. Before the first updated writer runs, verify
 that the correction index exists and is valid.
+
+During rollback, identify persisted invoices with an issuance timestamp and a
+populated fractional line quantity (`InvoiceLine.draftQuantity`), including
+invoices since canceled. Older readers may use the rounded legacy `qty` and show
+the wrong quantity or amount. Keep invoice writes, customer invoice reads, PDF
+generation, and queued or retried delivery for those records on compatible code.
+If they cannot be routed separately, keep the affected traffic and jobs paused
+until a compatible build is restored. Before resuming, verify the quantity, line
+amount, and total against a persisted issued fractional invoice and its tax
+snapshot.
 
 The index is built concurrently in its own migration. If the build is
 interrupted, inspect `pg_index.indisvalid` and the migration record. If duplicate
