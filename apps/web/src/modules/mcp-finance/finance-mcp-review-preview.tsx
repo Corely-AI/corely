@@ -1,5 +1,4 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
-import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
 import type { ReactNode } from "react";
 import type { FinanceMcpCopy } from "./finance-mcp-copy";
 
@@ -108,7 +107,13 @@ function renderValue(
   }
   if (typeof value === "number") {
     if (field.endsWith("Cents") && currency && /^[A-Z]{3}$/.test(currency)) {
-      return formatMoney(value, locale, currency);
+      // These fields express hundredths even for currencies whose display defaults round them.
+      return new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value / 100);
     }
     return value;
   }

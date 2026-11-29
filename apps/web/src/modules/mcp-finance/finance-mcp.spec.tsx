@@ -144,6 +144,16 @@ describe("Finance MCP draft review", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the exact amount even when the currency normally displays no decimal places", async () => {
+    request.mockResolvedValueOnce({
+      ...view,
+      operation: "expense.createDraft",
+      preview: { currency: "JPY", totalAmountCents: 1234 },
+    });
+    renderReview();
+    expect(await screen.findByText(/12\.34/)).toBeVisible();
+  });
+
   it("cancels the proposal without requesting confirmation", async () => {
     request.mockResolvedValueOnce(view).mockResolvedValueOnce({ ...view, state: "cancelled" });
     renderReview();
