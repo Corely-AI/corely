@@ -2,6 +2,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FinanceMcpToolNames } from "@corely/contracts";
 import { setActiveWorkspaceId } from "@corely/web-shared/shared/workspaces/workspace-store";
+import type * as ReactI18next from "react-i18next";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -20,7 +21,7 @@ vi.mock("@corely/web-shared/shared/workspaces/workspace-provider", () => ({
 }));
 vi.mock("@corely/web-shared/shared/surface", () => ({ useSurfaceId: () => "platform" }));
 vi.mock("react-i18next", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("react-i18next")>()),
+  ...(await importOriginal<typeof ReactI18next>()),
   useTranslation: () => ({ i18n: { language: "en" } }),
 }));
 
