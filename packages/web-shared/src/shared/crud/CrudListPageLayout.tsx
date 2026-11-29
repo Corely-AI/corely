@@ -5,6 +5,7 @@ type CrudListPageLayoutProps = {
   title: string;
   subtitle?: string;
   primaryAction?: React.ReactNode;
+  afterHeading?: React.ReactNode;
   toolbar?: React.ReactNode;
   filters?: React.ReactNode;
   children: React.ReactNode;
@@ -15,6 +16,7 @@ export const CrudListPageLayout: React.FC<CrudListPageLayoutProps> = ({
   title,
   subtitle,
   primaryAction,
+  afterHeading,
   toolbar,
   filters,
   children,
@@ -36,6 +38,8 @@ export const CrudListPageLayout: React.FC<CrudListPageLayoutProps> = ({
           <div className="flex w-full items-center gap-2 lg:w-auto">{primaryAction}</div>
         ) : null}
       </div>
+
+      {afterHeading}
 
       {toolbar ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">

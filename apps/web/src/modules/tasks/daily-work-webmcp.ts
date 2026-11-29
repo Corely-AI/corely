@@ -7,26 +7,18 @@ import {
   type DailyWorkToolResult,
 } from "@corely/contracts";
 import { apiClient } from "@corely/web-shared/lib/api-client";
+import {
+  getBrowserModelContext,
+  type BrowserModelContext as NativeBrowserModelContext,
+} from "../mcp-browser/browser-model-context";
 
 const LOOKUP_PATH = "/tasks/tool-lookup";
 const REQUEST_TIMEOUT_MS = 10_000;
 
-type BrowserTool = {
-  name: string;
-  title: string;
-  description: string;
-  inputSchema: object;
-  annotations: { readOnlyHint: true; untrustedContentHint: true };
-  execute(input: unknown, options?: { signal: AbortSignal }): Promise<DailyWorkToolResult>;
-};
-
-export type BrowserModelContext = {
-  registerTool(tool: BrowserTool, options: { signal: AbortSignal }): Promise<void> | void;
-};
+export type BrowserModelContext = NativeBrowserModelContext<DailyWorkToolResult>;
 
 export function getDailyWorkModelContext(): BrowserModelContext | undefined {
-  const context = (document as Document & { modelContext?: BrowserModelContext }).modelContext;
-  return typeof context?.registerTool === "function" ? context : undefined;
+  return getBrowserModelContext<DailyWorkToolResult>();
 }
 
 export function createDailyWorkWebMcpClient(
