@@ -33,3 +33,7 @@ preview data or a saved link.
 - [Update preview, 1280 × 900](./real-update-preview.png)
 - [Confirmed update, 1280 × 900](./real-confirmed.png)
 - [Other workspace denial, 390 × 844](./real-cross-workspace-denied.png)
+
+A separate real-browser check verified removal on in-app route exit,
+workspace switch and logout. Chrome launched with WebMCP disabled still
+opened the regular new invoice form from the invoice list.
