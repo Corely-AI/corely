@@ -13,6 +13,7 @@ import { FinalizeInvoiceUseCase } from "../application/use-cases/finalize-invoic
 import { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/cancel-invoice.usecase";
 import { RecordPaymentUseCase } from "../application/use-cases/record-payment/record-payment.usecase";
 import { UpdateInvoiceUseCase } from "../application/use-cases/update-invoice/update-invoice.usecase";
+import { registerInvoiceTimeLifecycleTests } from "./invoice-time-lifecycle.cases";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
@@ -197,7 +198,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     await prisma.ledgerAccount.deleteMany({ where: { tenantId } });
     await prisma.accountingSettings.deleteMany({ where: { tenantId } });
     await prisma.inventoryLot.deleteMany({ where: { tenantId } });
-    await prisma.extKv.deleteMany({ where: { tenantId, moduleId: "inventory" } });
+    await prisma.extKv.deleteMany({
+      where: { tenantId, moduleId: { in: ["inventory", "invoices"] } },
+    });
     await prisma.taxProfile.deleteMany({ where: { tenantId } });
     await prisma.party.deleteMany({ where: { tenantId } });
     await prisma.tenant.deleteMany({ where: { id: tenantId } });
@@ -351,33 +354,20 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     }
   });
 
-  it("retains fractional quote quantities in drafts until they are edited for issuance", async () => {
-    const sourceId = randomUUID();
-    const invoice = await draft({
-      sourceType: "quote",
-      sourceId,
-      lineItems: [{ description: "Consulting", qty: 1.005, unitPriceCents: 100 }],
-    });
-    const saved = await repo.findBySource(workspaceId, "quote", sourceId);
-    expect(saved?.lineItems[0].qty).toBe(1.005);
-    expect(saved?.totals.subtotalCents).toBe(101);
-    expect(await finalize.execute({ invoiceId: invoice.id }, ctx)).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining("whole quantities") },
-    });
-    expect(await repo.findById(workspaceId, invoice.id)).toMatchObject({
-      status: "DRAFT",
-      number: null,
-    });
-    unwrap(
-      await update.execute(
-        { invoiceId: invoice.id, lineItems: [{ ...invoice.lineItems[0], qty: 1 }] },
-        ctx
-      )
-    );
-    const issued = unwrap(await finalize.execute({ invoiceId: invoice.id }, ctx)).invoice;
-    expect(issued).toMatchObject({ status: "ISSUED", lineItems: [{ qty: 1 }] });
-  });
+  registerInvoiceTimeLifecycleTests(() => ({
+    draft,
+    prisma,
+    repo,
+    create,
+    finalize,
+    cancel,
+    audit,
+    workspaceId,
+    otherWorkspaceId,
+    tenantId,
+    customerPartyId,
+    ctx,
+  }));
 
   it("uses default payment details when issuance receives an empty payment method ID", async () => {
     paymentMethodQuery.setDefaultMethod(tenantId, { label: "Default fixture payment" });

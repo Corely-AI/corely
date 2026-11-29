@@ -164,8 +164,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 /**
  * useAuth hook
  */
+export const useOptionalAuth = () => useContext(AuthContext);
+
 export const useAuth = (): AuthContextValue => {
-  const context = useContext(AuthContext);
+  const context = useOptionalAuth();
   if (context === undefined) {
     throw new Error("useAuth must be used within AuthProvider");
   }

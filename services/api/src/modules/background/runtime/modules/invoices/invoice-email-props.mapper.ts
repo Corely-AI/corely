@@ -1,4 +1,5 @@
 import type { InvoiceEmailProps } from "@corely/email-templates/invoices";
+import { invoiceLineNetCents } from "@corely/contracts";
 
 type BillToFields = {
   billToName?: string | null;
@@ -14,6 +15,7 @@ type BillToFields = {
 type InvoiceLineLike = {
   description: string;
   qty: number;
+  draftQuantity?: number | null;
   unitPriceCents: number;
 };
 
@@ -50,7 +52,7 @@ export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
   const { invoice, companyName, customMessage, viewInvoiceUrl, locale } = input;
 
   const subtotalAmountCents = invoice.lines.reduce(
-    (sum: number, line: InvoiceLineLike) => sum + line.qty * line.unitPriceCents,
+    (sum, line) => sum + invoiceLineNetCents(line.draftQuantity ?? line.qty, line.unitPriceCents),
     0
   );
   const totalAmountCents = subtotalAmountCents + readTaxTotalAmountCents(invoice.taxSnapshot);
@@ -88,9 +90,11 @@ export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
     customMessage,
     lines: invoice.lines.map((line: InvoiceLineLike) => ({
       description: line.description,
-      quantity: line.qty,
+      quantity: line.draftQuantity ?? line.qty,
       unitPrice: formatAmount(line.unitPriceCents),
-      amount: formatAmount(line.qty * line.unitPriceCents),
+      amount: formatAmount(
+        invoiceLineNetCents(line.draftQuantity ?? line.qty, line.unitPriceCents)
+      ),
     })),
     paymentDetails: paymentSnapshot
       ? {

@@ -31,6 +31,7 @@ const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
 const toPrismaLine = ({ qty, ...line }: InvoiceLine) => ({
   ...line,
   qty: Math.ceil(qty),
+  // Legacy column name. Used for the exact quantity on drafts and issued invoices.
   draftQuantity: Number.isInteger(qty) ? null : qty,
 });
 
@@ -108,11 +109,15 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     }
   }
 
-  async create(workspaceId: string, invoice: InvoiceAggregate): Promise<void> {
+  async create(
+    workspaceId: string,
+    invoice: InvoiceAggregate,
+    tx?: TransactionContext
+  ): Promise<void> {
     if (workspaceId !== invoice.tenantId || invoice.status !== "DRAFT") {
       throw new Error("Only a draft belonging to the workspace can be created");
     }
-    await this.prisma.invoice.create({
+    await getPrismaClient(this.prisma, tx).invoice.create({
       data: {
         ...this.invoiceData(invoice),
         id: invoice.id,
@@ -164,8 +169,12 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     };
   }
 
-  async findById(workspaceId: string, id: string): Promise<InvoiceAggregate | null> {
-    const data = await this.prisma.invoice.findFirst({
+  async findById(
+    workspaceId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<InvoiceAggregate | null> {
+    const data = await getPrismaClient(this.prisma, tx).invoice.findFirst({
       where: { id, tenantId: workspaceId },
       include: {
         lines: true,

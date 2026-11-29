@@ -61,6 +61,9 @@ export class InvoiceAccountingAdapter {
 
     const stock: InvoiceLotAllocation[] = [];
     for (const [productId, qty] of quantities) {
+      if (!Number.isInteger(qty)) {
+        throw new ValidationError("Stock-tracked invoice lines require a whole number of units.");
+      }
       stock.push(...(await this.lots.allocateInvoiceLots(tenantId, productId, qty, tx)));
     }
     if (stock.length === 0) {

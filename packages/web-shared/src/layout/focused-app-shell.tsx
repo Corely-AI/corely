@@ -57,6 +57,7 @@ export interface FocusedAppShellProps {
   isDirty?: boolean;
   locale?: FocusedShellLocale;
   children: React.ReactNode;
+  headerAction?: { menuItemId: string; element: React.ReactNode };
 }
 
 function PaletteControls({ commands, label }: { commands: Command[]; label: string }) {
@@ -89,6 +90,7 @@ export function FocusedAppShell({
   isDirty = false,
   locale = "en",
   children,
+  headerAction,
 }: FocusedAppShellProps) {
   const { client, state, logout } = useSession();
   const workspaceSession = useOptionalWorkspaceSession();
@@ -177,6 +179,7 @@ export function FocusedAppShell({
   };
   const currentGuard = useRef(guard);
   currentGuard.current = guard;
+  const guardRouteChange = (action: () => void) => (routerGuardActive ? action() : guard(action));
   // Menu/action routes are app-owned and validated above. Carry tab intent in both
   // router navigation and rendered hrefs (including Ctrl-click/open in new tab).
   const scopedRoute = (route: string) => {
@@ -192,11 +195,7 @@ export function FocusedAppShell({
       setMobileOpen(false);
       navigate(scopedRoute(route));
     };
-    if (routerGuardActive) {
-      action();
-    } else {
-      guard(action);
-    }
+    guardRouteChange(action);
   };
   const leavePage = (url: string) => {
     const action = () => {
@@ -389,11 +388,7 @@ export function FocusedAppShell({
                   const id = event.target.value;
                   if (workspaces?.some((entry) => entry.id === id)) {
                     const action = () => onWorkspaceChange?.(id);
-                    if (routerGuardActive) {
-                      action();
-                    } else {
-                      guard(action);
-                    }
+                    guardRouteChange(action);
                   }
                 }}
               >
@@ -419,6 +414,10 @@ export function FocusedAppShell({
               {copy.allApps}
             </Button>
             <PaletteControls commands={commands} label={copy.search} />
+            {verified &&
+              headerAction &&
+              items.some(({ id }) => id === headerAction.menuItemId) &&
+              headerAction.element}
             <LanguageSelector />
           </div>
         </header>

@@ -3,9 +3,6 @@ import { invoiceLineNetCents } from "@corely/contracts";
 const currencies = new Set(Intl.supportedValuesOf("currency"));
 const maxInteger = 2_147_483_647;
 
-export const fractionalQuantityIssueReason =
-  "Change fractional quantities to whole quantities before issuing.";
-
 export function validateInvoiceCurrency(currency: string): void {
   if (
     !currencies.has(currency) ||
@@ -39,14 +36,5 @@ export function validateInvoiceLineAmounts(
     if (subtotalCents > maxInteger) {
       throw new ValidationError("Invoice subtotal exceeds the supported amount.");
     }
-  }
-}
-
-export function validateIssuableInvoiceLineAmounts(
-  lines: ReadonlyArray<{ qty: number; unitPriceCents: number }>
-): void {
-  validateInvoiceLineAmounts(lines);
-  if (lines.some((line) => !Number.isInteger(line.qty))) {
-    throw new ValidationError(fractionalQuantityIssueReason);
   }
 }

@@ -20,7 +20,11 @@ import {
   type InvoiceFinalizationRegistration,
 } from "@corely/invoices/extensions";
 import { validateInvoiceDraft } from "@corely/invoices";
-import type { FinalizeInvoiceInput, FinalizeInvoiceOutput } from "@corely/contracts";
+import {
+  invoiceLineNetCents,
+  type FinalizeInvoiceInput,
+  type FinalizeInvoiceOutput,
+} from "@corely/contracts";
 import { TaxJurisdictionUnsupportedError, TaxProfileMissingError } from "@corely/domain";
 import {
   InvoiceChangedError,
@@ -32,10 +36,7 @@ import type { CustomerQueryPort } from "../../ports/customer-query.port";
 import type { PaymentMethodQueryPort } from "../../ports/payment-method-query.port";
 import type { TaxEngineService } from "../../../../tax/application/services/tax-engine.service";
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
-import {
-  validateInvoiceCurrency,
-  validateIssuableInvoiceLineAmounts,
-} from "../../../domain/invoice-money";
+import { validateInvoiceCurrency, validateInvoiceLineAmounts } from "../../../domain/invoice-money";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
 
 const numberingAttempts = 6;
@@ -106,7 +107,7 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
     }
 
     validateInvoiceCurrency(invoice.currency);
-    validateIssuableInvoiceLineAmounts(invoice.lineItems);
+    validateInvoiceLineAmounts(invoice.lineItems);
     const customer = await customerQuery.getCustomerBillingSnapshot(
       tenantId,
       invoice.customerPartyId
@@ -133,24 +134,29 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
       );
     }
     try {
-      const tax = await taxEngine.calculate(
-        {
-          jurisdiction: invoice.issuerSnapshot?.address?.country ?? "",
-          documentDate,
-          currency: invoice.currency,
-          customer: buyerCountry
-            ? { country: buyerCountry, isBusiness: !!customer.vatId, vatId: customer.vatId }
-            : undefined,
-          lines: invoice.lineItems.map((line) => ({
-            id: line.id,
-            description: line.description,
-            qty: line.qty,
-            netAmountCents: line.qty * line.unitPriceCents,
-          })),
-        },
-        tenantId,
-        { invoiceIssuance: true }
-      );
+      const request = {
+        jurisdiction: invoice.issuerSnapshot?.address?.country ?? "",
+        documentDate,
+        currency: invoice.currency,
+        customer: buyerCountry
+          ? { country: buyerCountry, isBusiness: !!customer.vatId, vatId: customer.vatId }
+          : undefined,
+        lines: invoice.lineItems.map((line) => ({
+          id: line.id,
+          description: line.description,
+          qty: line.qty,
+          netAmountCents: invoiceLineNetCents(line.qty, line.unitPriceCents),
+        })),
+      };
+      const tax = await taxEngine
+        .calculate(request, tenantId, { invoiceIssuance: true })
+        .catch((error: unknown) => {
+          // Tax Settings stores profiles by workspace. Existing tenant profiles remain supported.
+          if (error instanceof TaxProfileMissingError && workspaceId !== tenantId) {
+            return taxEngine.calculate(request, workspaceId, { invoiceIssuance: true });
+          }
+          throw error;
+        });
 
       if (
         tax.subtotalAmountCents !== invoice.totals.subtotalCents ||

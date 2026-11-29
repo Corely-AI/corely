@@ -27,6 +27,7 @@ import {
   InvoicesPage,
   NewInvoicePage,
   InvoiceDetailPage,
+  InvoiceTimePage,
   InvoiceAuditPage,
 } from "../../modules/invoices";
 import { NewStudentPage } from "../../modules/customers";
@@ -398,6 +399,7 @@ export const appShellRoutes = (
       />
       <Route path="/invoices" element={<InvoicesPage />} />
       <Route path="/invoices/new" element={<NewInvoicePage />} />
+      <Route path="/invoices/time" element={<InvoiceTimePage />} />
       <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
       <Route path="/invoices/:id/edit" element={<InvoiceDetailPage />} />
       <Route path="/audit" element={<InvoiceAuditPage />} />

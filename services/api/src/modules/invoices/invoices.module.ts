@@ -8,6 +8,10 @@ import { PromptRegistry } from "@corely/prompts";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { InvoicesHttpController } from "./adapters/http/invoices.controller";
+import { InvoiceTimeController } from "./adapters/http/invoice-time.controller";
+import { InvoiceTimeUseCase } from "./application/use-cases/invoice-time.usecase";
+import { ExtInvoiceTimeRepositoryAdapter } from "./infrastructure/adapters/ext-invoice-time-repository.adapter";
+import type { IdGeneratorPort } from "@corely/kernel";
 import { InvoicesPublicController } from "./adapters/http/invoices-public.controller";
 import { InvoicesInternalController } from "./adapters/http/invoices-internal.controller";
 import { InvoicesCopilotController } from "./adapters/http/invoices-copilot.controller";
@@ -90,6 +94,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
   ],
   controllers: [
     InvoicesHttpController,
+    InvoiceTimeController,
     InvoicesPublicController,
     InvoicesInternalController,
     InvoicesCopilotController,
@@ -97,6 +102,37 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
   ],
   providers: [
     PrismaInvoiceRepoAdapter,
+    ExtInvoiceTimeRepositoryAdapter,
+    {
+      provide: InvoiceTimeUseCase,
+      useFactory: (
+        repository: ExtInvoiceTimeRepositoryAdapter,
+        invoices: PrismaInvoiceRepoAdapter,
+        createInvoice: CreateInvoiceUseCase,
+        customers: CustomerQueryPort,
+        ids: IdGeneratorPort,
+        time: TimeService,
+        audit: AuditPort
+      ) =>
+        new InvoiceTimeUseCase({
+          repository,
+          invoices,
+          createInvoice,
+          customers,
+          ids,
+          time,
+          audit,
+        }),
+      inject: [
+        ExtInvoiceTimeRepositoryAdapter,
+        PrismaInvoiceRepoAdapter,
+        CreateInvoiceUseCase,
+        CUSTOMER_QUERY_PORT,
+        ID_GENERATOR_TOKEN,
+        TimeService,
+        AUDIT_PORT,
+      ],
+    },
     InvoiceAccountingAdapter,
     PrismaInvoiceCopilotRateLimitAdapter,
     PrismaTenantTimeZoneAdapter,

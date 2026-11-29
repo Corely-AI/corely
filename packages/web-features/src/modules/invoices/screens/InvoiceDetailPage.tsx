@@ -36,6 +36,7 @@ import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
+import { InvoiceTimeSourceLink } from "../components/invoice-time-controls";
 import { downloadInvoiceExportCsv } from "../utils/invoice-export";
 
 import { CustomerSelection } from "../components/invoice-form/CustomerSelection";
@@ -401,6 +402,7 @@ export default function InvoiceDetailPage() {
             {t("invoices.viewCorrectedInvoice")}
           </Button>
         )}
+        <InvoiceTimeSourceLink invoice={invoice} />
 
         {invoice.status === "DRAFT" && (
           <InvoiceDraftGuidanceSlot workspaceId={activeWorkspace?.id} />
