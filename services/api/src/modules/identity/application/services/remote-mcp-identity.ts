@@ -10,6 +10,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
@@ -99,7 +100,7 @@ export type RemoteMcpPrincipal = BrowserActor & { grantId: string; roleIds: stri
 export class RemoteMcpIdentity {
   constructor(
     private readonly registrations: RemoteMcpRegistration,
-    private readonly sessions: SsoSessionService,
+    @Inject(forwardRef(() => SsoSessionService)) private readonly sessions: SsoSessionService,
     private readonly workspaces: AuthorizeWorkspaceUseCase,
     private readonly permissions: GetWorkspacePermissionsUseCase,
     @Inject(USER_REPOSITORY_TOKEN) private readonly users: UserRepositoryPort,
