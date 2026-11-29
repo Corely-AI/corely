@@ -2276,6 +2276,11 @@
     "hour": "h"
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Accountant package downloaded",
+      "unsupported": "Accountant packages require an issued German invoice in EUR with reconciled tax.",
+      "pdfUnavailable": "Check that the issued PDF is available before downloading the accountant package."
+    },
     "title": "Invoices",
     "createInvoice": "Create invoice",
     "createNewInvoice": "Create New Invoice",
@@ -2341,6 +2346,7 @@
       "resend": "Resend",
       "record_payment": "Record Payment",
       "download_pdf": "Download PDF",
+      "export_accountant": "Download for accountant",
       "create_correction": "Create correction draft",
       "send_reminder": "Send reminder",
       "duplicate": "Duplicate",

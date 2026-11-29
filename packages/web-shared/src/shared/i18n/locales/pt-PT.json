@@ -2240,6 +2240,11 @@
     "hour": "h"
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Pacote contabilístico descarregado",
+      "unsupported": "O pacote requer uma fatura alemã emitida em EUR com os impostos reconciliados.",
+      "pdfUnavailable": "Verifique se o PDF da fatura emitida está disponível antes de descarregar o pacote."
+    },
     "title": "Faturas",
     "createInvoice": "Criar fatura",
     "createNewInvoice": "Criar nova fatura",
@@ -2305,6 +2310,7 @@
       "resend": "Reenviar",
       "record_payment": "Registar pagamento",
       "download_pdf": "Baixar PDF",
+      "export_accountant": "Descarregar para a contabilidade",
       "send_reminder": "Enviar lembrete",
       "duplicate": "Duplicar",
       "export": "Exportar",

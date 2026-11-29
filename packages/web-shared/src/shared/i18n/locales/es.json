@@ -2240,6 +2240,11 @@
     "hour": "h"
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Paquete contable descargado",
+      "unsupported": "El paquete requiere una factura alemana emitida en EUR con los impuestos conciliados.",
+      "pdfUnavailable": "Comprueba que el PDF de la factura emitida esté disponible antes de descargar el paquete."
+    },
     "title": "Facturas",
     "createInvoice": "Crear factura",
     "createNewInvoice": "Crear nueva factura",
@@ -2305,6 +2310,7 @@
       "resend": "Reenviar",
       "record_payment": "Pago récord",
       "download_pdf": "Descargar PDF",
+      "export_accountant": "Descargar para contabilidad",
       "send_reminder": "Enviar recordatorio",
       "duplicate": "Duplicar",
       "export": "Exportar",

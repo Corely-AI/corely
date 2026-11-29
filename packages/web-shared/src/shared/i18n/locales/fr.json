@@ -2240,6 +2240,11 @@
     "hour": "h"
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Dossier comptable téléchargé",
+      "unsupported": "Le dossier exige une facture allemande émise en EUR avec des montants de TVA rapprochés.",
+      "pdfUnavailable": "Vérifiez que le PDF de la facture émise est disponible avant de télécharger le dossier."
+    },
     "title": "Factures",
     "createInvoice": "Créer une facture",
     "createNewInvoice": "Créer une nouvelle facture",
@@ -2305,6 +2310,7 @@
       "resend": "Renvoyer",
       "record_payment": "Enregistrer le paiement",
       "download_pdf": "Télécharger le PDF",
+      "export_accountant": "Télécharger pour le comptable",
       "send_reminder": "Envoyer un rappel",
       "duplicate": "Dupliquer",
       "export": "Exporter",

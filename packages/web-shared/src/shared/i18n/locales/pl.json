@@ -2240,6 +2240,11 @@
     "hour": "godz."
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Pobrano pakiet dla księgowości",
+      "unsupported": "Pakiet wymaga wystawionej niemieckiej faktury w EUR z uzgodnionym podatkiem.",
+      "pdfUnavailable": "Przed pobraniem pakietu sprawdź dostępność PDF wystawionej faktury."
+    },
     "title": "Faktury",
     "createInvoice": "Utwórz fakturę",
     "createNewInvoice": "Utwórz nową fakturę",
@@ -2305,6 +2310,7 @@
       "resend": "Wyślij ponownie",
       "record_payment": "Rekordowa płatność",
       "download_pdf": "Pobierz PDF",
+      "export_accountant": "Pobierz dla księgowości",
       "send_reminder": "Wyślij przypomnienie",
       "duplicate": "Duplikat",
       "export": "Eksportuj",

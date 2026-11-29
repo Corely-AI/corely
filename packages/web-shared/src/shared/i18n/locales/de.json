@@ -2255,6 +2255,11 @@
     "hour": "Std."
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Paket für die Buchhaltung heruntergeladen",
+      "unsupported": "Das Paket setzt eine ausgestellte deutsche Rechnung in EUR mit abgestimmten Steuerbeträgen voraus.",
+      "pdfUnavailable": "Prüfen Sie vor dem Download, ob das PDF der ausgestellten Rechnung verfügbar ist."
+    },
     "title": "Rechnungen",
     "createInvoice": "Rechnung erstellen",
     "createNewInvoice": "Neue Rechnung erstellen",
@@ -2320,6 +2325,7 @@
       "resend": "Erneut senden",
       "record_payment": "Zahlung erfassen",
       "download_pdf": "PDF herunterladen",
+      "export_accountant": "Für die Buchhaltung herunterladen",
       "create_correction": "Korrekturentwurf erstellen",
       "send_reminder": "Erinnerung senden",
       "duplicate": "Duplizieren",

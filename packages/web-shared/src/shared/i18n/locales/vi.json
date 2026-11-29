@@ -2256,6 +2256,11 @@
     "hour": "giờ"
   },
   "invoices": {
+    "accountantExport": {
+      "downloaded": "Đã tải gói hồ sơ kế toán",
+      "unsupported": "Gói hồ sơ yêu cầu hóa đơn Đức đã phát hành bằng EUR với số thuế đã đối chiếu.",
+      "pdfUnavailable": "Hãy kiểm tra PDF của hóa đơn đã phát hành trước khi tải gói hồ sơ kế toán."
+    },
     "title": "Hóa đơn",
     "createInvoice": "Tạo hóa đơn",
     "createNewInvoice": "Tạo hóa đơn mới",
@@ -2321,6 +2326,7 @@
       "resend": "Gửi lại",
       "record_payment": "Ghi nhận thanh toán",
       "download_pdf": "Tải PDF",
+      "export_accountant": "Tải cho kế toán",
       "create_correction": "Tạo bản nháp điều chỉnh",
       "send_reminder": "Gửi nhắc nhở",
       "duplicate": "Sao chép",

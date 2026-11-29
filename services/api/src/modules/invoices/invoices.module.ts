@@ -8,6 +8,9 @@ import { PromptRegistry } from "@corely/prompts";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { InvoicesHttpController } from "./adapters/http/invoices.controller";
+import { InvoiceAccountantExportController } from "./adapters/http/invoice-accountant-export.controller";
+import { ExportInvoiceForAccountantUseCase } from "./application/use-cases/export-invoice-for-accountant.usecase";
+import { ReadStoredInvoicePdfUseCase } from "../documents/public";
 import { InvoiceTimeController } from "./adapters/http/invoice-time.controller";
 import { InvoiceTimeUseCase } from "./application/use-cases/invoice-time.usecase";
 import { ExtInvoiceTimeRepositoryAdapter } from "./infrastructure/adapters/ext-invoice-time-repository.adapter";
@@ -94,6 +97,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
   ],
   controllers: [
     InvoicesHttpController,
+    InvoiceAccountantExportController,
     InvoiceTimeController,
     InvoicesPublicController,
     InvoicesInternalController,
@@ -101,6 +105,12 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
     ResendWebhookController,
   ],
   providers: [
+    {
+      provide: ExportInvoiceForAccountantUseCase,
+      useFactory: (invoices: PrismaInvoiceRepoAdapter, pdf: ReadStoredInvoicePdfUseCase) =>
+        new ExportInvoiceForAccountantUseCase(invoices, pdf),
+      inject: [PrismaInvoiceRepoAdapter, ReadStoredInvoicePdfUseCase],
+    },
     PrismaInvoiceRepoAdapter,
     ExtInvoiceTimeRepositoryAdapter,
     {

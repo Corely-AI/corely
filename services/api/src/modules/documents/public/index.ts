@@ -3,6 +3,7 @@ export {
   type PersonnelDocumentsPort,
 } from "../application/ports/personnel-documents.port";
 export { isPersonnelDocumentId } from "../domain/personnel-document";
+export { ReadStoredInvoicePdfUseCase } from "../application/use-cases/read-stored-invoice-pdf.usecase";
 export { DocumentsApplication } from "../application/documents.application";
 export {
   OperationalRequestDocuments,

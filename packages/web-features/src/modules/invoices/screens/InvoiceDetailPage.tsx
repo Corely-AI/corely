@@ -37,7 +37,7 @@ import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
 import { InvoiceTimeDraftNotice, InvoiceTimeSourceLink } from "../components/invoice-time-controls";
-import { downloadInvoiceExportCsv } from "../utils/invoice-export";
+import { useInvoiceExports } from "../hooks/use-invoice-exports";
 
 import { CustomerSelection } from "../components/invoice-form/CustomerSelection";
 import { InvoiceMetadata } from "../components/invoice-form/InvoiceMetadata";
@@ -191,6 +191,7 @@ export default function InvoiceDetailPage() {
     [id, invoice, queryClient]
   );
 
+  const exportInvoice = useInvoiceExports();
   const handleAction = useCallback(
     async (actionKey: string) => {
       if (!id || !invoice) {
@@ -244,9 +245,9 @@ export default function InvoiceDetailPage() {
             navigate(`/invoices/${draft.id}`);
             return;
           }
+          case "export_accountant":
           case "export":
-            downloadInvoiceExportCsv(invoice, i18n.language);
-            toast.success(t("common.success"));
+            await exportInvoice(actionKey, invoice);
             return;
           case "view_audit":
             navigate(`/audit?entity=invoice&id=${id}`);
@@ -267,7 +268,7 @@ export default function InvoiceDetailPage() {
     [
       downloadPdfWithWait,
       ensureInvoicePdfDefaults,
-      i18n.language,
+      exportInvoice,
       id,
       invoice,
       invoice?.status,

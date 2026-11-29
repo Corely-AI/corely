@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Injectable, Logger, Inject } from "@nestjs/common";
 import { type DocumentRepoPort, type FileRepoPort } from "@corely/kernel";
 import { InvoicePdfStorage } from "@/shared/infrastructure/invoice-pdf-storage.module";
@@ -70,6 +71,7 @@ export class GenerateInvoicePdfWorker {
 
       file.markUploaded({
         sizeBytes: upload.sizeBytes,
+        sha256: createHash("sha256").update(pdfBytes).digest("hex"),
         contentType: "application/pdf",
       });
       document.markReady(new Date());
