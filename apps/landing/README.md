@@ -2,6 +2,16 @@
 
 A Vite marketing site for Corely. The homepage and Fieldnotes guides use static HTML. Other marketing and legal routes render through React Router.
 
+## Blog
+
+Production builds read the `ha-corely` editorial workspace at `https://api.corely.one`. Override these public build settings with `VITE_LANDING_CMS_WORKSPACE_SLUG` and `VITE_LANDING_CMS_API_URL`. In development, set the workspace slug in `apps/landing/.env.local`. The development API defaults to `http://localhost:3000`.
+
+Writers manage articles in **CMS → Posts** in Backoffice. Both `/blog` and `/blog/:slug` read published posts from the existing unauthenticated CMS API. The editorial workspace must have public publishing enabled with CMS allowed. Verify the public workspace configuration before rollout, including explicit settings for any other public modules that should stay closed.
+
+For production, stage and verify the direct blog URLs using the landing Vercel config as described in the [landing release record](../../docs/tasks/579-release-corely-landing.md). Confirm both CMS list and detail requests succeed anonymously before promoting the landing build.
+
+The previous freelancer invoicing guide URL redirects to `/blog/time-tracking-and-invoicing-for-freelancers`. Publish the imported post with that slug before rolling out the redirect.
+
 ## Local development
 
 ```bash
@@ -16,11 +26,13 @@ pnpm --filter @corely/landing build
 
 ## Vercel routing note
 
-`index.html` serves `/`. Vercel maps the three Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The existing Vercel proxy rewrites serve `/web`, `/vi/nails`, and `/docs` in the hosted environment.
+`index.html` serves `/`. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The existing Vercel proxy rewrites serve `/web`, `/vi/nails`, and `/docs` in the hosted environment.
 
 ## SEO and FAQ updates
 
 - Edit the homepage metadata and FAQ in `index.html`. Vite inserts the homepage sections from `src/modules/home/sections/` in both development and production. Homepage styles and interactions are in `src/modules/home/`.
+- The homepage uses the Backoffice locale list and browser preference rules. To preview a locale directly, use `/?lang=de` or another supported locale. English remains available in the static HTML.
+- When updating homepage copy, update the matching entries in `src/modules/home/locales/`. Catalog keys are the English text with whitespace collapsed. For copy around links and other inline elements, keep a key per text segment so the existing markup and destinations stay intact. Keep `{count}` in messages that use it.
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
 - For React routes, edit the `Seo` component usage inside each page module. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
 - Update static SEO files in `apps/landing/assets/public/robots.txt`, `apps/landing/assets/public/sitemap.xml`, and `apps/landing/assets/public/rss.xml` when routes or the primary domain change.

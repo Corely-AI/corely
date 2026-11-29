@@ -2,6 +2,13 @@
   "git": {
     "deploymentEnabled": false
   },
+  "redirects": [
+    {
+      "source": "/guides/time-tracking-and-invoicing-for-freelancers",
+      "destination": "/blog/time-tracking-and-invoicing-for-freelancers",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/web", "destination": "https://corely-web-builder.vercel.app/" },

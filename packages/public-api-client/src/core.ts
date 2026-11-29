@@ -94,12 +94,16 @@ const mergeHeaders = (base?: HeadersInit, override?: HeadersInit): HeadersInit |
   return merged;
 };
 
-export const resolvePublicApiBaseUrl = (baseUrl?: string) =>
-  baseUrl ||
-  process.env.CORELY_API_BASE_URL ||
-  process.env.PUBLIC_API_BASE_URL ||
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "http://localhost:3000";
+export const resolvePublicApiBaseUrl = (baseUrl?: string) => {
+  const env = typeof process === "undefined" ? undefined : process.env;
+  return (
+    baseUrl ||
+    env?.CORELY_API_BASE_URL ||
+    env?.PUBLIC_API_BASE_URL ||
+    env?.NEXT_PUBLIC_API_BASE_URL ||
+    "http://localhost:3000"
+  );
+};
 
 export const buildPublicFileUrl = (fileId: string, options?: { baseUrl?: string }) =>
   `${resolvePublicApiBaseUrl(options?.baseUrl).replace(/\/$/, "")}/public/documents/files/${fileId}`;
@@ -423,6 +427,7 @@ export const createPublicApiClient = (options?: PublicApiClientOptions) => {
       const data = await request({
         url,
         headers: clientHeaders,
+        credentials: "omit",
       });
       return ListPublicCmsPostsOutputSchema.parse(data);
     },
@@ -440,6 +445,7 @@ export const createPublicApiClient = (options?: PublicApiClientOptions) => {
       const data = await request({
         url,
         headers: mergeHeaders(clientHeaders, requestOptions?.headers),
+        credentials: "omit",
       });
       return GetPublicCmsPostOutputSchema.parse(data);
     },

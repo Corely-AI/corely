@@ -73,6 +73,7 @@ export default defineConfig(() => {
     plugins: [react(), homepageSections(), secondaryPagesFallback()],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
+      "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),
     },
   });
 

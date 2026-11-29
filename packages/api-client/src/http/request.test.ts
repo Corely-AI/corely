@@ -92,3 +92,27 @@ describe("request retry behavior", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+it("omits credentials only when the caller opts out", async () => {
+  const fetchMock = vi.fn(async () => jsonResponse({ ok: true }));
+  vi.stubGlobal("fetch", fetchMock);
+  const url = "https://example.com/resource";
+
+  try {
+    await request({ url });
+    await request({ url, credentials: "omit" });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      url,
+      expect.objectContaining({ credentials: "include" })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      url,
+      expect.objectContaining({ credentials: "omit" })
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
