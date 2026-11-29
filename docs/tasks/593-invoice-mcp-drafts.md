@@ -27,9 +27,18 @@ The [pilot runbook](../backend/finance-mcp-drafts.md) describes configuration an
 The existing invoice fixtures also cover visible status and due dates, unnumbered drafts, mixed
 currencies, paid balances, cross-tenant customer denial and rollback.
 
+Over HTTPS, Inspector 2.17.0 matched the authenticated Backoffice summary field for field.
+TypeScript MCP SDK 2.4.0 negotiated revision `2026-07-28` and proposed creation and editing.
+The signed-in confirmation persisted one draft per proposal and returned its source link.
+API build, required dependency outputs, API typecheck and Contracts typecheck passed.
+Architecture diagnostics matched the prerequisite base.
+
 ## UI/UX evidence
 
-The evidence folder records the Backoffice invoice route and draft review with synthetic data.
+The [Chrome evidence](593-assets/README.md) records real native browser creation, editing,
+confirmation and cross-workspace denial through Docker Backoffice and PostgreSQL. Route exit,
+workspace switching and logout removed the tools. A browser with WebMCP disabled retained
+the ordinary invoice creation form.
 
 ## Impact
 
