@@ -8,17 +8,23 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
   Optional,
 } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
+import { EnvService } from "@corely/config";
 import {
   CreateEmployeeTaskSchema,
+  DAILY_WORK_LOOKUP_LIMIT,
+  DailyWorkToolInputSchema,
+  DailyWorkToolResultSchema,
   TaskCreationPolicyRejectedCode,
   UpdateEmployeeTaskSchema,
   TransitionEmployeeTaskSchema,
   ToggleChecklistStepSchema,
   ListEmployeeTasksSchema,
+  type DailyWorkToolResult,
   type EmployeeTask,
   type TaskSource,
   type EmployeeTaskList,
@@ -59,7 +65,10 @@ export class EmployeeTasksUseCase {
     private readonly entitlements: TenantEntitlementService,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Optional() private readonly workspaceTimezone?: OpenBukTimezone
+    @Optional() private readonly workspaceTimezone?: OpenBukTimezone,
+    @Optional()
+    @Inject(EnvService)
+    private readonly env?: Pick<EnvService, "WEB_BASE_URL" | "WEB_PORT">
   ) {}
   async authorize(ctx: UseCaseContext, tx?: TransactionContext) {
     return authorizeTasks(
@@ -141,6 +150,48 @@ export class EmployeeTasksUseCase {
       capabilities: { manage: auth.manage, completeOwn: auth.completeOwn && Boolean(auth.self) },
     };
   }
+
+  async authorizeToolLookup(ctx: UseCaseContext): Promise<void> {
+    this.assertToolMember(ctx);
+    await this.authorize(ctx);
+  }
+
+  async lookupForTool(input: unknown, ctx: UseCaseContext): Promise<DailyWorkToolResult> {
+    this.assertToolMember(ctx);
+    const filter = DailyWorkToolInputSchema.safeParse(input);
+    if (!filter.success) {
+      throw new BadRequestException("Invalid Daily Work lookup filter");
+    }
+    const { items, total } = await this.list(
+      { ...filter.data, page: 1, pageSize: DAILY_WORK_LOOKUP_LIMIT },
+      ctx
+    );
+    const backofficeUrl =
+      this.env?.WEB_BASE_URL ?? `http://localhost:${this.env?.WEB_PORT ?? 8080}`;
+    const result = DailyWorkToolResultSchema.safeParse({
+      tasks: items.map(({ id, title, status, dueAt, updatedAt }) => ({
+        id,
+        title,
+        status,
+        dueAt,
+        updatedAt,
+        sourceUrl: new URL(`/tasks?task=${encodeURIComponent(id)}`, backofficeUrl).href,
+      })),
+      retrievedAt: new Date().toISOString(),
+      truncated: total > DAILY_WORK_LOOKUP_LIMIT,
+    });
+    if (!result.success) {
+      throw new InternalServerErrorException("Daily Work lookup result unavailable");
+    }
+    return result.data;
+  }
+
+  private assertToolMember(ctx: UseCaseContext): void {
+    if (ctx.tenantAdminRoleId) {
+      throw new ForbiddenException("Workspace member access required");
+    }
+  }
+
   async dueToday(window: { from: Date; to: Date }, ctx: UseCaseContext) {
     const auth = await this.authorize(ctx);
     const from = window.from.toISOString();

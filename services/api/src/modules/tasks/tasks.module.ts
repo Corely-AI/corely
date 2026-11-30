@@ -22,6 +22,7 @@ import { IdentityModule } from "../identity/identity.module";
 import { PeopleModule } from "../people/people.module";
 import { PlatformModule } from "../platform/platform.module";
 import { EmployeeTasksController } from "./adapters/http/employee-tasks.controller";
+import { DailyWorkToolController } from "./adapters/http/daily-work-tool.controller";
 import { EmployeeTasksUseCase } from "./application/employee-tasks.usecase";
 import { TASK_REPOSITORY } from "./application/ports/task-repository.port";
 import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.adapter";
@@ -37,7 +38,12 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
     KnowledgeModule,
     OperationalRequestsModule,
   ],
-  controllers: [RecurringChecklistsController, EmployeeTasksController, TaskContextController],
+  controllers: [
+    RecurringChecklistsController,
+    EmployeeTasksController,
+    TaskContextController,
+    DailyWorkToolController,
+  ],
   exports: [RecurringGenerationUseCase, EmployeeTasksUseCase],
   providers: [
     TaskContextUseCase,

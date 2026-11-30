@@ -257,6 +257,10 @@ export const envSchema = z.object({
   CORELY_LAUNCH_HR_ORIGIN: z.string().url().optional(),
   CORELY_LAUNCH_LEGACY_ORIGIN: z.string().url().optional(),
   WEB_BASE_URL: z.string().url().optional(),
+  BACKOFFICE_WEBMCP_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CORELY_SSO_ENABLED: z
     .enum(["true", "false"])
     .default("false")

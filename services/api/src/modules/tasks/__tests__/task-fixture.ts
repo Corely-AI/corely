@@ -5,7 +5,7 @@ import { ExtTaskContextAdapter } from "../infrastructure/ext-task-context.adapte
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
 import { TaskAttachmentsAdapter } from "../../documents/infrastructure/prisma/task-attachments.adapter";
 import { FakeObjectStoragePort } from "../../documents/testkit/fakes/fake-object-storage";
-import type { EnvService } from "@corely/config";
+import { EnvService, validateEnv } from "@corely/config";
 import { StaffSelfServiceController } from "../../people/adapters/http/staff-self-service.controller";
 import { StaffSelfServiceUseCase } from "../../people/application/staff-self-service.usecase";
 import { StaffLifecycleUseCase } from "../../people/application/staff-lifecycle.usecase";
@@ -25,6 +25,7 @@ import { ExtStaffAvailabilityAdapter } from "../../people/infrastructure/ext-sta
 import { tasksAppManifest } from "../tasks.manifest";
 import { EmployeeTasksUseCase } from "../application/employee-tasks.usecase";
 import { EmployeeTasksController } from "../adapters/http/employee-tasks.controller";
+import { DailyWorkToolController } from "../adapters/http/daily-work-tool.controller";
 import { ExtTaskRepositoryAdapter } from "../infrastructure/ext-task-repository.adapter";
 import { StaffOperationsLookup } from "../../people/public";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
@@ -224,13 +225,20 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
     new ExtStaffAbsenceAdapter(prisma, new PrismaExtKvAdapter(prisma))
   );
   const taskRepo = new ExtTaskRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
+  const toolEnv = validateEnv({
+    DATABASE_URL: process.env.DATABASE_URL,
+    WEB_BASE_URL: "https://backoffice.example.invalid",
+  });
+  const toolEnvService = new EnvService(toolEnv);
   const tasks = new EmployeeTasksUseCase(
     taskRepo,
     permissions,
     new StaffOperationsLookup(repo),
     platformEntitlements,
     audit,
-    outbox
+    outbox,
+    undefined,
+    toolEnvService
   );
   let instant = new Date("2026-11-08T00:00:00Z");
   const clock = { now: () => new Date(instant) };
@@ -361,10 +369,12 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
       StaffController,
       RecurringChecklistsController,
       EmployeeTasksController,
+      DailyWorkToolController,
       TaskContextController,
     ],
     providers: [
       { provide: EmployeeTasksUseCase, useValue: tasks },
+      { provide: EnvService, useValue: toolEnvService },
       { provide: TaskContextUseCase, useValue: taskContext },
       { provide: RecurringChecklistsUseCase, useValue: checklists },
       { provide: StaffDirectoryUseCase, useValue: usecase },
@@ -411,6 +421,7 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
     taskStaff,
     staffAccess,
     tasks,
+    toolEnv,
     checklists,
     generation,
     recurringRepo,
