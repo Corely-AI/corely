@@ -41,28 +41,23 @@ const challenge = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().min(1).max(128);
 const callback = z.object({ client_id: id, redirect_uri: z.string().max(512) });
-const authorization = callback
-  .extend({
-    response_type: z.literal("code"),
-    scope: z.literal(remoteMcpTasksScope),
-    resource: z.string().max(260),
-    code_challenge: challenge,
-    code_challenge_method: z.literal("S256"),
-    state: z.string().min(1).max(512),
-  })
-  .strict();
-const tokenRequest = callback
-  .extend({
-    grant_type: z.literal("authorization_code"),
-    code: z.string().max(3072),
-    code_verifier: verifier,
-    resource: z.string().max(260),
-  })
-  .strict();
+const authorization = callback.extend({
+  response_type: z.literal("code"),
+  scope: z.literal(remoteMcpTasksScope),
+  resource: z.string().max(260),
+  code_challenge: challenge,
+  code_challenge_method: z.literal("S256"),
+  state: z.string().min(1).max(512).optional(),
+});
+const tokenRequest = callback.extend({
+  grant_type: z.literal("authorization_code"),
+  code: z.string().max(3072),
+  code_verifier: verifier,
+  resource: z.string().max(260),
+});
 
 const actorSchema = z.object({ userId: id, tenantId: id, workspaceId: id });
 const pendingSchema = authorization.extend({ grantId: z.string().uuid(), expiresAt: z.number() });
-const approvalSchema = z.object({ pending: pendingSchema, actor: actorSchema });
 const locatorSchema = actorSchema
   .pick({ userId: true, tenantId: true })
   .extend({ grantId: z.string().uuid() });
@@ -157,8 +152,15 @@ export class RemoteMcpIdentity {
       grantId: randomUUID(),
       expiresAt: this.now() + consentLifetime,
     };
+    const request = this.seal("request", pending);
+    if (!sealed.safeParse(request).success) {
+      return this.callback(pending.redirect_uri, {
+        error: "invalid_request",
+        state: pending.state,
+      });
+    }
     const url = new URL(remoteMcpSettingsPath, this.registrations.backofficeOrigin);
-    url.hash = new URLSearchParams({ request: this.seal("request", pending) }).toString();
+    url.hash = new URLSearchParams({ request }).toString();
     return url.href;
   }
 
@@ -169,7 +171,7 @@ export class RemoteMcpIdentity {
     await this.currentPrincipal(actor);
     const workspace = await this.workspaces.execute(actor);
     return {
-      approval: this.seal("approval", { pending, actor }),
+      approval: this.seal("approval", pending, actor),
       clientName: client.name,
       workspaceName: workspace.name,
       expiresInMinutes: accessLifetimeSeconds / 60,
@@ -179,18 +181,12 @@ export class RemoteMcpIdentity {
 
   async decide(actor: BrowserActor, approval: string, decision: "allow" | "deny") {
     this.registrations.assertEnabled();
-    const verified = this.unseal("approval", approval, approvalSchema);
-    if (
-      !verified ||
-      verified.actor.userId !== actor.userId ||
-      verified.actor.tenantId !== actor.tenantId ||
-      verified.actor.workspaceId !== actor.workspaceId
-    ) {
+    const pending = this.unseal("approval", approval, pendingSchema, actor);
+    if (!pending) {
       throw new ForbiddenException(
         "Connection approval belongs to a different workspace or account"
       );
     }
-    const { pending } = verified;
     const locator = { tenantId: actor.tenantId, userId: actor.userId, grantId: pending.grantId };
     return this.withGrantLock(locator, async (tx) => {
       this.requirePendingClient(pending);
@@ -218,7 +214,7 @@ export class RemoteMcpIdentity {
         codeChallenge: allowed ? pending.code_challenge : null,
       };
       await this.storage.set({ ...key, value }, tx);
-      const response: Record<string, string> = { state: pending.state };
+      const response: Record<string, string | undefined> = { state: pending.state };
       if (allowed) {
         response.code = `corely-mcp-code.${this.seal("code", { ...locator, secret })}`;
       } else {
@@ -272,13 +268,17 @@ export class RemoteMcpIdentity {
         }
         throw error;
       }
+      const now = this.now();
+      if (grant.expiresAt <= now) {
+        throw oauthError("invalid_grant");
+      }
       const secret = this.crypto.secret();
       const value: Grant = {
         ...grant,
         proof: this.crypto.hash(secret),
         status: "active",
         codeChallenge: null,
-        expiresAt: this.now() + accessLifetimeSeconds * 1000,
+        expiresAt: now + accessLifetimeSeconds * 1000,
       };
       await this.storage.set({ ...this.key(code), value }, tx);
       await this.record(value, "issued", tx);
@@ -324,6 +324,8 @@ export class RemoteMcpIdentity {
         const grant = grantSchema.parse(value);
         const clientName = this.registrations.client(grant.clientId, grant.redirectUri)?.name;
         return grant.workspaceId === actor.workspaceId &&
+          grant.issuer === this.registrations.issuer &&
+          grant.resource === this.registrations.resource &&
           grant.status === "active" &&
           grant.expiresAt > this.now() &&
           clientName
@@ -398,13 +400,9 @@ export class RemoteMcpIdentity {
     tx?: TransactionContext
   ) {
     const entry = await this.storage.get(this.key(locator), tx);
-    const parsed = grantSchema.safeParse(entry?.value);
-    if (!parsed.success) {
-      return null;
-    }
-    const { userId, tenantId, workspaceId } = parsed.data;
-    const grant = { ...parsed.data, userId, tenantId, workspaceId };
-    return grant.grantId === locator.grantId &&
+    const grant = grantSchema.safeParse(entry?.value).data;
+    return grant &&
+      grant.grantId === locator.grantId &&
       grant.userId === locator.userId &&
       grant.tenantId === locator.tenantId &&
       grant.issuer === this.registrations.issuer &&
@@ -432,7 +430,7 @@ export class RemoteMcpIdentity {
     return {
       tenantId,
       moduleId: grantModuleId,
-      scope: JSON.stringify([this.registrations.environment, userId]),
+      scope: JSON.stringify([this.crypto.csrf(grantModuleId, this.binding("grant")), userId]),
     };
   }
 
@@ -454,35 +452,44 @@ export class RemoteMcpIdentity {
     return this.clock.now().getTime();
   }
 
-  private seal(kind: string, data: object) {
-    return this.crypto.encrypt(JSON.stringify(data), this.binding(kind));
+  private seal(kind: string, data: object, actor?: BrowserActor) {
+    return this.crypto.encrypt(JSON.stringify(data), this.binding(kind, actor));
   }
 
-  private unseal<T>(kind: string, value: string | undefined, schema: z.ZodType<T>): T | undefined {
+  private unseal<T>(
+    kind: string,
+    value: string | undefined,
+    schema: z.ZodType<T>,
+    actor?: BrowserActor
+  ): T | undefined {
     if (!value || !sealed.safeParse(value).success) {
       return;
     }
     try {
-      return schema.parse(JSON.parse(this.crypto.decrypt(value, this.binding(kind))));
+      return schema.parse(JSON.parse(this.crypto.decrypt(value, this.binding(kind, actor))));
     } catch {
       return;
     }
   }
 
-  private binding(kind: string) {
+  private binding(kind: string, actor?: BrowserActor) {
     return JSON.stringify([
       grantModuleId,
       this.registrations.environment,
       this.registrations.issuer,
+      this.registrations.resource,
       kind,
+      ...(actor ? [actor.tenantId, actor.workspaceId, actor.userId] : []),
     ]);
   }
 
-  private callback(uri: string, params: Record<string, string>) {
+  private callback(uri: string, params: Record<string, string | undefined>) {
     const url = new URL(uri);
     url.searchParams.set("iss", this.registrations.issuer);
     for (const [name, value] of Object.entries(params)) {
-      url.searchParams.set(name, value);
+      if (value !== undefined) {
+        url.searchParams.set(name, value);
+      }
     }
     return url.href;
   }

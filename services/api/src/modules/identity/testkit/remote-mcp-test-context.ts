@@ -105,7 +105,7 @@ export async function createRemoteMcpTestContext({
     email: fixture.email,
     roleIds: [],
   });
-  function createIdentity(origin = apiOrigin, enabledOverride = enabled) {
+  function createIdentity(origin = apiOrigin, enabledOverride = enabled, secret = "b2".repeat(32)) {
     const registrations = new RemoteMcpRegistration(
       new EnvService(
         validateEnv({
@@ -115,7 +115,7 @@ export async function createRemoteMcpTestContext({
           CORELY_REMOTE_MCP_GRANTS_ENABLED: String(enabledOverride),
           CORELY_REMOTE_MCP_API_ORIGIN: origin,
           CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN: backofficeOrigin,
-          CORELY_REMOTE_MCP_SECRET: "b2".repeat(32),
+          CORELY_REMOTE_MCP_SECRET: secret,
           CORELY_REMOTE_MCP_CLIENTS: JSON.stringify([inspectorClient, sdkClient]),
         })
       )
@@ -163,6 +163,7 @@ export async function createRemoteMcpTestContext({
     identity,
     registrations,
     permission,
+    permissions,
     workspace,
     otherWorkspace,
     workspaceMember,

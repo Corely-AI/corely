@@ -62,6 +62,8 @@ Set `CORELY_REMOTE_MCP_GRANTS_ENABLED=false` to disable metadata, issuance,
 and credential verification. If the service is later re-enabled with the same key,
 unexpired grants become usable again unless they were revoked. Rotate the MCP
 secret before re-enabling to invalidate all earlier credentials and consent requests.
+After a secret rotation or issuer origin change, earlier grants disappear from
+MCP connections. Users can reconnect their clients to grant access again.
 The grant issuer setting is independent from WebMCP's Backoffice pilot setting.
 
 ## Verification
