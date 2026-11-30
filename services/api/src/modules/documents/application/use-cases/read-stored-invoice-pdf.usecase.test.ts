@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
+import { ObjectReadLimitError } from "@corely/kernel";
 import { invoicePdfObjectKey } from "@/shared/infrastructure/invoice-pdf-object-key";
 import { DocumentAggregate } from "../../domain/document.aggregate";
 import { InMemoryDocumentRepo } from "../../testkit/fakes/in-memory-document-repo";
@@ -121,6 +122,18 @@ describe("stored invoice PDF", () => {
     getObject.mockResolvedValue(changed);
     await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
       code: "INVOICE_ACCOUNTANT_PDF_MISMATCH",
+    });
+  });
+
+  it("distinguishes a larger replacement object from a storage failure", async () => {
+    const { read, getObject } = await setup();
+    getObject.mockRejectedValueOnce(new ObjectReadLimitError());
+    await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
+      code: "INVOICE_ACCOUNTANT_PDF_MISMATCH",
+    });
+    getObject.mockRejectedValueOnce(new Error("Storage is unavailable"));
+    await expect(read.execute("workspace", "invoice", issuance)).rejects.toMatchObject({
+      code: "EXTERNAL_SERVICE_ERROR",
     });
   });
 

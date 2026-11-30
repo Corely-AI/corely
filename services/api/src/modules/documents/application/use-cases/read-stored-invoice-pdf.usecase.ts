@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
-import { ConflictError, ExternalServiceError, type ObjectStoragePort } from "@corely/kernel";
+import {
+  ConflictError,
+  ExternalServiceError,
+  ObjectReadLimitError,
+  type ObjectStoragePort,
+} from "@corely/kernel";
 import {
   classifyInvoicePdfObjectKey,
   type InvoicePdfIssuance,
@@ -87,7 +92,10 @@ export class ReadStoredInvoicePdfUseCase {
         objectKey: file.objectKey,
         maxBytes: file.sizeBytes,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ObjectReadLimitError) {
+        throw this.mismatch();
+      }
       throw new ExternalServiceError("The stored invoice PDF could not be read.");
     }
 
@@ -98,11 +106,7 @@ export class ReadStoredInvoicePdfUseCase {
       !bytes.subarray(-32).toString("ascii").trimEnd().endsWith("%%EOF") ||
       (file.sha256 != null && sha256 !== file.sha256)
     ) {
-      throw new ConflictError(
-        "The stored PDF no longer matches its saved version. Review the original before exporting.",
-        undefined,
-        "INVOICE_ACCOUNTANT_PDF_MISMATCH"
-      );
+      throw this.mismatch();
     }
 
     // The legacy key does not prove which issuance was rendered, even if a checksum exists.
@@ -131,5 +135,13 @@ export class ReadStoredInvoicePdfUseCase {
       checksumOrigin:
         version === "legacy" ? ("CAPTURED_AT_EXPORT" as const) : ("VERIFIED_AT_RENDER" as const),
     };
+  }
+
+  private mismatch() {
+    return new ConflictError(
+      "The stored PDF no longer matches its saved version. Review the original before exporting.",
+      undefined,
+      "INVOICE_ACCOUNTANT_PDF_MISMATCH"
+    );
   }
 }

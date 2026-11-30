@@ -5,6 +5,7 @@ import { OperationalRequestDocuments } from "./public";
 import { PersonnelDocumentsAdapter } from "./infrastructure/prisma/personnel-documents.adapter";
 import {
   EXPENSE_RECEIPT_DOCUMENTS,
+  INVOICE_PDF_PUBLICATION,
   PERSONNEL_DOCUMENTS,
   PROCEDURE_DOCUMENTS,
   VENDOR_BILL_DOCUMENTS,
@@ -53,6 +54,7 @@ import { UploadFileUseCase } from "./application/use-cases/upload-file/upload-fi
 import { ProxyDownloadUseCase } from "./application/use-cases/proxy-download/proxy-download.usecase";
 
 import { ReadStoredInvoicePdfUseCase } from "./application/use-cases/read-stored-invoice-pdf.usecase";
+import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/prisma-invoice-pdf-publication.adapter";
 
 @Module({
   imports: [
@@ -64,6 +66,7 @@ import { ReadStoredInvoicePdfUseCase } from "./application/use-cases/read-stored
   ],
   controllers: [DocumentsController, InvoicePdfController, PublicDocumentsController],
   providers: [
+    { provide: INVOICE_PDF_PUBLICATION, useClass: PrismaInvoicePdfPublicationAdapter },
     {
       provide: ReadStoredInvoicePdfUseCase,
       useFactory: (
@@ -386,6 +389,7 @@ import { ReadStoredInvoicePdfUseCase } from "./application/use-cases/read-stored
     },
   ],
   exports: [
+    INVOICE_PDF_PUBLICATION,
     ReadStoredInvoicePdfUseCase,
     TASK_ATTACHMENTS,
     EXPENSE_RECEIPT_DOCUMENTS,

@@ -4,7 +4,7 @@ import {
   InvoiceAccountantManifestSchema,
   TaxBreakdownDtoSchema,
   invoiceAccountantExportFilename,
-  invoiceDocumentLineNetCents,
+  invoiceLineNetCents,
   type InvoiceAccountantManifest,
 } from "@corely/contracts";
 import {
@@ -120,6 +120,7 @@ export class ExportInvoiceForAccountantUseCase {
       );
     }
 
+    const committedNets = new Map(tax.data.lines.map((line) => [line.lineId, line.netAmountCents]));
     return {
       id: invoice.id,
       number,
@@ -130,12 +131,20 @@ export class ExportInvoiceForAccountantUseCase {
       correctsInvoiceId: invoice.sourceType === "invoice_correction" ? invoice.sourceId : null,
       lines: [...invoice.lineItems]
         .sort((a, b) => a.id.localeCompare(b.id, "en"))
-        .map(({ id, description, qty, unitPriceCents }) => ({
-          id,
-          description,
-          quantity: qty,
-          unitPriceCents,
-        })),
+        .map(({ id, description, qty, unitPriceCents }) => {
+          const line = { id, description, quantity: qty, unitPriceCents };
+          if (invoice.sourceType !== "time_billing") {
+            return line;
+          }
+          const calculatedNetAmountCents = invoiceLineNetCents(
+            qty,
+            unitPriceCents,
+            invoice.sourceType
+          );
+          return calculatedNetAmountCents !== committedNets.get(id)
+            ? { ...line, calculatedNetAmountCents }
+            : line;
+        }),
       tax: {
         ...tax.data,
         lines: [...tax.data.lines].sort((a, b) =>
@@ -165,7 +174,9 @@ export class ExportInvoiceForAccountantUseCase {
         !line ||
         !invoiceLine.description.trim() ||
         line.netAmountCents < 0 ||
-        line.netAmountCents !== invoiceDocumentLineNetCents(invoice, invoiceLine) ||
+        (invoice.sourceType !== "time_billing" &&
+          line.netAmountCents !==
+            invoiceLineNetCents(invoiceLine.qty, invoiceLine.unitPriceCents, invoice.sourceType)) ||
         line.taxAmountCents < 0 ||
         line.grossAmountCents !== line.netAmountCents + line.taxAmountCents
       ) {

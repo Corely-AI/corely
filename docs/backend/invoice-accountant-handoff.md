@@ -26,7 +26,11 @@ The ZIP contains:
 - `invoice.pdf`, the exact stored PDF bytes.
 - `invoice-manifest.json`, schema version 1. It contains invoice and correction
   references, issue date, canceled status, lines, and the committed tax
-  breakdown in integer cents. Keep the manifest and PDF together.
+  breakdown in integer cents. Keep the manifest and PDF together. When a
+  time-billing line's quantity and unit price yield a different amount under the
+  current rounding formula, the line includes `calculatedNetAmountCents`. The
+  committed amount remains in `invoice.tax.lines`. Review the difference against
+  the issued PDF.
 
 Compare the invoice number, issuer, recipient, supply details, and amounts on
 the PDF with the original billing record and the manifest. A canceled original

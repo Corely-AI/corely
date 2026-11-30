@@ -17,6 +17,13 @@ export type HeadObject = {
   etag?: string;
 };
 
+export class ObjectReadLimitError extends Error {
+  constructor() {
+    super("The stored object exceeded the read limit");
+    this.name = "ObjectReadLimitError";
+  }
+}
+
 export interface ObjectStoragePort {
   /**
    * Get the provider name

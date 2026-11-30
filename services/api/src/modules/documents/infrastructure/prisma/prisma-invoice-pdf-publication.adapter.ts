@@ -2,20 +2,17 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import type { Prisma } from "@prisma/client";
 
-type RenderTarget = {
-  tenantId: string;
-  invoiceId: string;
-  documentId: string;
-  fileId: string;
-  documentUpdatedAt: Date;
-};
+import type {
+  InvoicePdfPublicationPort,
+  InvoicePdfPublicationTarget,
+} from "../../application/ports/invoice-pdf-publication.port";
 
 @Injectable()
-export class PrismaInvoicePdfPublicationAdapter {
+export class PrismaInvoicePdfPublicationAdapter implements InvoicePdfPublicationPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async publish(
-    target: RenderTarget,
+    target: InvoicePdfPublicationTarget,
     file: { objectKey: string; sizeBytes: number; sha256: string }
   ) {
     return this.prisma.$transaction(async (tx) => {
@@ -42,14 +39,14 @@ export class PrismaInvoicePdfPublicationAdapter {
     });
   }
 
-  async fail(target: RenderTarget, errorMessage: string) {
+  async fail(target: InvoicePdfPublicationTarget, errorMessage: string) {
     await this.prisma.document.updateMany({
       where: this.renderGeneration(target),
       data: { status: "FAILED", errorMessage },
     });
   }
 
-  private renderGeneration(target: RenderTarget): Prisma.DocumentWhereInput {
+  private renderGeneration(target: InvoicePdfPublicationTarget): Prisma.DocumentWhereInput {
     return {
       tenantId: target.tenantId,
       id: target.documentId,

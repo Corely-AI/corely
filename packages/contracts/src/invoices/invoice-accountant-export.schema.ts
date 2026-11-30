@@ -28,6 +28,7 @@ export const InvoiceAccountantManifestSchema = z.object({
           description: z.string().min(1),
           quantity: z.number().positive(),
           unitPriceCents: z.number().int().nonnegative(),
+          calculatedNetAmountCents: z.number().int().nonnegative().optional(),
         })
       )
       .min(1),

@@ -129,6 +129,39 @@ describe("accountant export", () => {
     expect(manifest.invoice.tax.flags.isSmallBusinessNoVatCharged).toBe(true);
   });
 
+  it.each([
+    { name: "a legacy rounding difference", net: 2, vat: 0 },
+    { name: "a larger committed difference", net: 50, vat: 10 },
+  ])("surfaces $name in time billing without changing the issued amounts", async ({ net, vat }) => {
+    invoice.sourceType = "time_billing";
+    invoice.lineItems[0].unitPriceCents = 5;
+    const tax = invoice.taxSnapshot!;
+    Object.assign(tax.lines[0], {
+      netAmountCents: net,
+      taxAmountCents: vat,
+      grossAmountCents: net + vat,
+    });
+    tax.subtotalAmountCents = net + 3;
+    tax.taxTotalAmountCents = vat + 1;
+    tax.totalAmountCents = net + vat + 4;
+    tax.totalsByKind.STANDARD = {
+      netAmountCents: tax.subtotalAmountCents,
+      taxAmountCents: tax.taxTotalAmountCents,
+      grossAmountCents: tax.totalAmountCents,
+    };
+
+    const manifest = readManifest((await exporter.execute("invoice-1", context)).bytes);
+    expect(manifest.invoice.lines[0]).toMatchObject({
+      id: "line-a",
+      quantity: 0.5,
+      unitPriceCents: 5,
+      calculatedNetAmountCents: 3,
+    });
+    expect(manifest.invoice.lines[1]).not.toHaveProperty("calculatedNetAmountCents");
+    expect(manifest.invoice.tax.lines[0].netAmountCents).toBe(net);
+    expect(manifest.invoice.tax.totalAmountCents).toBe(net + vat + 4);
+  });
+
   it("rejects internally balanced VAT that does not match the German issued rounding rule", async () => {
     const tax = invoice.taxSnapshot!;
     tax.lines[0].taxAmountCents = 2;

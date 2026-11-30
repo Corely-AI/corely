@@ -6,7 +6,10 @@ import { PrismaDocumentRepoAdapter, PrismaFileRepoAdapter } from "@corely/data";
 import { type InvoicePdfModelPort } from "../application/ports/invoice-pdf-model.port";
 import { type InvoicePdfRendererPort } from "../application/ports/invoice-pdf-renderer.port";
 import { INVOICE_PDF_MODEL_PORT, INVOICE_PDF_RENDERER_PORT } from "../tokens";
-import { PrismaInvoicePdfPublicationAdapter } from "../infrastructure/pdf/prisma-invoice-pdf-publication.adapter";
+import {
+  INVOICE_PDF_PUBLICATION,
+  type InvoicePdfPublicationPort,
+} from "../../../../../documents/public";
 
 type EventPayload = {
   tenantId: string;
@@ -27,8 +30,7 @@ export class GenerateInvoicePdfWorker {
     @Inject(InvoicePdfStorage) private readonly storage: Pick<InvoicePdfStorage, "forFile">,
     @Inject(INVOICE_PDF_MODEL_PORT) private readonly invoicePdfModel: InvoicePdfModelPort,
     @Inject(INVOICE_PDF_RENDERER_PORT) private readonly pdfRenderer: InvoicePdfRendererPort,
-    @Inject(PrismaInvoicePdfPublicationAdapter)
-    private readonly publication: Pick<PrismaInvoicePdfPublicationAdapter, "publish" | "fail">
+    @Inject(INVOICE_PDF_PUBLICATION) private readonly publication: InvoicePdfPublicationPort
   ) {}
 
   async handle(event: EventPayload) {
