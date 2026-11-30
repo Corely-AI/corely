@@ -8,9 +8,14 @@ import {
   unwrap,
   isErr,
   NotFoundError,
+  parseLocalDate,
 } from "@corely/kernel";
 import { TimeService } from "@corely/kernel";
 import { FakeCustomerQueryPort } from "../../../testkit/fakes/fake-customer-query";
+import { InvoiceAggregate } from "../../../domain/invoice.aggregate";
+
+const originalPeriod = { startDate: "2024-12-01", endDate: "2024-12-15" };
+const revisedPeriod = { startDate: "2024-12-02", endDate: "2024-12-16" };
 
 describe("CreateInvoiceUseCase", () => {
   let useCase: CreateInvoiceUseCase;
@@ -77,5 +82,52 @@ describe("CreateInvoiceUseCase", () => {
     if (isErr(result)) {
       expect(result.error).toBeInstanceOf(NotFoundError);
     }
+  });
+
+  it.each([
+    { name: "inherits an omitted service period", input: {}, expected: originalPeriod },
+    {
+      name: "honors an explicit null service period",
+      input: { servicePeriod: null },
+      expected: null,
+    },
+    {
+      name: "keeps an explicit replacement",
+      input: { servicePeriod: revisedPeriod },
+      expected: revisedPeriod,
+    },
+  ])("on a correction, $name", async ({ input, expected }) => {
+    const now = new Date("2025-01-01T00:00:00.000Z");
+    const original = InvoiceAggregate.createDraft({
+      id: "original",
+      tenantId: "workspace-1",
+      customerPartyId: "cust-1",
+      currency: "USD",
+      servicePeriod: {
+        startDate: parseLocalDate(originalPeriod.startDate),
+        endDate: parseLocalDate(originalPeriod.endDate),
+      },
+      lineItems: [{ id: "original-line", description: "Work", qty: 1, unitPriceCents: 500 }],
+      createdAt: now,
+    });
+    original.finalize("INV-ORIGINAL", now, now, { name: "Acme" });
+    original.cancel(now);
+    repo.invoices.push(original);
+
+    const result = unwrap(
+      await useCase.execute(
+        {
+          customerPartyId: "cust-1",
+          currency: "USD",
+          correctsInvoiceId: original.id,
+          lineItems: [{ description: "Corrected work", qty: 1, unitPriceCents: 500 }],
+          ...input,
+        },
+        { tenantId: "tenant-1", workspaceId: "workspace-1" }
+      )
+    );
+
+    expect(result.invoice.servicePeriod).toEqual(expected);
+    expect(original.servicePeriod).toEqual(originalPeriod);
   });
 });

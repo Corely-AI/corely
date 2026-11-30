@@ -24,6 +24,12 @@ export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProp
     setValue,
     formState: { errors },
   } = useFormContext<InvoiceFormData>();
+  const serviceStart = watch("serviceDateStart");
+  const serviceEnd = watch("serviceDateEnd");
+  const setServicePeriod = (range?: { from?: Date; to?: Date }) => {
+    setValue("serviceDateStart", range?.from, { shouldDirty: true });
+    setValue("serviceDateEnd", range?.to, { shouldDirty: true });
+  };
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -73,13 +79,19 @@ export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProp
         </Label>
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" className="w-full justify-start text-left font-normal">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full justify-start text-left font-normal"
+            >
               <span className="sr-only">{t("invoices.serviceDate")}: </span>
               <CalendarIcon className="mr-2 h-4 w-4" />
-              {watch("serviceDateStart") && watch("serviceDateEnd") ? (
+              {serviceStart ? (
                 <>
-                  {watch("serviceDateStart")?.toLocaleDateString(i18n.language)} →{" "}
-                  {watch("serviceDateEnd")?.toLocaleDateString(i18n.language)}
+                  {serviceStart.toLocaleDateString(i18n.language)}
+                  {serviceEnd && serviceEnd.getTime() !== serviceStart.getTime()
+                    ? ` → ${serviceEnd.toLocaleDateString(i18n.language)}`
+                    : null}
                 </>
               ) : (
                 <span className="text-muted-foreground">{t("invoices.selectDateRange")}</span>
@@ -89,15 +101,20 @@ export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProp
           <PopoverContent className="w-auto p-0" align="start">
             <Calendar
               mode="range"
-              selected={{
-                from: watch("serviceDateStart"),
-                to: watch("serviceDateEnd"),
-              }}
-              onSelect={(range) => {
-                setValue("serviceDateStart", range?.from);
-                setValue("serviceDateEnd", range?.to);
-              }}
+              defaultMonth={serviceStart}
+              selected={{ from: serviceStart, to: serviceEnd }}
+              onSelect={setServicePeriod}
             />
+            {serviceStart && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="m-2"
+                onClick={() => setServicePeriod()}
+              >
+                {t("common.reset")}
+              </Button>
+            )}
           </PopoverContent>
         </Popover>
       </div>

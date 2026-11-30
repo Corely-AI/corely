@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { InvoiceDtoSchema } from "./invoice.types";
+import { InvoiceDtoSchema, InvoiceServicePeriodSchema } from "./invoice.types";
 import { InvoiceLineInputSchema } from "./create-invoice.schema";
 import { localDateSchema } from "../shared/local-date.schema";
 
@@ -9,6 +9,7 @@ export const InvoiceHeaderPatchSchema = z.object({
   notes: z.string().optional(),
   terms: z.string().optional(),
   invoiceDate: localDateSchema.optional(),
+  servicePeriod: InvoiceServicePeriodSchema.nullish(),
   dueDate: localDateSchema.optional(),
   legalEntityId: z.string().optional(),
   paymentMethodId: z.string().optional(),

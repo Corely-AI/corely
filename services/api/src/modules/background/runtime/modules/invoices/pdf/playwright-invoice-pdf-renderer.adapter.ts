@@ -349,9 +349,9 @@ export class PlaywrightInvoicePdfRendererAdapter implements InvoicePdfRendererPo
           <span>${this.escapeHtml(model.totals.subtotal)}</span>
         </div>
         ${
-          model.totals.vatRate && model.totals.vatAmount
+          model.totals.vatAmount
             ? `<div class="total-row">
-                <span>VAT ${this.escapeHtml(model.totals.vatRate)}</span>
+                <span>${model.totals.vatRate ? `VAT ${this.escapeHtml(model.totals.vatRate)}` : "VAT"}</span>
                 <span>${this.escapeHtml(model.totals.vatAmount)}</span>
               </div>`
             : ""

@@ -10,21 +10,47 @@ const AVAILABLE_VAT_RATES = [0, 7, 19];
 
 interface InvoiceTotalsProps {
   locale: string;
-  timeInvoice?: InvoiceDto;
+  sourceInvoice?: InvoiceDto;
 }
 
-export function InvoiceTotals({ locale, timeInvoice }: InvoiceTotalsProps) {
+export function InvoiceTotals({ locale, sourceInvoice }: InvoiceTotalsProps) {
   const { t } = useTranslation();
   const { watch, control } = useFormContext<InvoiceFormData>();
 
   const lineItems = watch("lineItems") || [];
   const vatRate = watch("vatRate") || 0;
 
+  if (sourceInvoice?.sourceType === "appointment") {
+    const { currency, issuedAt, totals } = sourceInvoice;
+    return (
+      <dl className="space-y-3 border-t border-border pt-6 text-sm">
+        <div className="flex justify-between gap-4">
+          <dt>{t("invoices.totalAmountNet")}</dt>
+          <dd className="font-semibold">{formatMoney(totals.subtotalCents, locale, currency)}</dd>
+        </div>
+        {issuedAt ? (
+          <>
+            <div className="flex justify-between gap-4">
+              <dt>{t("invoices.vatAmount")}</dt>
+              <dd>{formatMoney(totals.taxCents, locale, currency)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-border pt-3 font-semibold">
+              <dt>{t("invoices.totalAmountGross")}</dt>
+              <dd>{formatMoney(totals.totalCents, locale, currency)}</dd>
+            </div>
+          </>
+        ) : (
+          <div className="text-muted-foreground">{t("invoiceAppointment.taxAtIssue")}</div>
+        )}
+      </dl>
+    );
+  }
+
   const subtotalCents =
-    timeInvoice?.totals.subtotalCents ??
+    sourceInvoice?.totals.subtotalCents ??
     lineItems.reduce((sum, item) => sum + invoiceLineNetCents(item.qty, item.unitPriceCents), 0);
-  const vatCents = timeInvoice?.issuedAt
-    ? timeInvoice.totals.taxCents
+  const vatCents = sourceInvoice?.issuedAt
+    ? sourceInvoice.totals.taxCents
     : Math.round(subtotalCents * (vatRate / 100));
   const totalCents = subtotalCents + vatCents;
 

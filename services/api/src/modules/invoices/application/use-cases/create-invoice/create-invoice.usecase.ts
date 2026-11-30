@@ -28,6 +28,7 @@ import { validateInvoiceCurrency, validateInvoiceLineAmounts } from "../../../do
 type CreateInvoiceCommand = CreateInvoiceInput & {
   transaction?: TransactionContext;
   timeBillingMonth?: string;
+  appointmentBillingId?: string;
 };
 
 type Deps = {
@@ -79,6 +80,7 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       return err(new ValidationError("workspaceId missing from context"));
     }
 
+    let inheritedServicePeriod: InvoiceAggregate["servicePeriod"] = null;
     if (input.correctsInvoiceId) {
       const original = await this.useCaseDeps.invoiceRepo.findById(
         ctx.workspaceId,
@@ -96,6 +98,9 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
         return err(new ValidationError("Only a canceled, unpaid issued invoice can be corrected."));
       }
       await this.useCaseDeps.accounting.assertCorrectionAllowed(ctx.tenantId, original.id);
+      if (input.servicePeriod === undefined) {
+        inheritedServicePeriod = original.servicePeriod;
+      }
     }
 
     const customer = await this.useCaseDeps.customerQuery.getCustomerBillingSnapshot(
@@ -140,6 +145,12 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       notes: input.notes,
       terms: input.terms,
       invoiceDate,
+      servicePeriod: input.servicePeriod
+        ? {
+            startDate: parseLocalDate(input.servicePeriod.startDate),
+            endDate: parseLocalDate(input.servicePeriod.endDate),
+          }
+        : inheritedServicePeriod,
       dueDate,
       lineItems: lines,
       createdAt,
@@ -157,12 +168,19 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
             }
           : undefined,
       },
-      sourceType: input.timeBillingMonth
-        ? "time_billing"
-        : input.correctsInvoiceId
-          ? "invoice_correction"
-          : (input.sourceType ?? null),
-      sourceId: input.timeBillingMonth ?? input.correctsInvoiceId ?? input.sourceId ?? null,
+      sourceType: input.appointmentBillingId
+        ? "appointment"
+        : input.timeBillingMonth
+          ? "time_billing"
+          : input.correctsInvoiceId
+            ? "invoice_correction"
+            : (input.sourceType ?? null),
+      sourceId:
+        input.appointmentBillingId ??
+        input.timeBillingMonth ??
+        input.correctsInvoiceId ??
+        input.sourceId ??
+        null,
       // New snapshots
       legalEntityId: input.legalEntityId ?? null,
       paymentMethodId: input.paymentMethodId ?? null,

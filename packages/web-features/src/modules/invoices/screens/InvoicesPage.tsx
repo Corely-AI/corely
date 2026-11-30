@@ -397,6 +397,7 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
                             {
                               label: t("invoices.focused.duplicate"),
                               onClick: () => duplicateInvoice.mutate(invoice.id),
+                              disabled: invoice.sourceType === "appointment",
                               icon: <Copy className="h-4 w-4" />,
                             },
                             {

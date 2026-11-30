@@ -1,4 +1,5 @@
 import { OpenBukTimezone } from "./application/use-cases/openbuk-timezone.usecase";
+import { AppointmentBillingSource } from "./application/use-cases/appointment-billing-source.usecase";
 import { BookingSourceAccess } from "./application/use-cases/booking-source-access.usecase";
 import { PlatformModule } from "../platform/platform.module";
 import { PeopleModule } from "../people/people.module";
@@ -110,6 +111,7 @@ import { bookingPolicies } from "./booking-extensions";
   ],
   providers: [
     BookingSourceAccess,
+    AppointmentBillingSource,
     { provide: BOOKING_POLICIES, useValue: bookingPolicies },
     BookingStaffConstraintAdapter,
     OpenBukRateLimitGuard,
@@ -323,6 +325,7 @@ import { bookingPolicies } from "./booking-extensions";
     },
   ],
   exports: [
+    AppointmentBillingSource,
     OpenBukAppointmentChangeUseCase,
     OpenBukTimezone,
     BookingSourceAccess,

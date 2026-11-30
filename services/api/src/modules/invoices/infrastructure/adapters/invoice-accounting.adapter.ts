@@ -42,7 +42,7 @@ export class InvoiceAccountingAdapter {
         "Invoice accounting requires an issued invoice and workspace context."
       );
     }
-    if (invoice.sourceType === "time_billing") {
+    if (invoice.sourceType === "time_billing" || invoice.sourceType === "appointment") {
       return;
     }
     const setup = await this.accounting.getSetupStatus.getStatus(tenantId, tx);

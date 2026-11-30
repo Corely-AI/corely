@@ -1,7 +1,7 @@
 import type { TransactionContext } from "@corely/kernel";
 import { BookingStaffConstraintAdapter } from "./booking-staff-constraint.adapter";
 import { assertBookingServiceAvailable } from "./booking-service-availability";
-import { Injectable, ConflictException } from "@nestjs/common";
+import { Injectable, ConflictException, Inject } from "@nestjs/common";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type {
   BookingRepositoryPort,
@@ -24,7 +24,8 @@ import {
 export class PrismaBookingRepoAdapter implements BookingRepositoryPort {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly staff: BookingStaffConstraintAdapter
+    @Inject(BookingStaffConstraintAdapter)
+    private readonly staff: Pick<BookingStaffConstraintAdapter, "assertAvailable">
   ) {}
 
   private mapAllocations(rows: any[]): BookingAllocation[] {

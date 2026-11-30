@@ -4,3 +4,4 @@ export { StaffResourceLookupAdapter } from "../infrastructure/adapters/staff-res
 export { StaffBookingAdapter } from "../infrastructure/adapters/staff-booking.adapter";
 export { OpenBukTimezone } from "../application/use-cases/openbuk-timezone.usecase";
 export { BookingSourceAccess } from "../application/use-cases/booking-source-access.usecase";
+export { AppointmentBillingSource } from "../application/use-cases/appointment-billing-source.usecase";

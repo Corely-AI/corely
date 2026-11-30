@@ -36,7 +36,7 @@ import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
-import { InvoiceTimeDraftNotice, InvoiceTimeSourceLink } from "../components/invoice-time-controls";
+import * as invoiceSource from "../components/invoice-time-controls";
 import { downloadInvoiceExportCsv } from "../utils/invoice-export";
 
 import { CustomerSelection } from "../components/invoice-form/CustomerSelection";
@@ -68,7 +68,7 @@ export default function InvoiceDetailPage() {
   });
 
   const invoice = invoiceData?.invoice;
-  const timeInvoice = invoice?.sourceType === "time_billing" ? invoice : undefined;
+  const sourceInvoice = invoiceSource.hasInvoiceBillingSource(invoice) ? invoice : undefined;
   const originalInvoiceId = invoice?.sourceType === "invoice_correction" ? invoice.sourceId : null;
   const capabilities = invoiceData?.capabilities;
   const isViewOnly = invoice ? invoice.status !== "DRAFT" : false;
@@ -294,16 +294,17 @@ export default function InvoiceDetailPage() {
       };
 
       if (isDraft) {
-        headerPatch.customerPartyId = timeInvoice ? undefined : createInput.customerPartyId;
-        headerPatch.currency = timeInvoice ? undefined : createInput.currency;
+        headerPatch.customerPartyId = sourceInvoice ? undefined : createInput.customerPartyId;
+        headerPatch.currency = sourceInvoice ? undefined : createInput.currency;
         headerPatch.invoiceDate = createInput.invoiceDate;
+        headerPatch.servicePeriod = createInput.servicePeriod;
         headerPatch.dueDate = createInput.dueDate;
         headerPatch.paymentMethodId = createInput.paymentMethodId;
       }
 
       const updateInput: Omit<UpdateInvoiceInput, "invoiceId"> = {
         headerPatch,
-        ...(isDraft && !timeInvoice ? { lineItems: createInput.lineItems } : {}),
+        ...(isDraft && !sourceInvoice ? { lineItems: createInput.lineItems } : {}),
       };
 
       await updateInvoice.mutateAsync(updateInput);
@@ -403,7 +404,7 @@ export default function InvoiceDetailPage() {
             {t("invoices.viewCorrectedInvoice")}
           </Button>
         )}
-        <InvoiceTimeSourceLink invoice={invoice} />
+        <invoiceSource.InvoiceTimeSourceLink invoice={invoice} />
 
         {invoice.status === "DRAFT" && (
           <InvoiceDraftGuidanceSlot workspaceId={activeWorkspace?.id} />
@@ -446,22 +447,22 @@ export default function InvoiceDetailPage() {
               {uiCopy("this-invoice-is-finalized")}
             </div>
           )}
-          {timeInvoice && !isViewOnly && <InvoiceTimeDraftNotice />}
+          {sourceInvoice && <invoiceSource.InvoiceSourceNotice invoice={sourceInvoice} />}
           <Card>
             <CardContent className="p-4 sm:p-8 space-y-8">
               <fieldset disabled={isViewOnly} className="min-w-0 space-y-8">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  <fieldset disabled={Boolean(timeInvoice)} className="min-w-0">
+                  <fieldset disabled={Boolean(sourceInvoice)} className="min-w-0">
                     <CustomerSelection additionalOptions={additionalCustomerOptions} />
                   </fieldset>
                   <InvoiceMetadata onGenerateInvoiceNumber={generateInvoiceNumber} />
                 </div>
 
-                <InvoiceLineItems locale={locale} timeInvoice={timeInvoice} />
+                <InvoiceLineItems locale={locale} sourceInvoice={sourceInvoice} />
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <InvoiceNotes />
-                  <InvoiceTotals locale={locale} timeInvoice={timeInvoice} />
+                  <InvoiceTotals locale={locale} sourceInvoice={sourceInvoice} />
                 </div>
 
                 <InvoiceFooter
