@@ -1,6 +1,7 @@
 import {
   BaseUseCase,
   type LoggerPort,
+  type LocalDate,
   type Result,
   type TimeService,
   type UseCaseContext,
@@ -24,9 +25,18 @@ export class ListInvoicesUseCase extends BaseUseCase<ListInvoicesInput, ListInvo
     super({ logger: useCaseDeps.logger });
   }
 
+  listForMcp(
+    input: Pick<ListInvoicesInput, "status"> & { dueFrom?: LocalDate; dueTo?: LocalDate },
+    ctx: UseCaseContext
+  ) {
+    const { status, dueFrom, dueTo } = input;
+    return this.handle({ status, page: 1, pageSize: 11 }, ctx, { dueFrom, dueTo });
+  }
+
   protected async handle(
     input: ListInvoicesInput,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    mcp?: { dueFrom?: LocalDate; dueTo?: LocalDate }
   ): Promise<Result<ListInvoicesOutput, UseCaseError>> {
     if (!ctx.workspaceId) {
       return err(new ValidationError("workspaceId is required"));
@@ -57,6 +67,7 @@ export class ListInvoicesUseCase extends BaseUseCase<ListInvoicesInput, ListInvo
         customerPartyId: input.customerPartyId,
         fromDate,
         toDate,
+        ...(mcp && { ...mcp, stableRecentOrder: true }),
         q: input.q,
         sort: typeof input.sort === "string" ? input.sort : undefined,
         structuredFilters: Array.isArray(input.filters) ? input.filters : undefined,

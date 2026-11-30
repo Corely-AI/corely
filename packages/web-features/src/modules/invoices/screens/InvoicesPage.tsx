@@ -8,7 +8,7 @@ import {
 import { useInvoiceRuntime } from "../invoice-runtime";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
-import React from "react";
+import React, { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 
@@ -37,7 +37,7 @@ import {
 import type { InvoiceStatus } from "@corely/web-shared/shared/types";
 import { TableLoadingSkeleton, Pagination, PaginationContent, PaginationItem } from "@corely/ui";
 
-export default function InvoicesPage() {
+export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNode } = {}) {
   const uiCopy = useUiCopy("ui.invoices-invoicespage");
   const runtime = useInvoiceRuntime();
   const invoicesApi = useInvoicesApi();
@@ -228,6 +228,7 @@ export default function InvoicesPage() {
   return (
     <CrudListPageLayout
       title={t("invoices.title")}
+      afterHeading={afterHeading}
       primaryAction={
         <Button
           variant="accent"

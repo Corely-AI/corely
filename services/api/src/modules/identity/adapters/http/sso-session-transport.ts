@@ -31,7 +31,10 @@ export function bffTarget(path: string, app: SsoAppKey): string | undefined {
   }
   if (
     app === "app-center" &&
-    /^\/identity\/mcp-connections(?:\/(?:preview|decide|[a-f0-9-]{36}))?$/.test(target)
+    (/^\/identity\/mcp-connections(?:\/(?:preview|decide|[a-f0-9-]{36}))?$/.test(target) ||
+      /^\/mcp-finance\/(?:tools\/[a-z_]+|approvals\/[a-f0-9-]{36}(?:\/(?:confirm|cancel))?)$/.test(
+        target
+      ))
   ) {
     return target;
   }

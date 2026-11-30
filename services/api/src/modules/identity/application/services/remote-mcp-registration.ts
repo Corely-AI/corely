@@ -1,7 +1,9 @@
 import { EnvService } from "@corely/config";
-import { remoteMcpTasksScope } from "@corely/contracts";
+import { RemoteMcpScopeSchema, remoteMcpTasksScope, type RemoteMcpScope } from "@corely/contracts";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { z } from "zod";
+import { scopeValues, type Grant, type Pending } from "./remote-mcp-oauth-state";
+import { enabledRemoteMcpScopes } from "./remote-mcp-scope-policy";
 
 export const REMOTE_MCP_CRYPTO = Symbol("identity/remote-mcp-crypto");
 export const REMOTE_MCP_RESOURCE_METADATA = "/.well-known/oauth-protected-resource/mcp";
@@ -38,6 +40,7 @@ const client = z
     id: z.string().min(1).max(128),
     name: z.string().trim().min(1).max(80),
     redirectUris: z.array(redirect).min(1).max(8),
+    scopes: z.array(RemoteMcpScopeSchema).min(1).max(5).default([remoteMcpTasksScope]),
   })
   .strict();
 
@@ -50,6 +53,7 @@ export class RemoteMcpRegistration {
   readonly issuer: string;
   readonly resource: string;
   readonly secret: string;
+  readonly supportedScopes: readonly RemoteMcpScope[];
   private readonly clients: Map<string, z.infer<typeof client>>;
 
   constructor(env: EnvService) {
@@ -61,6 +65,7 @@ export class RemoteMcpRegistration {
     this.resource = "";
     this.secret = "";
     this.clients = new Map();
+    this.supportedScopes = enabledRemoteMcpScopes(env);
     if (!this.enabled) {
       return;
     }
@@ -100,12 +105,48 @@ export class RemoteMcpRegistration {
     return entry?.redirectUris.includes(redirectUri) ? entry : undefined;
   }
 
+  allowsScope(id: string, redirectUri: string, scope: RemoteMcpScope): boolean {
+    return (
+      this.supportedScopes.includes(scope) &&
+      Boolean(this.client(id, redirectUri)?.scopes.includes(scope))
+    );
+  }
+
+  allowsRequest(input: Pick<Pending, "client_id" | "redirect_uri" | "scope">) {
+    return scopeValues(input.scope).every((scope) =>
+      this.allowsScope(input.client_id, input.redirect_uri, scope)
+    );
+  }
+
+  activeScopes(grant: Grant) {
+    return scopeValues(grant.scope).filter((scope) =>
+      this.allowsScope(grant.clientId, grant.redirectUri, scope)
+    );
+  }
+
+  validGrant(grant: Grant, status: "code" | "active", now: number) {
+    return (
+      grant.issuer === this.issuer &&
+      grant.resource === this.resource &&
+      grant.status === status &&
+      grant.expiresAt > now &&
+      this.client(grant.clientId, grant.redirectUri)
+    );
+  }
+
+  challenge() {
+    const metadata = `Bearer resource_metadata="${this.apiOrigin}${REMOTE_MCP_RESOURCE_METADATA}"`;
+    return this.supportedScopes.length === 1
+      ? `${metadata}, scope="${remoteMcpTasksScope}"`
+      : metadata;
+  }
+
   resourceMetadata() {
     this.assertEnabled();
     return {
       resource: this.resource,
       authorization_servers: [this.issuer],
-      scopes_supported: [remoteMcpTasksScope],
+      scopes_supported: this.supportedScopes,
       bearer_methods_supported: ["header"],
     };
   }
@@ -122,7 +163,7 @@ export class RemoteMcpRegistration {
       token_endpoint_auth_methods_supported: ["none"],
       code_challenge_methods_supported: ["S256"],
       authorization_response_iss_parameter_supported: true,
-      scopes_supported: [remoteMcpTasksScope],
+      scopes_supported: this.supportedScopes,
     };
   }
 }

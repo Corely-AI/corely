@@ -1,8 +1,11 @@
+import { financeMcpReviewPath } from "@corely/contracts";
 import { OperationsTodayPage } from "../../modules/operations-today/operations-today-page";
 import { OperationsBriefingPage } from "../../modules/operations-today/operations-briefing-page";
 import { OperationalRequestsPage } from "../../modules/operational-requests/operational-requests-page";
 import { StaffProfilePage } from "../../modules/people/staff-profile-extensions";
 import { BackofficeDirectory } from "../../modules/app-center/backoffice-directory";
+import { FinanceMcpReviewPage } from "../../modules/mcp-finance/finance-mcp-review-page";
+import { InvoiceBrowserTools } from "../../modules/mcp-finance/invoice-browser-tools";
 import { DailyWorkWebMcpOptIn } from "../../modules/tasks/daily-work-webmcp-opt-in";
 import { getTaskCreationGuidance } from "../../modules/tasks/task-creation-guidance";
 import { DailyWorkPage } from "@corely/web-features/modules/tasks/daily-work-page";
@@ -403,7 +406,15 @@ export const appShellRoutes = (
           </RequireSurface>
         }
       />
-      <Route path="/invoices" element={<InvoicesPage />} />
+      <Route path="/invoices" element={<InvoicesPage afterHeading={<InvoiceBrowserTools />} />} />
+      <Route
+        path={financeMcpReviewPath + "/:id"}
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <FinanceMcpReviewPage />
+          </RequireSurface>
+        }
+      />
       <Route path="/invoices/new" element={<NewInvoicePage />} />
       <Route path="/invoices/time" element={<InvoiceTimePage />} />
       <Route path="/invoices/:id" element={<InvoiceDetailPage />} />

@@ -1,7 +1,7 @@
 import supertest from "supertest";
 import { expect } from "vitest";
 import { RemoteMcpConsentResultSchema, RemoteMcpConsentViewSchema } from "@corely/contracts";
-import { createRemoteMcpTestContext, inspectorClient } from "./remote-mcp-test-context";
+import { createRemoteMcpTestContext, inspectorClient, sdkClient } from "./remote-mcp-test-context";
 
 export const routes = {
   authorization: "/oauth/mcp/authorize",
@@ -9,8 +9,8 @@ export const routes = {
   connections: "/identity/mcp-connections",
 } as const;
 
-export async function openFixture(enabled = true) {
-  const fixture = await createRemoteMcpTestContext({ enabled });
+export async function openFixture(enabled = true, invoiceScopes = false) {
+  const fixture = await createRemoteMcpTestContext({ enabled, invoiceScopes });
   await fixture.app.init();
   const client = supertest(fixture.app.getHttpServer());
   const browser = {
@@ -20,11 +20,12 @@ export async function openFixture(enabled = true) {
   };
   const verifier = fixture.crypto.secret();
   const state = fixture.crypto.secret();
+  const registered = invoiceScopes ? sdkClient : inspectorClient;
   const authQuery = {
-    client_id: inspectorClient.id,
-    redirect_uri: inspectorClient.redirectUris[0],
+    client_id: registered.id,
+    redirect_uri: registered.redirectUris[0],
     response_type: "code",
-    scope: "tasks.read",
+    scope: invoiceScopes ? "invoices.read invoices.write" : "tasks.read",
     resource: fixture.registrations.resource,
     code_challenge: fixture.crypto.challenge(verifier),
     code_challenge_method: "S256",

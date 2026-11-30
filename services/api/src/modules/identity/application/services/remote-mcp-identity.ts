@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   remoteMcpSettingsPath,
-  remoteMcpTasksScope,
   type RemoteMcpConnectionsSchema,
+  type RemoteMcpScope,
 } from "@corely/contracts";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import { UNIT_OF_WORK, type TransactionContext, type UnitOfWorkPort } from "@corely/kernel";
@@ -24,72 +24,37 @@ import { CLI_GRANT_LOCK, type CliGrantLock } from "../ports/cli-grant-lock.port"
 import type { SsoCryptoPort } from "../ports/sso-crypto.port";
 import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../ports/user-repository.port";
 import { GetWorkspacePermissionsUseCase } from "../use-cases/get-workspace-permissions.usecase";
+import { REMOTE_MCP_CRYPTO, RemoteMcpRegistration } from "./remote-mcp-registration";
 import {
-  REMOTE_MCP_CRYPTO,
-  REMOTE_MCP_RESOURCE_METADATA,
-  RemoteMcpRegistration,
-} from "./remote-mcp-registration";
+  accessLifetimeSeconds,
+  authorization,
+  callback,
+  codeLifetime,
+  consentLifetime,
+  credentialSchema,
+  grantSchema,
+  locatorSchema,
+  oauthError,
+  scopeValues,
+  pendingSchema,
+  sealed,
+  tokenRequest,
+  type BrowserActor,
+  type Grant,
+  type GrantLocator,
+  type OAuthError,
+  type Pending,
+} from "./remote-mcp-oauth-state";
+import { remoteMcpPermission } from "./remote-mcp-scope-policy";
 import { SsoSessionService } from "./sso-session.service";
 
 const grantModuleId = "identity-remote-mcp";
-const consentLifetime = 5 * 60_000;
-const codeLifetime = 60_000;
-const accessLifetimeSeconds = 3600;
-const sealed = z.string().regex(/^[A-Za-z0-9_-]{64,3072}$/);
-const verifier = z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/);
-const challenge = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const hash = z.string().regex(/^[a-f0-9]{64}$/);
-const id = z.string().min(1).max(128);
-const callback = z.object({ client_id: id, redirect_uri: z.string().max(512) });
-const authorization = callback.extend({
-  response_type: z.literal("code"),
-  scope: z.literal(remoteMcpTasksScope),
-  resource: z.string().max(260),
-  code_challenge: challenge,
-  code_challenge_method: z.literal("S256"),
-  state: z.string().min(1).max(512).optional(),
-});
-const tokenRequest = callback.extend({
-  grant_type: z.literal("authorization_code"),
-  code: z.string().max(3072),
-  code_verifier: verifier,
-  resource: z.string().max(260),
-});
 
-const actorSchema = z.object({ userId: id, tenantId: id, workspaceId: id });
-const pendingSchema = authorization.extend({ grantId: z.string().uuid(), expiresAt: z.number() });
-const locatorSchema = actorSchema
-  .pick({ userId: true, tenantId: true })
-  .extend({ grantId: z.string().uuid() });
-const credentialSchema = locatorSchema.extend({ secret: challenge });
-const grantSchema = actorSchema.extend({
-  grantId: z.string().uuid(),
-  clientId: id,
-  redirectUri: z.string(),
-  scope: z.literal(remoteMcpTasksScope),
-  issuer: z.string(),
-  resource: z.string(),
-  expiresAt: z.number(),
-  proof: hash,
-  status: z.enum(["denied", "code", "active", "revoked"]),
-  codeChallenge: challenge.nullable(),
-});
-
-type BrowserActor = Required<z.infer<typeof actorSchema>>;
-type GrantLocator = z.infer<typeof locatorSchema>;
-type Grant = z.infer<typeof grantSchema>;
-type Pending = z.infer<typeof pendingSchema>;
-type OAuthError =
-  | "invalid_client"
-  | "invalid_request"
-  | "invalid_grant"
-  | "invalid_target"
-  | "invalid_scope"
-  | "access_denied"
-  | "unsupported_response_type"
-  | "unsupported_grant_type";
-
-export type RemoteMcpPrincipal = BrowserActor & { grantId: string; roleIds: string[] };
+export type RemoteMcpPrincipal = BrowserActor & {
+  grantId: string;
+  roleIds: string[];
+  scopes: RemoteMcpScope[];
+};
 
 @Injectable()
 export class RemoteMcpIdentity {
@@ -116,7 +81,7 @@ export class RemoteMcpIdentity {
   }
 
   challenge() {
-    return `Bearer resource_metadata="${this.registrations.apiOrigin}${REMOTE_MCP_RESOURCE_METADATA}", scope="${remoteMcpTasksScope}"`;
+    return this.registrations.challenge();
   }
 
   startAuthorization(query: unknown) {
@@ -141,11 +106,12 @@ export class RemoteMcpIdentity {
         ...(state.success ? state.data : {}),
       });
     }
-    if (parsed.data.resource !== this.registrations.resource) {
-      return this.callback(parsed.data.redirect_uri, {
-        error: "invalid_target",
-        state: parsed.data.state,
-      });
+    const { redirect_uri: redirectUri, resource, state } = parsed.data;
+    if (resource !== this.registrations.resource) {
+      return this.callback(redirectUri, { error: "invalid_target", state });
+    }
+    if (!this.registrations.allowsRequest(parsed.data)) {
+      return this.callback(redirectUri, { error: "invalid_scope", state });
     }
     const pending: Pending = {
       ...parsed.data,
@@ -154,10 +120,7 @@ export class RemoteMcpIdentity {
     };
     const request = this.seal("request", pending);
     if (!sealed.safeParse(request).success) {
-      return this.callback(pending.redirect_uri, {
-        error: "invalid_request",
-        state: pending.state,
-      });
+      return this.callback(redirectUri, { error: "invalid_request", state });
     }
     const url = new URL(remoteMcpSettingsPath, this.registrations.backofficeOrigin);
     url.hash = new URLSearchParams({ request }).toString();
@@ -175,7 +138,8 @@ export class RemoteMcpIdentity {
       clientName: client.name,
       workspaceName: workspace.name,
       expiresInMinutes: accessLifetimeSeconds / 60,
-      canApprove: await this.canReadTasks(actor),
+      canApprove: await this.canGrant(actor, pending.scope),
+      scopes: scopeValues(pending.scope),
     };
   }
 
@@ -191,8 +155,8 @@ export class RemoteMcpIdentity {
     return this.withGrantLock(locator, async (tx) => {
       this.requirePendingClient(pending);
       await this.currentPrincipal(actor);
-      if (decision === "allow" && !(await this.canReadTasks(actor))) {
-        throw new ForbiddenException("Task lookup permission is required");
+      if (decision === "allow" && !(await this.canGrant(actor, pending.scope))) {
+        throw new ForbiddenException("Permission required for the requested MCP access");
       }
       const key = this.key(locator);
       if (await this.storage.get(key, tx)) {
@@ -259,7 +223,10 @@ export class RemoteMcpIdentity {
       }
       try {
         await this.currentPrincipal(grant);
-        if (!(await this.canReadTasks(grant))) {
+        if (
+          this.registrations.activeScopes(grant).length !== scopeValues(grant.scope).length ||
+          !(await this.canGrant(grant, grant.scope))
+        ) {
           throw new ForbiddenException();
         }
       } catch (error) {
@@ -287,7 +254,7 @@ export class RemoteMcpIdentity {
         access_token: `corely-mcp.${this.seal("access", { ...locator, secret })}`,
         token_type: "Bearer",
         expires_in: accessLifetimeSeconds,
-        scope: remoteMcpTasksScope,
+        scope: value.scope,
       };
     });
   }
@@ -299,17 +266,43 @@ export class RemoteMcpIdentity {
     )?.[1];
     const credential = this.unseal("access", encrypted, credentialSchema);
     const grant = credential ? await this.grant(credential, "active") : null;
-    if (!grant) {
+    const scopes = grant ? this.registrations.activeScopes(grant) : [];
+    if (!grant || !scopes.length) {
       throw new UnauthorizedException("MCP access token required");
     }
     try {
-      return { ...(await this.currentPrincipal(grant)), grantId: grant.grantId };
+      return { ...(await this.currentPrincipal(grant)), grantId: grant.grantId, scopes };
     } catch (error) {
       if (error instanceof ForbiddenException || error instanceof UnauthorizedException) {
         throw new UnauthorizedException("MCP access token unavailable");
       }
       throw error;
     }
+  }
+
+  async assertActiveGrant(
+    actor: BrowserActor,
+    grantId: string,
+    scope: RemoteMcpScope,
+    tx: TransactionContext
+  ): Promise<void> {
+    this.registrations.assertEnabled();
+    const key = this.key({ ...actor, grantId });
+    await this.lock.acquire(JSON.stringify(key), tx);
+    const entry = await this.storage.get(key, tx);
+    const parsed = grantSchema.safeParse(entry?.value);
+    if (
+      !parsed.success ||
+      parsed.data.grantId !== grantId ||
+      parsed.data.workspaceId !== actor.workspaceId ||
+      parsed.data.userId !== actor.userId ||
+      parsed.data.tenantId !== actor.tenantId ||
+      !this.registrations.validGrant(parsed.data, "active", this.now()) ||
+      !this.registrations.activeScopes(parsed.data).includes(scope)
+    ) {
+      throw new ForbiddenException("Remote MCP grant is unavailable");
+    }
+    await this.currentPrincipal(actor);
   }
 
   async connections(actor: BrowserActor): Promise<z.infer<typeof RemoteMcpConnectionsSchema>> {
@@ -324,12 +317,16 @@ export class RemoteMcpIdentity {
         const grant = grantSchema.parse(value);
         const clientName = this.registrations.client(grant.clientId, grant.redirectUri)?.name;
         return grant.workspaceId === actor.workspaceId &&
-          grant.issuer === this.registrations.issuer &&
-          grant.resource === this.registrations.resource &&
-          grant.status === "active" &&
-          grant.expiresAt > this.now() &&
+          this.registrations.validGrant(grant, "active", this.now()) &&
           clientName
-          ? [{ id: grant.grantId, clientName, expiresAt: new Date(grant.expiresAt).toISOString() }]
+          ? [
+              {
+                id: grant.grantId,
+                clientName,
+                expiresAt: new Date(grant.expiresAt).toISOString(),
+                scopes: scopeValues(grant.scope),
+              },
+            ]
           : [];
       }),
     };
@@ -371,7 +368,8 @@ export class RemoteMcpIdentity {
       !client ||
       !pending ||
       pending.expiresAt <= this.now() ||
-      pending.resource !== this.registrations.resource
+      pending.resource !== this.registrations.resource ||
+      !this.registrations.allowsRequest(pending)
     ) {
       throw new BadRequestException("This client request expired or is unavailable");
     }
@@ -386,12 +384,15 @@ export class RemoteMcpIdentity {
     return { userId, tenantId, workspaceId, roleIds };
   }
 
-  private async canReadTasks(actor: BrowserActor) {
+  private async canGrant(actor: BrowserActor, scope: string) {
     const { permissions } = await this.permissions.execute(actor);
-    return (
-      !permissions.denied.includes(remoteMcpTasksScope) &&
-      (permissions.allowAll || permissions.allowed.includes(remoteMcpTasksScope))
-    );
+    return scopeValues(scope).every((requested) => {
+      const key = remoteMcpPermission[requested];
+      return (
+        !permissions.denied.includes(key) &&
+        (permissions.allowAll || permissions.allowed.includes(key))
+      );
+    });
   }
 
   private async grant(
@@ -405,11 +406,7 @@ export class RemoteMcpIdentity {
       grant.grantId === locator.grantId &&
       grant.userId === locator.userId &&
       grant.tenantId === locator.tenantId &&
-      grant.issuer === this.registrations.issuer &&
-      grant.resource === this.registrations.resource &&
-      grant.status === status &&
-      grant.expiresAt > this.now() &&
-      this.registrations.client(grant.clientId, grant.redirectUri) &&
+      this.registrations.validGrant(grant, status, this.now()) &&
       this.crypto.equal(grant.proof, this.crypto.hash(locator.secret))
       ? { ...grant, userId: grant.userId, tenantId: grant.tenantId, workspaceId: grant.workspaceId }
       : null;
@@ -493,8 +490,4 @@ export class RemoteMcpIdentity {
     }
     return url.href;
   }
-}
-
-function oauthError(error: OAuthError) {
-  return new BadRequestException({ error });
 }

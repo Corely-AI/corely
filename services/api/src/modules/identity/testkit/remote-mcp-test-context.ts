@@ -43,11 +43,13 @@ export async function createRemoteMcpTestContext({
   apiOrigin = "https://api.corely.test",
   backofficeOrigin = ssoTestOrigins.app,
   enabled = true,
+  invoiceScopes = false,
   httpsOptions,
 }: {
   apiOrigin?: string;
   backofficeOrigin?: string;
   enabled?: boolean;
+  invoiceScopes?: boolean;
   httpsOptions?: HttpsOptions;
 } = {}) {
   const fixture = await createSsoTestContext({ ...ssoTestOrigins, app: backofficeOrigin });
@@ -116,7 +118,15 @@ export async function createRemoteMcpTestContext({
           CORELY_REMOTE_MCP_API_ORIGIN: origin,
           CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN: backofficeOrigin,
           CORELY_REMOTE_MCP_SECRET: secret,
-          CORELY_REMOTE_MCP_CLIENTS: JSON.stringify([inspectorClient, sdkClient]),
+          CORELY_MCP_INVOICE_READ_ENABLED: String(invoiceScopes),
+          CORELY_MCP_INVOICE_WRITE_ENABLED: String(invoiceScopes),
+          CORELY_MCP_INVOICE_APPROVAL_EPOCH: "synthetic-invoice-epoch",
+          CORELY_REMOTE_MCP_CLIENTS: JSON.stringify([
+            inspectorClient,
+            invoiceScopes
+              ? { ...sdkClient, scopes: ["invoices.read", "invoices.write"] }
+              : sdkClient,
+          ]),
         })
       )
     );

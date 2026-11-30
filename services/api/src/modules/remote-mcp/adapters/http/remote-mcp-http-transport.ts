@@ -1,20 +1,24 @@
 import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { EnvService } from "@corely/config";
+import { remoteMcpTasksScope } from "@corely/contracts";
 import { PrismaExtKvAdapter } from "@corely/data";
 import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
   type INestApplication,
 } from "@nestjs/common";
 import { raw, type NextFunction, type Request, type Response } from "express";
 import { RemoteMcpIdentity } from "../../../identity/public";
+import { FinanceMcpService } from "../../../mcp-finance/public";
 import { EmployeeTasksUseCase } from "../../../tasks/public";
 import {
   createRemoteMcpServer,
   REMOTE_MCP_BODY_LIMIT,
+  REMOTE_MCP_DRAFT_BODY_LIMIT,
   REMOTE_MCP_METHODS,
   type RemoteMcpOutcome,
 } from "./remote-mcp-server";
@@ -32,6 +36,11 @@ const PROTOCOL_HEADERS = [
   "mcp-name",
 ];
 const parseBody = raw({ type: "application/json", inflate: false, limit: REMOTE_MCP_BODY_LIMIT });
+const parseDraftBody = raw({
+  type: "application/json",
+  inflate: false,
+  limit: REMOTE_MCP_DRAFT_BODY_LIMIT,
+});
 
 class McpHttpError extends Error {
   constructor(
@@ -55,7 +64,10 @@ export class RemoteMcpHttpTransport {
     @Inject(EmployeeTasksUseCase)
     private readonly tasks: EmployeeTasksUseCase,
     @Inject(PrismaExtKvAdapter)
-    private readonly counters: Pick<PrismaExtKvAdapter, "claimFixedWindow">
+    private readonly counters: Pick<PrismaExtKvAdapter, "claimFixedWindow">,
+    @Optional()
+    @Inject(FinanceMcpService)
+    private readonly finance?: FinanceMcpService
   ) {}
 
   async handle(request: Request, response: Response): Promise<void> {
@@ -138,7 +150,9 @@ export class RemoteMcpHttpTransport {
 
         // Forward only the bounded body and protocol headers. Identity and
         // workspace come exclusively from the verified bearer grant.
-        const body = await this.readBody(request, response, controller.signal);
+        const canProposeDrafts =
+          Boolean(this.finance) && principal.scopes.some((scope) => scope.endsWith(".write"));
+        const body = await this.readBody(request, response, controller.signal, canProposeDrafts);
         const headers = new Headers();
         for (const name of PROTOCOL_HEADERS) {
           const value = request.get(name);
@@ -146,17 +160,23 @@ export class RemoteMcpHttpTransport {
             headers.set(name, value);
           }
         }
-        const handler = createRemoteMcpServer(
-          this.tasks,
-          {
-            tenantId: principal.tenantId,
-            workspaceId: principal.workspaceId,
-            userId: principal.userId,
-            roles: principal.roleIds,
-            correlationId: randomUUID(),
+        const actor = {
+          tenantId: principal.tenantId,
+          workspaceId: principal.workspaceId,
+          userId: principal.userId,
+          roles: principal.roleIds,
+          correlationId: randomUUID(),
+        };
+        const handler = createRemoteMcpServer(this.tasks, actor, recordOutcome, {
+          tasksAllowed: principal.scopes.includes(remoteMcpTasksScope),
+          bodyLimit: canProposeDrafts ? REMOTE_MCP_DRAFT_BODY_LIMIT : REMOTE_MCP_BODY_LIMIT,
+          finance: this.finance,
+          caller: {
+            transport: "remote",
+            grantId: principal.grantId,
+            scopes: principal.scopes,
           },
-          recordOutcome
-        );
+        });
         try {
           const result = await handler.fetch(
             new globalThis.Request(resource, {
@@ -207,14 +227,20 @@ export class RemoteMcpHttpTransport {
     }
   }
 
-  private readBody(request: Request, response: Response, signal: AbortSignal): Promise<string> {
+  private readBody(
+    request: Request,
+    response: Response,
+    signal: AbortSignal,
+    draft: boolean
+  ): Promise<string> {
     if (!request.is("application/json")) {
       throw new McpHttpError(415, "MCP requires application/json");
     }
     return new Promise((resolve, reject) => {
       const abort = () => reject(signal.reason);
       signal.addEventListener("abort", abort, { once: true });
-      parseBody(request, response, (error?: { status?: number }) => {
+      const parse = draft ? parseDraftBody : parseBody;
+      parse(request, response, (error?: { status?: number }) => {
         signal.removeEventListener("abort", abort);
         if (error) {
           const status = error.status === 413 ? 413 : 400;

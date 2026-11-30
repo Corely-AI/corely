@@ -19,6 +19,7 @@ import { type CreateInvoiceInput, type CreateInvoiceOutput } from "@corely/contr
 import { type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import type { InvoiceMcpDraftOptions } from "../shared/invoice-mcp-draft-options";
 import { type CustomerQueryPort } from "../../ports/customer-query.port";
 import { type PaymentMethodQueryPort } from "../../ports/payment-method-query.port";
 import { type LegalEntityQueryPort } from "../../ports/legal-entity-query.port";
@@ -48,6 +49,10 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
     super({ logger: useCaseDeps.logger });
   }
 
+  executeMcpDraft(input: CreateInvoiceInput, ctx: UseCaseContext, options: InvoiceMcpDraftOptions) {
+    return this.handle(this.validate({ ...input, transaction: options.transaction }), ctx, options);
+  }
+
   protected validate(input: CreateInvoiceCommand) {
     if (!input.customerPartyId) {
       throw new ValidationError("customerPartyId is required");
@@ -68,7 +73,8 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
 
   protected async handle(
     input: CreateInvoiceCommand,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    options?: InvoiceMcpDraftOptions
   ): Promise<Result<CreateInvoiceOutput, UseCaseError>> {
     if (!ctx.workspaceId) {
       return err(new ValidationError("workspaceId missing from context"));
@@ -182,8 +188,11 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       paymentSnapshot: paymentSnapshot ?? null,
     });
 
-    await this.useCaseDeps.invoiceRepo.create(ctx.workspaceId, aggregate, input.transaction);
-
-    return ok({ invoice: toInvoiceDto(aggregate) });
+    const invoice = toInvoiceDto(aggregate);
+    options?.verify?.(invoice);
+    if (!options?.previewOnly) {
+      await this.useCaseDeps.invoiceRepo.create(ctx.workspaceId, aggregate, input.transaction);
+    }
+    return ok({ invoice });
   }
 }
