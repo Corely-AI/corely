@@ -50,7 +50,7 @@ function secondaryPagesFallback(): Plugin {
           (request.method === "GET" || request.method === "HEAD") &&
           (accept.includes("text/html") || accept.includes("*/*")) &&
           pathname.startsWith("/") &&
-          !path.posix.extname(pathname)
+          (pathname.startsWith("/blog/") || !path.posix.extname(pathname))
         ) {
           const guide = `${pathname.slice(1)}.html`;
           request.url = guidePages.has(guide) ? `/${guide}` : "/secondary-pages.html";
@@ -73,6 +73,7 @@ export default defineConfig(() => {
     plugins: [react(), homepageSections(), secondaryPagesFallback()],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
+      "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),
     },
   });
 

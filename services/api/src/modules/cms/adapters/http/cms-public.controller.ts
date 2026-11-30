@@ -60,6 +60,12 @@ export class CmsPublicController {
     return GetPublicCmsPostOutputSchema.parse(mapResultToHttp(result));
   }
 
+  @Get("post")
+  @Header("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=120")
+  getPostByQuery(@Query("slug") slug: string, @Req() req: Request) {
+    return this.getPost(slug, req);
+  }
+
   @Get("posts/:slug/comments")
   @Header("Cache-Control", "public, max-age=30, s-maxage=120, stale-while-revalidate=60")
   async listComments(

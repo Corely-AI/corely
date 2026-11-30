@@ -35,6 +35,7 @@ export type RequestOptions = {
   streaming?: boolean;
   signal?: AbortSignal;
   redirect?: RequestRedirect;
+  credentials?: RequestCredentials;
 };
 
 type InternalInit = RequestInit & { url: string };
@@ -82,7 +83,7 @@ export async function request<T = unknown>(opts: RequestOptions): Promise<T> {
     url: opts.url,
     method,
     headers,
-    credentials: "include",
+    credentials: opts.credentials ?? "include",
     ...(opts.redirect === undefined ? {} : { redirect: opts.redirect }),
   };
   if (opts.signal) {

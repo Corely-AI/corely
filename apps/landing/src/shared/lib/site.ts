@@ -13,6 +13,7 @@ export const primaryNav = [
   { label: "Freelancer", href: "/freelancer" },
   { label: "Company", href: "/company" },
   { label: "Developers", href: "/developers" },
+  { label: "Blog", href: "/blog" },
 ];
 
 export const footerNav = {
