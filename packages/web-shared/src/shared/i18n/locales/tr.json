@@ -2197,6 +2197,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Randevudan taslak oluştur",
+    "help": "Yapılan işi seçin, müşteriyi ve kararlaştırılan ücreti kontrol edin. Faturayı daha sonra düzenleyebilirsiniz.",
+    "date": "Randevu tarihi",
+    "source": "Randevu",
+    "choose": "Randevu seçin",
+    "alreadyBilled": "Zaten faturada",
+    "empty": "Bu tarihte uygun randevu yok.",
+    "loadError": "Randevular yüklenemedi.",
+    "unavailable": "Bu çalışma alanı veya rol randevulara erişemiyor. Yine de manuel fatura oluşturabilirsiniz.",
+    "bookedPrice": "Rezervasyon ücreti {{value}}",
+    "suggest": "Metin öner",
+    "proposal": "{{reference}} numaralı randevu için öneri",
+    "useSuggestion": "Öneriyi kullan",
+    "aiUnavailable": "Öneri yok. Açıklamayı kendiniz girebilirsiniz.",
+    "netCharge": "Vergi hariç kararlaştırılan ücret ({{currency}})",
+    "confirm": "İşin yapıldığını ve bunun kararlaştırılan ücretin tamamı olduğunu onaylıyorum.",
+    "createError": "Taslak oluşturulamadı. Randevuyu yenileyip seçilen müşteriyi kontrol edin.",
+    "refresh": "Randevuları yenile",
+    "save": "Taslak oluştur",
+    "draftNotice": "Müşteri ve kalem randevuya bağlıdır. Randevuyu veya ücreti yeniden incelemek için taslağı iptal edin.",
+    "issuedNotice": "Fatura kaleminde kaynak randevu ve hizmet tarihi yer alır.",
+    "taxAtIssue": "Fatura düzenlendiğinde vergi, çalışma alanının ayarlarına göre hesaplanır."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "Müşteri, para birimi ve satırlar kaydedilen süreden gelir. Bunları değiştirmek için bu taslağı iptal edin ve zaman kayıtlarını düzenleyin.",
     "title": "Zaman",

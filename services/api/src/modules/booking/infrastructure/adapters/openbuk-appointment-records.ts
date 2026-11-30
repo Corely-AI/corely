@@ -16,13 +16,18 @@ export const snapshotKey = (scope: StudioScope, bookingId: string) => ({
   ...scopeKey(scope),
   key: `openbuk-appointment:${bookingId}`,
 });
+export const settingsKey = (scope: StudioScope, key = "openbuk-studio") => ({
+  ...scopeKey(scope),
+  key,
+});
 
 export async function listStudioAppointments(
   prisma: PrismaService,
   kv: PrismaExtKvAdapter,
   scope: StudioScope,
   studio: OpenBukStudio,
-  day: string
+  day: string,
+  options?: { snapshottedOnly: boolean }
 ): Promise<OpenBukAppointment[]> {
   const midnight = Date.parse(`${day}T00:00:00Z`);
   const rows = await prisma.booking.findMany({
@@ -44,24 +49,29 @@ export async function listStudioAppointments(
   const receipts = new Map(
     snapshots.map(({ key, value }) => [key, OpenBukReceiptSchema.parse(value)])
   );
-  return appointments.map((row) => {
+  return appointments.flatMap((row) => {
     const snapshot = receipts.get(snapshotKey(scope, row.id).key);
+    if (options?.snapshottedOnly && !snapshot) {
+      return [];
+    }
     const resource = row.allocations[0]?.resource;
-    return {
-      id: row.id,
-      reference: row.referenceNumber ?? row.id,
-      status: row.status,
-      version: row.updatedAt.toISOString(),
-      serviceId: row.serviceOfferingId,
-      staffId: row.allocations.length === 1 ? (resource?.id ?? null) : null,
-      customerName: row.bookedByName ?? "",
-      startAt: row.startAt.toISOString(),
-      endAt: row.endAt.toISOString(),
-      serviceName: snapshot?.serviceName ?? row.serviceOffering?.name ?? "",
-      staffName: snapshot?.staffName ?? resource?.name ?? "",
-      priceCents: snapshot?.priceCents ?? row.serviceOffering?.priceCents ?? 0,
-      currency: snapshot?.currency ?? row.serviceOffering?.currency ?? studio.currency,
-      timezone: snapshot?.timezone ?? studio.timezone,
-    };
+    return [
+      {
+        id: row.id,
+        reference: row.referenceNumber ?? row.id,
+        status: row.status,
+        version: row.updatedAt.toISOString(),
+        serviceId: row.serviceOfferingId,
+        staffId: row.allocations.length === 1 ? (resource?.id ?? null) : null,
+        customerName: row.bookedByName ?? "",
+        startAt: row.startAt.toISOString(),
+        endAt: row.endAt.toISOString(),
+        serviceName: snapshot?.serviceName ?? row.serviceOffering?.name ?? "",
+        staffName: snapshot?.staffName ?? resource?.name ?? "",
+        priceCents: snapshot?.priceCents ?? row.serviceOffering?.priceCents ?? 0,
+        currency: snapshot?.currency ?? row.serviceOffering?.currency ?? studio.currency,
+        timezone: snapshot?.timezone ?? studio.timezone,
+      },
+    ];
   });
 }

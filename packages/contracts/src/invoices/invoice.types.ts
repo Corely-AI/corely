@@ -89,6 +89,7 @@ export const InvoiceDtoSchema = z.object({
       "coaching_engagement",
       "invoice_correction",
       "time_billing",
+      "appointment",
     ])
     .nullable()
     .optional(),

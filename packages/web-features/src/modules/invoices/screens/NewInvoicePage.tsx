@@ -27,6 +27,7 @@ import { InvoiceMetadata } from "../components/invoice-form/InvoiceMetadata";
 import { InvoiceLineItems } from "../components/invoice-form/InvoiceLineItems";
 import { InvoiceTotals } from "../components/invoice-form/InvoiceTotals";
 import { InvoiceNotes } from "../components/invoice-form/InvoiceNotes";
+import { InvoiceAppointmentDialog } from "../components/invoice-appointment-dialog";
 
 const FREELANCER_INFO = {
   name: "Manh Ha Doan",
@@ -48,6 +49,7 @@ export default function NewInvoicePage() {
   const queryClient = useQueryClient();
 
   const [targetStatus] = useState<InvoiceStatus>("ISSUED");
+  const [appointmentOpen, setAppointmentOpen] = useState(false);
 
   const methods = useForm<InvoiceFormData>({
     resolver: zodResolver(invoiceFormSchema),
@@ -59,7 +61,7 @@ export default function NewInvoicePage() {
 
   const {
     handleSubmit,
-    formState: { isSubmitting },
+    formState: { isSubmitting, isDirty },
     setValue,
     watch,
   } = methods;
@@ -147,7 +149,14 @@ export default function NewInvoicePage() {
             </Button>
             <h1 className="text-h1 text-foreground">{t("invoices.createNewInvoice")}</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setAppointmentOpen(true)}
+              disabled={isDirty || isSubmitting || createInvoiceMutation.isPending}
+            >
+              {t("invoiceAppointment.title")}
+            </Button>
             <Button
               variant="outline"
               onClick={() => navigate("/invoices")}
@@ -212,6 +221,7 @@ export default function NewInvoicePage() {
             </CardContent>
           </Card>
         </form>
+        {appointmentOpen && <InvoiceAppointmentDialog onClose={() => setAppointmentOpen(false)} />}
       </div>
     </FormProvider>
   );

@@ -25,21 +25,11 @@ import type {
   OpenBukTeamConfiguration,
 } from "../../application/ports/openbuk-repository.port";
 import { findTeamCommitments, writeTeamRecords } from "./openbuk-team-records";
-import { listStudioAppointments, snapshotKey } from "./openbuk-appointment-records";
+import { listStudioAppointments, settingsKey, snapshotKey } from "./openbuk-appointment-records";
 
 const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
   locale: OpenBukLocaleSchema.optional(),
   confirmationEmailRequested: z.literal(true).optional(),
-});
-
-const extensionScope = (scope: StudioScope) => ({
-  tenantId: scope.tenantId,
-  moduleId: "booking",
-  scope: `workspace:${scope.workspaceId}`,
-});
-const settingsKey = (scope: StudioScope, key = "openbuk-studio") => ({
-  ...extensionScope(scope),
-  key,
 });
 
 @Injectable()
@@ -494,12 +484,12 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
     });
   }
 
-  async appointments(scope: StudioScope, day: string) {
+  async appointments(scope: StudioScope, day: string, options?: { snapshottedOnly: boolean }) {
     const studio = await this.studioSettings(scope);
     if (!studio) {
       return [];
     }
-    return listStudioAppointments(this.prisma, this.kv, scope, studio, day);
+    return listStudioAppointments(this.prisma, this.kv, scope, studio, day, options);
   }
 
   async snapshot(scope: StudioScope, bookingId: string, tx?: TransactionContext) {

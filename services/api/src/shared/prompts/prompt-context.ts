@@ -3,7 +3,7 @@ import type { PromptContext, WorkspaceKind } from "@corely/prompts";
 import type { SurfaceId } from "@corely/contracts";
 
 export const buildPromptContext = (params: {
-  env: EnvService;
+  env: Pick<EnvService, "APP_ENV">;
   tenantId?: string;
   workspaceKind?: WorkspaceKind;
   environmentOverride?: string;

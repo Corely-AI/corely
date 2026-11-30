@@ -2197,6 +2197,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Rascunho a partir de marcação",
+    "help": "Escolha o trabalho realizado e confirme o cliente e o valor acordado. A fatura será emitida separadamente.",
+    "date": "Data da marcação",
+    "source": "Marcação",
+    "choose": "Escolha uma marcação",
+    "alreadyBilled": "Já consta de uma fatura",
+    "empty": "Sem marcações elegíveis nessa data.",
+    "loadError": "Não foi possível carregar as marcações.",
+    "unavailable": "O seu espaço ou função não tem acesso às marcações. Pode continuar a criar faturas manualmente.",
+    "bookedPrice": "Preço da marcação {{value}}",
+    "suggest": "Sugerir texto",
+    "proposal": "Texto sugerido para a marcação {{reference}}",
+    "useSuggestion": "Usar sugestão",
+    "aiUnavailable": "Não há sugestões disponíveis. Pode escrever a descrição.",
+    "netCharge": "Valor acordado antes de impostos ({{currency}})",
+    "confirm": "Confirmo que o trabalho foi realizado e que este é o valor total acordado.",
+    "createError": "Não foi possível criar o rascunho. Atualize a marcação e verifique o cliente selecionado.",
+    "refresh": "Atualizar marcações",
+    "save": "Criar rascunho",
+    "draftNotice": "O cliente e a linha estão associados à marcação. Cancele o rascunho para rever a marcação ou o valor.",
+    "issuedNotice": "A linha regista a marcação de origem e a data do serviço.",
+    "taxAtIssue": "O imposto é calculado pelas definições do espaço ao emitir a fatura."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "O cliente, a moeda e as linhas provêm do tempo registado. Para os alterar, anule este rascunho e edite os registos de tempo.",
     "title": "Tempo",

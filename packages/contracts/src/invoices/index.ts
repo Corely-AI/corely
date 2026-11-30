@@ -15,3 +15,4 @@ export * from "./invoice-share-link.schema";
 export * from "./invoice-capabilities.schema";
 export * from "./reminders.schema";
 export * from "./copilot";
+export * from "./invoice-appointment.schema";
