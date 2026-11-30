@@ -8,6 +8,13 @@ import type { SettlementKind } from "../components/InvoicePaymentDialog";
 import { useInvoiceKeys, useInvoicesApi } from "../invoice-runtime";
 import { invoiceActionError } from "../utils/invoice-action-error";
 
+type SettlementIntent = {
+  key: string;
+  pending: number;
+  latestAttempt: number;
+  latestSucceeded: boolean;
+};
+
 export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const invoicesApi = useInvoicesApi();
   const keys = useInvoiceKeys();
@@ -20,7 +27,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const [paymentNote, setPaymentNote] = useState("");
   const [settlementKind, setSettlementKind] = useState<SettlementKind>("payment");
   const [creditReference, setCreditReference] = useState("");
-  const intents = useRef(new Map<string, string>());
+  const intents = useRef(new Map<string, SettlementIntent>());
   const inFlight = useRef(false);
   const generation = useRef(0);
   const identity = JSON.stringify(keys.detail(invoice?.id ?? ""));
@@ -71,10 +78,6 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       toast.error(t("invoices.errors.invalidAmount"));
       return;
     }
-    if (amountCents > dueCents) {
-      toast.error(t("invoices.receivables.amountExceedsBalance"));
-      return;
-    }
     const approvedCredit = settlementKind === "credit" ? creditReference.trim() : undefined;
     if (settlementKind === "credit" && !approvedCredit) {
       toast.error(t("invoices.receivables.invalidCredit"));
@@ -88,19 +91,33 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       creditReference: approvedCredit,
     };
     const intent = JSON.stringify([identity, payload]);
-    let idempotencyKey = intents.current.get(intent);
-    if (!idempotencyKey) {
-      idempotencyKey = createIdempotencyKey();
-      intents.current.set(intent, idempotencyKey);
+    let submission = intents.current.get(intent);
+    if (!submission) {
+      if (amountCents > dueCents) {
+        toast.error(t("invoices.receivables.amountExceedsBalance"));
+        return;
+      }
+      submission = {
+        key: createIdempotencyKey(),
+        pending: 0,
+        latestAttempt: 0,
+        latestSucceeded: false,
+      };
+      intents.current.set(intent, submission);
     }
+    const attempt = ++submission.latestAttempt;
+    submission.latestSucceeded = false;
+    submission.pending++;
     inFlight.current = true;
     setIsProcessing(true);
     const submittedGeneration = generation.current;
     const detailKey = keys.detail(invoice.id);
     const invoiceListKey = keys.all();
     try {
-      await invoicesApi.recordPayment({ ...payload, idempotencyKey });
-      intents.current.delete(intent);
+      await invoicesApi.recordPayment({ ...payload, idempotencyKey: submission.key });
+      if (attempt === submission.latestAttempt) {
+        submission.latestSucceeded = true;
+      }
       void queryClient.invalidateQueries({ queryKey: detailKey });
       void queryClient.invalidateQueries({ queryKey: invoiceListKey });
       if (generation.current !== submittedGeneration) {
@@ -116,6 +133,11 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
         toast.error(invoiceActionError(error, t("invoices.payments.recordFailed")));
       }
     } finally {
+      // An older response cannot clear the latest attempt's retry key.
+      submission.pending--;
+      if (submission.pending === 0 && submission.latestSucceeded) {
+        intents.current.delete(intent);
+      }
       if (generation.current === submittedGeneration) {
         inFlight.current = false;
         setIsProcessing(false);

@@ -46,6 +46,16 @@
 
 ## Verification
 
+### Review follow-up
+
+- The settlement hook's two tests cover invoice navigation and overlapping
+  attempts, plus a retry after the balance drops. A deliberate new payment gets
+  a fresh key. The existing Focused Invoice desktop and mobile Chrome checks passed.
+- All seven receivables integration tests passed against disposable Docker
+  PostgreSQL. The added case simulates a failed status write after the provider
+  accepts a reminder, settles the invoice, then verifies the delivery callback can
+  still update the original delivery without resending.
+
 ### PR review rerun
 
 - Migrated a fresh disposable Docker PostgreSQL database with

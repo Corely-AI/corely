@@ -108,6 +108,7 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
     // 4. Render email template
     const { html, text } = await renderEmail(React.createElement(InvoiceEmail, emailProps));
 
+    let acceptedMessageId: string | undefined;
     try {
       let attachments: EmailAttachment[] | undefined;
       if (payload.attachPdf) {
@@ -155,18 +156,26 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
         return;
       }
       const result = await this.emailSender.sendEmail(emailRequest);
-
-      // 6. Update delivery record to SENT
-      await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "SENT", {
-        providerMessageId: result.providerMessageId,
-      });
+      acceptedMessageId = result.providerMessageId;
+      await this.deliveryRepo.recordAcceptedSend(
+        event.tenantId,
+        payload.deliveryId,
+        acceptedMessageId
+      );
     } catch (error) {
-      // Update delivery record to FAILED
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-        lastError: errorMessage,
-      });
-
+      if (acceptedMessageId !== undefined) {
+        // The provider already accepted this email. Keep it linked even if the invoice changes.
+        await this.deliveryRepo.recordAcceptedSend(
+          event.tenantId,
+          payload.deliveryId,
+          acceptedMessageId
+        );
+      } else {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
+          lastError: errorMessage,
+        });
+      }
       throw error; // Re-throw to mark outbox event as failed
     }
 

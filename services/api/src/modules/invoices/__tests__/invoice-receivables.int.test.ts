@@ -304,6 +304,63 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
     ).toBe("DELIVERED");
   });
 
+  it("links an accepted reminder despite a failed status write before settlement", async () => {
+    const invoiceId = await issue();
+    const send = enqueueWith(new PrismaOutboxAdapter(prisma));
+    const { deliveryId } = unwrap(
+      await send.execute(
+        {
+          invoiceId,
+          to,
+          attachPdf: false,
+          reminderDueCents: 10_000,
+          subject: "Reviewed reminder",
+          message: "Reviewed message",
+          idempotencyKey: randomUUID(),
+        },
+        ctx
+      )
+    );
+    const providerMessageId = randomUUID();
+    const sendEmail = vi
+      .fn<EmailSenderPort["sendEmail"]>()
+      .mockResolvedValue({ provider: "resend", providerMessageId });
+    const handler = worker(sendEmail);
+    const event = await eventFor(deliveryId);
+    const save = vi
+      .spyOn(deliveries, "recordAcceptedSend")
+      .mockRejectedValueOnce(new Error("Delivery status write failed"));
+    try {
+      await expect(handler.handle(event)).rejects.toThrow("Delivery status write failed");
+      expect(await deliveries.findById(workspaceId, deliveryId)).toMatchObject({
+        status: "SENT",
+        providerMessageId,
+      });
+
+      unwrap(await settle.execute({ invoiceId, amountCents: 10_000 }, ctx));
+      await handler.handle(event);
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+
+      const callback = new RecordInvoiceDeliveryCallbackUseCase(deliveries);
+      await expect(
+        callback.execute({
+          type: "email.delivered",
+          data: {
+            email_id: providerMessageId,
+            to: [to],
+            tags: { [INVOICE_DELIVERY_CALLBACK_TAG]: deliveryId },
+          },
+        })
+      ).resolves.toBe("received");
+      expect(await deliveries.findById(workspaceId, deliveryId)).toMatchObject({
+        status: "DELIVERED",
+        providerMessageId,
+      });
+    } finally {
+      save.mockRestore();
+    }
+  });
+
   it("deduplicates reviewed and scheduled reminders and suppresses queued reminders after settlement", async () => {
     const invoiceId = await issue();
     const send = enqueueWith(new PrismaOutboxAdapter(prisma));
