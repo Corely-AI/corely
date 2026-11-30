@@ -123,6 +123,60 @@ afterEach(() => {
   recordPayment.mockReset();
 });
 
+it("uses a fresh key after a confirmed settlement while an older response remains pending", async () => {
+  let finishOlder!: () => void;
+  let failNewReceipt!: (error: Error) => void;
+  recordPayment
+    .mockReturnValueOnce(new Promise<void>((resolve) => (finishOlder = resolve)))
+    .mockResolvedValueOnce(undefined)
+    .mockReturnValueOnce(new Promise<void>((_resolve, reject) => (failNewReceipt = reject)))
+    .mockResolvedValueOnce(undefined);
+  const client = new QueryClient();
+  const { result, rerender } = renderHook(({ current }) => useInvoiceSettlement(current), {
+    initialProps: { current: invoice },
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  const openForPartialPayment = () => {
+    act(() => result.current.openDialog());
+    act(() => result.current.dialogProps.onPaymentAmountChange("0.25"));
+  };
+
+  openForPartialPayment();
+  let olderSave!: Promise<void>;
+  act(() => {
+    olderSave = result.current.dialogProps.onSave();
+  });
+  rerender({ current: { ...invoice, id: "invoice-2" } });
+  rerender({ current: invoice });
+  openForPartialPayment();
+  await act(() => result.current.dialogProps.onSave());
+  const originalKey = recordPayment.mock.calls[0][0].idempotencyKey;
+  expect(recordPayment.mock.calls[1][0].idempotencyKey).toBe(originalKey);
+  expect(result.current.dialogProps.open).toBe(false);
+
+  rerender({ current: { ...invoice, totals: { ...invoice.totals, paidCents: 25, dueCents: 75 } } });
+  openForPartialPayment();
+  let newSave!: Promise<void>;
+  act(() => {
+    newSave = result.current.dialogProps.onSave();
+  });
+  const newKey = recordPayment.mock.calls[2][0].idempotencyKey;
+  expect(newKey).not.toBe(originalKey);
+
+  await act(async () => {
+    finishOlder();
+    await olderSave;
+    failNewReceipt(new Error("Response lost"));
+    await newSave;
+  });
+  expect(result.current.dialogProps.open).toBe(true);
+  await act(() => result.current.dialogProps.onSave());
+  expect(recordPayment).toHaveBeenCalledTimes(4);
+  expect(recordPayment.mock.calls[3][0].idempotencyKey).toBe(newKey);
+});
+
 it("isolates settlement fields and pending saves when Backoffice changes invoice", async () => {
   let complete!: () => void;
   recordPayment.mockReturnValueOnce(new Promise<void>((resolve) => (complete = resolve)));

@@ -11,9 +11,7 @@ import { invoiceActionError } from "../utils/invoice-action-error";
 
 type SettlementIntent = {
   key: string;
-  pending: number;
   latestAttempt: number;
-  latestSucceeded: boolean;
 };
 
 // The focused Invoice route remounts its dialog while requests may still be in flight.
@@ -104,16 +102,12 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       }
       submission = {
         key: createIdempotencyKey(),
-        pending: 0,
         latestAttempt: 0,
-        latestSucceeded: false,
       };
       intents.set(intent, submission);
       settlementIntents.set(queryClient, intents);
     }
     const attempt = ++submission.latestAttempt;
-    submission.latestSucceeded = false;
-    submission.pending++;
     inFlight.current = true;
     setIsProcessing(true);
     const submittedGeneration = generation.current;
@@ -121,8 +115,8 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
     const invoiceListKey = keys.all();
     try {
       await invoicesApi.recordPayment({ ...payload, idempotencyKey: submission.key });
-      if (attempt === submission.latestAttempt) {
-        submission.latestSucceeded = true;
+      if (attempt === submission.latestAttempt && intents.get(intent) === submission) {
+        intents.delete(intent);
       }
       void queryClient.invalidateQueries({ queryKey: detailKey });
       void queryClient.invalidateQueries({ queryKey: invoiceListKey });
@@ -139,11 +133,6 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
         toast.error(invoiceActionError(error, t("invoices.payments.recordFailed")));
       }
     } finally {
-      // An older response cannot clear the latest attempt's retry key.
-      submission.pending--;
-      if (submission.pending === 0 && submission.latestSucceeded) {
-        intents.delete(intent);
-      }
       if (generation.current === submittedGeneration) {
         inFlight.current = false;
         setIsProcessing(false);
