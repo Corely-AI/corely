@@ -5,6 +5,10 @@ export { AssociateInvitedAccountUseCase } from "../application/use-cases/associa
 export { StaffAccountLookupAdapter } from "../infrastructure/adapters/staff-account-lookup.adapter";
 export { GetWorkspacePermissionsUseCase } from "../application/use-cases/get-workspace-permissions.usecase";
 export {
+  RemoteMcpIdentity,
+  type RemoteMcpPrincipal,
+} from "../application/services/remote-mcp-identity";
+export {
   USER_REPOSITORY_TOKEN,
   type UserRepositoryPort,
 } from "../application/ports/user-repository.port";

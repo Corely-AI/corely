@@ -8,6 +8,7 @@ import * as path from "path";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { json, urlencoded } from "express";
 import { configureSsoHttpTransport } from "./modules/identity/adapters/http/sso-http-transport";
+import { configureRemoteMcpOAuthTransport } from "./modules/identity/adapters/http/remote-mcp-oauth-transport";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { ProblemDetailsExceptionFilter } from "./shared/exceptions/problem-details.filter";
@@ -28,6 +29,7 @@ async function bootstrap() {
     bodyParser: false,
   });
 
+  configureRemoteMcpOAuthTransport(app);
   configureSsoSessionTransport(app);
   configureSsoHttpTransport(app);
 
