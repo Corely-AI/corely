@@ -1,9 +1,9 @@
+import type { TransactionContext } from "@corely/kernel";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SendInvoiceUseCase } from "./send-invoice.usecase";
 import { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { FixedClock, NoopLogger, unwrap } from "@corely/kernel";
 import type {
-  InvoiceEmailDeliveryRepoPort,
   OutboxPort,
   InvoiceReminderStatePort,
   InvoiceReminderSettingsPort,
@@ -11,40 +11,7 @@ import type {
 } from "@corely/kernel";
 import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import type { AuditPort } from "@/shared/ports/audit.port";
-
-class FakeDeliveryRepo implements InvoiceEmailDeliveryRepoPort {
-  deliveries: any[] = [];
-
-  async findByIdempotencyKey(_tenantId: string, idempotencyKey: string) {
-    return this.deliveries.find((d) => d.idempotencyKey === idempotencyKey) ?? null;
-  }
-
-  async findById(_tenantId: string, deliveryId: string) {
-    return this.deliveries.find((d) => d.id === deliveryId) ?? null;
-  }
-
-  async findByProviderMessageId() {
-    return null;
-  }
-
-  async create(delivery: any) {
-    const record = {
-      ...delivery,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    this.deliveries.push(record);
-    return record;
-  }
-
-  async updateStatus() {
-    return;
-  }
-
-  async updateStatusByProviderMessageId() {
-    return;
-  }
-}
+import { FakeInvoiceEmailDeliveryRepository } from "../../../testkit/fakes/fake-invoice-email-delivery-repo";
 
 class FakeOutbox implements OutboxPort {
   events: any[] = [];
@@ -139,7 +106,7 @@ class FakeInvoiceRepo implements InvoiceRepoPort {
 
 describe("SendInvoiceUseCase", () => {
   let repo: FakeInvoiceRepo;
-  let deliveryRepo: FakeDeliveryRepo;
+  let deliveryRepo: FakeInvoiceEmailDeliveryRepository;
   let outbox: FakeOutbox;
   let reminderState: FakeReminderState;
   let reminderSettings: FakeReminderSettings;
@@ -148,7 +115,7 @@ describe("SendInvoiceUseCase", () => {
 
   beforeEach(() => {
     repo = new FakeInvoiceRepo();
-    deliveryRepo = new FakeDeliveryRepo();
+    deliveryRepo = new FakeInvoiceEmailDeliveryRepository();
     outbox = new FakeOutbox();
     reminderState = new FakeReminderState();
     reminderSettings = new FakeReminderSettings();
@@ -160,6 +127,7 @@ describe("SendInvoiceUseCase", () => {
       invoiceRepo: repo,
       deliveryRepo,
       outbox,
+      unitOfWork: { withinTransaction: (fn) => fn({} as TransactionContext) },
       idGenerator: { newId: () => "id-1" } as any,
       clock,
       reminderState,
@@ -181,12 +149,19 @@ describe("SendInvoiceUseCase", () => {
     invoice.status = "ISSUED";
     repo.invoices = [invoice];
 
-    const result = await useCase.execute(
-      { invoiceId: "inv-1", to: "user@example.com", attachPdf: true },
-      { tenantId: "tenant-1", workspaceId: "tenant-1", userId: "user-1" }
-    );
+    const input = {
+      invoiceId: "inv-1",
+      to: "user@example.com",
+      attachPdf: true,
+      idempotencyKey: "first-delivery",
+    };
+    const ctx = { tenantId: "tenant-1", workspaceId: "tenant-1", userId: "user-1" };
+    const result = await useCase.execute(input, ctx);
 
-    expect(unwrap(result)).toBeDefined();
+    expect(unwrap(result)).toMatchObject({ status: "QUEUED" });
+    const [delivery] = deliveryRepo.deliveries;
+    expect(await deliveryRepo.createIfAbsent({ ...delivery, id: "second-attempt" })).toBe(false);
+    expect(deliveryRepo.deliveries).toHaveLength(1);
     expect(invoice.status).toBe("SENT");
     expect(reminderState.created).toHaveLength(1);
     expect(audit.entries).toHaveLength(1);
@@ -205,7 +180,7 @@ describe("SendInvoiceUseCase", () => {
     invoice.status = "ISSUED";
     repo.invoices = [invoice];
 
-    deliveryRepo.deliveries.push({
+    await deliveryRepo.create({
       id: "delivery-1",
       tenantId: "tenant-1",
       invoiceId: "inv-2",

@@ -2264,6 +2264,37 @@
     "hour": "godz."
   },
   "invoices": {
+    "receivables": {
+      "balance": "Saldo",
+      "outstanding": "Do zapłaty",
+      "paid": "Zarejestrowane płatności",
+      "credited": "Uwzględnione uznania",
+      "delivery": "Dostarczenie e-maila",
+      "noDeliveries": "Nie zarejestrowano prób wysyłki.",
+      "queued": "E-mail dodano do kolejki.",
+      "deliveryError": "E-mail nie został dostarczony. Sprawdź historię dostarczenia.",
+      "recordSettlement": "Zarejestruj rozliczenie",
+      "settlementHint": "Zarejestruj otrzymane środki lub zastosuj uznanie zatwierdzone poza Corely.",
+      "settlementKind": "Typ rozliczenia",
+      "payment": "Otrzymana płatność",
+      "credit": "Zatwierdzone uznanie",
+      "creditReference": "Numer dokumentu uznania",
+      "amountExceedsBalance": "Kwota przekracza pozostałą należność.",
+      "reviewReminderChanged": "Faktura uległa zmianie. Sprawdź aktualne saldo przed wysłaniem przypomnienia.",
+      "invalidCredit": "Wpisz numer uznania i kwotę nieprzekraczającą salda do zapłaty.",
+      "reviewReminder": "Sprawdź przypomnienie o płatności",
+      "reviewReminderHint": "Sprawdź odbiorcę i wiadomość przed wysłaniem. Corely dodaje do kolejki jedno przypomnienie na fakturę dziennie.",
+      "reminderSubject": "Przypomnienie o płatności · {{number}}",
+      "reminderMessage": "Przypominamy, że do zapłaty z faktury {{number}} pozostaje {{amount}}.",
+      "deliveryStatus": {
+        "QUEUED": "W kolejce",
+        "SENT": "Przyjęto przez dostawcę",
+        "DELIVERED": "Dostarczono",
+        "BOUNCED": "Odrzucono lub zgłoszono jako spam",
+        "FAILED": "Niepowodzenie",
+        "DELAYED": "Opóźniono"
+      }
+    },
     "title": "Faktury",
     "createInvoice": "Utwórz fakturę",
     "createNewInvoice": "Utwórz nową fakturę",
@@ -2329,6 +2360,7 @@
       "resend": "Wyślij ponownie",
       "record_payment": "Rekordowa płatność",
       "download_pdf": "Pobierz PDF",
+      "export_accountant": "Pobierz dla księgowości",
       "send_reminder": "Wyślij przypomnienie",
       "duplicate": "Duplikat",
       "export": "Eksportuj",
@@ -2340,6 +2372,11 @@
       "pendingDescription": "Rozpoczęliśmy generowanie pliku PDF. Spróbuj ponownie za chwilę.",
       "stillGeneratingTitle": "Plik PDF jest nadal generowany",
       "stillGeneratingDescription": "Może to potrwać dłużej pod obciążeniem. Spróbuj ponownie za kilka sekund."
+    },
+    "accountantExport": {
+      "downloaded": "Pobrano pakiet dla księgowości",
+      "unsupported": "Pakiet wymaga wystawionej niemieckiej faktury w EUR z uzgodnionym podatkiem.",
+      "pdfUnavailable": "Przed pobraniem pakietu sprawdź dostępność PDF wystawionej faktury."
     },
     "notifications": {
       "created": "Utworzono fakturę",

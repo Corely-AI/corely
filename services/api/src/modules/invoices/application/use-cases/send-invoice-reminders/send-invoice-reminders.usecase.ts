@@ -17,7 +17,8 @@ import type { RunInvoiceRemindersInput, RunInvoiceRemindersOutput } from "@corel
 import type { InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import type { SendInvoiceUseCase } from "../send-invoice/send-invoice.usecase";
 import type { InvoiceReminderStatePort, InvoiceReminderSettingsPort } from "@corely/kernel";
-import { computeNextReminderAt } from "../../helpers/reminder-schedule";
+import { formatInTimeZone } from "date-fns-tz";
+import { computeNextReminderAt, reminderLocalDate } from "../../helpers/reminder-schedule";
 import type { AuditPort } from "@/shared/ports/audit.port";
 
 type Deps = {
@@ -53,13 +54,16 @@ export class SendInvoiceRemindersUseCase extends BaseUseCase<
       ctx.tenantId,
       ctx.workspaceId
     );
-    if (policy.maxReminders <= 0 || policy.startAfterDays <= 0) {
+    if (policy.automaticSend === false || policy.maxReminders <= 0 || policy.startAfterDays <= 0) {
       return ok({ processed: 0, sent: 0, skipped: 0 });
     }
 
     const now = this.reminderDeps.clock.now();
     const tenantTz =
       (await this.reminderDeps.tenantTimeZone.getTenantTimeZone(ctx.tenantId)) ?? "UTC";
+    if (policy.sendOnlyOnWeekdays && Number(formatInTimeZone(now, tenantTz, "i")) >= 6) {
+      return ok({ processed: 0, sent: 0, skipped: 0 });
+    }
     const limit = input.limit ?? 100;
     const lockId = this.reminderDeps.idGenerator.newId();
 
@@ -67,7 +71,13 @@ export class SendInvoiceRemindersUseCase extends BaseUseCase<
       ctx.tenantId,
       ctx.workspaceId,
       now,
-      { limit, lockId, lockTtlMs: 5 * 60_000 }
+      {
+        limit,
+        lockId,
+        lockTtlMs: 5 * 60_000,
+        todayLocalDate: reminderLocalDate(now, tenantTz),
+        graceDays: policy.startAfterDays,
+      }
     );
 
     let sent = 0;
@@ -99,7 +109,7 @@ export class SendInvoiceRemindersUseCase extends BaseUseCase<
         invoice.invoiceId
       );
 
-      if (!fullInvoice || fullInvoice.status === "PAID" || fullInvoice.status === "CANCELED") {
+      if (!fullInvoice || fullInvoice.status !== "SENT" || fullInvoice.totals.dueCents <= 0) {
         await this.reminderDeps.reminderState.markStopped({
           tenantId: ctx.tenantId,
           reminderId: invoice.id,
@@ -125,9 +135,10 @@ export class SendInvoiceRemindersUseCase extends BaseUseCase<
           to: fullInvoice.billToEmail,
           message,
           attachPdf: true,
+          reminderDueCents: fullInvoice.totals.dueCents,
           idempotencyKey: `invoice-reminder/${invoice.id}/${invoice.remindersSent + 1}`,
         },
-        ctx
+        { ...ctx, metadata: { ...ctx.metadata, scheduledInvoiceReminder: true } }
       );
 
       if (isErr(result)) {

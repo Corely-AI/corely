@@ -17,6 +17,13 @@ export type HeadObject = {
   etag?: string;
 };
 
+export class ObjectReadLimitError extends Error {
+  constructor() {
+    super("The stored object exceeded the read limit");
+    this.name = "ObjectReadLimitError";
+  }
+}
+
 export interface ObjectStoragePort {
   /**
    * Get the provider name
@@ -63,9 +70,9 @@ export interface ObjectStoragePort {
   }): Promise<{ etag?: string; sizeBytes: number }>;
 
   /**
-   * Download an object directly
+   * Download an object directly. A supplied size limit must be enforced while reading.
    */
-  getObject(args: { tenantId: string; objectKey: string }): Promise<Buffer>;
+  getObject(args: { tenantId: string; objectKey: string; maxBytes?: number }): Promise<Buffer>;
 }
 
 export { OBJECT_STORAGE_PORT } from "../tokens";

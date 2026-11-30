@@ -1,11 +1,13 @@
 import {
   BaseUseCase,
+  type AuditPort,
   type ClockPort,
   ConflictError,
   type IdGeneratorPort,
   type LoggerPort,
   NotFoundError,
   type Result,
+  type UnitOfWorkPort,
   type UseCaseContext,
   type UseCaseError,
   ValidationError,
@@ -14,14 +16,17 @@ import {
   RequireTenant,
 } from "@corely/kernel";
 import { type RecordPaymentInput, type RecordPaymentOutput } from "@corely/contracts";
-import { type InvoiceRepoPort } from "../../ports/invoice-repository.port";
+import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 
 type Deps = {
   logger: LoggerPort;
   invoiceRepo: InvoiceRepoPort;
   idGenerator: IdGeneratorPort;
   clock: ClockPort;
+  audit: AuditPort;
+  unitOfWork: UnitOfWorkPort;
 };
 
 @RequireTenant()
@@ -31,45 +36,137 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
   }
 
   protected validate(input: RecordPaymentInput): RecordPaymentInput {
-    if (input.amountCents <= 0) {
-      throw new ValidationError("amountCents must be positive");
+    if (
+      !Number.isInteger(input.amountCents) ||
+      input.amountCents <= 0 ||
+      input.amountCents > 2_147_483_647
+    ) {
+      throw new ValidationError(
+        "amountCents must be a positive integer within the supported range"
+      );
     }
-    return input;
+    if (input.paidAt && Number.isNaN(new Date(input.paidAt).getTime())) {
+      throw new ValidationError("A valid settlement date is required");
+    }
+    const creditReference = input.creditReference?.trim();
+    if (input.creditReference !== undefined && (!creditReference || creditReference.length > 200)) {
+      throw new ValidationError("A credit adjustment requires an approved credit reference");
+    }
+    return { ...input, creditReference };
   }
 
   protected async handle(
     input: RecordPaymentInput,
     ctx: UseCaseContext
   ): Promise<Result<RecordPaymentOutput, UseCaseError>> {
-    if (!ctx.workspaceId) {
-      return err(new ValidationError("workspaceId missing from context"));
+    const { workspaceId, tenantId } = ctx;
+    if (!workspaceId || !tenantId) {
+      return err(new ValidationError("Tenant and workspace context are required"));
+    }
+    if (input.creditReference && !ctx.userId) {
+      return err(new ValidationError("An authorized user must record a credit adjustment"));
     }
 
-    const invoice = await this.useCaseDeps.invoiceRepo.findById(ctx.workspaceId, input.invoiceId);
+    const { invoiceRepo, unitOfWork, clock, idGenerator, audit } = this.useCaseDeps;
+    const invoice = await invoiceRepo.findById(workspaceId, input.invoiceId);
     if (!invoice) {
       return err(new NotFoundError("Invoice not found"));
     }
-    const expectedRevision = invoice.revision;
-
-    try {
-      const now = this.useCaseDeps.clock.now();
-      invoice.recordPayment(
-        {
-          id: this.useCaseDeps.idGenerator.newId(),
-          amountCents: input.amountCents,
-          paidAt: input.paidAt ? new Date(input.paidAt) : now,
-          note: input.note,
-        },
-        now
-      );
-    } catch (error) {
-      if (error instanceof ValidationError || error instanceof ConflictError) {
-        return err(error);
-      }
-      return err(new ConflictError((error as Error).message));
+    const replay = this.findReplay(invoice, input);
+    if (replay !== null) {
+      return replay;
     }
 
-    await this.useCaseDeps.invoiceRepo.save(ctx.workspaceId, invoice, { expectedRevision });
+    const now = clock.now();
+    const effectiveAt = input.paidAt ? new Date(input.paidAt) : now;
+    const id = idGenerator.newId();
+    const expectedRevision = invoice.revision;
+    try {
+      if (input.creditReference) {
+        invoice.recordCreditAdjustment(
+          {
+            id,
+            reference: input.creditReference,
+            amountCents: input.amountCents,
+            appliedAt: effectiveAt,
+            note: input.note,
+          },
+          now
+        );
+      } else {
+        invoice.recordPayment(
+          {
+            id,
+            amountCents: input.amountCents,
+            paidAt: effectiveAt,
+            note: input.note,
+            idempotencyKey: input.idempotencyKey,
+          },
+          now
+        );
+      }
+    } catch (error) {
+      return err(
+        new ConflictError(error instanceof Error ? error.message : "Cannot record settlement")
+      );
+    }
+
+    try {
+      await unitOfWork.withinTransaction(async (tx) => {
+        await invoiceRepo.save(workspaceId, invoice, { expectedRevision, tx });
+        await audit.log(
+          {
+            tenantId,
+            userId: ctx.userId ?? "system",
+            action: input.creditReference ? "invoice.credit.applied" : "invoice.payment.recorded",
+            entityType: "Invoice",
+            entityId: invoice.id,
+            metadata: {
+              workspaceId,
+              settlementId: id,
+              amountCents: input.amountCents,
+              currency: invoice.currency,
+              effectiveAt: effectiveAt.toISOString(),
+              creditReference: input.creditReference,
+            },
+          },
+          tx
+        );
+      });
+    } catch (error) {
+      if (error instanceof InvoiceChangedError) {
+        const current = await invoiceRepo.findById(workspaceId, input.invoiceId);
+        const concurrentReplay = current && this.findReplay(current, input);
+        if (concurrentReplay) {
+          return concurrentReplay;
+        }
+      }
+      throw error;
+    }
+    return ok({ invoice: toInvoiceDto(invoice) });
+  }
+
+  private findReplay(
+    invoice: InvoiceAggregate,
+    input: RecordPaymentInput
+  ): Result<RecordPaymentOutput, UseCaseError> | null {
+    const previous = input.creditReference
+      ? invoice.credits.find(({ reference }) => reference === input.creditReference)
+      : input.idempotencyKey
+        ? invoice.payments.find(({ idempotencyKey }) => idempotencyKey === input.idempotencyKey)
+        : undefined;
+
+    if (!previous) {
+      return null;
+    }
+
+    const previousDate = "paidAt" in previous ? previous.paidAt : previous.appliedAt;
+    const sameDate = !input.paidAt || new Date(input.paidAt).getTime() === previousDate.getTime();
+    if (previous.amountCents !== input.amountCents || previous.note !== input.note || !sameDate) {
+      return err(
+        new ConflictError("This settlement reference was already used with different details.")
+      );
+    }
     return ok({ invoice: toInvoiceDto(invoice) });
   }
 }

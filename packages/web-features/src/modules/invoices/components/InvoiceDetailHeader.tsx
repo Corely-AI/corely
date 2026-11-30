@@ -42,7 +42,10 @@ export function InvoiceDetailHeader({
         })),
         actions: capabilities.actions?.map((ac) => ({
           ...ac,
-          label: t(`invoices.actions.${ac.key}`, { defaultValue: ac.label }),
+          label:
+            ac.key === "record_payment"
+              ? t("invoices.receivables.recordSettlement")
+              : t(`invoices.actions.${ac.key}`, { defaultValue: ac.label }),
         })),
       }
     : null;

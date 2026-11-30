@@ -1,9 +1,18 @@
+import type { InvoicePdfIssuance } from "@/shared/infrastructure/invoice-pdf-object-key";
+
 export interface InvoicePdfModelPort {
+  matchesIssuance(
+    workspaceId: string,
+    invoiceId: string,
+    issuance: InvoicePdfIssuance
+  ): Promise<boolean>;
+
   getInvoicePdfModel(
     tenantId: string,
     invoiceId: string
   ): Promise<{
     invoiceNumber: string;
+    issuedSource?: { workspaceId: string; issuedAt: Date };
     billFromName?: string;
     billFromAddress?: string;
     billToName: string;

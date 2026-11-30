@@ -2264,6 +2264,37 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Saldo",
+      "outstanding": "Em dívida",
+      "paid": "Pagamentos registados",
+      "credited": "Créditos aplicados",
+      "delivery": "Entrega de e-mail",
+      "noDeliveries": "Não há tentativas de envio registadas.",
+      "queued": "E-mail colocado na fila de envio.",
+      "deliveryError": "O e-mail não foi entregue. Consulte o histórico de entrega.",
+      "recordSettlement": "Registar liquidação",
+      "settlementHint": "Registe dinheiro recebido ou aplique um crédito aprovado fora da Corely.",
+      "settlementKind": "Tipo de liquidação",
+      "payment": "Pagamento recebido",
+      "credit": "Crédito aprovado",
+      "creditReference": "Referência do documento de crédito",
+      "amountExceedsBalance": "O montante excede o saldo em dívida.",
+      "reviewReminderChanged": "A fatura foi alterada. Reveja o saldo atual antes de enviar um lembrete.",
+      "invalidCredit": "Introduza a referência do crédito e um valor que não exceda o saldo em dívida.",
+      "reviewReminder": "Rever lembrete de pagamento",
+      "reviewReminderHint": "Verifique o destinatário e a mensagem antes de enviar. A Corely coloca em fila um lembrete por fatura por dia.",
+      "reminderSubject": "Lembrete de pagamento · {{number}}",
+      "reminderMessage": "Lembramos que estão por pagar {{amount}} da fatura {{number}}.",
+      "deliveryStatus": {
+        "QUEUED": "Em fila",
+        "SENT": "Aceite pelo fornecedor",
+        "DELIVERED": "Entregue",
+        "BOUNCED": "Devolvido ou assinalado como spam",
+        "FAILED": "Falhou",
+        "DELAYED": "Atrasado"
+      }
+    },
     "title": "Faturas",
     "createInvoice": "Criar fatura",
     "createNewInvoice": "Criar nova fatura",
@@ -2329,6 +2360,7 @@
       "resend": "Reenviar",
       "record_payment": "Registar pagamento",
       "download_pdf": "Baixar PDF",
+      "export_accountant": "Descarregar para a contabilidade",
       "send_reminder": "Enviar lembrete",
       "duplicate": "Duplicar",
       "export": "Exportar",
@@ -2340,6 +2372,11 @@
       "pendingDescription": "Começamos a gerar o PDF. Por favor, tente novamente dentro de alguns instantes.",
       "stillGeneratingTitle": "O PDF ainda está a ser gerado",
       "stillGeneratingDescription": "Isto pode demorar mais tempo sob carga. Tente novamente dentro de alguns segundos."
+    },
+    "accountantExport": {
+      "downloaded": "Pacote contabilístico descarregado",
+      "unsupported": "O pacote requer uma fatura alemã emitida em EUR com os impostos reconciliados.",
+      "pdfUnavailable": "Verifique se o PDF da fatura emitida está disponível antes de descarregar o pacote."
     },
     "notifications": {
       "created": "Fatura criada",

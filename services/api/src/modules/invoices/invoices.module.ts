@@ -1,3 +1,4 @@
+import { invoiceReceivablesProviders } from "./invoice-receivables.providers";
 import { invoiceFinalizationPolicies } from "./invoice-extensions";
 import { Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
@@ -8,6 +9,9 @@ import { PromptRegistry } from "@corely/prompts";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { InvoicesHttpController } from "./adapters/http/invoices.controller";
+import { InvoiceAccountantExportController } from "./adapters/http/invoice-accountant-export.controller";
+import { ExportInvoiceForAccountantUseCase } from "./application/use-cases/export-invoice-for-accountant.usecase";
+import { ReadStoredInvoicePdfUseCase } from "../documents/public";
 import { InvoiceTimeController } from "./adapters/http/invoice-time.controller";
 import { InvoiceAppointmentDraftController } from "./adapters/http/invoice-appointment-draft.controller";
 import { InvoiceAppointmentDraftUseCase } from "./application/use-cases/invoice-appointment-draft.usecase";
@@ -102,6 +106,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
   ],
   controllers: [
     InvoicesHttpController,
+    InvoiceAccountantExportController,
     InvoiceTimeController,
     InvoiceAppointmentDraftController,
     InvoicesPublicController,
@@ -111,6 +116,12 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
   ],
   providers: [
     invoiceMcpProvider,
+    {
+      provide: ExportInvoiceForAccountantUseCase,
+      useFactory: (invoices: PrismaInvoiceRepoAdapter, pdf: ReadStoredInvoicePdfUseCase) =>
+        new ExportInvoiceForAccountantUseCase(invoices, pdf),
+      inject: [PrismaInvoiceRepoAdapter, ReadStoredInvoicePdfUseCase],
+    },
     PrismaInvoiceRepoAdapter,
     ExtInvoiceTimeRepositoryAdapter,
     ExtInvoiceAppointmentRepository,
@@ -280,7 +291,8 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
         repo: PrismaInvoiceRepoAdapter,
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         outbox: OutboxPort,
-        idGen: any,
+        unitOfWork: UnitOfWorkPort,
+        idGen: IdGeneratorPort,
         clock: any,
         reminderState: InvoiceReminderStatePort,
         reminderSettings: InvoiceReminderSettingsPort,
@@ -292,6 +304,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
           invoiceRepo: repo,
           deliveryRepo,
           outbox,
+          unitOfWork,
           idGenerator: idGen,
           clock,
           reminderState,
@@ -303,6 +316,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
         PrismaInvoiceRepoAdapter,
         PrismaInvoiceEmailDeliveryAdapter,
         OUTBOX_PORT,
+        UNIT_OF_WORK,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         INVOICE_REMINDER_STATE_PORT,
@@ -345,17 +359,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
         TENANT_TIMEZONE_PORT,
       ],
     },
-    {
-      provide: RecordPaymentUseCase,
-      useFactory: (repo: PrismaInvoiceRepoAdapter, idGen: any, clock: any) =>
-        new RecordPaymentUseCase({
-          logger: new NestLoggerAdapter(),
-          invoiceRepo: repo,
-          idGenerator: idGen,
-          clock,
-        }),
-      inject: [PrismaInvoiceRepoAdapter, ID_GENERATOR_TOKEN, CLOCK_PORT_TOKEN],
-    },
+    ...invoiceReceivablesProviders,
     {
       provide: CancelInvoiceUseCase,
       useFactory: (
@@ -380,12 +384,6 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
         AUDIT_PORT,
         InvoiceAccountingAdapter,
       ],
-    },
-    {
-      provide: GetInvoiceByIdUseCase,
-      useFactory: (repo: PrismaInvoiceRepoAdapter) =>
-        new GetInvoiceByIdUseCase({ logger: new NestLoggerAdapter(), invoiceRepo: repo }),
-      inject: [PrismaInvoiceRepoAdapter],
     },
     {
       provide: ListInvoicesUseCase,
