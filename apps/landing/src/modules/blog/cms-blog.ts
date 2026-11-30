@@ -8,10 +8,10 @@ const baseUrl =
   import.meta.env.VITE_LANDING_CMS_API_URL?.trim() ||
   (import.meta.env.DEV ? "http://localhost:3000" : "https://api.corely.one");
 const api = createPublicApiClient({ baseUrl });
-const validSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const validWorkspaceSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function cmsWorkspace(): string {
-  if (!workspaceSlug || !validSlug.test(workspaceSlug)) {
+  if (!workspaceSlug || !validWorkspaceSlug.test(workspaceSlug)) {
     throw new Error("The landing blog workspace is not configured.");
   }
   return workspaceSlug;
@@ -21,7 +21,7 @@ export const listLandingBlogPosts = (page: number) =>
   api.listBlogPosts({ workspaceSlug: cmsWorkspace(), page });
 
 export async function getLandingBlogPost(slug: string) {
-  if (!validSlug.test(slug)) {
+  if (!slug) {
     throw Object.assign(new Error("Post not found"), { status: 404 });
   }
   const { post } = await api.getBlogPost(slug, cmsWorkspace());

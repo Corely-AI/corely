@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { NoopLogger } from "@corely/kernel";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import type { NextFunction, Response } from "express";
 import { PUBLIC_CONTEXT_METADATA_KEY } from "../../../shared/public";
+import type { ContextAwareRequest } from "../../../shared/request-context";
+import { CmsPublicController } from "../adapters/http/cms-public.controller";
+import { CmsReaderAuthGuard } from "../adapters/http/cms-reader-auth.guard";
+import { CmsApplication } from "../application/cms.application";
 import { CmsPostEntity } from "../domain/cms-post.entity";
 import type {
   CmsPostListParams,
@@ -22,11 +29,11 @@ class FakePostRepo implements CmsPostRepositoryPort {
   }
   async findBySlug(
     _tenantId: string,
-    _slug: string,
+    slug: string,
     opts?: { publishedOnly?: boolean }
   ): Promise<CmsPostEntity | null> {
     this.lastFindOptions = opts;
-    if (!this.post) {
+    if (!this.post || this.post.slug !== slug) {
       return null;
     }
     if (opts?.publishedOnly && this.post.status !== "PUBLISHED") {
@@ -40,13 +47,13 @@ class FakePostRepo implements CmsPostRepositoryPort {
   }
 }
 
-const createPost = (status: "DRAFT" | "PUBLISHED") =>
+const createPost = (status: "DRAFT" | "PUBLISHED", slug = "test-post") =>
   CmsPostEntity.create({
     id: "post-1",
     tenantId: "tenant-1",
     workspaceId: "workspace-1",
     status,
-    slug: "test-post",
+    slug,
     title: "Test Post",
     excerpt: null,
     coverImageFileId: null,
@@ -59,6 +66,48 @@ const createPost = (status: "DRAFT" | "PUBLISHED") =>
   });
 
 describe("Public CMS use cases", () => {
+  it("looks up dot-only slugs through the public HTTP route with the existing publication checks", async () => {
+    const repo = new FakePostRepo();
+    repo.post = createPost("PUBLISHED", "..");
+    const getPublicPost = new GetPublicCmsPostUseCase({ logger: new NoopLogger(), postRepo: repo });
+    const module = await Test.createTestingModule({
+      controllers: [CmsPublicController],
+      providers: [{ provide: CmsApplication, useValue: { getPublicPost } }],
+    })
+      .overrideGuard(CmsReaderAuthGuard)
+      .useValue({ canActivate: () => false })
+      .compile();
+    const app = module.createNestApplication();
+    let cmsEnabled = true;
+    app.use((req: ContextAwareRequest, _res: Response, next: NextFunction) => {
+      req.publicContext = {
+        tenantId: "tenant-1",
+        workspaceId: "workspace-1",
+        workspaceSlug: "test",
+        resolutionMethod: "path",
+        publicEnabled: true,
+        publicModules: { cms: cmsEnabled },
+      };
+      next();
+    });
+
+    try {
+      await app.init();
+      const api = request(app.getHttpServer());
+      const response = await api.get("/public/cms/post").query({ slug: ".." }).expect(200);
+      expect(response.body.post.slug).toBe("..");
+
+      repo.post = createPost("DRAFT", "..");
+      await api.get("/public/cms/post").query({ slug: ".." }).expect(404);
+
+      repo.post = createPost("PUBLISHED", "..");
+      cmsEnabled = false;
+      await api.get("/public/cms/post").query({ slug: ".." }).expect(404);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("requests only published posts when listing public posts", async () => {
     const repo = new FakePostRepo();
     const useCase = new ListPublicCmsPostsUseCase({

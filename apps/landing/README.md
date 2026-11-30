@@ -10,7 +10,7 @@ Writers manage articles in **CMS → Posts** in Backoffice. Both `/blog` and `/b
 
 For production, stage and verify the direct blog URLs using the landing Vercel config as described in the [landing release record](../../docs/tasks/579-release-corely-landing.md). Confirm both CMS list and detail requests succeed anonymously before promoting the landing build.
 
-The previous freelancer invoicing guide URL redirects to `/blog/time-tracking-and-invoicing-for-freelancers`. Publish the imported post with that slug before rolling out the redirect.
+The previous freelancer invoicing guide URL temporarily redirects to `/blog/time-tracking-and-invoicing-for-freelancers`. Verify that the published destination is readable before promotion. Keep the redirect temporary until the live permalink and its rollback path have been checked.
 
 ## Local development
 

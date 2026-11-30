@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
 import { Container } from "@/shared/components/Container";
 import { Button } from "@/shared/ui/button";
+import { blogPostPath } from "../blog-permalink";
 import { landingBlogImage, listLandingBlogPosts, useBlogRequest } from "../cms-blog";
 
 export function BlogPage() {
@@ -55,7 +56,7 @@ export function BlogPage() {
                   <li key={post.id} className="overflow-hidden rounded-lg border bg-card">
                     <Link
                       className="block h-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
-                      to={`/blog/${encodeURIComponent(post.slug)}`}
+                      to={blogPostPath(post.slug)}
                     >
                       {post.coverImageFileId && (
                         <img

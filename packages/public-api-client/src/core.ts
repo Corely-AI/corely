@@ -437,9 +437,11 @@ export const createPublicApiClient = (options?: PublicApiClientOptions) => {
       workspaceSlug?: string | null,
       requestOptions?: { headers?: HeadersInit }
     ) {
+      const isDotSegment = slug === "." || slug === "..";
       const url = buildUrl({
         baseUrl,
-        path: `/public/cms/posts/${slug}`,
+        path: isDotSegment ? "/public/cms/post" : `/public/cms/posts/${encodeURIComponent(slug)}`,
+        params: isDotSegment ? { slug } : undefined,
         workspaceSlug,
       });
       const data = await request({

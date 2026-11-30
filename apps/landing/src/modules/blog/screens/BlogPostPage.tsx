@@ -1,11 +1,13 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
 import { Container } from "@/shared/components/Container";
 import { Button } from "@/shared/ui/button";
+import { blogPostPath, blogPostSlug } from "../blog-permalink";
 import { getLandingBlogPost, landingBlogImage, useBlogRequest } from "../cms-blog";
 
 export function BlogPostPage() {
-  const { slug = "" } = useParams();
+  const { pathname, search } = useLocation();
+  const slug = blogPostSlug(pathname, search);
   const { result, retry } = useBlogRequest(getLandingBlogPost, slug);
   const post = result.kind === "ready" ? result.data : null;
 
@@ -14,7 +16,7 @@ export function BlogPostPage() {
       <Seo
         title={post ? `${post.title} | Corely Blog` : "Corely Blog"}
         description={post?.excerpt || post?.contentText.slice(0, 160) || "Corely posts and guides."}
-        canonicalPath={`/blog/${encodeURIComponent(slug)}`}
+        canonicalPath={slug ? blogPostPath(slug) : "/blog"}
         ogImage={post?.coverImageFileId ? landingBlogImage(post.coverImageFileId) : undefined}
         type="article"
         noIndex={!post}

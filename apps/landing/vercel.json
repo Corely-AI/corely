@@ -6,7 +6,7 @@
     {
       "source": "/guides/time-tracking-and-invoicing-for-freelancers",
       "destination": "/blog/time-tracking-and-invoicing-for-freelancers",
-      "permanent": true
+      "permanent": false
     }
   ],
   "rewrites": [
