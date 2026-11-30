@@ -40,6 +40,7 @@ import { ClassesModule } from "./modules/classes";
 import { BookingModule } from "./modules/booking";
 import { OperationsTodayModule } from "./modules/operations-today/operations-today.module";
 import { TasksModule } from "./modules/tasks/tasks.module";
+import { RemoteMcpModule } from "./modules/remote-mcp/remote-mcp.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
 import { PeopleModule } from "./modules/people/people.module";
 import { OperationalRequestsModule } from "./modules/requests/requests.module";
@@ -118,6 +119,7 @@ import { SignModule } from "./modules/sign/sign.module";
     BookingModule,
     PeopleModule,
     TasksModule,
+    RemoteMcpModule,
     OperationsTodayModule,
     OperationalRequestsModule,
     KnowledgeModule,

@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import { configureSsoSessionTransport } from "./modules/identity/adapters/http/sso-session-transport";
+import { configureRemoteMcpHttpTransport } from "./modules/remote-mcp/adapters/http/remote-mcp-http-transport";
 import { loadEnv } from "@corely/config";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -29,6 +30,7 @@ async function bootstrap() {
     bodyParser: false,
   });
 
+  configureRemoteMcpHttpTransport(app);
   configureRemoteMcpOAuthTransport(app);
   configureSsoSessionTransport(app);
   configureSsoHttpTransport(app);

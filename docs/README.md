@@ -75,6 +75,7 @@ Backend specific documentation.
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
 - [Recurring checklists](./backend/recurring-checklists.md) — one task per assignee/local day, checkbox snapshots and bounded background recurrence
 - [Employee tasks](./backend/employee-tasks.md) — Daily Work lifecycle, access, replay/version guarantees and read-only tool lookup
+- [Remote Daily Work MCP pilot](./backend/remote-daily-work-mcp.md) — endpoint setup, verification and disablement
 - [Operational requests](./backend/operational-requests.md) — private drafts, reviewer routing and supporting documents
 - [Private Knowledge procedures](./backend/knowledge-procedures.md) — owner and review metadata, publication history and authorized file access
 - [Published procedure discovery verification](./tasks/324-published-procedure-search.md)
