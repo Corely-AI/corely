@@ -1,3 +1,4 @@
+import { HttpError } from "@corely/api-client";
 import {
   RemoteMcpConnectionsSchema,
   RemoteMcpConsentResultSchema,
@@ -159,7 +160,7 @@ function Consent({
     refetchOnWindowFocus: false,
   });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"requestError" | "actionError">();
   const pendingAction = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pendingAction.current?.abort(), []);
   const view = query.data;
@@ -171,7 +172,7 @@ function Consent({
     const controller = new AbortController();
     pendingAction.current = controller;
     setBusy(true);
-    setError(false);
+    setError(undefined);
     try {
       const result = RemoteMcpConsentResultSchema.parse(
         await request(scope.workspaceId, "/decide", "POST", controller.signal, {
@@ -183,10 +184,12 @@ function Consent({
         window.location.replace(result.redirectTo);
         return;
       }
-    } catch {
+    } catch (cause) {
       if (!controller.signal.aborted) {
         setBusy(false);
-        setError(true);
+        setError(
+          cause instanceof HttpError && cause.status === 409 ? "requestError" : "actionError"
+        );
         pendingAction.current = undefined;
       }
     }
@@ -195,7 +198,7 @@ function Consent({
   if (query.isPending) {
     return <LoadingSkeleton label={loading} variant="form" />;
   }
-  if (!view || query.isError) {
+  if (!view || query.isError || error === "requestError") {
     return (
       <p role="alert" className="text-destructive">
         {copy.requestError}
