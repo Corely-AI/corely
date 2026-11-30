@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import middleware from "../../middleware";
+import vercel from "../../vercel.json";
 import { CORELY_APP_ORIGIN } from "./corely-app-origin";
 
 const origin = CORELY_APP_ORIGIN;
@@ -9,6 +10,35 @@ const proxyKey = "test-ingress-key-for-cli-routing-only";
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+describe("Backoffice document headers", () => {
+  it("denies framing on the SPA shell and keeps consent requests out of caches and referrers", () => {
+    const shells = vercel.rewrites.filter(({ destination }) => destination === "/index.html");
+    for (const path of [
+      "/",
+      "/dashboard",
+      "/settings/mcp-connections",
+      "/index.html",
+      "/openbuk/app",
+    ]) {
+      const header = vercel.headers.find(
+        ({ source, headers }) =>
+          shells.some((shell) => shell.source === source) &&
+          new RegExp("^" + source + "$").test(path) &&
+          headers.some(({ key, value }) => key === "X-Frame-Options" && value === "DENY")
+      );
+      expect(header, path).toBeDefined();
+    }
+    expect(
+      vercel.headers.find(({ source }) => source === "/settings/mcp-connections")?.headers
+    ).toEqual(
+      expect.arrayContaining([
+        { key: "Cache-Control", value: "private, no-store" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ])
+    );
+  });
 });
 
 describe("Corely production CLI sign-in ingress", () => {

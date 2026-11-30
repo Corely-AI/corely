@@ -291,11 +291,14 @@
   ],
   "headers": [
     {
+      "source": "/((?!api/|sso/|auth/callback|auth/logged-out).*)",
+      "headers": [{ "key": "X-Frame-Options", "value": "DENY" }]
+    },
+    {
       "source": "/settings/mcp-connections",
       "headers": [
         { "key": "Cache-Control", "value": "private, no-store" },
-        { "key": "Referrer-Policy", "value": "no-referrer" },
-        { "key": "X-Frame-Options", "value": "DENY" }
+        { "key": "Referrer-Policy", "value": "no-referrer" }
       ]
     },
     {
