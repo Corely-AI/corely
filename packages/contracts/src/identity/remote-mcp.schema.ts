@@ -3,10 +3,14 @@ import { z } from "zod";
 export const remoteMcpTasksScope = "tasks.read";
 export const remoteMcpInvoiceReadScope = "invoices.read";
 export const remoteMcpInvoiceWriteScope = "invoices.write";
+export const remoteMcpExpenseReadScope = "expenses.read";
+export const remoteMcpExpenseWriteScope = "expenses.write";
 export const RemoteMcpScopeSchema = z.enum([
   remoteMcpTasksScope,
   remoteMcpInvoiceReadScope,
   remoteMcpInvoiceWriteScope,
+  remoteMcpExpenseReadScope,
+  remoteMcpExpenseWriteScope,
 ]);
 export type RemoteMcpScope = z.infer<typeof RemoteMcpScopeSchema>;
 export const remoteMcpSettingsPath = "/settings/mcp-connections";

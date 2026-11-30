@@ -75,6 +75,7 @@ Backend specific documentation.
 - [Project time and monthly invoices](./tasks/572-project-time-invoicing.md) — timer, time corrections, and draft creation
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
+- [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
 - [Recurring checklists](./backend/recurring-checklists.md) — one task per assignee/local day, checkbox snapshots and bounded background recurrence
 - [Employee tasks](./backend/employee-tasks.md) — Daily Work lifecycle, access, replay/version guarantees and read-only tool lookup

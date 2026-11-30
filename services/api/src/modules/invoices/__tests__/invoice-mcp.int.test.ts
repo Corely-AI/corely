@@ -5,7 +5,7 @@ import {
   type InvoiceMcpDraftCommand,
 } from "@corely/contracts";
 import { randomUUID } from "node:crypto";
-import { PrismaService, PrismaUnitOfWork } from "@corely/data";
+import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { FixedClock, NoopLogger, TimeService, unwrap } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaCustomerQueryAdapter } from "../../party/infrastructure/prisma/prisma-customer-query.adapter";
@@ -54,7 +54,11 @@ describe.skipIf(!enabled)("Invoice MCP with PostgreSQL", () => {
       accounting: { assertCorrectionAllowed: async () => undefined },
     });
     update = new UpdateInvoiceUseCase(draftDeps);
-    payment = new RecordPaymentUseCase(invoiceDeps);
+    payment = new RecordPaymentUseCase({
+      ...invoiceDeps,
+      audit: new PrismaAuditAdapter(prisma),
+      unitOfWork: uow,
+    });
     for (const [id, tenantId] of [
       [customerPartyId, ctx.tenantId],
       [foreignCustomerId, randomUUID()],
@@ -80,6 +84,7 @@ describe.skipIf(!enabled)("Invoice MCP with PostgreSQL", () => {
     await prisma.invoicePayment.deleteMany({ where: lineScope });
     await prisma.invoiceLine.deleteMany({ where: lineScope });
     await prisma.invoice.deleteMany({ where: scope });
+    await prisma.auditLog.deleteMany({ where: { tenantId: ctx.tenantId } });
     await prisma.party.deleteMany({ where: { id: { in: [customerPartyId, foreignCustomerId] } } });
     await prisma.$disconnect();
     vi.unstubAllEnvs();

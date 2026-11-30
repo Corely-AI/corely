@@ -6,18 +6,34 @@ import { type Expense } from "../../domain/expense.entity";
 
 export class FakeExpenseRepository implements ExpenseRepositoryPort {
   public expenses: Expense[] = [];
+  private readonly revisions = new Map<string, number>();
 
   async create(expense: Expense): Promise<void> {
     this.expenses.push(expense);
   }
 
   async update(expense: Expense): Promise<void> {
+    this.revisions.set(expense.id, (this.revisions.get(expense.id) ?? 0) + 1);
     const existingIndex = this.expenses.findIndex((e) => e.id === expense.id);
     if (existingIndex >= 0) {
       this.expenses[existingIndex] = expense;
     } else {
       this.expenses.push(expense);
     }
+  }
+
+  async getDraftSnapshot(tenantId: string, id: string) {
+    const expense = await this.findById(tenantId, id);
+    return expense?.status === "DRAFT"
+      ? {
+          revision: String(this.revisions.get(id) ?? 0),
+          merchantName: expense.merchant,
+          expenseDate: expense.issuedAt,
+          totalAmountCents: expense.totalCents,
+          currency: expense.currency,
+          category: expense.category,
+        }
+      : null;
   }
 
   async findById(

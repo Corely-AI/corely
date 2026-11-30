@@ -1,5 +1,7 @@
 import type { EnvService } from "@corely/config";
 import {
+  remoteMcpExpenseReadScope,
+  remoteMcpExpenseWriteScope,
   remoteMcpInvoiceReadScope,
   remoteMcpInvoiceWriteScope,
   remoteMcpTasksScope,
@@ -10,6 +12,8 @@ export const remoteMcpPermission: Record<RemoteMcpScope, string> = {
   [remoteMcpTasksScope]: "tasks.read",
   [remoteMcpInvoiceReadScope]: "sales.invoices.read",
   [remoteMcpInvoiceWriteScope]: "sales.invoices.manage",
+  [remoteMcpExpenseReadScope]: "expenses.read",
+  [remoteMcpExpenseWriteScope]: "expenses.write",
 };
 
 export function enabledRemoteMcpScopes(env: EnvService): RemoteMcpScope[] {
@@ -22,6 +26,15 @@ export function enabledRemoteMcpScopes(env: EnvService): RemoteMcpScope[] {
     env.getValue("CORELY_MCP_INVOICE_APPROVAL_EPOCH")
   ) {
     scopes.push(remoteMcpInvoiceWriteScope);
+  }
+  if (env.getValue("CORELY_MCP_EXPENSE_READ_ENABLED")) {
+    scopes.push(remoteMcpExpenseReadScope);
+  }
+  if (
+    env.getValue("CORELY_MCP_EXPENSE_WRITE_ENABLED") &&
+    env.getValue("CORELY_MCP_EXPENSE_APPROVAL_EPOCH")
+  ) {
+    scopes.push(remoteMcpExpenseWriteScope);
   }
   return scopes;
 }

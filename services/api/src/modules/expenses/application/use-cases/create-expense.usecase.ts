@@ -217,6 +217,20 @@ export class CreateExpenseUseCase {
     return expense;
   }
 
+  async createMcpDraft(
+    input: {
+      merchant: string;
+      issuedAt: Date;
+      amountCents: number;
+      currency: string;
+      category?: string;
+    },
+    ctx: { tenantId: string; workspaceId: string; userId: string },
+    tx: TransactionContext
+  ) {
+    return this.createScopedDraft({ ...input, id: this.idGenerator.newId() }, ctx, tx, "mcp");
+  }
+
   async createFromReceipt(
     input: {
       id: string;
@@ -228,6 +242,22 @@ export class CreateExpenseUseCase {
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext
+  ) {
+    return this.createScopedDraft(input, ctx, tx, "email-receipt");
+  }
+
+  private async createScopedDraft(
+    input: {
+      id: string;
+      merchant: string;
+      issuedAt: Date;
+      amountCents: number;
+      currency: string;
+      category?: string;
+    },
+    ctx: { tenantId: string; workspaceId: string; userId: string },
+    tx: TransactionContext,
+    source: "email-receipt" | "mcp"
   ) {
     const definitions = await this.customFieldDefinitions.listActiveByEntityType(
       ctx.workspaceId,
@@ -242,7 +272,7 @@ export class CreateExpenseUseCase {
       input.amountCents,
       null,
       input.currency,
-      input.category,
+      input.category ?? null,
       input.issuedAt,
       ctx.userId,
       this.clock.now(),
@@ -257,7 +287,7 @@ export class CreateExpenseUseCase {
         meta: null,
       })
     );
-    await this.persistCreated(expense, ctx.tenantId, tx, ctx.workspaceId);
+    await this.persistCreated(expense, ctx.tenantId, tx, { workspaceId: ctx.workspaceId, source });
     return expense;
   }
 
@@ -265,7 +295,7 @@ export class CreateExpenseUseCase {
     expense: Expense,
     tenantId: string,
     tx?: TransactionContext,
-    workspaceId?: string
+    scope?: { workspaceId: string; source: "email-receipt" | "mcp" }
   ) {
     const txArgs: [] | [TransactionContext] = tx ? [tx] : [];
     await this.expenseRepo.create(expense, ...txArgs);
@@ -276,7 +306,7 @@ export class CreateExpenseUseCase {
         action: "expense.created",
         entityType: "Expense",
         entityId: expense.id,
-        metadata: workspaceId ? { workspaceId, source: "email-receipt" } : {},
+        metadata: scope ?? {},
       },
       ...txArgs
     );
@@ -291,7 +321,7 @@ export class CreateExpenseUseCase {
           taxAmountCents: expense.taxAmountCents,
           currency: expense.currency,
           issuedAt: expense.issuedAt.toISOString(),
-          ...(workspaceId ? { workspaceId } : {}),
+          ...(scope ? { workspaceId: scope.workspaceId } : {}),
         },
       },
       ...txArgs

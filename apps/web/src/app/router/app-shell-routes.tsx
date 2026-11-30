@@ -4,6 +4,7 @@ import { OperationsBriefingPage } from "../../modules/operations-today/operation
 import { OperationalRequestsPage } from "../../modules/operational-requests/operational-requests-page";
 import { StaffProfilePage } from "../../modules/people/staff-profile-extensions";
 import { BackofficeDirectory } from "../../modules/app-center/backoffice-directory";
+import { ExpenseBrowserTools } from "../../modules/mcp-finance/expense-browser-tools";
 import { FinanceMcpReviewPage } from "../../modules/mcp-finance/finance-mcp-review-page";
 import { InvoiceBrowserTools } from "../../modules/mcp-finance/invoice-browser-tools";
 import { DailyWorkWebMcpOptIn } from "../../modules/tasks/daily-work-webmcp-opt-in";
@@ -318,7 +319,7 @@ export const appShellRoutes = (
       <Route path="/issues/submit" element={<SubmitRequestPage />} />
       <Route path="/issues/new" element={<NewIssuePage />} />
       <Route path="/issues/:id" element={<IssueDetailPage />} />
-      <Route path="/expenses" element={<ExpensesPage />} />
+      <Route path="/expenses" element={<ExpensesPage afterHeading={<ExpenseBrowserTools />} />} />
       <Route path="/expenses/receipt-inbox" element={<ReceiptInboxPage />} />
       <Route path="/expenses/new" element={<NewExpensePage />} />
       <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
