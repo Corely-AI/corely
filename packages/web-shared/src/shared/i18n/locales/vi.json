@@ -2213,6 +2213,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Tạo bản nháp từ lịch hẹn",
+    "help": "Chọn công việc đã thực hiện rồi xem lại khách hàng và phí đã thỏa thuận. Bạn có thể phát hành hóa đơn sau.",
+    "date": "Ngày hẹn",
+    "source": "Lịch hẹn",
+    "choose": "Chọn lịch hẹn",
+    "alreadyBilled": "Đã có trên hóa đơn",
+    "empty": "Không có lịch hẹn đủ điều kiện vào ngày này.",
+    "loadError": "Không thể tải lịch hẹn.",
+    "unavailable": "Không có quyền truy cập lịch hẹn trong không gian làm việc hoặc vai trò này. Bạn vẫn có thể tạo hóa đơn thủ công.",
+    "bookedPrice": "Giá khi đặt lịch {{value}}",
+    "suggest": "Gợi ý cách diễn đạt",
+    "proposal": "Gợi ý từ lịch hẹn {{reference}}",
+    "useSuggestion": "Dùng gợi ý",
+    "aiUnavailable": "Chưa có gợi ý. Bạn có thể tự nhập mô tả.",
+    "netCharge": "Phí thỏa thuận trước thuế ({{currency}})",
+    "confirm": "Tôi xác nhận công việc đã được thực hiện và đây là toàn bộ phí đã thỏa thuận.",
+    "createError": "Không thể tạo bản nháp. Hãy tải lại lịch hẹn và kiểm tra khách hàng đã chọn.",
+    "refresh": "Tải lại lịch hẹn",
+    "save": "Tạo bản nháp",
+    "draftNotice": "Khách hàng và mục hóa đơn được liên kết với lịch hẹn. Hủy bản nháp để xem lại lịch hẹn hoặc khoản phí.",
+    "issuedNotice": "Mục hóa đơn ghi lại lịch hẹn gốc và ngày cung cấp dịch vụ.",
+    "taxAtIssue": "Thuế được tính theo cài đặt thuế của không gian làm việc khi bạn phát hành hóa đơn."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "Khách hàng, đơn vị tiền tệ và các dòng hóa đơn lấy từ thời gian đã ghi. Để thay đổi, hãy hủy bản nháp này và sửa các mục thời gian.",
     "title": "Thời gian",

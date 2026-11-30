@@ -2197,6 +2197,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Bozza da appuntamento",
+    "help": "Scegli una prestazione completata e verifica il cliente e il prezzo concordato. La fattura verrà emessa separatamente.",
+    "date": "Data dell’appuntamento",
+    "source": "Appuntamento",
+    "choose": "Scegli un appuntamento",
+    "alreadyBilled": "Già presente in una fattura",
+    "empty": "Nessun appuntamento idoneo in questa data.",
+    "loadError": "Impossibile caricare gli appuntamenti.",
+    "unavailable": "Il tuo spazio o ruolo non ha accesso agli appuntamenti. Puoi comunque creare una fattura manualmente.",
+    "bookedPrice": "Prezzo della prenotazione {{value}}",
+    "suggest": "Suggerisci un testo",
+    "proposal": "Testo suggerito per l’appuntamento {{reference}}",
+    "useSuggestion": "Usa suggerimento",
+    "aiUnavailable": "Nessun suggerimento disponibile. Puoi inserire la descrizione manualmente.",
+    "netCharge": "Prezzo concordato prima delle imposte ({{currency}})",
+    "confirm": "Confermo che la prestazione è stata eseguita e che questo è l’importo totale concordato.",
+    "createError": "Impossibile creare la bozza. Aggiorna l’appuntamento e verifica il cliente selezionato.",
+    "refresh": "Aggiorna appuntamenti",
+    "save": "Crea bozza",
+    "draftNotice": "Il cliente e la riga sono collegati all’appuntamento. Annulla la bozza per rivedere l’appuntamento o il prezzo.",
+    "issuedNotice": "La riga riporta l’appuntamento di origine e la data della prestazione.",
+    "taxAtIssue": "Le imposte vengono calcolate dalle impostazioni dello spazio al momento dell’emissione."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "Il cliente, la valuta e le righe derivano dal tempo registrato. Per modificarli, annulla questa bozza e modifica le registrazioni del tempo.",
     "title": "Tempo",

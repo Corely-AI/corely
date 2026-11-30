@@ -100,7 +100,11 @@ export interface OpenBukRepositoryPort {
     createdByUserId?: string,
     confirmationEmailRequested?: boolean
   ): Promise<string>;
-  appointments(scope: StudioScope, day: string): Promise<OpenBukAppointment[]>;
+  appointments(
+    scope: StudioScope,
+    day: string,
+    options?: { snapshottedOnly: boolean }
+  ): Promise<OpenBukAppointment[]>;
   operationalAppointments(
     scope: StudioScope,
     from: Date,

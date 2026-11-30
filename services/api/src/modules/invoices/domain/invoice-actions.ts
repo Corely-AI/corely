@@ -186,7 +186,9 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
       break;
   }
 
-  return actions;
+  return invoice.sourceType === "appointment"
+    ? actions.filter((action) => action.key !== "duplicate")
+    : actions;
 }
 
 function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggregate): void {

@@ -1,6 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 import {
   CreateInvoiceInputSchema,
+  UpdateInvoiceInputSchema,
   InvoiceDtoSchema,
   InvoiceCapabilitiesSchema,
   RequestInvoicePdfOutputSchema,
@@ -192,11 +193,20 @@ export async function invoiceTransport(
             ...invoice,
             id: "created-1",
             status: "DRAFT",
+            servicePeriod: input.servicePeriod,
             lineItems: input.lineItems.map((line, index) => ({ ...line, id: `line-${index + 1}` })),
             ...(options.correction
               ? { number: null, sourceType: "invoice_correction", sourceId: originalInvoice.id }
               : {}),
           };
+        } else if (request.method() === "PATCH" && path === `/api/bff/invoices/${invoice.id}`) {
+          const input = UpdateInvoiceInputSchema.parse({
+            ...(body as object),
+            invoiceId: invoice.id,
+          });
+          if (input.headerPatch?.servicePeriod !== undefined) {
+            invoice = { ...invoice, servicePeriod: input.headerPatch.servicePeriod };
+          }
         }
         await route.fulfill({ json: { invoice } });
         return;

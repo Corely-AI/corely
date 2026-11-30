@@ -23,6 +23,10 @@ import type {
   InvoiceTimeState,
   InvoiceTimeCommand,
   InvoiceTimeCommandResult,
+  InvoiceAppointmentDraft,
+  InvoiceAppointmentSources,
+  InvoiceAppointmentSuggestion,
+  InvoiceAppointmentSuggestionInput,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
@@ -34,6 +38,27 @@ export type InvoicePdfResponse = RequestInvoicePdfOutput & {
 
 export class InvoicesApi {
   constructor(private readonly http: FeatureHttpClient = apiClient) {}
+
+  getAppointmentSources(day: string) {
+    return this.http.get<InvoiceAppointmentSources>(
+      `/invoices/appointment-drafts/sources?day=${encodeURIComponent(day)}`
+    );
+  }
+
+  draftFromAppointment(id: string, input: InvoiceAppointmentDraft, idempotencyKey: string) {
+    return this.http.post<{ invoiceId: string }>(
+      `/invoices/appointment-drafts/${encodeURIComponent(id)}`,
+      input,
+      { idempotencyKey }
+    );
+  }
+
+  suggestAppointmentDescription(id: string, input: InvoiceAppointmentSuggestionInput) {
+    return this.http.post<InvoiceAppointmentSuggestion>(
+      `/invoices/appointment-drafts/${encodeURIComponent(id)}/suggest`,
+      input
+    );
+  }
 
   getInvoiceTime(month?: string) {
     const query = month ? `?month=${encodeURIComponent(month)}` : "";

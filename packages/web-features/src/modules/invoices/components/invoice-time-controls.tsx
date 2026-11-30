@@ -91,11 +91,21 @@ export function InvoiceTimeShortcut() {
   );
 }
 
-export function InvoiceTimeDraftNotice() {
+export function hasInvoiceBillingSource(invoice?: Pick<InvoiceDto, "sourceType">) {
+  return invoice?.sourceType === "time_billing" || invoice?.sourceType === "appointment";
+}
+
+export function InvoiceSourceNotice({ invoice }: { invoice: InvoiceDto }) {
   const { t } = useTranslation();
+  const isDraft = invoice.status === "DRAFT";
+  if (invoice.sourceType !== "appointment" && !isDraft) {
+    return null;
+  }
   return (
     <p className="mb-4 rounded-md border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-      {t("invoiceTime.draftFieldsLocked")}
+      {invoice.sourceType === "appointment"
+        ? t(isDraft ? "invoiceAppointment.draftNotice" : "invoiceAppointment.issuedNotice")
+        : t("invoiceTime.draftFieldsLocked")}
     </p>
   );
 }

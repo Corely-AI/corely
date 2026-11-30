@@ -9,6 +9,11 @@ import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { InvoicesHttpController } from "./adapters/http/invoices.controller";
 import { InvoiceTimeController } from "./adapters/http/invoice-time.controller";
+import { InvoiceAppointmentDraftController } from "./adapters/http/invoice-appointment-draft.controller";
+import { InvoiceAppointmentDraftUseCase } from "./application/use-cases/invoice-appointment-draft.usecase";
+import { ExtInvoiceAppointmentRepository } from "./infrastructure/adapters/ext-invoice-appointment-repository.adapter";
+import { BookingModule } from "../booking/booking.module";
+import { invoiceAppointmentDraftProvider } from "./invoice-appointment.provider";
 import { InvoiceTimeUseCase } from "./application/use-cases/invoice-time.usecase";
 import { ExtInvoiceTimeRepositoryAdapter } from "./infrastructure/adapters/ext-invoice-time-repository.adapter";
 import type { IdGeneratorPort } from "@corely/kernel";
@@ -93,10 +98,12 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
     AccountingModule,
     CatalogModule,
     InventoryModule,
+    BookingModule,
   ],
   controllers: [
     InvoicesHttpController,
     InvoiceTimeController,
+    InvoiceAppointmentDraftController,
     InvoicesPublicController,
     InvoicesInternalController,
     InvoicesCopilotController,
@@ -106,6 +113,8 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
     invoiceMcpProvider,
     PrismaInvoiceRepoAdapter,
     ExtInvoiceTimeRepositoryAdapter,
+    ExtInvoiceAppointmentRepository,
+    invoiceAppointmentDraftProvider,
     {
       provide: InvoiceTimeUseCase,
       useFactory: (
@@ -235,7 +244,8 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
         taxEngine: TaxEngineService,
         unitOfWork: UnitOfWorkPort,
         audit: AuditPort,
-        accounting: InvoiceAccountingAdapter
+        accounting: InvoiceAccountingAdapter,
+        appointments: InvoiceAppointmentDraftUseCase
       ) =>
         new FinalizeInvoiceUseCase({
           logger: new NestLoggerAdapter(),
@@ -248,6 +258,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
           unitOfWork,
           audit,
           accounting,
+          appointments,
           policies: invoiceFinalizationPolicies,
         }),
       inject: [
@@ -260,6 +271,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
         UNIT_OF_WORK,
         AUDIT_PORT,
         InvoiceAccountingAdapter,
+        InvoiceAppointmentDraftUseCase,
       ],
     },
     {

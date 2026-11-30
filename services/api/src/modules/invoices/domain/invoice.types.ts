@@ -4,6 +4,7 @@ export type PdfStatus = "NONE" | "GENERATING" | "READY" | "FAILED";
 
 export type InvoiceSourceType =
   | "time_billing"
+  | "appointment"
   | "manual"
   | "order"
   | "quote"

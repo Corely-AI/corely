@@ -38,6 +38,7 @@ import type { TaxEngineService } from "../../../../tax/application/services/tax-
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { validateInvoiceCurrency, validateInvoiceLineAmounts } from "../../../domain/invoice-money";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import type { InvoiceAppointmentDraftUseCase } from "../invoice-appointment-draft.usecase";
 
 const numberingAttempts = 6;
 
@@ -64,6 +65,7 @@ type Deps = {
     ): Promise<void>;
   };
   policies?: readonly InvoiceFinalizationRegistration[];
+  appointments?: Pick<InvoiceAppointmentDraftUseCase, "verifyIssuance">;
 };
 
 @RequireTenant()
@@ -215,6 +217,17 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
       }
       try {
         await this.useCaseDeps.unitOfWork.withinTransaction(async (tx) => {
+          if (invoice.sourceType === "appointment") {
+            if (!this.useCaseDeps.appointments) {
+              throw new ConflictError("The appointment source could not be verified.");
+            }
+            await this.useCaseDeps.appointments.verifyIssuance(
+              { tenantId, workspaceId },
+              invoice.sourceId,
+              invoice.id,
+              tx
+            );
+          }
           if (invoice.sourceType === "invoice_correction" && invoice.sourceId) {
             await this.useCaseDeps.accounting?.assertCorrectionAllowed(
               tenantId,

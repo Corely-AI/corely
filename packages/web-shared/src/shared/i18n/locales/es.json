@@ -2197,6 +2197,30 @@
       }
     }
   },
+  "invoiceAppointment": {
+    "title": "Borrador desde cita",
+    "help": "Elige el trabajo realizado y revisa el cliente y el importe acordado. La factura se emitirá por separado.",
+    "date": "Fecha de la cita",
+    "source": "Cita",
+    "choose": "Selecciona una cita",
+    "alreadyBilled": "Ya está en una factura",
+    "empty": "No hay citas elegibles en esta fecha.",
+    "loadError": "No se pudieron cargar las citas.",
+    "unavailable": "Tu espacio o función no tiene acceso a las citas. Aún puedes crear una factura manualmente.",
+    "bookedPrice": "Precio de la reserva {{value}}",
+    "suggest": "Sugerir texto",
+    "proposal": "Texto sugerido para la cita {{reference}}",
+    "useSuggestion": "Usar sugerencia",
+    "aiUnavailable": "No hay sugerencias disponibles. Puedes escribir la descripción.",
+    "netCharge": "Importe acordado antes de impuestos ({{currency}})",
+    "confirm": "Confirmo que se realizó el trabajo y que este es el importe total acordado.",
+    "createError": "No se pudo crear el borrador. Actualiza la cita y comprueba el cliente seleccionado.",
+    "refresh": "Actualizar citas",
+    "save": "Crear borrador",
+    "draftNotice": "El cliente y la línea están vinculados a la cita. Cancela el borrador para revisar la cita o el importe.",
+    "issuedNotice": "La línea registra la cita original y la fecha del servicio.",
+    "taxAtIssue": "El impuesto se calcula con la configuración del espacio al emitir la factura."
+  },
   "invoiceTime": {
     "draftFieldsLocked": "El cliente, la moneda y las líneas proceden del tiempo registrado. Para cambiarlos, cancela este borrador y edita los registros de tiempo.",
     "title": "Tiempo",

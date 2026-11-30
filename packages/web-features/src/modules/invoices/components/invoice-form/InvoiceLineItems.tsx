@@ -17,7 +17,7 @@ const UNITS = ["h", "day", "piece", "service"];
 
 interface InvoiceLineItemsProps {
   locale: string;
-  timeInvoice?: InvoiceDto;
+  sourceInvoice?: InvoiceDto;
 }
 
 const parseRateToCents = (raw: string): number => {
@@ -29,7 +29,7 @@ const parseRateToCents = (raw: string): number => {
   return Math.round(parsed * 100);
 };
 
-export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProps) {
   const { t } = useTranslation();
   const {
     register,
@@ -69,10 +69,10 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
             {fields.map((field, index) => {
               const qty = watch(`lineItems.${index}.qty`);
               const unitPriceCents = watch(`lineItems.${index}.unitPriceCents`);
-              const timeLine = timeInvoice?.lineItems[index];
+              const sourceLine = sourceInvoice?.lineItems[index];
               const total =
-                timeInvoice && timeLine
-                  ? invoiceDocumentLineNetCents(timeInvoice, timeLine)
+                sourceInvoice && sourceLine
+                  ? invoiceDocumentLineNetCents(sourceInvoice, sourceLine)
                   : invoiceLineNetCents(qty, unitPriceCents);
               const lineItemError = errors.lineItems?.[index]?.description;
 
@@ -84,7 +84,7 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
                         aria-label={`${t("invoices.description")} ${index + 1}`}
                         data-testid={`invoice-line-description-${index}`}
                         {...register(`lineItems.${index}.description` as const)}
-                        readOnly={Boolean(timeInvoice)}
+                        readOnly={Boolean(sourceInvoice)}
                         placeholder={t("invoices.description")}
                         className="border-0 focus-visible:ring-0 px-0"
                         aria-invalid={Boolean(lineItemError)}
@@ -101,7 +101,7 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
                         data-testid={`invoice-line-qty-${index}`}
                         type="number"
                         {...register(`lineItems.${index}.qty` as const, { valueAsNumber: true })}
-                        readOnly={Boolean(timeInvoice)}
+                        readOnly={Boolean(sourceInvoice)}
                         className="w-16 border-0 focus-visible:ring-0 px-0"
                         min="0"
                         step="any"
@@ -114,7 +114,7 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
                           <Select
                             value={value}
                             onValueChange={onChange}
-                            disabled={Boolean(timeInvoice)}
+                            disabled={Boolean(sourceInvoice)}
                           >
                             <SelectTrigger
                               aria-label={`${t("invoices.focused.unit")} ${index + 1}`}
@@ -148,7 +148,7 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
                           <Input
                             aria-label={`${t("invoices.rate")} ${index + 1}`}
                             data-testid={`invoice-line-rate-${index}`}
-                            readOnly={Boolean(timeInvoice)}
+                            readOnly={Boolean(sourceInvoice)}
                             type="text"
                             inputMode="decimal"
                             value={value / 100}
@@ -163,9 +163,11 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
                       <span className="ml-2 text-sm text-muted-foreground">{currency}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-medium">{formatMoney(total, locale)}</td>
+                  <td className="px-4 py-3 text-right font-medium">
+                    {formatMoney(total, locale, sourceInvoice?.currency)}
+                  </td>
                   <td className="px-4 py-3">
-                    {!timeInvoice && fields.length > 1 && (
+                    {!sourceInvoice && fields.length > 1 && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -185,7 +187,7 @@ export function InvoiceLineItems({ locale, timeInvoice }: InvoiceLineItemsProps)
         </table>
       </div>
 
-      {!timeInvoice && (
+      {!sourceInvoice && (
         <button
           type="button"
           onClick={() => append({ description: "", qty: 1, unit: "h", unitPriceCents: 0 })}

@@ -10,6 +10,17 @@ export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
 export const PdfStatusSchema = z.enum(["NONE", "GENERATING", "READY", "FAILED"]);
 export type PdfStatus = z.infer<typeof PdfStatusSchema>;
 
+export const InvoiceServicePeriodSchema = z
+  .object({
+    startDate: localDateSchema,
+    endDate: localDateSchema,
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    path: ["endDate"],
+    message: "Service period must end on or after its start date.",
+  });
+export type InvoiceServicePeriod = z.infer<typeof InvoiceServicePeriodSchema>;
+
 export const InvoiceLineSchema = z.object({
   id: z.string(),
   description: z.string(),
@@ -54,6 +65,7 @@ export const InvoiceDtoSchema = z.object({
   notes: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
   invoiceDate: localDateSchema.nullable(),
+  servicePeriod: InvoiceServicePeriodSchema.nullish(),
   dueDate: localDateSchema.nullable(),
   issuedAt: utcInstantSchema.nullable(),
   sentAt: utcInstantSchema.nullable(),
@@ -77,6 +89,7 @@ export const InvoiceDtoSchema = z.object({
       "coaching_engagement",
       "invoice_correction",
       "time_billing",
+      "appointment",
     ])
     .nullable()
     .optional(),

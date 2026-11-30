@@ -50,9 +50,13 @@ export interface CustomerOption {
 
 interface CustomerSelectionProps {
   additionalOptions?: CustomerOption[];
+  showSummary?: boolean;
 }
 
-export function CustomerSelection({ additionalOptions = [] }: CustomerSelectionProps) {
+export function CustomerSelection({
+  additionalOptions = [],
+  showSummary = true,
+}: CustomerSelectionProps) {
   const uiCopy = useUiCopy("ui.invoices-invoice-form-customerselection");
   const customersApi = useInvoiceCustomersApi();
   const customerKeys = useInvoiceKeys("customers");
@@ -177,7 +181,7 @@ export function CustomerSelection({ additionalOptions = [] }: CustomerSelectionP
         )}
       </div>
 
-      {selectedCustomer && (
+      {showSummary && selectedCustomer && (
         <div className="space-y-1 rounded-md border border-dashed border-border p-3">
           <div className="text-lg font-semibold">{selectedCustomer.displayName}</div>
           {selectedCustomerAddress && (
