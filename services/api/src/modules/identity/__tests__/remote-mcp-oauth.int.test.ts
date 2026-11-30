@@ -1,22 +1,8 @@
-import supertest from "supertest";
 import { describe, expect, it } from "vitest";
-import {
-  RemoteMcpConnectionsSchema,
-  RemoteMcpConsentResultSchema,
-  RemoteMcpConsentViewSchema,
-} from "@corely/contracts";
-import {
-  createRemoteMcpTestContext,
-  inspectorClient,
-  sdkClient,
-} from "../testkit/remote-mcp-test-context";
+import { RemoteMcpConnectionsSchema, RemoteMcpConsentResultSchema } from "@corely/contracts";
+import { inspectorClient, sdkClient } from "../testkit/remote-mcp-test-context";
+import { openFixture, param, routes } from "../testkit/remote-mcp-oauth-fixture";
 import { ssoTestOrigins, ssoTestProxyKey } from "../testkit/sso-test-context";
-
-const routes = {
-  authorization: "/oauth/mcp/authorize",
-  token: "/oauth/mcp/token",
-  connections: "/identity/mcp-connections",
-} as const;
 
 describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", () => {
   it("exchanges one PKCE code for a narrowly scoped token and rechecks the active account and grant", async () => {
@@ -113,7 +99,18 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", 
         await expect(identity.authenticate(invalid)).rejects.toMatchObject({ status: 401 });
       }
       const foreignIssuer = fixture.createIdentity("https://different.corely.test").identity;
-      await expect(foreignIssuer.authenticate(bearer)).rejects.toMatchObject({ status: 401 });
+      const rotated = fixture.createIdentity(
+        registrations.apiOrigin,
+        true,
+        "c3".repeat(32)
+      ).identity;
+      for (const inactiveIdentity of [foreignIssuer, rotated]) {
+        await expect(inactiveIdentity.authenticate(bearer)).rejects.toMatchObject({ status: 401 });
+        await expect(inactiveIdentity.connections(principal)).resolves.toEqual({
+          enabled: true,
+          connections: [],
+        });
+      }
       await expect(
         fixture.createIdentity(registrations.apiOrigin, false).identity.authenticate(bearer)
       ).rejects.toMatchObject({ status: 404 });
@@ -306,7 +303,7 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", 
   }, 15_000);
 
   it("reuses the host-session Backoffice principal and requires CSRF on consent", async () => {
-    const { fixture, client, authorize } = await openFixture();
+    const { fixture, client, authorize, exchange } = await openFixture();
     try {
       const login = await fixture.login();
       const appSession = await fixture.service.callback(
@@ -329,90 +326,38 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Remote MCP authorization", 
         .set(headers)
         .send({ request })
         .expect(401);
+      const authenticated = { ...headers, "x-csrf-token": boot.body.csrfToken };
       const preview = await client
         .post(bff + "/preview")
-        .set({
-          ...headers,
-          "x-csrf-token": boot.body.csrfToken,
-        })
+        .set(authenticated)
         .send({ request })
         .expect(200);
       expect(preview.body).toMatchObject({
         canApprove: true,
         workspaceName: fixture.workspace.name,
       });
+      const decision = { approval: preview.body.approval, decision: "allow" };
+      await client
+        .post(bff + "/decide")
+        .set(headers)
+        .send(decision)
+        .expect(401);
+      const consent = await client
+        .post(bff + "/decide")
+        .set(authenticated)
+        .send(decision)
+        .expect(200);
+      const { redirectTo } = RemoteMcpConsentResultSchema.parse(consent.body);
+      const issued = await exchange(param(new URL(redirectTo), "code")).expect(200);
+      await expect(
+        fixture.identity.authenticate("Bearer " + issued.body.access_token)
+      ).resolves.toMatchObject({
+        userId: fixture.userId,
+        tenantId: fixture.tenantId,
+        workspaceId: fixture.workspace.id,
+      });
     } finally {
       await fixture.cleanup();
     }
   }, 15_000);
 });
-
-async function openFixture(enabled = true) {
-  const fixture = await createRemoteMcpTestContext({ enabled });
-  await fixture.app.init();
-  const client = supertest(fixture.app.getHttpServer());
-  const browser = {
-    Authorization: `Bearer ${fixture.browserToken}`,
-    Origin: "https://app.corely.test",
-    "X-Workspace-Id": fixture.workspace.id,
-  };
-  const verifier = fixture.crypto.secret();
-  const state = fixture.crypto.secret();
-  const authQuery = {
-    client_id: inspectorClient.id,
-    redirect_uri: inspectorClient.redirectUris[0],
-    response_type: "code",
-    scope: "tasks.read",
-    resource: fixture.registrations.resource,
-    code_challenge: fixture.crypto.challenge(verifier),
-    code_challenge_method: "S256",
-    state,
-  };
-  async function authorize() {
-    const response = await client.get(routes.authorization).query(authQuery).expect(302);
-    const redirect = new URL(response.headers.location);
-    expect(redirect.origin).toBe("https://app.corely.test");
-    expect(redirect.pathname).toBe("/settings/mcp-connections");
-    expect(redirect.search).toBe("");
-    return param(new URL("https://local.test/?" + redirect.hash.slice(1)), "request");
-  }
-  async function preview(request: string) {
-    const response = await client
-      .post(routes.connections + "/preview")
-      .set(browser)
-      .send({ request })
-      .expect(200);
-    return RemoteMcpConsentViewSchema.parse(response.body);
-  }
-  async function decide(approval: string, decision: "allow" | "deny" = "allow") {
-    const response = await client
-      .post(routes.connections + "/decide")
-      .set(browser)
-      .send({ approval, decision })
-      .expect(200);
-    return new URL(RemoteMcpConsentResultSchema.parse(response.body).redirectTo);
-  }
-  function exchange(code: string, overrides: Record<string, string> = {}) {
-    return client
-      .post(routes.token)
-      .type("form")
-      .send({
-        client_id: authQuery.client_id,
-        redirect_uri: authQuery.redirect_uri,
-        resource: authQuery.resource,
-        grant_type: "authorization_code",
-        code_verifier: verifier,
-        code,
-        ...overrides,
-      });
-  }
-  return { fixture, client, browser, state, authQuery, authorize, preview, decide, exchange };
-}
-
-function param(url: URL, name: string) {
-  const value = url.searchParams.get(name);
-  if (!value) {
-    throw new Error(`Missing synthetic OAuth response parameter ${name}`);
-  }
-  return value;
-}
