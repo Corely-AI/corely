@@ -19,9 +19,10 @@ export class PrismaInvoiceReminderSettingsAdapter implements InvoiceReminderSett
     const parsed = WorkspaceInvoiceSettingsSchema.safeParse(workspace?.invoiceSettings ?? {});
     if (!parsed.success) {
       this.logger.warn(`Invalid invoiceSettings for workspace ${workspaceId}; using defaults.`);
-      return normalizeReminderPolicy();
+      return { ...normalizeReminderPolicy(), automaticSend: false };
     }
 
-    return normalizeReminderPolicy(parsed.data.reminderPolicy ?? undefined);
+    const policy = parsed.data.reminderPolicy;
+    return { ...normalizeReminderPolicy(policy), automaticSend: policy != null };
   }
 }

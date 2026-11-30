@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import { beforeEach, describe, expect, it } from "vitest";
 import { SendInvoiceUseCase } from "../send-invoice.usecase";
 import { FakeInvoiceRepository } from "../../../../testkit/fakes/fake-invoice-repo";
@@ -85,6 +86,7 @@ describe("SendInvoiceUseCase", () => {
       invoiceRepo,
       deliveryRepo,
       outbox,
+      unitOfWork: { withinTransaction: (fn) => fn({} as TransactionContext) },
       idGenerator,
       clock,
       reminderSettings,

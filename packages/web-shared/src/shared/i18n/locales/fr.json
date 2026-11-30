@@ -2264,6 +2264,37 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Solde",
+      "outstanding": "Reste à payer",
+      "paid": "Paiements enregistrés",
+      "credited": "Avoirs appliqués",
+      "delivery": "Remise des e-mails",
+      "noDeliveries": "Aucune tentative d’envoi enregistrée.",
+      "queued": "E-mail mis en file d’attente.",
+      "deliveryError": "L’e-mail n’a pas été remis. Consultez l’historique des envois.",
+      "recordSettlement": "Enregistrer un règlement",
+      "settlementHint": "Enregistrez un paiement reçu ou appliquez un avoir approuvé en dehors de Corely.",
+      "settlementKind": "Type de règlement",
+      "payment": "Paiement reçu",
+      "credit": "Avoir approuvé",
+      "creditReference": "Référence du document d’avoir",
+      "amountExceedsBalance": "Le montant dépasse le solde restant dû.",
+      "reviewReminderChanged": "La facture a changé. Vérifiez le solde actuel avant d’envoyer un rappel.",
+      "invalidCredit": "Saisissez la référence et un montant qui ne dépasse pas le solde restant.",
+      "reviewReminder": "Vérifier le rappel de paiement",
+      "reviewReminderHint": "Vérifiez le destinataire et le message avant l’envoi. Corely met en file un rappel par facture et par jour.",
+      "reminderSubject": "Rappel de paiement · {{number}}",
+      "reminderMessage": "Nous vous rappelons qu’il reste {{amount}} à régler sur la facture {{number}}.",
+      "deliveryStatus": {
+        "QUEUED": "En attente d’envoi",
+        "SENT": "Accepté par le prestataire",
+        "DELIVERED": "Remis",
+        "BOUNCED": "Rejeté ou signalé comme indésirable",
+        "FAILED": "Échec",
+        "DELAYED": "Retardé"
+      }
+    },
     "title": "Factures",
     "createInvoice": "Créer une facture",
     "createNewInvoice": "Créer une nouvelle facture",
@@ -2329,6 +2360,7 @@
       "resend": "Renvoyer",
       "record_payment": "Enregistrer le paiement",
       "download_pdf": "Télécharger le PDF",
+      "export_accountant": "Télécharger pour le comptable",
       "send_reminder": "Envoyer un rappel",
       "duplicate": "Dupliquer",
       "export": "Exporter",
@@ -2340,6 +2372,11 @@
       "pendingDescription": "Nous avons commencé à générer le PDF. Veuillez réessayer dans un instant.",
       "stillGeneratingTitle": "Le PDF est toujours en train de générer",
       "stillGeneratingDescription": "Cela peut prendre plus de temps sous charge. Veuillez réessayer dans quelques secondes."
+    },
+    "accountantExport": {
+      "downloaded": "Dossier comptable téléchargé",
+      "unsupported": "Le dossier exige une facture allemande émise en EUR avec des montants de TVA rapprochés.",
+      "pdfUnavailable": "Vérifiez que le PDF de la facture émise est disponible avant de télécharger le dossier."
     },
     "notifications": {
       "created": "Facture créée",

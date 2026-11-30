@@ -2264,6 +2264,37 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Saldo",
+      "outstanding": "Da pagare",
+      "paid": "Pagamenti registrati",
+      "credited": "Crediti applicati",
+      "delivery": "Consegna email",
+      "noDeliveries": "Nessun tentativo di invio registrato.",
+      "queued": "Email messa in coda per l’invio.",
+      "deliveryError": "L’email non è stata consegnata. Controlla la cronologia di consegna.",
+      "recordSettlement": "Registra saldo",
+      "settlementHint": "Registra il denaro ricevuto o applica un credito già approvato fuori da Corely.",
+      "settlementKind": "Tipo di saldo",
+      "payment": "Pagamento ricevuto",
+      "credit": "Credito approvato",
+      "creditReference": "Riferimento del documento di credito",
+      "amountExceedsBalance": "L’importo supera il saldo residuo.",
+      "reviewReminderChanged": "La fattura è cambiata. Controlla il saldo attuale prima di inviare un sollecito.",
+      "invalidCredit": "Inserisci il riferimento del credito e un importo entro il saldo residuo.",
+      "reviewReminder": "Rivedi il promemoria di pagamento",
+      "reviewReminderHint": "Controlla destinatario e messaggio prima dell’invio. Corely mette in coda un promemoria per fattura al giorno.",
+      "reminderSubject": "Promemoria di pagamento · {{number}}",
+      "reminderMessage": "Ti ricordiamo che sulla fattura {{number}} restano da pagare {{amount}}.",
+      "deliveryStatus": {
+        "QUEUED": "In coda",
+        "SENT": "Accettata dal fornitore",
+        "DELIVERED": "Consegnata",
+        "BOUNCED": "Respinta o segnalata come spam",
+        "FAILED": "Non riuscita",
+        "DELAYED": "In ritardo"
+      }
+    },
     "title": "Fatture",
     "createInvoice": "Crea fattura",
     "createNewInvoice": "Crea nuova fattura",
@@ -2329,6 +2360,7 @@
       "resend": "Invia nuovamente",
       "record_payment": "Registra il pagamento",
       "download_pdf": "Scarica PDF",
+      "export_accountant": "Scarica per il commercialista",
       "send_reminder": "Invia promemoria",
       "duplicate": "Duplicato",
       "export": "Esportazione",
@@ -2340,6 +2372,11 @@
       "pendingDescription": "Abbiamo iniziato a generare il PDF. Per favore riprova tra poco.",
       "stillGeneratingTitle": "Il PDF è ancora in fase di generazione",
       "stillGeneratingDescription": "Questa operazione può richiedere più tempo sotto carico. Riprova tra qualche secondo."
+    },
+    "accountantExport": {
+      "downloaded": "Pacchetto contabile scaricato",
+      "unsupported": "Il pacchetto richiede una fattura tedesca emessa in EUR con imposte riconciliate.",
+      "pdfUnavailable": "Verifica che il PDF della fattura emessa sia disponibile prima di scaricare il pacchetto."
     },
     "notifications": {
       "created": "Fattura creata",

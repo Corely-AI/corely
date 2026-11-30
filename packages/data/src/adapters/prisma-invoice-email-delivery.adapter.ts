@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
+import type { TransactionContext } from "@corely/kernel";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   InvoiceEmailDeliveryRepoPort,
@@ -12,9 +14,10 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
 
   async findByIdempotencyKey(
     tenantId: string,
-    idempotencyKey: string
+    idempotencyKey: string,
+    tx?: TransactionContext
   ): Promise<InvoiceEmailDelivery | null> {
-    const row = await this.prisma.invoiceEmailDelivery.findUnique({
+    const row = await getPrismaClient(this.prisma, tx).invoiceEmailDelivery.findUnique({
       where: {
         tenantId_idempotencyKey: {
           tenantId,
@@ -23,6 +26,36 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
       },
     });
     return (row as InvoiceEmailDelivery) || null;
+  }
+
+  async findByReminderDate(
+    tenantId: string,
+    invoiceId: string,
+    reminderDate: string,
+    tx?: TransactionContext
+  ): Promise<InvoiceEmailDelivery | null> {
+    return getPrismaClient(this.prisma, tx).invoiceEmailDelivery.findFirst({
+      where: { tenantId, invoiceId, reminderDate },
+    });
+  }
+
+  async createIfAbsent(
+    delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">,
+    tx: TransactionContext
+  ): Promise<boolean> {
+    const { count } = await getPrismaClient(this.prisma, tx).invoiceEmailDelivery.createMany({
+      data: delivery,
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
+
+  async listRecentForInvoice(tenantId: string, invoiceId: string): Promise<InvoiceEmailDelivery[]> {
+    return this.prisma.invoiceEmailDelivery.findMany({
+      where: { tenantId, invoiceId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 10,
+    });
   }
 
   async findById(tenantId: string, deliveryId: string): Promise<InvoiceEmailDelivery | null> {
@@ -41,6 +74,20 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
       where: { providerMessageId },
     });
     return (row as InvoiceEmailDelivery) || null;
+  }
+
+  async hasUnlinkedResendDelivery(deliveryId: string, to: string): Promise<boolean> {
+    const delivery = await this.prisma.invoiceEmailDelivery.findFirst({
+      where: {
+        id: deliveryId,
+        to: { equals: to, mode: "insensitive" },
+        provider: "resend",
+        providerMessageId: null,
+        status: { in: ["QUEUED", "FAILED"] },
+      },
+      select: { id: true },
+    });
+    return Boolean(delivery);
   }
 
   async create(
@@ -72,7 +119,7 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
     }
   ): Promise<void> {
     await this.prisma.invoiceEmailDelivery.update({
-      where: { id: deliveryId },
+      where: { id: deliveryId, tenantId },
       data: {
         status,
         providerMessageId: opts?.providerMessageId ?? null,
@@ -81,13 +128,38 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
     });
   }
 
+  async recordAcceptedSend(tenantId: string, deliveryId: string, providerMessageId: string) {
+    await this.prisma.invoiceEmailDelivery.updateMany({
+      where: { tenantId, id: deliveryId, providerMessageId: null },
+      data: { status: "SENT", providerMessageId, lastError: null },
+    });
+  }
+
+  async recordSendFailure(tenantId: string, deliveryId: string, lastError: string) {
+    await this.prisma.invoiceEmailDelivery.updateMany({
+      where: {
+        tenantId,
+        id: deliveryId,
+        providerMessageId: null,
+        status: { in: ["QUEUED", "FAILED"] },
+      },
+      data: { status: "FAILED", lastError },
+    });
+  }
+
   async updateStatusByProviderMessageId(
     providerMessageId: string,
     status: InvoiceEmailDeliveryStatus,
-    opts?: { lastError?: string | null }
+    opts?: { lastError?: string | null; to?: string }
   ): Promise<void> {
     await this.prisma.invoiceEmailDelivery.updateMany({
-      where: { providerMessageId },
+      where: {
+        providerMessageId,
+        ...(opts?.to && { to: { equals: opts.to, mode: "insensitive" } }),
+        status: {
+          in: status === "BOUNCED" ? ["SENT", "DELAYED", "DELIVERED"] : ["SENT", "DELAYED"],
+        },
+      },
       data: {
         status,
         lastError: opts?.lastError ?? null,

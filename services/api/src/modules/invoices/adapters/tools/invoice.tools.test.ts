@@ -118,6 +118,25 @@ describe("invoice tools", () => {
     expect(result).toEqual(expect.objectContaining({ ok: false, code: "NOT_FOUND" }));
   });
 
+  it("keeps the payment tool cash-only", async () => {
+    const tool = buildInvoiceTools(app).find(({ name }) => name === "invoice_record_payment");
+    const invocation = { tenantId: "tenant-1", workspaceId: "workspace-1", userId: "user-1" };
+    const payment = { invoiceId: "inv-1", amountCents: 100 };
+    const rejected = await tool?.execute?.({
+      ...invocation,
+      input: { ...payment, creditReference: "EXTERNAL-APPROVAL" },
+    });
+    expect(rejected).toMatchObject({ ok: false });
+    expect(app.recordPayment.execute).not.toHaveBeenCalled();
+
+    const recorded = await tool?.execute?.({ ...invocation, input: payment });
+    expect(recorded).toEqual({ ok: true, invoice });
+    expect(app.recordPayment.execute).toHaveBeenCalledWith(
+      payment,
+      expect.objectContaining({ workspaceId: "workspace-1" })
+    );
+  });
+
   it("invokes invoice_draft_issue_email with workspace scoped context", async () => {
     const tools = buildInvoiceTools(app);
     const draftTool = tools.find((tool) => tool.name === "invoice_draft_issue_email");

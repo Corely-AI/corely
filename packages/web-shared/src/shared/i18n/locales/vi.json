@@ -2280,6 +2280,37 @@
     "hour": "giờ"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Số dư",
+      "outstanding": "Còn phải thu",
+      "paid": "Đã ghi nhận thanh toán",
+      "credited": "Đã cấn trừ",
+      "delivery": "Gửi email",
+      "noDeliveries": "Chưa ghi nhận lần gửi email nào.",
+      "queued": "Email đang chờ gửi.",
+      "deliveryError": "Email chưa đến người nhận. Hãy kiểm tra lịch sử gửi.",
+      "recordSettlement": "Ghi nhận khoản tất toán",
+      "settlementHint": "Ghi nhận tiền đã nhận hoặc cấn trừ khoản đã được phê duyệt bên ngoài Corely.",
+      "settlementKind": "Loại tất toán",
+      "payment": "Đã nhận thanh toán",
+      "credit": "Khoản cấn trừ đã duyệt",
+      "creditReference": "Tham chiếu chứng từ cấn trừ",
+      "amountExceedsBalance": "Số tiền vượt quá số dư còn phải trả.",
+      "reviewReminderChanged": "Hóa đơn đã thay đổi. Hãy kiểm tra số dư hiện tại trước khi gửi lời nhắc.",
+      "invalidCredit": "Nhập tham chiếu chứng từ và số tiền không vượt quá số dư còn phải thu.",
+      "reviewReminder": "Xem lại lời nhắc thanh toán",
+      "reviewReminderHint": "Kiểm tra người nhận và nội dung trước khi gửi. Corely xếp hàng một lời nhắc cho mỗi hóa đơn mỗi ngày.",
+      "reminderSubject": "Nhắc thanh toán · {{number}}",
+      "reminderMessage": "Xin nhắc rằng hóa đơn {{number}} còn phải thanh toán {{amount}}.",
+      "deliveryStatus": {
+        "QUEUED": "Đang chờ gửi",
+        "SENT": "Nhà cung cấp đã tiếp nhận",
+        "DELIVERED": "Đã gửi đến người nhận",
+        "BOUNCED": "Bị trả lại hoặc báo là thư rác",
+        "FAILED": "Thất bại",
+        "DELAYED": "Chậm gửi"
+      }
+    },
     "title": "Hóa đơn",
     "createInvoice": "Tạo hóa đơn",
     "createNewInvoice": "Tạo hóa đơn mới",
@@ -2345,6 +2376,7 @@
       "resend": "Gửi lại",
       "record_payment": "Ghi nhận thanh toán",
       "download_pdf": "Tải PDF",
+      "export_accountant": "Tải cho kế toán",
       "create_correction": "Tạo bản nháp điều chỉnh",
       "send_reminder": "Gửi nhắc nhở",
       "duplicate": "Sao chép",
@@ -2357,6 +2389,11 @@
       "pendingDescription": "Chúng tôi đang khởi tạo bản PDF. Vui lòng thử lại sau giây lát.",
       "stillGeneratingTitle": "PDF vẫn đang được tạo",
       "stillGeneratingDescription": "Khi hệ thống tải cao, quá trình có thể lâu hơn. Vui lòng thử lại sau vài giây."
+    },
+    "accountantExport": {
+      "downloaded": "Đã tải gói hồ sơ kế toán",
+      "unsupported": "Gói hồ sơ yêu cầu hóa đơn Đức đã phát hành bằng EUR với số thuế đã đối chiếu.",
+      "pdfUnavailable": "Hãy kiểm tra PDF của hóa đơn đã phát hành trước khi tải gói hồ sơ kế toán."
     },
     "notifications": {
       "canceled": "Hóa đơn đã bị hủy",

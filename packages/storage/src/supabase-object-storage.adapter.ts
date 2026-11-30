@@ -7,6 +7,8 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { ObjectStoragePort } from "@corely/kernel";
+import { Readable } from "node:stream";
+import { readBoundedObject } from "./read-bounded-object";
 
 export class SupabaseObjectStorageAdapter implements ObjectStoragePort {
   constructor(
@@ -48,9 +50,9 @@ export class SupabaseObjectStorageAdapter implements ObjectStoragePort {
       const result = await this.client.send(new HeadObjectCommand(this.location(args)));
       return {
         exists: true,
-        sizeBytes: result.ContentLength,
-        contentType: result.ContentType,
-        etag: result.ETag,
+        ...(result.ContentLength === undefined ? {} : { sizeBytes: result.ContentLength }),
+        ...(result.ContentType === undefined ? {} : { contentType: result.ContentType }),
+        ...(result.ETag === undefined ? {} : { etag: result.ETag }),
       };
     } catch (error) {
       if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404) {
@@ -68,13 +70,22 @@ export class SupabaseObjectStorageAdapter implements ObjectStoragePort {
         ContentType: args.contentType,
       })
     );
-    return { etag: result.ETag, sizeBytes: args.bytes.length };
+    return {
+      sizeBytes: args.bytes.length,
+      ...(result.ETag === undefined ? {} : { etag: result.ETag }),
+    };
   }
 
   async getObject(args: Parameters<ObjectStoragePort["getObject"]>[0]) {
     const result = await this.client.send(new GetObjectCommand(this.location(args)));
     if (!result.Body) {
       throw new Error("Supabase Storage returned an empty response body");
+    }
+    if (args.maxBytes !== undefined) {
+      if (!(result.Body instanceof Readable)) {
+        throw new Error("A Node.js object stream is required for bounded reads");
+      }
+      return readBoundedObject(result.Body, args.maxBytes);
     }
     return Buffer.from(await result.Body.transformToByteArray());
   }
