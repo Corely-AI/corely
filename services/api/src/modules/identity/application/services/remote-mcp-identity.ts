@@ -411,7 +411,7 @@ export class RemoteMcpIdentity {
       grant.expiresAt > this.now() &&
       this.registrations.client(grant.clientId, grant.redirectUri) &&
       this.crypto.equal(grant.proof, this.crypto.hash(locator.secret))
-      ? grant
+      ? { ...grant, userId: grant.userId, tenantId: grant.tenantId, workspaceId: grant.workspaceId }
       : null;
   }
 
