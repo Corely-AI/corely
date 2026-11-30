@@ -2,6 +2,7 @@ export type InvoiceReminderPolicy = {
   startAfterDays: number;
   maxReminders: number;
   sendOnlyOnWeekdays: boolean;
+  automaticSend?: boolean;
 };
 
 export const DEFAULT_REMINDER_POLICY: InvoiceReminderPolicy = {

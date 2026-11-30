@@ -1,20 +1,17 @@
 import type { InvoiceAggregate } from "./invoice.aggregate";
 import type { InvoiceAction } from "./invoice-capabilities.builder";
-import { fractionalQuantityIssueReason } from "./invoice-money";
 
-export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] {
+export function buildInvoiceActions(
+  invoice: InvoiceAggregate,
+  isOverdue: boolean
+): InvoiceAction[] {
   const actions: InvoiceAction[] = [];
   const { status, totals, id } = invoice;
   const hasDue = totals.dueCents > 0;
 
   switch (status) {
     case "DRAFT": {
-      const hasFractionalQuantity = invoice.lineItems.some(({ qty }) => !Number.isInteger(qty));
-      const issueReason = hasFractionalQuantity
-        ? fractionalQuantityIssueReason
-        : invoice.lineItems.length === 0
-          ? "Add at least one line item"
-          : undefined;
+      const issueReason = invoice.lineItems.length === 0 ? "Add at least one line item" : undefined;
       // Primary: Issue Invoice (via transition, but also as action button)
       actions.push({
         key: "issue",
@@ -89,16 +86,7 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
         dangerous: false,
       });
 
-      // Secondary: Resend Email
-      actions.push({
-        key: "resend",
-        label: "Resend",
-        icon: "Mail",
-        placement: "secondary",
-        enabled: true,
-        dangerous: false,
-        endpoint: { method: "POST", path: `/invoices/${id}/send` },
-      });
+      addResendAction(actions, id, "secondary");
 
       // Secondary: Download PDF
       actions.push({
@@ -117,8 +105,12 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
         label: "Send Reminder",
         icon: "Bell",
         placement: "overflow",
-        enabled: Boolean(invoice.billToEmail),
-        reason: invoice.billToEmail ? undefined : "Customer email required",
+        enabled: isOverdue && Boolean(invoice.billToEmail),
+        reason: invoice.billToEmail
+          ? isOverdue
+            ? undefined
+            : "An overdue balance is required"
+          : "Customer email required",
         dangerous: false,
       });
 
@@ -127,6 +119,7 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
       break;
 
     case "PAID":
+      addResendAction(actions, id, "overflow");
       // Secondary: Download PDF
       actions.push({
         key: "download_pdf",
@@ -159,7 +152,12 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
       break;
 
     case "CANCELED":
-      if (invoice.number && invoice.issuedAt && invoice.payments.length === 0) {
+      if (
+        invoice.number &&
+        invoice.issuedAt &&
+        invoice.payments.length === 0 &&
+        invoice.credits.length === 0
+      ) {
         actions.push({
           key: "create_correction",
           label: "Create correction draft",
@@ -192,7 +190,25 @@ export function buildInvoiceActions(invoice: InvoiceAggregate): InvoiceAction[] 
       break;
   }
 
-  return actions;
+  return invoice.sourceType === "appointment"
+    ? actions.filter((action) => action.key !== "duplicate")
+    : actions;
+}
+
+function addResendAction(
+  actions: InvoiceAction[],
+  id: string,
+  placement: "secondary" | "overflow"
+) {
+  actions.push({
+    key: "resend",
+    label: "Resend",
+    icon: "Mail",
+    placement,
+    enabled: true,
+    dangerous: false,
+    endpoint: { method: "POST", path: `/invoices/${id}/send` },
+  });
 }
 
 function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggregate): void {
@@ -227,7 +243,7 @@ function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggr
 
   // Danger: Cancel (added via transitions, but can also be in actions for overflow menu)
   const canCancel = invoice.status !== "PAID" && invoice.status !== "CANCELED";
-  const hasPayments = invoice.payments.length > 0;
+  const hasSettlement = invoice.payments.length > 0 || invoice.credits.length > 0;
 
   if (canCancel) {
     actions.push({
@@ -235,8 +251,8 @@ function addCommonOverflowActions(actions: InvoiceAction[], invoice: InvoiceAggr
       label: "Cancel Invoice",
       icon: "XCircle",
       placement: "danger",
-      enabled: !hasPayments,
-      reason: hasPayments ? "Cannot cancel invoice with recorded payments" : undefined,
+      enabled: !hasSettlement,
+      reason: hasSettlement ? "Cannot cancel invoice with recorded payments or credits" : undefined,
       dangerous: true,
       confirmTitle: `Cancel Invoice ${invoice.number}?`,
       confirmMessage: "This will void the invoice. This action cannot be undone.",

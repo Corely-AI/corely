@@ -1,6 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 import {
   CreateInvoiceInputSchema,
+  UpdateInvoiceInputSchema,
   InvoiceDtoSchema,
   InvoiceCapabilitiesSchema,
   RequestInvoicePdfOutputSchema,
@@ -94,6 +95,7 @@ export async function invoiceTransport(
     loading?: boolean;
     pdf?: boolean;
     issued?: boolean;
+    accountantExport?: boolean;
     customerDenied?: boolean;
     customerFail?: boolean;
     copilotFail?: boolean;
@@ -102,8 +104,8 @@ export async function invoiceTransport(
   } = {}
 ) {
   let invoice = invoiceFixture();
-  if (options.issued) {
-    invoice = { ...invoice, status: "ISSUED" };
+  if (options.issued || options.accountantExport) {
+    invoice = { ...invoice, status: "ISSUED", issuedAt: date };
   }
   if (options.correction) {
     invoice = { ...invoice, status: "CANCELED", issuedAt: date, notes: "Original invoice notes" };
@@ -192,11 +194,20 @@ export async function invoiceTransport(
             ...invoice,
             id: "created-1",
             status: "DRAFT",
+            servicePeriod: input.servicePeriod,
             lineItems: input.lineItems.map((line, index) => ({ ...line, id: `line-${index + 1}` })),
             ...(options.correction
               ? { number: null, sourceType: "invoice_correction", sourceId: originalInvoice.id }
               : {}),
           };
+        } else if (request.method() === "PATCH" && path === `/api/bff/invoices/${invoice.id}`) {
+          const input = UpdateInvoiceInputSchema.parse({
+            ...(body as object),
+            invoiceId: invoice.id,
+          });
+          if (input.headerPatch?.servicePeriod !== undefined) {
+            invoice = { ...invoice, servicePeriod: input.headerPatch.servicePeriod };
+          }
         }
         await route.fulfill({ json: { invoice } });
         return;
@@ -213,7 +224,7 @@ export async function invoiceTransport(
               }
             : {
                 invoice: displayed,
-                ...(options.pdf || options.issued || options.correction
+                ...(options.pdf || options.issued || options.correction || options.accountantExport
                   ? {
                       capabilities: InvoiceCapabilitiesSchema.parse({
                         status: {
@@ -223,19 +234,29 @@ export async function invoiceTransport(
                         },
                         badges: [],
                         transitions: [],
-                        actions: options.correction
-                          ? canceled
-                            ? canceledCorrectionActions
-                            : correctionDraftActions
-                          : [
+                        actions: options.accountantExport
+                          ? [
                               {
-                                key: options.issued ? "send" : "download_pdf",
-                                label: options.issued ? "Send invoice" : "Download PDF",
-                                placement: "primary",
+                                key: "export_accountant",
+                                label: "Download for accountant",
+                                placement: "overflow",
                                 enabled: true,
                                 dangerous: false,
                               },
-                            ],
+                            ]
+                          : options.correction
+                            ? canceled
+                              ? canceledCorrectionActions
+                              : correctionDraftActions
+                            : [
+                                {
+                                  key: options.issued ? "send" : "download_pdf",
+                                  label: options.issued ? "Send invoice" : "Download PDF",
+                                  placement: "primary",
+                                  enabled: true,
+                                  dangerous: false,
+                                },
+                              ],
                         editability: {
                           canEditHeader: !canceled,
                           canEditDates: !canceled,

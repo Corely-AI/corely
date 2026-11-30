@@ -1,3 +1,5 @@
+import type { TransactionContext } from "@corely/kernel";
+
 /**
  * Gift Threshold Query Port
  *
@@ -12,12 +14,15 @@ export interface GiftThresholdQueryPort {
    * same tenant and calendar year, excluding the expense identified by
    * `excludeExpenseId` (used on updates to avoid counting the current expense).
    */
-  sumGiftsByRecipientForYear(params: {
-    tenantId: string;
-    recipient: string;
-    year: number;
-    excludeExpenseId?: string;
-  }): Promise<number>;
+  sumGiftsByRecipientForYear(
+    params: {
+      tenantId: string;
+      recipient: string;
+      year: number;
+      excludeExpenseId?: string;
+    },
+    tx?: TransactionContext
+  ): Promise<number>;
 }
 
 export const GIFT_THRESHOLD_QUERY_PORT = "expenses/gift-threshold-query-port";

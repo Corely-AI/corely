@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import { invoiceLineNetCents } from "@corely/contracts";
+import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import type { InvoicePdfIssuance } from "@/shared/infrastructure/invoice-pdf-object-key";
 import { InvoicePdfModelPort } from "../../application/ports/invoice-pdf-model.port";
 import { IssuerSnapshot, PaymentDetailsSnapshot } from "../../domain/invoice.types";
 import type { Prisma } from "@prisma/client";
@@ -34,6 +35,7 @@ function readLockedTaxSnapshot(value: unknown):
       taxTotalAmountCents: number;
       totalAmountCents: number;
       vatRateBps?: number;
+      hasVat: boolean;
     }
   | undefined {
   if (!value || typeof value !== "object") {
@@ -54,21 +56,20 @@ function readLockedTaxSnapshot(value: unknown):
   }
 
   const lines = Array.isArray(snapshot.lines) ? snapshot.lines : [];
-  const firstRateBps = lines
-    .map((line) =>
-      typeof line === "object" &&
-      line &&
-      typeof (line as { rateBps?: unknown }).rateBps === "number"
-        ? ((line as { rateBps: number }).rateBps ?? 0)
-        : null
-    )
-    .find((rateBps): rateBps is number => rateBps !== null);
+  const rates = new Set<number>();
+  for (const line of lines) {
+    const rate = (line as { rateBps?: unknown } | null)?.rateBps;
+    if (typeof rate === "number" && Number.isInteger(rate) && rate >= 0) {
+      rates.add(rate);
+    }
+  }
 
   return {
     subtotalAmountCents,
     taxTotalAmountCents,
     totalAmountCents,
-    vatRateBps: firstRateBps ?? undefined,
+    vatRateBps: rates.size === 1 ? rates.values().next().value : undefined,
+    hasVat: taxTotalAmountCents > 0 || [...rates].some((rate) => rate > 0),
   };
 }
 
@@ -76,11 +77,25 @@ function readLockedTaxSnapshot(value: unknown):
 export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async matchesIssuance(workspaceId: string, invoiceId: string, issuance: InvoicePdfIssuance) {
+    return !!(await this.prisma.invoice.findFirst({
+      where: {
+        id: invoiceId,
+        tenantId: workspaceId,
+        number: issuance.number,
+        issuedAt: issuance.issuedAt,
+        status: { not: "DRAFT" },
+      },
+      select: { id: true },
+    }));
+  }
+
   async getInvoicePdfModel(
     tenantId: string,
     invoiceId: string
   ): Promise<{
     invoiceNumber: string;
+    issuedSource?: { workspaceId: string; issuedAt: Date };
     billFromName?: string;
     billFromAddress?: string;
     billToName: string;
@@ -142,21 +157,21 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
       return null;
     }
 
-    const issuerSnapshot = ((invoice as any).issuerSnapshot as IssuerSnapshot | null) ?? undefined;
-    let legalEntity = invoice.legalEntity;
+    const issuerSnapshot = invoice.issuerSnapshot as IssuerSnapshot | null;
+    const currentLegalEntity = invoice.legalEntity ?? workspace?.legalEntity;
+    // A saved issuer describes the issued document, even when optional fields are absent.
+    const legalEntity = issuerSnapshot ? null : currentLegalEntity;
+    const issuerCountry = issuerSnapshot?.address?.country ?? currentLegalEntity?.countryCode;
 
-    if (!legalEntity) {
-      legalEntity = workspace?.legalEntity ?? null;
-    }
-
-    const buildAddress = (address?: {
+    type Address = {
       line1?: string | null;
       line2?: string | null;
       city?: string | null;
       postalCode?: string | null;
       countryCode?: string | null;
       country?: string | null;
-    }) => {
+    };
+    const buildAddress = (address?: Address | null) => {
       if (!address) {
         return undefined;
       }
@@ -171,8 +186,8 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
     };
 
     const billFromAddress =
-      buildAddress(issuerSnapshot?.address as any) ||
-      (legalEntity?.address ? buildAddress(legalEntity.address as any) : undefined);
+      buildAddress(issuerSnapshot?.address ?? (legalEntity?.address as Address | undefined)) ||
+      undefined;
 
     // Build bill-to address
     const addressParts: string[] = [];
@@ -191,38 +206,38 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
     }
     const billToAddress = addressParts.length > 0 ? addressParts.join(", ") : undefined;
 
-    const formatDate = (value: Date | null | undefined) => {
-      if (!value) {
-        return undefined;
-      }
+    const formatDate = (value: Date) => {
       const iso = value.toISOString().slice(0, 10);
       return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
     };
 
     const issueDateValue = invoice.invoiceDate ?? invoice.issuedAt ?? new Date();
-    const issueDate = formatDate(issueDateValue) ?? formatDate(new Date())!;
-    const dueDate = formatDate(invoice.dueDate);
-    const serviceDate = issueDate ? `${issueDate} - ${issueDate}` : undefined;
+    const issueDate = formatDate(issueDateValue);
+    const dueDate = invoice.dueDate ? formatDate(invoice.dueDate) : undefined;
+    const serviceStart = invoice.serviceDateStart && formatDate(invoice.serviceDateStart);
+    const serviceEnd = invoice.serviceDateEnd && formatDate(invoice.serviceDateEnd);
+    const serviceDate =
+      serviceStart && serviceEnd
+        ? serviceStart === serviceEnd
+          ? serviceStart
+          : `${serviceStart} - ${serviceEnd}`
+        : undefined;
 
-    const lockedTaxSnapshot = readLockedTaxSnapshot((invoice as any).taxSnapshot);
-    let subtotalCents = invoice.lines.reduce(
-      (sum, line) => sum + invoiceLineNetCents(line.draftQuantity ?? line.qty, line.unitPriceCents),
-      0
-    );
+    const lockedTaxSnapshot = readLockedTaxSnapshot(invoice.taxSnapshot);
+    const subtotalCents =
+      lockedTaxSnapshot?.subtotalAmountCents ??
+      invoice.lines.reduce((sum, line) => sum + invoiceDocumentLineNetCents(invoice, line), 0);
     let vatCents = lockedTaxSnapshot?.taxTotalAmountCents ?? 0;
     let totalCents = lockedTaxSnapshot?.totalAmountCents ?? subtotalCents;
     let vatRateBps = lockedTaxSnapshot?.vatRateBps ?? 0;
 
-    if (lockedTaxSnapshot) {
-      subtotalCents = lockedTaxSnapshot.subtotalAmountCents;
-      totalCents = lockedTaxSnapshot.totalAmountCents;
-    } else {
+    if (!lockedTaxSnapshot) {
       const taxProfile = await this.prisma.taxProfile.findFirst({
         where: { tenantId: platformTenantId },
         orderBy: { effectiveFrom: "desc" },
       });
 
-      if (taxProfile?.vatEnabled && taxProfile.regime !== "SMALL_BUSINESS") {
+      if (taxProfile?.vatEnabled && taxProfile.regime === "STANDARD_VAT") {
         const rate = await this.prisma.taxRate.findFirst({
           where: {
             tenantId: platformTenantId,
@@ -233,11 +248,9 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
         });
         vatRateBps = rate?.rateBps ?? 0;
       }
-      if (
-        vatRateBps === 0 &&
-        legalEntity?.countryCode === "DE" &&
-        taxProfile?.vatEnabled !== false
-      ) {
+      const usesStandardVat =
+        !taxProfile || (taxProfile.vatEnabled && taxProfile.regime === "STANDARD_VAT");
+      if (vatRateBps === 0 && issuerCountry === "DE" && usesStandardVat) {
         vatRateBps = 1900;
       }
 
@@ -248,7 +261,7 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
     // Format currency helper
     const formatCurrency = (cents: number): string => {
       const amount = cents / 100;
-      const locale = legalEntity?.countryCode === "DE" ? "de-DE" : "en-US";
+      const locale = issuerCountry === "DE" ? "de-DE" : "en-US";
       const formatted = new Intl.NumberFormat(locale, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -261,15 +274,11 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
       description: line.description,
       qty: String(line.draftQuantity ?? line.qty),
       unitPrice: formatCurrency(line.unitPriceCents),
-      lineTotal: formatCurrency(
-        invoiceLineNetCents(line.draftQuantity ?? line.qty, line.unitPriceCents)
-      ),
+      lineTotal: formatCurrency(invoiceDocumentLineNetCents(invoice, line)),
     }));
 
-    const paymentDetailsSnapshot =
-      ((invoice as any).paymentSnapshot as PaymentDetailsSnapshot | null) ??
-      ((invoice as any).paymentDetails as PaymentDetailsSnapshot | null) ??
-      undefined;
+    const paymentDetailsSnapshot = (invoice.paymentSnapshot ??
+      invoice.paymentDetails) as PaymentDetailsSnapshot | null;
     let paymentSnapshot:
       | {
           type?: string;
@@ -326,6 +335,9 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
 
     return {
       invoiceNumber: invoice.number,
+      ...(invoice.issuedAt && invoice.status !== "DRAFT"
+        ? { issuedSource: { workspaceId: invoice.tenantId, issuedAt: invoice.issuedAt } }
+        : {}),
       billFromName: issuerSnapshot?.name ?? legalEntity?.legalName,
       billFromAddress,
       billToName: invoice.billToName || "Unknown",
@@ -337,8 +349,9 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
       items,
       totals: {
         subtotal: formatCurrency(subtotalCents),
-        vatRate: vatRateBps ? `${(vatRateBps / 100).toFixed(0)}%` : undefined,
-        vatAmount: vatRateBps ? formatCurrency(vatCents) : undefined,
+        vatRate: vatRateBps ? `${vatRateBps / 100}%` : undefined,
+        vatAmount:
+          (lockedTaxSnapshot?.hasVat ?? vatRateBps > 0) ? formatCurrency(vatCents) : undefined,
         total: formatCurrency(totalCents),
       },
       notes: invoice.notes || undefined,

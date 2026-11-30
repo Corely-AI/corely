@@ -31,6 +31,7 @@ const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
 const toPrismaLine = ({ qty, ...line }: InvoiceLine) => ({
   ...line,
   qty: Math.ceil(qty),
+  // Legacy column name. Used for the exact quantity on drafts and issued invoices.
   draftQuantity: Number.isInteger(qty) ? null : qty,
 });
 
@@ -72,6 +73,13 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         }
       }
       await this.syncPayments(client, invoice.id, invoice.payments);
+      for (const credit of invoice.credits) {
+        await client.invoiceCreditAdjustment.upsert({
+          where: { id: credit.id, invoiceId: invoice.id, workspaceId },
+          update: {},
+          create: { ...credit, invoiceId: invoice.id, workspaceId },
+        });
+      }
     };
 
     try {
@@ -98,6 +106,14 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
           throw new InvoiceNumberConflictError("Invoice number is already in use.");
         }
         if (
+          target === "InvoiceCreditAdjustment_workspaceId_reference_key" ||
+          (fields?.includes("workspaceId") && fields.includes("reference"))
+        ) {
+          throw new ConflictError(
+            "This credit reference has already been applied in this workspace."
+          );
+        }
+        if (
           target === "Invoice_one_issued_correction_per_original" ||
           (fields?.includes("tenantId") && fields.includes("sourceId"))
         ) {
@@ -108,11 +124,15 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     }
   }
 
-  async create(workspaceId: string, invoice: InvoiceAggregate): Promise<void> {
+  async create(
+    workspaceId: string,
+    invoice: InvoiceAggregate,
+    tx?: TransactionContext
+  ): Promise<void> {
     if (workspaceId !== invoice.tenantId || invoice.status !== "DRAFT") {
       throw new Error("Only a draft belonging to the workspace can be created");
     }
-    await this.prisma.invoice.create({
+    await getPrismaClient(this.prisma, tx).invoice.create({
       data: {
         ...this.invoiceData(invoice),
         id: invoice.id,
@@ -135,6 +155,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       notes: invoice.notes,
       terms: invoice.terms,
       invoiceDate: toPrismaDate(invoice.invoiceDate),
+      serviceDateStart: toPrismaDate(invoice.servicePeriod?.startDate ?? null),
+      serviceDateEnd: toPrismaDate(invoice.servicePeriod?.endDate ?? null),
       dueDate: toPrismaDate(invoice.dueDate),
       issuedAt: invoice.issuedAt,
       sentAt: invoice.sentAt,
@@ -164,11 +186,16 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     };
   }
 
-  async findById(workspaceId: string, id: string): Promise<InvoiceAggregate | null> {
-    const data = await this.prisma.invoice.findFirst({
+  async findById(
+    workspaceId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<InvoiceAggregate | null> {
+    const data = await getPrismaClient(this.prisma, tx).invoice.findFirst({
       where: { id, tenantId: workspaceId },
       include: {
         lines: true,
+        credits: { orderBy: { appliedAt: "asc" } },
         payments: {
           orderBy: { paidAt: "asc" },
         },
@@ -190,6 +217,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       },
       include: {
         lines: true,
+        credits: { orderBy: { appliedAt: "asc" } },
         payments: {
           orderBy: { paidAt: "asc" },
         },
@@ -246,6 +274,13 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       }
     }
 
+    if (filters.dueFrom || filters.dueTo) {
+      where.dueDate = {
+        gte: filters.dueFrom ? (toPrismaDate(filters.dueFrom) ?? undefined) : undefined,
+        lte: filters.dueTo ? (toPrismaDate(filters.dueTo) ?? undefined) : undefined,
+      };
+    }
+
     // New "q" search
     if (filters.q) {
       where.OR = [
@@ -289,9 +324,10 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         take: pageSize,
         skip: cursor ? 1 : (page - 1) * pageSize,
         ...(cursor ? { cursor: { id: cursor } } : {}),
-        orderBy,
+        orderBy: filters.stableRecentOrder ? [{ createdAt: "desc" }, { id: "asc" }] : orderBy,
         include: {
           lines: true,
+          credits: { orderBy: { appliedAt: "asc" } },
           payments: {
             orderBy: { paidAt: "asc" },
           },
@@ -366,6 +402,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
           amountCents: payment.amountCents,
           paidAt: payment.paidAt,
           note: payment.note ?? null,
+          idempotencyKey: payment.idempotencyKey ?? null,
         },
         create: {
           id: payment.id,
@@ -373,6 +410,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
           amountCents: payment.amountCents,
           paidAt: payment.paidAt,
           note: payment.note ?? null,
+          idempotencyKey: payment.idempotencyKey ?? null,
         },
       });
     }
@@ -388,6 +426,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     updatedAt: Date;
     revision: number;
     hiddenFromList: boolean | null;
+    serviceDateStart: Date | null;
+    serviceDateEnd: Date | null;
     lines: Array<{
       id: string;
       description: string;
@@ -395,8 +435,11 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       draftQuantity: number | null;
       unitPriceCents: number;
     }>;
-    payments: Array<{ id: string; amountCents: number; paidAt: Date; note: string | null }>;
+    payments: Prisma.InvoicePaymentGetPayload<object>[];
+    credits: Prisma.InvoiceCreditAdjustmentGetPayload<object>[];
   }) {
+    const serviceStart = fromPrismaDate(data.serviceDateStart);
+    const serviceEnd = fromPrismaDate(data.serviceDateEnd);
     const lineItems: InvoiceLine[] = data.lines.map((line) => ({
       id: line.id,
       description: line.description,
@@ -408,6 +451,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       amountCents: payment.amountCents,
       paidAt: payment.paidAt,
       note: payment.note ?? undefined,
+      idempotencyKey: payment.idempotencyKey ?? undefined,
     }));
 
     return new InvoiceAggregate({
@@ -421,8 +465,17 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       status: data.status as any,
       lineItems,
       payments,
+      credits: data.credits.map(({ id, amountCents, appliedAt, reference, note }) => ({
+        id,
+        amountCents,
+        appliedAt,
+        reference,
+        note: note ?? undefined,
+      })),
       issuedAt: data.issuedAt,
       invoiceDate: fromPrismaDate((data as any).invoiceDate ?? null),
+      servicePeriod:
+        serviceStart && serviceEnd ? { startDate: serviceStart, endDate: serviceEnd } : null,
       dueDate: fromPrismaDate((data as any).dueDate ?? null),
       sentAt: (data as any).sentAt ?? null,
       billToName: (data as any).billToName ?? null,

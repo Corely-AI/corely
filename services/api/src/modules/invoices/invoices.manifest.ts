@@ -50,5 +50,16 @@ export const invoicesAppManifest: AppManifest = {
       order: 10,
       requiresPermissions: ["sales.invoices.read"],
     },
+    {
+      id: "invoice-time",
+      scope: "web",
+      section: "invoices",
+      labelKey: "invoiceTime.title",
+      defaultLabel: "Time",
+      route: "/invoices/time",
+      icon: "Clock",
+      order: 20,
+      requiresPermissions: ["sales.invoices.manage"],
+    },
   ],
 };

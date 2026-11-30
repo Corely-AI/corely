@@ -13,6 +13,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/auth-provider";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import { accountSettingsSectionId, settingsDestinations } from "../settings-navigation";
+import { RemoteMcpSettingsLink } from "./remote-mcp-connections-page";
 
 export default function SettingsPage() {
   const uiCopy = useUiCopy("ui.settings-settingspage");
@@ -75,6 +76,7 @@ export default function SettingsPage() {
             <span className="mt-1 block text-sm text-muted-foreground">{t(description)}</span>
           </Link>
         ))}
+        <RemoteMcpSettingsLink />
       </nav>
 
       <section aria-labelledby={accountSettingsSectionId} className="space-y-4">

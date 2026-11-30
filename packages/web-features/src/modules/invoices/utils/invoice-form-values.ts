@@ -13,6 +13,8 @@ export function invoiceFormValues(invoice: InvoiceDto): Partial<InvoiceFormData>
     notes: invoice.notes ?? undefined,
     terms: invoice.terms ?? undefined,
     invoiceDate: invoice.invoiceDate ? parseISO(invoice.invoiceDate) : new Date(),
+    serviceDateStart: invoice.servicePeriod ? parseISO(invoice.servicePeriod.startDate) : undefined,
+    serviceDateEnd: invoice.servicePeriod ? parseISO(invoice.servicePeriod.endDate) : undefined,
     dueDate: invoice.dueDate ? parseISO(invoice.dueDate) : undefined,
     vatRate: 19,
     lineItems: invoice.lineItems.length
@@ -45,7 +47,11 @@ export function copyInvoiceDraftInput(
     })),
     paymentMethodId: invoice.paymentMethodId ?? undefined,
     ...(isCorrection
-      ? { correctsInvoiceId: invoice.id, legalEntityId: invoice.legalEntityId ?? undefined }
+      ? {
+          correctsInvoiceId: invoice.id,
+          legalEntityId: invoice.legalEntityId ?? undefined,
+          servicePeriod: invoice.servicePeriod ?? undefined,
+        }
       : {}),
   };
 }

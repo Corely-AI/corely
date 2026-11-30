@@ -10,8 +10,17 @@ import { EventHandler, OutboxEvent } from "../outbox/event-handler.interface";
 import { renderEmail } from "@corely/email-templates";
 import { InvoiceEmail, buildInvoiceEmailSubject } from "@corely/email-templates/invoices";
 import { mapToInvoiceEmailProps } from "./invoice-email-props.mapper";
-import { EMAIL_SENDER_PORT, OBJECT_STORAGE_PORT } from "@corely/kernel";
-import type { EmailAttachment, EmailSenderPort, ObjectStoragePort } from "@corely/kernel";
+import {
+  EMAIL_SENDER_PORT,
+  INVOICE_DELIVERY_CALLBACK_TAG,
+  OBJECT_STORAGE_PORT,
+} from "@corely/kernel";
+import type {
+  EmailAttachment,
+  EmailSenderPort,
+  ObjectStoragePort,
+  SendEmailRequest,
+} from "@corely/kernel";
 
 const PDF_ATTACH_WAIT_TIMEOUT_MS = 90_000;
 const PDF_ATTACH_POLL_MS = 1_500;
@@ -23,7 +32,10 @@ export type InvoiceEmailRequestedPayload = {
   to: string;
   cc?: string[];
   bcc?: string[];
+  subject?: string;
   message?: string;
+  reminderRevision?: number;
+  correlateProviderCallback?: true;
   attachPdf?: boolean;
   locale?: string;
   idempotencyKey: string;
@@ -52,11 +64,16 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
     // 1. Load delivery record
     const delivery = await this.deliveryRepo.findById(event.tenantId, payload.deliveryId);
 
-    if (!delivery) {
+    if (!delivery || delivery.invoiceId !== payload.invoiceId || delivery.to !== payload.to) {
       throw new Error(`Delivery record not found: ${payload.deliveryId}`);
     }
 
-    if (delivery.status === "SENT") {
+    if (
+      delivery.providerMessageId ||
+      delivery.status === "SENT" ||
+      delivery.status === "DELIVERED"
+    ) {
+      await this.repo.markInvoiceAsSent(event.tenantId, payload.invoiceId, new Date());
       return;
     }
 
@@ -67,9 +84,11 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
       throw new Error(`Invoice not found: ${payload.invoiceId}`);
     }
     if (invoice.status === "CANCELED") {
-      await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-        lastError: "Invoice was canceled before delivery.",
-      });
+      await this.deliveryRepo.recordSendFailure(
+        event.tenantId,
+        payload.deliveryId,
+        "Invoice was canceled before delivery."
+      );
       return;
     }
 
@@ -86,11 +105,12 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
       viewInvoiceUrl: portalUrl,
     });
 
-    const subject = buildInvoiceEmailSubject(emailProps);
+    const subject = payload.subject?.trim() || buildInvoiceEmailSubject(emailProps);
 
     // 4. Render email template
     const { html, text } = await renderEmail(React.createElement(InvoiceEmail, emailProps));
 
+    let acceptedMessageId: string | undefined;
     try {
       let attachments: EmailAttachment[] | undefined;
       if (payload.attachPdf) {
@@ -102,51 +122,66 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
           }),
         ];
       }
-      if (await this.repo.isInvoiceCanceled(event.tenantId, payload.invoiceId)) {
-        await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-          lastError: "Invoice was canceled before delivery.",
-        });
-        return;
-      }
-
-      // 5. Send email via provider
-      const emailRequest: any = {
+      const emailRequest: SendEmailRequest = {
         tenantId: event.tenantId,
         to: [payload.to],
         subject,
         html,
         text,
-        attachments,
         idempotencyKey: payload.idempotencyKey,
+        ...(payload.correlateProviderCallback && {
+          tags: [{ name: INVOICE_DELIVERY_CALLBACK_TAG, value: payload.deliveryId }],
+        }),
+        ...(attachments && { attachments }),
+        ...(event.correlationId && { headers: { "X-Correlation-ID": event.correlationId } }),
+        ...(payload.cc && { cc: payload.cc }),
+        ...(payload.bcc && { bcc: payload.bcc }),
       };
 
-      if (event.correlationId) {
-        emailRequest.headers = { "X-Correlation-ID": event.correlationId };
+      // Recheck after rendering and waiting for attachments, just before the provider call.
+      const isReminder =
+        payload.reminderRevision !== undefined ||
+        payload.idempotencyKey.startsWith("invoice-reminder/");
+      const stopped = isReminder
+        ? !(await this.repo.canSendReminder(
+            event.tenantId,
+            payload.invoiceId,
+            payload.reminderRevision
+          ))
+        : await this.repo.isInvoiceCanceled(event.tenantId, payload.invoiceId);
+      if (stopped) {
+        await this.deliveryRepo.recordSendFailure(
+          event.tenantId,
+          payload.deliveryId,
+          isReminder
+            ? "The invoice changed or was settled before reminder delivery."
+            : "Invoice was canceled before delivery."
+        );
+        return;
       }
-      if (payload.cc) {
-        emailRequest.cc = payload.cc;
-      }
-      if (payload.bcc) {
-        emailRequest.bcc = payload.bcc;
-      }
-
       const result = await this.emailSender.sendEmail(emailRequest);
-
-      await this.repo.markInvoiceAsSent(event.tenantId, payload.invoiceId, new Date());
-
-      // 6. Update delivery record to SENT
-      await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "SENT", {
-        providerMessageId: result.providerMessageId,
-      });
+      acceptedMessageId = result.providerMessageId;
+      await this.deliveryRepo.recordAcceptedSend(
+        event.tenantId,
+        payload.deliveryId,
+        acceptedMessageId
+      );
     } catch (error) {
-      // Update delivery record to FAILED
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-        lastError: errorMessage,
-      });
-
+      if (acceptedMessageId !== undefined) {
+        // The provider already accepted this email. Keep it linked even if the invoice changes.
+        await this.deliveryRepo.recordAcceptedSend(
+          event.tenantId,
+          payload.deliveryId,
+          acceptedMessageId
+        );
+      } else {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        await this.deliveryRepo.recordSendFailure(event.tenantId, payload.deliveryId, errorMessage);
+      }
       throw error; // Re-throw to mark outbox event as failed
     }
+
+    await this.repo.markInvoiceAsSent(event.tenantId, payload.invoiceId, new Date());
   }
 
   private async resolveInvoicePdfAttachment(params: {

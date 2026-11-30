@@ -29,15 +29,17 @@ import {
 import type { InvoiceEmailDraftLanguage, UpdateInvoiceInput } from "@corely/contracts";
 import { InvoiceFooter } from "../components/InvoiceFooter";
 import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
+import { InvoiceReceivables } from "../components/invoice-receivables";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
-
 import { generateInvoiceNumber } from "../utils/invoice-generators";
+import { useInvoiceSettlement } from "../hooks/use-invoice-settlement";
 import { useSendInvoice } from "../hooks/use-send-invoice";
+import { useInvoiceAccountantExport } from "../hooks/use-invoice-accountant-export";
 import { useInvoicePdfDownload } from "../hooks/use-invoice-pdf-download";
+import * as invoiceSource from "../components/invoice-time-controls";
 import { downloadInvoiceExportCsv } from "../utils/invoice-export";
-
 import { CustomerSelection } from "../components/invoice-form/CustomerSelection";
 import { InvoiceMetadata } from "../components/invoice-form/InvoiceMetadata";
 import { InvoiceLineItems } from "../components/invoice-form/InvoiceLineItems";
@@ -64,26 +66,24 @@ export default function InvoiceDetailPage() {
     queryKey: invoiceQueryKeys.detail(id ?? ""),
     queryFn: () => (id ? invoicesApi.getInvoice(id) : Promise.reject("Missing id")),
     enabled: Boolean(id),
+    refetchInterval: ({ state }) =>
+      state.data?.invoice.emailDeliveries?.some(
+        (delivery) =>
+          (delivery.status === "QUEUED" ||
+            delivery.status === "SENT" ||
+            delivery.status === "DELAYED" ||
+            delivery.status === "FAILED") &&
+          Date.now() - new Date(delivery.createdAt).getTime() < 5 * 60_000
+      )
+        ? 5_000
+        : false,
   });
 
   const invoice = invoiceData?.invoice;
+  const sourceInvoice = invoiceSource.hasInvoiceBillingSource(invoice) ? invoice : undefined;
   const originalInvoiceId = invoice?.sourceType === "invoice_correction" ? invoice.sourceId : null;
   const capabilities = invoiceData?.capabilities;
   const isViewOnly = invoice ? invoice.status !== "DRAFT" : false;
-  const outstandingGrossDueCents = useMemo(() => {
-    if (!invoice) {
-      return 0;
-    }
-
-    const dueCents = Math.max(0, invoice.totals?.dueCents ?? 0);
-    const totalMinusPaidCents = Math.max(
-      0,
-      (invoice.totals?.totalCents ?? 0) - (invoice.totals?.paidCents ?? 0)
-    );
-
-    // Prefer the gross outstanding amount if backend dueCents is lower.
-    return Math.max(dueCents, totalMinusPaidCents);
-  }, [invoice]);
 
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -91,17 +91,13 @@ export default function InvoiceDetailPage() {
     isOpen: sendDialogOpen,
     setIsOpen: setSendDialogOpen,
     isSending,
+    isReminder,
     currentInvoice,
     openSendDialog,
     handleSend: handleSendInvoice,
   } = useSendInvoice();
 
-  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
-  const [paymentAmount, setPaymentAmount] = useState<string>("");
-  const [paymentDate, setPaymentDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10)
-  );
-  const [paymentNote, setPaymentNote] = useState<string>("");
+  const settlement = useInvoiceSettlement(invoice);
 
   const methods = useForm<InvoiceFormData>({
     resolver: zodResolver(invoiceFormSchema),
@@ -127,10 +123,7 @@ export default function InvoiceDetailPage() {
       return;
     }
     reset(invoiceFormValues(invoice));
-    setPaymentAmount(
-      outstandingGrossDueCents > 0 ? (outstandingGrossDueCents / 100).toFixed(2) : ""
-    );
-  }, [invoice, outstandingGrossDueCents, reset]);
+  }, [invoice, reset]);
 
   const { downloadPdfWithWait, ensureInvoicePdfDefaults, logPdfDebug } = useInvoicePdfDownload({
     id,
@@ -188,7 +181,7 @@ export default function InvoiceDetailPage() {
     },
     [id, invoice, queryClient]
   );
-
+  const downloadAccountantExport = useInvoiceAccountantExport();
   const handleAction = useCallback(
     async (actionKey: string) => {
       if (!id || !invoice) {
@@ -221,7 +214,7 @@ export default function InvoiceDetailPage() {
             await downloadPdfWithWait(id, { forceRegenerate: true });
             return;
           case "record_payment":
-            setPaymentDialogOpen(true);
+            settlement.openDialog();
             return;
           case "cancel":
             await invoicesApi.cancelInvoice(id);
@@ -242,6 +235,9 @@ export default function InvoiceDetailPage() {
             navigate(`/invoices/${draft.id}`);
             return;
           }
+          case "export_accountant":
+            await downloadAccountantExport(invoice);
+            return;
           case "export":
             downloadInvoiceExportCsv(invoice, i18n.language);
             toast.success(t("common.success"));
@@ -250,7 +246,7 @@ export default function InvoiceDetailPage() {
             navigate(`/audit?entity=invoice&id=${id}`);
             return;
           case "send_reminder":
-            toast.info(t("invoices.notifications.reminderSoon"));
+            await openSendDialog(invoice, "reminder");
             return;
         }
         void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id ?? "") });
@@ -265,10 +261,12 @@ export default function InvoiceDetailPage() {
     [
       downloadPdfWithWait,
       ensureInvoicePdfDefaults,
+      downloadAccountantExport,
       i18n.language,
       id,
       invoice,
-      invoice?.status,
+      settlement.openDialog,
+      openSendDialog,
       navigate,
       queryClient,
       t,
@@ -290,20 +288,19 @@ export default function InvoiceDetailPage() {
         notes: createInput.notes,
         terms: createInput.terms,
       };
-
       if (isDraft) {
-        headerPatch.customerPartyId = createInput.customerPartyId;
-        headerPatch.currency = createInput.currency;
+        headerPatch.customerPartyId = sourceInvoice ? undefined : createInput.customerPartyId;
+        headerPatch.currency = sourceInvoice ? undefined : createInput.currency;
         headerPatch.invoiceDate = createInput.invoiceDate;
+        headerPatch.servicePeriod = createInput.servicePeriod;
         headerPatch.dueDate = createInput.dueDate;
         headerPatch.paymentMethodId = createInput.paymentMethodId;
       }
 
       const updateInput: Omit<UpdateInvoiceInput, "invoiceId"> = {
         headerPatch,
-        ...(isDraft ? { lineItems: createInput.lineItems } : {}),
+        ...(isDraft && !sourceInvoice ? { lineItems: createInput.lineItems } : {}),
       };
-
       await updateInvoice.mutateAsync(updateInput);
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id ?? "") });
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
@@ -316,39 +313,6 @@ export default function InvoiceDetailPage() {
     } catch {
       // errors handled by mutation
     }
-  };
-
-  const recordPayment = () => {
-    if (!id) {
-      return;
-    }
-    const amountCents = Math.round(parseFloat(paymentAmount || "0") * 100);
-    if (!amountCents || Number.isNaN(amountCents)) {
-      toast.error(t("invoices.errors.invalidAmount"));
-      return;
-    }
-    setIsProcessing(true);
-    invoicesApi
-      .recordPayment({
-        invoiceId: id,
-        amountCents,
-        paidAt: paymentDate ? new Date(paymentDate).toISOString() : undefined,
-        note: paymentNote || undefined,
-      })
-      .then(() => {
-        setPaymentDialogOpen(false);
-        setPaymentNote("");
-        void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.detail(id ?? "") });
-        void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
-        toast.success(t("common.success"));
-      })
-      .catch((err) => {
-        console.error("Record payment failed", err);
-        toast.error(t("invoices.payments.recordFailed"));
-      })
-      .finally(() => {
-        setIsProcessing(false);
-      });
   };
 
   if (isLoading) {
@@ -387,7 +351,7 @@ export default function InvoiceDetailPage() {
         <InvoiceDetailHeader
           invoice={invoice}
           capabilities={capabilities}
-          isProcessing={isProcessing}
+          isProcessing={isProcessing || settlement.dialogProps.isProcessing}
           onTransition={handleTransition}
           onAction={handleAction}
         />
@@ -401,6 +365,7 @@ export default function InvoiceDetailPage() {
             {t("invoices.viewCorrectedInvoice")}
           </Button>
         )}
+        <invoiceSource.InvoiceTimeSourceLink invoice={invoice} />
 
         {invoice.status === "DRAFT" && (
           <InvoiceDraftGuidanceSlot workspaceId={activeWorkspace?.id} />
@@ -412,23 +377,16 @@ export default function InvoiceDetailPage() {
           invoice={currentInvoice || invoice}
           onSend={handleSendInvoice}
           isSending={isSending}
+          isReminder={isReminder}
         />
 
         <InvoicePaymentDialog
-          open={paymentDialogOpen}
-          onOpenChange={setPaymentDialogOpen}
-          paymentAmount={paymentAmount}
-          paymentDate={paymentDate}
-          paymentNote={paymentNote}
-          onPaymentAmountChange={setPaymentAmount}
-          onPaymentDateChange={setPaymentDate}
-          onPaymentNoteChange={setPaymentNote}
-          onSave={recordPayment}
-          isProcessing={isProcessing}
-          dueCents={outstandingGrossDueCents}
-          locale={i18n.t("common.locale")}
+          {...settlement.dialogProps}
+          locale={locale}
           currency={invoice.currency}
         />
+
+        <InvoiceReceivables invoice={invoice} locale={locale} />
 
         <InvoiceCopilotPanel
           invoiceId={invoice.id}
@@ -443,19 +401,22 @@ export default function InvoiceDetailPage() {
               {uiCopy("this-invoice-is-finalized")}
             </div>
           )}
+          {sourceInvoice && <invoiceSource.InvoiceSourceNotice invoice={sourceInvoice} />}
           <Card>
             <CardContent className="p-4 sm:p-8 space-y-8">
               <fieldset disabled={isViewOnly} className="min-w-0 space-y-8">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  <CustomerSelection additionalOptions={additionalCustomerOptions} />
+                  <fieldset disabled={Boolean(sourceInvoice)} className="min-w-0">
+                    <CustomerSelection additionalOptions={additionalCustomerOptions} />
+                  </fieldset>
                   <InvoiceMetadata onGenerateInvoiceNumber={generateInvoiceNumber} />
                 </div>
 
-                <InvoiceLineItems locale={locale} />
+                <InvoiceLineItems locale={locale} sourceInvoice={sourceInvoice} />
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <InvoiceNotes />
-                  <InvoiceTotals locale={locale} />
+                  <InvoiceTotals locale={locale} sourceInvoice={sourceInvoice} />
                 </div>
 
                 <InvoiceFooter

@@ -29,6 +29,15 @@ export function bffTarget(path: string, app: SsoAppKey): string | undefined {
   if (target === "/identity/permissions/effective") {
     return target;
   }
+  if (
+    app === "app-center" &&
+    (/^\/identity\/mcp-connections(?:\/(?:preview|decide|[a-f0-9-]{36}))?$/.test(target) ||
+      /^\/mcp-finance\/(?:tools\/[a-z_]+|approvals\/[a-f0-9-]{36}(?:\/(?:confirm|cancel))?)$/.test(
+        target
+      ))
+  ) {
+    return target;
+  }
   return routes[app].some((root) => target === `/${root}` || target.startsWith(`/${root}/`))
     ? target
     : undefined;

@@ -67,12 +67,20 @@ Design and implementation of the AI features.
 
 Backend specific documentation.
 
+- [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
+
 - [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
+- [Invoice accountant handoff](./backend/invoice-accountant-handoff.md) — private PDF and reconciliation package for manual review
+- [Project time and monthly invoices](./tasks/572-project-time-invoicing.md) — timer, time corrections, and draft creation
+- [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
+- [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
 - [Recurring checklists](./backend/recurring-checklists.md) — one task per assignee/local day, checkbox snapshots and bounded background recurrence
-- [Employee tasks](./backend/employee-tasks.md) — Daily Work lifecycle, ownership, permissions and replay/version guarantees
+- [Employee tasks](./backend/employee-tasks.md) — Daily Work lifecycle, access, replay/version guarantees and read-only tool lookup
+- [Remote Daily Work MCP pilot](./backend/remote-daily-work-mcp.md) — endpoint setup, verification and disablement
+- [Backoffice MCP finance drafts](./backend/finance-mcp-drafts.md) — preview, confirmation, invoice scopes and rollback
 - [Operational requests](./backend/operational-requests.md) — private drafts, reviewer routing and supporting documents
 - [Private Knowledge procedures](./backend/knowledge-procedures.md) — owner and review metadata, publication history and authorized file access
 - [Published procedure discovery verification](./tasks/324-published-procedure-search.md)
@@ -102,6 +110,7 @@ Frontend guidelines and specific docs.
 - [Shared UI Package](./frontend/shared-ui.md)
 - [Localization and catalog ownership](./frontend/localization.md)
 - [App Center](./frontend/app-center.md) — workspace directory on `app.corely.one`, app-specific Backoffice menus and UI evidence
+- [Backoffice browser task lookup](./frontend/backoffice-webmcp.md) — opt-in WebMCP pilot, setup and disablement
 - [Requests in App Center](./frontend/app-center.md#requests) — signed-in intake, request queue and client updates
 - [Focused surface diagnostics](./observability/focused-surfaces.md) — sanitized request observations, release reports and pilot operations gates
 - [Focused app UX verification](./frontend/focused-ux-verification.md) — accessibility corrections, locale/keyboard checks and responsive evidence
@@ -194,6 +203,7 @@ General developer guides and references.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
 - [Corely CLI](backend/corely-cli.md) - pilot packaging, production ingress, sign-in, workspace selection, and rollback.
+- [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)
 - [Resumable pilot setup](./platform/pilot-setup.md) — private OpenBuk checkpoints, explicit publication and manually shared staff invitations

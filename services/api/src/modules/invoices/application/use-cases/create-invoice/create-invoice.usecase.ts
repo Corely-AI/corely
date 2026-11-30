@@ -6,6 +6,7 @@ import {
   NotFoundError,
   type Result,
   type TimeService,
+  type TransactionContext,
   type UseCaseContext,
   type UseCaseError,
   ValidationError,
@@ -18,10 +19,17 @@ import { type CreateInvoiceInput, type CreateInvoiceOutput } from "@corely/contr
 import { type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import type { InvoiceMcpDraftOptions } from "../shared/invoice-mcp-draft-options";
 import { type CustomerQueryPort } from "../../ports/customer-query.port";
 import { type PaymentMethodQueryPort } from "../../ports/payment-method-query.port";
 import { type LegalEntityQueryPort } from "../../ports/legal-entity-query.port";
 import { validateInvoiceCurrency, validateInvoiceLineAmounts } from "../../../domain/invoice-money";
+
+type CreateInvoiceCommand = CreateInvoiceInput & {
+  transaction?: TransactionContext;
+  timeBillingMonth?: string;
+  appointmentBillingId?: string;
+};
 
 type Deps = {
   logger: LoggerPort;
@@ -36,12 +44,16 @@ type Deps = {
 };
 
 @RequireTenant()
-export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, CreateInvoiceOutput> {
+export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, CreateInvoiceOutput> {
   constructor(private readonly useCaseDeps: Deps) {
     super({ logger: useCaseDeps.logger });
   }
 
-  protected validate(input: CreateInvoiceInput): CreateInvoiceInput {
+  executeMcpDraft(input: CreateInvoiceInput, ctx: UseCaseContext, options: InvoiceMcpDraftOptions) {
+    return this.handle(this.validate({ ...input, transaction: options.transaction }), ctx, options);
+  }
+
+  protected validate(input: CreateInvoiceCommand) {
     if (!input.customerPartyId) {
       throw new ValidationError("customerPartyId is required");
     }
@@ -49,7 +61,10 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, Create
     if (!Array.isArray(input.lineItems) || input.lineItems.length === 0) {
       throw new ValidationError("At least one line item is required");
     }
-    validateInvoiceLineAmounts(input.lineItems);
+    validateInvoiceLineAmounts(
+      input.lineItems,
+      input.timeBillingMonth ? "time_billing" : undefined
+    );
     if (input.correctsInvoiceId && (input.sourceType || input.sourceId)) {
       throw new ValidationError("An invoice correction cannot specify a second source.");
     }
@@ -57,13 +72,15 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, Create
   }
 
   protected async handle(
-    input: CreateInvoiceInput,
-    ctx: UseCaseContext
+    input: CreateInvoiceCommand,
+    ctx: UseCaseContext,
+    options?: InvoiceMcpDraftOptions
   ): Promise<Result<CreateInvoiceOutput, UseCaseError>> {
     if (!ctx.workspaceId) {
       return err(new ValidationError("workspaceId missing from context"));
     }
 
+    let inheritedServicePeriod: InvoiceAggregate["servicePeriod"] = null;
     if (input.correctsInvoiceId) {
       const original = await this.useCaseDeps.invoiceRepo.findById(
         ctx.workspaceId,
@@ -81,6 +98,9 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, Create
         return err(new ValidationError("Only a canceled, unpaid issued invoice can be corrected."));
       }
       await this.useCaseDeps.accounting.assertCorrectionAllowed(ctx.tenantId, original.id);
+      if (input.servicePeriod === undefined) {
+        inheritedServicePeriod = original.servicePeriod;
+      }
     }
 
     const customer = await this.useCaseDeps.customerQuery.getCustomerBillingSnapshot(
@@ -125,6 +145,12 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, Create
       notes: input.notes,
       terms: input.terms,
       invoiceDate,
+      servicePeriod: input.servicePeriod
+        ? {
+            startDate: parseLocalDate(input.servicePeriod.startDate),
+            endDate: parseLocalDate(input.servicePeriod.endDate),
+          }
+        : inheritedServicePeriod,
       dueDate,
       lineItems: lines,
       createdAt,
@@ -142,8 +168,19 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, Create
             }
           : undefined,
       },
-      sourceType: input.correctsInvoiceId ? "invoice_correction" : (input.sourceType ?? null),
-      sourceId: input.correctsInvoiceId ?? input.sourceId ?? null,
+      sourceType: input.appointmentBillingId
+        ? "appointment"
+        : input.timeBillingMonth
+          ? "time_billing"
+          : input.correctsInvoiceId
+            ? "invoice_correction"
+            : (input.sourceType ?? null),
+      sourceId:
+        input.appointmentBillingId ??
+        input.timeBillingMonth ??
+        input.correctsInvoiceId ??
+        input.sourceId ??
+        null,
       // New snapshots
       legalEntityId: input.legalEntityId ?? null,
       paymentMethodId: input.paymentMethodId ?? null,
@@ -151,8 +188,11 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceInput, Create
       paymentSnapshot: paymentSnapshot ?? null,
     });
 
-    await this.useCaseDeps.invoiceRepo.create(ctx.workspaceId, aggregate);
-
-    return ok({ invoice: toInvoiceDto(aggregate) });
+    const invoice = toInvoiceDto(aggregate);
+    options?.verify?.(invoice);
+    if (!options?.previewOnly) {
+      await this.useCaseDeps.invoiceRepo.create(ctx.workspaceId, aggregate, input.transaction);
+    }
+    return ok({ invoice });
   }
 }

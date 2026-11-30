@@ -10,7 +10,6 @@
 import { type InvoiceAggregate } from "./invoice.aggregate";
 import { type InvoiceStatus } from "./invoice.types";
 import { buildInvoiceActions } from "./invoice-actions";
-import { fractionalQuantityIssueReason } from "./invoice-money";
 
 // -----------------------------------------------------------------------------
 // Types (mirroring contracts, but domain-local for computation)
@@ -103,22 +102,33 @@ const STATUS_CONFIG: Record<InvoiceStatus, { label: string; tone: StatusTone }> 
 
 export class InvoiceCapabilitiesBuilder {
   private readonly invoice: InvoiceAggregate;
-  private readonly now: Date;
+  private readonly todayLocalDate: string;
 
-  constructor(invoice: InvoiceAggregate, now: Date = new Date()) {
+  constructor(invoice: InvoiceAggregate, todayLocalDate = new Date().toISOString().slice(0, 10)) {
     this.invoice = invoice;
-    this.now = now;
+    this.todayLocalDate = todayLocalDate;
   }
 
   build(): InvoiceCapabilities {
-    return {
+    const capabilities: InvoiceCapabilities = {
       status: this.buildStatusCapability(),
       badges: this.buildBadges(),
       transitions: this.buildTransitions(),
-      actions: buildInvoiceActions(this.invoice),
+      actions: buildInvoiceActions(this.invoice, this.isOverdue()),
       editability: this.buildEditability(),
       audit: this.buildAuditInfo(),
     };
+    if (this.invoice.status !== "DRAFT" && this.invoice.number && this.invoice.issuedAt) {
+      capabilities.actions.push({
+        key: "export_accountant",
+        label: "Download for accountant",
+        icon: "Download",
+        placement: "overflow",
+        enabled: true,
+        dangerous: false,
+      });
+    }
+    return capabilities;
   }
 
   private buildStatusCapability(): InvoiceStatusCapability {
@@ -132,26 +142,13 @@ export class InvoiceCapabilitiesBuilder {
 
   private buildBadges(): InvoiceBadge[] {
     const badges: InvoiceBadge[] = [];
-    const { status, totals, dueDate, sentAt } = this.invoice;
+    const { status, totals, sentAt } = this.invoice;
 
-    // OVERDUE: status in [ISSUED, SENT] AND dueDate < today AND dueCents > 0
-    if ((status === "ISSUED" || status === "SENT") && dueDate && totals.dueCents > 0) {
-      const dueDateObj = new Date(dueDate);
-      const today = new Date(this.now);
-      today.setHours(0, 0, 0, 0);
-      dueDateObj.setHours(0, 0, 0, 0);
-
-      if (dueDateObj < today) {
-        badges.push({
-          key: "OVERDUE",
-          label: "Overdue",
-          tone: "warning",
-        });
-      }
+    if (this.isOverdue()) {
+      badges.push({ key: "OVERDUE", label: "Overdue", tone: "warning" });
     }
 
-    // PARTIALLY_PAID: 0 < paidCents < totalCents
-    if (totals.paidCents > 0 && totals.paidCents < totals.totalCents) {
+    if (totals.paidCents > 0 && totals.dueCents > 0) {
       badges.push({
         key: "PARTIALLY_PAID",
         label: "Partially Paid",
@@ -171,6 +168,14 @@ export class InvoiceCapabilitiesBuilder {
     return badges;
   }
 
+  private isOverdue(): boolean {
+    const { status, dueDate, totals } = this.invoice;
+    return (
+      (status === "ISSUED" || status === "SENT") &&
+      Boolean(dueDate && dueDate < this.todayLocalDate && totals.dueCents > 0)
+    );
+  }
+
   private buildTransitions(): InvoiceTransition[] {
     const transitions: InvoiceTransition[] = [];
     const { status, lineItems, customerPartyId, payments } = this.invoice;
@@ -186,8 +191,6 @@ export class InvoiceCapabilitiesBuilder {
             reason = "Customer is required";
           } else if (!hasLineItems) {
             reason = "At least one line item is required";
-          } else if (lineItems.some(({ qty }) => !Number.isInteger(qty))) {
-            reason = fractionalQuantityIssueReason;
           }
 
           transitions.push({
@@ -224,12 +227,14 @@ export class InvoiceCapabilitiesBuilder {
 
         // ISSUED → CANCELED (only if no payments)
         {
-          const hasPayments = payments.length > 0;
+          const hasPayments = payments.length > 0 || this.invoice.credits.length > 0;
           transitions.push({
             to: "CANCELED",
             label: "Cancel Invoice",
             enabled: !hasPayments,
-            reason: hasPayments ? "Cannot cancel invoice with recorded payments" : undefined,
+            reason: hasPayments
+              ? "Cannot cancel invoice with recorded payments or credits"
+              : undefined,
             dangerous: true,
             confirmTitle: `Cancel Invoice ${this.invoice.number}?`,
             confirmMessage:
@@ -242,12 +247,14 @@ export class InvoiceCapabilitiesBuilder {
       case "SENT":
         // SENT → CANCELED (only if no payments)
         {
-          const hasPayments = payments.length > 0;
+          const hasPayments = payments.length > 0 || this.invoice.credits.length > 0;
           transitions.push({
             to: "CANCELED",
             label: "Cancel Invoice",
             enabled: !hasPayments,
-            reason: hasPayments ? "Cannot cancel invoice with recorded payments" : undefined,
+            reason: hasPayments
+              ? "Cannot cancel invoice with recorded payments or credits"
+              : undefined,
             dangerous: true,
             confirmTitle: `Cancel Invoice ${this.invoice.number}?`,
             confirmMessage:
@@ -277,7 +284,7 @@ export class InvoiceCapabilitiesBuilder {
         return {
           canEditHeader: true,
           canEditDates: true,
-          canEditLineItems: true,
+          canEditLineItems: this.invoice.sourceType !== "time_billing",
         };
 
       case "ISSUED":
@@ -328,7 +335,7 @@ export class InvoiceCapabilitiesBuilder {
  */
 export function buildInvoiceCapabilities(
   invoice: InvoiceAggregate,
-  now: Date = new Date()
+  todayLocalDate?: string
 ): InvoiceCapabilities {
-  return new InvoiceCapabilitiesBuilder(invoice, now).build();
+  return new InvoiceCapabilitiesBuilder(invoice, todayLocalDate).build();
 }

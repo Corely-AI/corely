@@ -27,6 +27,7 @@ import { InvoiceMetadata } from "../components/invoice-form/InvoiceMetadata";
 import { InvoiceLineItems } from "../components/invoice-form/InvoiceLineItems";
 import { InvoiceTotals } from "../components/invoice-form/InvoiceTotals";
 import { InvoiceNotes } from "../components/invoice-form/InvoiceNotes";
+import { InvoiceAppointmentDialog } from "../components/invoice-appointment-dialog";
 
 const FREELANCER_INFO = {
   name: "Manh Ha Doan",
@@ -38,9 +39,6 @@ const FREELANCER_INFO = {
 
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 
-const hasFractionalQuantity = (lines: InvoiceFormData["lineItems"]) =>
-  lines.some(({ qty }) => Number.isFinite(qty) && !Number.isInteger(qty));
-
 export default function NewInvoicePage() {
   const runtime = useInvoiceRuntime();
   const invoicesApi = useInvoicesApi();
@@ -51,6 +49,7 @@ export default function NewInvoicePage() {
   const queryClient = useQueryClient();
 
   const [targetStatus] = useState<InvoiceStatus>("ISSUED");
+  const [appointmentOpen, setAppointmentOpen] = useState(false);
 
   const methods = useForm<InvoiceFormData>({
     resolver: zodResolver(invoiceFormSchema),
@@ -62,12 +61,11 @@ export default function NewInvoicePage() {
 
   const {
     handleSubmit,
-    formState: { isSubmitting },
+    formState: { isSubmitting, isDirty },
     setValue,
     watch,
   } = methods;
   useInvoiceDraftGuard("invoice-new", methods.formState.isDirty);
-  const savesDraft = hasFractionalQuantity(watch("lineItems"));
 
   // Submit mutation
   const createInvoiceMutation = useMutation({
@@ -121,25 +119,21 @@ export default function NewInvoicePage() {
   const onSubmit = async (data: InvoiceFormData) => {
     try {
       const invoice = await createInvoiceMutation.mutateAsync(data);
-      const savesDraft = hasFractionalQuantity(data.lineItems);
       const finalStatus = await runStatusFlow(
         invoice.id,
         invoice.status ?? "DRAFT",
-        savesDraft ? "DRAFT" : targetStatus,
+        targetStatus,
         data.paymentMethodId
       );
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
-      const successMessage = savesDraft
-        ? "invoices.fractionalDraftSaved"
-        : finalStatus === targetStatus
-          ? "invoices.created"
-          : "invoices.savedUnchanged";
+      const successMessage =
+        finalStatus === targetStatus ? "invoices.created" : "invoices.savedUnchanged";
       toast.success(t(successMessage));
       flushSync(() => {
         methods.reset(data);
         runtime?.registerDraft("invoice-new", false);
       });
-      navigate(savesDraft ? `/invoices/${invoice.id}` : "/invoices");
+      navigate("/invoices");
     } catch {
       // handled in mutation callbacks
     }
@@ -155,7 +149,14 @@ export default function NewInvoicePage() {
             </Button>
             <h1 className="text-h1 text-foreground">{t("invoices.createNewInvoice")}</h1>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setAppointmentOpen(true)}
+              disabled={isDirty || isSubmitting || createInvoiceMutation.isPending}
+            >
+              {t("invoiceAppointment.title")}
+            </Button>
             <Button
               variant="outline"
               onClick={() => navigate("/invoices")}
@@ -171,9 +172,7 @@ export default function NewInvoicePage() {
             >
               {isSubmitting || createInvoiceMutation.isPending
                 ? t("invoices.creating")
-                : savesDraft
-                  ? t("invoices.saveFractionalDraft")
-                  : t("invoices.createInvoice")}
+                : t("invoices.createInvoice")}
             </Button>
           </div>
         </div>
@@ -207,9 +206,6 @@ export default function NewInvoicePage() {
 
               {/* Line items table */}
               <InvoiceLineItems locale={locale} />
-              {savesDraft && (
-                <p className="text-sm text-muted-foreground">{t("invoices.fractionalDraftHelp")}</p>
-              )}
 
               {/* Notes and Totals */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -225,6 +221,7 @@ export default function NewInvoicePage() {
             </CardContent>
           </Card>
         </form>
+        {appointmentOpen && <InvoiceAppointmentDialog onClose={() => setAppointmentOpen(false)} />}
       </div>
     </FormProvider>
   );

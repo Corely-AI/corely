@@ -14,12 +14,20 @@ import type {
   InvoiceDto,
   InvoiceCapabilities,
   RecordPaymentInput,
+  SendInvoiceOutput,
   UpdateInvoiceInput,
   ListInvoicesInput,
   ListInvoicesOutput,
   GenerateInvoiceShareLinkInput,
   GenerateInvoiceShareLinkOutput,
   GetInvoiceShareLinkOutput,
+  InvoiceTimeState,
+  InvoiceTimeCommand,
+  InvoiceTimeCommandResult,
+  InvoiceAppointmentDraft,
+  InvoiceAppointmentSources,
+  InvoiceAppointmentSuggestion,
+  InvoiceAppointmentSuggestionInput,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
@@ -31,6 +39,38 @@ export type InvoicePdfResponse = RequestInvoicePdfOutput & {
 
 export class InvoicesApi {
   constructor(private readonly http: FeatureHttpClient = apiClient) {}
+
+  getAppointmentSources(day: string) {
+    return this.http.get<InvoiceAppointmentSources>(
+      `/invoices/appointment-drafts/sources?day=${encodeURIComponent(day)}`
+    );
+  }
+
+  draftFromAppointment(id: string, input: InvoiceAppointmentDraft, idempotencyKey: string) {
+    return this.http.post<{ invoiceId: string }>(
+      `/invoices/appointment-drafts/${encodeURIComponent(id)}`,
+      input,
+      { idempotencyKey }
+    );
+  }
+
+  suggestAppointmentDescription(id: string, input: InvoiceAppointmentSuggestionInput) {
+    return this.http.post<InvoiceAppointmentSuggestion>(
+      `/invoices/appointment-drafts/${encodeURIComponent(id)}/suggest`,
+      input
+    );
+  }
+
+  getInvoiceTime(month?: string) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : "";
+    return this.http.get<InvoiceTimeState>(`/invoices/time/tracker${query}`);
+  }
+
+  runInvoiceTimeCommand(command: InvoiceTimeCommand, idempotencyKey: string) {
+    return this.http.post<InvoiceTimeCommandResult>("/invoices/time/tracker", command, {
+      idempotencyKey,
+    });
+  }
 
   /**
    * Create a new invoice
@@ -140,22 +180,18 @@ export class InvoicesApi {
       bcc?: string[];
       attachPdf?: boolean;
       idempotencyKey?: string;
+      reminderDueCents?: number;
     }
-  ): Promise<InvoiceDto> {
+  ): Promise<SendInvoiceOutput> {
     const requestIdempotencyKey = payload?.idempotencyKey ?? this.http.generateIdempotencyKey();
     const requestPayload = {
       ...(payload || {}),
       idempotencyKey: requestIdempotencyKey,
     };
-    const result = await this.http.post<{ invoice: InvoiceDto }>(
-      `/invoices/${id}/send`,
-      requestPayload,
-      {
-        idempotencyKey: requestIdempotencyKey,
-        correlationId: this.http.generateCorrelationId(),
-      }
-    );
-    return result.invoice;
+    return this.http.post<SendInvoiceOutput>(`/invoices/${id}/send`, requestPayload, {
+      idempotencyKey: requestIdempotencyKey,
+      correlationId: this.http.generateCorrelationId(),
+    });
   }
 
   /**
@@ -231,19 +267,29 @@ export class InvoicesApi {
     );
   }
 
+  async downloadAccountantExport(id: string): Promise<Blob> {
+    const response = await this.http.request<Response>(
+      `/invoices/${encodeURIComponent(id)}/accountant-export`,
+      { method: "GET" },
+      { parseJson: false }
+    );
+    return response.blob();
+  }
+
   /**
    * Record a payment for an invoice
    */
   async recordPayment(input: RecordPaymentInput): Promise<InvoiceDto> {
-    const result = await this.http.post<{ invoice: InvoiceDto }>(
-      `/invoices/${input.invoiceId}/payments`,
-      { amountCents: input.amountCents, paidAt: input.paidAt, note: input.note },
+    const { invoiceId, ...settlement } = input;
+    const result = await this.http.post<InvoiceDto | { invoice: InvoiceDto }>(
+      `/invoices/${invoiceId}/payments`,
+      settlement,
       {
-        idempotencyKey: this.http.generateIdempotencyKey(),
+        idempotencyKey: input.idempotencyKey ?? this.http.generateIdempotencyKey(),
         correlationId: this.http.generateCorrelationId(),
       }
     );
-    return result.invoice;
+    return "invoice" in result ? result.invoice : result;
   }
 
   /**

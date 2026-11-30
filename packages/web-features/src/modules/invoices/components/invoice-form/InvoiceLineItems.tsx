@@ -7,12 +7,17 @@ import { Button } from "@corely/ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { type InvoiceFormData } from "../../schemas/invoice-form.schema";
 import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
-import { invoiceLineNetCents } from "@corely/contracts";
+import {
+  invoiceDocumentLineNetCents,
+  invoiceLineNetCents,
+  type InvoiceDto,
+} from "@corely/contracts";
 
 const UNITS = ["h", "day", "piece", "service"];
 
 interface InvoiceLineItemsProps {
   locale: string;
+  sourceInvoice?: InvoiceDto;
 }
 
 const parseRateToCents = (raw: string): number => {
@@ -24,7 +29,7 @@ const parseRateToCents = (raw: string): number => {
   return Math.round(parsed * 100);
 };
 
-export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProps) {
   const { t } = useTranslation();
   const {
     register,
@@ -64,7 +69,11 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
             {fields.map((field, index) => {
               const qty = watch(`lineItems.${index}.qty`);
               const unitPriceCents = watch(`lineItems.${index}.unitPriceCents`);
-              const total = invoiceLineNetCents(qty, unitPriceCents);
+              const sourceLine = sourceInvoice?.lineItems[index];
+              const total =
+                sourceInvoice && sourceLine
+                  ? invoiceDocumentLineNetCents(sourceInvoice, sourceLine)
+                  : invoiceLineNetCents(qty, unitPriceCents);
               const lineItemError = errors.lineItems?.[index]?.description;
 
               return (
@@ -75,6 +84,7 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
                         aria-label={`${t("invoices.description")} ${index + 1}`}
                         data-testid={`invoice-line-description-${index}`}
                         {...register(`lineItems.${index}.description` as const)}
+                        readOnly={Boolean(sourceInvoice)}
                         placeholder={t("invoices.description")}
                         className="border-0 focus-visible:ring-0 px-0"
                         aria-invalid={Boolean(lineItemError)}
@@ -91,6 +101,7 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
                         data-testid={`invoice-line-qty-${index}`}
                         type="number"
                         {...register(`lineItems.${index}.qty` as const, { valueAsNumber: true })}
+                        readOnly={Boolean(sourceInvoice)}
                         className="w-16 border-0 focus-visible:ring-0 px-0"
                         min="0"
                         step="any"
@@ -100,7 +111,11 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
                         control={control}
                         name={`lineItems.${index}.unit` as const}
                         render={({ field: { value, onChange } }) => (
-                          <Select value={value} onValueChange={onChange}>
+                          <Select
+                            value={value}
+                            onValueChange={onChange}
+                            disabled={Boolean(sourceInvoice)}
+                          >
                             <SelectTrigger
                               aria-label={`${t("invoices.focused.unit")} ${index + 1}`}
                               className="w-20 h-8 border-0"
@@ -133,6 +148,7 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
                           <Input
                             aria-label={`${t("invoices.rate")} ${index + 1}`}
                             data-testid={`invoice-line-rate-${index}`}
+                            readOnly={Boolean(sourceInvoice)}
                             type="text"
                             inputMode="decimal"
                             value={value / 100}
@@ -147,9 +163,11 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
                       <span className="ml-2 text-sm text-muted-foreground">{currency}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-medium">{formatMoney(total, locale)}</td>
+                  <td className="px-4 py-3 text-right font-medium">
+                    {formatMoney(total, locale, sourceInvoice?.currency)}
+                  </td>
                   <td className="px-4 py-3">
-                    {fields.length > 1 && (
+                    {!sourceInvoice && fields.length > 1 && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -169,15 +187,17 @@ export function InvoiceLineItems({ locale }: InvoiceLineItemsProps) {
         </table>
       </div>
 
-      <button
-        type="button"
-        onClick={() => append({ description: "", qty: 1, unit: "h", unitPriceCents: 0 })}
-        data-testid="add-invoice-line"
-        className="w-full border-2 border-dashed border-accent rounded-lg py-3 px-4 text-accent hover:bg-accent/5 transition-colors flex items-center justify-center gap-2"
-      >
-        <Plus className="h-4 w-4" />
-        {t("invoices.addLine")}
-      </button>
+      {!sourceInvoice && (
+        <button
+          type="button"
+          onClick={() => append({ description: "", qty: 1, unit: "h", unitPriceCents: 0 })}
+          data-testid="add-invoice-line"
+          className="w-full border-2 border-dashed border-accent rounded-lg py-3 px-4 text-accent hover:bg-accent/5 transition-colors flex items-center justify-center gap-2"
+        >
+          <Plus className="h-4 w-4" />
+          {t("invoices.addLine")}
+        </button>
+      )}
     </div>
   );
 }

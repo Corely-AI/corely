@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InvoiceEmailDeliveryStatusSchema } from "./send-invoice.schema";
 import { CurrencyCodeSchema } from "../money/currency.schema";
 
 import { CustomerDtoSchema } from "../customers/customer.types";
@@ -9,6 +10,17 @@ export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
 
 export const PdfStatusSchema = z.enum(["NONE", "GENERATING", "READY", "FAILED"]);
 export type PdfStatus = z.infer<typeof PdfStatusSchema>;
+
+export const InvoiceServicePeriodSchema = z
+  .object({
+    startDate: localDateSchema,
+    endDate: localDateSchema,
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    path: ["endDate"],
+    message: "Service period must end on or after its start date.",
+  });
+export type InvoiceServicePeriod = z.infer<typeof InvoiceServicePeriodSchema>;
 
 export const InvoiceLineSchema = z.object({
   id: z.string(),
@@ -26,15 +38,34 @@ export const InvoicePaymentSchema = z.object({
 });
 export type InvoicePaymentDto = z.infer<typeof InvoicePaymentSchema>;
 
+export const InvoiceCreditAdjustmentSchema = z.object({
+  id: z.string(),
+  reference: z.string(),
+  amountCents: z.number().int().positive(),
+  appliedAt: utcInstantSchema,
+  note: z.string().optional(),
+});
+export type InvoiceCreditAdjustmentDto = z.infer<typeof InvoiceCreditAdjustmentSchema>;
+
 export const InvoiceTotalsSchema = z.object({
   subtotalCents: z.number().int(),
   taxCents: z.number().int(),
   discountCents: z.number().int(),
   totalCents: z.number().int(),
   paidCents: z.number().int(),
+  creditedCents: z.number().int().nonnegative().optional(),
   dueCents: z.number().int(),
 });
 export type InvoiceTotalsDto = z.infer<typeof InvoiceTotalsSchema>;
+
+export const InvoiceEmailDeliverySummarySchema = z.object({
+  id: z.string(),
+  to: z.string(),
+  status: InvoiceEmailDeliveryStatusSchema,
+  createdAt: utcInstantSchema,
+  updatedAt: utcInstantSchema,
+});
+export type InvoiceEmailDeliverySummary = z.infer<typeof InvoiceEmailDeliverySummarySchema>;
 
 export const InvoiceDtoSchema = z.object({
   id: z.string(),
@@ -54,6 +85,7 @@ export const InvoiceDtoSchema = z.object({
   notes: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
   invoiceDate: localDateSchema.nullable(),
+  servicePeriod: InvoiceServicePeriodSchema.nullish(),
   dueDate: localDateSchema.nullable(),
   issuedAt: utcInstantSchema.nullable(),
   sentAt: utcInstantSchema.nullable(),
@@ -61,6 +93,9 @@ export const InvoiceDtoSchema = z.object({
   updatedAt: utcInstantSchema,
   lineItems: z.array(InvoiceLineSchema),
   payments: z.array(InvoicePaymentSchema).optional(),
+  credits: z.array(InvoiceCreditAdjustmentSchema).optional(),
+  emailDeliveries: z.array(InvoiceEmailDeliverySummarySchema).optional(),
+  receivablesTimeZone: z.string().optional(),
   totals: InvoiceTotalsSchema,
   pdfStorageKey: z.string().nullable().optional(),
   pdfGeneratedAt: utcInstantSchema.nullable().optional(),
@@ -69,7 +104,16 @@ export const InvoiceDtoSchema = z.object({
   pdfFailureReason: z.string().nullable().optional(),
   // Sales source tracking
   sourceType: z
-    .enum(["order", "quote", "deal", "manual", "coaching_engagement", "invoice_correction"])
+    .enum([
+      "order",
+      "quote",
+      "deal",
+      "manual",
+      "coaching_engagement",
+      "invoice_correction",
+      "time_billing",
+      "appointment",
+    ])
     .nullable()
     .optional(),
   sourceId: z.string().nullable().optional(),

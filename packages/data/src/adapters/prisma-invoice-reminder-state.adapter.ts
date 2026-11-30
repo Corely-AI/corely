@@ -54,13 +54,18 @@ export class PrismaInvoiceReminderStateAdapter implements InvoiceReminderStatePo
             SELECT r."id"
             FROM "billing"."InvoiceReminderState" r
             JOIN "billing"."Invoice" i
-              ON i."id" = r."invoiceId" AND i."tenantId" = r."tenantId"
+              ON i."id" = r."invoiceId" AND i."tenantId" = r."workspaceId"
             WHERE r."tenantId" = ${tenantId}
               AND r."workspaceId" = ${workspaceId}
               AND r."nextReminderAt" IS NOT NULL
               AND r."nextReminderAt" <= ${now}
               AND (r."lockedAt" IS NULL OR r."lockedAt" < ${lockExpiresAt})
-              AND i."status" NOT IN ('PAID', 'CANCELED')
+              AND i."status" = 'SENT'
+              ${
+                options.todayLocalDate
+                  ? Prisma.sql`AND (i."dueDate" IS NULL OR i."dueDate" <= CAST(${options.todayLocalDate} AS date) - CAST(${options.graceDays ?? 1} AS integer))`
+                  : Prisma.empty
+              }
             ORDER BY r."nextReminderAt" ASC
             LIMIT ${options.limit}
             FOR UPDATE SKIP LOCKED

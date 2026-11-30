@@ -17,6 +17,7 @@ import {
 import { type UpdateInvoiceInput, type UpdateInvoiceOutput } from "@corely/contracts";
 import { type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import type { InvoiceMcpDraftOptions } from "../shared/invoice-mcp-draft-options";
 import { type CustomerQueryPort } from "../../ports/customer-query.port";
 import { type PaymentMethodQueryPort } from "../../ports/payment-method-query.port";
 import { type LegalEntityQueryPort } from "../../ports/legal-entity-query.port";
@@ -36,6 +37,14 @@ type Deps = {
 export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, UpdateInvoiceOutput> {
   constructor(private readonly useCaseDeps: Deps) {
     super({ logger: useCaseDeps.logger });
+  }
+
+  executeMcpDraft(
+    input: UpdateInvoiceInput,
+    ctx: UseCaseContext,
+    options: InvoiceMcpDraftOptions & { revision: number }
+  ) {
+    return this.handle(this.validate(input), ctx, options);
   }
 
   protected validate(input: UpdateInvoiceInput): UpdateInvoiceInput {
@@ -59,15 +68,53 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
 
   protected async handle(
     input: UpdateInvoiceInput,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    options?: InvoiceMcpDraftOptions & { revision: number }
   ): Promise<Result<UpdateInvoiceOutput, UseCaseError>> {
     if (!ctx.workspaceId) {
       return err(new ValidationError("workspaceId missing from context"));
     }
 
-    const invoice = await this.useCaseDeps.invoiceRepo.findById(ctx.workspaceId, input.invoiceId);
+    const invoice = await this.useCaseDeps.invoiceRepo.findById(
+      ctx.workspaceId,
+      input.invoiceId,
+      ...(options?.transaction ? [options.transaction] : [])
+    );
     if (!invoice) {
       return err(new NotFoundError("Invoice not found"));
+    }
+    if (options && (invoice.status !== "DRAFT" || invoice.revision !== options.revision)) {
+      return err(new ConflictError("Invoice draft changed since approval."));
+    }
+    const isSourceDraft =
+      invoice.status === "DRAFT" &&
+      (invoice.sourceType === "time_billing" || invoice.sourceType === "appointment");
+    if (isSourceDraft) {
+      const { customerPartyId, currency } = input.headerPatch ?? {};
+      const changesCustomer =
+        customerPartyId !== undefined && customerPartyId !== invoice.customerPartyId;
+      const changesCurrency = currency !== undefined && currency !== invoice.currency;
+      const changesLines =
+        input.lineItems &&
+        (input.lineItems.length !== invoice.lineItems.length ||
+          input.lineItems.some((line, index) => {
+            const original = invoice.lineItems[index];
+            return (
+              (line.id !== undefined && line.id !== original.id) ||
+              line.description !== original.description ||
+              line.qty !== original.qty ||
+              line.unitPriceCents !== original.unitPriceCents
+            );
+          }));
+      if (changesCustomer || changesCurrency || changesLines) {
+        return err(
+          new ConflictError(
+            invoice.sourceType === "appointment"
+              ? "The customer, currency, and line are linked to the appointment. Cancel this draft to review its source again."
+              : "The customer, currency, and lines are linked to billed time. Cancel this draft to edit its time entries."
+          )
+        );
+      }
     }
     const expectedRevision = invoice.revision;
 
@@ -84,7 +131,7 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
       };
     } | null = null;
 
-    if (input.headerPatch?.customerPartyId !== undefined) {
+    if (!isSourceDraft && input.headerPatch?.customerPartyId !== undefined) {
       if (invoice.status !== "DRAFT") {
         return err(new ConflictError("Cannot change customer after finalize"));
       }
@@ -144,28 +191,28 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
       if (input.headerPatch) {
         invoice.updateHeader(
           {
-            customerPartyId: input.headerPatch.customerPartyId,
-            currency: input.headerPatch.currency,
+            customerPartyId: isSourceDraft ? undefined : input.headerPatch.customerPartyId,
+            currency: isSourceDraft ? undefined : input.headerPatch.currency,
             notes: input.headerPatch.notes,
             terms: input.headerPatch.terms,
           },
           now
         );
 
-        if (
-          input.headerPatch.invoiceDate !== undefined ||
-          input.headerPatch.dueDate !== undefined
-        ) {
+        const { invoiceDate, servicePeriod, dueDate } = input.headerPatch;
+        if (invoiceDate !== undefined || servicePeriod !== undefined || dueDate !== undefined) {
           invoice.updateDates(
             {
-              invoiceDate:
-                input.headerPatch.invoiceDate !== undefined
-                  ? parseLocalDate(input.headerPatch.invoiceDate)
+              invoiceDate: invoiceDate === undefined ? undefined : parseLocalDate(invoiceDate),
+              servicePeriod: servicePeriod
+                ? {
+                    startDate: parseLocalDate(servicePeriod.startDate),
+                    endDate: parseLocalDate(servicePeriod.endDate),
+                  }
+                : servicePeriod === null
+                  ? null
                   : undefined,
-              dueDate:
-                input.headerPatch.dueDate !== undefined
-                  ? parseLocalDate(input.headerPatch.dueDate)
-                  : undefined,
+              dueDate: dueDate === undefined ? undefined : parseLocalDate(dueDate),
             },
             now
           );
@@ -192,7 +239,7 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
         invoice.setBillToSnapshot(draftCustomerSnapshot);
       }
 
-      if (input.lineItems) {
+      if (input.lineItems && !isSourceDraft) {
         const newLines = input.lineItems.map((line) => ({
           id: line.id ?? this.useCaseDeps.idGenerator.newId(),
           description: line.description,
@@ -208,8 +255,15 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
       return err(new ConflictError((error as Error).message));
     }
 
-    await this.useCaseDeps.invoiceRepo.save(ctx.workspaceId, invoice, { expectedRevision });
+    const dto = toInvoiceDto(invoice);
+    options?.verify?.(dto);
+    if (!options?.previewOnly) {
+      await this.useCaseDeps.invoiceRepo.save(ctx.workspaceId, invoice, {
+        expectedRevision,
+        ...(options?.transaction && { tx: options.transaction }),
+      });
+    }
 
-    return ok({ invoice: toInvoiceDto(invoice) });
+    return ok({ invoice: dto });
   }
 }

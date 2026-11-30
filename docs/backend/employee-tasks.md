@@ -74,6 +74,27 @@ Unknown event types and malformed facts remain failures. This acknowledgement ha
 notification or workflow side effect; future delivery consumers must extend it explicitly.
 No separate worker or provider delivery is introduced.
 
+## Daily Work lookup for tools
+
+The Tasks owner exposes a read-only lookup that resolves the current tenant and workspace
+membership, `tasks.read`, Tasks and People enablement, and staff or manager visibility through
+the standard list policy. The lookup accepts an optional `status` of `OPEN` (default) or
+`COMPLETED`. The shared contract rejects other fields. Each result contains up to 10 summaries
+with the task ID, title, status, due time, update time, and a Backoffice source link. The UTC
+`retrievedAt` records when the API retrieved the result. `truncated` indicates whether additional
+visible tasks matched. An authorized lookup with no matches returns an empty list.
+
+For the Backoffice WebMCP pilot, `BACKOFFICE_WEBMCP_ENABLED` defaults to `false`. When enabled,
+the authenticated API exposes `GET /tasks/tool-lookup/access` for eligibility and
+`POST /tasks/tool-lookup` for the lookup. Use the verified active workspace header on both
+requests. Responses use `Cache-Control: private, no-store`. Configure `WEB_BASE_URL` to the
+Backoffice origin so citations open `/tasks?task=<id>`. The Daily Work route applies its own
+authorization in the active workspace. Task titles are user-authored content.
+
+The direct Tasks operation can also serve a separately authorized remote MCP adapter.
+The browser switch only controls the Backoffice HTTP adapter. Existing Copilot task tools
+keep their own contracts and approval behavior.
+
 ## Verification and limits
 
 See the [delivery record](../tasks/312-employee-tasks.md) for fresh checks and UI evidence.

@@ -4,26 +4,54 @@ import { useFormContext, Controller } from "react-hook-form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { type InvoiceFormData } from "../../schemas/invoice-form.schema";
 import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
-import { invoiceLineNetCents } from "@corely/contracts";
+import { invoiceLineNetCents, type InvoiceDto } from "@corely/contracts";
 
 const AVAILABLE_VAT_RATES = [0, 7, 19];
 
 interface InvoiceTotalsProps {
   locale: string;
+  sourceInvoice?: InvoiceDto;
 }
 
-export function InvoiceTotals({ locale }: InvoiceTotalsProps) {
+export function InvoiceTotals({ locale, sourceInvoice }: InvoiceTotalsProps) {
   const { t } = useTranslation();
   const { watch, control } = useFormContext<InvoiceFormData>();
 
   const lineItems = watch("lineItems") || [];
   const vatRate = watch("vatRate") || 0;
 
-  const subtotalCents = lineItems.reduce(
-    (sum, item) => sum + invoiceLineNetCents(item.qty, item.unitPriceCents),
-    0
-  );
-  const vatCents = Math.round(subtotalCents * (vatRate / 100));
+  if (sourceInvoice?.sourceType === "appointment") {
+    const { currency, issuedAt, totals } = sourceInvoice;
+    return (
+      <dl className="space-y-3 border-t border-border pt-6 text-sm">
+        <div className="flex justify-between gap-4">
+          <dt>{t("invoices.totalAmountNet")}</dt>
+          <dd className="font-semibold">{formatMoney(totals.subtotalCents, locale, currency)}</dd>
+        </div>
+        {issuedAt ? (
+          <>
+            <div className="flex justify-between gap-4">
+              <dt>{t("invoices.vatAmount")}</dt>
+              <dd>{formatMoney(totals.taxCents, locale, currency)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-border pt-3 font-semibold">
+              <dt>{t("invoices.totalAmountGross")}</dt>
+              <dd>{formatMoney(totals.totalCents, locale, currency)}</dd>
+            </div>
+          </>
+        ) : (
+          <div className="text-muted-foreground">{t("invoiceAppointment.taxAtIssue")}</div>
+        )}
+      </dl>
+    );
+  }
+
+  const subtotalCents =
+    sourceInvoice?.totals.subtotalCents ??
+    lineItems.reduce((sum, item) => sum + invoiceLineNetCents(item.qty, item.unitPriceCents), 0);
+  const vatCents = sourceInvoice?.issuedAt
+    ? sourceInvoice.totals.taxCents
+    : Math.round(subtotalCents * (vatRate / 100));
   const totalCents = subtotalCents + vatCents;
 
   return (

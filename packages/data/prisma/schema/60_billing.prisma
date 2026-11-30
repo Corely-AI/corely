@@ -26,14 +26,16 @@ model Invoice {
   paymentSnapshot Json? @db.JsonB
 
   // Legacy/Other
-  paymentDetails Json?
-  invoiceDate    DateTime? @db.Date
-  dueDate        DateTime? @db.Date
-  issuedAt       DateTime? @db.Timestamptz(6)
-  sentAt         DateTime? @db.Timestamptz(6)
-  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
-  revision       Int       @default(0)
+  paymentDetails   Json?
+  invoiceDate      DateTime? @db.Date
+  dueDate          DateTime? @db.Date
+  serviceDateStart DateTime? @db.Date
+  serviceDateEnd   DateTime? @db.Date
+  issuedAt         DateTime? @db.Timestamptz(6)
+  sentAt           DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+  revision         Int       @default(0)
   // Null preserves the visibility rule for invoices canceled by older versions.
   hiddenFromList Boolean?
 
@@ -47,6 +49,7 @@ model Invoice {
 
   lines         InvoiceLine[]
   payments      InvoicePayment[]
+  credits       InvoiceCreditAdjustment[]
   reminderState InvoiceReminderState?
 
   legalEntity   LegalEntity?   @relation(fields: [legalEntityId], references: [id])
@@ -226,14 +229,32 @@ model InvoiceLine {
 }
 
 model InvoicePayment {
-  id          String   @id @default(cuid())
+  id             String   @id @default(cuid())
+  invoiceId      String
+  amountCents    Int
+  paidAt         DateTime @db.Timestamptz(6)
+  note           String?
+  idempotencyKey String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, idempotencyKey])
+  @@index([invoiceId])
+  @@schema("billing")
+}
+
+model InvoiceCreditAdjustment {
+  id          String   @id
   invoiceId   String
+  workspaceId String
+  reference   String
   amountCents Int
-  paidAt      DateTime @db.Timestamptz(6)
+  appliedAt   DateTime @db.Timestamptz(6)
   note        String?
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
+  @@unique([workspaceId, reference])
   @@index([invoiceId])
   @@schema("billing")
 }
@@ -257,11 +278,13 @@ model InvoiceEmailDelivery {
   provider          String         @default("resend")
   providerMessageId String?
   idempotencyKey    String
+  reminderDate      String?
   lastError         String?
   createdAt         DateTime       @default(now()) @db.Timestamptz(6)
   updatedAt         DateTime       @updatedAt @db.Timestamptz(6)
 
   @@unique([tenantId, idempotencyKey])
+  @@unique([tenantId, invoiceId, reminderDate])
   @@index([tenantId, invoiceId])
   @@index([providerMessageId])
   @@schema("billing")

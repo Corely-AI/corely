@@ -257,6 +257,10 @@ export const envSchema = z.object({
   CORELY_LAUNCH_HR_ORIGIN: z.string().url().optional(),
   CORELY_LAUNCH_LEGACY_ORIGIN: z.string().url().optional(),
   WEB_BASE_URL: z.string().url().optional(),
+  BACKOFFICE_WEBMCP_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CORELY_SSO_ENABLED: z
     .enum(["true", "false"])
     .default("false")
@@ -269,6 +273,45 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  CORELY_REMOTE_MCP_TRANSPORT_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_REMOTE_MCP_GRANTS_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_REMOTE_MCP_API_ORIGIN: z.string().optional(),
+  CORELY_MCP_INVOICE_READ_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_MCP_INVOICE_WRITE_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_MCP_INVOICE_APPROVAL_EPOCH: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,64}$/)
+    .optional(),
+  CORELY_MCP_EXPENSE_READ_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_MCP_EXPENSE_WRITE_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  CORELY_MCP_EXPENSE_APPROVAL_EPOCH: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{1,64}$/)
+    .optional(),
+  CORELY_REMOTE_MCP_BACKOFFICE_ORIGIN: z.string().optional(),
+  CORELY_REMOTE_MCP_CLIENTS: z.string().optional(),
+  CORELY_REMOTE_MCP_SECRET: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/i)
+    .optional(),
   CORELY_SSO_REGISTRATIONS: z.string().optional(),
   CORELY_SSO_SECRET: z
     .string()
@@ -312,6 +355,7 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "STRIPE_WEBHOOK_SECRET",
   "JWT_SECRET",
   "CORELY_SSO_SECRET",
+  "CORELY_REMOTE_MCP_SECRET",
   "CORELY_SSO_PROXY_KEY",
   "GOOGLE_APPLICATION_CREDENTIALS",
   "SUPABASE_STORAGE_S3_ACCESS_KEY_ID",

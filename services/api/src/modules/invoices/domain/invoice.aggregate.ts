@@ -1,7 +1,8 @@
 import { validateInvoiceDraft } from "@corely/invoices";
-import { invoiceLineNetCents } from "@corely/contracts";
-import { type LocalDate } from "@corely/kernel";
+import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import { ValidationError, type LocalDate } from "@corely/kernel";
 import {
+  type InvoiceCreditAdjustment,
   type InvoiceLine,
   type InvoicePayment,
   type InvoiceStatus,
@@ -26,6 +27,14 @@ type BillToSnapshot = {
   };
 };
 
+type ServicePeriod = { startDate: LocalDate; endDate: LocalDate };
+
+function validateServicePeriod(period: ServicePeriod | null | undefined) {
+  if (period && period.startDate > period.endDate) {
+    throw new ValidationError("Service period must end on or after its start date.");
+  }
+}
+
 type InvoiceProps = {
   id: string;
   tenantId: string;
@@ -36,9 +45,11 @@ type InvoiceProps = {
   number?: string | null;
   status: InvoiceStatus;
   invoiceDate?: LocalDate | null;
+  servicePeriod?: ServicePeriod | null;
   dueDate?: LocalDate | null;
   lineItems: InvoiceLine[];
   payments: InvoicePayment[];
+  credits?: InvoiceCreditAdjustment[];
   issuedAt?: Date | null;
   sentAt?: Date | null;
   billToName?: string | null;
@@ -80,9 +91,11 @@ export class InvoiceAggregate {
   number: string | null;
   status: InvoiceStatus;
   invoiceDate: LocalDate | null;
+  servicePeriod: ServicePeriod | null;
   dueDate: LocalDate | null;
   lineItems: InvoiceLine[];
   payments: InvoicePayment[];
+  credits: InvoiceCreditAdjustment[];
   issuedAt: Date | null;
   sentAt: Date | null;
   billToName: string | null;
@@ -124,9 +137,11 @@ export class InvoiceAggregate {
     this.number = props.number ?? null;
     this.status = props.status;
     this.invoiceDate = props.invoiceDate ?? null;
+    this.servicePeriod = props.servicePeriod ?? null;
     this.dueDate = props.dueDate ?? null;
     this.lineItems = props.lineItems;
     this.payments = props.payments;
+    this.credits = props.credits ?? [];
     this.issuedAt = props.issuedAt ?? null;
     this.sentAt = props.sentAt ?? null;
     this.billToName = props.billToName ?? null;
@@ -165,6 +180,7 @@ export class InvoiceAggregate {
     notes?: string;
     terms?: string;
     invoiceDate?: LocalDate | null;
+    servicePeriod?: ServicePeriod | null;
     dueDate?: LocalDate | null;
     lineItems: InvoiceLine[];
     createdAt: Date;
@@ -177,6 +193,7 @@ export class InvoiceAggregate {
     taxSnapshot?: TaxSnapshot | null;
     paymentSnapshot?: PaymentDetailsSnapshot | null;
   }) {
+    validateServicePeriod(params.servicePeriod);
     const aggregate = new InvoiceAggregate({
       ...params,
       status: "DRAFT",
@@ -218,9 +235,20 @@ export class InvoiceAggregate {
     this.touch(now);
   }
 
-  updateDates(dates: { invoiceDate?: LocalDate | null; dueDate?: LocalDate | null }, now: Date) {
+  updateDates(
+    dates: {
+      invoiceDate?: LocalDate | null;
+      servicePeriod?: ServicePeriod | null;
+      dueDate?: LocalDate | null;
+    },
+    now: Date
+  ) {
     if (this.status !== "DRAFT") {
       throw new Error("Cannot change invoice dates unless draft");
+    }
+    validateServicePeriod(dates.servicePeriod);
+    if (dates.servicePeriod !== undefined) {
+      this.servicePeriod = dates.servicePeriod;
     }
     if (dates.invoiceDate !== undefined) {
       this.invoiceDate = dates.invoiceDate;
@@ -310,11 +338,26 @@ export class InvoiceAggregate {
     if (this.status === "DRAFT") {
       throw new Error("Cannot record payment on draft invoice");
     }
+    if (payment.amountCents > this.totals.dueCents) {
+      throw new Error("The payment exceeds the invoice's outstanding balance");
+    }
     this.payments.push(payment);
     this.recalculateTotals();
     if (this.totals.paidCents >= this.totals.totalCents) {
       this.status = "PAID";
     }
+    this.touch(now);
+  }
+
+  recordCreditAdjustment(credit: InvoiceCreditAdjustment, now: Date) {
+    if (this.status !== "ISSUED" && this.status !== "SENT") {
+      throw new Error("Only an issued invoice can receive a credit adjustment");
+    }
+    if (credit.amountCents > this.totals.dueCents) {
+      throw new Error("The credit adjustment exceeds the invoice's outstanding balance");
+    }
+    this.credits.push(credit);
+    this.recalculateTotals();
     this.touch(now);
   }
 
@@ -325,6 +368,9 @@ export class InvoiceAggregate {
         this.touch(now);
       }
       return;
+    }
+    if (this.credits.length > 0) {
+      throw new Error("Cannot cancel an invoice with recorded credits");
     }
     if (this.status === "PAID" || this.payments.length > 0) {
       throw new Error("Cannot cancel an invoice with recorded payments");
@@ -347,20 +393,22 @@ export class InvoiceAggregate {
 
   private calculateTotals(): InvoiceTotals {
     const subtotal = this.lineItems.reduce(
-      (sum, line) => sum + invoiceLineNetCents(line.qty, line.unitPriceCents),
+      (sum, line) => sum + invoiceDocumentLineNetCents(this, line),
       0
     );
     const taxCents = this.taxSnapshot?.taxTotalAmountCents ?? 0;
     const discountCents = 0;
     const totalCents = subtotal + taxCents - discountCents;
     const paidCents = this.payments.reduce((sum, p) => sum + p.amountCents, 0);
-    const dueCents = Math.max(totalCents - paidCents, 0);
+    const creditedCents = this.credits.reduce((sum, credit) => sum + credit.amountCents, 0);
+    const dueCents = Math.max(totalCents - paidCents - creditedCents, 0);
     return {
       subtotalCents: subtotal,
       taxCents,
       discountCents,
       totalCents,
       paidCents,
+      creditedCents,
       dueCents,
     };
   }

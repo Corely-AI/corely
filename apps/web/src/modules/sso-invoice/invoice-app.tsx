@@ -20,7 +20,7 @@ import { createCustomersApi } from "@corely/web-shared/lib/customers-api";
 import { PaymentMethodsApi } from "@corely/web-shared/lib/payment-methods-api";
 import { FocusedAppShell } from "@corely/web-shared/layout/focused-app-shell";
 import { invoicesRoutes } from "@corely/web-features/features/invoices";
-import { InvoiceRuntimeProvider } from "@corely/web-features/modules/invoices";
+import { InvoiceRuntimeProvider, InvoiceTimeShortcut } from "@corely/web-features/modules/invoices";
 
 function InvoiceLayout({ appCenterOrigin }: { appCenterOrigin: string }) {
   const { client } = useSession();
@@ -53,13 +53,21 @@ function InvoiceLayout({ appCenterOrigin }: { appCenterOrigin: string }) {
         app="invoice"
         label="Invoice"
         routeRoots={["/invoices"]}
-        navigationLabels={{ "nav.invoices": t("nav.invoices") }}
+        navigationLabels={{
+          "nav.invoices": t("nav.invoices"),
+          "invoiceTime.title": t("invoiceTime.title"),
+        }}
+        headerAction={
+          location.pathname === "/invoices/time"
+            ? undefined
+            : { menuItemId: "invoice-time", element: <InvoiceTimeShortcut /> }
+        }
         appCenterOrigin={appCenterOrigin}
         workspace={workspace.workspace}
         workspaces={workspace.workspaces}
         onWorkspaceChange={workspace.selectWorkspace}
         actions={
-          location.pathname === "/invoices" || location.pathname === "/invoices/new"
+          ["/invoices", "/invoices/new", "/invoices/time"].includes(location.pathname)
             ? []
             : [
                 {

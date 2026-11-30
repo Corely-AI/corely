@@ -1,8 +1,13 @@
+import { financeMcpReviewPath } from "@corely/contracts";
 import { OperationsTodayPage } from "../../modules/operations-today/operations-today-page";
 import { OperationsBriefingPage } from "../../modules/operations-today/operations-briefing-page";
 import { OperationalRequestsPage } from "../../modules/operational-requests/operational-requests-page";
 import { StaffProfilePage } from "../../modules/people/staff-profile-extensions";
 import { BackofficeDirectory } from "../../modules/app-center/backoffice-directory";
+import { ExpenseBrowserTools } from "../../modules/mcp-finance/expense-browser-tools";
+import { FinanceMcpReviewPage } from "../../modules/mcp-finance/finance-mcp-review-page";
+import { InvoiceBrowserTools } from "../../modules/mcp-finance/invoice-browser-tools";
+import { DailyWorkWebMcpOptIn } from "../../modules/tasks/daily-work-webmcp-opt-in";
 import { getTaskCreationGuidance } from "../../modules/tasks/task-creation-guidance";
 import { DailyWorkPage } from "@corely/web-features/modules/tasks/daily-work-page";
 import { KnowledgePage } from "@corely/web-features/modules/knowledge/knowledge-page";
@@ -27,6 +32,7 @@ import {
   InvoicesPage,
   NewInvoicePage,
   InvoiceDetailPage,
+  InvoiceTimePage,
   InvoiceAuditPage,
 } from "../../modules/invoices";
 import { NewStudentPage } from "../../modules/customers";
@@ -215,7 +221,12 @@ export const appShellRoutes = (
       />
       <Route
         path="/tasks"
-        element={<DailyWorkPage getCreationGuidance={getTaskCreationGuidance} />}
+        element={
+          <DailyWorkPage
+            getCreationGuidance={getTaskCreationGuidance}
+            afterHeading={<DailyWorkWebMcpOptIn />}
+          />
+        }
       />
       <Route path="/tasks/templates" element={<DailyWorkPage templates />} />
       <Route path="/tasks/copilot" element={<OperationalCopilotPage />} />
@@ -308,7 +319,7 @@ export const appShellRoutes = (
       <Route path="/issues/submit" element={<SubmitRequestPage />} />
       <Route path="/issues/new" element={<NewIssuePage />} />
       <Route path="/issues/:id" element={<IssueDetailPage />} />
-      <Route path="/expenses" element={<ExpensesPage />} />
+      <Route path="/expenses" element={<ExpensesPage afterHeading={<ExpenseBrowserTools />} />} />
       <Route path="/expenses/receipt-inbox" element={<ReceiptInboxPage />} />
       <Route path="/expenses/new" element={<NewExpensePage />} />
       <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
@@ -396,8 +407,17 @@ export const appShellRoutes = (
           </RequireSurface>
         }
       />
-      <Route path="/invoices" element={<InvoicesPage />} />
+      <Route path="/invoices" element={<InvoicesPage afterHeading={<InvoiceBrowserTools />} />} />
+      <Route
+        path={financeMcpReviewPath + "/:id"}
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <FinanceMcpReviewPage />
+          </RequireSurface>
+        }
+      />
       <Route path="/invoices/new" element={<NewInvoicePage />} />
+      <Route path="/invoices/time" element={<InvoiceTimePage />} />
       <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
       <Route path="/invoices/:id/edit" element={<InvoiceDetailPage />} />
       <Route path="/audit" element={<InvoiceAuditPage />} />

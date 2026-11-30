@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
@@ -8,11 +9,21 @@ import {
 } from "@corely/data";
 import { FixedClock, NoopLogger, TimeService, unwrap } from "@corely/kernel";
 import { InvoiceDtoSchema, type CreateInvoiceInput } from "@corely/contracts";
+import { PromptRegistry, StaticPromptProvider, promptDefinitions } from "@corely/prompts";
 import { CreateInvoiceUseCase } from "../application/use-cases/create-invoice/create-invoice.usecase";
 import { FinalizeInvoiceUseCase } from "../application/use-cases/finalize-invoice/finalize-invoice.usecase";
 import { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/cancel-invoice.usecase";
 import { RecordPaymentUseCase } from "../application/use-cases/record-payment/record-payment.usecase";
 import { UpdateInvoiceUseCase } from "../application/use-cases/update-invoice/update-invoice.usecase";
+import { registerInvoiceTimeLifecycleTests } from "./invoice-time-lifecycle.cases";
+import {
+  appointmentBillingSource,
+  appointmentModel,
+  registerInvoiceAppointmentLifecycleTests,
+} from "./invoice-appointment-lifecycle.cases";
+import { InvoiceAppointmentDraftUseCase } from "../application/use-cases/invoice-appointment-draft.usecase";
+import { ExtInvoiceAppointmentRepository } from "../infrastructure/adapters/ext-invoice-appointment-repository.adapter";
+import { registerInvoiceStockPostingTests } from "./invoice-stock-quantity.cases";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
@@ -45,6 +56,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
   let repo: PrismaInvoiceRepoAdapter;
   let create: CreateInvoiceUseCase;
   let finalize: FinalizeInvoiceUseCase;
+  let appointmentDrafts: InvoiceAppointmentDraftUseCase;
   let cancel: CancelInvoiceUseCase;
   let payment: RecordPaymentUseCase;
   let update: UpdateInvoiceUseCase;
@@ -156,6 +168,22 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       accounting,
       timeService: new TimeService(clock, { getTenantTimeZone: async () => "UTC" }),
     });
+    const appointmentRepository = new ExtInvoiceAppointmentRepository(
+      new PrismaExtKvAdapter(prisma)
+    );
+    appointmentDrafts = new InvoiceAppointmentDraftUseCase({
+      booking: appointmentBillingSource(prisma, clock),
+      repository: appointmentRepository,
+      invoices: repo,
+      createInvoice: create,
+      uow: unitOfWork,
+      audit,
+      aiText: { generateText: appointmentModel },
+      prompts: new PromptRegistry([new StaticPromptProvider(promptDefinitions)]),
+      env: { APP_ENV: "test" },
+      canUseAi: async () => true,
+      reserveSuggestion: (scope, userId) => appointmentRepository.reserveSuggestion(scope, userId),
+    });
     finalize = new FinalizeInvoiceUseCase({
       logger,
       invoiceRepo: repo,
@@ -167,6 +195,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       audit,
       unitOfWork,
       accounting,
+      appointments: appointmentDrafts,
     });
     cancel = new CancelInvoiceUseCase({
       logger,
@@ -176,7 +205,14 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       unitOfWork,
       accounting,
     });
-    payment = new RecordPaymentUseCase({ logger, invoiceRepo: repo, clock, idGenerator });
+    payment = new RecordPaymentUseCase({
+      logger,
+      invoiceRepo: repo,
+      clock,
+      idGenerator,
+      audit,
+      unitOfWork,
+    });
   });
 
   afterAll(async () => {
@@ -197,7 +233,10 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     await prisma.ledgerAccount.deleteMany({ where: { tenantId } });
     await prisma.accountingSettings.deleteMany({ where: { tenantId } });
     await prisma.inventoryLot.deleteMany({ where: { tenantId } });
-    await prisma.extKv.deleteMany({ where: { tenantId, moduleId: "inventory" } });
+    await prisma.extKv.deleteMany({
+      where: { tenantId, moduleId: { in: ["booking", "inventory", "invoices"] } },
+    });
+    await prisma.booking.deleteMany({ where: { tenantId } });
     await prisma.taxProfile.deleteMany({ where: { tenantId } });
     await prisma.party.deleteMany({ where: { tenantId } });
     await prisma.tenant.deleteMany({ where: { id: tenantId } });
@@ -240,6 +279,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       numbers.mockRestore();
     }
   });
+
+  it("persists the reviewed service period and uses it on the issued PDF", () =>
+    assertInvoiceServicePeriod({ ctx, draft, repo, update, finalize, prisma }));
 
   it("retains issued details and delivery history and limits an original to one issued correction", async () => {
     const original = await draft();
@@ -351,33 +393,35 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     }
   });
 
-  it("retains fractional quote quantities in drafts until they are edited for issuance", async () => {
-    const sourceId = randomUUID();
-    const invoice = await draft({
-      sourceType: "quote",
-      sourceId,
-      lineItems: [{ description: "Consulting", qty: 1.005, unitPriceCents: 100 }],
-    });
-    const saved = await repo.findBySource(workspaceId, "quote", sourceId);
-    expect(saved?.lineItems[0].qty).toBe(1.005);
-    expect(saved?.totals.subtotalCents).toBe(101);
-    expect(await finalize.execute({ invoiceId: invoice.id }, ctx)).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining("whole quantities") },
-    });
-    expect(await repo.findById(workspaceId, invoice.id)).toMatchObject({
-      status: "DRAFT",
-      number: null,
-    });
-    unwrap(
-      await update.execute(
-        { invoiceId: invoice.id, lineItems: [{ ...invoice.lineItems[0], qty: 1 }] },
-        ctx
-      )
-    );
-    const issued = unwrap(await finalize.execute({ invoiceId: invoice.id }, ctx)).invoice;
-    expect(issued).toMatchObject({ status: "ISSUED", lineItems: [{ qty: 1 }] });
-  });
+  registerInvoiceTimeLifecycleTests(() => ({
+    draft,
+    prisma,
+    repo,
+    create,
+    finalize,
+    cancel,
+    update,
+    audit,
+    workspaceId,
+    otherWorkspaceId,
+    tenantId,
+    customerPartyId,
+    ctx,
+  }));
+
+  registerInvoiceAppointmentLifecycleTests(() => ({
+    prisma,
+    drafts: appointmentDrafts,
+    repo,
+    cancel,
+    update,
+    finalize,
+    ctx,
+    tenantId,
+    workspaceId,
+    otherWorkspaceId,
+    customerPartyId,
+  }));
 
   it("uses default payment details when issuance receives an empty payment method ID", async () => {
     paymentMethodQuery.setDefaultMethod(tenantId, { label: "Default fixture payment" });
@@ -394,105 +438,19 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     }
   });
 
-  it("commits configured stock and journal changes with the invoice and rolls them back together", async () => {
-    await prisma.accountingSettings.create({
-      data: { tenantId, baseCurrency: "EUR", fiscalYearStartMonthDay: "01-01" },
-    });
-    const accounts = await prisma.ledgerAccount.createManyAndReturn({
-      data: [
-        { tenantId, code: "1500", name: "Inventory", type: "Asset" },
-        {
-          tenantId,
-          code: "5100",
-          name: "Cost of goods",
-          type: "Expense",
-          systemAccountKey: "COGS",
-        },
-      ],
-    });
-    const lot = await prisma.inventoryLot.create({
-      data: {
-        tenantId,
-        productId: "fixture-stock",
-        lotNumber: "LOT-1",
-        receivedDate: clock.now(),
-        qtyReceived: 5,
-        qtyOnHand: 5,
-        unitCostCents: 100,
-      },
-    });
-    const first = await draft({
-      lineItems: [
-        { description: "Inventory line [product:fixture-stock]", qty: 2, unitPriceCents: 200 },
-      ],
-    });
-    unwrap(
-      await createJournalEntry.execute(
-        {
-          memo: "Manual invoice journal",
-          postingDate: "2026-11-28",
-          sourceType: "Invoice",
-          sourceId: first.id,
-          lines: accounts.map(({ id, type }) => ({
-            ledgerAccountId: id,
-            direction: type === "Asset" ? "Debit" : "Credit",
-            amountCents: 50,
-            currency: "EUR",
-          })),
-        },
-        ctx
-      )
-    );
-    const brokenAudit = vi
-      .spyOn(audit, "log")
-      .mockRejectedValueOnce(new Error("Synthetic audit failure"));
-    try {
-      await expect(finalize.execute({ invoiceId: first.id }, ctx)).rejects.toThrow(
-        "Synthetic audit failure"
-      );
-      expect(await repo.findById(workspaceId, first.id)).toMatchObject({
-        status: "DRAFT",
-        revision: 0,
-      });
-      expect(await prisma.journalEntry.count({ where: { tenantId, sourceId: first.id } })).toBe(1);
-      expect(await prisma.extKv.count({ where: { tenantId, key: first.id } })).toBe(0);
-      expect(await prisma.inventoryLot.findUnique({ where: { id: lot.id } })).toMatchObject({
-        qtyOnHand: 5,
-      });
-
-      const issued = unwrap(await finalize.execute({ invoiceId: first.id }, ctx)).invoice;
-      expect(issued.status).toBe("ISSUED");
-      expect(await prisma.journalEntry.count({ where: { tenantId, sourceId: first.id } })).toBe(2);
-      expect(await prisma.inventoryLot.findUnique({ where: { id: lot.id } })).toMatchObject({
-        qtyOnHand: 3,
-      });
-      expect(await cancel.execute({ invoiceId: first.id }, ctx)).toMatchObject({
-        ok: false,
-        error: { code: "CONFLICT", message: expect.stringContaining("recorded stock costs") },
-      });
-      // Older releases let a stock-backed invoice be canceled without reversing its journal.
-      await prisma.invoice.update({ where: { id: first.id }, data: { status: "CANCELED" } });
-      expect(
-        await create.execute({ ...invoiceInput, correctsInvoiceId: first.id }, ctx)
-      ).toMatchObject({
-        ok: false,
-        error: { code: "CONFLICT", message: expect.stringContaining("recorded stock costs") },
-      });
-      const legacyReplacement = await draft();
-      await prisma.invoice.update({
-        where: { id: legacyReplacement.id },
-        data: { sourceType: "invoice_correction", sourceId: first.id },
-      });
-      expect(await finalize.execute({ invoiceId: legacyReplacement.id }, ctx)).toMatchObject({
-        ok: false,
-        error: { code: "CONFLICT", message: expect.stringContaining("recorded stock costs") },
-      });
-      expect(await repo.findById(workspaceId, legacyReplacement.id)).toMatchObject({
-        status: "DRAFT",
-        number: null,
-      });
-    } finally {
-      brokenAudit.mockRestore();
-    }
-  });
+  registerInvoiceStockPostingTests(() => ({
+    prisma,
+    tenantId,
+    workspaceId,
+    clock,
+    draft,
+    finalize,
+    repo,
+    ctx,
+    createJournalEntry,
+    audit,
+    cancel,
+    create,
+    invoiceInput,
+  }));
 });

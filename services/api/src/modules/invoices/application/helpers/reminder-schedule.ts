@@ -1,19 +1,20 @@
-import { addDays } from "date-fns";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 
 export type ReminderScheduleInput = {
   tenantTimeZone: string;
   baseInstant: Date;
   intervalDays: number;
+  notBeforeLocalDate?: string;
   sendOnlyOnWeekdays: boolean;
 };
 
-const toLocalDate = (instant: Date, tz: string): string =>
+export const reminderLocalDate = (instant: Date, tz: string): string =>
   formatInTimeZone(instant, tz, "yyyy-MM-dd");
 
-const addDaysToLocalDate = (localDate: string, days: number, tz: string): string => {
-  const baseUtc = fromZonedTime(`${localDate}T00:00:00`, tz);
-  return toLocalDate(addDays(baseUtc, days), tz);
+const addDaysToLocalDate = (localDate: string, days: number): string => {
+  const date = new Date(`${localDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 };
 
 const adjustToWeekday = (localDate: string, tz: string): string => {
@@ -24,18 +25,18 @@ const adjustToWeekday = (localDate: string, tz: string): string => {
     if (day !== 6 && day !== 7) {
       return nextDate;
     }
-    nextDate = addDaysToLocalDate(nextDate, 1, tz);
+    nextDate = addDaysToLocalDate(nextDate, 1);
   }
   return nextDate;
 };
 
 export const computeNextReminderAt = async (input: ReminderScheduleInput): Promise<Date> => {
-  const baseLocalDate = toLocalDate(input.baseInstant, input.tenantTimeZone);
-  let nextLocalDate = addDaysToLocalDate(
-    baseLocalDate,
-    Math.max(0, input.intervalDays),
-    input.tenantTimeZone
-  );
+  const sentLocalDate = reminderLocalDate(input.baseInstant, input.tenantTimeZone);
+  const baseLocalDate =
+    input.notBeforeLocalDate && input.notBeforeLocalDate > sentLocalDate
+      ? input.notBeforeLocalDate
+      : sentLocalDate;
+  let nextLocalDate = addDaysToLocalDate(baseLocalDate, Math.max(0, input.intervalDays));
   if (input.sendOnlyOnWeekdays) {
     nextLocalDate = adjustToWeekday(nextLocalDate, input.tenantTimeZone);
   }

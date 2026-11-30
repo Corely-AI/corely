@@ -1,3 +1,4 @@
+import { invoiceReceivablesProviders } from "./invoice-receivables.providers";
 import { invoiceFinalizationPolicies } from "./invoice-extensions";
 import { Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
@@ -8,6 +9,18 @@ import { PromptRegistry } from "@corely/prompts";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { InvoicesHttpController } from "./adapters/http/invoices.controller";
+import { InvoiceAccountantExportController } from "./adapters/http/invoice-accountant-export.controller";
+import { ExportInvoiceForAccountantUseCase } from "./application/use-cases/export-invoice-for-accountant.usecase";
+import { ReadStoredInvoicePdfUseCase } from "../documents/public";
+import { InvoiceTimeController } from "./adapters/http/invoice-time.controller";
+import { InvoiceAppointmentDraftController } from "./adapters/http/invoice-appointment-draft.controller";
+import { InvoiceAppointmentDraftUseCase } from "./application/use-cases/invoice-appointment-draft.usecase";
+import { ExtInvoiceAppointmentRepository } from "./infrastructure/adapters/ext-invoice-appointment-repository.adapter";
+import { BookingModule } from "../booking/booking.module";
+import { invoiceAppointmentDraftProvider } from "./invoice-appointment.provider";
+import { InvoiceTimeUseCase } from "./application/use-cases/invoice-time.usecase";
+import { ExtInvoiceTimeRepositoryAdapter } from "./infrastructure/adapters/ext-invoice-time-repository.adapter";
+import type { IdGeneratorPort } from "@corely/kernel";
 import { InvoicesPublicController } from "./adapters/http/invoices-public.controller";
 import { InvoicesInternalController } from "./adapters/http/invoices-internal.controller";
 import { InvoicesCopilotController } from "./adapters/http/invoices-copilot.controller";
@@ -73,6 +86,8 @@ import {
 import { AI_TEXT_PORT } from "../../shared/ai/ai-text.port";
 import { AiSdkTextAdapter } from "../../shared/ai/ai-sdk-text.adapter";
 import type { AiTextPort } from "../../shared/ai/ai-text.port";
+import { InvoiceMcpUseCase } from "./public";
+import { invoiceMcpProvider } from "./invoice-mcp.provider";
 
 @Module({
   imports: [
@@ -87,16 +102,60 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
     AccountingModule,
     CatalogModule,
     InventoryModule,
+    BookingModule,
   ],
   controllers: [
     InvoicesHttpController,
+    InvoiceAccountantExportController,
+    InvoiceTimeController,
+    InvoiceAppointmentDraftController,
     InvoicesPublicController,
     InvoicesInternalController,
     InvoicesCopilotController,
     ResendWebhookController,
   ],
   providers: [
+    invoiceMcpProvider,
+    {
+      provide: ExportInvoiceForAccountantUseCase,
+      useFactory: (invoices: PrismaInvoiceRepoAdapter, pdf: ReadStoredInvoicePdfUseCase) =>
+        new ExportInvoiceForAccountantUseCase(invoices, pdf),
+      inject: [PrismaInvoiceRepoAdapter, ReadStoredInvoicePdfUseCase],
+    },
     PrismaInvoiceRepoAdapter,
+    ExtInvoiceTimeRepositoryAdapter,
+    ExtInvoiceAppointmentRepository,
+    invoiceAppointmentDraftProvider,
+    {
+      provide: InvoiceTimeUseCase,
+      useFactory: (
+        repository: ExtInvoiceTimeRepositoryAdapter,
+        invoices: PrismaInvoiceRepoAdapter,
+        createInvoice: CreateInvoiceUseCase,
+        customers: CustomerQueryPort,
+        ids: IdGeneratorPort,
+        time: TimeService,
+        audit: AuditPort
+      ) =>
+        new InvoiceTimeUseCase({
+          repository,
+          invoices,
+          createInvoice,
+          customers,
+          ids,
+          time,
+          audit,
+        }),
+      inject: [
+        ExtInvoiceTimeRepositoryAdapter,
+        PrismaInvoiceRepoAdapter,
+        CreateInvoiceUseCase,
+        CUSTOMER_QUERY_PORT,
+        ID_GENERATOR_TOKEN,
+        TimeService,
+        AUDIT_PORT,
+      ],
+    },
     InvoiceAccountingAdapter,
     PrismaInvoiceCopilotRateLimitAdapter,
     PrismaTenantTimeZoneAdapter,
@@ -196,7 +255,8 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         taxEngine: TaxEngineService,
         unitOfWork: UnitOfWorkPort,
         audit: AuditPort,
-        accounting: InvoiceAccountingAdapter
+        accounting: InvoiceAccountingAdapter,
+        appointments: InvoiceAppointmentDraftUseCase
       ) =>
         new FinalizeInvoiceUseCase({
           logger: new NestLoggerAdapter(),
@@ -209,6 +269,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
           unitOfWork,
           audit,
           accounting,
+          appointments,
           policies: invoiceFinalizationPolicies,
         }),
       inject: [
@@ -221,6 +282,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         UNIT_OF_WORK,
         AUDIT_PORT,
         InvoiceAccountingAdapter,
+        InvoiceAppointmentDraftUseCase,
       ],
     },
     {
@@ -229,7 +291,8 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         repo: PrismaInvoiceRepoAdapter,
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         outbox: OutboxPort,
-        idGen: any,
+        unitOfWork: UnitOfWorkPort,
+        idGen: IdGeneratorPort,
         clock: any,
         reminderState: InvoiceReminderStatePort,
         reminderSettings: InvoiceReminderSettingsPort,
@@ -241,6 +304,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
           invoiceRepo: repo,
           deliveryRepo,
           outbox,
+          unitOfWork,
           idGenerator: idGen,
           clock,
           reminderState,
@@ -252,6 +316,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         PrismaInvoiceRepoAdapter,
         PrismaInvoiceEmailDeliveryAdapter,
         OUTBOX_PORT,
+        UNIT_OF_WORK,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         INVOICE_REMINDER_STATE_PORT,
@@ -294,17 +359,7 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         TENANT_TIMEZONE_PORT,
       ],
     },
-    {
-      provide: RecordPaymentUseCase,
-      useFactory: (repo: PrismaInvoiceRepoAdapter, idGen: any, clock: any) =>
-        new RecordPaymentUseCase({
-          logger: new NestLoggerAdapter(),
-          invoiceRepo: repo,
-          idGenerator: idGen,
-          clock,
-        }),
-      inject: [PrismaInvoiceRepoAdapter, ID_GENERATOR_TOKEN, CLOCK_PORT_TOKEN],
-    },
+    ...invoiceReceivablesProviders,
     {
       provide: CancelInvoiceUseCase,
       useFactory: (
@@ -329,12 +384,6 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
         AUDIT_PORT,
         InvoiceAccountingAdapter,
       ],
-    },
-    {
-      provide: GetInvoiceByIdUseCase,
-      useFactory: (repo: PrismaInvoiceRepoAdapter) =>
-        new GetInvoiceByIdUseCase({ logger: new NestLoggerAdapter(), invoiceRepo: repo }),
-      inject: [PrismaInvoiceRepoAdapter],
     },
     {
       provide: ListInvoicesUseCase,
@@ -446,6 +495,6 @@ import type { AiTextPort } from "../../shared/ai/ai-text.port";
       useClass: InvoiceCommandService,
     },
   ],
-  exports: [InvoicesApplication, INVOICE_COMMANDS, PrismaInvoiceRepoAdapter],
+  exports: [InvoicesApplication, INVOICE_COMMANDS, PrismaInvoiceRepoAdapter, InvoiceMcpUseCase],
 })
 export class InvoicesModule {}
