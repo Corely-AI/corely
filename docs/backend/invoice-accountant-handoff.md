@@ -86,6 +86,8 @@ generation and forced regeneration on earlier workers while those documents are
 reachable, or retain a compatible PDF worker. Keep the versioned and legacy
 objects with the original billing records.
 
+A superseded publication is retried using the current document generation. If
+another attempt already made the document ready, the retry keeps that PDF.
 An interrupted or superseded render may leave an unpublished object, and a
 successful regeneration leaves the previous object in storage. Keep prior
 versions used for customer delivery, accounting, audits, or retention. For an

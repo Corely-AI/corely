@@ -97,7 +97,14 @@ export class GenerateInvoicePdfWorker {
       if (!(await this.invoicePdfModel.matchesIssuance(workspaceId, invoiceId, issuance))) {
         throw new Error("The issued invoice changed during PDF generation");
       }
-      await this.publication.publish(target, { objectKey, sizeBytes: pdfBytes.length, sha256 });
+      const published = await this.publication.publish(target, {
+        objectKey,
+        sizeBytes: pdfBytes.length,
+        sha256,
+      });
+      if (!published) {
+        throw new Error("The invoice PDF render was superseded before publication");
+      }
     } catch (error) {
       this.logger.error("generate_invoice_pdf.failed", {
         tenantId,

@@ -81,4 +81,23 @@ describe("invoice PDF issuance provenance", () => {
     });
     expect(publish).not.toHaveBeenCalled();
   });
+
+  it("retries a render whose document generation was superseded", async () => {
+    const { worker, publish, fail } = workerFor({
+      getInvoicePdfModel: vi.fn().mockResolvedValue({
+        ...model,
+        issuedSource: { workspaceId: target.tenantId, issuedAt },
+      }),
+      matchesIssuance: vi.fn().mockResolvedValue(true),
+    });
+    publish.mockResolvedValueOnce(false);
+
+    await expect(worker.handle(target)).rejects.toThrow(
+      "The invoice PDF render was superseded before publication"
+    );
+    expect(fail).toHaveBeenCalledWith(
+      { ...target, documentUpdatedAt: issuedAt },
+      "The invoice PDF render was superseded before publication"
+    );
+  });
 });

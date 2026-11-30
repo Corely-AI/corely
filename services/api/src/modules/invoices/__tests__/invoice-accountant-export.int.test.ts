@@ -176,11 +176,14 @@ describe("accountant export HTTP with PostgreSQL", () => {
       documentId: document.id,
       fileId: document.files[0].id,
     };
-    const first = worker.handle(event);
+    const first = expect(worker.handle(event)).rejects.toThrow(
+      "The invoice PDF render was superseded before publication"
+    );
     await renderStarted.promise;
     await worker.handle(event);
     slowRender.resolve(slowBytes);
     await first;
+    await worker.handle(event);
     expect(objects.size).toBe(2);
     expect(await db.client.file.findUnique({ where: { id: event.fileId } })).toMatchObject({
       objectKey,
@@ -220,6 +223,36 @@ describe("accountant export HTTP with PostgreSQL", () => {
     objects.set(objectKey, modified);
     await http.get(path).set(owner.headers).expect(409);
     expect(await db.client.document.count({ where: { tenantId: owner.workspaceId } })).toBe(1);
+
+    // A competing failure supersedes this generation without leaving a ready PDF.
+    const pending = await db.client.document.update({
+      where: { id: document.id },
+      data: { status: "PENDING" },
+    });
+    const renderer = vi.mocked(app.get(PlaywrightInvoicePdfRendererAdapter).renderInvoiceToPdf);
+    renderer.mockImplementationOnce(async () => {
+      await db.client.document.update({
+        where: { id: document.id },
+        data: {
+          status: "FAILED",
+          errorMessage: "Competing attempt failed",
+          updatedAt: new Date(pending.updatedAt.getTime() + 1),
+        },
+      });
+      return original;
+    });
+    await expect(worker.handle(event)).rejects.toThrow(
+      "The invoice PDF render was superseded before publication"
+    );
+    expect(await db.client.document.findUnique({ where: { id: document.id } })).toMatchObject({
+      status: "FAILED",
+      errorMessage: "Competing attempt failed",
+    });
+    renderer.mockResolvedValueOnce(original);
+    await worker.handle(event);
+    expect(await db.client.document.findUnique({ where: { id: document.id } })).toMatchObject({
+      status: "READY",
+    });
 
     // Begin a new generation, then change the issuance represented by its render.
     await db.client.document.update({
