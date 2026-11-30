@@ -267,6 +267,15 @@ export class InvoicesApi {
     );
   }
 
+  async downloadAccountantExport(id: string): Promise<Blob> {
+    const response = await this.http.request<Response>(
+      `/invoices/${encodeURIComponent(id)}/accountant-export`,
+      { method: "GET" },
+      { parseJson: false }
+    );
+    return response.blob();
+  }
+
   /**
    * Record a payment for an invoice
    */

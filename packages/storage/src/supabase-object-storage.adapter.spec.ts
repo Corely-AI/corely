@@ -1,4 +1,5 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { SupabaseObjectStorageAdapter } from "./supabase-object-storage.adapter";
 
@@ -20,7 +21,7 @@ describe("Supabase invoice PDF storage", () => {
 
   it("uses the same private object location for retry writes and authorized signing", async () => {
     const { client, storage } = setup();
-    const send = vi.spyOn(client, "send").mockResolvedValue({ ETag: "etag" });
+    const send = vi.spyOn(client, "send").mockImplementation(async () => ({ ETag: "etag" }));
     const bytes = Buffer.from("%PDF-1.7");
     await storage.putObject({ ...invoice, contentType: "application/pdf", bytes });
     await storage.putObject({ ...invoice, contentType: "application/pdf", bytes });
@@ -41,14 +42,35 @@ describe("Supabase invoice PDF storage", () => {
 
   it("rejects another workspace before contacting storage", async () => {
     const { client, storage } = setup();
-    const send = vi.spyOn(client, "send").mockResolvedValue({
+    const send = vi.spyOn(client, "send").mockImplementation(async () => ({
       Body: { transformToByteArray: async () => new Uint8Array([1, 2]) },
-    });
+    }));
     await expect(storage.getObject({ ...invoice, tenantId: "workspace-2" })).rejects.toThrow(
       "does not belong to the requested workspace"
     );
     expect(send).not.toHaveBeenCalled();
     await expect(storage.getObject(invoice)).resolves.toEqual(Buffer.from([1, 2]));
     expect(send.mock.calls[0]?.[0]).toBeInstanceOf(GetObjectCommand);
+  });
+
+  it("bounds a versioned invoice object's bytes as they arrive", async () => {
+    const { client, storage } = setup();
+    const versioned = {
+      ...invoice,
+      objectKey: "test/tenant/workspace-1/invoices/invoice-1~pdf-v1~source~digest/invoice.pdf",
+    };
+    const send = vi.spyOn(client, "send");
+    send.mockImplementationOnce(async () => ({
+      Body: Readable.from([Buffer.from([1]), Buffer.from([2])]),
+    }));
+    await expect(storage.getObject({ ...versioned, maxBytes: 2 })).resolves.toEqual(
+      Buffer.from([1, 2])
+    );
+    const oversized = Readable.from([Buffer.from([1]), Buffer.from([2, 3]), Buffer.from([4])]);
+    send.mockImplementationOnce(async () => ({ Body: oversized }));
+    await expect(storage.getObject({ ...versioned, maxBytes: 2 })).rejects.toThrow(
+      "exceeded the read limit"
+    );
+    expect(oversized.destroyed).toBe(true);
   });
 });

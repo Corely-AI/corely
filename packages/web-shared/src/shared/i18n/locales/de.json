@@ -2375,6 +2375,7 @@
       "resend": "Erneut senden",
       "record_payment": "Zahlung erfassen",
       "download_pdf": "PDF herunterladen",
+      "export_accountant": "Für die Buchhaltung herunterladen",
       "create_correction": "Korrekturentwurf erstellen",
       "send_reminder": "Erinnerung senden",
       "duplicate": "Duplizieren",
@@ -2387,6 +2388,11 @@
       "pendingDescription": "Die PDF-Erstellung wurde gestartet. Bitte versuchen Sie es in einem Moment erneut.",
       "stillGeneratingTitle": "PDF wird noch erstellt",
       "stillGeneratingDescription": "Unter Last kann dies etwas dauern. Bitte versuchen Sie es in ein paar Sekunden erneut."
+    },
+    "accountantExport": {
+      "downloaded": "Paket für die Buchhaltung heruntergeladen",
+      "unsupported": "Das Paket setzt eine ausgestellte deutsche Rechnung in EUR mit abgestimmten Steuerbeträgen voraus.",
+      "pdfUnavailable": "Prüfen Sie vor dem Download, ob das PDF der ausgestellten Rechnung verfügbar ist."
     },
     "notifications": {
       "created": "Rechnung erstellt",

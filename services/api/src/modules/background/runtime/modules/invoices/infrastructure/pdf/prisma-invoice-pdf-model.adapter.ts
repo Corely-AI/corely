@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import type { InvoicePdfIssuance } from "@/shared/infrastructure/invoice-pdf-object-key";
 import { InvoicePdfModelPort } from "../../application/ports/invoice-pdf-model.port";
 import { IssuerSnapshot, PaymentDetailsSnapshot } from "../../domain/invoice.types";
 import type { Prisma } from "@prisma/client";
@@ -76,11 +77,25 @@ function readLockedTaxSnapshot(value: unknown):
 export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async matchesIssuance(workspaceId: string, invoiceId: string, issuance: InvoicePdfIssuance) {
+    return !!(await this.prisma.invoice.findFirst({
+      where: {
+        id: invoiceId,
+        tenantId: workspaceId,
+        number: issuance.number,
+        issuedAt: issuance.issuedAt,
+        status: { not: "DRAFT" },
+      },
+      select: { id: true },
+    }));
+  }
+
   async getInvoicePdfModel(
     tenantId: string,
     invoiceId: string
   ): Promise<{
     invoiceNumber: string;
+    issuedSource?: { workspaceId: string; issuedAt: Date };
     billFromName?: string;
     billFromAddress?: string;
     billToName: string;
@@ -320,6 +335,9 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
 
     return {
       invoiceNumber: invoice.number,
+      ...(invoice.issuedAt && invoice.status !== "DRAFT"
+        ? { issuedSource: { workspaceId: invoice.tenantId, issuedAt: invoice.issuedAt } }
+        : {}),
       billFromName: issuerSnapshot?.name ?? legalEntity?.legalName,
       billFromAddress,
       billToName: invoice.billToName || "Unknown",

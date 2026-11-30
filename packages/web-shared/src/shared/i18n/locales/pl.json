@@ -2360,6 +2360,7 @@
       "resend": "Wyślij ponownie",
       "record_payment": "Rekordowa płatność",
       "download_pdf": "Pobierz PDF",
+      "export_accountant": "Pobierz dla księgowości",
       "send_reminder": "Wyślij przypomnienie",
       "duplicate": "Duplikat",
       "export": "Eksportuj",
@@ -2371,6 +2372,11 @@
       "pendingDescription": "Rozpoczęliśmy generowanie pliku PDF. Spróbuj ponownie za chwilę.",
       "stillGeneratingTitle": "Plik PDF jest nadal generowany",
       "stillGeneratingDescription": "Może to potrwać dłużej pod obciążeniem. Spróbuj ponownie za kilka sekund."
+    },
+    "accountantExport": {
+      "downloaded": "Pobrano pakiet dla księgowości",
+      "unsupported": "Pakiet wymaga wystawionej niemieckiej faktury w EUR z uzgodnionym podatkiem.",
+      "pdfUnavailable": "Przed pobraniem pakietu sprawdź dostępność PDF wystawionej faktury."
     },
     "notifications": {
       "created": "Utworzono fakturę",

@@ -2360,6 +2360,7 @@
       "resend": "Reenviar",
       "record_payment": "Registar pagamento",
       "download_pdf": "Baixar PDF",
+      "export_accountant": "Descarregar para a contabilidade",
       "send_reminder": "Enviar lembrete",
       "duplicate": "Duplicar",
       "export": "Exportar",
@@ -2371,6 +2372,11 @@
       "pendingDescription": "Começamos a gerar o PDF. Por favor, tente novamente dentro de alguns instantes.",
       "stillGeneratingTitle": "O PDF ainda está a ser gerado",
       "stillGeneratingDescription": "Isto pode demorar mais tempo sob carga. Tente novamente dentro de alguns segundos."
+    },
+    "accountantExport": {
+      "downloaded": "Pacote contabilístico descarregado",
+      "unsupported": "O pacote requer uma fatura alemã emitida em EUR com os impostos reconciliados.",
+      "pdfUnavailable": "Verifique se o PDF da fatura emitida está disponível antes de descarregar o pacote."
     },
     "notifications": {
       "created": "Fatura criada",

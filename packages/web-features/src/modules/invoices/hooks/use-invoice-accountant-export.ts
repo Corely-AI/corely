@@ -1,0 +1,33 @@
+import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { invoiceAccountantExportFilename, type InvoiceDto } from "@corely/contracts";
+import { SessionRequestError } from "@corely/web-shared/session/session-client";
+import { useInvoicesApi } from "../invoice-runtime";
+import { invoiceActionError } from "../utils/invoice-action-error";
+import { downloadInvoiceFile } from "../utils/invoice-export";
+
+export function useInvoiceAccountantExport() {
+  const invoicesApi = useInvoicesApi();
+  const { t } = useTranslation();
+
+  return useCallback(
+    async (invoice: InvoiceDto) => {
+      try {
+        const archive = await invoicesApi.downloadAccountantExport(invoice.id);
+        downloadInvoiceFile(archive, invoiceAccountantExportFilename(invoice.number ?? invoice.id));
+        toast.success(t("invoices.accountantExport.downloaded"));
+      } catch (error) {
+        const status = error instanceof SessionRequestError ? error.status : undefined;
+        const fallback =
+          status === 400
+            ? t("invoices.accountantExport.unsupported")
+            : status === 409
+              ? t("invoices.accountantExport.pdfUnavailable")
+              : t("invoices.errors.actionFailed");
+        toast.error(invoiceActionError(error, fallback));
+      }
+    },
+    [invoicesApi, t]
+  );
+}

@@ -2396,6 +2396,7 @@
       "resend": "Resend",
       "record_payment": "Record Payment",
       "download_pdf": "Download PDF",
+      "export_accountant": "Download for accountant",
       "create_correction": "Create correction draft",
       "send_reminder": "Send reminder",
       "duplicate": "Duplicate",
@@ -2408,6 +2409,11 @@
       "pendingDescription": "We started generating the PDF. Please try again in a moment.",
       "stillGeneratingTitle": "PDF is still generating",
       "stillGeneratingDescription": "This can take longer under load. Please try again in a few seconds."
+    },
+    "accountantExport": {
+      "downloaded": "Accountant package downloaded",
+      "unsupported": "Accountant packages require an issued German invoice in EUR with reconciled tax.",
+      "pdfUnavailable": "Check that the issued PDF is available before downloading the accountant package."
     },
     "notifications": {
       "created": "Invoice created",

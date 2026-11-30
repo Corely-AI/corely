@@ -107,18 +107,24 @@ export function buildInvoiceExportCsv(invoice: InvoiceDto, locale?: string): str
 }
 
 export function downloadInvoiceExportCsv(invoice: InvoiceDto, locale?: string): void {
+  const rawId = invoice.number ?? invoice.id;
+  const sanitizedId = rawId.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  const csv = buildInvoiceExportCsv(invoice, locale);
+  downloadInvoiceFile(
+    new Blob([csv], { type: CSV_MIME_TYPE }),
+    `invoice-${sanitizedId || invoice.id}.csv`
+  );
+}
+
+export function downloadInvoiceFile(blob: Blob, filename: string): void {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return;
   }
 
-  const csv = buildInvoiceExportCsv(invoice, locale);
-  const blob = new Blob([csv], { type: CSV_MIME_TYPE });
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");
-  const rawId = invoice.number ?? invoice.id;
-  const sanitizedId = rawId.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
   anchor.href = url;
-  anchor.download = `invoice-${sanitizedId || invoice.id}.csv`;
+  anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);

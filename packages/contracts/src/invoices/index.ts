@@ -11,6 +11,7 @@ export * from "./cancel-invoice.schema";
 export * from "./get-invoice.schema";
 export * from "./list-invoices.schema";
 export * from "./download-invoice-pdf.schema";
+export * from "./invoice-accountant-export.schema";
 export * from "./invoice-share-link.schema";
 export * from "./invoice-capabilities.schema";
 export * from "./reminders.schema";

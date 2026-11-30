@@ -2360,6 +2360,7 @@
       "resend": "Yeniden gönder",
       "record_payment": "Ödemeyi Kaydet",
       "download_pdf": "PDF'yi indir",
+      "export_accountant": "Muhasebe için indir",
       "send_reminder": "Hatırlatıcı gönder",
       "duplicate": "Çoğalt",
       "export": "İhracat",
@@ -2371,6 +2372,11 @@
       "pendingDescription": "PDF'yi oluşturmaya başladık. Lütfen kısa bir süre sonra tekrar deneyin.",
       "stillGeneratingTitle": "PDF hâlâ oluşturuluyor",
       "stillGeneratingDescription": "Bu işlem yük altında daha uzun sürebilir. Lütfen birkaç saniye sonra tekrar deneyin."
+    },
+    "accountantExport": {
+      "downloaded": "Muhasebe paketi indirildi",
+      "unsupported": "Paket, vergi tutarları mutabık olan ve EUR cinsinden düzenlenmiş bir Alman faturası gerektirir.",
+      "pdfUnavailable": "Paketi indirmeden önce düzenlenen faturanın PDF dosyasının kullanılabilir olduğunu kontrol edin."
     },
     "notifications": {
       "created": "Fatura oluşturuldu",

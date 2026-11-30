@@ -110,7 +110,7 @@ export class InvoiceCapabilitiesBuilder {
   }
 
   build(): InvoiceCapabilities {
-    return {
+    const capabilities: InvoiceCapabilities = {
       status: this.buildStatusCapability(),
       badges: this.buildBadges(),
       transitions: this.buildTransitions(),
@@ -118,6 +118,17 @@ export class InvoiceCapabilitiesBuilder {
       editability: this.buildEditability(),
       audit: this.buildAuditInfo(),
     };
+    if (this.invoice.status !== "DRAFT" && this.invoice.number && this.invoice.issuedAt) {
+      capabilities.actions.push({
+        key: "export_accountant",
+        label: "Download for accountant",
+        icon: "Download",
+        placement: "overflow",
+        enabled: true,
+        dangerous: false,
+      });
+    }
+    return capabilities;
   }
 
   private buildStatusCapability(): InvoiceStatusCapability {
