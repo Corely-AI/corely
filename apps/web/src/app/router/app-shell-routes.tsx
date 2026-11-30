@@ -3,6 +3,7 @@ import { OperationsBriefingPage } from "../../modules/operations-today/operation
 import { OperationalRequestsPage } from "../../modules/operational-requests/operational-requests-page";
 import { StaffProfilePage } from "../../modules/people/staff-profile-extensions";
 import { BackofficeDirectory } from "../../modules/app-center/backoffice-directory";
+import { DailyWorkWebMcpOptIn } from "../../modules/tasks/daily-work-webmcp-opt-in";
 import { getTaskCreationGuidance } from "../../modules/tasks/task-creation-guidance";
 import { DailyWorkPage } from "@corely/web-features/modules/tasks/daily-work-page";
 import { KnowledgePage } from "@corely/web-features/modules/knowledge/knowledge-page";
@@ -216,7 +217,12 @@ export const appShellRoutes = (
       />
       <Route
         path="/tasks"
-        element={<DailyWorkPage getCreationGuidance={getTaskCreationGuidance} />}
+        element={
+          <DailyWorkPage
+            getCreationGuidance={getTaskCreationGuidance}
+            afterHeading={<DailyWorkWebMcpOptIn />}
+          />
+        }
       />
       <Route path="/tasks/templates" element={<DailyWorkPage templates />} />
       <Route path="/tasks/copilot" element={<OperationalCopilotPage />} />

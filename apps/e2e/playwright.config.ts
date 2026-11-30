@@ -25,6 +25,7 @@ export default defineConfig({
     "**/requests/**",
     "**/pilot-accessibility/**",
     "**/operations-today/**",
+    "**/backoffice-webmcp/**",
     "**/focused-ux/**",
     "**/observability/**",
     "**/multi-origin/**",

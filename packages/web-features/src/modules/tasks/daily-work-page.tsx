@@ -1,5 +1,5 @@
 import type { TaskCreationGuidance } from "@corely/tasks-ui";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { apiClient } from "@corely/web-shared/lib/api-client";
@@ -12,8 +12,10 @@ import { createTasksClient } from "./tasks-client";
 export function DailyWorkPage({
   templates = false,
   getCreationGuidance,
+  afterHeading,
 }: {
   templates?: boolean;
+  afterHeading?: ReactNode;
   getCreationGuidance?: (workspaceId: string) => TaskCreationGuidance | undefined;
 }) {
   const { activeWorkspaceId } = useWorkspace();
@@ -44,6 +46,7 @@ export function DailyWorkPage({
       key={JSON.stringify([user?.userId, user?.activeTenantId, activeWorkspaceId, taskId])}
       client={client}
       taskId={taskId}
+      afterHeading={afterHeading}
       creationGuidance={activeWorkspaceId ? getCreationGuidance?.(activeWorkspaceId) : undefined}
       locale={i18n.language.split("-")[0]}
     />
