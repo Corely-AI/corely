@@ -116,11 +116,6 @@
   .app-symbol {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
-  }
-  .app-symbol .icon {
-    width: 19px;
-    height: 19px;
   }
   .app-category {
     font-size: 7px;

@@ -153,7 +153,8 @@
   .flow-step p {
     font-size: 11px;
   }
-  .flow-step .app-symbol {
+  .flow-step .app-symbol,
+  .flow-action-icon {
     width: 35px;
     height: 35px;
   }

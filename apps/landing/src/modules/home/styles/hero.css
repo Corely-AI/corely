@@ -229,11 +229,6 @@
 .workspace-app .app-symbol {
   height: 28px;
   width: 28px;
-  border-radius: 7px;
-}
-.workspace-app .app-symbol .icon {
-  width: 15px;
-  height: 15px;
 }
 .workspace-app span:last-child {
   font-size: 9px;
@@ -242,22 +237,30 @@
 .app-symbol {
   width: 44px;
   height: 44px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #cce9f7;
-  background: #edf8fd;
-  color: #087baa;
-  border-radius: 12px;
+  display: block;
+  flex-shrink: 0;
+  background: var(--app-symbol-image) center / contain no-repeat;
 }
-.app-symbol.money {
-  background: #f1f6fc;
-  color: #43668b;
-  border-color: #dce6f2;
+.app-symbol[data-app-icon="approvals"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/approvals.svg");
 }
-.app-symbol.ops {
-  background: #f1f7f7;
-  color: #397677;
-  border-color: #dbeaea;
+.app-symbol[data-app-icon="booking"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/booking.svg");
+}
+.app-symbol[data-app-icon="customers"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/customers.svg");
+}
+.app-symbol[data-app-icon="documents"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/documents.svg");
+}
+.app-symbol[data-app-icon="expenses"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/expenses.svg");
+}
+.app-symbol[data-app-icon="invoices"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/invoices.svg");
+}
+.app-symbol[data-app-icon="requests"] {
+  --app-symbol-image: url("../../../../../../assets/app-icons/requests.svg");
 }
 .workspace-flow {
   margin-top: 15px;
@@ -292,12 +295,14 @@
   align-items: center;
   gap: 4px;
 }
-.workspace-flow-line .icon {
+.workspace-flow-line > .icon {
   width: 12px;
   height: 12px;
-}
-.workspace-flow-line > .icon {
   color: #98acbf;
+}
+.workspace-flow-line .app-symbol {
+  width: 14px;
+  height: 14px;
 }
 .workspace-flow-line .review {
   color: #047aa9;

@@ -1,6 +1,5 @@
 interface AppPreview {
   name: string;
-  icon: string;
   lead: string;
   items: string[];
   workflow: string;
@@ -19,7 +18,6 @@ interface TeamPreview {
 export const appDetails: Readonly<Record<string, AppPreview | undefined>> = {
   customers: {
     name: "Customers",
-    icon: "users",
     lead: "Keep your customer context close to the work.",
     items: [
       "Bring customer and contact information into one working context.",
@@ -30,7 +28,6 @@ export const appDetails: Readonly<Record<string, AppPreview | undefined>> = {
   },
   invoices: {
     name: "Invoices",
-    icon: "invoice",
     lead: "Make invoicing part of a connected workflow.",
     items: [
       "Prepare invoice information using the relevant customer context.",
@@ -41,7 +38,6 @@ export const appDetails: Readonly<Record<string, AppPreview | undefined>> = {
   },
   expenses: {
     name: "Expenses",
-    icon: "receipt",
     lead: "Give receipts and expense information a clearer home.",
     items: [
       "Bring expense records and their supporting documents together.",
@@ -52,7 +48,6 @@ export const appDetails: Readonly<Record<string, AppPreview | undefined>> = {
   },
   booking: {
     name: "Booking",
-    icon: "calendar",
     lead: "Connect the appointment to the rest of the work.",
     items: [
       "Organize bookings around the people and resources involved.",
@@ -63,7 +58,6 @@ export const appDetails: Readonly<Record<string, AppPreview | undefined>> = {
   },
   approvals: {
     name: "Approvals",
-    icon: "check-square",
     lead: "Make the next decision clear.",
     items: [
       "Define who should review a request and what information they need.",
@@ -74,7 +68,6 @@ export const appDetails: Readonly<Record<string, AppPreview | undefined>> = {
   },
   documents: {
     name: "Documents",
-    icon: "folder",
     lead: "Keep documents with the work they support.",
     items: [
       "Connect supporting files to the relevant business records.",
@@ -89,25 +82,25 @@ export const workflows: Readonly<Record<string, Workflow | undefined>> = {
   client: {
     label: "Customer to invoice",
     steps: [
-      ["users", "Start with the customer", "Use the relevant customer details."],
+      ["customers", "Start with the customer", "Use the relevant customer details."],
       ["sparkles", "Prepare the invoice draft", "Bring the information together."],
-      ["check-square", "Review before sending", "You approve the next step."],
+      ["approvals", "Review before sending", "You approve the next step."],
     ],
   },
   requests: {
     label: "Request to decision",
     steps: [
-      ["clipboard", "Capture the request", "Collect the details in one place."],
+      ["requests", "Capture the request", "Collect the details in one place."],
       ["sparkles", "Prepare the review", "Summarize what the reviewer needs."],
-      ["check-square", "Make the decision", "An authorized person approves."],
+      ["approvals", "Make the decision", "An authorized person approves."],
     ],
   },
   booking: {
     label: "Booking to follow-up",
     steps: [
-      ["calendar", "Start with the booking", "Keep the appointment context."],
-      ["folder", "Prepare for the visit", "Connect the relevant information."],
-      ["check-square", "Review the follow-up", "Choose what happens next."],
+      ["booking", "Start with the booking", "Keep the appointment context."],
+      ["documents", "Prepare for the visit", "Connect the relevant information."],
+      ["approvals", "Review the follow-up", "Choose what happens next."],
     ],
   },
 };

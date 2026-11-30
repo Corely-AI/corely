@@ -104,8 +104,9 @@ page immediately, and persists the choice using the existing language preference
 Navigation carries an allowlisted `lang` hint, so the destination adopts the choice
 without transferring authentication. Unsupported hints fall back to the saved/browser
 preference. Module descriptors include `logo.iconKey` and a semantic `logo.tone`
-(`primary`, `accent`, `muted`). Catalog cards and the shared focused switcher/header
-use the same `AppLogo`, icon registry and design tokens. Existing full-workspace
+(`primary`, `accent`, `muted`). Catalog cards and the focused switcher/header use
+the shared Corely artwork in `assets/app-icons`, selected by runtime `appId`.
+Entries without dedicated artwork use their manifest icon and tone. Existing full-workspace
 clients use the same language picker through `LanguageSelector`. Module workflows
 continue using their established shared feature screens. Manual search and opening
 apps require no AI.

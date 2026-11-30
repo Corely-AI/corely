@@ -247,15 +247,21 @@
   font-size: 10px;
   color: #8fa7bc;
 }
-.flow-step .app-symbol {
-  background: #2b435c;
-  border-color: #3c556d;
-  color: #9eddf7;
+.flow-step .app-symbol,
+.flow-action-icon {
   width: 32px;
   height: 32px;
+}
+.flow-action-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #2b435c;
+  border: 1px solid #3c556d;
+  color: #9eddf7;
   border-radius: 8px;
 }
-.flow-step .app-symbol .icon {
+.flow-action-icon .icon {
   width: 17px;
   height: 17px;
 }
