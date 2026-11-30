@@ -23,31 +23,26 @@ const scopes = z
   });
 
 export const callback = z.object({ client_id: id, redirect_uri: z.string().max(512) });
-export const authorization = callback
-  .extend({
-    response_type: z.literal("code"),
-    scope: scopes,
-    resource: z.string().max(260),
-    code_challenge: challenge,
-    code_challenge_method: z.literal("S256"),
-    state: z.string().min(1).max(512),
-  })
-  .strict();
-export const tokenRequest = callback
-  .extend({
-    grant_type: z.literal("authorization_code"),
-    code: z.string().max(3072),
-    code_verifier: verifier,
-    resource: z.string().max(260),
-  })
-  .strict();
+export const authorization = callback.extend({
+  response_type: z.literal("code"),
+  scope: scopes,
+  resource: z.string().max(260),
+  code_challenge: challenge,
+  code_challenge_method: z.literal("S256"),
+  state: z.string().min(1).max(512).optional(),
+});
+export const tokenRequest = callback.extend({
+  grant_type: z.literal("authorization_code"),
+  code: z.string().max(3072),
+  code_verifier: verifier,
+  resource: z.string().max(260),
+});
 
 const actorSchema = z.object({ userId: id, tenantId: id, workspaceId: id });
 export const pendingSchema = authorization.extend({
   grantId: z.string().uuid(),
   expiresAt: z.number(),
 });
-export const approvalSchema = z.object({ pending: pendingSchema, actor: actorSchema });
 export const locatorSchema = actorSchema
   .pick({ userId: true, tenantId: true })
   .extend({ grantId: z.string().uuid() });
