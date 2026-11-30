@@ -135,6 +135,18 @@ export class PrismaInvoiceEmailDeliveryAdapter implements InvoiceEmailDeliveryRe
     });
   }
 
+  async recordSendFailure(tenantId: string, deliveryId: string, lastError: string) {
+    await this.prisma.invoiceEmailDelivery.updateMany({
+      where: {
+        tenantId,
+        id: deliveryId,
+        providerMessageId: null,
+        status: { in: ["QUEUED", "FAILED"] },
+      },
+      data: { status: "FAILED", lastError },
+    });
+  }
+
   async updateStatusByProviderMessageId(
     providerMessageId: string,
     status: InvoiceEmailDeliveryStatus,

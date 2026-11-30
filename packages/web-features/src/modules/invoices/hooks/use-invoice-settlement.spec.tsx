@@ -13,79 +13,86 @@ vi.mock("../invoice-runtime", () => ({
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-it("reuses the settlement key after a stale success, an unknown outcome, and a balance refresh", async () => {
-  let finishStale!: () => void;
-  let failCurrent!: (error: Error) => void;
-  const staleResponse = new Promise<void>((resolve) => (finishStale = resolve));
-  const currentResponse = new Promise<void>((_resolve, reject) => (failCurrent = reject));
-  recordPayment
-    .mockReturnValueOnce(staleResponse)
-    .mockReturnValueOnce(currentResponse)
-    .mockResolvedValue(undefined);
-  const client = new QueryClient();
-  const { result, rerender } = renderHook(
-    ({ currentInvoice }) => useInvoiceSettlement(currentInvoice),
-    {
-      initialProps: { currentInvoice: invoice },
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
+it.each(["invoice change", "route remount"])(
+  "reuses the settlement key after an unknown outcome and a balance refresh on %s",
+  async (navigation) => {
+    let finishStale!: () => void;
+    let failCurrent!: (error: Error) => void;
+    const staleResponse = new Promise<void>((resolve) => (finishStale = resolve));
+    const currentResponse = new Promise<void>((_resolve, reject) => (failCurrent = reject));
+    recordPayment
+      .mockReturnValueOnce(staleResponse)
+      .mockReturnValueOnce(currentResponse)
+      .mockResolvedValue(undefined);
+    const client = new QueryClient();
+    const renderSettlement = () =>
+      renderHook(({ currentInvoice }) => useInvoiceSettlement(currentInvoice), {
+        initialProps: { currentInvoice: invoice },
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      });
+    let hook = renderSettlement();
+    const openForPartialPayment = () => {
+      act(() => hook.result.current.openDialog());
+      act(() => hook.result.current.dialogProps.onPaymentAmountChange("0.60"));
+    };
+    const save = () => {
+      let resultPromise!: Promise<void>;
+      act(() => {
+        resultPromise = hook.result.current.dialogProps.onSave();
+      });
+      return resultPromise;
+    };
+
+    openForPartialPayment();
+    const firstSave = save();
+    if (navigation === "route remount") {
+      hook.unmount();
+      hook = renderSettlement();
+    } else {
+      hook.rerender({ currentInvoice: { ...invoice, id: "invoice-2" } });
+      hook.rerender({ currentInvoice: invoice });
     }
-  );
-  const openForPartialPayment = () => {
-    act(() => result.current.openDialog());
-    act(() => result.current.dialogProps.onPaymentAmountChange("0.60"));
-  };
-  const save = () => {
-    let resultPromise!: Promise<void>;
-    act(() => {
-      resultPromise = result.current.dialogProps.onSave();
+    openForPartialPayment();
+    const secondSave = save();
+
+    const key = recordPayment.mock.calls[0][0].idempotencyKey;
+    expect(recordPayment.mock.calls[1][0].idempotencyKey).toBe(key);
+    await act(async () => {
+      finishStale();
+      await firstSave;
     });
-    return resultPromise;
-  };
+    await act(async () => {
+      failCurrent(new Error("Response lost"));
+      await secondSave;
+    });
+    expect(hook.result.current.dialogProps.open).toBe(true);
 
-  openForPartialPayment();
-  const firstSave = save();
-  rerender({ currentInvoice: { ...invoice, id: "invoice-2" } });
-  rerender({ currentInvoice: invoice });
-  openForPartialPayment();
-  const secondSave = save();
+    hook.rerender({
+      currentInvoice: { ...invoice, totals: { ...invoice.totals, dueCents: 40, paidCents: 60 } },
+    });
+    await act(async () => {
+      await hook.result.current.dialogProps.onSave();
+    });
+    expect(recordPayment).toHaveBeenCalledTimes(3);
+    expect(recordPayment.mock.calls[2][0].idempotencyKey).toBe(key);
+    expect(hook.result.current.dialogProps.open).toBe(false);
 
-  const key = recordPayment.mock.calls[0][0].idempotencyKey;
-  expect(recordPayment.mock.calls[1][0].idempotencyKey).toBe(key);
-  await act(async () => {
-    finishStale();
-    await firstSave;
-  });
-  await act(async () => {
-    failCurrent(new Error("Response lost"));
-    await secondSave;
-  });
-  expect(result.current.dialogProps.open).toBe(true);
+    openForPartialPayment();
+    await act(async () => {
+      await hook.result.current.dialogProps.onSave();
+    });
+    expect(recordPayment).toHaveBeenCalledTimes(3);
 
-  rerender({
-    currentInvoice: { ...invoice, totals: { ...invoice.totals, dueCents: 40, paidCents: 60 } },
-  });
-  await act(async () => {
-    await result.current.dialogProps.onSave();
-  });
-  expect(recordPayment).toHaveBeenCalledTimes(3);
-  expect(recordPayment.mock.calls[2][0].idempotencyKey).toBe(key);
-  expect(result.current.dialogProps.open).toBe(false);
-
-  openForPartialPayment();
-  await act(async () => {
-    await result.current.dialogProps.onSave();
-  });
-  expect(recordPayment).toHaveBeenCalledTimes(3);
-
-  rerender({ currentInvoice: invoice });
-  await act(async () => {
-    await result.current.dialogProps.onSave();
-  });
-  expect(recordPayment).toHaveBeenCalledTimes(4);
-  expect(recordPayment.mock.calls[3][0].idempotencyKey).not.toBe(key);
-});
+    hook.rerender({ currentInvoice: invoice });
+    await act(async () => {
+      await hook.result.current.dialogProps.onSave();
+    });
+    expect(recordPayment).toHaveBeenCalledTimes(4);
+    expect(recordPayment.mock.calls[3][0].idempotencyKey).not.toBe(key);
+  }
+);
 
 const invoice = InvoiceDtoSchema.parse({
   id: "invoice-1",

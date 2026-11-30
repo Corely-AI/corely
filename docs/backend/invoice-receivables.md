@@ -76,6 +76,11 @@ attempt is visible, or inspect the provider's delivery history.
 [Resend webhook event format](https://resend.com/changelog/webhook-event-visibility) ·
 [Resend webhook retries and replays](https://resend.com/features/webhooks)
 
+After the provider accepts an email, the worker retries saving its message ID if
+the first write fails. A concurrent worker that stops an outdated reminder leaves
+the linked delivery and callback history intact. If both writes fail, check
+the provider's delivery history before using **Resend**.
+
 ## Deploy and roll back
 
 Apply the additive receivables migration first. Pause invoice settlement,

@@ -48,6 +48,10 @@
 
 ### Review follow-up
 
+- The settlement retry regression also covers a focused Invoice route remount.
+  The same authenticated app session retains pending keys across navigation.
+  The PostgreSQL case pauses an older reminder worker and verifies its later
+  stop keeps the accepted provider ID available to callbacks.
 - The settlement hook's two tests cover invoice navigation and overlapping
   attempts, plus a retry after the balance drops. A deliberate new payment gets
   a fresh key. The existing Focused Invoice desktop and mobile Chrome checks passed.

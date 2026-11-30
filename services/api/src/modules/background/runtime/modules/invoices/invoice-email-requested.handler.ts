@@ -84,9 +84,11 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
       throw new Error(`Invoice not found: ${payload.invoiceId}`);
     }
     if (invoice.status === "CANCELED") {
-      await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-        lastError: "Invoice was canceled before delivery.",
-      });
+      await this.deliveryRepo.recordSendFailure(
+        event.tenantId,
+        payload.deliveryId,
+        "Invoice was canceled before delivery."
+      );
       return;
     }
 
@@ -148,11 +150,13 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
           ))
         : await this.repo.isInvoiceCanceled(event.tenantId, payload.invoiceId);
       if (stopped) {
-        await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-          lastError: isReminder
+        await this.deliveryRepo.recordSendFailure(
+          event.tenantId,
+          payload.deliveryId,
+          isReminder
             ? "The invoice changed or was settled before reminder delivery."
-            : "Invoice was canceled before delivery.",
-        });
+            : "Invoice was canceled before delivery."
+        );
         return;
       }
       const result = await this.emailSender.sendEmail(emailRequest);
@@ -172,9 +176,7 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
         );
       } else {
         const errorMessage = error instanceof Error ? error.message : String(error);
-        await this.deliveryRepo.updateStatus(event.tenantId, payload.deliveryId, "FAILED", {
-          lastError: errorMessage,
-        });
+        await this.deliveryRepo.recordSendFailure(event.tenantId, payload.deliveryId, errorMessage);
       }
       throw error; // Re-throw to mark outbox event as failed
     }

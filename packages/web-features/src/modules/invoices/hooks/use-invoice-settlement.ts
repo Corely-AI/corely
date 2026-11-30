@@ -1,7 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createIdempotencyKey } from "@corely/api-client";
 import type { InvoiceDto } from "@corely/contracts";
-import { useQueryClient } from "@tanstack/react-query";
+import { useOptionalAuth } from "@corely/web-shared/lib/auth-provider";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { SettlementKind } from "../components/InvoicePaymentDialog";
@@ -15,10 +16,14 @@ type SettlementIntent = {
   latestSucceeded: boolean;
 };
 
+// The focused Invoice route remounts its dialog while requests may still be in flight.
+const settlementIntents = new WeakMap<QueryClient, Map<string, SettlementIntent>>();
+
 export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const invoicesApi = useInvoicesApi();
   const keys = useInvoiceKeys();
   const queryClient = useQueryClient();
+  const actorId = useOptionalAuth()?.user?.userId;
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -27,10 +32,9 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const [paymentNote, setPaymentNote] = useState("");
   const [settlementKind, setSettlementKind] = useState<SettlementKind>("payment");
   const [creditReference, setCreditReference] = useState("");
-  const intents = useRef(new Map<string, SettlementIntent>());
   const inFlight = useRef(false);
   const generation = useRef(0);
-  const identity = JSON.stringify(keys.detail(invoice?.id ?? ""));
+  const identity = JSON.stringify([actorId, keys.detail(invoice?.id ?? "")]);
   const dueCents = invoice?.totals.dueCents ?? 0;
   const timeZone = invoice?.receivablesTimeZone ?? "UTC";
 
@@ -91,7 +95,8 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       creditReference: approvedCredit,
     };
     const intent = JSON.stringify([identity, payload]);
-    let submission = intents.current.get(intent);
+    const intents = settlementIntents.get(queryClient) ?? new Map<string, SettlementIntent>();
+    let submission = intents.get(intent);
     if (!submission) {
       if (amountCents > dueCents) {
         toast.error(t("invoices.receivables.amountExceedsBalance"));
@@ -103,7 +108,8 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
         latestAttempt: 0,
         latestSucceeded: false,
       };
-      intents.current.set(intent, submission);
+      intents.set(intent, submission);
+      settlementIntents.set(queryClient, intents);
     }
     const attempt = ++submission.latestAttempt;
     submission.latestSucceeded = false;
@@ -136,7 +142,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       // An older response cannot clear the latest attempt's retry key.
       submission.pending--;
       if (submission.pending === 0 && submission.latestSucceeded) {
-        intents.current.delete(intent);
+        intents.delete(intent);
       }
       if (generation.current === submittedGeneration) {
         inFlight.current = false;

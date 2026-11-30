@@ -304,7 +304,7 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
     ).toBe("DELIVERED");
   });
 
-  it("links an accepted reminder despite a failed status write before settlement", async () => {
+  it("keeps an accepted reminder linked when a stale worker later stops delivery", async () => {
     const invoiceId = await issue();
     const send = enqueueWith(new PrismaOutboxAdapter(prisma));
     const { deliveryId } = unwrap(
@@ -330,7 +330,17 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
     const save = vi
       .spyOn(deliveries, "recordAcceptedSend")
       .mockRejectedValueOnce(new Error("Delivery status write failed"));
+    const checkStarted = Promise.withResolvers<void>();
+    const staleReminderCheck = Promise.withResolvers<boolean>();
+    const canSend = vi
+      .spyOn(PrismaInvoiceEmailRepository.prototype, "canSendReminder")
+      .mockImplementationOnce(() => {
+        checkStarted.resolve();
+        return staleReminderCheck.promise;
+      });
+    const staleWorker = handler.handle(event);
     try {
+      await checkStarted.promise;
       await expect(handler.handle(event)).rejects.toThrow("Delivery status write failed");
       expect(await deliveries.findById(workspaceId, deliveryId)).toMatchObject({
         status: "SENT",
@@ -338,6 +348,12 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
       });
 
       unwrap(await settle.execute({ invoiceId, amountCents: 10_000 }, ctx));
+      staleReminderCheck.resolve(false);
+      await staleWorker;
+      expect(await deliveries.findById(workspaceId, deliveryId)).toMatchObject({
+        status: "SENT",
+        providerMessageId,
+      });
       await handler.handle(event);
       expect(sendEmail).toHaveBeenCalledTimes(1);
 
@@ -357,6 +373,9 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
         providerMessageId,
       });
     } finally {
+      staleReminderCheck.resolve(false);
+      await Promise.allSettled([staleWorker]);
+      canSend.mockRestore();
       save.mockRestore();
     }
   });
