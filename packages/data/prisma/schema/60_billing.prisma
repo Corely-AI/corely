@@ -26,14 +26,16 @@ model Invoice {
   paymentSnapshot Json? @db.JsonB
 
   // Legacy/Other
-  paymentDetails Json?
-  invoiceDate    DateTime? @db.Date
-  dueDate        DateTime? @db.Date
-  issuedAt       DateTime? @db.Timestamptz(6)
-  sentAt         DateTime? @db.Timestamptz(6)
-  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
-  revision       Int       @default(0)
+  paymentDetails   Json?
+  invoiceDate      DateTime? @db.Date
+  dueDate          DateTime? @db.Date
+  serviceDateStart DateTime? @db.Date
+  serviceDateEnd   DateTime? @db.Date
+  issuedAt         DateTime? @db.Timestamptz(6)
+  sentAt           DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+  revision         Int       @default(0)
   // Null preserves the visibility rule for invoices canceled by older versions.
   hiddenFromList Boolean?
 

@@ -47,6 +47,7 @@ export type InvoiceLineFormData = z.infer<typeof invoiceLineFormSchema>;
  */
 export function toCreateInvoiceInput(form: InvoiceFormData): CreateInvoiceInput {
   const toLocalDate = (date: Date | undefined) => (date ? format(date, "yyyy-MM-dd") : undefined);
+  const serviceStart = toLocalDate(form.serviceDateStart);
 
   return {
     customerPartyId: form.customerPartyId,
@@ -54,6 +55,9 @@ export function toCreateInvoiceInput(form: InvoiceFormData): CreateInvoiceInput 
     notes: form.notes,
     terms: form.terms,
     invoiceDate: toLocalDate(form.invoiceDate),
+    servicePeriod: serviceStart
+      ? { startDate: serviceStart, endDate: toLocalDate(form.serviceDateEnd) ?? serviceStart }
+      : null,
     dueDate: toLocalDate(form.dueDate),
     lineItems: form.lineItems.map((item) => ({
       description: item.description,

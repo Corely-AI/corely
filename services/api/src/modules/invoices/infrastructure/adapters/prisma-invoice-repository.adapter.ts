@@ -140,6 +140,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       notes: invoice.notes,
       terms: invoice.terms,
       invoiceDate: toPrismaDate(invoice.invoiceDate),
+      serviceDateStart: toPrismaDate(invoice.servicePeriod?.startDate ?? null),
+      serviceDateEnd: toPrismaDate(invoice.servicePeriod?.endDate ?? null),
       dueDate: toPrismaDate(invoice.dueDate),
       issuedAt: invoice.issuedAt,
       sentAt: invoice.sentAt,
@@ -397,6 +399,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     updatedAt: Date;
     revision: number;
     hiddenFromList: boolean | null;
+    serviceDateStart: Date | null;
+    serviceDateEnd: Date | null;
     lines: Array<{
       id: string;
       description: string;
@@ -406,6 +410,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     }>;
     payments: Array<{ id: string; amountCents: number; paidAt: Date; note: string | null }>;
   }) {
+    const serviceStart = fromPrismaDate(data.serviceDateStart);
+    const serviceEnd = fromPrismaDate(data.serviceDateEnd);
     const lineItems: InvoiceLine[] = data.lines.map((line) => ({
       id: line.id,
       description: line.description,
@@ -432,6 +438,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       payments,
       issuedAt: data.issuedAt,
       invoiceDate: fromPrismaDate((data as any).invoiceDate ?? null),
+      servicePeriod:
+        serviceStart && serviceEnd ? { startDate: serviceStart, endDate: serviceEnd } : null,
       dueDate: fromPrismaDate((data as any).dueDate ?? null),
       sentAt: (data as any).sentAt ?? null,
       billToName: (data as any).billToName ?? null,
