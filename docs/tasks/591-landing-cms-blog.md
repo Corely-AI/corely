@@ -28,7 +28,7 @@ The review follow-up preserved existing CMS slugs. Chrome opened nine fixture li
 
 Ha Corely's public site is disabled. The production public CMS API returns `Public:NotPublished`, and the current landing deployment returns 404 on both blog routes. Backoffice exposes a workspace-wide switch.
 
-1. Save the current publication fields for rollback. A workspace owner or admin can send this partial update to `PATCH /workspaces/{workspaceId}` for Ha Corely. The backend treats omitted module flags as enabled after the workspace becomes public.
+1. Read and save the current `publicEnabled` and `publicModules` values for rollback. Record a missing `publicModules` field in the workspace response as the default policy. A workspace owner or admin can send this partial update to `PATCH /workspaces/{workspaceId}` for Ha Corely. The backend treats omitted module flags as enabled after the workspace becomes public.
 
    ```json
    {
@@ -45,4 +45,5 @@ Ha Corely's public site is disabled. The production public CMS API returns `Publ
 
 2. Read the workspace policy back with a fresh request. Verify the published list and article anonymously, then verify public module routes intended to stay closed still return a publication denial.
 3. Stage the landing deployment with its scoped Vercel config and check the canonical permalink and temporary guide redirect on the target domains. The query-based lookup for dot-only CMS slugs requires the updated API. No migrations are needed.
-4. On rollback, restore the previous workspace publication fields together and recheck anonymous access. Keep the redirect temporary until the article permalink and rollback path have been verified.
+4. On rollback, send the saved `publicEnabled` value and the saved module map together in `PATCH /workspaces/{workspaceId}`. If the previous map was null or absent, send `"publicModules": {}`. The workspace API accepts a boolean map and cannot restore a literal null. Omitting the field leaves the rollout map in place. An empty map restores the same public-access behavior as null because only explicit `false` entries block modules on a published workspace.
+5. Read both fields back and verify the anonymous CMS list, article, and any other public routes checked before the rollout match their prior access. Keep the redirect temporary until the article permalink and rollback path have been verified.
