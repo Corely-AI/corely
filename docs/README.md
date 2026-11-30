@@ -67,6 +67,8 @@ Design and implementation of the AI features.
 
 Backend specific documentation.
 
+- [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
+
 - [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
 - [Project time and monthly invoices](./tasks/572-project-time-invoicing.md) — timer, time corrections, and draft creation

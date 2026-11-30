@@ -167,11 +167,11 @@ async function createIssuedInvoice(page: Page): Promise<string> {
 
 async function recordInvoicePayment(page: Page, invoiceId: string): Promise<void> {
   await page.goto(`/invoices/${invoiceId}`);
-  const recordPaymentButton = page.getByRole("button", { name: /^Record Payment$/i }).first();
+  const recordPaymentButton = page.getByRole("button", { name: /^Record settlement$/i }).first();
   await expect(recordPaymentButton).toBeVisible();
   await recordPaymentButton.click();
 
-  const dialog = page.getByRole("dialog", { name: /Record Payment/i });
+  const dialog = page.getByRole("dialog", { name: /Record settlement/i });
   await expect(dialog).toBeVisible();
 
   const amountInput = dialog.locator("#payment-amount");
@@ -185,7 +185,7 @@ async function recordInvoicePayment(page: Page, invoiceId: string): Promise<void
       response.url().includes(`/invoices/${invoiceId}/payments`) &&
       response.request().method() === "POST"
   );
-  await dialog.getByRole("button", { name: /^Record Payment$/i }).click();
+  await dialog.getByRole("button", { name: /^Save$/i }).click();
 
   const recordPaymentResponse = await recordPaymentResponsePromise;
   expect(recordPaymentResponse.ok()).toBeTruthy();

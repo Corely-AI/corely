@@ -14,6 +14,8 @@ export type ClaimReminderOptions = {
   limit: number;
   lockId: string;
   lockTtlMs: number;
+  todayLocalDate?: string;
+  graceDays?: number;
 };
 
 export interface InvoiceReminderStatePort {

@@ -2264,6 +2264,37 @@
     "hour": "sa."
   },
   "invoices": {
+    "receivables": {
+      "balance": "Bakiye",
+      "outstanding": "Ödenmemiş tutar",
+      "paid": "Kaydedilen ödemeler",
+      "credited": "Uygulanan alacaklar",
+      "delivery": "E-posta teslimatı",
+      "noDeliveries": "Kayıtlı e-posta gönderim denemesi yok.",
+      "queued": "E-posta gönderim sırasına alındı.",
+      "deliveryError": "E-posta teslim edilemedi. Teslimat geçmişini kontrol edin.",
+      "recordSettlement": "Mahsup kaydet",
+      "settlementHint": "Alınan ödemeyi kaydedin veya Corely dışında onaylanmış alacağı uygulayın.",
+      "settlementKind": "Mahsup türü",
+      "payment": "Ödeme alındı",
+      "credit": "Onaylanmış alacak",
+      "creditReference": "Alacak belgesi referansı",
+      "amountExceedsBalance": "Tutar, kalan bakiyeyi aşıyor.",
+      "reviewReminderChanged": "Fatura değişti. Hatırlatma göndermeden önce güncel bakiyeyi inceleyin.",
+      "invalidCredit": "Alacak referansını ve ödenmemiş bakiyeyi aşmayan bir tutar girin.",
+      "reviewReminder": "Ödeme hatırlatmasını incele",
+      "reviewReminderHint": "Göndermeden önce alıcıyı ve mesajı kontrol edin. Corely, fatura başına günde bir hatırlatmayı sıraya alır.",
+      "reminderSubject": "Ödeme hatırlatması · {{number}}",
+      "reminderMessage": "{{number}} numaralı faturada {{amount}} tutarında ödeme beklediğimizi hatırlatırız.",
+      "deliveryStatus": {
+        "QUEUED": "Sırada",
+        "SENT": "Sağlayıcı tarafından kabul edildi",
+        "DELIVERED": "Teslim edildi",
+        "BOUNCED": "Geri döndü veya spam olarak bildirildi",
+        "FAILED": "Başarısız",
+        "DELAYED": "Gecikti"
+      }
+    },
     "title": "Faturalar",
     "createInvoice": "Fatura oluştur",
     "createNewInvoice": "Yeni Fatura Oluştur",

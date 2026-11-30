@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvoiceDtoSchema } from "@corely/contracts";
+import { SessionRequestError } from "@corely/web-shared/session/session-client";
 import { useSendInvoice } from "./use-send-invoice";
 
 const api = vi.hoisted(() => ({
@@ -129,5 +130,45 @@ describe("reviewed invoice delivery retries", () => {
       await result.current.handleSend(data);
     });
     expect(api.sendInvoice.mock.calls[2][1].idempotencyKey).toBe(firstKey);
+  });
+});
+
+describe("stale reminder review", () => {
+  const sent = { ...invoice, status: "SENT" as const, dueDate: "2026-11-09" };
+  const changed = {
+    ...sent,
+    totals: { ...sent.totals, paidCents: 25, dueCents: 75 },
+  };
+
+  it("requires a fresh review when the balance changes before sending", async () => {
+    const { result } = setup();
+    api.getInvoice.mockResolvedValue({ invoice: changed }).mockResolvedValueOnce({ invoice: sent });
+    await act(() => result.current.openSendDialog(sent, "reminder"));
+    await act(() => result.current.handleSend(data));
+    expect(api.sendInvoice).not.toHaveBeenCalled();
+    expect(result.current.isOpen).toBe(true);
+    expect(result.current.currentInvoice).toEqual(changed);
+
+    await act(() => result.current.handleSend({ ...data, message: "Reviewed new balance" }));
+    expect(api.sendInvoice).toHaveBeenCalledWith(
+      sent.id,
+      expect.objectContaining({ reminderDueCents: 75, message: "Reviewed new balance" })
+    );
+    expect(result.current.isOpen).toBe(false);
+  });
+
+  it("reloads the current balance after a conflicting focused API response", async () => {
+    const { result } = setup();
+    api.getInvoice
+      .mockResolvedValueOnce({ invoice: sent })
+      .mockResolvedValueOnce({ invoice: sent })
+      .mockResolvedValue({ invoice: changed });
+    api.sendInvoice.mockRejectedValueOnce(new SessionRequestError(409, "request"));
+    await act(() => result.current.openSendDialog(sent, "reminder"));
+    await act(() => result.current.handleSend(data));
+
+    expect(result.current.currentInvoice).toEqual(changed);
+    expect(result.current.isOpen).toBe(true);
+    expect(api.sendInvoice).toHaveBeenCalledTimes(1);
   });
 });

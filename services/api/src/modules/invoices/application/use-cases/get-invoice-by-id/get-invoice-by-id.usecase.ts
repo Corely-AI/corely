@@ -1,6 +1,9 @@
 import {
   BaseUseCase,
   type LoggerPort,
+  type ClockPort,
+  type InvoiceEmailDelivery,
+  type TenantTimeZonePort,
   NotFoundError,
   type Result,
   type UseCaseContext,
@@ -13,11 +16,17 @@ import {
 import { type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { type GetInvoiceByIdCommand, type GetInvoiceByIdResult } from "./types";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
+import { reminderLocalDate } from "../../helpers/reminder-schedule";
 import { buildInvoiceCapabilities } from "../../../domain/invoice-capabilities.builder";
 
 type Deps = {
   logger: LoggerPort;
   invoiceRepo: InvoiceRepoPort;
+  clock?: ClockPort;
+  tenantTimeZone?: TenantTimeZonePort;
+  deliveries?: {
+    listRecentForInvoice(workspaceId: string, invoiceId: string): Promise<InvoiceEmailDelivery[]>;
+  };
 };
 
 @RequireTenant()
@@ -52,11 +61,27 @@ export class GetInvoiceByIdUseCase extends BaseUseCase<
       );
     }
 
-    // Build capabilities based on current invoice state
-    const capabilities = buildInvoiceCapabilities(invoice);
+    const { tenantTimeZone, clock, deliveries } = this.useCaseDeps;
+    const [configuredTimeZone, deliveryRows] = await Promise.all([
+      ctx.tenantId && tenantTimeZone?.getTenantTimeZone(ctx.tenantId),
+      deliveries?.listRecentForInvoice(ctx.workspaceId, invoice.id),
+    ]);
+    const timeZone = configuredTimeZone || "UTC";
+    const now = clock?.now() ?? new Date();
+    const capabilities = buildInvoiceCapabilities(invoice, reminderLocalDate(now, timeZone));
 
     return ok({
-      invoice: toInvoiceDto(invoice),
+      invoice: {
+        ...toInvoiceDto(invoice),
+        receivablesTimeZone: timeZone,
+        emailDeliveries: deliveryRows?.map(({ id, to, status, createdAt, updatedAt }) => ({
+          id,
+          to,
+          status,
+          createdAt: createdAt.toISOString(),
+          updatedAt: updatedAt.toISOString(),
+        })),
+      },
       capabilities,
     });
   }

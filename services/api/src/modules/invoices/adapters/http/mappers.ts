@@ -1,1 +1,5 @@
-export { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
+export {
+  buildUseCaseContext,
+  mapResultToHttp,
+  resolveIdempotencyKey,
+} from "../../../../shared/http/usecase-mappers";

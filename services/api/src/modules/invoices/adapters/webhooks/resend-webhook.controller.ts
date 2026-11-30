@@ -1,133 +1,70 @@
-import { Controller, Post, Req, Res, HttpStatus, type RawBodyRequest } from "@nestjs/common";
+import {
+  Controller,
+  Post,
+  Req,
+  Res,
+  HttpStatus,
+  Logger,
+  type RawBodyRequest,
+} from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Resend } from "resend";
-import { EnvService } from "@corely/config";
-import { PrismaInvoiceEmailDeliveryAdapter } from "@corely/data";
-
-type ResendWebhookEvent = {
-  type: string;
-  created_at: string;
-  data: {
-    email_id: string;
-    from: string;
-    to: string[];
-    subject: string;
-    [key: string]: unknown;
-  };
-};
+import { RecordInvoiceDeliveryCallbackUseCase } from "../../application/use-cases/record-invoice-delivery-callback.usecase";
 
 @Controller("webhooks/resend")
 export class ResendWebhookController {
-  private resend: Resend;
-  private webhookSecret: string;
+  private readonly logger = new Logger(ResendWebhookController.name);
+  private readonly webhookSecret = process.env.RESEND_WEBHOOK_SECRET;
+  private readonly resend = process.env.RESEND_API_KEY
+    ? new Resend(process.env.RESEND_API_KEY)
+    : null;
 
-  constructor(
-    private readonly deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
-    private readonly envService: EnvService
-  ) {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) {
-      throw new Error("RESEND_API_KEY environment variable is required");
-    }
-
-    this.resend = new Resend(apiKey);
-
-    this.webhookSecret = process.env.RESEND_WEBHOOK_SECRET ?? "";
-    if (!this.webhookSecret) {
-      console.warn("RESEND_WEBHOOK_SECRET not set - webhook verification disabled");
-    }
-  }
+  constructor(private readonly recordDeliveryCallback: RecordInvoiceDeliveryCallbackUseCase) {}
 
   @Post()
   async handleWebhook(@Req() req: RawBodyRequest<Request>, @Res() res: Response): Promise<void> {
-    // Resend uses Svix for webhook verification
-    // Headers: svix-id, svix-timestamp, svix-signature
-    const svixId = req.headers["svix-id"] as string;
-    const svixTimestamp = req.headers["svix-timestamp"] as string;
-    const svixSignature = req.headers["svix-signature"] as string;
-
-    if (!svixId || !svixTimestamp || !svixSignature) {
-      res.status(HttpStatus.BAD_REQUEST).json({
-        error: "Missing Svix headers",
-      });
+    const { "svix-id": id, "svix-timestamp": timestamp, "svix-signature": signature } = req.headers;
+    if (typeof id !== "string" || typeof timestamp !== "string" || typeof signature !== "string") {
+      res.status(HttpStatus.BAD_REQUEST).json({ error: "Missing Svix headers" });
       return;
     }
 
-    // Get raw body for verification
-    const rawBody = req.rawBody?.toString("utf-8") ?? "";
+    const payload = req.rawBody?.toString("utf-8");
+    if (!payload) {
+      res.status(HttpStatus.BAD_REQUEST).json({ error: "Missing request body" });
+      return;
+    }
 
-    if (!rawBody) {
-      res.status(HttpStatus.BAD_REQUEST).json({
-        error: "Missing request body",
+    if (!this.webhookSecret || !this.resend) {
+      res
+        .status(HttpStatus.SERVICE_UNAVAILABLE)
+        .json({ error: "Delivery callbacks are unavailable" });
+      return;
+    }
+
+    let event: unknown;
+    try {
+      event = this.resend.webhooks.verify({
+        payload,
+        headers: { id, timestamp, signature },
+        webhookSecret: this.webhookSecret,
       });
+    } catch {
+      res.status(HttpStatus.UNAUTHORIZED).json({ error: "Webhook verification failed" });
       return;
     }
 
     try {
-      // Verify webhook signature if secret is configured
-      if (this.webhookSecret) {
-        const event = this.resend.webhooks.verify({
-          body: rawBody,
-          headers: {
-            "svix-id": svixId,
-            "svix-timestamp": svixTimestamp,
-            "svix-signature": svixSignature,
-          },
-          secret: this.webhookSecret,
-        } as any) as ResendWebhookEvent;
-
-        await this.processEvent(event);
-      } else {
-        // If no secret configured, parse body directly (NOT RECOMMENDED FOR PRODUCTION)
-        const event = JSON.parse(rawBody) as ResendWebhookEvent;
-        await this.processEvent(event);
+      if ((await this.recordDeliveryCallback.execute(event)) === "retry") {
+        res.status(HttpStatus.SERVICE_UNAVAILABLE).json({ error: "Delivery status not ready" });
+        return;
       }
-
-      res.status(HttpStatus.OK).json({ received: true });
     } catch (error) {
-      console.error("Webhook verification failed:", error);
-      res.status(HttpStatus.UNAUTHORIZED).json({
-        error: "Webhook verification failed",
-      });
-    }
-  }
-
-  private async processEvent(event: ResendWebhookEvent): Promise<void> {
-    const emailId = event.data.email_id;
-
-    if (!emailId) {
-      console.warn("Webhook event missing email_id:", event.type);
+      this.logger.error("Could not persist invoice email delivery status", error);
+      res.status(HttpStatus.SERVICE_UNAVAILABLE).json({ error: "Delivery status update failed" });
       return;
     }
 
-    // Map Resend event types to our DeliveryStatus
-    let status: "DELIVERED" | "BOUNCED" | "FAILED" | "DELAYED" | null = null;
-
-    switch (event.type) {
-      case "email.delivered":
-        status = "DELIVERED";
-        break;
-      case "email.bounced":
-      case "email.complained":
-        status = "BOUNCED";
-        break;
-      case "email.delivery_delayed":
-        status = "DELAYED";
-        break;
-      case "email.failed":
-        status = "FAILED";
-        break;
-      default:
-        // Ignore unhandled webhook event types
-        return;
-    }
-
-    if (status) {
-      try {
-        await this.deliveryRepo.updateStatusByProviderMessageId(emailId, status);
-      } catch (error) {
-        console.error(`Failed to update delivery status for email ${emailId}:`, error);
-      }
-    }
+    res.status(HttpStatus.OK).json({ received: true });
   }
 }

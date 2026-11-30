@@ -17,12 +17,52 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
     );
   }
 
+  async findByReminderDate(tenantId: string, invoiceId: string, reminderDate: string) {
+    return (
+      this.deliveries.find(
+        (delivery) =>
+          delivery.tenantId === tenantId &&
+          delivery.invoiceId === invoiceId &&
+          delivery.reminderDate === reminderDate
+      ) ?? null
+    );
+  }
+
+  async createIfAbsent(delivery: Omit<InvoiceEmailDelivery, "createdAt" | "updatedAt">) {
+    if (
+      this.deliveries.some(
+        (existing) =>
+          existing.id === delivery.id ||
+          (existing.tenantId === delivery.tenantId &&
+            (existing.idempotencyKey === delivery.idempotencyKey ||
+              (delivery.reminderDate &&
+                existing.invoiceId === delivery.invoiceId &&
+                existing.reminderDate === delivery.reminderDate)))
+      )
+    ) {
+      return false;
+    }
+    await this.create(delivery);
+    return true;
+  }
+
   async findById(tenantId: string, deliveryId: string): Promise<InvoiceEmailDelivery | null> {
     return this.deliveries.find((d) => d.id === deliveryId && d.tenantId === tenantId) ?? null;
   }
 
   async findByProviderMessageId(providerMessageId: string): Promise<InvoiceEmailDelivery | null> {
     return this.deliveries.find((d) => d.providerMessageId === providerMessageId) ?? null;
+  }
+
+  async hasUnlinkedResendDelivery(deliveryId: string, to: string): Promise<boolean> {
+    return this.deliveries.some(
+      (delivery) =>
+        delivery.id === deliveryId &&
+        delivery.to.toLowerCase() === to.toLowerCase() &&
+        delivery.provider === "resend" &&
+        !delivery.providerMessageId &&
+        (delivery.status === "QUEUED" || delivery.status === "FAILED")
+    );
   }
 
   async create(
@@ -59,9 +99,16 @@ export class FakeInvoiceEmailDeliveryRepository implements InvoiceEmailDeliveryR
   async updateStatusByProviderMessageId(
     providerMessageId: string,
     status: InvoiceEmailDeliveryStatus,
-    opts?: { lastError?: string | null }
+    opts?: { lastError?: string | null; to?: string }
   ): Promise<void> {
-    const delivery = this.deliveries.find((d) => d.providerMessageId === providerMessageId);
+    const delivery = this.deliveries.find(
+      (d) =>
+        d.providerMessageId === providerMessageId &&
+        (!opts?.to || d.to.toLowerCase() === opts.to.toLowerCase()) &&
+        (d.status === "SENT" ||
+          d.status === "DELAYED" ||
+          (d.status === "DELIVERED" && status === "BOUNCED"))
+    );
     if (delivery) {
       delivery.status = status;
       if (opts?.lastError !== undefined) {

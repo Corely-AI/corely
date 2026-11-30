@@ -2300,6 +2300,37 @@
     "hour": "h"
   },
   "invoices": {
+    "receivables": {
+      "balance": "Balance",
+      "outstanding": "Outstanding",
+      "paid": "Payments recorded",
+      "credited": "Credits applied",
+      "delivery": "Email delivery",
+      "noDeliveries": "No email attempts recorded.",
+      "queued": "Email queued for delivery.",
+      "deliveryError": "The email was not delivered. Check the delivery history.",
+      "recordSettlement": "Record settlement",
+      "settlementHint": "Record money received or apply credit already approved outside Corely.",
+      "settlementKind": "Settlement type",
+      "payment": "Payment received",
+      "credit": "Approved credit",
+      "creditReference": "Credit document reference",
+      "amountExceedsBalance": "The amount exceeds the outstanding balance.",
+      "reviewReminderChanged": "The invoice changed. Review the current balance before sending a reminder.",
+      "invalidCredit": "Enter the credit reference and an amount within the outstanding balance.",
+      "reviewReminder": "Review payment reminder",
+      "reviewReminderHint": "Check the recipient and message before sending. Corely queues one reminder per invoice per day.",
+      "reminderSubject": "Payment reminder · {{number}}",
+      "reminderMessage": "A quick reminder that {{amount}} is outstanding on invoice {{number}}.",
+      "deliveryStatus": {
+        "QUEUED": "Queued",
+        "SENT": "Accepted by provider",
+        "DELIVERED": "Delivered",
+        "BOUNCED": "Bounced or marked as spam",
+        "FAILED": "Failed",
+        "DELAYED": "Delayed"
+      }
+    },
     "title": "Invoices",
     "createInvoice": "Create invoice",
     "createNewInvoice": "Create New Invoice",

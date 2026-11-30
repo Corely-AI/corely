@@ -31,9 +31,11 @@ const normalizePaidAt = (value: unknown) => {
 
 export const RecordPaymentInputSchema = z.object({
   invoiceId: z.string(),
-  amountCents: z.number().int().positive(),
+  amountCents: z.number().int().positive().max(2_147_483_647),
   paidAt: z.preprocess(normalizePaidAt, utcInstantSchema).optional(),
   note: z.string().optional(),
+  idempotencyKey: z.string().trim().min(1).max(200).optional(),
+  creditReference: z.string().trim().min(1).max(200).optional(),
 });
 
 export const RecordPaymentOutputSchema = z.object({

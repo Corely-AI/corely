@@ -41,6 +41,23 @@ export class PrismaInvoiceEmailRepository {
     });
   }
 
+  async canSendReminder(
+    workspaceId: string,
+    invoiceId: string,
+    revision?: number
+  ): Promise<boolean> {
+    const invoice = await this.prisma.invoice.findFirst({
+      where: {
+        id: invoiceId,
+        tenantId: workspaceId,
+        status: "SENT",
+        ...(revision === undefined ? { credits: { none: {} } } : { revision }),
+      },
+      select: { id: true },
+    });
+    return invoice !== null;
+  }
+
   async isInvoiceCanceled(workspaceId: string, invoiceId: string): Promise<boolean> {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id: invoiceId, tenantId: workspaceId, status: "CANCELED" },
