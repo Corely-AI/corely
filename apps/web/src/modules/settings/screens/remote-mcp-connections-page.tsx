@@ -201,7 +201,7 @@ function Consent({
   }
   if (!view || query.isError || error === "requestError") {
     return (
-      <p role="alert" className="text-destructive">
+      <p role="alert" className="text-foreground">
         {copy.requestError}
       </p>
     );
@@ -241,7 +241,7 @@ function Consent({
           </p>
         )}
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-foreground">
             {copy.actionError}
           </p>
         )}
