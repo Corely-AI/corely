@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { InvoiceDtoSchema } from "./invoice.types";
+import { InvoiceDtoSchema, InvoiceServicePeriodSchema } from "./invoice.types";
 import { localDateSchema } from "../shared/local-date.schema";
 
 export const InvoiceLineInputSchema = z.object({
@@ -15,6 +15,7 @@ export const CreateInvoiceInputSchema = z.object({
   notes: z.string().optional(),
   terms: z.string().optional(),
   invoiceDate: localDateSchema.optional(),
+  servicePeriod: InvoiceServicePeriodSchema.nullish(),
   dueDate: localDateSchema.optional(),
   lineItems: z.array(InvoiceLineInputSchema).min(1),
   legalEntityId: z.string().optional(),

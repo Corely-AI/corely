@@ -353,14 +353,18 @@ describe("Invoices API (HTTP + Postgres)", () => {
     );
   });
 
-  it("creates an authorized correction linked to the original workspace invoice", async () => {
+  it("creates an authorized correction and carries forward the original service period", async () => {
     const input = {
       customerPartyId: customerAId,
       currency: "EUR",
       notes: "Original notes",
       lineItems: [{ description: "Service", qty: 1, unitPriceCents: 100 }],
     };
-    const original = await request(server).post("/invoices").set(authHeaders(tenantA)).send(input);
+    const servicePeriod = { startDate: "2026-11-05", endDate: "2026-11-09" };
+    const original = await request(server)
+      .post("/invoices")
+      .set(authHeaders(tenantA))
+      .send({ ...input, servicePeriod });
     expect(original.status).toBe(201);
     const invoiceId: string = original.body.id;
     const issued = await request(server)
@@ -395,6 +399,7 @@ describe("Invoices API (HTTP + Postgres)", () => {
       number: null,
       sourceType: "invoice_correction",
       sourceId: invoiceId,
+      servicePeriod,
     });
   });
 });

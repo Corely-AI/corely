@@ -1,6 +1,6 @@
 import { validateInvoiceDraft } from "@corely/invoices";
 import { invoiceDocumentLineNetCents } from "@corely/contracts";
-import { type LocalDate } from "@corely/kernel";
+import { ValidationError, type LocalDate } from "@corely/kernel";
 import {
   type InvoiceLine,
   type InvoicePayment,
@@ -26,6 +26,14 @@ type BillToSnapshot = {
   };
 };
 
+type ServicePeriod = { startDate: LocalDate; endDate: LocalDate };
+
+function validateServicePeriod(period: ServicePeriod | null | undefined) {
+  if (period && period.startDate > period.endDate) {
+    throw new ValidationError("Service period must end on or after its start date.");
+  }
+}
+
 type InvoiceProps = {
   id: string;
   tenantId: string;
@@ -36,6 +44,7 @@ type InvoiceProps = {
   number?: string | null;
   status: InvoiceStatus;
   invoiceDate?: LocalDate | null;
+  servicePeriod?: ServicePeriod | null;
   dueDate?: LocalDate | null;
   lineItems: InvoiceLine[];
   payments: InvoicePayment[];
@@ -80,6 +89,7 @@ export class InvoiceAggregate {
   number: string | null;
   status: InvoiceStatus;
   invoiceDate: LocalDate | null;
+  servicePeriod: ServicePeriod | null;
   dueDate: LocalDate | null;
   lineItems: InvoiceLine[];
   payments: InvoicePayment[];
@@ -124,6 +134,7 @@ export class InvoiceAggregate {
     this.number = props.number ?? null;
     this.status = props.status;
     this.invoiceDate = props.invoiceDate ?? null;
+    this.servicePeriod = props.servicePeriod ?? null;
     this.dueDate = props.dueDate ?? null;
     this.lineItems = props.lineItems;
     this.payments = props.payments;
@@ -165,6 +176,7 @@ export class InvoiceAggregate {
     notes?: string;
     terms?: string;
     invoiceDate?: LocalDate | null;
+    servicePeriod?: ServicePeriod | null;
     dueDate?: LocalDate | null;
     lineItems: InvoiceLine[];
     createdAt: Date;
@@ -177,6 +189,7 @@ export class InvoiceAggregate {
     taxSnapshot?: TaxSnapshot | null;
     paymentSnapshot?: PaymentDetailsSnapshot | null;
   }) {
+    validateServicePeriod(params.servicePeriod);
     const aggregate = new InvoiceAggregate({
       ...params,
       status: "DRAFT",
@@ -218,9 +231,20 @@ export class InvoiceAggregate {
     this.touch(now);
   }
 
-  updateDates(dates: { invoiceDate?: LocalDate | null; dueDate?: LocalDate | null }, now: Date) {
+  updateDates(
+    dates: {
+      invoiceDate?: LocalDate | null;
+      servicePeriod?: ServicePeriod | null;
+      dueDate?: LocalDate | null;
+    },
+    now: Date
+  ) {
     if (this.status !== "DRAFT") {
       throw new Error("Cannot change invoice dates unless draft");
+    }
+    validateServicePeriod(dates.servicePeriod);
+    if (dates.servicePeriod !== undefined) {
+      this.servicePeriod = dates.servicePeriod;
     }
     if (dates.invoiceDate !== undefined) {
       this.invoiceDate = dates.invoiceDate;

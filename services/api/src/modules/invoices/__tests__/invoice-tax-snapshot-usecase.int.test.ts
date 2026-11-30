@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
@@ -244,6 +245,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
       numbers.mockRestore();
     }
   });
+
+  it("persists the reviewed service period and uses it on the issued PDF", () =>
+    assertInvoiceServicePeriod({ ctx, draft, repo, update, finalize, prisma }));
 
   it("retains issued details and delivery history and limits an original to one issued correction", async () => {
     const original = await draft();

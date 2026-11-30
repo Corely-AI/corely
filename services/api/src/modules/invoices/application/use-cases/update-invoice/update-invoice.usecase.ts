@@ -178,20 +178,20 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
           now
         );
 
-        if (
-          input.headerPatch.invoiceDate !== undefined ||
-          input.headerPatch.dueDate !== undefined
-        ) {
+        const { invoiceDate, servicePeriod, dueDate } = input.headerPatch;
+        if (invoiceDate !== undefined || servicePeriod !== undefined || dueDate !== undefined) {
           invoice.updateDates(
             {
-              invoiceDate:
-                input.headerPatch.invoiceDate !== undefined
-                  ? parseLocalDate(input.headerPatch.invoiceDate)
+              invoiceDate: invoiceDate === undefined ? undefined : parseLocalDate(invoiceDate),
+              servicePeriod: servicePeriod
+                ? {
+                    startDate: parseLocalDate(servicePeriod.startDate),
+                    endDate: parseLocalDate(servicePeriod.endDate),
+                  }
+                : servicePeriod === null
+                  ? null
                   : undefined,
-              dueDate:
-                input.headerPatch.dueDate !== undefined
-                  ? parseLocalDate(input.headerPatch.dueDate)
-                  : undefined,
+              dueDate: dueDate === undefined ? undefined : parseLocalDate(dueDate),
             },
             now
           );

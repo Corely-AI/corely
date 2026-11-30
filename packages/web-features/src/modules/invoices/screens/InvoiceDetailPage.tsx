@@ -297,6 +297,7 @@ export default function InvoiceDetailPage() {
         headerPatch.customerPartyId = timeInvoice ? undefined : createInput.customerPartyId;
         headerPatch.currency = timeInvoice ? undefined : createInput.currency;
         headerPatch.invoiceDate = createInput.invoiceDate;
+        headerPatch.servicePeriod = createInput.servicePeriod;
         headerPatch.dueDate = createInput.dueDate;
         headerPatch.paymentMethodId = createInput.paymentMethodId;
       }

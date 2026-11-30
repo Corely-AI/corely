@@ -73,6 +73,7 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       return err(new ValidationError("workspaceId missing from context"));
     }
 
+    let inheritedServicePeriod: InvoiceAggregate["servicePeriod"] = null;
     if (input.correctsInvoiceId) {
       const original = await this.useCaseDeps.invoiceRepo.findById(
         ctx.workspaceId,
@@ -90,6 +91,9 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
         return err(new ValidationError("Only a canceled, unpaid issued invoice can be corrected."));
       }
       await this.useCaseDeps.accounting.assertCorrectionAllowed(ctx.tenantId, original.id);
+      if (input.servicePeriod === undefined) {
+        inheritedServicePeriod = original.servicePeriod;
+      }
     }
 
     const customer = await this.useCaseDeps.customerQuery.getCustomerBillingSnapshot(
@@ -134,6 +138,12 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       notes: input.notes,
       terms: input.terms,
       invoiceDate,
+      servicePeriod: input.servicePeriod
+        ? {
+            startDate: parseLocalDate(input.servicePeriod.startDate),
+            endDate: parseLocalDate(input.servicePeriod.endDate),
+          }
+        : inheritedServicePeriod,
       dueDate,
       lineItems: lines,
       createdAt,
