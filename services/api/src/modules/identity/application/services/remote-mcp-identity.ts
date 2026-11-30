@@ -408,7 +408,7 @@ export class RemoteMcpIdentity {
       grant.tenantId === locator.tenantId &&
       this.registrations.validGrant(grant, status, this.now()) &&
       this.crypto.equal(grant.proof, this.crypto.hash(locator.secret))
-      ? grant
+      ? { ...grant, userId: grant.userId, tenantId: grant.tenantId, workspaceId: grant.workspaceId }
       : null;
   }
 
