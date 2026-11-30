@@ -24,7 +24,7 @@ function isConnectionPath(rawPath: string) {
 }
 
 export function configureRemoteMcpOAuthTransport(app: INestApplication) {
-  const parseForm = urlencoded({ limit: "8kb", extended: false, parameterLimit: 8 });
+  const parseForm = urlencoded({ limit: "8kb", extended: false, parameterLimit: 32 });
   const parseJson = json({ limit: "4kb" });
   app.use((req: Request, res: Response, next: NextFunction) => {
     const rawPath = req.path;
