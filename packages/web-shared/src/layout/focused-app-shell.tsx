@@ -352,7 +352,7 @@ export function FocusedAppShell({
               void launch(id);
             }}
           />
-          <FocusedAppIdentity app={app} apps={launches.data ?? []} label={label} />
+          <FocusedAppIdentity app={app} label={label} />
           <div className="ml-auto sm:ml-0 sm:order-last">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

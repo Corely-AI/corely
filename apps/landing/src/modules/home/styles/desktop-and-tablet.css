@@ -1,0 +1,256 @@
+@media (min-width: 1500px) {
+  .hero {
+    padding-block: 110px 88px;
+  }
+}
+@media (max-width: 1150px) {
+  .wrap {
+    width: calc(100% - 64px);
+  }
+  .nav-links {
+    gap: 21px;
+    margin-left: 0;
+  }
+  .nav-actions {
+    gap: 14px;
+  }
+  .hero-grid {
+    gap: 25px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .hero {
+    padding-top: 70px;
+  }
+  .hero h1 {
+    font-size: 55px;
+  }
+  .hero-lead {
+    font-size: 15px;
+  }
+  .hero-actions .btn {
+    padding: 12px 16px;
+    font-size: 12px;
+  }
+  .workspace-main {
+    padding: 18px 17px;
+  }
+  .assist-float {
+    left: 18px;
+    right: -6px;
+    padding: 12px;
+  }
+  .workflow-grid {
+    gap: 60px;
+  }
+  .services-grid {
+    gap: 60px;
+  }
+  .faq-grid {
+    gap: 60px;
+  }
+  .growth-panel {
+    gap: 45px;
+    padding: 36px;
+  }
+  .app-card {
+    padding: 24px;
+  }
+}
+@media (max-width: 940px) {
+  .wrap {
+    width: calc(100% - 48px);
+  }
+  .header {
+    height: 75px;
+  }
+  .nav {
+    gap: 20px;
+  }
+  .nav-links {
+    gap: 18px;
+  }
+  .nav-actions > .text-link {
+    display: none;
+  }
+  .nav .btn {
+    font-size: 11px;
+  }
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: 25px;
+  }
+  .hero {
+    padding: 55px 0 48px;
+  }
+  .hero-copy {
+    text-align: center;
+    max-width: 640px;
+    margin-inline: auto;
+  }
+  .hero .eyebrow,
+  .hero-actions,
+  .hero-size {
+    justify-content: center;
+  }
+  .hero h1 {
+    font-size: 62px;
+  }
+  .hero-lead {
+    margin-inline: auto;
+    max-width: 520px;
+    font-size: 16px;
+  }
+  .hero-art {
+    max-width: 575px;
+    width: 100%;
+    margin-inline: auto;
+    padding: 25px 10px 26px;
+  }
+  .hero-note {
+    margin-top: 20px;
+  }
+  .art-orbit {
+    top: -30px;
+    width: 570px;
+    height: 570px;
+  }
+  .workspace-inner {
+    min-height: 345px;
+  }
+  .assist-float {
+    left: 30px;
+    right: 0;
+  }
+  .workspace-main {
+    padding: 21px 24px;
+  }
+  .workspace-app {
+    padding: 13px 10px;
+  }
+  .workspace-app span:last-child {
+    font-size: 10px;
+  }
+  .workspace-flow-line {
+    font-size: 10px;
+  }
+  .section {
+    padding-block: 75px;
+  }
+  .principles {
+    gap: 16px;
+  }
+  .principles > div {
+    font-size: 10px;
+    gap: 7px;
+  }
+  .principles .icon {
+    width: 17px;
+  }
+  .section-head {
+    gap: 30px;
+  }
+  .section-head > p {
+    max-width: 290px;
+    font-size: 13px;
+  }
+  .app-grid {
+    gap: 13px;
+  }
+  .app-card {
+    padding: 21px;
+  }
+  .app-category {
+    font-size: 8px;
+  }
+  .app-card p {
+    font-size: 12px;
+    min-height: 60px;
+  }
+  .workflow-grid {
+    gap: 35px;
+  }
+  .flow-canvas {
+    padding: 20px;
+  }
+  .flow-step {
+    padding: 12px;
+    gap: 10px;
+  }
+  .workflow-intro {
+    font-size: 13px;
+  }
+  .ownership-copy {
+    padding: 25px;
+  }
+  .source-visual {
+    margin: 0 25px 24px;
+  }
+  .custom-visual {
+    margin: 0 25px 24px;
+  }
+  .ownership-copy h3 {
+    font-size: 21px;
+  }
+  .growth {
+    padding-top: 0;
+  }
+  .growth-panel {
+    gap: 30px;
+    padding: 30px;
+  }
+  .growth h2 {
+    font-size: 28px;
+  }
+  .growth-tabs {
+    gap: 2px;
+  }
+  .growth-tab {
+    padding: 9px 5px;
+    font-size: 9px;
+  }
+  .growth-content h3 {
+    font-size: 16px;
+  }
+  .services-grid {
+    gap: 45px;
+  }
+  .services h2 {
+    font-size: 35px;
+  }
+  .resources-grid {
+    gap: 15px;
+  }
+  .resource-copy {
+    padding: 19px;
+  }
+  .resource-copy h3 {
+    font-size: 15px;
+  }
+  .resource-art {
+    gap: 12px;
+    height: 145px;
+  }
+  .resource-meta {
+    font-size: 8px;
+  }
+  .mini-node {
+    width: 44px;
+    height: 44px;
+  }
+  .mini-connection:before,
+  .mini-connection:after {
+    width: 3px;
+  }
+  .faq-grid {
+    gap: 45px;
+  }
+  .final-panel {
+    padding: 40px;
+  }
+  .final-panel h2 {
+    font-size: 34px;
+  }
+  .footer-main {
+    gap: 25px;
+  }
+}

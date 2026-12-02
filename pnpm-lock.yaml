@@ -375,6 +375,15 @@ importers:
 
   apps/landing:
     dependencies:
+      '@corely/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@corely/public-api-client':
+        specifier: workspace:*
+        version: link:../../packages/public-api-client
+      '@corely/web-shared':
+        specifier: workspace:*
+        version: link:../../packages/web-shared
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -397,6 +406,15 @@ importers:
         specifier: ^2.6.0
         version: 2.6.0
     devDependencies:
+      '@corely/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/tooling/eslint-config
+      '@corely/tailwind-preset':
+        specifier: workspace:*
+        version: link:../../packages/tooling/tailwind-preset
+      '@corely/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tooling/tsconfig
       '@corely/vite-config':
         specifier: workspace:*
         version: link:../../packages/tooling/vite-config
@@ -1247,6 +1265,10 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 3.25.76
+    devDependencies:
+      '@corely/tsconfig':
+        specifier: workspace:*
+        version: link:../tooling/tsconfig
 
   packages/core:
     dependencies:

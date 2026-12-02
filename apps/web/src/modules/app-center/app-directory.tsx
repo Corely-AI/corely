@@ -127,7 +127,11 @@ export function AppDirectory({
                 <div className={appGridClassName}>
                   {entries.map(({ app, metadata }) => (
                     <article key={app.appId} className={appCardClassName}>
-                      <AppLogo logo={app.directory?.logo} iconKey={app.launch?.iconKey} />
+                      <AppLogo
+                        appId={app.appId}
+                        logo={app.directory?.logo}
+                        iconKey={app.launch?.iconKey}
+                      />
                       <h3 className="break-words text-xl font-semibold">
                         {localizedValue(metadata.displayName, locale, app.appId)}
                       </h3>

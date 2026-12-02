@@ -1,40 +1,354 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Corely - AI-native ERP that scales</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="max-image-preview:large" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Corely — Connected, Open-Source Business Apps</title>
     <meta
       name="description"
-      content="Corely connects solo and team operations in one workspace with the apps you need."
+      content="Explore Corely’s connected, open-source business apps for daily work, team operations, and optional finance. Start with the apps your team needs."
     />
+    <meta property="og:site_name" content="Corely" />
+    <meta property="og:title" content="Corely — Connected, Open-Source Business Apps" />
+    <meta
+      property="og:description"
+      content="Explore Corely’s connected, open-source business apps for daily work, team operations, and optional finance. Start with the apps your team needs."
+    />
+    <meta property="og:type" content="website" />
     <meta name="author" content="Corely" />
-    <meta name="theme-color" content="#2EE6C5" />
-
+    <link rel="canonical" href="https://corely.one/" />
+    <meta property="og:url" content="https://corely.one/" />
+    <meta property="og:image" content="https://corely.one/corely-catalog-preview.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1734" />
+    <meta property="og:image:height" content="907" />
+    <meta
+      property="og:image:alt"
+      content="Corely product catalog showing connected, open-source business apps grouped by daily work, team operations, internal services, and optional finance."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Corely — Connected, Open-Source Business Apps" />
+    <meta
+      name="twitter:description"
+      content="Explore Corely’s connected, open-source business apps for daily work, team operations, and optional finance. Start with the apps your team needs."
+    />
+    <meta name="twitter:image" content="https://corely.one/corely-catalog-preview.png" />
+    <meta
+      name="twitter:image:alt"
+      content="Corely product catalog showing connected, open-source business apps grouped by daily work, team operations, internal services, and optional finance."
+    />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-
-    <meta property="og:title" content="Corely - AI-native ERP that scales" />
-    <meta
-      property="og:description"
-      content="Corely connects solo and team operations in one workspace with the apps you need."
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&display=swap"
+      rel="stylesheet"
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og-corely.png" />
-
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Corely - AI-native ERP that scales" />
-    <meta
-      name="twitter:description"
-      content="Corely connects solo and team operations in one workspace with the apps you need."
-    />
-    <meta name="twitter:image" content="/og-corely.png" />
+    <link rel="stylesheet" href="/src/modules/home/home.css" />
   </head>
-
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <!-- landing:icons -->
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="header">
+      <nav class="nav wrap" aria-label="Main navigation">
+        <a class="brand" href="#top"
+          ><span class="brand-mark" aria-hidden="true"></span
+          ><span class="wordmark">Corely</span></a
+        >
+        <div class="nav-links">
+          <a href="#apps">Apps</a><a href="#workflows">Use cases</a
+          ><a href="#open-source">Open source</a><a href="#resources">Guides</a>
+        </div>
+        <div class="nav-controls">
+          <label class="home-language" hidden>
+            <svg class="icon small" aria-hidden="true"><use href="#i-globe"></use></svg>
+            <span aria-hidden="true">EN</span>
+            <select id="home-language" aria-label="Language"></select>
+          </label>
+          <div class="nav-actions">
+            <a
+              class="text-link"
+              href="https://github.com/Corely-AI/corely"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><svg class="icon small" aria-hidden="true"><use href="#i-git"></use></svg> GitHub</a
+            ><button class="btn btn-primary" type="button" data-contact>
+              Let’s talk
+              <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-label="Open navigation"
+            aria-controls="mobile-nav"
+            aria-expanded="false"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
+          </button>
+        </div>
+      </nav>
+      <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden>
+        <a href="#apps">Explore apps</a><a href="#workflows">Use cases</a
+        ><a href="#open-source">Open source</a><a href="#resources">Guides</a
+        ><a href="#services">Implementation help</a
+        ><button class="btn btn-primary" type="button" data-contact>
+          Let’s talk <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg>
+        </button>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      <!-- landing:overview -->
+      <!-- landing:ownership-and-guides -->
+      <section class="section faq" id="faq" aria-labelledby="faq-heading">
+        <div class="wrap faq-grid">
+          <div>
+            <p class="eyebrow">A few clear answers</p>
+            <h2 id="faq-heading">Good questions.<br />Simple answers.</h2>
+            <p>Still working out the right fit? Start with the workflow you want to improve.</p>
+            <button class="text-link" type="button" data-contact>
+              Let’s talk about it
+              <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+          <div class="faq-list" itemscope itemtype="https://schema.org/FAQPage">
+            <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+              <summary itemprop="name">Can I use Corely as a freelancer?</summary>
+              <div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+                <p itemprop="text">
+                  Yes. A one-person business can start by evaluating a relevant app, such as
+                  customers, invoices, or booking. You do not need to adopt the whole collection.
+                  Choose a supported setup and confirm the features you need.
+                </p>
+              </div>
+            </details>
+            <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+              <summary itemprop="name">Do we have to replace all our existing tools?</summary>
+              <div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+                <p itemprop="text">
+                  No. Start with one useful workflow. Keep specialist tools that already work well,
+                  and agree on any integrations as part of the setup. A smaller, well-defined change
+                  is a better starting point than replacing everything at once.
+                </p>
+              </div>
+            </details>
+            <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+              <summary itemprop="name">Is Corely open source?</summary>
+              <div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+                <p itemprop="text">
+                  The repository describes its core as AGPL-3.0-only unless a file or folder states
+                  otherwise. Separately distributed enterprise packs use commercial terms. Review
+                  the
+                  <a
+                    href="https://github.com/Corely-AI/corely/blob/development/README.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    >repository’s licensing information</a
+                  >
+                  for the components you plan to use.
+                </p>
+              </div>
+            </details>
+            <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+              <summary itemprop="name">Can you help us self-host and customize it?</summary>
+              <div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+                <p itemprop="text">
+                  That is the proposed service path: workflow assessment, configuration, scoped
+                  customization, deployment assistance, and ongoing care. Agree on responsibilities,
+                  scope, support, and costs before implementation. Self-hosting still needs a plan
+                  for updates, backups, and access.
+                </p>
+              </div>
+            </details>
+            <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+              <summary itemprop="name">What does AI do—and what stays with our team?</summary>
+              <div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+                <p itemprop="text">
+                  The product direction is for AI to prepare and explain work, with application
+                  rules and authorized people controlling sensitive actions. The examples on this
+                  page illustrate that approach; confirm actual support for the workflow you choose.
+                </p>
+              </div>
+            </details>
+            <details itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+              <summary itemprop="name">What should we budget for?</summary>
+              <div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+                <p itemprop="text">
+                  Separate the software licence from infrastructure, implementation, customization,
+                  maintenance, and any external AI or other services. Start with a scoped discussion
+                  rather than assuming open source means there is no cost to operate the system.
+                </p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+      <section class="final-cta" aria-labelledby="final-heading">
+        <div class="wrap">
+          <div class="final-panel">
+            <div>
+              <p class="eyebrow">Run your business, clearly.</p>
+              <h2 id="final-heading">Start small.<br />Make work simpler.</h2>
+              <p>Your first app. Your next workflow. A more connected business.</p>
+            </div>
+            <div class="final-actions">
+              <a class="btn btn-light" href="#apps"
+                >Explore the apps
+                <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg></a
+              ><button class="btn btn-dark-outline" type="button" data-contact>
+                Plan your setup
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <div class="footer-main">
+          <div class="footer-brand">
+            <a class="brand" href="#top"
+              ><span class="brand-mark" aria-hidden="true"></span
+              ><span class="wordmark">Corely</span></a
+            >
+            <p>Run your business, clearly.<br />Connected apps. Open-source foundation.</p>
+            <a
+              class="text-link"
+              href="https://github.com/Corely-AI/corely"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><svg class="icon small" aria-hidden="true"><use href="#i-git"></use></svg> Built in
+              the open
+              <svg class="icon small" aria-hidden="true"><use href="#i-external"></use></svg
+            ></a>
+          </div>
+          <div class="footer-col">
+            <h3>Explore</h3>
+            <a href="#apps">Business apps</a><a href="#workflows">Connected workflows</a
+            ><a href="#your-team">For your team</a><a href="#resources">Guides &amp; use cases</a
+            ><a href="/freelancer">Freelancers</a><a href="/company">Companies</a>
+          </div>
+          <div class="footer-col">
+            <h3>Make it yours</h3>
+            <a href="#open-source">Open source</a><a href="#services">Customization</a
+            ><a href="#services">Self-hosting help</a
+            ><button type="button" data-contact>Plan an implementation</button>
+            <a href="mailto:hi@corely.one">hi@corely.one</a>
+          </div>
+          <div class="footer-col">
+            <h3>Project</h3>
+            <a href="https://github.com/Corely-AI/corely" target="_blank" rel="noopener noreferrer"
+              >GitHub
+              <svg class="icon small" aria-hidden="true"><use href="#i-external"></use></svg></a
+            ><a
+              href="https://github.com/Corely-AI/corely/tree/development/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Documentation</a
+            ><a
+              href="https://github.com/Corely-AI/corely/blob/development/README.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Licensing</a
+            ><a href="#faq">Questions &amp; answers</a><a href="/developers">Developers</a
+            ><a href="/blog">Blog</a>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <span>© Corely. Illustrative product views.</span
+          ><span class="footer-legal"
+            ><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span
+          >
+        </div>
+      </div>
+    </footer>
+    <dialog class="dialog" id="content-dialog" aria-labelledby="content-title">
+      <button class="dialog-close" type="button" aria-label="Close dialog">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+      <div class="dialog-inner" id="content-body"></div>
+    </dialog>
+    <dialog class="dialog" id="brief-dialog" aria-labelledby="brief-title">
+      <button class="dialog-close" type="button" aria-label="Close dialog">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+      <div class="dialog-inner">
+        <p class="eyebrow">Start with your workflow</p>
+        <h2 id="brief-title">What would you like<br />to make simpler?</h2>
+        <p>
+          Prepare a short brief for a setup or customization discussion. Focus on one process you
+          want to improve.
+        </p>
+        <form class="brief-form" id="brief-form" method="dialog">
+          <div class="field-pair">
+            <div>
+              <label for="organization"
+                >Organization <span style="font-weight: 400">(optional)</span></label
+              ><input
+                id="organization"
+                name="organization"
+                autocomplete="organization"
+                maxlength="150"
+                placeholder="Your business or team"
+              />
+            </div>
+            <div>
+              <label for="team-size">Team size</label
+              ><select id="team-size" name="size" required>
+                <option value="">Choose your team size</option>
+                <option>Just me</option>
+                <option>2–4 people</option>
+                <option>5–25 people</option>
+                <option>26–100 people</option>
+                <option>More than 100 people</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label for="workflow">The workflow you want to improve</label
+            ><textarea
+              id="workflow"
+              name="workflow"
+              required
+              minlength="10"
+              maxlength="3000"
+              placeholder="For example: our team tracks expenses in a spreadsheet and chases approvals by email."
+            ></textarea>
+          </div>
+          <div>
+            <label for="deployment">Deployment preference</label
+            ><select id="deployment" name="deployment">
+              <option>Help me choose</option>
+              <option>Our cloud, managed with help</option>
+              <option>Our team or IT partner will self-host</option>
+              <option>Discuss a managed setup</option>
+            </select>
+          </div>
+          <p class="form-note">
+            Your brief downloads as a text file. To discuss your project,
+            <a href="mailto:hi@corely.one">hi@corely.one</a>.
+          </p>
+          <button class="btn btn-primary" type="submit">
+            Download my workflow brief
+            <svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>
+          </button>
+          <div id="brief-status" class="form-status" role="status" tabindex="-1" hidden></div>
+        </form>
+      </div>
+    </dialog>
+    <noscript
+      ><div style="padding: 16px; text-align: center; background: #eef7fd; color: #334155">
+        JavaScript is disabled. The page and FAQ remain readable. Enable JavaScript for app filters,
+        examples, and the local brief builder.
+      </div></noscript
+    >
+    <script type="module" src="/src/modules/home/home.ts"></script>
   </body>
 </html>

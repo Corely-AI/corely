@@ -1,4 +1,4 @@
-import { resolveCorelyLocale, type CorelyLocale } from "@corely/contracts";
+import { resolveCorelyLocale, type CorelyLocale } from "@corely/contracts/localization";
 
 export function loadBrowserLocale(storageKey: string): CorelyLocale {
   let saved: string | null = null;

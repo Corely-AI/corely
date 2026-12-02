@@ -1,0 +1,357 @@
+@media (max-width: 440px) {
+  .wrap {
+    width: calc(100% - 32px);
+  }
+  .hero h1 {
+    font-size: 46px;
+  }
+  .hero-lead {
+    font-size: 14px;
+  }
+  .hero-size {
+    font-size: 9px;
+  }
+  .hero-actions .btn {
+    font-size: 11px;
+    padding: 12px 15px;
+  }
+  .hero-art {
+    padding-inline: 0;
+  }
+  .workspace-side {
+    width: 43px;
+    padding-inline: 5px;
+  }
+  .workspace-main {
+    padding: 17px 13px;
+  }
+  .workspace-title h3 {
+    font-size: 15px;
+  }
+  .workspace-title {
+    margin-bottom: 18px;
+  }
+  .workspace-apps {
+    gap: 7px;
+  }
+  .workspace-app {
+    padding: 10px 4px 9px;
+  }
+  .workspace-app span:last-child {
+    font-size: 8px;
+  }
+  .workspace-app .app-symbol {
+    width: 25px;
+    height: 25px;
+  }
+  .workspace-flow-line {
+    font-size: 8px;
+  }
+  .workspace-flow {
+    padding: 10px;
+  }
+  .workspace-inner {
+    min-height: 320px;
+  }
+  .workspace-foot {
+    font-size: 7px;
+  }
+  .assist-float {
+    left: 11px;
+    right: -2px;
+    padding: 11px;
+    gap: 8px;
+  }
+  .assist-float p {
+    font-size: 9px;
+  }
+  .assist-float small {
+    font-size: 7px;
+  }
+  .assist-float button {
+    font-size: 8px;
+    padding: 6px;
+  }
+  .assist-symbol {
+    width: 27px;
+    height: 27px;
+  }
+  .window-bar {
+    padding: 10px 12px;
+  }
+  .window-bar > span:last-child {
+    font-size: 7px;
+  }
+  .hero-note {
+    font-size: 8px;
+  }
+  .principles {
+    gap: 10px 17px;
+  }
+  .principles > div {
+    font-size: 9px;
+  }
+  .principles .icon {
+    width: 14px;
+  }
+  .section {
+    padding-block: 52px;
+  }
+  .section-head h2 {
+    font-size: 31px;
+  }
+  .eyebrow {
+    font-size: 9px;
+  }
+  .filter {
+    font-size: 10px;
+    padding: 7px 9px;
+  }
+  .app-grid {
+    gap: 10px;
+  }
+  .app-card {
+    padding: 17px;
+  }
+  .app-symbol {
+    width: 38px;
+    height: 38px;
+  }
+  .app-category {
+    font-size: 7px;
+  }
+  .app-card h3 {
+    font-size: 17px;
+  }
+  .app-card p {
+    font-size: 11px;
+    min-height: 57px;
+  }
+  .app-card .text-link {
+    font-size: 10px;
+  }
+  .apps-foot {
+    display: block;
+  }
+  .apps-foot a {
+    margin-top: 12px;
+  }
+  .workflow-tab {
+    font-size: 9px;
+    padding: 10px 7px;
+    gap: 5px;
+  }
+  .workflow-tab .icon {
+    width: 13px;
+    height: 13px;
+  }
+  .flow-canvas {
+    padding: 20px;
+  }
+  .flow-step {
+    padding: 13px;
+    gap: 11px;
+  }
+  .flow-step h3 {
+    font-size: 12px;
+  }
+  .flow-step p {
+    font-size: 10px;
+  }
+  .flow-canvas-top {
+    font-size: 8px;
+  }
+  .flow-canvas-top span:last-child {
+    font-size: 8px;
+  }
+  .ai-note {
+    font-size: 10px;
+  }
+  .ownership-grid {
+    grid-template-columns: 1fr;
+  }
+  .ownership-copy {
+    padding: 25px;
+  }
+  .ownership-copy h3 {
+    font-size: 22px;
+  }
+  .ownership-copy p {
+    font-size: 13px;
+  }
+  .source-visual {
+    margin: 0 25px 25px;
+  }
+  .custom-visual {
+    margin: 0 25px 25px;
+  }
+  .source-title {
+    font-size: 10px;
+    padding: 12px 15px;
+  }
+  .source-title > span:last-child {
+    font-size: 8px;
+  }
+  .code-line {
+    font-size: 10px;
+    padding: 15px;
+  }
+  .config-line {
+    font-size: 11px;
+    padding: 12px 15px;
+  }
+  .config-line .icon {
+    width: 14px;
+  }
+  .config-line small {
+    font-size: 9px;
+  }
+  .growth {
+    padding-top: 0;
+  }
+  .growth-panel {
+    padding: 24px;
+  }
+  .growth-tabs {
+    gap: 1px;
+  }
+  .growth-tab {
+    font-size: 10px;
+    padding: 10px 5px;
+  }
+  .growth h2 {
+    font-size: 29px;
+  }
+  .services h2 {
+    font-size: 31px;
+  }
+  .resources .section-head {
+    display: block;
+  }
+  .resources .section-head > div:last-child {
+    text-align: left;
+    margin-top: 17px;
+  }
+  .resource-card {
+    display: block;
+  }
+  .resource-art {
+    height: 155px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    gap: 22px;
+  }
+  .resource-copy h3 {
+    font-size: 18px;
+  }
+  .resource-copy p {
+    font-size: 12px;
+  }
+  .resource-meta {
+    font-size: 9px;
+  }
+  .resource-copy .text-link {
+    font-size: 12px;
+  }
+  .mini-node {
+    width: 55px;
+    height: 55px;
+  }
+  .faq h2 {
+    font-size: 30px;
+  }
+  .final-panel {
+    padding: 29px;
+  }
+  .final-panel h2 {
+    font-size: 32px;
+  }
+  .final-actions {
+    gap: 8px;
+  }
+  .final-actions .btn {
+    padding: 11px 12px;
+    font-size: 10px;
+  }
+  .footer-col h3 {
+    font-size: 10px;
+  }
+  .footer-col a,
+  .footer-col button {
+    font-size: 9px;
+  }
+  .footer-main {
+    gap: 15px;
+  }
+  .footer-bottom {
+    display: block;
+  }
+  .footer-bottom > span {
+    display: block;
+    margin-top: 6px;
+  }
+  .dialog {
+    width: calc(100vw - 24px);
+    max-height: 90vh;
+  }
+  .dialog-inner {
+    padding: 28px 24px;
+  }
+  .dialog h2 {
+    font-size: 26px;
+  }
+  .field-pair {
+    grid-template-columns: 1fr;
+  }
+  .brief-form input,
+  .brief-form select,
+  .brief-form textarea {
+    font-size: 16px;
+  }
+  .dialog .dialog-actions .btn {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *:before,
+  *:after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Keep the small hero caption below, rather than beneath, the floating preview. */
+.hero-art {
+  padding-bottom: 68px;
+}
+.hero-note {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 0;
+  right: 0;
+  margin: 0;
+}
+@media (max-width: 440px) {
+  .hero h1 {
+    font-size: clamp(37px, 11.8vw, 46px);
+  }
+}
+@media (max-width: 360px) {
+  .app-grid {
+    grid-template-columns: 1fr;
+  }
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hero-actions .btn {
+    width: 100%;
+  }
+  .hero-size {
+    font-size: 8px;
+  }
+}

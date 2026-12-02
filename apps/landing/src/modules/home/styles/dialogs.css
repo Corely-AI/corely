@@ -1,0 +1,176 @@
+.dialog {
+  width: min(680px, calc(100vw - 40px));
+  max-height: 85vh;
+  border: 1px solid #d2e1ef;
+  border-radius: 18px;
+  padding: 0;
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 30px 90px #0a16254f;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {
+  background: #0f172a88;
+  backdrop-filter: blur(5px);
+}
+.dialog-inner {
+  padding: 35px 38px;
+}
+.dialog-close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #dde5ee;
+  border-radius: 8px;
+  background: white;
+  color: #62768d;
+  display: grid;
+  place-items: center;
+}
+.dialog-close:hover {
+  background: var(--wash);
+}
+.dialog-close .icon {
+  width: 16px;
+  height: 16px;
+}
+.dialog h2 {
+  font-size: 30px;
+  margin-top: 16px;
+  margin-bottom: 13px;
+  padding-right: 25px;
+}
+.dialog .eyebrow {
+  font-size: 9px;
+  margin-top: 4px;
+  padding-right: 30px;
+}
+.dialog p {
+  font-size: 13px;
+  line-height: 1.85;
+}
+.dialog h3 {
+  font-size: 17px;
+  margin-top: 24px;
+}
+.dialog ul,
+.dialog ol {
+  padding-left: 21px;
+  font-size: 13px;
+  color: #52667b;
+  line-height: 1.9;
+}
+.dialog li + li {
+  margin-top: 5px;
+}
+.dialog .callout {
+  padding: 14px 17px;
+  background: #f1f8fc;
+  border-left: 3px solid #51b6df;
+  border-radius: 0 7px 7px 0;
+  font-size: 12px;
+}
+.dialog .dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+.dialog .dialog-actions .btn {
+  font-size: 12px;
+}
+.dialog footer {
+  padding: 0;
+  background: none;
+  border: 0;
+  margin-top: 20px;
+  font-size: 10px;
+  color: #8291a3;
+}
+.dialog .demo-invoice {
+  padding: 22px;
+  border: 1px solid #d8e5ef;
+  border-radius: 10px;
+  margin: 20px 0;
+  background: #fbfdff;
+}
+.demo-invoice-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  font-size: 12px;
+}
+.demo-badge {
+  padding: 4px 8px;
+  background: #edf6fc;
+  color: #41738f;
+  border-radius: 20px;
+  font-size: 10px;
+}
+.demo-invoice dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  font-size: 12px;
+  gap: 10px;
+}
+.demo-invoice dt {
+  color: #73869a;
+}
+.demo-invoice dd {
+  margin: 0;
+  text-align: right;
+  color: #33485f;
+}
+.brief-form {
+  display: grid;
+  gap: 15px;
+  margin-top: 22px;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px;
+}
+.brief-form label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.brief-form input,
+.brief-form select,
+.brief-form textarea {
+  width: 100%;
+  border: 1px solid #cfdce8;
+  border-radius: 7px;
+  padding: 10px 11px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+}
+.brief-form textarea {
+  min-height: 95px;
+  resize: vertical;
+}
+.form-note {
+  font-size: 12px !important;
+  color: var(--muted);
+  margin: 0;
+}
+.form-note a {
+  color: var(--cyan-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.form-status {
+  font-size: 12px;
+  color: #256f67;
+  padding: 12px;
+  background: #f1f9f6;
+  border: 1px solid #cfe7df;
+  border-radius: 8px;
+}

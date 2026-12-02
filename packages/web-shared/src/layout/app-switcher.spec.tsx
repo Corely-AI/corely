@@ -55,7 +55,9 @@ describe("app switcher", () => {
     );
     await user.click(screen.getByRole("button", { name: "Switch apps" }));
     const entry = screen.getByRole("menuitem", { name: "CRM" });
-    expect(entry.querySelector("svg")).toBeTruthy();
+    const mark = entry.querySelector("img");
+    expect(mark).toHaveAttribute("src", expect.stringContaining("/crm.svg"));
+    expect(mark).toHaveAttribute("alt", "");
     await user.click(entry);
     expect(onLaunch).toHaveBeenCalledWith("crm");
   });

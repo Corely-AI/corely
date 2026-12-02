@@ -17,6 +17,11 @@
       "types": "./dist/identity/sso.d.mts",
       "import": "./dist/identity/sso.mjs",
       "require": "./dist/identity/sso.cjs"
+    },
+    "./localization": {
+      "types": "./dist/localization.d.mts",
+      "import": "./dist/localization.mjs",
+      "require": "./dist/localization.cjs"
     }
   },
   "files": [
@@ -29,6 +34,9 @@
   },
   "dependencies": {
     "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@corely/tsconfig": "workspace:*"
   },
   "author": "Ha Doan <ha@oneway8x.com>"
 }

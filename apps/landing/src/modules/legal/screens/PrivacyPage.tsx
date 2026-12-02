@@ -6,19 +6,60 @@ export function PrivacyPage() {
     <>
       <Seo
         title="Corely Privacy Policy"
-        description="Read the Corely privacy policy."
+        description="How the Corely website handles contact details, workflow briefs, and website usage data."
         canonicalPath="/privacy"
         noIndex
       />
       <section className="py-16">
         <Container>
-          <div className="space-y-4">
+          <article className="max-w-3xl space-y-8">
             <h1 className="text-h1">Privacy Policy</h1>
             <p className="text-body text-muted-foreground">
-              This is a placeholder privacy policy. The final policy will describe data usage,
-              retention, and security practices.
+              This policy covers Corely’s public marketing website and messages you send to the
+              website’s contact address.
             </p>
-          </div>
+
+            <section className="space-y-2">
+              <h2 className="text-xl font-semibold">Email and workflow briefs</h2>
+              <p className="text-body text-muted-foreground">
+                If you email Corely, we use your email address and the information you share to
+                respond and follow up on your request. The workflow brief is generated in your
+                browser and saved to your device. You choose whether to share it.
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="text-xl font-semibold">Website hosting and analytics</h2>
+              <p className="text-body text-muted-foreground">
+                Our hosting provider may log technical details such as your IP address, browser, and
+                requested page to deliver the site, troubleshoot problems, and prevent abuse. When
+                enabled, PostHog helps us understand which pages visitors use. Analytics may use
+                cookies or browser storage to recognize a browser across visits.
+              </p>
+              <p className="text-body text-muted-foreground">
+                The site requests fonts from Google Fonts. External sites such as GitHub handle
+                information under their own privacy policies.
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="text-xl font-semibold">Retention and your choices</h2>
+              <p className="text-body text-muted-foreground">
+                How long information is kept depends on why it was collected, any ongoing
+                correspondence, and applicable legal obligations. Depending on where you live, you
+                may have rights to access, correct, or delete personal information, or to object to
+                certain uses. You may also have the right to contact your local data protection
+                authority.
+              </p>
+              <p className="text-body text-muted-foreground">
+                To ask a privacy question or exercise a right, email{" "}
+                <a className="font-medium text-foreground underline" href="mailto:hi@corely.one">
+                  hi@corely.one
+                </a>
+                .
+              </p>
+            </section>
+          </article>
         </Container>
       </section>
     </>
