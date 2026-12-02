@@ -3590,8 +3590,57 @@
     }
   },
   "purchasing": {
+    "supplierInvoice": {
+      "buyerTitle": "Yêu cầu hóa đơn nhà cung cấp",
+      "supplierTitle": "Gửi hóa đơn",
+      "loading": "Đang tải yêu cầu hóa đơn",
+      "statusError": "Không thể tải trạng thái yêu cầu hóa đơn.",
+      "retry": "Thử lại",
+      "sendHint": "Gửi cho nhà cung cấp liên kết riêng để nộp hóa đơn cho đơn mua hàng này.",
+      "unavailable": "Đơn mua hàng phải được duyệt và nhà cung cấp cần có địa chỉ email.",
+      "recipient": "Email nhà cung cấp {{email}}",
+      "reviewBill": "Xem hóa đơn nhà cung cấp",
+      "sending": "Đang xếp hàng gửi email…",
+      "resend": "Gửi liên kết mới",
+      "send": "Gửi yêu cầu hóa đơn",
+      "sendError": "Không thể xếp hàng gửi email. Hãy cập nhật trạng thái và thử lại.",
+      "orderSummary": "{{buyer}} đã yêu cầu hóa đơn cho đơn mua hàng {{reference}}.",
+      "billNumber": "Số hóa đơn",
+      "billDate": "Ngày hóa đơn",
+      "dueDate": "Ngày đến hạn",
+      "lineItems": "Các dòng hóa đơn",
+      "line": "Dòng {{number}}",
+      "description": "Mô tả",
+      "quantity": "Số lượng",
+      "unitPrice": "Đơn giá ({{currency}})",
+      "removeLine": "Xóa dòng {{number}}",
+      "addLine": "Thêm dòng",
+      "notes": "Ghi chú (không bắt buộc)",
+      "submit": "Gửi hóa đơn",
+      "submitting": "Đang gửi hóa đơn…",
+      "success": "Hóa đơn của bạn đã được gửi. Bên mua có thể kiểm tra ngay.",
+      "states": {
+        "QUEUED": "Email đang chờ gửi.",
+        "SENT": "Đã gửi email. Chờ hóa đơn đến {{expiry}}.",
+        "DELIVERY_RETRY": "Gửi email thất bại. Bạn có thể gửi liên kết mới.",
+        "EXPIRED": "Yêu cầu đã hết hạn vào {{expiry}}.",
+        "SUBMITTED": "Hóa đơn đã được gửi để kiểm tra.",
+        "CANCELED": "Đơn mua hàng đã bị hủy. Nhà cung cấp không thể gửi hóa đơn qua yêu cầu này."
+      },
+      "errors": {
+        "unavailable": "Mở liên kết trong email yêu cầu mới nhất. Nếu liên kết đã hết hạn, hãy yêu cầu bên mua gửi liên kết mới.",
+        "network": "Không thể kết nối với Corely. Vui lòng thử lại.",
+        "invalid": "Kiểm tra ngày, số lượng và số tiền trên hóa đơn rồi thử lại.",
+        "duplicate": "Đã có hóa đơn mang số này. Vui lòng liên hệ với bên mua."
+      }
+    },
+    "purchaseOrders": {
+      "detailTitle": "Đơn mua hàng"
+    },
     "vendorBills": {
       "amounts": {
+        "total": "Tổng cộng",
+
         "totals": "Tổng tiền",
         "subtotal": "Tạm tính",
         "tax": "Thuế",
@@ -3610,6 +3659,8 @@
       }
     },
     "fields": {
+      "orderDate": "Ngày đặt hàng",
+      "expectedDelivery": "Ngày giao dự kiến",
       "supplier": "Nhà cung cấp",
       "billNumber": "Số hóa đơn",
       "billDate": "Ngày hóa đơn",
@@ -3618,6 +3669,8 @@
       "lineItems": "Các dòng hóa đơn"
     },
     "actions": {
+      "markSent": "Đánh dấu đã gửi",
+      "receive": "Đánh dấu đã nhận",
       "saveDraft": "Lưu bản nháp",
       "approve": "Phê duyệt",
       "post": "Ghi sổ",
@@ -3625,6 +3678,11 @@
       "void": "Hủy"
     },
     "statuses": {
+      "sent": "Đã gửi",
+      "partially_received": "Đã nhận một phần",
+      "received": "Đã nhận",
+      "closed": "Đã đóng",
+      "canceled": "Đã hủy",
       "draft": "Nháp",
       "approved": "Đã phê duyệt",
       "posted": "Đã ghi sổ",

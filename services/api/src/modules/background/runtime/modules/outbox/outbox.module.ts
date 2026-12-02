@@ -1,3 +1,5 @@
+import { SupplierInvoiceRequestModule } from "../../../../purchasing";
+import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
 import { IdentityModule } from "../../../../identity";
@@ -98,6 +100,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     InvoicesModule,
     CoachingWorkerModule,
     SignModule,
+    SupplierInvoiceRequestModule,
   ],
   providers: [
     OperationalRequestReminderHandler,
@@ -108,6 +111,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     SignVerifiedHandler,
     SignCollectedHandler,
     SignInvitationHandler,
+    SupplierInvoiceRequestedHandler,
     {
       provide: ID_GENERATOR_TOKEN,
       useFactory: (): IdGeneratorPort => ({
@@ -183,13 +187,15 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         clientUpdateHandler: IssueClientUpdateHandler,
         ssoEmailHandler: SsoEmailCodeRequestedHandler,
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
-        openBukBookingCreatedHandler: OpenBukBookingCreatedHandler
+        openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
+        supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
           clientUpdateHandler,
           appointmentDeliveryHandler,
           openBukBookingCreatedHandler,
+          supplierInvoiceRequestedHandler,
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
           ...createProcedurePublicationHandlers(),
@@ -251,6 +257,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         SsoEmailCodeRequestedHandler,
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
+        SupplierInvoiceRequestedHandler,
       ],
     },
   ],

@@ -28,3 +28,4 @@ export * from "./account-mappings.schema";
 export * from "./list-suppliers.schema";
 
 export * from "./invoice-email.schema";
+export * from "./supplier-invoice-request.schema";

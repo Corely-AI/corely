@@ -145,6 +145,46 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     return count === 1;
   }
 
+  async createSupplierInvoiceDraft(
+    bill: VendorBillAggregate,
+    tx: TransactionContext
+  ): Promise<boolean> {
+    const client = getPrismaClient(this.prisma, tx);
+    const { count } = await client.vendorBill.createMany({
+      data: {
+        id: bill.id,
+        tenantId: bill.tenantId,
+        workspaceId: bill.workspaceId,
+        supplierPartyId: bill.supplierPartyId,
+        purchaseOrderId: bill.purchaseOrderId,
+        billNumber: bill.billNumber,
+        billDate: toPrismaDate(bill.billDate),
+        dueDate: toPrismaDate(bill.dueDate),
+        currency: bill.currency,
+        notes: bill.notes,
+        status: "DRAFT",
+        ...bill.totals,
+        createdAt: bill.createdAt,
+        updatedAt: bill.updatedAt,
+      },
+      skipDuplicates: true,
+    });
+    if (count === 0) {
+      return false;
+    }
+    await client.vendorBillLine.createMany({
+      data: bill.lineItems.map((line) => ({
+        id: line.id,
+        vendorBillId: bill.id,
+        description: line.description,
+        quantity: line.quantity,
+        unitCostCents: line.unitCostCents,
+        sortOrder: line.sortOrder,
+      })),
+    });
+    return true;
+  }
+
   async findById(
     tenantId: string,
     vendorBillId: string,

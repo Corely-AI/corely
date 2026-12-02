@@ -1,4 +1,5 @@
 import type { PartyDto } from "@corely/contracts";
+import type { TransactionContext } from "@corely/kernel";
 
 export type ListSuppliersResult = {
   suppliers: PartyDto[];
@@ -6,7 +7,11 @@ export type ListSuppliersResult = {
 };
 
 export interface SupplierQueryPort {
-  getSupplierById(tenantId: string, supplierPartyId: string): Promise<PartyDto | null>;
+  getSupplierById(
+    tenantId: string,
+    supplierPartyId: string,
+    tx?: TransactionContext
+  ): Promise<PartyDto | null>;
   listSuppliers(
     tenantId: string,
     params: { search?: string; cursor?: string; pageSize?: number }

@@ -11,6 +11,7 @@ import { Input } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { purchasingApi } from "@/lib/purchasing-api";
+import { SupplierInvoiceRequestCard } from "../components/supplier-invoice-request-card";
 import { formatMoney } from "@/shared/lib/formatters";
 
 export default function PurchaseOrderDetailPage() {
@@ -94,7 +95,7 @@ export default function PurchaseOrderDetailPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -113,7 +114,7 @@ export default function PurchaseOrderDetailPage() {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {editable && (
             <Button variant="accent" onClick={() => updateMutation.mutate()}>
               <Save className="h-4 w-4" />
@@ -218,19 +219,22 @@ export default function PurchaseOrderDetailPage() {
         </Card>
 
         <div className="flex flex-col gap-4">
+          <SupplierInvoiceRequestCard orderId={data.id} orderStatus={data.status} />
           <Card>
             <CardContent className="p-6 space-y-3">
-              <h2 className="text-lg font-semibold">{t("common.totals")}</h2>
+              <h2 className="text-lg font-semibold">
+                {t("purchasing.vendorBills.amounts.totals")}
+              </h2>
               <div className="flex items-center justify-between text-sm">
-                <span>{t("common.subtotal")}</span>
+                <span>{t("purchasing.vendorBills.amounts.subtotal")}</span>
                 <span>{formatMoney(data.totals.subtotalCents, i18n.t("common.locale"))}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span>{t("common.tax")}</span>
+                <span>{t("purchasing.vendorBills.amounts.tax")}</span>
                 <span>{formatMoney(data.totals.taxCents, i18n.t("common.locale"))}</span>
               </div>
               <div className="flex items-center justify-between font-semibold">
-                <span>{t("common.total")}</span>
+                <span>{t("purchasing.vendorBills.amounts.total")}</span>
                 <span>{formatMoney(data.totals.totalCents, i18n.t("common.locale"))}</span>
               </div>
             </CardContent>

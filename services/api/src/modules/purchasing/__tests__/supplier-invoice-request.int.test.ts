@@ -1,0 +1,251 @@
+import { randomUUID } from "node:crypto";
+import { SubmitSupplierInvoiceSchema } from "@corely/contracts";
+import {
+  PrismaAuditAdapter,
+  PrismaOutboxAdapter,
+  PrismaService,
+  PrismaUnitOfWork,
+} from "@corely/data";
+import type { SendEmailRequest } from "@corely/kernel";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
+import {
+  SUPPLIER_INVOICE_REQUESTED,
+  SupplierInvoiceRequests,
+} from "../application/supplier-invoice-requests";
+import { PrismaSupplierInvoiceRequestRepository } from "../infrastructure/adapters/prisma-supplier-invoice-request.repository";
+import { PrismaSupplierQueryAdapter } from "../infrastructure/adapters/prisma-supplier-query.adapter";
+import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+
+const database = process.env.SUPPLIER_INVOICE_TEST_DATABASE_URL;
+const tenantId = randomUUID();
+const workspaceId = randomUUID();
+const supplierPartyId = randomUUID();
+const buyer = { tenantId, workspaceId, userId: randomUUID() };
+const otherWorkspace = { ...buyer, workspaceId: randomUUID() };
+const supplierEmail = "billing@example.invalid";
+
+describe.skipIf(!database)("supplier invoice requests against disposable PostgreSQL", () => {
+  let prisma: PrismaService;
+  let bills: PrismaVendorBillRepository;
+  let requests: SupplierInvoiceRequests;
+  let now: Date;
+  const sendEmail = vi.fn(async (_email: SendEmailRequest) => ({
+    provider: "test",
+    providerMessageId: "fake-message",
+  }));
+
+  beforeAll(async () => {
+    const target = new URL(database!);
+    if (
+      !["127.0.0.1", "localhost"].includes(target.hostname) ||
+      !/^\/corely_603_test(?:_\w+)?$/.test(target.pathname)
+    ) {
+      throw new Error(
+        "SUPPLIER_INVOICE_TEST_DATABASE_URL must point to a local corely_603_test database"
+      );
+    }
+    process.env.DATABASE_URL = database;
+    prisma = new PrismaService();
+    await prisma.$connect();
+    bills = new PrismaVendorBillRepository(prisma);
+    await prisma.party.create({
+      data: {
+        id: supplierPartyId,
+        tenantId,
+        displayName: "Example Supplier",
+        roles: { create: { tenantId, role: "SUPPLIER" } },
+        contactPoints: {
+          create: { tenantId, type: "EMAIL", value: supplierEmail, isPrimary: true },
+        },
+      },
+    });
+    now = new Date();
+    requests = new SupplierInvoiceRequests({
+      requests: new PrismaSupplierInvoiceRequestRepository(prisma),
+      suppliers: new PrismaSupplierQueryAdapter(prisma),
+      workspaceName: async (scope) =>
+        scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
+      createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+      unitOfWork: new PrismaUnitOfWork(prisma),
+      outbox: new PrismaOutboxAdapter(prisma),
+      audit: new PrismaAuditAdapter(prisma),
+      clock: { now: () => now },
+      signingSecret: "test-signing-key",
+      backofficeUrl: "https://backoffice.example.invalid",
+    });
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      await prisma.supplierInvoiceRequest.deleteMany({ where: { tenantId } });
+      await prisma.vendorBill.deleteMany({ where: { tenantId } });
+      await prisma.purchaseOrder.deleteMany({ where: { tenantId } });
+      await prisma.party.deleteMany({ where: { tenantId } });
+      await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.onModuleDestroy();
+    }
+  });
+
+  async function createOrder(status: "APPROVED" | "DRAFT" = "APPROVED") {
+    const id = randomUUID();
+    return prisma.purchaseOrder.create({
+      data: {
+        id,
+        tenantId,
+        supplierPartyId,
+        poNumber: `PO-${id.slice(0, 8)}`,
+        status,
+        currency: "EUR",
+        subtotalCents: 5000,
+        taxCents: 0,
+        totalCents: 5000,
+        lines: { create: [{ description: "Service", quantity: 2, unitCostCents: 2500 }] },
+      },
+    });
+  }
+
+  async function eventFor(orderId: string) {
+    const request = await prisma.supplierInvoiceRequest.findUniqueOrThrow({
+      where: { purchaseOrderId: orderId },
+    });
+    const records = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: SUPPLIER_INVOICE_REQUESTED },
+    });
+    const events = records.map((event) => ({
+      ...event,
+      tenantId,
+      payload: JSON.parse(event.payloadJson),
+    }));
+    const current = events.filter((event) => event.payload.deliveryId === request.deliveryId);
+    expect(current).toHaveLength(1);
+    expect(current[0].payload).toEqual({ requestId: request.id, deliveryId: request.deliveryId });
+    return current[0];
+  }
+
+  const latestToken = () => {
+    const link = sendEmail.mock.lastCall?.[0].text?.match(/^https:.+$/m)?.[0];
+    return new URL(link!).hash.slice(1);
+  };
+
+  const invoice = (token: string, billNumber: string) =>
+    SubmitSupplierInvoiceSchema.parse({
+      token,
+      billNumber,
+      billDate: "2026-12-02",
+      dueDate: "2027-01-02",
+      lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
+    });
+
+  it("queues one email and turns concurrent submissions into one workspace-scoped draft", async () => {
+    sendEmail.mockClear();
+    const order = await createOrder();
+    const first = await Promise.all([
+      requests.request(buyer, order.id),
+      requests.request(buyer, order.id),
+    ]);
+    expect(first[0]).toEqual(first[1]);
+    expect(first[0].request?.state).toBe("QUEUED");
+    expect(await requests.status(otherWorkspace, order.id)).toEqual({
+      request: null,
+      supplierEmail: null,
+      canRequest: false,
+    });
+    await expect(requests.request(otherWorkspace, order.id)).rejects.toMatchObject({ status: 409 });
+    await expect(
+      requests.status({ ...buyer, tenantId: randomUUID() }, order.id)
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+
+    const event = await eventFor(order.id);
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail });
+    await handler.handle({ ...event, tenantId: randomUUID() });
+    expect(sendEmail).not.toHaveBeenCalled();
+    await handler.handle(event);
+    await handler.handle(event);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.lastCall?.[0]).toMatchObject({
+      to: [supplierEmail],
+      idempotencyKey: event.payload.deliveryId,
+    });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("SENT");
+
+    const token = latestToken();
+    await expect(requests.review(token.slice(0, -1) + "!")).rejects.toMatchObject({ status: 404 });
+    expect(await requests.review(token)).toEqual({
+      submitted: false,
+      buyerName: "Example Buyer",
+      orderReference: order.poNumber,
+      currency: "EUR",
+      lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
+    });
+
+    const input = invoice(token, "INVOICE-603-1");
+    expect(await Promise.all([requests.submit(input), requests.submit(input)])).toEqual([
+      { submitted: true },
+      { submitted: true },
+    ]);
+    expect(await requests.review(token)).toEqual({ submitted: true });
+    const status = await requests.status(buyer, order.id);
+    expect(status.request?.state).toBe("SUBMITTED");
+    const bill = await bills.findById(tenantId, status.request!.vendorBillId!, workspaceId);
+    expect(bill).toMatchObject({
+      workspaceId,
+      supplierPartyId,
+      purchaseOrderId: order.id,
+      status: "DRAFT",
+      currency: "EUR",
+      billNumber: input.billNumber,
+      totals: { totalCents: 5000 },
+    });
+    expect(await bills.findById(tenantId, bill!.id, otherWorkspace.workspaceId)).toBeNull();
+    expect(await prisma.vendorBill.count({ where: { tenantId, purchaseOrderId: order.id } })).toBe(
+      1
+    );
+  });
+
+  it("records delivery failure, rotates the link on retry, expires links and rejects canceled orders", async () => {
+    sendEmail.mockClear();
+    const order = await createOrder();
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail });
+    await requests.request(buyer, order.id);
+    const firstEvent = await eventFor(order.id);
+    sendEmail.mockRejectedValueOnce(new Error("synthetic transport failure"));
+    await expect(handler.handle(firstEvent)).rejects.toThrow("delivery failed");
+    const failedToken = latestToken();
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("DELIVERY_RETRY");
+
+    await requests.request(buyer, order.id);
+    const secondEvent = await eventFor(order.id);
+    await handler.handle(firstEvent);
+    await handler.handle(secondEvent);
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+    await expect(requests.review(failedToken)).rejects.toMatchObject({ status: 404 });
+    const token = latestToken();
+
+    const otherOrder = await createOrder();
+    await requests.request(buyer, otherOrder.id);
+    await handler.handle(await eventFor(otherOrder.id));
+    await requests.submit(invoice(latestToken(), "INVOICE-603-2"));
+    const duplicate = invoice(token, "INVOICE-603-2");
+    await expect(requests.submit(duplicate)).rejects.toMatchObject({ status: 409 });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("SENT");
+
+    const priorTime = now;
+    now = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+    await expect(requests.review(token)).rejects.toMatchObject({ status: 404 });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("EXPIRED");
+    now = priorTime;
+
+    await prisma.purchaseOrder.update({ where: { id: order.id }, data: { status: "CANCELED" } });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("CANCELED");
+    await expect(requests.submit(invoice(token, "CANCELED"))).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(requests.request(buyer, (await createOrder("DRAFT")).id)).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+});

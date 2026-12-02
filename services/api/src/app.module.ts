@@ -19,7 +19,11 @@ import { WorkspacesModule } from "./modules/workspaces";
 import { AccountingModule } from "./modules/accounting";
 import { SalesModule } from "./modules/sales";
 import { PaymentMethodsModule } from "./modules/payment-methods/payment-methods.module";
-import { PurchasingModule, InvoiceEmailModule } from "./modules/purchasing";
+import {
+  PurchasingModule,
+  InvoiceEmailModule,
+  SupplierInvoiceRequestModule,
+} from "./modules/purchasing";
 import { InventoryModule } from "./modules/inventory";
 import { ImportModule } from "./modules/import";
 import { CatalogModule } from "./modules/catalog";
@@ -100,6 +104,7 @@ import { SignModule } from "./modules/sign/sign.module";
     PaymentMethodsModule,
     PurchasingModule,
     InvoiceEmailModule,
+    SupplierInvoiceRequestModule,
     CatalogModule,
     InventoryModule,
     ImportModule,

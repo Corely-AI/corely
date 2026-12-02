@@ -15,6 +15,7 @@ import type {
   CreateVendorBillOutput,
   VendorBillDto,
   InvoiceEmailSettings,
+  SupplierInvoiceRequestStatus,
   VendorBillOriginal,
   UpdateVendorBillInput,
   UpdateVendorBillOutput,
@@ -39,6 +40,29 @@ import type {
 import { apiClient } from "./api-client";
 
 export class PurchasingApi {
+  getSupplierInvoiceRequest(
+    orderId: string,
+    workspaceId: string,
+    signal?: AbortSignal
+  ): Promise<SupplierInvoiceRequestStatus> {
+    return apiClient.request(
+      `/purchasing/purchase-orders/${encodeURIComponent(orderId)}/invoice-request`,
+      { headers: { "X-Workspace-Id": workspaceId } },
+      { workspaceScope: "none", signal }
+    );
+  }
+
+  sendSupplierInvoiceRequest(
+    orderId: string,
+    workspaceId: string
+  ): Promise<SupplierInvoiceRequestStatus> {
+    return apiClient.post(
+      `/purchasing/purchase-orders/${encodeURIComponent(orderId)}/invoice-request`,
+      undefined,
+      { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" }
+    );
+  }
+
   getInvoiceEmailSettings(): Promise<InvoiceEmailSettings> {
     return apiClient.get("/purchasing/invoice-email/settings");
   }
