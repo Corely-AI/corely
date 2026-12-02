@@ -65,27 +65,35 @@
           <a href="#apps">Apps</a><a href="#workflows">Use cases</a
           ><a href="#open-source">Open source</a><a href="#resources">Guides</a>
         </div>
-        <div class="nav-actions">
-          <a
-            class="text-link"
-            href="https://github.com/Corely-AI/corely"
-            target="_blank"
-            rel="noopener noreferrer"
-            ><svg class="icon small" aria-hidden="true"><use href="#i-git"></use></svg> GitHub</a
-          ><button class="btn btn-primary" type="button" data-contact>
-            Let’s talk <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg>
+        <div class="nav-controls">
+          <label class="home-language" hidden>
+            <svg class="icon small" aria-hidden="true"><use href="#i-globe"></use></svg>
+            <span aria-hidden="true">EN</span>
+            <select id="home-language" aria-label="Language"></select>
+          </label>
+          <div class="nav-actions">
+            <a
+              class="text-link"
+              href="https://github.com/Corely-AI/corely"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><svg class="icon small" aria-hidden="true"><use href="#i-git"></use></svg> GitHub</a
+            ><button class="btn btn-primary" type="button" data-contact>
+              Let’s talk
+              <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-label="Open navigation"
+            aria-controls="mobile-nav"
+            aria-expanded="false"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
           </button>
         </div>
-        <button
-          type="button"
-          class="menu-toggle"
-          id="menu-toggle"
-          aria-label="Open navigation"
-          aria-controls="mobile-nav"
-          aria-expanded="false"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg>
-        </button>
       </nav>
       <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation" hidden>
         <a href="#apps">Explore apps</a><a href="#workflows">Use cases</a

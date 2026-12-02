@@ -1,4 +1,4 @@
-@media (max-width: 720px) {
+@media (max-width: 800px) {
   .nav-links,
   .nav-actions {
     display: none;
@@ -7,12 +7,17 @@
     display: grid;
     place-items: center;
   }
+  .nav-controls {
+    gap: 6px;
+  }
   .header {
     height: 71px;
   }
   .mobile-nav {
     top: 70px;
   }
+}
+@media (max-width: 720px) {
   .wrap {
     width: calc(100% - 40px);
   }

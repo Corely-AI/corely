@@ -1,4 +1,5 @@
 import { appDetails, growth, workflows } from "./home-content";
+import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
 
 function requireElement<T extends HTMLElement>(id: string, type: { new (): T }) {
   const element = document.getElementById(id);
@@ -66,6 +67,7 @@ for (const dialog of [contentDialog, briefDialog]) {
 function showContent(markup: string, trigger: HTMLElement) {
   // Dialog markup is built from the page's static preview copy.
   contentBody.innerHTML = markup;
+  localizeHomeCopy(contentBody);
   openDialog(contentDialog, trigger);
 }
 
@@ -100,20 +102,21 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
 const filters = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
 const cards = document.querySelectorAll<HTMLElement>(".app-card");
 const filterStatus = requireElement("filter-status", HTMLElement);
+function updateFilterStatus() {
+  const visibleCount = [...cards].filter((card) => !card.hidden).length;
+  const count = new Intl.NumberFormat(document.documentElement.lang).format(visibleCount);
+  filterStatus.textContent = homeCopy("Visible app previews ({count})").replace("{count}", count);
+}
 for (const button of filters) {
   button.addEventListener("click", () => {
     for (const filter of filters) {
       filter.setAttribute("aria-pressed", String(filter === button));
     }
-    let visibleCount = 0;
     for (const card of cards) {
       card.hidden =
         button.dataset.filter !== "all" && card.dataset.category !== button.dataset.filter;
-      if (!card.hidden) {
-        visibleCount++;
-      }
     }
-    filterStatus.textContent = `${visibleCount} app previews shown`;
+    updateFilterStatus();
   });
 }
 
@@ -150,16 +153,23 @@ function wireTabs(key: "flow" | "growth", render: (value: string) => void) {
       nextTab.focus();
     });
   });
+
+  return () => {
+    const selected = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
+    if (selected) {
+      render(selected.dataset[key] ?? "");
+    }
+  };
 }
 
 const flowLabel = requireElement("flow-label", HTMLElement);
 const flowSteps = requireElement("flow-steps", HTMLElement);
-wireTabs("flow", (key) => {
+const renderWorkflow = wireTabs("flow", (key) => {
   const workflow = workflows[key];
   if (!workflow) {
     return;
   }
-  flowLabel.textContent = workflow.label;
+  flowLabel.textContent = homeCopy(workflow.label);
   flowSteps.innerHTML = workflow.steps
     .map(([symbol, title, description], index) => {
       const connector = index > 0 ? '<div class="flow-connector" aria-hidden="true"></div>' : "";
@@ -175,10 +185,11 @@ wireTabs("flow", (key) => {
       </div>`;
     })
     .join("");
+  localizeHomeCopy(flowSteps);
 });
 
 const growthPanel = requireElement("growth-panel", HTMLElement);
-wireTabs("growth", (key) => {
+const renderGrowth = wireTabs("growth", (key) => {
   const preview = growth[key];
   if (!preview) {
     return;
@@ -186,6 +197,7 @@ wireTabs("growth", (key) => {
   growthPanel.innerHTML = `<h3>${preview.title}</h3><ul class="growth-list">${preview.items
     .map((item) => `<li>${icon("check")}<span>${item}</span></li>`)
     .join("")}</ul>`;
+  localizeHomeCopy(growthPanel);
 });
 
 const menuButton = requireElement("menu-toggle", HTMLButtonElement);
@@ -193,7 +205,7 @@ const mobileNav = requireElement("mobile-nav", HTMLElement);
 
 function setMenuOpen(open: boolean) {
   menuButton.setAttribute("aria-expanded", String(open));
-  menuButton.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+  menuButton.setAttribute("aria-label", homeCopy(open ? "Close navigation" : "Open navigation"));
   mobileNav.hidden = !open;
 }
 
@@ -212,8 +224,8 @@ document.addEventListener("keydown", (event) => {
     menuButton.focus();
   }
 });
-window.matchMedia("(min-width: 721px)").addEventListener("change", (event) => {
-  if (event.matches) {
+window.matchMedia("(max-width: 800px)").addEventListener("change", (event) => {
+  if (!event.matches) {
     setMenuOpen(false);
   }
 });
@@ -260,7 +272,10 @@ briefForm.addEventListener("submit", (event) => {
   const workflow = workflowInput.value.trim();
   if (workflow.length < workflowInput.minLength) {
     workflowInput.setCustomValidity(
-      `Enter at least ${workflowInput.minLength} characters about your workflow.`
+      homeCopy("Enter at least {count} characters about your workflow.").replace(
+        "{count}",
+        String(workflowInput.minLength)
+      )
     );
     workflowInput.reportValidity();
     return;
@@ -269,16 +284,16 @@ briefForm.addEventListener("submit", (event) => {
   const data = new FormData(briefForm);
   const organization = String(data.get("organization") ?? "").trim();
   const text = [
-    "CORELY — WORKFLOW BRIEF",
+    homeCopy("CORELY — WORKFLOW BRIEF"),
     "",
-    `Organization: ${organization || "Not provided"}`,
-    `Team size: ${data.get("size")}`,
-    `Deployment preference: ${data.get("deployment")}`,
+    `${homeCopy("Organization:")} ${organization || homeCopy("Not provided")}`,
+    `${homeCopy("Team size:")} ${data.get("size")}`,
+    `${homeCopy("Deployment preference:")} ${data.get("deployment")}`,
     "",
-    "Workflow to improve:",
+    homeCopy("Workflow to improve:"),
     workflow,
     "",
-    "Use this brief as the starting point for a scoped implementation discussion.",
+    homeCopy("Use this brief as the starting point for a scoped implementation discussion."),
     "",
   ].join("\n");
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -290,8 +305,15 @@ briefForm.addEventListener("submit", (event) => {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   briefStatus.hidden = false;
-  briefStatus.textContent = "Your workflow brief was downloaded.";
+  briefStatus.textContent = homeCopy("Your workflow brief was downloaded.");
   briefStatus.focus();
+});
+
+initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () => {
+  setMenuOpen(!mobileNav.hidden);
+  updateFilterStatus();
+  renderWorkflow();
+  renderGrowth();
 });
 
 if (import.meta.env.VITE_POSTHOG_KEY) {

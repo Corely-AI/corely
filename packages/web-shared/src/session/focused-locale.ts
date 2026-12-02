@@ -1,4 +1,4 @@
-import { resolveCorelyLocale, type CorelyLocale } from "@corely/contracts";
+import { resolveCorelyLocale, type CorelyLocale } from "@corely/contracts/localization";
 import { loadBrowserLocale, saveBrowserLocale } from "../shared/i18n/browser-language-preference";
 
 const preferenceKey = "Corely One ERP-language";

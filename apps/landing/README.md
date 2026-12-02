@@ -28,11 +28,15 @@ pnpm --filter @corely/landing build
 
 `index.html` serves `/`. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The existing Vercel proxy rewrites serve `/web`, `/vi/nails`, and `/docs` in the hosted environment.
 
+## Homepage languages
+
+The homepage uses the Backoffice locale list. It selects a supported language from the URL, the visitor's saved choice, or the browser language, in that order. Try `/?lang=de` to preview a language directly. The static HTML and metadata are in English.
+
+When editing homepage copy, update the corresponding entries in `src/modules/home/locales/`. Catalog keys use the English text with whitespace collapsed. Copy around links and other inline elements has one key per text segment. Keep placeholders such as `{count}` in the translations.
+
 ## SEO and FAQ updates
 
 - Edit the homepage metadata and FAQ in `index.html`. Vite inserts the homepage sections from `src/modules/home/sections/` in both development and production. Homepage styles and interactions are in `src/modules/home/`.
-- The homepage uses the Backoffice locale list and browser preference rules. To preview a locale directly, use `/?lang=de` or another supported locale. English remains available in the static HTML.
-- When updating homepage copy, update the matching entries in `src/modules/home/locales/`. Catalog keys are the English text with whitespace collapsed. For copy around links and other inline elements, keep a key per text segment so the existing markup and destinations stay intact. Keep `{count}` in messages that use it.
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
 - For React routes, edit the `Seo` component usage inside each page module. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
 - Update static SEO files in `apps/landing/assets/public/robots.txt`, `apps/landing/assets/public/sitemap.xml`, and `apps/landing/assets/public/rss.xml` when routes or the primary domain change.
