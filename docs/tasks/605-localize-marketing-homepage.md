@@ -3,7 +3,7 @@
 ## Tracking and outcome
 
 - [Issue #605](https://github.com/Corely-AI/corely/issues/605) follows the homepage release in [#579](https://github.com/Corely-AI/corely/issues/579).
-- Branch `605-localize-marketing-homepage` targets `main`, which contains the refreshed production homepage and its share preview and CMS integration. The PR is linked from the issue.
+- Branch `605-localize-marketing-homepage` targets `main`, which contains the refreshed production homepage and its share preview and CMS integration. [PR #606](https://github.com/Corely-AI/corely/pull/606) is the implementation handoff.
 - Visitors can read the homepage and download its workflow brief in any of the ten Backoffice languages. The homepage retains its English HTML and metadata for visitors without JavaScript and for crawlers.
 
 ## Reuse and implementation
@@ -24,7 +24,8 @@ The homepage uses the shared Corely locale registry and browser preference logic
 
 ## UI/UX evidence
 
-See the PR for the German desktop homepage at 1440 × 900 and the Vietnamese mobile menu at 390 × 844.
+- [German desktop homepage at 1440 × 900](605-evidence/corely-homepage-de-desktop.png)
+- [Vietnamese mobile menu at 390 × 844](605-evidence/corely-homepage-vi-mobile.png)
 
 ## Impact and remaining work
 
