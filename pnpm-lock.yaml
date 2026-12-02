@@ -381,6 +381,9 @@ importers:
       '@corely/public-api-client':
         specifier: workspace:*
         version: link:../../packages/public-api-client
+      '@corely/web-shared':
+        specifier: workspace:*
+        version: link:../../packages/web-shared
       clsx:
         specifier: ^2.1.1
         version: 2.1.1

@@ -102,7 +102,7 @@ Backend specific documentation.
 Frontend guidelines and specific docs.
 
 - [Brand](./frontend/BRAND.md)
-- [Corely landing app](../apps/landing/README.md) — homepage, Fieldnotes guides, CMS blog, and routing
+- [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, and routing
 - [Menu](./menu/)
 - [CRUD and operational entry-point standard](./frontend/crud-ui-standard.md)
 - [Skeleton loading for new features](./frontend/crud-ui-standard.md#skeleton-loading-for-new-features)

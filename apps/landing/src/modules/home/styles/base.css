@@ -322,10 +322,39 @@ p {
 .nav-links a:hover {
   color: var(--cyan-dark);
 }
+.nav-controls,
 .nav-actions {
   display: flex;
   align-items: center;
   gap: 20px;
+}
+.home-language {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 74px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.home-language:hover {
+  background: var(--wash);
+}
+.home-language:has(select:focus-visible) {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+.home-language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 .nav-actions > .text-link {
   font-size: 12px;
