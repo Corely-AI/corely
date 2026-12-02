@@ -1,0 +1,378 @@
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import type {
+  PurchaseOrderStatus,
+  SubmitSupplierInvoiceInput,
+  SupplierInvoiceRequestStatus,
+  SupplierInvoiceReview,
+} from "@corely/contracts";
+import {
+  parseLocalDate,
+  type AuditPort,
+  type ClockPort,
+  type EmailSenderPort,
+  type OutboxPort,
+  type TransactionContext,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
+import { z } from "zod";
+import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import type { SupplierQueryPort } from "./ports/supplier-query.port";
+import type {
+  SupplierInvoiceOrder,
+  SupplierInvoiceRequest,
+  SupplierInvoiceRequestRepository,
+} from "./ports/supplier-invoice-request.repository";
+import { buildLineItems } from "./use-cases/purchasing-bill.helpers";
+
+export const SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v1";
+
+type WorkspaceScope = { tenantId: string; workspaceId: string };
+type Buyer = WorkspaceScope & { userId: string };
+type Dependencies = {
+  requests: SupplierInvoiceRequestRepository;
+  suppliers: SupplierQueryPort;
+  workspaceName: (scope: WorkspaceScope) => Promise<string | null>;
+  createBill: (bill: VendorBillAggregate, tx: TransactionContext) => Promise<boolean>;
+  unitOfWork: UnitOfWorkPort;
+  outbox: OutboxPort;
+  audit: AuditPort;
+  clock: ClockPort;
+  signingSecret: string | undefined;
+  backofficeUrl: string | undefined;
+};
+
+const REQUEST_LIFETIME_MS = 14 * 24 * 60 * 60 * 1_000;
+const INVALID_LINK = "This invoice request link is invalid, expired or unavailable.";
+const ORDER_STATUSES = new Set<PurchaseOrderStatus>([
+  "APPROVED",
+  "SENT",
+  "PARTIALLY_RECEIVED",
+  "RECEIVED",
+  "CLOSED",
+]);
+const emailSchema = z.string().email();
+const requestIdSchema = z.string().uuid();
+
+export class SupplierInvoiceRequests {
+  constructor(private readonly deps: Dependencies) {}
+
+  async status(scope: WorkspaceScope, orderId: string): Promise<SupplierInvoiceRequestStatus> {
+    const order = await this.order(scope.tenantId, orderId);
+    const [existing, supplierEmail] = await Promise.all([
+      this.deps.requests.findByOrder(scope.tenantId, order.id),
+      ORDER_STATUSES.has(order.status) ? this.recipient(scope.tenantId, order) : null,
+    ]);
+    return this.statusFor(scope, existing, supplierEmail, order.status === "CANCELED");
+  }
+
+  async request(buyer: Buyer, orderId: string): Promise<SupplierInvoiceRequestStatus> {
+    this.signingKey();
+    this.requestUrl();
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      await this.deps.requests.lockOrder(buyer.tenantId, orderId, tx);
+      const order = await this.order(buyer.tenantId, orderId, tx);
+      if (!ORDER_STATUSES.has(order.status)) {
+        throw new ConflictException("Approve the purchase order before requesting an invoice.");
+      }
+      const existing = await this.deps.requests.findByOrder(buyer.tenantId, order.id, tx);
+      if (existing && !this.inWorkspace(existing, buyer)) {
+        throw new ConflictException("An invoice was already requested for this purchase order.");
+      }
+      const supplierEmail = await this.recipient(buyer.tenantId, order, tx);
+      const now = this.deps.clock.now();
+      if (
+        existing &&
+        (existing.vendorBillId || (existing.expiresAt > now && !existing.deliveryErrorAt))
+      ) {
+        return this.statusFor(buyer, existing, supplierEmail);
+      }
+      if (!supplierEmail) {
+        throw new ConflictException(
+          "Add a valid email address to the supplier before requesting an invoice."
+        );
+      }
+
+      const request: SupplierInvoiceRequest = {
+        id: existing?.id ?? randomUUID(),
+        tenantId: buyer.tenantId,
+        workspaceId: buyer.workspaceId,
+        purchaseOrderId: order.id,
+        supplierPartyId: order.supplierPartyId,
+        requestedBy: buyer.userId,
+        recipient: supplierEmail,
+        deliveryId: randomUUID(),
+        expiresAt: new Date(now.getTime() + REQUEST_LIFETIME_MS),
+        deliveredAt: null,
+        deliveryErrorAt: null,
+        vendorBillId: null,
+      };
+      await this.deps.requests.save(request, tx);
+      await this.deps.outbox.enqueue(
+        {
+          tenantId: buyer.tenantId,
+          eventType: SUPPLIER_INVOICE_REQUESTED,
+          payload: { requestId: request.id, deliveryId: request.deliveryId },
+        },
+        tx
+      );
+      await this.deps.audit.log(
+        {
+          tenantId: buyer.tenantId,
+          userId: buyer.userId,
+          entityType: "SupplierInvoiceRequest",
+          entityId: request.id,
+          action: "purchasing.supplier-invoice.requested",
+          metadata: { workspaceId: buyer.workspaceId, purchaseOrderId: order.id },
+        },
+        tx
+      );
+      return this.statusFor(buyer, request, supplierEmail);
+    });
+  }
+
+  async review(token: string): Promise<SupplierInvoiceReview> {
+    const request = await this.authenticatedRequest(token);
+    const { order, buyerName } = await this.activeOrder(request);
+    if (request.vendorBillId) {
+      return { submitted: true };
+    }
+    return {
+      submitted: false,
+      buyerName,
+      orderReference: order.poNumber ?? order.id,
+      currency: order.currency,
+      lineItems: order.lineItems.slice(0, 100),
+    };
+  }
+
+  async submit(input: SubmitSupplierInvoiceInput): Promise<{ submitted: true }> {
+    const initialRequest = await this.authenticatedRequest(input.token);
+    await this.buyerName(initialRequest);
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      await this.deps.requests.lockOrder(
+        initialRequest.tenantId,
+        initialRequest.purchaseOrderId,
+        tx
+      );
+      const request = await this.authenticatedRequest(input.token, tx);
+      const order = await this.requestOrder(request, tx);
+      if (request.vendorBillId) {
+        return { submitted: true };
+      }
+
+      const bill = VendorBillAggregate.createDraft({
+        id: randomUUID(),
+        tenantId: request.tenantId,
+        workspaceId: request.workspaceId,
+        supplierPartyId: request.supplierPartyId,
+        purchaseOrderId: request.purchaseOrderId,
+        billNumber: input.billNumber,
+        billDate: parseLocalDate(input.billDate),
+        dueDate: parseLocalDate(input.dueDate),
+        currency: order.currency,
+        notes: input.notes,
+        lineItems: buildLineItems({
+          idGenerator: { newId: randomUUID },
+          lineItems: input.lineItems,
+        }),
+        now: this.deps.clock.now(),
+      });
+      if (!(await this.deps.createBill(bill, tx))) {
+        throw new ConflictException(
+          "An invoice with this number already exists. Contact the buyer."
+        );
+      }
+      await this.deps.requests.markSubmitted(request, bill.id, tx);
+      await this.deps.audit.log(
+        {
+          tenantId: request.tenantId,
+          userId: "system",
+          entityType: "VendorBill",
+          entityId: bill.id,
+          action: "purchasing.supplier-invoice.submitted",
+          metadata: {
+            workspaceId: request.workspaceId,
+            requestId: request.id,
+            requestedBy: request.requestedBy,
+          },
+        },
+        tx
+      );
+      return { submitted: true };
+    });
+  }
+
+  async deliver(
+    tenantId: string,
+    event: { requestId: string; deliveryId: string },
+    sender: EmailSenderPort
+  ): Promise<void> {
+    const request = await this.deps.requests.findById(event.requestId);
+    if (
+      !request ||
+      request.tenantId !== tenantId ||
+      request.deliveryId !== event.deliveryId ||
+      request.deliveredAt ||
+      request.vendorBillId ||
+      request.expiresAt <= this.deps.clock.now()
+    ) {
+      return;
+    }
+    try {
+      const { order, buyerName } = await this.activeOrder(request);
+      const link = this.requestUrl();
+      link.hash = this.tokenFor(request);
+      await sender.sendEmail({
+        tenantId,
+        to: [request.recipient],
+        idempotencyKey: request.deliveryId,
+        subject: "Invoice requested",
+        text: [
+          `${buyerName} has requested your invoice for purchase order ${order.poNumber ?? order.id}.`,
+          "Open your private sign-in link to review the order and submit the invoice:",
+          link.href,
+          "The link expires in 14 days. Anyone with this link can access the request.",
+        ].join("\n\n"),
+      });
+    } catch (error) {
+      await this.deps.requests.recordDelivery(request, "retry", this.deps.clock.now());
+      if (error instanceof NotFoundException) {
+        return;
+      }
+      throw new Error("Supplier invoice request delivery failed");
+    }
+    await this.deps.requests.recordDelivery(request, "sent", this.deps.clock.now());
+  }
+
+  private statusFor(
+    scope: WorkspaceScope,
+    request: SupplierInvoiceRequest | null,
+    supplierEmail: string | null,
+    canceled = false
+  ): SupplierInvoiceRequestStatus {
+    if (!request) {
+      return { request: null, supplierEmail, canRequest: Boolean(supplierEmail) };
+    }
+    if (!this.inWorkspace(request, scope)) {
+      return { request: null, supplierEmail: null, canRequest: false };
+    }
+    let state: NonNullable<SupplierInvoiceRequestStatus["request"]>["state"] = "QUEUED";
+    if (request.vendorBillId) {
+      state = "SUBMITTED";
+    } else if (canceled) {
+      state = "CANCELED";
+    } else if (request.expiresAt <= this.deps.clock.now()) {
+      state = "EXPIRED";
+    } else if (request.deliveredAt) {
+      state = "SENT";
+    } else if (request.deliveryErrorAt) {
+      state = "DELIVERY_RETRY";
+    }
+    return {
+      supplierEmail,
+      canRequest: Boolean(supplierEmail && (state === "EXPIRED" || state === "DELIVERY_RETRY")),
+      request: {
+        recipient: request.recipient,
+        state,
+        expiresAt: request.expiresAt.toISOString(),
+        vendorBillId: request.vendorBillId,
+      },
+    };
+  }
+
+  private inWorkspace(request: SupplierInvoiceRequest, scope: WorkspaceScope): boolean {
+    return request.tenantId === scope.tenantId && request.workspaceId === scope.workspaceId;
+  }
+
+  private async order(tenantId: string, orderId: string, tx?: TransactionContext) {
+    const order = await this.deps.requests.findOrder(tenantId, orderId, tx);
+    if (!order) {
+      throw new NotFoundException("Purchase order not found.");
+    }
+    return order;
+  }
+
+  private async recipient(tenantId: string, order: SupplierInvoiceOrder, tx?: TransactionContext) {
+    const supplier = await this.deps.suppliers.getSupplierById(tenantId, order.supplierPartyId, tx);
+    const email = emailSchema.safeParse(supplier?.email?.trim());
+    return !supplier?.archivedAt && email.success ? email.data : null;
+  }
+
+  private async activeOrder(request: SupplierInvoiceRequest) {
+    const [order, buyerName] = await Promise.all([
+      this.requestOrder(request),
+      this.buyerName(request),
+    ]);
+    return { order, buyerName };
+  }
+
+  private async buyerName(scope: WorkspaceScope) {
+    const name = await this.deps.workspaceName(scope);
+    if (!name) {
+      throw new NotFoundException(INVALID_LINK);
+    }
+    return name;
+  }
+
+  private async requestOrder(request: SupplierInvoiceRequest, tx?: TransactionContext) {
+    const order = await this.deps.requests.findOrder(request.tenantId, request.purchaseOrderId, tx);
+    if (
+      !order ||
+      order.supplierPartyId !== request.supplierPartyId ||
+      !ORDER_STATUSES.has(order.status)
+    ) {
+      throw new NotFoundException(INVALID_LINK);
+    }
+    return order;
+  }
+
+  private async authenticatedRequest(token: string, tx?: TransactionContext) {
+    const [id] = token.split(".", 1);
+    const request = requestIdSchema.safeParse(id).success
+      ? await this.deps.requests.findById(id, tx)
+      : null;
+    if (!request || request.expiresAt <= this.deps.clock.now()) {
+      throw new NotFoundException(INVALID_LINK);
+    }
+    const expected = Buffer.from(this.tokenFor(request));
+    const actual = Buffer.from(token);
+    if (actual.length !== expected.length || !timingSafeEqual(expected, actual)) {
+      throw new NotFoundException(INVALID_LINK);
+    }
+    return request;
+  }
+
+  private requestUrl() {
+    try {
+      const url = new URL("/supplier/invoice-request", this.deps.backofficeUrl);
+      if (
+        url.protocol === "https:" ||
+        (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))
+      ) {
+        return url;
+      }
+    } catch {
+      // The buyer should see an unavailable request before anything is queued.
+    }
+    throw new ServiceUnavailableException("Configure the Backoffice URL for supplier invoices.");
+  }
+
+  private signingKey() {
+    if (!this.deps.signingSecret) {
+      throw new ServiceUnavailableException("Supplier invoice requests are unavailable.");
+    }
+    return createHmac("sha256", this.deps.signingSecret)
+      .update(SUPPLIER_INVOICE_REQUESTED)
+      .digest();
+  }
+
+  private tokenFor(request: SupplierInvoiceRequest) {
+    const signature = createHmac("sha256", this.signingKey())
+      .update(
+        JSON.stringify([request.id, request.deliveryId, request.tenantId, request.workspaceId])
+      )
+      .digest("base64url");
+    return `${request.id}.${signature}`;
+  }
+}

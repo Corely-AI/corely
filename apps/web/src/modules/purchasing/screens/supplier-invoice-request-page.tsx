@@ -1,0 +1,315 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  SubmitSupplierInvoiceSchema,
+  SupplierInvoiceReviewSchema,
+  type SubmitSupplierInvoiceInput,
+  type SupplierInvoiceReview,
+} from "@corely/contracts";
+import { Button, Card, CardContent, Input, Label, LoadingSkeleton, Textarea } from "@corely/ui";
+import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+
+type OpenInvoiceRequest = Extract<SupplierInvoiceReview, { submitted?: false }>;
+type OrderLine = NonNullable<OpenInvoiceRequest["lineItems"]>[number];
+type InvoiceLine = { id: string; description: string; quantity: string; unitPrice: string };
+
+const requestUrl = (action: "review" | "submit") =>
+  `${defaultApiBaseUrl.replace(/\/$/, "")}/public/supplier-invoice-requests/${action}`;
+
+const newLine = (line?: OrderLine): InvoiceLine => ({
+  id: crypto.randomUUID(),
+  description: line?.description ?? "",
+  quantity: String(line?.quantity ?? 1),
+  unitPrice: line ? ((line.unitCostCents ?? 0) / 100).toFixed(2) : "",
+});
+
+const post = (action: "review" | "submit", body: unknown, signal?: AbortSignal) =>
+  fetch(requestUrl(action), {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+export default function SupplierInvoiceRequestPage() {
+  const { t } = useTranslation();
+  const [token, setToken] = useState(() => window.location.hash.slice(1));
+  const [review, setReview] = useState<SupplierInvoiceReview>();
+  const [loadError, setLoadError] = useState<"unavailable" | "network">();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const clearFragment = () =>
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    const openLink = () => {
+      const next = window.location.hash.slice(1);
+      if (next) {
+        setToken(next);
+        setReview(undefined);
+        setLoadError(undefined);
+        setAttempt((value) => value + 1);
+        clearFragment();
+      }
+    };
+    clearFragment();
+    window.addEventListener("hashchange", openLink);
+    return () => window.removeEventListener("hashchange", openLink);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    if (!token) {
+      return;
+    }
+    void (async () => {
+      try {
+        const response = await post("review", { token }, controller.signal);
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (!response.ok) {
+          setLoadError(response.status < 500 ? "unavailable" : "network");
+          return;
+        }
+        setReview(SupplierInvoiceReviewSchema.parse(await response.json()));
+      } catch {
+        if (!controller.signal.aborted) {
+          setLoadError("network");
+        }
+      }
+    })();
+    return () => controller.abort();
+  }, [token, attempt]);
+
+  const error = token ? loadError : "unavailable";
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-5 px-4 py-8 sm:px-8 sm:py-14">
+      <h1 className="text-2xl font-semibold sm:text-3xl">
+        {t("purchasing.supplierInvoice.supplierTitle")}
+      </h1>
+      <Card>
+        <CardContent className="space-y-4 p-5 sm:p-8">
+          {error ? (
+            <>
+              <p role="alert">{t(`purchasing.supplierInvoice.errors.${error}`)}</p>
+              {error === "network" && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setLoadError(undefined);
+                    setAttempt((value) => value + 1);
+                  }}
+                >
+                  {t("purchasing.supplierInvoice.retry")}
+                </Button>
+              )}
+            </>
+          ) : !review ? (
+            <LoadingSkeleton variant="form" label={t("purchasing.supplierInvoice.loading")} />
+          ) : "lineItems" in review ? (
+            <InvoiceForm
+              key={token}
+              token={token}
+              review={review}
+              onSubmitted={() => setReview({ submitted: true })}
+            />
+          ) : (
+            <p role="status">{t("purchasing.supplierInvoice.success")}</p>
+          )}
+        </CardContent>
+      </Card>
+    </main>
+  );
+}
+
+function InvoiceForm({
+  token,
+  review,
+  onSubmitted,
+}: {
+  token: string;
+  review: OpenInvoiceRequest;
+  onSubmitted: () => void;
+}) {
+  const { t } = useTranslation();
+  const [lines, setLines] = useState(() =>
+    review.lineItems?.length ? review.lineItems.map(newLine) : [newLine()]
+  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<"invalid" | "unavailable" | "network" | "duplicate">();
+  const updateLine = (id: string, patch: Partial<InvoiceLine>) =>
+    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) {
+      return;
+    }
+    const form = new FormData(event.currentTarget);
+    const input = SubmitSupplierInvoiceSchema.safeParse({
+      token,
+      billNumber: form.get("billNumber"),
+      billDate: form.get("billDate"),
+      dueDate: form.get("dueDate"),
+      notes: form.get("notes"),
+      lineItems: lines.map((line) => ({
+        description: line.description,
+        quantity: Number(line.quantity),
+        unitCostCents: /^\d+(?:[.,]\d{1,2})?$/.test(line.unitPrice)
+          ? Math.round(Number(line.unitPrice.replace(",", ".")) * 100)
+          : undefined,
+      })),
+    });
+    if (!input.success) {
+      setError("invalid");
+      return;
+    }
+    setPending(true);
+    setError(undefined);
+    try {
+      const payload: SubmitSupplierInvoiceInput = input.data;
+      const response = await post("submit", payload);
+      if (response.ok) {
+        onSubmitted();
+      } else {
+        const failure =
+          response.status === 409
+            ? "duplicate"
+            : response.status === 404
+              ? "unavailable"
+              : response.status === 400
+                ? "invalid"
+                : "network";
+        setError(failure);
+      }
+    } catch {
+      setError("network");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="space-y-5" onSubmit={(event) => void submit(event)}>
+      <p className="text-sm text-muted-foreground">
+        {t("purchasing.supplierInvoice.orderSummary", {
+          buyer: review.buyerName,
+          reference: review.orderReference,
+        })}
+      </p>
+      <fieldset disabled={pending} className="space-y-5">
+        <div className="space-y-1">
+          <Label htmlFor="supplier-bill-number">{t("purchasing.supplierInvoice.billNumber")}</Label>
+          <Input id="supplier-bill-number" name="billNumber" maxLength={100} required />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="supplier-bill-date">{t("purchasing.supplierInvoice.billDate")}</Label>
+            <Input
+              id="supplier-bill-date"
+              name="billDate"
+              type="date"
+              className="dark:[color-scheme:dark]"
+              required
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="supplier-due-date">{t("purchasing.supplierInvoice.dueDate")}</Label>
+            <Input
+              id="supplier-due-date"
+              name="dueDate"
+              type="date"
+              className="dark:[color-scheme:dark]"
+              required
+            />
+          </div>
+        </div>
+        <div className="space-y-3">
+          <h2 className="text-base font-semibold">{t("purchasing.supplierInvoice.lineItems")}</h2>
+          {lines.map((line, index) => (
+            <fieldset key={line.id} className="space-y-2 rounded-md border border-border p-3">
+              <legend className="px-1 text-sm font-medium">
+                {t("purchasing.supplierInvoice.line", { number: index + 1 })}
+              </legend>
+              <div className="space-y-1">
+                <Label htmlFor={`description-${line.id}`}>
+                  {t("purchasing.supplierInvoice.description")}
+                </Label>
+                <Input
+                  id={`description-${line.id}`}
+                  value={line.description}
+                  onChange={(event) => updateLine(line.id, { description: event.target.value })}
+                  maxLength={500}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor={`quantity-${line.id}`}>
+                    {t("purchasing.supplierInvoice.quantity")}
+                  </Label>
+                  <Input
+                    id={`quantity-${line.id}`}
+                    type="number"
+                    value={line.quantity}
+                    onChange={(event) => updateLine(line.id, { quantity: event.target.value })}
+                    min={1}
+                    max={1_000_000}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`price-${line.id}`}>
+                    {t("purchasing.supplierInvoice.unitPrice", { currency: review.currency })}
+                  </Label>
+                  <Input
+                    id={`price-${line.id}`}
+                    inputMode="decimal"
+                    value={line.unitPrice}
+                    onChange={(event) => updateLine(line.id, { unitPrice: event.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+              {lines.length > 1 && (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    setLines((current) => current.filter((entry) => entry.id !== line.id))
+                  }
+                >
+                  {t("purchasing.supplierInvoice.removeLine", { number: index + 1 })}
+                </Button>
+              )}
+            </fieldset>
+          ))}
+          <Button
+            variant="outline"
+            type="button"
+            disabled={lines.length >= 100}
+            onClick={() => setLines((current) => [...current, newLine()])}
+          >
+            {t("purchasing.supplierInvoice.addLine")}
+          </Button>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="supplier-notes">{t("purchasing.supplierInvoice.notes")}</Label>
+          <Textarea id="supplier-notes" name="notes" maxLength={2000} />
+        </div>
+      </fieldset>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {t(`purchasing.supplierInvoice.errors.${error}`)}
+        </p>
+      )}
+      <Button type="submit" disabled={pending}>
+        {t(pending ? "purchasing.supplierInvoice.submitting" : "purchasing.supplierInvoice.submit")}
+      </Button>
+    </form>
+  );
+}

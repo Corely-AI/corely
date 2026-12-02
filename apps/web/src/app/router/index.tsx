@@ -28,6 +28,10 @@ import { getDefaultRouteForSurface, useSurfaceId } from "@corely/web-shared/shar
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { CORELY_APP_ORIGIN } from "../corely-app-origin";
 
+const SupplierInvoiceRequestPage = React.lazy(
+  () => import("../../modules/purchasing/screens/supplier-invoice-request-page")
+);
+
 // OpenBuk owns its branded layout and stylesheet in the shared web build.
 function OpenBukEntry() {
   React.useEffect(() => window.location.reload(), []);
@@ -99,6 +103,14 @@ export const Router = () => (
       <Route path="/cash/signup" element={<SignupPage defaultPath="/cash/dashboard" />} />
       <Route path="/auth/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+      <Route
+        path="/supplier/invoice-request"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton variant="detail" />}>
+            <SupplierInvoiceRequestPage />
+          </React.Suspense>
+        }
+      />
       <Route path="/f/:publicId" element={<PublicFormPage />} />
       <Route element={<PublicWorkspaceProvider />}>
         <Route path="/w/:workspaceSlug/cms" element={<PublicCmsListPage />} />

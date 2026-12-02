@@ -54,7 +54,8 @@ model PurchaseOrder {
   createdAt              DateTime            @default(now()) @db.Timestamptz(6)
   updatedAt              DateTime            @updatedAt @db.Timestamptz(6)
 
-  lines PurchaseOrderLine[]
+  lines                  PurchaseOrderLine[]
+  supplierInvoiceRequest SupplierInvoiceRequest?
 
   @@unique([tenantId, poNumber])
   @@index([tenantId, status])
@@ -111,8 +112,9 @@ model VendorBill {
   createdAt                 DateTime         @default(now()) @db.Timestamptz(6)
   updatedAt                 DateTime         @updatedAt @db.Timestamptz(6)
 
-  lines    VendorBillLine[]
-  payments BillPayment[]
+  lines                  VendorBillLine[]
+  payments               BillPayment[]
+  supplierInvoiceRequest SupplierInvoiceRequest?
 
   @@unique([tenantId, supplierPartyId, billNumber])
   @@index([tenantId, workspaceId, createdAt])
@@ -193,5 +195,25 @@ model PurchasingAccountMapping {
 
   @@unique([tenantId, supplierPartyId, categoryKey])
   @@index([tenantId, supplierPartyId])
+  @@schema("commerce")
+}
+
+model SupplierInvoiceRequest {
+  id              String    @id @db.Uuid
+  tenantId        String
+  workspaceId     String
+  purchaseOrderId String    @unique
+  supplierPartyId String
+  requestedBy     String
+  recipient       String
+  deliveryId      String    @db.Uuid
+  expiresAt       DateTime  @db.Timestamptz(6)
+  deliveredAt     DateTime? @db.Timestamptz(6)
+  deliveryErrorAt DateTime? @db.Timestamptz(6)
+  vendorBillId    String?   @unique
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  vendorBill    VendorBill?   @relation(fields: [vendorBillId], references: [id], onDelete: Restrict)
+
   @@schema("commerce")
 }

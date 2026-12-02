@@ -3632,8 +3632,57 @@
     }
   },
   "purchasing": {
+    "supplierInvoice": {
+      "buyerTitle": "Supplier invoice request",
+      "supplierTitle": "Submit an invoice",
+      "loading": "Loading invoice request",
+      "statusError": "The invoice request status could not be loaded.",
+      "retry": "Try again",
+      "sendHint": "Email the supplier a private link to submit their invoice for this order.",
+      "unavailable": "To send a request, the order must be approved and the supplier must have an email address.",
+      "recipient": "Supplier email {{email}}",
+      "reviewBill": "Review vendor bill",
+      "sending": "Queueing email…",
+      "resend": "Send new link",
+      "send": "Send invoice request",
+      "sendError": "The email could not be queued. Refresh the status and try again.",
+      "orderSummary": "{{buyer}} requested an invoice for purchase order {{reference}}.",
+      "billNumber": "Invoice number",
+      "billDate": "Invoice date",
+      "dueDate": "Due date",
+      "lineItems": "Invoice items",
+      "line": "Item {{number}}",
+      "description": "Description",
+      "quantity": "Quantity",
+      "unitPrice": "Unit price ({{currency}})",
+      "removeLine": "Remove item {{number}}",
+      "addLine": "Add item",
+      "notes": "Notes (optional)",
+      "submit": "Submit invoice",
+      "submitting": "Submitting invoice…",
+      "success": "Your invoice was submitted. The buyer can now review it.",
+      "states": {
+        "QUEUED": "Email queued.",
+        "SENT": "Email sent. Awaiting invoice until {{expiry}}.",
+        "DELIVERY_RETRY": "Email delivery failed. You can send a new link.",
+        "EXPIRED": "The request expired on {{expiry}}.",
+        "SUBMITTED": "Invoice submitted for review.",
+        "CANCELED": "The purchase order was canceled. The supplier can no longer submit an invoice here."
+      },
+      "errors": {
+        "unavailable": "Open the link from your latest request email. If it has expired, ask the buyer for a new one.",
+        "network": "Could not reach Corely. Please try again.",
+        "invalid": "Check the invoice dates, quantities and amounts, then try again.",
+        "duplicate": "An invoice with this number already exists. Contact the buyer."
+      }
+    },
+    "purchaseOrders": {
+      "detailTitle": "Purchase order"
+    },
     "vendorBills": {
       "amounts": {
+        "total": "Total",
+
         "totals": "Totals",
         "subtotal": "Subtotal",
         "tax": "Tax",
@@ -3652,6 +3701,8 @@
       }
     },
     "fields": {
+      "orderDate": "Order date",
+      "expectedDelivery": "Expected delivery",
       "supplier": "Supplier",
       "billNumber": "Bill number",
       "billDate": "Bill date",
@@ -3660,6 +3711,8 @@
       "lineItems": "Line items"
     },
     "actions": {
+      "markSent": "Mark as sent",
+      "receive": "Mark received",
       "saveDraft": "Save draft",
       "approve": "Approve",
       "post": "Post",
@@ -3667,6 +3720,11 @@
       "void": "Void"
     },
     "statuses": {
+      "sent": "Sent",
+      "partially_received": "Partially received",
+      "received": "Received",
+      "closed": "Closed",
+      "canceled": "Canceled",
       "draft": "Draft",
       "approved": "Approved",
       "posted": "Posted",

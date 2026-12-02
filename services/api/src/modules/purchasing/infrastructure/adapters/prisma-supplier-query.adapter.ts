@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import type {
   SupplierQueryPort,
   ListSuppliersResult,
@@ -40,8 +41,12 @@ const toPartyDto = (row: any): PartyDto => {
 export class PrismaSupplierQueryAdapter implements SupplierQueryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getSupplierById(tenantId: string, supplierPartyId: string): Promise<PartyDto | null> {
-    const data = await this.prisma.party.findFirst({
+  async getSupplierById(
+    tenantId: string,
+    supplierPartyId: string,
+    tx?: TransactionContext
+  ): Promise<PartyDto | null> {
+    const data = await getPrismaClient(this.prisma, tx).party.findFirst({
       where: {
         id: supplierPartyId,
         tenantId,
