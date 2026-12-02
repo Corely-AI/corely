@@ -26,6 +26,7 @@ The homepage uses the shared Corely locale registry and browser preference logic
 
 - [German desktop homepage at 1440 × 900](605-evidence/corely-homepage-de-desktop.png)
 - [Vietnamese mobile menu at 390 × 844](605-evidence/corely-homepage-vi-mobile.png)
+- [Russian self-hosting option in the workflow brief](605-evidence/corely-brief-ru-desktop.png). On the Docker preview, the option was verified at 1440 and 390 px and in the downloaded Russian brief.
 
 ## Impact and remaining work
 
