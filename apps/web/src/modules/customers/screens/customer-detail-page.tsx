@@ -143,7 +143,7 @@ export default function CustomerDetailPage() {
             <CardContent className="space-y-3">
               {deals.isPending ? (
                 <LoadingSkeleton variant="list" label={t("common.loading")} />
-              ) : deals.isError ? (
+              ) : deals.isError && related.length === 0 ? (
                 <div role="alert" className="space-y-2">
                   <p>{t("customerWorkspace.dealsFailed")}</p>
                   <Button variant="outline" onClick={() => void deals.refetch()}>
@@ -172,13 +172,27 @@ export default function CustomerDetailPage() {
                   ))}
                 </ul>
               )}
+              {related.length > 0 && deals.isError && (
+                <p role="alert">{t("customerWorkspace.dealsFailed")}</p>
+              )}
+              {related.length > 0 && deals.isRefetchError && (
+                <Button variant="outline" onClick={() => void deals.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              )}
               {deals.hasNextPage && (
                 <Button
                   variant="outline"
                   disabled={deals.isFetchingNextPage}
                   onClick={() => void deals.fetchNextPage()}
                 >
-                  {t(deals.isFetchingNextPage ? "common.loading" : "common.loadMore")}
+                  {t(
+                    deals.isFetchingNextPage
+                      ? "common.loading"
+                      : deals.isFetchNextPageError
+                        ? "common.retry"
+                        : "common.loadMore"
+                  )}
                 </Button>
               )}
             </CardContent>

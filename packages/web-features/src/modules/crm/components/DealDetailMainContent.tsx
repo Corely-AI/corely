@@ -29,6 +29,7 @@ import { TimelineView } from "./TimelineView";
 interface DealDetailMainContentProps {
   deal: DealDto;
   customerLink?: { label: string; href: string };
+  canReadCustomers: boolean;
   canManageDeal: boolean;
   canReadActivities: boolean;
   canManageActivities: boolean;
@@ -83,6 +84,7 @@ interface DealDetailMainContentProps {
 export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
   deal,
   customerLink,
+  canReadCustomers,
   canManageDeal,
   canReadActivities,
   canManageActivities,
@@ -212,7 +214,12 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             </Card>
           )}
 
-          {canManageActivities && <ActivityComposer dealId={deal.id} partyId={deal.partyId} />}
+          {canManageActivities && (
+            <ActivityComposer
+              dealId={deal.id}
+              partyId={canReadCustomers ? deal.partyId : undefined}
+            />
+          )}
         </div>
 
         <div className="space-y-6">

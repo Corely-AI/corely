@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   BaseUseCase,
   type UseCaseContext,
@@ -50,6 +51,17 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
     if (!tenantId) {
       return err(new ValidationError("Tenant ID required"));
     }
+    const requestHash = createHash("sha256")
+      .update(
+        JSON.stringify([
+          input.existingPartyId ?? null,
+          input.existingCompanyId ?? null,
+          input.createNewContact ?? false,
+          input.dealTitle || null,
+          input.assignToUserId ?? null,
+        ])
+      )
+      .digest("hex");
 
     const result = await this.deps.commands.runTransactional(
       JSON.stringify(["crm.lead.convert", tenantId, input.leadId]),
@@ -100,6 +112,7 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
               organizationName: lead.companyName ?? undefined,
               email: lead.email ?? undefined,
               phone: lead.phone ?? undefined,
+              notes: lead.notes ?? undefined,
             },
             { ...ctx, transaction }
           );
@@ -147,7 +160,8 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           transaction
         );
         return { deal, contact, company };
-      }
+      },
+      requestHash
     );
     return ok(result);
   }

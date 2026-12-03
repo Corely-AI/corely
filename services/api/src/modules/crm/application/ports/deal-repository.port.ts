@@ -34,6 +34,9 @@ export interface DealRepoPort {
   ): Promise<ListDealsResult>;
   create(tenantId: string, deal: DealAggregate, tx?: TransactionContext): Promise<void>;
   update(tenantId: string, deal: DealAggregate): Promise<void>;
+  applyOpenStageTransition(
+    transition: DealStageTransition & { fromStageId: string }
+  ): Promise<DealAggregate | null>;
   recordStageTransition(transition: DealStageTransition): Promise<void>;
   getStageTransitions(
     tenantId: string,

@@ -15,9 +15,11 @@ import {
   type DealAiRecommendation,
   type GetDealAiRecommendationsOutput,
   type CrmMessageDraft,
+  type DealDto,
   type PipelineStage,
 } from "@corely/contracts";
 import type { DealPipelineService } from "../../deal-pipeline.service";
+import type { DealRepoPort } from "../../ports/deal-repository.port";
 import {
   CRM_AI_SNAPSHOT_REPOSITORY_PORT,
   type CrmAiSnapshotRepositoryPort,
@@ -47,7 +49,8 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     private readonly snapshotRepo: CrmAiSnapshotRepositoryPort,
     private readonly analytics: DealAiAnalyticsService,
     logger: LoggerPort,
-    private readonly pipeline: DealPipelineService
+    private readonly pipeline: DealPipelineService,
+    private readonly deals: DealRepoPort
   ) {
     super({ logger });
   }
@@ -77,6 +80,17 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       if (cached) {
         const parsed = GetDealAiRecommendationsOutputSchema.safeParse(cached.payloadJson);
         if (parsed.success) {
+          if (parsed.data.recommendations.some((item) => item.type === "stageMove")) {
+            const deal = await this.deals.findById(ctx.tenantId, input.dealId);
+            if (deal?.status !== "OPEN") {
+              return ok({
+                ...parsed.data,
+                recommendations: parsed.data.recommendations.filter(
+                  (item) => item.type !== "stageMove"
+                ),
+              });
+            }
+          }
           return ok(parsed.data);
         }
       }
@@ -88,6 +102,7 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       dealId: healthContext.deal.id,
       dealTitle: healthContext.deal.title,
       stageId: healthContext.deal.stageId,
+      status: healthContext.deal.status,
       stages,
       expectedCloseDate: healthContext.deal.expectedCloseDate,
       partyId: healthContext.deal.partyId,
@@ -130,6 +145,7 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     dealId: string;
     dealTitle: string;
     stageId: string;
+    status: DealDto["status"];
     stages: PipelineStage[];
     expectedCloseDate: string | null;
     partyId: string;
@@ -239,7 +255,7 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
         : undefined;
     const winProbability = params.health.winProbability ?? 0.5;
 
-    if (nextStage && winProbability >= 0.7) {
+    if (params.status === "OPEN" && nextStage && winProbability >= 0.7) {
       suggestionsPush(
         recommendations,
         {

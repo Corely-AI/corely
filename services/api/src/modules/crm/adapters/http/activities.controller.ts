@@ -44,7 +44,7 @@ export class ActivitiesHttpController {
     if ((input.dealId || input.leadId) && !hasAuthorizedPermission(req, "crm.deals.read")) {
       throw new ForbiddenException("Selecting a deal or lead requires crm.deals.read");
     }
-    if (input.partyId && !input.dealId && !hasAuthorizedPermission(req, "party.customers.read")) {
+    if (input.partyId && !hasAuthorizedPermission(req, "party.customers.read")) {
       throw new ForbiddenException("Selecting a customer requires party.customers.read");
     }
     const ctx = buildUseCaseContext(req);

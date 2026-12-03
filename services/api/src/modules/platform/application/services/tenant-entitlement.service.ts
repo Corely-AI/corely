@@ -50,7 +50,12 @@ export class TenantEntitlementService {
     return TenantEntitlement.fromEnabledApps(tenantId, effective, this.appRegistry);
   }
 
-  async reconcileDefaults(tenantId: string, userId: string, connectedOnly: boolean): Promise<void> {
+  async reconcileDefaults(
+    tenantId: string,
+    userId: string,
+    connectedOnly: boolean,
+    transaction?: TransactionContext
+  ): Promise<void> {
     if (!this.provisioner) {
       return;
     }
@@ -58,7 +63,8 @@ export class TenantEntitlementService {
       tenantId,
       userId,
       (tx) => this.entitlementsReadPort.getAppEnablementMap(tenantId, tx),
-      connectedOnly
+      connectedOnly,
+      transaction
     );
   }
 

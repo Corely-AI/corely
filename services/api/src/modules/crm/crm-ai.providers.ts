@@ -101,15 +101,22 @@ export const CRM_AI_PROVIDERS: Provider[] = [
     useFactory: (
       snapshotRepo: CrmAiSnapshotRepositoryPort,
       analytics: DealAiAnalyticsService,
-      pipeline: DealPipelineService
+      pipeline: DealPipelineService,
+      deals: PrismaDealRepoAdapter
     ) =>
       new GetDealAiRecommendationsUseCase(
         snapshotRepo,
         analytics,
         new NestLoggerAdapter(),
-        pipeline
+        pipeline,
+        deals
       ),
-    inject: [CRM_AI_SNAPSHOT_REPOSITORY_PORT, DealAiAnalyticsService, DealPipelineService],
+    inject: [
+      CRM_AI_SNAPSHOT_REPOSITORY_PORT,
+      DealAiAnalyticsService,
+      DealPipelineService,
+      DEAL_REPO_PORT,
+    ],
   },
   {
     provide: DraftDealAiMessageUseCase,

@@ -168,6 +168,22 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     });
   }
 
+  async applyOpenStageTransition(transition: DealStageTransition & { fromStageId: string }) {
+    const { dealId, tenantId, fromStageId, toStageId, transitionedAt } = transition;
+    return this.prisma.$transaction(async (client) => {
+      const { count } = await client.deal.updateMany({
+        where: { id: dealId, tenantId, status: "OPEN", stageId: fromStageId },
+        data: { stageId: toStageId, updatedAt: transitionedAt },
+      });
+      if (count === 0) {
+        return null;
+      }
+      await client.dealStageTransition.create({ data: transition });
+      const updated = await client.deal.findFirstOrThrow({ where: { id: dealId, tenantId } });
+      return toAggregate(updated);
+    });
+  }
+
   async recordStageTransition(transition: DealStageTransition): Promise<void> {
     await this.prisma.dealStageTransition.create({
       data: {

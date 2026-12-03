@@ -5,6 +5,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Calendar as CalendarIcon, Plus } from "lucide-react";
 import { z } from "zod";
+import {
+  DEFAULT_PIPELINE_STAGES,
+  type CreateCustomerInput,
+  type CreateDealInput,
+  type PipelineStage,
+} from "@corely/contracts";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@corely/ui";
@@ -34,8 +40,18 @@ import { cn } from "@corely/web-shared/shared/lib/utils";
 import { toast } from "sonner";
 import { useDealPipeline } from "../hooks/use-deal-pipeline";
 
+function getSubmissionKey(keys: Map<string, string>, payload: string) {
+  const key = keys.get(payload) ?? apiClient.generateIdempotencyKey();
+  keys.set(payload, key);
+  return key;
+}
+
 export default function NewDealPage() {
   const { t, i18n } = useTranslation();
+  const stageName = (stage: PipelineStage) =>
+    DEFAULT_PIPELINE_STAGES.some((item) => item.id === stage.id && item.name === stage.name)
+      ? t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })
+      : stage.name;
   const dealFormSchema = useMemo(
     () =>
       z.object({
@@ -76,8 +92,8 @@ export default function NewDealPage() {
   const defaultStage =
     stages.find((stage) => stage.id === initialStageId && !stage.isClosedStage) ??
     stages.find((stage) => !stage.isClosedStage);
-  const dealKey = useRef<string | undefined>(undefined);
-  const customerKey = useRef<string | undefined>(undefined);
+  const dealKeys = useRef(new Map<string, string>());
+  const customerKeys = useRef(new Map<string, string>());
   const quickCreateTrigger = useRef<HTMLButtonElement>(null);
   const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false);
 
@@ -115,26 +131,24 @@ export default function NewDealPage() {
           .map((tag) => tag.trim())
           .filter(Boolean) ?? [];
 
-      dealKey.current ??= apiClient.generateIdempotencyKey();
-      const deal = await crmApi.createDeal(
-        {
-          title: values.title,
-          partyId: values.partyId,
-          stageId: values.stageId,
-          amountCents,
-          currency: values.currency,
-          expectedCloseDate: values.expectedCloseDate || undefined,
-          probability:
-            probabilityValue && !Number.isNaN(Number(probabilityValue))
-              ? Number(probabilityValue)
-              : undefined,
-          notes: values.notes || undefined,
-          tags: tags.length ? tags : undefined,
-        },
-        dealKey.current
+      const payload: CreateDealInput = {
+        title: values.title,
+        partyId: values.partyId,
+        stageId: values.stageId,
+        amountCents,
+        currency: values.currency,
+        expectedCloseDate: values.expectedCloseDate || undefined,
+        probability:
+          probabilityValue && !Number.isNaN(Number(probabilityValue))
+            ? Number(probabilityValue)
+            : undefined,
+        notes: values.notes || undefined,
+        tags: tags.length ? tags : undefined,
+      };
+      return crmApi.createDeal(
+        payload,
+        getSubmissionKey(dealKeys.current, JSON.stringify(payload))
       );
-
-      return deal;
     },
     onSuccess: (deal) => {
       toast.success(t("crm.deals.created"));
@@ -174,21 +188,23 @@ export default function NewDealPage() {
 
   const createCustomerMutation = useMutation({
     mutationFn: async (values: NewCustomerFormValues) => {
-      customerKey.current ??= apiClient.generateIdempotencyKey();
-      return customersApi.createCustomer(
-        {
-          role: "CUSTOMER",
-          kind: "INDIVIDUAL",
-          displayName: values.displayName.trim(),
-          email: values.email?.trim() || undefined,
-          phone: values.phone?.trim() || undefined,
-        },
-        customerKey.current
+      const payload = {
+        role: "CUSTOMER",
+        kind: "INDIVIDUAL",
+        displayName: values.displayName.trim(),
+        email: values.email?.trim() || undefined,
+        phone: values.phone?.trim() || undefined,
+      } satisfies CreateCustomerInput;
+      const signature = JSON.stringify(payload);
+      const customer = await customersApi.createCustomer(
+        payload,
+        getSubmissionKey(customerKeys.current, signature)
       );
+      return { customer, signature };
     },
-    onSuccess: (customer) => {
+    onSuccess: ({ customer, signature }) => {
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
-      customerKey.current = undefined;
+      customerKeys.current.delete(signature);
       queryClient.setQueryData(
         [...workspaceQueryKeys.customers.all(), "picker", "selected", "CUSTOMER", customer.id],
         customer
@@ -348,7 +364,7 @@ export default function NewDealPage() {
                             .filter((stage) => !stage.isClosedStage)
                             .map((stage) => (
                               <SelectItem key={stage.id} value={stage.id}>
-                                {t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })}
+                                {stageName(stage)}
                               </SelectItem>
                             ))}
                         </SelectContent>
@@ -527,9 +543,7 @@ export default function NewDealPage() {
                 {stages.map((stage) => (
                   <div key={stage.id} className="flex items-center justify-between text-sm">
                     <div>
-                      <div className="font-medium">
-                        {t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })}
-                      </div>
+                      <div className="font-medium">{stageName(stage)}</div>
                       <div className="text-muted-foreground">{stage.id}</div>
                     </div>
                     <Badge variant={stage.isClosedStage ? "outline" : "secondary"}>

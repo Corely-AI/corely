@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ConflictError } from "@corely/kernel";
 import type {
   IdempotencyPort,
   TransactionContext,
@@ -18,17 +19,29 @@ export class PrismaIdempotencyAdapter implements IdempotencyPort, TransactionalI
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async runTransactional<T>(key: string, fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
+  async runTransactional<T>(
+    key: string,
+    fn: (tx: TransactionContext) => Promise<T>,
+    requestHash?: string
+  ): Promise<T> {
     return this.prisma.$transaction(async (client) => {
       // The lock, writes, and replay result share one PostgreSQL transaction.
       await client.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
       const tx = client as unknown as TransactionContext;
-      const existing = await this.getResult<T>(key, tx);
-      if (existing !== null) {
-        return existing;
+      const uniqueKey = { tenantId: this.tenantId, actionKey: this.actionKey, key };
+      const existing = await client.idempotencyKey.findUnique({
+        where: { tenantId_actionKey_key: uniqueKey },
+      });
+      if (existing?.responseJson != null) {
+        if (requestHash !== undefined && existing.requestHash !== requestHash) {
+          throw new ConflictError("This operation already completed with a different request");
+        }
+        return JSON.parse(existing.responseJson) as T;
       }
       const result = await fn(tx);
-      await this.markAsProcessed(key, result, tx);
+      await client.idempotencyKey.create({
+        data: { ...uniqueKey, requestHash, responseJson: JSON.stringify(result) },
+      });
       return result;
     });
   }

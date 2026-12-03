@@ -1,7 +1,14 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { CreateTenantInput, CreateTenantResponse } from "@corely/contracts";
 import { ValidationFailedError } from "@corely/domain";
-import { OUTBOX_PORT, type OutboxPort, type UseCaseContext } from "@corely/kernel";
+import {
+  OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type OutboxPort,
+  type TransactionContext,
+  type UnitOfWorkPort,
+  type UseCaseContext,
+} from "@corely/kernel";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import { Tenant } from "../../domain/entities/tenant.entity";
 import { TenantCreatedEvent } from "../../domain/events/identity.events";
@@ -49,6 +56,7 @@ export class CreateTenantUseCase {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(EXT_KV_PORT) private readonly extKv: ExtKvPort,
     private readonly roleSeeder: TenantRoleSeederService,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Optional() private readonly tenantEntitlements?: TenantEntitlementService
   ) {}
 
@@ -56,10 +64,17 @@ export class CreateTenantUseCase {
     await assertPlatformPermission(ctx, PLATFORM_PERMISSION_KEYS.tenants.write, {
       grantRepo: this.grantRepo,
     });
+    return this.uow.withinTransaction((tx) => this.createTenant(input, ctx, tx));
+  }
 
+  private async createTenant(
+    input: CreateTenantCommand,
+    ctx: UseCaseContext,
+    tx: TransactionContext
+  ): Promise<CreateTenantResponse> {
     const idempotencyKey = input.idempotencyKey;
     if (idempotencyKey) {
-      const cached = await this.idempotency.get(CREATE_TENANT_ACTION, null, idempotencyKey);
+      const cached = await this.idempotency.get(CREATE_TENANT_ACTION, null, idempotencyKey, tx);
       if (cached) {
         return cached.body as CreateTenantResponse;
       }
@@ -80,28 +95,36 @@ export class CreateTenantUseCase {
       createdAt
     );
 
-    const existing = await this.tenantRepo.findBySlug(tenant.getSlug());
+    const existing = await this.tenantRepo.findBySlug(tenant.getSlug(), tx);
     if (existing) {
       throw new ValidationFailedError("Validation failed", [
         { message: "Slug is already in use", members: ["slug"] },
       ]);
     }
 
-    await this.tenantRepo.create(tenant);
+    await this.tenantRepo.create(tenant, tx);
 
     // Seed default roles
-    await this.roleSeeder.seed(tenant.getId(), ctx.userId ?? "system");
-    await this.tenantEntitlements?.reconcileDefaults(tenant.getId(), ctx.userId ?? "system", true);
+    await this.roleSeeder.seed(tenant.getId(), ctx.userId ?? "system", tx);
+    await this.tenantEntitlements?.reconcileDefaults(
+      tenant.getId(),
+      ctx.userId ?? "system",
+      true,
+      tx
+    );
 
     const notes = input.notes?.trim();
     if (notes) {
-      await this.extKv.set({
-        tenantId: tenant.getId(),
-        moduleId: TENANT_NOTES_MODULE,
-        scope: "tenant",
-        key: "notes",
-        value: notes,
-      });
+      await this.extKv.set(
+        {
+          tenantId: tenant.getId(),
+          moduleId: TENANT_NOTES_MODULE,
+          scope: "tenant",
+          key: "notes",
+          value: notes,
+        },
+        tx
+      );
     }
 
     const tenantCreatedEvent = new TenantCreatedEvent(
@@ -109,29 +132,35 @@ export class CreateTenantUseCase {
       tenant.getName(),
       tenant.getSlug()
     );
-    await this.outbox.enqueue({
-      tenantId: tenant.getId(),
-      eventType: tenantCreatedEvent.eventType,
-      payload: tenantCreatedEvent,
-    });
-
-    await this.audit.write({
-      tenantId: tenant.getId(),
-      actorUserId: ctx.userId ?? null,
-      action: "TenantCreated",
-      targetType: "Tenant",
-      targetId: tenant.getId(),
-      metadataJson: JSON.stringify({
-        name: tenant.getName(),
-        slug: tenant.getSlug(),
-        status: tenant.getStatus(),
-        notes: notes ?? null,
-      }),
-      context: {
-        requestId: ctx.requestId,
-        correlationId: ctx.correlationId,
+    await this.outbox.enqueue(
+      {
+        tenantId: tenant.getId(),
+        eventType: tenantCreatedEvent.eventType,
+        payload: tenantCreatedEvent,
       },
-    });
+      tx
+    );
+
+    await this.audit.write(
+      {
+        tenantId: tenant.getId(),
+        actorUserId: ctx.userId ?? null,
+        action: "TenantCreated",
+        targetType: "Tenant",
+        targetId: tenant.getId(),
+        metadataJson: JSON.stringify({
+          name: tenant.getName(),
+          slug: tenant.getSlug(),
+          status: tenant.getStatus(),
+          notes: notes ?? null,
+        }),
+        context: {
+          requestId: ctx.requestId,
+          correlationId: ctx.correlationId,
+        },
+      },
+      tx
+    );
 
     const response: CreateTenantResponse = {
       tenant: {
@@ -142,10 +171,16 @@ export class CreateTenantUseCase {
     };
 
     if (idempotencyKey) {
-      await this.idempotency.store(CREATE_TENANT_ACTION, null, idempotencyKey, {
-        statusCode: 201,
-        body: response,
-      });
+      await this.idempotency.store(
+        CREATE_TENANT_ACTION,
+        null,
+        idempotencyKey,
+        {
+          statusCode: 201,
+          body: response,
+        },
+        tx
+      );
     }
 
     return response;

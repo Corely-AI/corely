@@ -162,9 +162,35 @@ test("opens Customers from the app directory and creates a related deal", async 
   await page.getByTestId("crm-deal-title").fill(dealTitle);
   await page.getByRole("button", { name: "Create Deal", exact: true }).click();
   await expect(page.getByRole("heading", { name: dealTitle })).toBeVisible();
+  let failNextPage = true;
+  await page.route("**/api/crm/deals?*", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("partyId")) {
+      return route.continue();
+    }
+    if (url.searchParams.has("cursor")) {
+      return route.fulfill(
+        failNextPage
+          ? { status: 503, json: { message: "Synthetic next-page failure" } }
+          : { json: { deals: [] } }
+      );
+    }
+    const response = await route.fetch();
+    return route.fulfill({
+      response,
+      json: { ...(await response.json()), nextCursor: "next-page" },
+    });
+  });
   await page.getByRole("link", { name: customerName, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(customerPath));
   await expect(page.getByRole("link", { name: dealTitle, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Load more" }).click();
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("link", { name: dealTitle, exact: true })).toBeVisible();
+  failNextPage = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
 });
 
 test("quick-creates a customer and keeps the deal draft", async ({ page, testData }) => {
@@ -202,6 +228,81 @@ test("quick-creates a customer and keeps the deal draft", async ({ page, testDat
   });
 });
 
+test("reuses the quick-create key only for the same submitted customer", async ({
+  page,
+  testData,
+}) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  const attempts: string[] = [];
+  let loseResponse = true;
+  await page.route("**/api/customers", async (route) => {
+    if (route.request().method() !== "POST") {
+      return route.continue();
+    }
+    const key = route.request().headers()["x-idempotency-key"];
+    expect(key).toBeTruthy();
+    attempts.push(key);
+    if (loseResponse) {
+      expect((await route.fetch()).ok()).toBe(true);
+      return route.abort("connectionreset");
+    }
+    return route.continue();
+  });
+  await page.goto("/crm/deals/new");
+  await page.getByRole("button", { name: "Add New Customer" }).click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByTestId("crm-deal-new-customer-display-name");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await name.fill(`Original customer ${uniqueSuffix()}`);
+  await save.click();
+  await expect.poll(() => attempts.length).toBeGreaterThan(0);
+  await expect(save).toBeEnabled({ timeout: 15_000 });
+  const originalKey = attempts[0];
+  expect(new Set(attempts)).toEqual(new Set([originalKey]));
+  attempts.length = 0;
+  await save.click();
+  await expect.poll(() => attempts.length).toBeGreaterThan(0);
+  await expect(save).toBeEnabled({ timeout: 15_000 });
+  expect(new Set(attempts)).toEqual(new Set([originalKey]));
+  loseResponse = false;
+  const changedName = `Changed customer ${uniqueSuffix()}`;
+  await name.fill(changedName);
+  await save.click();
+  await expect(page.getByTestId("crm-deal-party-id")).toHaveText(changedName);
+  expect(attempts.at(-1)).not.toBe(originalKey);
+});
+
+test("retries pipeline loading and keeps a custom stage name", async ({ page, testData }) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  await createDealFixture(page, uniqueSuffix());
+  let pipelineAvailable = false;
+  await page.route("**/api/crm/deals/pipeline", (route) =>
+    pipelineAvailable
+      ? route.fulfill({
+          json: {
+            stages: [{ id: "lead", name: "Discovery", orderIndex: 0, isClosedStage: false }],
+          },
+        })
+      : route.fulfill({ status: 503, json: { message: "Synthetic pipeline failure" } })
+  );
+  await page.goto("/crm");
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible({ timeout: 20_000 });
+  pipelineAvailable = true;
+  await retry.click();
+  await expect(page.getByText("Discovery", { exact: true })).toBeVisible();
+  await page.goto("/crm/deals/new");
+  await expect(page.getByTestId("crm-deal-stage")).toHaveText("Discovery");
+});
+
 test("schedules and completes a deal follow-up", async ({ page, testData }) => {
   await login(page, {
     email: testData.user.email,
@@ -210,11 +311,17 @@ test("schedules and completes a deal follow-up", async ({ page, testData }) => {
   });
   const suffix = uniqueSuffix();
   const { dealId } = await createDealFixture(page, suffix);
+  await createDealFixture(page, `other-${suffix}`);
   const subject = `Follow-up ${suffix}`;
   await page.goto("/crm/activities/new");
   await page.getByTestId("crm-new-activity-subject").fill(subject);
+  await page.getByTestId("crm-new-activity-party-picker").click();
+  await page.getByRole("option", { name: new RegExp(`E2E Customer other-${suffix}`) }).click();
+  const customerLink = page.getByTestId("crm-new-activity-party-id");
+  await expect(customerLink).not.toHaveValue("");
   await page.getByTestId("crm-new-activity-deal-picker").click();
   await page.getByTestId(`crm-new-activity-deal-option-${dealId}`).click();
+  await expect(customerLink).toHaveValue("");
   await page.getByTestId("crm-new-activity-time").fill("13:15");
   await page.getByTestId("submit-activity-button").click();
   await expect(page).toHaveURL(/\/crm\/activities$/, { timeout: 20_000 });

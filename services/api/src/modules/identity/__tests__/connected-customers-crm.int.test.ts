@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PostgresTestDb, createTestDb, stopSharedContainer } from "@corely/testkit";
 import { PrismaService } from "@corely/data";
+import { ConvertLeadInputSchema } from "@corely/contracts";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { CrmModule } from "../../crm/crm.module";
+import { CrmAiFeatureGateService } from "../../crm/application/services/crm-ai-feature-gate.service";
+import { AI_TEXT_PORT } from "../../../shared/ai/ai-text.port";
 import { DisableAppUseCase } from "../../platform/application/use-cases/disable-app.usecase";
 import { GetWorkspaceConfigUseCase } from "../../platform/application/use-cases/get-workspace-config.usecase";
 import { DomainExceptionFilter } from "../../../shared/filters/domain-exception.filter";
@@ -20,6 +23,9 @@ import {
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
 import { IdentityModule } from "../identity.module";
 import { SignUpUseCase } from "../application/use-cases/sign-up.usecase";
+import { CreateTenantUseCase } from "../application/use-cases/create-tenant.usecase";
+import { PLATFORM_PERMISSION_KEYS } from "../application/policies/platform-permissions.policy";
+import { AUDIT_PORT_TOKEN, type AuditPort } from "../application/ports/audit.port";
 import {
   PASSWORD_RESET_EMAIL_PORT,
   type PasswordResetEmailPort,
@@ -42,6 +48,12 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
     module = await Test.createTestingModule({ imports: [IdentityModule, CrmModule] })
       .overrideProvider(PrismaService)
       .useValue(prisma)
+      .overrideProvider(AI_TEXT_PORT)
+      .useValue({
+        generateText: async () => {
+          throw new Error("Synthetic fallback");
+        },
+      })
       .overrideProvider(PASSWORD_RESET_EMAIL_PORT)
       .useValue({ send: async () => {} } satisfies PasswordResetEmailPort)
       .overrideProvider(APP_LAUNCH_ORIGINS_TOKEN)
@@ -57,6 +69,37 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
 
   beforeEach(async () => {
     await db.reset();
+  });
+
+  it("rolls back host provisioning when the final audit write fails and allows retry", async () => {
+    const owner = await useCase.execute(buildSignUpInput({ email: "host-rollback@example.test" }));
+    const role = await prisma.role.create({ data: { tenantId: null, name: "Synthetic host" } });
+    const grants = module.get<RolePermissionGrantRepositoryPort>(
+      ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN
+    );
+    await grants.replaceAll(null, role.id, [
+      { key: PLATFORM_PERMISSION_KEYS.tenants.write, effect: "ALLOW" },
+    ]);
+    const ctx = { tenantId: null, userId: owner.userId, roles: [role.id] };
+    const input = {
+      name: "Synthetic retry",
+      slug: "synthetic-retry",
+      notes: "Synthetic tenant notes",
+      idempotencyKey: "create-synthetic-retry",
+    };
+    const audit = vi
+      .spyOn(module.get<AuditPort>(AUDIT_PORT_TOKEN), "write")
+      .mockRejectedValueOnce(new Error("Synthetic audit failure"));
+    const createTenant = module.get(CreateTenantUseCase);
+    try {
+      await expect(createTenant.execute(input, ctx)).rejects.toThrow("Synthetic audit failure");
+      expect(await prisma.tenant.findUnique({ where: { slug: input.slug } })).toBeNull();
+      const { tenant } = await createTenant.execute(input, ctx);
+      expect(await prisma.tenantAppInstall.count({ where: { tenantId: tenant.id } })).toBe(2);
+      expect((await createTenant.execute(input, ctx)).tenant.id).toBe(tenant.id);
+    } finally {
+      audit.mockRestore();
+    }
   });
 
   afterAll(async () => {
@@ -214,12 +257,28 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       .set(authorized)
       .send({ newStageId: "bad-stage" })
       .expect(400);
+    await prisma.$executeRaw`ALTER TABLE crm."DealStageTransition" ADD CONSTRAINT "test_reject_qualified_transition" CHECK ("toStageId" <> 'qualified')`;
+    try {
+      await api
+        .post(`/crm/deals/${dealId}/move-stage`)
+        .set(authorized)
+        .send({ newStageId: "qualified" })
+        .expect(500);
+      expect((await prisma.deal.findUniqueOrThrow({ where: { id: dealId } })).stageId).toBe("lead");
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE crm."DealStageTransition" DROP CONSTRAINT "test_reject_qualified_transition"`;
+    }
     const staged = await api
       .post(`/crm/deals/${dealId}/move-stage`)
       .set(authorized)
       .send({ newStageId: "qualified" })
       .expect(201);
     expect(staged.body.stageId).toBe("qualified");
+    expect(
+      await prisma.dealStageTransition.count({
+        where: { dealId, fromStageId: "lead", toStageId: "qualified" },
+      })
+    ).toBe(1);
     const activity = await api
       .post("/crm/activities")
       .set(authorized)
@@ -249,12 +308,21 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       .send({ source: "MANUAL", firstName: "Sample", email: "studio@example.test" })
       .expect(201);
     await api.post(`/crm/leads/${lead.body.lead.id}/convert`).set(authorized).send({}).expect(400);
-    const linked = await api
-      .post(`/crm/leads/${lead.body.lead.id}/convert`)
-      .set(authorized)
-      .send({ existingPartyId: partyId })
-      .expect(201);
+    const convert = (selection: Record<string, unknown>) =>
+      api.post(`/crm/leads/${lead.body.lead.id}/convert`).set(authorized).send(selection);
+    const linked = await convert({ existingPartyId: partyId }).expect(201);
     expect(linked.body.deal.partyId).toBe(partyId);
+    expect((await convert({ existingPartyId: partyId }).expect(201)).body.deal.id).toBe(
+      linked.body.deal.id
+    );
+    await convert({ existingPartyId: "different-synthetic-selection" }).expect(409);
+    expect(
+      ConvertLeadInputSchema.safeParse({
+        leadId: "lead",
+        existingPartyId: " ",
+        existingCompanyId: partyId,
+      }).success
+    ).toBe(false);
     expect(await prisma.party.count({ where: { tenantId } })).toBe(1);
 
     const foreignAuth = {
@@ -338,15 +406,85 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       .set(authorized)
       .send({ type: "TASK", subject: "Restricted link", dealId })
       .expect(403);
+    const featureGate = vi
+      .spyOn(module.get(CrmAiFeatureGateService), "assertEnabled")
+      .mockResolvedValue({
+        aiEnabled: true,
+        v2AnalyticsEnabled: false,
+        intentSentimentEnabled: false,
+        settings: { aiEnabled: true, intentSentimentEnabled: false },
+      });
+    try {
+      const parse = () =>
+        api
+          .post("/crm/activities/ai/parse")
+          .set(authorized)
+          .send({ description: "Revised project" })
+          .expect(201);
+      const restricted = await parse();
+      expect(restricted.body.result.suggestedDeals).toEqual([]);
+      expect(restricted.body.result.suggestedContacts).toEqual([]);
+      expect(restricted.body.applyToolCard?.payload.dealId).toBeUndefined();
+      await grants.replaceAll(tenantId, membership.roleId, [
+        grant("crm.deals.read"),
+        grant("crm.activities.manage"),
+      ]);
+      expect(
+        (await parse()).body.result.suggestedDeals.map(({ id }: { id: string }) => id)
+      ).toContain(dealId);
+      await api
+        .post("/crm/activities")
+        .set(authorized)
+        .send({ type: "TASK", subject: "Deal only", dealId })
+        .expect(201);
+      await api
+        .post("/crm/activities")
+        .set(authorized)
+        .send({ type: "TASK", subject: "Restricted customer", dealId, partyId })
+        .expect(403);
+    } finally {
+      featureGate.mockRestore();
+    }
     await grants.replaceAll(tenantId, membership.roleId, [
       grant("party.customers.read"),
+      grant("party.customers.manage"),
       grant("crm.deals.read"),
+      grant("crm.deals.manage"),
     ]);
+    const anchor = (
+      await api.post("/customers").set(authorized).send({ displayName: "A customer" }).expect(201)
+    ).body.id;
+    const firstPage = await api.get("/customers?sort=name&pageSize=1").set(authorized).expect(200);
+    expect(firstPage.body.nextCursor).toBe(anchor);
+    await api.post(`/customers/${anchor}/archive`).set(authorized).expect(201);
+    const nextPage = await api
+      .get("/customers")
+      .query({ sort: "name", pageSize: 1, cursor: anchor })
+      .set(authorized)
+      .expect(200);
+    expect(nextPage.body.items.map(({ id }: { id: string }) => id)).toEqual([partyId]);
+
+    const newLead = await api
+      .post("/crm/leads")
+      .set(authorized)
+      .send({ source: "MANUAL", firstName: "New contact", notes: "Prefers morning calls" })
+      .expect(201);
+    const newContact = await api
+      .post(`/crm/leads/${newLead.body.lead.id}/convert`)
+      .set(authorized)
+      .send({ createNewContact: true })
+      .expect(201);
+    expect(
+      await prisma.party.findUnique({
+        where: { id: newContact.body.contact.id },
+        select: { notes: true },
+      })
+    ).toEqual({ notes: "Prefers morning calls" });
 
     await module.get(TenantEntitlementsService).updateAppEnablement(tenantId, "crm", false, userId);
     await api.get("/crm/deals/pipeline").set(authorized).expect(403);
     await api.get(`/crm/deals/${dealId}`).set(authorized).expect(403);
     await api.get(`/customers/${partyId}`).set(authorized).expect(200);
-    expect(await prisma.deal.count({ where: { tenantId } })).toBe(3);
+    expect(await prisma.deal.count({ where: { tenantId } })).toBe(4);
   });
 });

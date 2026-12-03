@@ -19,14 +19,14 @@ An organization can use Customers with Invoices or Booking while leaving CRM unu
 - Invoices owns issued invoice snapshots and Booking owns appointments. Changes to live Party
   details do not update previously issued snapshots.
 
-| Grant                    | Access                                                                                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `party.customers.read`   | Read customer details and use Party selectors.                                                                                                  |
-| `party.customers.manage` | Create, edit, or archive Party records through authorized operations.                                                                           |
-| `crm.deals.read`         | Read CRM deals and leads, and see related deals on the customer detail page.                                                                    |
-| `crm.deals.manage`       | Manage deals and leads. Selecting an existing customer also needs Party read. Creating a contact during conversion also needs Party manage.     |
-| `crm.activities.read`    | Read activities and deal timelines.                                                                                                             |
-| `crm.activities.manage`  | Schedule, update, and complete follow-ups. Selecting a deal or lead also needs CRM deal read. Selecting a standalone customer needs Party read. |
+| Grant                    | Access                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `party.customers.read`   | Read customer details and use Party selectors.                                                                                              |
+| `party.customers.manage` | Create, edit, or archive Party records through authorized operations.                                                                       |
+| `crm.deals.read`         | Read CRM deals and leads, and see related deals on the customer detail page.                                                                |
+| `crm.deals.manage`       | Manage deals and leads. Selecting an existing customer also needs Party read. Creating a contact during conversion also needs Party manage. |
+| `crm.activities.read`    | Read activities and deal timelines.                                                                                                         |
+| `crm.activities.manage`  | Schedule, update, and complete follow-ups. Selecting a deal or lead also needs CRM deal read. Explicit customer links need Party read.      |
 
 Completing a follow-up from Activities or the CRM dashboard updates the existing activity.
 

@@ -154,8 +154,8 @@ export default function NewActivityPage() {
         type: values.type,
         subject: values.subject,
         body: values.body || undefined,
-        partyId: values.partyId || undefined,
-        dealId: values.dealId || undefined,
+        partyId: canReadCustomers ? values.partyId || undefined : undefined,
+        dealId: canReadDeals ? values.dealId || undefined : undefined,
         dueAt: values.type === "COMMUNICATION" ? undefined : dueAtIso,
         channelKey: values.type === "COMMUNICATION" ? values.channelKey : undefined,
         direction: values.type === "COMMUNICATION" ? values.direction : undefined,
@@ -308,6 +308,24 @@ export default function NewActivityPage() {
     [selectableDealOptions, dealIdValue]
   );
 
+  const selectActivityDeal = (dealId: string) => {
+    const partyId = form.getValues("partyId");
+    const deal = selectableDealOptions.find((option) => option.id === dealId);
+    if (dealId && partyId && partyId !== deal?.partyId) {
+      form.setValue("partyId", "", { shouldDirty: true });
+    }
+    form.setValue("dealId", dealId, { shouldDirty: true });
+  };
+
+  const selectActivityParty = (partyId: string) => {
+    const dealId = form.getValues("dealId");
+    const deal = selectableDealOptions.find((option) => option.id === dealId);
+    if (partyId && dealId && partyId !== deal?.partyId) {
+      form.setValue("dealId", "", { shouldDirty: true });
+    }
+    form.setValue("partyId", partyId, { shouldDirty: true });
+  };
+
   const { data: selectedDealContact } = useQuery({
     queryKey: ["crm", "activity", "selected-deal-contact", selectedDealOption?.partyId],
     queryFn: () => customersApi.getCustomer(selectedDealOption?.partyId as string),
@@ -415,11 +433,10 @@ export default function NewActivityPage() {
     if (parsed.dueAt) {
       form.setValue("dueAt", parsed.dueAt, { shouldDirty: true });
     }
-    if (parsed.suggestedDeals[0]) {
-      form.setValue("dealId", parsed.suggestedDeals[0].id, { shouldDirty: true });
-    }
-    if (parsed.suggestedContacts[0]) {
-      form.setValue("partyId", parsed.suggestedContacts[0].id, { shouldDirty: true });
+    if (canReadDeals && parsed.suggestedDeals[0]) {
+      selectActivityDeal(parsed.suggestedDeals[0].id);
+    } else if (canReadCustomers && parsed.suggestedContacts[0]) {
+      selectActivityParty(parsed.suggestedContacts[0].id);
     }
     toast.success(uiCopy("parsed-fields-applied"));
   };
@@ -533,7 +550,7 @@ export default function NewActivityPage() {
                     {new Date(parseResult.result.dueAt).toLocaleString(i18n.language)}
                   </p>
                 ) : null}
-                {parseResult.result.suggestedDeals.length ? (
+                {canReadDeals && parseResult.result.suggestedDeals.length ? (
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground">{uiCopy("suggested-deals")}</p>
                     <div className="flex flex-wrap gap-2">
@@ -542,7 +559,7 @@ export default function NewActivityPage() {
                           key={item.id}
                           size="sm"
                           variant="outline"
-                          onClick={() => form.setValue("dealId", item.id, { shouldDirty: true })}
+                          onClick={() => selectActivityDeal(item.id)}
                         >
                           {item.label}
                         </Button>
@@ -550,7 +567,7 @@ export default function NewActivityPage() {
                     </div>
                   </div>
                 ) : null}
-                {parseResult.result.suggestedContacts.length ? (
+                {canReadCustomers && parseResult.result.suggestedContacts.length ? (
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground">{uiCopy("suggested-contacts")}</p>
                     <div className="flex flex-wrap gap-2">
@@ -559,7 +576,7 @@ export default function NewActivityPage() {
                           key={item.id}
                           size="sm"
                           variant="outline"
-                          onClick={() => form.setValue("partyId", item.id, { shouldDirty: true })}
+                          onClick={() => selectActivityParty(item.id)}
                         >
                           {item.label}
                         </Button>
@@ -832,7 +849,7 @@ export default function NewActivityPage() {
                                           value={`${deal.label} ${deal.id}`}
                                           data-testid={`crm-new-activity-deal-option-${deal.id}`}
                                           onSelect={() => {
-                                            field.onChange(deal.id);
+                                            selectActivityDeal(deal.id);
                                             setDealComboboxOpen(false);
                                           }}
                                         >
@@ -899,7 +916,7 @@ export default function NewActivityPage() {
                             />
                             <PartyPicker
                               value={field.value}
-                              onValueChange={field.onChange}
+                              onValueChange={selectActivityParty}
                               placeholder={t("crm.activity.partyIdPlaceholder")}
                               searchPlaceholder={t("common.search")}
                               emptyText={uiCopy("no-contacts-found")}
@@ -928,9 +945,7 @@ export default function NewActivityPage() {
                               size="sm"
                               variant="outline"
                               type="button"
-                              onClick={() =>
-                                form.setValue("dealId", dealSuggestion.id, { shouldDirty: true })
-                              }
+                              onClick={() => selectActivityDeal(dealSuggestion.id)}
                             >
                               {dealSuggestion.label}
                             </Button>
@@ -948,11 +963,7 @@ export default function NewActivityPage() {
                               size="sm"
                               variant="outline"
                               type="button"
-                              onClick={() =>
-                                form.setValue("partyId", contactSuggestion.id, {
-                                  shouldDirty: true,
-                                })
-                              }
+                              onClick={() => selectActivityParty(contactSuggestion.id)}
                             >
                               {contactSuggestion.label}
                             </Button>

@@ -8,8 +8,8 @@ export const ConvertLeadInputSchema = z.object({
   assignToUserId: z.string().optional(),
 
   // Select an existing identity without merging master records.
-  existingPartyId: z.string().optional(),
-  existingCompanyId: z.string().optional(),
+  existingPartyId: z.string().trim().min(1).optional(),
+  existingCompanyId: z.string().trim().min(1).optional(),
   createNewContact: z.boolean().optional(),
 });
 

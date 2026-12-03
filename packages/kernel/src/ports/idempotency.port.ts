@@ -9,7 +9,11 @@ export interface IdempotencyPort {
 import type { TransactionContext } from "./unit-of-work.port";
 
 export interface TransactionalIdempotencyPort {
-  runTransactional<T>(key: string, fn: (tx: TransactionContext) => Promise<T>): Promise<T>;
+  runTransactional<T>(
+    key: string,
+    fn: (tx: TransactionContext) => Promise<T>,
+    requestHash?: string
+  ): Promise<T>;
 }
 
 export const TRANSACTIONAL_IDEMPOTENCY_PORT = Symbol("TransactionalIdempotencyPort");

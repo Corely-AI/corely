@@ -7,6 +7,7 @@ import {
   type UseCaseContext,
   type UseCaseError,
   ValidationError,
+  ConflictError,
   NotFoundError,
   RequireTenant,
   ok,
@@ -55,21 +56,24 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
       return err(new ValidationError("Choose an open stage or record the deal outcome"));
     }
 
+    const fromStageId = deal.stageId;
     const now = this.clock.now();
-    const previousStageId = deal.stageId;
-
     deal.moveToStage(input.newStageId, now);
-
-    await this.dealRepo.update(ctx.tenantId, deal);
-    await this.dealRepo.recordStageTransition({
+    const updated = await this.dealRepo.applyOpenStageTransition({
       tenantId: ctx.tenantId,
       dealId: deal.id,
-      fromStageId: previousStageId,
-      toStageId: input.newStageId,
+      fromStageId,
+      toStageId: deal.stageId,
       transitionedByUserId: ctx.userId ?? null,
       transitionedAt: now,
     });
-
-    return ok({ deal: toDealDto(deal) });
+    if (updated) {
+      return ok({ deal: toDealDto(updated) });
+    }
+    const latest = await this.dealRepo.findById(ctx.tenantId, input.dealId);
+    if (latest?.status === "OPEN" && latest.stageId === input.newStageId) {
+      return ok({ deal: toDealDto(latest) });
+    }
+    return err(new ConflictError("The deal changed while moving the stage. Reload and retry."));
   }
 }

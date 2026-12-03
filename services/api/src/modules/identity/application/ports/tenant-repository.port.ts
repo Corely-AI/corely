@@ -32,7 +32,7 @@ export interface TenantRepositoryPort {
   /**
    * Find tenant by slug
    */
-  findBySlug(slug: string): Promise<Tenant | null>;
+  findBySlug(slug: string, tx?: TransactionContext): Promise<Tenant | null>;
 
   /**
    * List all tenants (host-level)

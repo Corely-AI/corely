@@ -383,16 +383,15 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
     if (
       cursor &&
       !(await this.prisma.party.findFirst({
-        where: { ...where, id: cursor },
+        where: { tenantId, id: cursor },
         select: { id: true },
       }))
     ) {
       return { items: [], nextCursor: null };
     }
     const results = await this.prisma.party.findMany({
-      where,
+      where: cursor ? { ...where, id: { not: cursor } } : where,
       take: pageSize + 1,
-      skip: cursor ? 1 : 0,
       ...(cursor ? { cursor: { id: cursor } } : {}),
       orderBy: [
         filters.sort === "name" ? { displayName: "asc" } : { createdAt: "desc" },

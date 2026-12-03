@@ -347,7 +347,7 @@ export default function DealDetailPage() {
           type: "NOTE",
           subject,
           body,
-          partyId: deal.partyId ?? undefined,
+          partyId: canReadCustomers ? deal.partyId : undefined,
         },
       },
       {
@@ -492,7 +492,10 @@ export default function DealDetailPage() {
     try {
       if (recommendation.type === "scheduleTask") {
         const card = recommendation.toolCard;
-        await crmApi.createActivity(card.payload, { idempotencyKey: card.idempotencyKey });
+        await crmApi.createActivity(
+          { ...card.payload, partyId: canReadCustomers ? card.payload.partyId : undefined },
+          { idempotencyKey: card.idempotencyKey }
+        );
         toast.success(card.title);
       } else if (recommendation.type === "draftMessage") {
         const channel = channels?.find((item) => item.key === recommendation.channel) ?? null;
@@ -527,9 +530,13 @@ export default function DealDetailPage() {
       return;
     }
     try {
-      await crmApi.createActivity(pendingFollowUpToolCard.payload, {
-        idempotencyKey: pendingFollowUpToolCard.idempotencyKey,
-      });
+      await crmApi.createActivity(
+        {
+          ...pendingFollowUpToolCard.payload,
+          partyId: canReadCustomers ? pendingFollowUpToolCard.payload.partyId : undefined,
+        },
+        { idempotencyKey: pendingFollowUpToolCard.idempotencyKey }
+      );
       if (deal?.id) {
         invalidateDealData(deal.id);
       }
@@ -590,6 +597,7 @@ export default function DealDetailPage() {
         <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
       </div>
       <DealDetailMainContent
+        canReadCustomers={canReadCustomers}
         deal={deal}
         customerLink={
           party
@@ -723,7 +731,7 @@ export default function DealDetailPage() {
               subject,
               body,
               dealId: deal.id,
-              partyId: deal.partyId ?? undefined,
+              partyId: canReadCustomers ? deal.partyId : undefined,
               dueAt: dueAt.toISOString(),
             },
           });
