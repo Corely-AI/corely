@@ -18,11 +18,17 @@ export class CreateEmailDraftTool implements DomainToolPort {
   inputSchema = InputSchema;
   kind: ToolKind = "server";
   appId = "crm";
+  requiredPermissions = ["crm.activities.manage", "crm.deals.read", "party.customers.read"];
   needsApproval = false; // Drafting is safe, sending requires approval
 
   constructor(private readonly createActivity: CreateActivityUseCase) {}
 
-  execute = async (params: { tenantId: string; userId: string; input: unknown }) => {
+  execute = async (params: {
+    tenantId: string;
+    workspaceId?: string;
+    userId: string;
+    input: unknown;
+  }) => {
     const input = InputSchema.parse(params.input);
 
     const result = await this.createActivity.execute(
@@ -41,7 +47,7 @@ export class CreateEmailDraftTool implements DomainToolPort {
         },
         // other fields optional
       },
-      { tenantId: params.tenantId }
+      { tenantId: params.tenantId, workspaceId: params.workspaceId, userId: params.userId }
     );
 
     if ("error" in result) {

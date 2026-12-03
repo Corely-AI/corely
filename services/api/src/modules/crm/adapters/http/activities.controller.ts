@@ -82,6 +82,7 @@ export class ActivitiesHttpController {
     const input = ListActivitiesInputSchema.parse({
       partyId: query.partyId,
       dealId: query.dealId,
+      leadId: query.leadId,
       type: query.type,
       status: query.status,
       channelKey: query.channelKey,
@@ -93,6 +94,12 @@ export class ActivitiesHttpController {
       cursor: query.cursor,
       limit: query.pageSize ? Number(query.pageSize) : undefined,
     });
+    if ((input.dealId || input.leadId) && !hasAuthorizedPermission(req, "crm.deals.read")) {
+      throw new ForbiddenException("Selecting a deal or lead requires crm.deals.read");
+    }
+    if (input.partyId && !hasAuthorizedPermission(req, "party.customers.read")) {
+      throw new ForbiddenException("Selecting a customer requires party.customers.read");
+    }
     const ctx = buildUseCaseContext(req);
     const result = await this.app.listActivities.execute(input, ctx);
     return mapResultToHttp(result);
@@ -120,6 +127,10 @@ export class TimelineHttpController {
       cursor: query.cursor,
       limit: query.pageSize ? Number(query.pageSize) : undefined,
     });
+    const permission = input.entityType === "party" ? "party.customers.read" : "crm.deals.read";
+    if (!hasAuthorizedPermission(req, permission)) {
+      throw new ForbiddenException("Reading this timeline requires access to its linked record");
+    }
     const ctx = buildUseCaseContext(req);
     const result = await this.app.getTimeline.execute(input, ctx);
     return mapResultToHttp(result);

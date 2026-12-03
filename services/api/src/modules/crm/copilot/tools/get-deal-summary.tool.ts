@@ -3,7 +3,6 @@ import { z } from "zod";
 import { DomainToolPort, ToolKind } from "../../../ai-copilot/application/ports/domain-tool.port";
 import { GetDealByIdUseCase } from "../../application/use-cases/get-deal-by-id/get-deal-by-id.usecase";
 import { GetTimelineUseCase } from "../../application/use-cases/get-timeline/get-timeline.usecase";
-import { ok } from "@corely/kernel";
 
 const InputSchema = z.object({
   dealId: z.string().describe("The ID of the deal to summarize"),
@@ -16,6 +15,7 @@ export class GetDealSummaryTool implements DomainToolPort {
   inputSchema = InputSchema;
   kind: ToolKind = "server";
   appId = "crm";
+  requiredPermissions = ["crm.deals.read", "crm.activities.read"];
   needsApproval = false;
 
   constructor(
@@ -23,20 +23,28 @@ export class GetDealSummaryTool implements DomainToolPort {
     private readonly getTimeline: GetTimelineUseCase
   ) {}
 
-  execute = async (params: { tenantId: string; userId: string; input: unknown }) => {
+  execute = async (params: {
+    tenantId: string;
+    workspaceId?: string;
+    userId: string;
+    input: unknown;
+  }) => {
     const { dealId } = InputSchema.parse(params.input);
 
-    const dealResult = await this.getDeal.execute({ dealId }, { tenantId: params.tenantId });
-    if (!dealResult.ok) {
-      throw (dealResult as any).error;
+    const dealResult = await this.getDeal.execute(
+      { dealId },
+      { tenantId: params.tenantId, workspaceId: params.workspaceId, userId: params.userId }
+    );
+    if ("error" in dealResult) {
+      throw dealResult.error;
     }
 
     const timelineResult = await this.getTimeline.execute(
       { entityType: "deal", entityId: dealId, limit: 5 },
-      { tenantId: params.tenantId }
+      { tenantId: params.tenantId, workspaceId: params.workspaceId, userId: params.userId }
     );
-    if (!timelineResult.ok) {
-      throw (timelineResult as any).error;
+    if ("error" in timelineResult) {
+      throw timelineResult.error;
     }
 
     return {
