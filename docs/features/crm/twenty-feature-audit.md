@@ -13,7 +13,12 @@ deployment uses PostgreSQL 16. The inspected packages include `twenty-front`,
 `twenty-server`, `twenty-shared`, `twenty-ui`, `twenty-sdk`, and `twenty-e2e-testing`.
 Corely's contracts, persistence and dependency stack remain the implementation baseline.
 
-The matrix records source and test presence. Tests named in it are references and test targets.
+**Candidate evidence** comes from the pinned Twenty revision. The **Twenty reference** column and
+Twenty test links identify behaviors and fixtures considered for Corely.
+
+**Implementation evidence** comes from the pinned Corely revision. The **Corely baseline** column
+identifies observed code and routes. Corely links in **Tests** record suites present at that revision.
+**Implementation status** records observed coverage and links work for the remaining gaps.
 Fresh implementation checks belong to each ticket. The [archived CRM test plan](../../archive/crm/e2e-implementation-plan.md)
 and [historical CRM summary](../CRM_IMPLEMENTATION_SUMMARY.md) document earlier work.
 

@@ -14,9 +14,11 @@ The [tenant and workspace architecture](../../architecture/connected-apps.md) an
 | CRM Mail and Integrations | Connected mailbox state, normalized threads/messages, provider capabilities and credentials                                                                                                                    | Tenant or workspace as defined by the particular connector. Never return credentials or unshared content in a CRM result.                                                                       |
 | Tasks                     | Employee task assignment, due date, completion and linked context                                                                                                                                              | Workspace task. CRM Activity remains the sales follow-up owner. Link a task only when callers need the employee workflow and the owning interface can authorize it.                             |
 | Documents                 | Uploads, document and file IDs, links and download authorization                                                                                                                                               | Link an already-authorized CRM record to the document ID. Fetch documents through the owning interface.                                                                                         |
+| Notifications             | Inbox notifications, resource links, deduplication keys, recipient delivery records and read state                                                                                                             | Resolve the tenant and workspace for each notification and check the intended recipient. Confirm recipient access and delivery policy before adding CRM alerts.                                 |
 | Customization             | Field definitions, layouts and entity-level extension values                                                                                                                                                   | Use the registered entity type and authoritative tenant/workspace scope. Add type, filter, field and layout policies in the owner.                                                              |
 | Identity and Platform     | Users, roles, tenant and workspace membership, installations and entitlement overrides                                                                                                                         | Preserve independent tenant, workspace, role and app decisions.                                                                                                                                 |
 | Background and Workflows  | Outbox leases, job retries, workflow runs and execution                                                                                                                                                        | Use trusted persisted scope and revalidate the command/event's permissions where required.                                                                                                      |
+| AI Copilot                | Threads, messages, runs, tool execution and approval state. CRM owns Deal insights snapshots and any resulting sales records.                                                                                  | Use the authorized tenant, workspace and actor when retrieving sources and again when applying a proposal. Obtain confirmation for sensitive changes.                                           |
 
 The [CRM Prisma schema](../../../packages/data/prisma/schema/45_party_crm.prisma) contains both
 Party and CRM tables in the CRM bucket. Sharing a schema preserves separate module ownership.
@@ -28,6 +30,17 @@ The Deal creation contract, `CreateDealUseCase`, `DealAggregate` and the Prisma 
 `companyId`. For [#616](https://github.com/Corely-AI/corely/issues/616), pass the selected company
 from conversion through the Deal creation contract and use case into the aggregate. The adapter
 must write and reload the existing nullable `Deal.companyId` field.
+
+[Notifications](../../../services/api/src/modules/notifications/public/index.ts) publishes in-app
+alerts through the existing notification and recipient records. For future CRM alerts in
+[#627](https://github.com/Corely-AI/corely/issues/627), review the workspace, recipients and delivery
+policy. The current model already stores alerts and read state. Design any additional durable
+notification state in the owning module before proposing a migration.
+
+[AI Copilot](../../ai/ai-copilot.md) owns its execution records. In #627, apply proposals through the
+owning use case after current permissions and record state are checked. Sensitive changes and
+external messages require authorized confirmation. Evaluate any new persistent CRM proposal or
+report fields when the feature's storage requirements are defined.
 
 ## Additive designs to validate
 
