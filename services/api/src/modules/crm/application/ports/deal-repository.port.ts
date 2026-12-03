@@ -25,7 +25,16 @@ export type ListDealsResult = {
 
 export interface DealRepoPort {
   findPipeline(tenantId: string, tx?: TransactionContext): Promise<PipelineConfig | null>;
-  findById(tenantId: string, dealId: string): Promise<DealAggregate | null>;
+  findById(
+    tenantId: string,
+    dealId: string,
+    tx?: TransactionContext
+  ): Promise<DealAggregate | null>;
+  getPartyIdForActivityLink(
+    tenantId: string,
+    dealId: string,
+    tx: TransactionContext
+  ): Promise<string | null>;
   list(
     tenantId: string,
     filters: ListDealsFilters,

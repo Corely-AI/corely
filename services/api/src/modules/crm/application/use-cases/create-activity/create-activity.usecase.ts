@@ -7,6 +7,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  type UnitOfWorkPort,
   ValidationError,
   NotFoundError,
   RequireTenant,
@@ -31,7 +32,8 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
     logger: LoggerPort,
     private readonly parties: PartyQueryPort,
     private readonly deals: DealRepoPort,
-    private readonly leads: LeadRepoPort
+    private readonly leads: LeadRepoPort,
+    private readonly transactionRunner: UnitOfWorkPort
   ) {
     super({ logger });
   }
@@ -50,19 +52,28 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
     input: CreateActivityInput,
     ctx: UseCaseContext
   ): Promise<Result<CreateActivityOutput, UseCaseError>> {
-    if (input.partyId && !(await this.parties.identityExists(ctx.tenantId, input.partyId))) {
+    const tx = ctx.transaction;
+    if (input.partyId && input.dealId && !tx) {
+      return this.transactionRunner.withinTransaction((transaction) =>
+        this.handle(input, { ...ctx, transaction })
+      );
+    }
+    if (input.partyId && !(await this.parties.identityExists(ctx.tenantId, input.partyId, tx))) {
       return err(new NotFoundError("Customer or contact not found"));
     }
     if (input.dealId) {
-      const deal = await this.deals.findById(ctx.tenantId, input.dealId);
-      if (!deal) {
+      const dealPartyId =
+        input.partyId && tx
+          ? await this.deals.getPartyIdForActivityLink(ctx.tenantId, input.dealId, tx)
+          : (await this.deals.findById(ctx.tenantId, input.dealId, tx))?.partyId;
+      if (!dealPartyId) {
         return err(new NotFoundError("Deal not found"));
       }
-      if (input.partyId && input.partyId !== deal.partyId) {
+      if (input.partyId && input.partyId !== dealPartyId) {
         return err(new ValidationError("The deal belongs to a different customer or contact"));
       }
     }
-    if (input.leadId && !(await this.leads.findById(ctx.tenantId, input.leadId))) {
+    if (input.leadId && !(await this.leads.findById(ctx.tenantId, input.leadId, tx))) {
       return err(new NotFoundError("Lead not found"));
     }
 
@@ -119,7 +130,7 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
       metadata: input.metadata ?? null,
     });
 
-    await this.activityRepo.create(ctx.tenantId, activity);
+    await this.activityRepo.create(ctx.tenantId, activity, tx);
 
     return ok({ activity: toActivityDto(activity) });
   }

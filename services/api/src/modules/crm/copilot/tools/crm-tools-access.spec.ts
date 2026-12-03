@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mock } from "vitest-mock-extended";
+import type { TransactionalIdempotencyPort } from "@corely/kernel";
 import { AuthorizeToolService } from "../../../ai-copilot/application/services/authorize-tool.service";
 import { GetEffectivePermissionsUseCase } from "../../../identity/public";
 import { TenantEntitlementService } from "../../../platform/public";
@@ -18,7 +19,7 @@ describe("CRM tool permission declarations", () => {
     const tools = [
       new GetDealSummaryTool(mock<GetDealByIdUseCase>(), mock<GetTimelineUseCase>()),
       new RecommendNextStepTool(mock<GetDealByIdUseCase>(), mock<GetTimelineUseCase>()),
-      new CreateEmailDraftTool(mock<CreateActivityUseCase>()),
+      new CreateEmailDraftTool(mock<CreateActivityUseCase>(), mock<TransactionalIdempotencyPort>()),
     ];
     const authorizer = new AuthorizeToolService(permissions, entitlements);
     const ctx = { tenantId: "tenant", workspaceId: "workspace", userId: "user" };

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { Prisma } from "@prisma/client";
 import { ActivityEntity } from "../../domain/activity.entity";
 import type {
@@ -264,12 +265,12 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     return { items, nextCursor };
   }
 
-  async create(tenantId: string, activity: ActivityEntity): Promise<void> {
+  async create(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void> {
     if (tenantId !== activity.tenantId) {
       throw new Error("Tenant mismatch when creating activity");
     }
 
-    await (this.prisma as any).activity.create({
+    await getPrismaClient(this.prisma, tx).activity.create({
       data: {
         id: activity.id,
         tenantId: activity.tenantId,

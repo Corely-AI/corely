@@ -6,6 +6,8 @@ import {
   IDEMPOTENCY_PORT,
   OUTBOX_PORT,
   TRANSACTIONAL_IDEMPOTENCY_PORT,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type TransactionalIdempotencyPort,
   type AuditPort,
   type IdempotencyPort,
@@ -343,7 +345,8 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       idGen: IdGeneratorPort,
       parties: PartyQueryPort,
       deals: PrismaDealRepoAdapter,
-      leads: PrismaLeadRepoAdapter
+      leads: PrismaLeadRepoAdapter,
+      transactionRunner: UnitOfWorkPort
     ) =>
       new CreateActivityUseCase(
         activityRepo,
@@ -352,7 +355,8 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
         new NestLoggerAdapter(),
         parties,
         deals,
-        leads
+        leads,
+        transactionRunner
       ),
     inject: [
       ACTIVITY_REPO_PORT,
@@ -361,6 +365,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       PARTY_QUERY_PORT,
       DEAL_REPO_PORT,
       LEAD_REPO_PORT,
+      UNIT_OF_WORK,
     ],
   },
   {
