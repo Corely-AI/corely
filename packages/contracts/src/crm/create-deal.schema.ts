@@ -5,6 +5,7 @@ export const CreateDealInputSchema = z.object({
   idempotencyKey: z.string().min(1).max(200).optional(),
   title: z.string().min(1),
   partyId: z.string(),
+  companyId: z.string().min(1).optional(),
   stageId: z.string().optional(),
   amountCents: z.number().int().optional(),
   currency: z.string().default("EUR"),

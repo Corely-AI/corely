@@ -23,11 +23,9 @@ import type { DealRepoPort } from "../../ports/deal-repository.port";
 import { DealAggregate } from "../../../domain/deal.aggregate";
 import { toDealDto } from "../../mappers/deal-dto.mapper";
 
-type CreateDealCommand = CreateDealInput & { companyId?: string };
-
 @RequireTenant()
 @Injectable()
-export class CreateDealUseCase extends BaseUseCase<CreateDealCommand, CreateDealOutput> {
+export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOutput> {
   constructor(
     private readonly dealRepo: DealRepoPort,
     private readonly clock: ClockPort,
@@ -40,7 +38,7 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealCommand, CreateDeal
     super({ logger });
   }
 
-  protected validate(input: CreateDealCommand): CreateDealCommand {
+  protected validate(input: CreateDealInput): CreateDealInput {
     if (!input.title.trim()) {
       throw new ValidationError("Deal title is required");
     }
@@ -56,7 +54,7 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealCommand, CreateDeal
   }
 
   protected async handle(
-    input: CreateDealCommand,
+    input: CreateDealInput,
     ctx: UseCaseContext
   ): Promise<Result<CreateDealOutput, UseCaseError>> {
     if (input.idempotencyKey && !ctx.transaction) {

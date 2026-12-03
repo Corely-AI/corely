@@ -123,6 +123,28 @@ describe("Lead conversion company association", () => {
     expect(
       await prisma.partyRole.findMany({ where: { tenantId, partyId: contact.id } })
     ).toMatchObject([{ role: "CONTACT" }]);
+
+    const publicDeal = await api
+      .post("/crm/deals")
+      .set(headers)
+      .send({ title: "Explicit company", partyId: contact.id, companyId: company.id })
+      .expect(201);
+    expect(publicDeal.body).toMatchObject({ partyId: contact.id, companyId: company.id });
+    const savedPublicDeal = await api
+      .get(`/crm/deals/${publicDeal.body.id}`)
+      .set(headers)
+      .expect(200);
+    expect(savedPublicDeal.body.companyId).toBe(company.id);
+    await api
+      .post("/crm/deals")
+      .set(headers)
+      .send({ title: "Foreign company", partyId: contact.id, companyId: foreignCompany.id })
+      .expect(404);
+    await api
+      .post("/crm/deals")
+      .set(headers)
+      .send({ title: "Contact is not a company", partyId: contact.id, companyId: contact.id })
+      .expect(400);
   });
 
   it("converts without a deal atomically and preserves the default replay fingerprint", async () => {
