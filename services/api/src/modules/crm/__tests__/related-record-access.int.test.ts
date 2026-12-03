@@ -153,12 +153,22 @@ describe("CRM related record access (PostgreSQL)", () => {
       .post(`/crm/deals/${local.dealId}/messages`)
       .set(local.auth)
       .send({ channelKey: "email", subject: "Log from a scoped deal role" })
-      .expect(201);
+      .expect(403);
     await api
       .post("/crm/activities")
       .set(local.auth)
       .send({ type: "NOTE", subject: "Restricted" })
       .expect(403);
+    await grants.replaceAll(local.owner.tenantId, membership.roleId, [
+      allow("crm.deals.manage"),
+      allow("crm.deals.read"),
+      allow("crm.activities.manage"),
+    ]);
+    await api
+      .post(`/crm/deals/${local.dealId}/messages`)
+      .set(local.auth)
+      .send({ channelKey: "email", subject: "Log with explicit activity rights" })
+      .expect(201);
     await grants.replaceAll(local.owner.tenantId, membership.roleId, [
       allow("crm.activities.manage"),
       allow("crm.activities.read"),

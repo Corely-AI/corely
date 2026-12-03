@@ -42,7 +42,10 @@ export class SequencesInternalController {
       checkpoint: z.literal(true),
       originalRunAt: z.string().datetime(),
     }).parse(body ?? {});
-    const result = await this.executeSequenceStep.execute(input, buildUseCaseContext(req));
+    const result = await this.executeSequenceStep.execute(
+      { ...input, enrollmentId: input.enrollmentId, stepId: input.stepId },
+      buildUseCaseContext(req)
+    );
     return mapResultToHttp(result);
   }
 
@@ -53,7 +56,10 @@ export class SequencesInternalController {
       throw new BadRequestException("Invalid execute-step payload");
     }
     const ctx = buildUseCaseContext(req);
-    const result = await this.executeSequenceStep.execute(parsed, ctx);
+    const result = await this.executeSequenceStep.execute(
+      { ...parsed, enrollmentId: parsed.enrollmentId, stepId: parsed.stepId },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 }

@@ -15,6 +15,10 @@ const { api, key } = vi.hoisted(() => ({
 }));
 
 vi.mock("@corely/web-shared/lib/crm-identities-api", () => ({ crmIdentitiesApi: api }));
+// These tests isolate identity edits; timeline behavior has its own browser and API coverage.
+vi.mock("@corely/web-features/modules/crm/components/crm-party-timeline", () => ({
+  CrmPartyTimeline: () => null,
+}));
 vi.mock("@corely/web-features/modules/crm/hooks/use-crm-identities", () => ({
   useCrmIdentityContext: () => ({ key, canManage: true, invalidate: vi.fn() }),
 }));

@@ -75,7 +75,7 @@ describe("CRM sequence execution access", () => {
         nextExecutionAt: new Date("2026-03-01T10:00:00.000Z"),
       },
     });
-    return { tenantId, userId, enrollment, stepId: sequence.steps[0].id };
+    return { tenantId, userId, enrollment, partyId: party.id, stepId: sequence.steps[0].id };
   }
 
   it("fails closed without configured or matching credentials", async () => {
@@ -130,7 +130,14 @@ describe("CRM sequence execution access", () => {
   });
 
   it("skips missing, cross-tenant, and canceled enrollment updates", async () => {
-    const { tenantId, enrollment } = await seedEnrollment("sequence-status-scope");
+    const { tenantId, enrollment, partyId } = await seedEnrollment("sequence-status-scope");
+    const deal = await prisma.deal.create({
+      data: { tenantId, partyId, title: "Synthetic sequence deal", stageId: "new" },
+    });
+    await prisma.sequenceEnrollment.update({
+      where: { id: enrollment.id },
+      data: { dealId: deal.id },
+    });
     const repo = new PrismaEnrollmentRepoAdapter(prisma);
 
     expect(await repo.updateStatus(tenantId, "missing", "COMPLETED", null, 1)).toBe(false);
@@ -141,7 +148,9 @@ describe("CRM sequence execution access", () => {
       await prisma.sequenceEnrollment.findUnique({ where: { id: enrollment.id } })
     ).toMatchObject({ status: "ACTIVE", nextExecutionAt: enrollment.nextExecutionAt });
 
-    expect(await repo.cancelById(enrollment.id)).toBe(true);
+    expect(await repo.cancelById("other-tenant", deal.id, enrollment.id)).toBe(false);
+    expect(await repo.cancelById(tenantId, "other-deal", enrollment.id)).toBe(false);
+    expect(await repo.cancelById(tenantId, deal.id, enrollment.id)).toBe(true);
     expect(await repo.updateStatus(tenantId, enrollment.id, "ACTIVE", new Date(), 2)).toBe(false);
     expect(
       await prisma.sequenceEnrollment.findUnique({ where: { id: enrollment.id } })
