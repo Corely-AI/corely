@@ -25,8 +25,9 @@ export class DealViewsService {
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
   private scope(visibility: "PERSONAL" | "SHARED", ctx: UseCaseContext) {
-    if (!ctx.tenantId || !ctx.userId)
-      {throw new ForbiddenError("Authenticated tenant scope required");}
+    if (!ctx.tenantId || !ctx.userId) {
+      throw new ForbiddenError("Authenticated tenant scope required");
+    }
     return visibility === "SHARED" ? "deal-views:shared" : `deal-views:user:${ctx.userId}`;
   }
   async list(ctx: UseCaseContext) {
@@ -53,8 +54,9 @@ export class DealViewsService {
     ctx: UseCaseContext
   ) {
     const scope = this.scope(input.visibility, ctx);
-    if (input.visibility === "SHARED" && !canShare)
-      {throw new ForbiddenError("Shared views require crm.views.manage");}
+    if (input.visibility === "SHARED" && !canShare) {
+      throw new ForbiddenError("Shared views require crm.views.manage");
+    }
     const { idempotencyKey, ...fields } = input;
     return this.commands.runTransactional(
       JSON.stringify(["crm.deal-view", ctx.tenantId, ctx.userId, idempotencyKey]),
@@ -62,13 +64,24 @@ export class DealViewsService {
         await this.views.lock(ctx.tenantId, scope, tx);
         const collection = await this.views.read(ctx.tenantId, scope, tx);
         const current = collection.find((view) => view.id === id);
-        if (!current && input.expectedVersion !== 0) {throw new NotFoundError("View not found");}
-        if ((current?.version ?? 0) !== input.expectedVersion)
-          {throw new ConflictError("The view changed. Reload and retry.");}
+        if (!current && input.expectedVersion !== 0) {
+          throw new NotFoundError("View not found");
+        }
+        if ((current?.version ?? 0) !== input.expectedVersion) {
+          throw new ConflictError("The view changed. Reload and retry.");
+        }
         const removing = !("state" in input);
-        if (removing && !current) {throw new NotFoundError("View not found");}
-        if (!removing && !current && collection.length >= 100)
-          {throw new ValidationError("The view limit is 100 per scope");}
+        if (removing && !current) {
+          throw new NotFoundError("View not found");
+        }
+        if (!removing && !current && collection.length >= 100) {
+          throw new ValidationError("The view limit is 100 per scope");
+        }
+        if (removing) {
+          await this.views.retire(ctx.tenantId, scope, id, tx);
+        } else if (!current && (await this.views.isRetired(ctx.tenantId, scope, id, tx))) {
+          throw new ConflictError("This view ID has been retired. Create a view with a new ID.");
+        }
         const saved: DealSavedView | null =
           "state" in input
             ? {

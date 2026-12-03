@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma, type Deal } from "@prisma/client";
@@ -135,6 +136,7 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
   }
 
   async list(tenantId: string, filters: ListDealsFilters, pageSize = 20, cursor?: string) {
+    const search = filters.q?.replace(/[\\%_]/g, "\\$&");
     const where: Prisma.DealWhereInput = {
       tenantId,
       ...(filters.partyId ? { partyId: filters.partyId } : {}),
@@ -142,31 +144,64 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
       ...(filters.stageId ? { stageId: filters.stageId } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...(filters.ownerUserId ? { ownerUserId: filters.ownerUserId } : {}),
-      ...(filters.q ? { title: { contains: filters.q, mode: "insensitive" } } : {}),
+      ...(search ? { title: { contains: search, mode: "insensitive" } } : {}),
     };
-    if (
-      cursor &&
-      !(await this.prisma.deal.findFirst({
-        where: { ...where, id: cursor },
-        select: { id: true },
-      }))
-    )
-      {throw new ValidationError("Invalid deal cursor");}
-    const sort: Prisma.DealOrderByWithRelationInput = filters.sortBy
-      ? { [filters.sortBy]: filters.sortDirection ?? "desc" }
-      : { createdAt: "desc" };
-    const rows = await this.prisma.deal.findMany({
-      where,
-      take: pageSize + 1,
-      skip: cursor ? 1 : 0,
-      ...(cursor ? { cursor: { id: cursor } } : {}),
-      orderBy: filters.boardOrder
-        ? [{ boardPosition: "asc" }, { id: "asc" }]
-        : [sort, { id: "asc" }],
-    });
+    const sortBy = filters.boardOrder ? "boardPosition" : (filters.sortBy ?? "createdAt");
+    const direction = filters.boardOrder ? "asc" : (filters.sortDirection ?? "desc");
+    const orderBy: Prisma.DealOrderByWithRelationInput[] = [{ [sortBy]: direction }, { id: "asc" }];
+    const encodeCursor = (row: Deal) => {
+      // Keep tokens bounded even when the sort key is a long title.
+      const boundary = createHash("sha256")
+        .update(JSON.stringify([sortBy, direction, row[sortBy]]))
+        .digest("base64url");
+      return Buffer.from(JSON.stringify([row.id, boundary])).toString("base64url");
+    };
 
-    const items = rows.slice(0, pageSize).map(toAggregate);
-    return { items, nextCursor: rows.length > pageSize ? (items.at(-1)?.id ?? null) : null };
+    let rows: Deal[];
+    if (cursor) {
+      let id: unknown;
+      try {
+        if (cursor.length > 512) {
+          throw new Error("Cursor is too long");
+        }
+        const decoded: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+        id = Array.isArray(decoded) ? decoded[0] : undefined;
+      } catch {
+        throw new ValidationError("Invalid deal cursor. Restart from the first page.");
+      }
+      if (typeof id !== "string" || !id) {
+        throw new ValidationError("Invalid deal cursor. Restart from the first page.");
+      }
+      const cursorId = id;
+      rows = await this.prisma.$transaction(
+        async (tx) => {
+          const boundary = await tx.deal.findFirst({ where: { ...where, id: cursorId } });
+          if (!boundary || encodeCursor(boundary) !== cursor) {
+            throw new ValidationError("Stale deal cursor. Restart from the first page.");
+          }
+
+          // Prisma reads the cursor row again to order the page, including NULL handling.
+          // Use the same snapshot so that it cannot see a different boundary.
+          return tx.deal.findMany({
+            where,
+            orderBy,
+            take: pageSize + 1,
+            cursor: { id: cursorId },
+            skip: 1,
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
+      );
+    } else {
+      rows = await this.prisma.deal.findMany({ where, orderBy, take: pageSize + 1 });
+    }
+
+    const page = rows.slice(0, pageSize);
+    const last = page.at(-1);
+    return {
+      items: page.map(toAggregate),
+      nextCursor: rows.length > pageSize && last ? encodeCursor(last) : null,
+    };
   }
 
   async boardTotals(tenantId: string, pipelineId: string) {

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   DealTableColumnSchema,
@@ -30,6 +31,14 @@ export function DealTableToolbar({
   const { t } = useTranslation();
   const client = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
+  const location = useLocation();
+  const tableScope = useRef<object>();
+  useLayoutEffect(() => {
+    tableScope.current = {};
+    return () => {
+      tableScope.current = undefined;
+    };
+  }, [location.key, activeWorkspaceId, state.pipelineId]);
   const { data: access } = useEffectivePermissions();
   const canShare = hasPermission(access?.permissions, "crm.views.manage");
   const key = withWorkspace(["crm-deal-views"], activeWorkspaceId);
@@ -53,11 +62,14 @@ export function DealTableToolbar({
         selected?.version,
         state,
       ]);
-      if (replay.current?.signature !== signature)
-        {replay.current = { signature, key: crypto.randomUUID(), id: crypto.randomUUID() };}
+      if (replay.current?.signature !== signature) {
+        replay.current = { signature, key: crypto.randomUUID(), id: crypto.randomUUID() };
+      }
       const token = replay.current;
       if (operation === "delete") {
-        if (!selected) {throw new Error(t("common.noResults"));}
+        if (!selected) {
+          throw new Error(t("common.noResults"));
+        }
         await crmDealViewsApi.remove(selected.id, {
           visibility: selected.visibility,
           expectedVersion: selected.version,
@@ -75,17 +87,34 @@ export function DealTableToolbar({
         idempotencyKey: token.key,
       });
     },
-    onSuccess: (saved) => {
+    onSuccess: () => {
       replay.current = undefined;
       void client.invalidateQueries({ queryKey: key });
-      setName("");
-      onChange(saved?.state ?? state, saved ? `${saved.visibility}:${saved.id}` : "");
     },
   });
+  function mutate(operation: "create" | "update" | "delete") {
+    if (mutation.isPending) {
+      return;
+    }
+    const scope = tableScope.current;
+    mutation.mutate(operation, {
+      onSuccess: (saved) => {
+        if (tableScope.current === scope) {
+          setName("");
+          onChange(saved?.state ?? state, saved ? `${saved.visibility}:${saved.id}` : "");
+        }
+      },
+    });
+  }
   function choose(view: DealSavedView | undefined) {
-    if (view) {onChange(view.state, `${view.visibility}:${view.id}`);}
-    else {onChange(DealTableStateSchema.parse({ pipelineId: state.pipelineId }), "");}
-    mutation.reset();
+    if (view) {
+      onChange(view.state, `${view.visibility}:${view.id}`);
+    } else {
+      onChange(DealTableStateSchema.parse({ pipelineId: state.pipelineId }), "");
+    }
+    if (!mutation.isPending) {
+      mutation.reset();
+    }
   }
   const selectClass = "h-10 rounded-md border bg-background px-3 text-sm max-w-full";
   return (
@@ -238,7 +267,7 @@ export function DealTableToolbar({
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          mutation.mutate("create");
+          mutate("create");
         }}
       >
         <div className="space-y-1">
@@ -271,7 +300,7 @@ export function DealTableToolbar({
             type="button"
             variant="outline"
             disabled={mutation.isPending}
-            onClick={() => mutation.mutate("update")}
+            onClick={() => mutate("update")}
           >
             {t("crm.table.updateView")}
           </Button>
@@ -282,7 +311,9 @@ export function DealTableToolbar({
             variant="ghost"
             disabled={mutation.isPending}
             onClick={() => {
-              if (window.confirm(t("crm.table.deleteConfirm"))) {mutation.mutate("delete");}
+              if (window.confirm(t("crm.table.deleteConfirm"))) {
+                mutate("delete");
+              }
             }}
           >
             {t("crm.table.deleteView")}

@@ -19,6 +19,18 @@ export class PrismaDealViewRepoAdapter implements DealViewRepository {
     const entry = await this.kv.get({ tenantId, moduleId: "crm", scope, key: "deal-views-v1" }, tx);
     return entry ? DealSavedViewSchema.array().max(100).parse(entry.value) : [];
   }
+  async isRetired(tenantId: string, scope: string, id: string, tx: TransactionContext) {
+    return !!(await this.kv.get(
+      { tenantId, moduleId: "crm", scope, key: `retired-deal-view:${id}` },
+      tx
+    ));
+  }
+  async retire(tenantId: string, scope: string, id: string, tx: TransactionContext) {
+    await this.kv.set(
+      { tenantId, moduleId: "crm", scope, key: `retired-deal-view:${id}`, value: true },
+      tx
+    );
+  }
   async write(tenantId: string, scope: string, views: DealSavedView[], tx: TransactionContext) {
     await this.kv.set({ tenantId, moduleId: "crm", scope, key: "deal-views-v1", value: views }, tx);
   }

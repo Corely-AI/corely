@@ -227,18 +227,6 @@ export default function DealsPage() {
           listParams={listParams}
           newDealPath={newDealPath}
         />
-      ) : isLoading ? (
-        /* List loading skeleton */
-        <div
-          className="space-y-2"
-          role="status"
-          aria-label={t("common.loading")}
-          data-testid="crm-deals-list-skeleton"
-        >
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-12 bg-muted/50 rounded-xl motion-safe:animate-pulse" />
-          ))}
-        </div>
       ) : isError ? (
         <Card data-testid="crm-deals-error">
           <CardContent className="p-6 text-center space-y-3">
@@ -253,7 +241,7 @@ export default function DealsPage() {
             )}
           </CardContent>
         </Card>
-      ) : deals.length === 0 ? (
+      ) : !isLoading && deals.length === 0 ? (
         <Card data-testid="crm-deals-empty">
           <CardContent className="p-0">
             <EmptyState
@@ -267,6 +255,7 @@ export default function DealsPage() {
         <DealsTable
           key={JSON.stringify(listParams)}
           deals={deals}
+          isLoading={isLoading}
           columns={table.state.columns}
           stages={stages}
           canManage={canManage}
