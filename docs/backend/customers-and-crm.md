@@ -1,8 +1,7 @@
 # Customers and CRM
 
-Customers keeps customer information organized across business apps and is available by default.
-CRM tracks leads, deals, and follow-ups using the same Party identities when a host administrator
-enables it for the organization.
+Customers keeps customer information organized across business apps. CRM tracks leads, deals, and
+follow-ups using the same Party identities. Both are provisioned for new organizations.
 
 ## Ownership and access
 
@@ -36,14 +35,15 @@ their writes. Their callers retain the original key while retrying the same subm
 
 ## Defaults and self-hosted upgrades
 
-The workspace template includes Customers in the default install policy. CRM requires an enabled
-installation, an enabled entitlement, and effective Customers access.
+The workspace template includes Customers in the default install policy. Signup and host tenant
+creation install both apps transactionally and set the new organization's CRM entitlement. CRM
+access requires an enabled installation, an enabled entitlement, and effective Customers access.
 
 Deploy matching API and Backoffice images through the normal [self-hosted workflow](../devops/DOCKER.md).
-Signup and host tenant creation provision Customers using the existing database schema. Existing
-tenants and seed-created tenants reconcile missing default installations on the first authorized
+Existing and seed-created tenants reconcile missing Customers installations on the first authorized
 menu or workspace configuration read. An authorized Customers API call can also initialize Customers.
-Workspace creation uses the same tenant installation records.
+Provisioning uses the existing database schema. Existing organizations can activate CRM through host
+administration. Workspace creation uses the same tenant installation records.
 
 Reconciliation inserts missing rows under the existing tenant/app uniqueness constraint and a
 tenant transaction lock. It preserves disabled installations, explicit entitlement values, roles,
@@ -54,22 +54,22 @@ The existing won and lost actions continue to record sales outcomes.
 Host administrators can enable or disable CRM from the tenant Apps tab. When CRM is disabled, its
 routes and APIs deny access, and its records remain available for reactivation. Disable dependent apps before disabling
 Customers. Reconciliation and administrative changes use the same tenant lock. Rolling back the API
-and web revision retains installation rows and business records. The previous revision will apply
-its own entitlement defaults, so review access after a rollback.
+and web revision retains installation rows, explicit CRM entitlements, and business records. Host
+administrators can disable CRM for individual organizations if asked to reverse the activation.
 
 ## Navigation and verification
 
-The Backoffice app directory shows Customers by default and adds CRM for authorized users after
-activation. While working in CRM, the sidebar includes Customers for users with Party read access.
+The Backoffice app directory shows Customers and CRM to authorized users after new-organization
+onboarding. While working in CRM, the sidebar includes Customers for users with Party read access.
 Suppliers remains in its platform experience. Invoice and Booking selectors keep using Party
 without adding CRM navigation.
 
 Run these checks with synthetic organizations in an isolated environment.
 
-1. As a new owner, open Apps and launch Customers. Verify CRM is absent from Apps and a direct CRM
-   link denies access.
-2. Enable CRM from host administration. Verify the CRM card appears, create a deal from a customer
-   detail page, and complete a follow-up.
+1. As a new owner, open Apps and launch both Customers and CRM. Create a deal from a customer detail
+   page and complete a follow-up.
+2. In an older organization without CRM activation, verify Customers opens, the CRM card is absent,
+   and a direct CRM link denies access. Enable CRM from host administration and verify it appears.
 3. Give a member Customers read only. Verify customer details open and no deal request is sent.
    Open a CRM deal URL and verify access is denied. With deal manage and customer read, verify the
    picker works and quick-create is unavailable.

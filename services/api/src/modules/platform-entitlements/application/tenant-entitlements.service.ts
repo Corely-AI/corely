@@ -1,7 +1,6 @@
 import { Injectable, Inject, ConflictException, NotFoundException, Optional } from "@nestjs/common";
 import { AUDIT_PORT, type AuditPort, type TransactionContext } from "@corely/kernel";
 import {
-  DefaultAppProvisioner,
   EnableAppUseCase,
   TENANT_APP_INSTALL_REPOSITORY_TOKEN,
   type TenantAppInstallRepositoryPort,
@@ -15,12 +14,17 @@ import {
   TenantEntitlements,
 } from "../domain/entitlement.types";
 import { BILLING_ACCESS_PORT, type BillingAccessPort } from "../../billing";
-import type { SignupAppProvisioner } from "../signup-app-provisioner.port";
+import type {
+  NewTenantSalesAppProvisioner,
+  SignupAppProvisioner,
+} from "../signup-app-provisioner.port";
 
 const signupApps = ["invoices", "expenses", "booking", "sign"] as const;
 
 @Injectable()
-export class TenantEntitlementsService implements SignupAppProvisioner {
+export class TenantEntitlementsService
+  implements SignupAppProvisioner, NewTenantSalesAppProvisioner
+{
   constructor(
     private readonly prisma: PrismaService,
     private readonly featureCatalog: FeatureCatalogService,
@@ -29,7 +33,6 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
     @Optional()
     @Inject(BILLING_ACCESS_PORT)
     private readonly billingAccess?: BillingAccessPort,
-    @Optional() private readonly defaults?: DefaultAppProvisioner,
     @Optional()
     @Inject(TENANT_APP_INSTALL_REPOSITORY_TOKEN)
     private readonly installs?: TenantAppInstallRepositoryPort
@@ -181,18 +184,18 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
       }
     }
     await this.writeAppEnablement(tenantId, affected, true, userId, tx);
-    if (this.defaults) {
-      await this.defaults.reconcile(
-        tenantId,
-        userId,
-        async (transaction) => {
-          const { apps } = await this.getEntitlements(tenantId, transaction);
-          return Object.fromEntries(apps.map(({ appId, enabled }) => [appId, enabled]));
-        },
-        true,
-        tx
-      );
-    }
+    await this.provisionNewTenantSalesApps(tenantId, userId, tx);
+  }
+
+  async provisionNewTenantSalesApps(
+    tenantId: string,
+    userId: string,
+    tx: TransactionContext
+  ): Promise<void> {
+    // The CRM dependency installs Customers first. The entitlement override applies only
+    // to the organization being created, so existing tenants keep their CRM access policy.
+    await this.enableApp.execute({ tenantId, appId: "crm", actorUserId: userId }, tx);
+    await this.writeAppEnablement(tenantId, ["crm"], true, userId, tx);
   }
 
   private async writeAppEnablement(
