@@ -1,6 +1,7 @@
 import { CrmSelect, CrmSelectItem } from "./crm-select";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   DealTableColumnSchema,
@@ -26,6 +27,28 @@ import { hasPermission, useEffectivePermissions } from "@corely/web-shared/share
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { withWorkspace } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 
+type ViewCommand = { signature: string; key: string; id: string };
+
+function readPendingViewCommand(storageKey: string): ViewCommand | undefined {
+  try {
+    const pending: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+    if (
+      pending &&
+      typeof pending === "object" &&
+      "signature" in pending &&
+      typeof pending.signature === "string" &&
+      "key" in pending &&
+      typeof pending.key === "string" &&
+      "id" in pending &&
+      typeof pending.id === "string"
+    ) {
+      return { signature: pending.signature, key: pending.key, id: pending.id };
+    }
+  } catch {
+    // Use in-memory replay when browser storage is unavailable.
+  }
+}
+
 export function DealTableToolbar({
   state,
   onChange,
@@ -40,6 +63,14 @@ export function DealTableToolbar({
   const { t } = useTranslation();
   const client = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
+  const location = useLocation();
+  const tableScope = useRef<object>();
+  useLayoutEffect(() => {
+    tableScope.current = {};
+    return () => {
+      tableScope.current = undefined;
+    };
+  }, [location.key, activeWorkspaceId, state.pipelineId]);
   const { data: access } = useEffectivePermissions();
   const canShare = hasPermission(access?.permissions, "crm.views.manage");
   const key = withWorkspace(["crm-deal-views"], activeWorkspaceId);
@@ -50,12 +81,14 @@ export function DealTableToolbar({
   });
   const [name, setName] = useState("");
   const [shared, setShared] = useState(false);
-  const replay = useRef<{ signature: string; key: string; id: string }>();
+  const storageKey = JSON.stringify([...key, "pending-command"]);
+  const replay = useRef<ViewCommand>();
   const selected = views.data?.find((view) => `${view.visibility}:${view.id}` === selectedId);
   const writable = !!selected && (selected.visibility === "PERSONAL" || canShare);
   const mutation = useMutation({
     mutationFn: async (operation: "create" | "update" | "delete") => {
       const signature = JSON.stringify([
+        activeWorkspaceId,
         operation,
         name,
         shared,
@@ -64,9 +97,19 @@ export function DealTableToolbar({
         state,
       ]);
       if (replay.current?.signature !== signature) {
-        replay.current = { signature, key: crypto.randomUUID(), id: crypto.randomUUID() };
+        const pending = readPendingViewCommand(storageKey);
+        replay.current =
+          pending?.signature === signature
+            ? pending
+            : { signature, key: crypto.randomUUID(), id: crypto.randomUUID() };
       }
       const token = replay.current;
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(token));
+      } catch {
+        // The mounted toolbar can still replay the request from memory.
+      }
+      let saved: DealSavedView | null = null;
       if (operation === "delete") {
         if (!selected) {
           throw new Error(t("common.noResults"));
@@ -76,32 +119,64 @@ export function DealTableToolbar({
           expectedVersion: selected.version,
           idempotencyKey: token.key,
         });
-        return null;
+      } else {
+        saved = await crmDealViewsApi.save({
+          id: operation === "update" && selected ? selected.id : token.id,
+          name: operation === "update" && selected ? selected.name : name,
+          visibility:
+            operation === "update" && selected
+              ? selected.visibility
+              : shared
+                ? "SHARED"
+                : "PERSONAL",
+          expectedVersion: operation === "update" && selected ? selected.version : 0,
+          state,
+          idempotencyKey: token.key,
+        });
       }
-      return crmDealViewsApi.save({
-        id: operation === "update" && selected ? selected.id : token.id,
-        name: operation === "update" && selected ? selected.name : name,
-        visibility:
-          operation === "update" && selected ? selected.visibility : shared ? "SHARED" : "PERSONAL",
-        expectedVersion: operation === "update" && selected ? selected.version : 0,
-        state,
-        idempotencyKey: token.key,
+      await client.cancelQueries({ queryKey: key, exact: true });
+      const latest = await client.fetchQuery({
+        queryKey: key,
+        queryFn: crmDealViewsApi.list,
+        staleTime: 0,
       });
+      return (
+        latest.find((view) => view.id === saved?.id && view.visibility === saved?.visibility) ??
+        null
+      );
     },
-    onSuccess: (saved) => {
+    onSuccess: () => {
       replay.current = undefined;
-      void client.invalidateQueries({ queryKey: key });
-      setName("");
-      onChange(saved?.state ?? state, saved ? `${saved.visibility}:${saved.id}` : "");
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        // Replay state was already cleared in memory.
+      }
     },
   });
+  function mutate(operation: "create" | "update" | "delete") {
+    if (mutation.isPending) {
+      return;
+    }
+    const scope = tableScope.current;
+    mutation.mutate(operation, {
+      onSuccess: (saved) => {
+        if (tableScope.current === scope) {
+          setName("");
+          onChange(saved?.state ?? state, saved ? `${saved.visibility}:${saved.id}` : "");
+        }
+      },
+    });
+  }
   function choose(view: DealSavedView | undefined) {
     if (view) {
       onChange(view.state, `${view.visibility}:${view.id}`);
     } else {
       onChange(DealTableStateSchema.parse({ pipelineId: state.pipelineId }), "");
     }
-    mutation.reset();
+    if (!mutation.isPending) {
+      mutation.reset();
+    }
   }
   return (
     <section
@@ -257,7 +332,7 @@ export function DealTableToolbar({
             className="flex flex-wrap items-end gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              mutation.mutate("create");
+              mutate("create");
             }}
           >
             <div className="space-y-1">
@@ -289,7 +364,7 @@ export function DealTableToolbar({
                 type="button"
                 variant="outline"
                 disabled={mutation.isPending}
-                onClick={() => mutation.mutate("update")}
+                onClick={() => mutate("update")}
               >
                 {t("crm.table.updateView")}
               </Button>
@@ -301,7 +376,7 @@ export function DealTableToolbar({
                 confirmLabel={t("common.delete")}
                 cancelLabel={t("common.cancel")}
                 isLoading={mutation.isPending}
-                onConfirm={() => mutation.mutate("delete")}
+                onConfirm={() => mutate("delete")}
                 trigger={
                   <Button type="button" variant="ghost" disabled={mutation.isPending}>
                     {t("crm.table.deleteView")}

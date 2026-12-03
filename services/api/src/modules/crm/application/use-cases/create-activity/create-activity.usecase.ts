@@ -104,15 +104,18 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
       return err(new NotFoundError("Customer or contact not found"));
     }
     if (input.dealId) {
-      const deal = await this.deals.findById(ctx.tenantId, input.dealId, ctx.transaction);
-      if (!deal) {
+      const dealPartyId =
+        input.partyId && ctx.transaction
+          ? await this.deals.getPartyIdForActivityLink(ctx.tenantId, input.dealId, ctx.transaction)
+          : (await this.deals.findById(ctx.tenantId, input.dealId, ctx.transaction))?.partyId;
+      if (!dealPartyId) {
         return err(new NotFoundError("Deal not found"));
       }
       if (
         input.partyId &&
         !(
           await this.parties.identityGroupIds(ctx.tenantId, input.partyId, ctx.transaction)
-        ).includes(deal.partyId)
+        ).includes(dealPartyId)
       ) {
         return err(new ValidationError("The deal belongs to a different customer or contact"));
       }

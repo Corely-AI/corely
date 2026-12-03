@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { isOk } from "@corely/kernel";
+import { isErr, isOk, NotFoundError } from "@corely/kernel";
 import { EnrollEntityUseCase } from "./enroll-entity.usecase";
 import { SequenceAggregate } from "../../../domain/sequence.aggregate";
 import { LeadAggregate } from "../../../domain/lead.aggregate";
 
 describe("EnrollEntityUseCase", () => {
-  it("is idempotent for the same sequence + lead + deal context", async () => {
+  const setup = () => {
     const created: Array<{ id: string; sequenceId: string; leadId?: string; dealId?: string }> = [];
     const findBySequenceLeadDealContext = vi.fn(
       async (tenantId: string, sequenceId: string, leadId: string, dealId: string) => {
@@ -96,6 +96,7 @@ describe("EnrollEntityUseCase", () => {
       getStageTransitions: vi.fn(),
     };
 
+    const identityExists = vi.fn(async () => false);
     const useCase = new EnrollEntityUseCase(
       enrollmentRepo as any,
       sequenceRepo as any,
@@ -105,10 +106,34 @@ describe("EnrollEntityUseCase", () => {
       { enqueue: vi.fn() } as any,
       { run: async (_key: string, fn: () => Promise<unknown>) => fn() } as any,
       { newId: vi.fn(() => "enrollment-1") } as any,
-      { now: () => new Date("2026-03-02T10:00:00.000Z") } as any
+      { now: () => new Date("2026-03-02T10:00:00.000Z") } as any,
+      { identityExists }
     );
 
     const ctx = { tenantId: "tenant-1", userId: "user-1", correlationId: "corr-1" };
+    return { useCase, ctx, enrollmentRepo, findBySequenceLeadDealContext, identityExists };
+  };
+
+  it("rejects a direct Party enrollment without a matching identity in the tenant", async () => {
+    const { useCase, ctx, enrollmentRepo, identityExists } = setup();
+
+    const result = await useCase.execute(
+      {
+        sequenceId: "seq-1",
+        entityType: "party",
+        entityId: "missing-party",
+        contextDealId: "deal-1",
+      },
+      ctx
+    );
+
+    expect(identityExists).toHaveBeenCalledWith(ctx.tenantId, "missing-party");
+    expect(isErr(result) && result.error).toBeInstanceOf(NotFoundError);
+    expect(enrollmentRepo.create).not.toHaveBeenCalled();
+  });
+
+  it("is idempotent for the same sequence + lead + deal context", async () => {
+    const { useCase, ctx, enrollmentRepo, findBySequenceLeadDealContext } = setup();
     const first = await useCase.execute(
       {
         sequenceId: "seq-1",

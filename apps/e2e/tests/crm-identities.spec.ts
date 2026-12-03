@@ -57,7 +57,7 @@ test("edits and restores a person with a linked company", async ({
   await expect(page.getByRole("link", { name: "Edit", exact: true })).toBeVisible();
   await expect(
     page.getByText(
-      "Saving a company replaces the current company links. Choose No company to remove them.",
+      "Saving a company selection replaces all existing company links for this person. Choose No company to remove them.",
       { exact: true }
     )
   ).toBeVisible();

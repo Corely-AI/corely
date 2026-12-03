@@ -90,6 +90,17 @@ describe("GetDealAiRecommendationsUseCase", () => {
       ],
     });
     expect(await list()).not.toContain("stageMove");
+    pipeline.getById.mockResolvedValue({
+      ...(await pipeline.getById(ctx.tenantId, deal.pipelineId)),
+      stages: [
+        { id: "discovery", name: "Discovery", isClosedStage: false, orderIndex: 0 },
+        { id: "review", name: "Review", isClosedStage: false, orderIndex: 1 },
+        { id: "proposal", name: "Proposal", isClosedStage: false, orderIndex: 2 },
+      ],
+    });
+    expect(await list()).not.toContain("stageMove");
+    deal.moveToStage("review", now);
+    expect(await list()).toContain("stageMove");
     deal.markWon(now, now);
     expect(await list()).not.toContain("stageMove");
     expect(await list(true)).not.toContain("stageMove");

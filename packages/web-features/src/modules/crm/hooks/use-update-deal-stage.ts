@@ -16,6 +16,7 @@ type UpdateDealStageVars = {
 };
 
 type MutationContext = {
+  listKey: ReturnType<typeof dealsListQueryKey>;
   previousList: { deals: DealDto[]; nextCursor?: string } | undefined;
 };
 
@@ -49,21 +50,20 @@ export function useUpdateDealStage() {
         });
       }
 
-      return { previousList };
+      return { previousList, listKey };
     },
 
-    onError: (error, { dealId, listParams }, context) => {
+    onError: (error, { dealId }, context) => {
       // Roll back optimistic update
-      const listKey = dealsListQueryKey(listParams, activeWorkspaceId);
       if (context?.previousList !== undefined) {
-        queryClient.setQueryData(listKey, context.previousList);
+        queryClient.setQueryData(context.listKey, context.previousList);
       }
       toast.error(normalizeError(error).detail || "Failed to move deal. Changes reverted.");
       void queryClient.invalidateQueries({ queryKey: dealQueryKeys.detail(dealId) });
     },
 
-    onSettled: (_data, _error, { dealId, listParams }) => {
-      const listKey = dealsListQueryKey(listParams, activeWorkspaceId);
+    onSettled: (_data, _error, { dealId, listParams }, context) => {
+      const listKey = context?.listKey ?? dealsListQueryKey(listParams, activeWorkspaceId);
       void queryClient.invalidateQueries({ queryKey: listKey });
       void queryClient.invalidateQueries({ queryKey: dealQueryKeys.detail(dealId) });
     },

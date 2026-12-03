@@ -3110,7 +3110,7 @@
       "add": "Notiz hinzufügen"
     },
     "directory": {
-      "companyHelp": "Das Speichern eines Unternehmens ersetzt die aktuellen Unternehmensverknüpfungen. Wählen Sie Kein Unternehmen, um sie zu entfernen.",
+      "companyHelp": "Wenn Sie ein Unternehmen auswählen und speichern, werden alle bestehenden Unternehmensverknüpfungen dieser Person ersetzt. Wählen Sie Kein Unternehmen, um alle Verknüpfungen zu entfernen.",
       "people": "Personen",
       "companies": "Unternehmen",
       "newPerson": "Neue Person",
@@ -3131,7 +3131,8 @@
       "company": "Unternehmen",
       "searchCompanies": "Unternehmen suchen",
       "noCompany": "Kein Unternehmen",
-      "open": "Öffnen"
+      "open": "Öffnen",
+      "retryCompanySave": "Vorherige Firmenänderung erneut versuchen"
     },
     "dashboard": {
       "title": "CRM Dashboard",
@@ -3367,7 +3368,7 @@
       "newTitle": "Neuer Account",
       "editTitle": "Account bearbeiten",
       "identityTitle": "Identität",
-      "identityDescription": "Kontaktinformationen werden im Party-Datensatz gespeichert",
+      "identityDescription": "Kontaktinformationen, die in verbundenen Apps gemeinsam genutzt werden",
       "accountNameRequired": "Account-Name *",
       "websitePlaceholder": "https://...",
       "industry": "Branche",
@@ -3699,6 +3700,7 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}"
     },
     "pipelineManagement": {

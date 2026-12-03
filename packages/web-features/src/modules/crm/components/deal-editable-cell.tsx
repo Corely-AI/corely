@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { EditDealCellSchema, type DealDto, type EditDealCell } from "@corely/contracts";
 import { Button, Input } from "@corely/ui";
 import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
+import { dealQueryKeys } from "../hooks/useDeal";
+
+type DealPage = { deals: DealDto[]; nextCursor?: string };
 
 export function DealEditableCell({
   deal,
@@ -20,22 +25,39 @@ export function DealEditableCell({
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
+  const { activeWorkspaceId } = useWorkspace();
   const trigger = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
   const restoreFocus = useRef(false);
-  useEffect(() => {
-    if (!editing && restoreFocus.current) {
-      trigger.current?.focus();
-      restoreFocus.current = false;
-    }
-  }, [editing]);
   const [value, setValue] = useState("");
   const [validation, setValidation] = useState(false);
   const request = useRef<{ signature: string; key: string }>();
   const expectedVersion = useRef(deal.version ?? 0);
   const mutation = useMutation({
     mutationFn: (input: EditDealCell) => crmApi.editDealCell(deal.id, input),
-    onSuccess: () => {
+    onMutate: () => ({
+      listKey: workspaceQueryKeys.deals.list({}, activeWorkspaceId).slice(0, -1),
+    }),
+    onSuccess: async (updated, _input, context) => {
+      const detailKey = dealQueryKeys.detail(updated.id);
+      const list = { queryKey: context.listKey };
+      await Promise.all([
+        client.cancelQueries({ queryKey: detailKey, exact: true }),
+        client.cancelQueries(list),
+      ]);
+
+      const replace = (previous: DealDto) =>
+        previous.id === updated.id && (previous.version ?? 0) <= (updated.version ?? 0)
+          ? updated
+          : previous;
+      const patchPage = (page: DealPage) => ({ ...page, deals: page.deals.map(replace) });
+      client.setQueryData<DealDto>(detailKey, (previous) => previous && replace(previous));
+      client.setQueriesData<DealPage | InfiniteData<DealPage>>(list, (previous) => {
+        if (previous && "pages" in previous) {
+          return { ...previous, pages: previous.pages.map(patchPage) };
+        }
+        return previous && "deals" in previous ? patchPage(previous) : previous;
+      });
       restoreFocus.current = true;
       setEditing(false);
     },
@@ -43,6 +65,12 @@ export function DealEditableCell({
       void client.invalidateQueries();
     },
   });
+  useEffect(() => {
+    if (!editing && !mutation.isPending && restoreFocus.current) {
+      trigger.current?.focus();
+      restoreFocus.current = false;
+    }
+  }, [editing, mutation.isPending]);
   const label =
     field === "amountCents"
       ? t("crm.table.amountInput", { currency: deal.currency })
@@ -57,6 +85,9 @@ export function DealEditableCell({
     request.current = undefined;
   }
   function save() {
+    if (mutation.isPending) {
+      return;
+    }
     const raw =
       field === "title"
         ? value
@@ -147,6 +178,7 @@ export function DealEditableCell({
       {enabled && deal.status === "OPEN" && (
         <Button
           ref={trigger}
+          disabled={mutation.isPending}
           size="icon"
           variant="ghost"
           aria-label={t("crm.table.editField", { field: label, title: deal.title })}

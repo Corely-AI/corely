@@ -67,6 +67,8 @@ const DealKanbanCardContent: FC<
             {...drag?.listeners}
             className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             aria-label={uiCopy("drag-deal")}
+            disabled={isDragging}
+            tabIndex={isDragging ? -1 : undefined}
             onClick={(e) => e.stopPropagation()}
           >
             <GripVertical className="h-4 w-4" />

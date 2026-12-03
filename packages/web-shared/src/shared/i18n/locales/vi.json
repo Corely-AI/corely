@@ -3121,7 +3121,7 @@
       "add": "Thêm ghi chú"
     },
     "directory": {
-      "companyHelp": "Lưu công ty sẽ thay thế các liên kết công ty hiện tại. Chọn Không có công ty để xóa các liên kết.",
+      "companyHelp": "Lưu lựa chọn công ty sẽ thay thế tất cả liên kết công ty hiện có của người này. Chọn Không có công ty để xóa tất cả các liên kết đó.",
       "people": "Mọi người",
       "companies": "Công ty",
       "newPerson": "Thêm người",
@@ -3142,7 +3142,8 @@
       "company": "Công ty",
       "searchCompanies": "Tìm công ty",
       "noCompany": "Không có công ty",
-      "open": "Mở"
+      "open": "Mở",
+      "retryCompanySave": "Thử lại thay đổi công ty trước đó"
     },
     "dashboard": {
       "title": "Bảng điều khiển CRM",
@@ -3378,7 +3379,7 @@
       "newTitle": "Tài khoản mới",
       "editTitle": "Sửa tài khoản",
       "identityTitle": "Thông tin định danh",
-      "identityDescription": "Thông tin liên hệ được lưu trong bản ghi Party",
+      "identityDescription": "Thông tin liên hệ dùng chung giữa các ứng dụng được kết nối",
       "accountNameRequired": "Tên tài khoản *",
       "websitePlaceholder": "https://...",
       "industry": "Ngành",
@@ -3710,6 +3711,7 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
       "weighted": "Giá trị theo xác suất {{amount}}"
     },
     "pipelineManagement": {

@@ -2,8 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Inject,
-  NotFoundException,
   Param,
   Patch,
   Post,
@@ -20,13 +18,8 @@ import {
   PartyEmploymentSchema,
   UpdateCustomerInputSchema,
 } from "@corely/contracts";
-import {
-  PARTY_QUERY_PORT,
-  type PartyQueryPort,
-  PartyApplication,
-  PartyCompanyService,
-  IdentityMergeService,
-} from "../../../party/public";
+import { PartyApplication, PartyCompanyService, IdentityMergeService } from "../../../party/public";
+import { CrmIdentityQueryService } from "../../application/services/crm-identity-query.service";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
@@ -43,7 +36,7 @@ import {
 @RequireApp("crm")
 export class CrmIdentitiesController {
   constructor(
-    @Inject(PARTY_QUERY_PORT) private readonly parties: PartyQueryPort,
+    private readonly identities: CrmIdentityQueryService,
     private readonly app: PartyApplication,
     private readonly merging: IdentityMergeService,
     private readonly employment: PartyCompanyService
@@ -51,7 +44,7 @@ export class CrmIdentitiesController {
   @Get()
   @RequirePermission("crm.deals.read", "party.customers.read")
   list(@Query() query: Record<string, unknown>, @Req() req: Request) {
-    return this.parties.listSalesIdentities(
+    return this.identities.list(
       buildUseCaseContext(req).tenantId,
       ListCrmIdentitiesSchema.parse({
         ...query,
@@ -63,11 +56,7 @@ export class CrmIdentitiesController {
   @Get(":id")
   @RequirePermission("crm.deals.read", "party.customers.read")
   async get(@Param("id") id: string, @Req() req: Request) {
-    const identity = await this.parties.getSalesIdentity(buildUseCaseContext(req).tenantId, id);
-    if (!identity) {
-      throw new NotFoundException("Identity not found");
-    }
-    return identity;
+    return this.identities.get(buildUseCaseContext(req).tenantId, id);
   }
   @Post()
   @RequirePermission("crm.deals.manage", "party.customers.manage")
@@ -82,7 +71,7 @@ export class CrmIdentitiesController {
       buildUseCaseContext(req)
     );
     const { customer } = mapResultToHttp(result);
-    return this.parties.getSalesIdentity(buildUseCaseContext(req).tenantId, customer.id);
+    return this.identities.get(buildUseCaseContext(req).tenantId, customer.id);
   }
   @Patch(":id")
   @RequirePermission("crm.deals.manage", "party.customers.manage", "party.customers.read")

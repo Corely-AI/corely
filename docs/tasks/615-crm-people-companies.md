@@ -27,3 +27,12 @@
 
 Based on development. The related-record access work is tracked in PR #636 and sequence work in
 PR #632 under prerequisite #614.
+
+## Company retry verification
+
+Seven Backoffice component tests passed. The tests distinguish a recovered company command
+from a new choice and keep the original company snapshot if the list refreshes before Save.
+Chromium rendered the English People detail component with synthetic data at 1440 × 900 and
+390 × 844. After a reload, **Retry previous company change** reused its stored command,
+kept the current company visible, and cleared the retry control.
+[Desktop](./615-assets/desktop-company-retry.png) · [Mobile](./615-assets/mobile-company-retry.png)

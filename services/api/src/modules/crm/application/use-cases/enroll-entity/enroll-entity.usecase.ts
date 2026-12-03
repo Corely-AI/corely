@@ -17,6 +17,7 @@ import {
   type IdempotencyPort,
 } from "@corely/kernel";
 import { EnrollEntityInput } from "@corely/contracts";
+import { PARTY_QUERY_PORT, type PartyQueryPort } from "../../../../party/public";
 import {
   ENROLLMENT_REPO_PORT,
   type EnrollmentRepoPort,
@@ -44,7 +45,8 @@ export class EnrollEntityUseCase extends BaseUseCase<EnrollEntityInput, { enroll
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(IDEMPOTENCY_PORT) idempotency: IdempotencyPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(PARTY_QUERY_PORT) private readonly parties: Pick<PartyQueryPort, "identityExists">
   ) {
     super({ logger: new NestLoggerAdapter(), idempotency });
   }
@@ -76,6 +78,9 @@ export class EnrollEntityUseCase extends BaseUseCase<EnrollEntityInput, { enroll
         partyId = lead.convertedPartyId;
       }
     } else if (input.entityType === "party") {
+      if (!(await this.parties.identityExists(ctx.tenantId, input.entityId))) {
+        return err(new NotFoundError("Customer or contact not found"));
+      }
       partyId = input.entityId;
       dealId = input.contextDealId ?? undefined;
     } else {

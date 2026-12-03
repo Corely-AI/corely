@@ -10,6 +10,7 @@ import {
   TableHead,
   TableCell,
   Checkbox,
+  TableLoadingSkeleton,
 } from "@corely/ui";
 import { useTranslation } from "react-i18next";
 import { DealEditableCell } from "./deal-editable-cell";
@@ -17,6 +18,7 @@ import { DealStatusBadge } from "./DealStatusBadge";
 
 export function DealsTable({
   deals,
+  isLoading,
   columns,
   stages,
   canManage,
@@ -25,6 +27,7 @@ export function DealsTable({
   onPage,
 }: {
   deals: DealDto[];
+  isLoading: boolean;
   columns: DealTableColumn[];
   stages: PipelineStage[];
   canManage: boolean;
@@ -72,9 +75,11 @@ export function DealsTable({
   }
   return (
     <div className="space-y-3" data-testid="crm-deals-list">
-      <p role="status" className="text-sm text-muted-foreground">
-        {t("crm.table.selected", { count: selectedIds.length })}
-      </p>
+      {!isLoading && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("crm.table.selected", { count: selectedIds.length })}
+        </p>
+      )}
       <div className="rounded-lg border bg-card overflow-x-auto">
         <Table className="min-w-[760px]" tabIndex={0}>
           <caption className="sr-only">{t("crm.table.caption")}</caption>
@@ -84,6 +89,7 @@ export function DealsTable({
                 <Checkbox
                   className="h-4 w-4"
                   aria-label={t("crm.table.selectPage")}
+                  disabled={isLoading}
                   checked={deals.length > 0 && selectedIds.length === deals.length}
                   onCheckedChange={(selectedValue) =>
                     setSelected(
@@ -99,41 +105,45 @@ export function DealsTable({
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {deals.map((deal) => (
-              <TableRow key={deal.id}>
-                <TableCell>
-                  <Checkbox
-                    className="h-4 w-4"
-                    aria-label={t("crm.table.selectRecord", { title: deal.title })}
-                    checked={selected.has(deal.id)}
-                    onCheckedChange={(selectedValue) =>
-                      setSelected((previous) => {
-                        const next = new Set(previous);
-                        if (selectedValue === true) {
-                          next.add(deal.id);
-                        } else {
-                          next.delete(deal.id);
-                        }
-                        return next;
-                      })
-                    }
-                  />
-                </TableCell>
-                {columns.map((field) => (
-                  <TableCell key={field} className="min-w-28">
-                    {cell(deal, field)}
+          <TableBody data-testid={isLoading ? "crm-deals-list-skeleton" : undefined}>
+            {isLoading ? (
+              <TableLoadingSkeleton columns={columns.length + 1} label={t("common.loading")} />
+            ) : (
+              deals.map((deal) => (
+                <TableRow key={deal.id}>
+                  <TableCell>
+                    <Checkbox
+                      className="h-4 w-4"
+                      aria-label={t("crm.table.selectRecord", { title: deal.title })}
+                      checked={selected.has(deal.id)}
+                      onCheckedChange={(selectedValue) =>
+                        setSelected((previous) => {
+                          const next = new Set(previous);
+                          if (selectedValue === true) {
+                            next.add(deal.id);
+                          } else {
+                            next.delete(deal.id);
+                          }
+                          return next;
+                        })
+                      }
+                    />
                   </TableCell>
-                ))}
-              </TableRow>
-            ))}
+                  {columns.map((field) => (
+                    <TableCell key={field} className="min-w-28">
+                      {cell(deal, field)}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
-          disabled={!cursor}
+          disabled={isLoading || !cursor}
           onClick={() => {
             setSelected(new Set());
             onPage();
@@ -143,7 +153,7 @@ export function DealsTable({
         </Button>
         <Button
           variant="outline"
-          disabled={!nextCursor}
+          disabled={isLoading || !nextCursor}
           onClick={() => {
             setSelected(new Set());
             onPage(nextCursor);

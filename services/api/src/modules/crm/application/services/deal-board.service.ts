@@ -72,7 +72,7 @@ export class DealBoardService {
               dealId,
               deal.pipelineId,
               input.stageId,
-              input.beforeDealId,
+              input,
               locked
             );
             const payload = {

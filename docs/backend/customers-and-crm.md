@@ -1,8 +1,7 @@
 # Customers and CRM
 
-Customers keeps customer information organized across business apps and is available by default.
-CRM tracks leads, deals, and follow-ups using the same Party identities when a host administrator
-enables it for the organization.
+Customers keeps customer information organized across business apps. CRM tracks leads, deals, and
+follow-ups using the same Party identities. Both are provisioned for new organizations.
 
 ## Ownership and access
 
@@ -37,9 +36,12 @@ Older conversion results and deals created without a company may omit `companyId
 
 The conversion wizard offers exact email matches for explicit selection, existing customer/contact
 and company selectors, and **Create a deal** enabled by default. Clearing it converts only the
-identity links. `POST /crm/leads/:id/convert` accepts `createDeal: false` and returns `deal: null`
-for that mode. Omitted flags retain deal creation and the existing replay fingerprint. The converted
-lead stores its primary Party, selected company and optional deal, with links on its detail page.
+identity links and returns `deal: null`. The converted lead stores its primary Party, selected
+company and optional Deal, with links on its detail page.
+The Backoffice wizard sends explicit choices to `POST /crm/leads/:id/convert-with-deal` or
+`POST /crm/leads/:id/convert-without-deal`. Older APIs reject both routes, preserving the user's
+selected identity and Deal options during a cutover. Clients using the existing `/convert` route
+continue to create a Deal by default.
 No-deal conversion emits `crm.lead.identity.converted`; existing deal conversion keeps
 `crm.lead.converted` with a non-null deal ID. Both commit their links, replay, audit and event together.
 
@@ -98,14 +100,23 @@ cards by cursor. Counts and currency-specific totals include every deal in the s
 Weighted amounts apply each deal’s saved probability, using zero when it has no probability.
 Use the drag handle with a pointer, or focus it and use Space, arrow keys and Space to move a card.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c76b8fe8673571b32331eb8db0ba5cdf90be81cd22f7c1b03f3bd385fcee259c -->
+
 An authorized administrator can name a pipeline, order its open stages, and assign optional stage
 colors and default probabilities. Removing a stage with open deals requires an open destination
-in the same pipeline. The stage ID remains available for deal history. Archive a named pipeline
+in the same pipeline. One update can relocate up to 1,000 open deals across the removed stages.
+Above that limit, move deals first and retry. The stage ID remains available for deal history. Archive a named pipeline
 after closing its open deals. Archived pipelines remain available for viewing or restoration.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - `GET /crm/deals/board-totals` returns stage counts and separate totals for each currency.
   `POST /crm/deals/:id/reorder` requires a deal version and a replay key. It moves the card before
-  a selected card in the destination stage, or appends it when the destination ID is null.
+  `beforeDealId` in the destination stage. Set `beforeDealId` to null and pass `afterDealId`
+  to place it immediately after a card, even when later cards are on an unloaded page.
+  Set `beforeDealId` to null and omit `afterDealId` to append.
 - `GET /crm/pipelines` lists the organization's pipelines. `GET /crm/pipelines/:id` returns the
   configuration and version. `POST /crm/pipelines` uses an idempotency key and
   `PATCH /crm/pipelines/:id` requires `expectedVersion` for updates.
@@ -139,14 +150,15 @@ No database migration is needed for saved views. Deploy matching API and Backoff
 
 ## Defaults and self-hosted upgrades
 
-The workspace template includes Customers in the default install policy. CRM requires an enabled
-installation, an enabled entitlement, and effective Customers access.
+The workspace template includes Customers in the default install policy. Signup and host tenant
+creation install both apps transactionally and set the new organization's CRM entitlement. CRM
+access requires an enabled installation, an enabled entitlement, and effective Customers access.
 
 Deploy matching API and Backoffice images through the normal [self-hosted workflow](../devops/DOCKER.md).
-Signup and host tenant creation provision Customers using the existing database schema. Existing
-tenants and seed-created tenants reconcile missing default installations on the first authorized
+Existing and seed-created tenants reconcile missing Customers installations on the first authorized
 menu or workspace configuration read. An authorized Customers API call can also initialize Customers.
-Workspace creation uses the same tenant installation records.
+Provisioning uses the existing database schema. Existing organizations can activate CRM through host
+administration. Workspace creation uses the same tenant installation records.
 
 Reconciliation inserts missing rows under the existing tenant/app uniqueness constraint and a
 tenant transaction lock. It preserves disabled installations, explicit entitlement values, roles,
@@ -158,9 +170,23 @@ grant receive the pipeline-management grant. Other existing roles keep their ass
 Host administrators can enable or disable CRM from the tenant Apps tab. When CRM is disabled, its
 routes and APIs deny access, and its records remain available for reactivation. Disable dependent apps before disabling
 Customers. Reconciliation and administrative changes use the same tenant lock. Rolling back the API
-and web revision retains installation rows and business records. Once named pipelines are in use,
-verify that the previous API and Backoffice can serve the intended sales workflows before rolling
-back. Older revisions use the legacy default-stage configuration when interpreting deal stages.
+and web revision retains installation rows, explicit CRM entitlements, and business records.
+Host administrators can disable CRM for individual organizations to reverse activation.
+Older API revisions interpret
+every deal through the legacy default stages and can write without advancing the deal version.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bd5552c75994640cd87058bef293a75844816056de9c1dd4b59d4a696b83a206 -->
+
+Before reverting to an older API, pause CRM writes for every organization, including those with
+unchanged default stages. Block incoming write requests and pause scheduled jobs and inbound reply
+processing. Let in-flight writes finish before switching revisions. Keep writes paused throughout the
+rollback and until a compatible API is fully restored, so delayed requests cannot reach an older API
+that ignores deal versions. If a legacy revision accepted writes, reconcile the affected deal stages
+and transition history against the current pipeline configuration before reopening writes.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Duplicate review and merge
 
@@ -189,17 +215,17 @@ alias columns when rolling back the application; do not remove source records or
 
 ## Navigation and verification
 
-The Backoffice app directory shows Customers by default and adds CRM for authorized users after
-activation. While working in CRM, the sidebar includes Customers for users with Party read access.
+The Backoffice app directory shows Customers and CRM to authorized users after new-organization
+onboarding. While working in CRM, the sidebar includes Customers for users with Party read access.
 Suppliers remains in its platform experience. Invoice and Booking selectors keep using Party
 without adding CRM navigation.
 
 Run these checks with synthetic organizations in an isolated environment.
 
-1. As a new owner, open Apps and launch Customers. Verify CRM is absent from Apps and a direct CRM
-   link denies access.
-2. Enable CRM from host administration. Verify the CRM card appears, create a deal from a customer
-   detail page, and complete a follow-up.
+1. As a new owner, open Apps and launch both Customers and CRM. Create a deal from a customer detail
+   page and complete a follow-up.
+2. In an older organization without CRM activation, verify Customers opens, the CRM card is absent,
+   and a direct CRM link denies access. Enable CRM from host administration and verify it appears.
 3. Give a member Customers read only. Verify customer details open and no deal request is sent.
    Open a CRM deal URL and verify access is denied. With deal manage and customer read, verify the
    picker works and quick-create is unavailable.

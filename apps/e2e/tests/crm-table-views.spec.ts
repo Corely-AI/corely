@@ -152,4 +152,6 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await removeView.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(viewSelector).toContainText("Current table");
+  await page.reload();
+  await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Current table");
 });

@@ -33,6 +33,8 @@ import type { DealAggregate } from "../domain/deal.aggregate";
 export const isOpenPipelineStage = (stage: PipelineStage) =>
   !stage.isClosedStage && !stage.isRetired;
 
+const MAX_RETIREMENT_DEALS = 1_000;
+
 const buildStages = (
   editable: CreateDealPipeline["stages"],
   previous: PipelineStage[]
@@ -192,6 +194,16 @@ export class DealPipelineService {
     tx: TransactionContext
   ) {
     await this.deals.update(ctx.tenantId, deal, tx);
+    if (deal.stageId !== fromStageId) {
+      await this.deals.reorder(
+        ctx.tenantId,
+        deal.id,
+        deal.pipelineId,
+        deal.stageId,
+        { beforeDealId: null },
+        tx
+      );
+    }
     await this.deals.recordStageTransition(
       {
         tenantId: ctx.tenantId,
@@ -268,7 +280,13 @@ export class DealPipelineService {
     ctx: UseCaseContext,
     tx: TransactionContext
   ) {
-    const deals = await this.deals.findOpenPipelineDeals(ctx.tenantId, id, retired, undefined, tx);
+    const deals = await this.deals.findOpenPipelineDeals(
+      ctx.tenantId,
+      id,
+      retired,
+      destination ? MAX_RETIREMENT_DEALS + 1 : 1,
+      tx
+    );
     if (!deals.length) {
       return;
     }
@@ -279,11 +297,20 @@ export class DealPipelineService {
         CRM_PIPELINE_CONFLICT_CODES.destinationRequired
       );
     }
-    for (const deal of deals) {
-      const fromStageId = deal.stageId;
-      deal.moveToStage(destination, this.clock.now());
-      await this.persistTransition(deal, fromStageId, ctx, tx);
+    if (deals.length > MAX_RETIREMENT_DEALS) {
+      throw new ConflictError(
+        `Move deals out of the retiring stages first. At most ${MAX_RETIREMENT_DEALS} can be relocated at once.`
+      );
     }
+    await this.deals.relocateOpenDeals(
+      ctx.tenantId,
+      deals,
+      destination,
+      this.clock.now(),
+      ctx.userId,
+      ctx.correlationId,
+      tx
+    );
   }
 
   private async recordPipelineChange(

@@ -5,6 +5,7 @@ import {
   AUDIT_PORT,
   OUTBOX_PORT,
   TRANSACTIONAL_IDEMPOTENCY_PORT,
+  ConflictError,
   NotFoundError,
   ValidationError,
   type AuditPort,
@@ -33,9 +34,10 @@ export class PartyCompanyService {
     return { companies: await this.links.list(ctx.tenantId, personId) };
   }
   async set(personId: string, input: PartyEmployment, ctx: UseCaseContext) {
-    const hash = createHash("sha256")
-      .update(JSON.stringify([personId, input.companyId]))
-      .digest("hex");
+    const expected = input.expectedCompanyIds?.slice().sort();
+    const fingerprint =
+      expected === undefined ? [personId, input.companyId] : [personId, input.companyId, expected];
+    const hash = createHash("sha256").update(JSON.stringify(fingerprint)).digest("hex");
     const change = async (tx: TransactionContext) => {
       await this.links.lock(
         ctx.tenantId,
@@ -48,6 +50,13 @@ export class PartyCompanyService {
       }
       if (person.archivedAt) {
         throw new ValidationError("Restore the person before changing their company");
+      }
+      if (expected !== undefined) {
+        const current = await this.links.list(ctx.tenantId, personId, tx);
+        const companyIds = current.map(({ id }) => id).sort();
+        if (JSON.stringify(companyIds) !== JSON.stringify(expected)) {
+          throw new ConflictError("This person's companies changed. Reload and retry.");
+        }
       }
       if (input.companyId) {
         const company = await this.parties.getSalesIdentity(ctx.tenantId, input.companyId, tx);

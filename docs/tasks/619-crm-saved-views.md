@@ -28,6 +28,13 @@ Branch 619-crm-saved-views. Temporary base 618-crm-board-ordering (#637), which 
 - [Desktop table](619-assets/table-desktop.png)
 - [Phone table](619-assets/table-mobile.png)
 
+## Empty-response deletion check
+
+The shared client skips JSON parsing for successful view deletion responses, including an empty
+HTTP 200 response. A fresh Chromium run on the current table branch with the local integrated
+Docker API passed deletion, selection reset and reload, as well as the existing paging/edit/view
+journey. This is a client follow-up; earlier backend checks above were not rerun for it.
+
 ## Remaining limits
 
 This change delivers Deal tables and title editing on Deal details. People/Companies directory

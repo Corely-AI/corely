@@ -3146,7 +3146,7 @@
       "add": "Add note"
     },
     "directory": {
-      "companyHelp": "Saving a company replaces the current company links. Choose No company to remove them.",
+      "companyHelp": "Saving a company selection replaces all existing company links for this person. Choose No company to remove them.",
       "people": "People",
       "companies": "Companies",
       "newPerson": "New person",
@@ -3167,7 +3167,8 @@
       "company": "Company",
       "searchCompanies": "Search companies",
       "noCompany": "No company",
-      "open": "Open"
+      "open": "Open",
+      "retryCompanySave": "Retry previous company change"
     },
     "dashboard": {
       "title": "CRM Dashboard",
@@ -3403,7 +3404,7 @@
       "newTitle": "New Account",
       "editTitle": "Edit Account",
       "identityTitle": "Identity",
-      "identityDescription": "Contact information stored in Party record",
+      "identityDescription": "Contact information shared across connected apps",
       "accountNameRequired": "Account Name *",
       "websitePlaceholder": "https://...",
       "industry": "Industry",
@@ -3735,6 +3736,7 @@
       "customize": "Customize view"
     },
     "board": {
+      "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}"
     },
     "pipelineManagement": {

@@ -65,7 +65,8 @@ describe("CreateTenantUseCase", () => {
       new FakeClock(new Date("2024-01-01T00:00:00.000Z")),
       extKv,
       roleSeeder,
-      { withinTransaction: (work) => work({} as TransactionContext) }
+      { withinTransaction: (work) => work({} as TransactionContext) },
+      { provisionNewTenantSalesApps: async () => {} }
     );
   });
 

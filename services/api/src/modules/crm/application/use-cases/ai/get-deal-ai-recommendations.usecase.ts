@@ -39,6 +39,11 @@ type GetDealAiRecommendationsInput = {
   forceRefresh?: boolean;
 };
 
+function nextOpenStage(stages: PipelineStage[], stageId: string) {
+  const index = stages.findIndex((stage) => stage.id === stageId);
+  return index < 0 ? undefined : stages.slice(index + 1).find(isOpenPipelineStage);
+}
+
 @RequireTenant()
 @Injectable()
 export class GetDealAiRecommendationsUseCase extends BaseUseCase<
@@ -87,16 +92,18 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
               deal?.status === "OPEN"
                 ? await this.pipeline.getById(ctx.tenantId, deal.pipelineId)
                 : null;
+            const target =
+              deal && pipeline && !pipeline.isArchived
+                ? nextOpenStage(pipeline.stages, deal.stageId)
+                : undefined;
             return ok({
               ...parsed.data,
               recommendations: parsed.data.recommendations.filter(
                 (item) =>
                   item.type !== "stageMove" ||
-                  (!!pipeline &&
-                    !pipeline.isArchived &&
-                    pipeline.stages.some(
-                      (stage) => stage.id === item.suggestedStageId && isOpenPipelineStage(stage)
-                    ))
+                  (target !== undefined &&
+                    item.suggestedStageId === target.id &&
+                    item.toolCard.payload.stageId === target.id)
               ),
             });
           }
@@ -260,11 +267,7 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       5
     );
 
-    const currentStage = params.stages.findIndex((stage) => stage.id === params.stageId);
-    const nextStage =
-      currentStage >= 0
-        ? params.stages.slice(currentStage + 1).find(isOpenPipelineStage)
-        : undefined;
+    const nextStage = nextOpenStage(params.stages, params.stageId);
     const winProbability = params.health.winProbability ?? 0.5;
 
     if (params.status === "OPEN" && nextStage && winProbability >= 0.7) {

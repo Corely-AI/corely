@@ -41,8 +41,17 @@ export class ArchiveCustomerUseCase extends BaseUseCase<
       return err(new NotFoundError("Customer not found"));
     }
 
-    existing.archive(this.useCaseDeps.clock.now());
-    await this.useCaseDeps.partyRepo.updateCustomer(ctx.tenantId, existing);
+    const expectedUpdatedAt = existing.updatedAt;
+    const now = new Date(
+      Math.max(this.useCaseDeps.clock.now().getTime(), expectedUpdatedAt.getTime() + 1)
+    );
+    existing.archive(now);
+    await this.useCaseDeps.partyRepo.updateCustomer(
+      ctx.tenantId,
+      existing,
+      ctx.transaction,
+      expectedUpdatedAt
+    );
     return ok({ customer: toCustomerDto(existing) });
   }
 }

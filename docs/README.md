@@ -162,6 +162,7 @@ Specific feature implementation details.
 - [Accounting Frontend Progress](./features/ACCOUNTING_FRONTEND_PROGRESS.md)
 - [CRM Implementation Summary](./features/CRM_IMPLEMENTATION_SUMMARY.md)
 - [CRM AI](./features/crm-ai.md)
+- [CRM feature audit and delivery plan](./features/crm/crm-implementation-plan.md) — source evidence, data ownership, licensing, and verification
 - [Implementation Progress](./features/IMPLEMENTATION_PROGRESS.md)
 - [CMS Module](./features/CMS.md)
 - [Website Module](./features/website.md)

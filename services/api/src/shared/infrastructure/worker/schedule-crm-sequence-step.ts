@@ -9,15 +9,19 @@ export type ScheduleCrmSequenceStepInput = {
   stepId: string;
   runAt: Date;
   expectedRunAt?: Date;
+  checkpointSequence?: number;
   traceId?: string;
 };
 
-export async function scheduleCrmSequenceStep(input: ScheduleCrmSequenceStepInput): Promise<void> {
+export async function scheduleCrmSequenceStep(
+  input: ScheduleCrmSequenceStepInput
+): Promise<boolean> {
   const idempotencyKey = [
     "crm.sequence.executeStep",
     input.enrollmentId,
     input.stepId,
     input.runAt.toISOString(),
+    ...(input.checkpointSequence === undefined ? [] : ["checkpoint", input.checkpointSequence]),
   ].join(":");
 
   const result = await scheduleWorkerJob({
@@ -27,6 +31,9 @@ export async function scheduleCrmSequenceStep(input: ScheduleCrmSequenceStepInpu
       enrollmentId: input.enrollmentId,
       stepId: input.stepId,
       expectedRunAt: (input.expectedRunAt ?? input.runAt).toISOString(),
+      ...(input.checkpointSequence === undefined
+        ? {}
+        : { checkpointSequence: input.checkpointSequence }),
     },
     runAt: input.runAt,
     idempotencyKey,
@@ -38,4 +45,5 @@ export async function scheduleCrmSequenceStep(input: ScheduleCrmSequenceStepInpu
       `Failed to schedule crm.sequence.executeStep for enrollment=${input.enrollmentId} step=${input.stepId}`
     );
   }
+  return result.scheduled;
 }

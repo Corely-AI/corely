@@ -12,6 +12,7 @@ type DealProps = {
   stageId: string;
   pipelineId?: string;
   version?: number;
+  lastTransitionCommand?: string | null;
   amountCents: number | null;
   currency: string;
   expectedCloseDate: LocalDate | null;
@@ -36,6 +37,7 @@ export class DealAggregate {
   stageId: string;
   readonly pipelineId: string;
   version: number;
+  lastTransitionCommand: string | null;
   amountCents: number | null;
   currency: string;
   expectedCloseDate: LocalDate | null;
@@ -74,6 +76,7 @@ export class DealAggregate {
     this.companyId = props.companyId ?? null;
     this.stageId = props.stageId;
     this.pipelineId = props.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
+    this.lastTransitionCommand = props.lastTransitionCommand ?? null;
     this.version = props.version ?? 0;
     this.amountCents = props.amountCents;
     this.currency = props.currency;

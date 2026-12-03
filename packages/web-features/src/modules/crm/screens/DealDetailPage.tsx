@@ -519,7 +519,12 @@ export default function DealDetailPage() {
       } else if (recommendation.type === "stageMove") {
         const stageId = recommendation.toolCard.payload.stageId;
         if (stageId) {
-          await crmApi.moveDealStage(deal.id, stageId, deal.version);
+          await crmApi.moveDealStage(
+            deal.id,
+            stageId,
+            deal.version,
+            recommendation.toolCard.idempotencyKey
+          );
           toast.success(uiCopy("deal-stage-updated"));
         }
       } else if (recommendation.type === "closeDateUpdate") {
@@ -532,6 +537,9 @@ export default function DealDetailPage() {
       invalidateDealData(deal.id);
       setPendingRecommendation(null);
     } catch (error) {
+      if (recommendation.type === "stageMove") {
+        await queryClient.invalidateQueries({ queryKey: dealQueryKeys.detail(deal.id) });
+      }
       toast.error(getErrorMessage(error, "Failed to apply AI recommendation"));
     }
   };

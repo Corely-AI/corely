@@ -58,7 +58,7 @@ export const DealHeader: React.FC<DealHeaderProps> = ({
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="space-y-2">
         <div className="flex items-center gap-3">
-          <DealEditableCell deal={deal} field="title" enabled={!!onEdit}>
+          <DealEditableCell key={deal.id} deal={deal} field="title" enabled={!!onEdit}>
             <h1 className="text-h1 text-foreground">{deal.title}</h1>
           </DealEditableCell>
           <DealStatusBadge status={deal.status} />

@@ -4,7 +4,12 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
-import type { PartyKind } from "@corely/contracts";
+import {
+  PartyEmploymentSchema,
+  type PartyDto,
+  type PartyEmployment,
+  type PartyKind,
+} from "@corely/contracts";
 import { CrmIdentityMerge } from "./crm-identity-merge";
 import { CrmPartyTimeline } from "./crm-party-timeline";
 import {
@@ -45,6 +50,9 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
   });
   if (query.isPending) {
     return <LoadingSkeleton variant="detail" label={t("common.loading")} />;
+  }
+  if (query.isError && normalizeError(query.error).status === 404) {
+    return <p className="p-6">{t("crm.directory.notFound")}</p>;
   }
   if (query.isError) {
     return (
@@ -153,18 +161,48 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
-        <CompanyEditor personId={id} disabled={!canManage || !!identity.archivedAt} />
+        <CompanyEditor
+          key={JSON.stringify(key("company-editor", id))}
+          personId={id}
+          disabled={!canManage || !!identity.archivedAt || !!identity.mergedIntoPartyId}
+        />
       )}
     </div>
   );
 }
 
+type CompanyOption = Pick<PartyDto, "id" | "displayName" | "archivedAt">;
+
 function CompanyEditor({ personId, disabled }: { personId: string; disabled: boolean }) {
   const { t } = useTranslation();
   const { key, invalidate } = useCrmIdentityContext();
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<string | undefined>();
-  const requests = useRef(new Map<string, string>());
+  const [selection, setSelection] = useState<{
+    company: CompanyOption | null;
+    expectedCompanyIds: string[];
+  }>();
+  const selected = selection?.company;
+  const request = useRef<PartyEmployment>();
+  const requestKey = JSON.stringify(key("company-command", personId));
+  const [pendingRetry, setPendingRetry] = useState<PartyEmployment | undefined>(() => {
+    try {
+      const result = PartyEmploymentSchema.safeParse(
+        JSON.parse(sessionStorage.getItem(requestKey) ?? "null")
+      );
+      return result.success ? result.data : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  function clearRequest() {
+    request.current = undefined;
+    setPendingRetry(undefined);
+    try {
+      sessionStorage.removeItem(requestKey);
+    } catch {
+      // The command is already cleared in memory.
+    }
+  }
   const current = useQuery({
     queryKey: key("company", personId),
     queryFn: () => crmIdentitiesApi.company(personId),
@@ -177,25 +215,48 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
     enabled: !disabled,
   });
   const save = useMutation({
-    mutationFn: () => {
-      const companyId = selected || null;
-      const fingerprint = JSON.stringify([personId, companyId]);
-      if (!requests.current.has(fingerprint)) {
-        requests.current.set(fingerprint, crypto.randomUUID());
+    mutationFn: (command: PartyEmployment) => {
+      setPendingRetry(command);
+      try {
+        sessionStorage.setItem(requestKey, JSON.stringify(command));
+      } catch {
+        // Keep the command in memory while this screen is mounted.
       }
-      return crmIdentitiesApi.setCompany(personId, {
-        companyId,
-        idempotencyKey: requests.current.get(fingerprint)!,
-      });
+      return crmIdentitiesApi.setCompany(personId, command);
     },
-    onSuccess: () => {
-      requests.current.clear();
-      setSelected(undefined);
-      void invalidate();
+    onSuccess: async () => {
+      clearRequest();
+      await invalidate();
+      setSelection(undefined);
+    },
+    onError: async (error) => {
+      if (normalizeError(error).status === 409) {
+        clearRequest();
+        await invalidate();
+        setSelection(undefined);
+      }
     },
   });
-  const value = selected ?? current.data?.companies[0]?.id ?? "";
-  const options = new Map((current.data?.companies ?? []).map((company) => [company.id, company]));
+  function saveSelection() {
+    if (!selection || save.isPending) {
+      return;
+    }
+    request.current ??= {
+      companyId: selection.company?.id ?? null,
+      idempotencyKey: crypto.randomUUID(),
+      expectedCompanyIds: selection.expectedCompanyIds,
+    };
+    save.mutate(request.current);
+  }
+  const value =
+    selected === undefined ? (current.data?.companies[0]?.id ?? "") : (selected?.id ?? "");
+  const options = new Map<string, CompanyOption>();
+  if (selected) {
+    options.set(selected.id, selected);
+  }
+  for (const company of current.data?.companies ?? []) {
+    options.set(company.id, company);
+  }
   for (const company of companies.data?.items ?? []) {
     options.set(company.id, company);
   }
@@ -240,7 +301,14 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
                 id="person-company"
                 className="w-full"
                 value={value}
-                onValueChange={(selectedValue) => setSelected(selectedValue)}
+                disabled={save.isPending}
+                onValueChange={(selectedValue) => {
+                  request.current = undefined;
+                  setSelection({
+                    company: options.get(selectedValue) ?? null,
+                    expectedCompanyIds: current.data?.companies.map(({ id }) => id) ?? [],
+                  });
+                }}
               >
                 <CrmSelectItem value="">{t("crm.directory.noCompany")}</CrmSelectItem>
                 {[...options.values()].map((company) => (
@@ -261,12 +329,20 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
                   </Button>
                 </div>
               )}
-              <Button
-                disabled={selected === undefined || save.isPending}
-                onClick={() => save.mutate()}
-              >
-                {save.isPending ? t("common.saving") : t("common.save")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={selected === undefined || save.isPending} onClick={saveSelection}>
+                  {save.isPending ? t("common.saving") : t("common.save")}
+                </Button>
+                {selected === undefined && pendingRetry && (
+                  <Button
+                    variant="outline"
+                    disabled={save.isPending}
+                    onClick={() => save.mutate(pendingRetry)}
+                  >
+                    {t("crm.directory.retryCompanySave")}
+                  </Button>
+                )}
+              </div>
             </div>
           )}
         </>

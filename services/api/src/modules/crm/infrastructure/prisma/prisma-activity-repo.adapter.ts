@@ -459,26 +459,23 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     );
   }
 
-  async upsertWebhookEvent(input: UpsertWebhookEventInput): Promise<boolean> {
-    try {
-      await this.prisma.communicationWebhookEvent.create({
-        data: {
-          tenantId: input.tenantId,
-          providerKey: input.providerKey,
-          channelKey: input.channelKey,
-          externalMessageId: input.externalMessageId,
-          eventType: input.eventType,
-          eventTimestamp: input.eventTimestamp,
-          payload: (toJsonInput(input.payload) ?? {}) as Prisma.InputJsonValue,
-          activityId: input.activityId ?? null,
-        },
-      });
-      return true;
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        return false;
-      }
-      throw error;
-    }
+  async upsertWebhookEvent(
+    input: UpsertWebhookEventInput,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const { count } = await getPrismaClient(this.prisma, tx).communicationWebhookEvent.createMany({
+      data: {
+        tenantId: input.tenantId,
+        providerKey: input.providerKey,
+        channelKey: input.channelKey,
+        externalMessageId: input.externalMessageId,
+        eventType: input.eventType,
+        eventTimestamp: input.eventTimestamp,
+        payload: (toJsonInput(input.payload) ?? {}) as Prisma.InputJsonValue,
+        activityId: input.activityId ?? null,
+      },
+      skipDuplicates: true,
+    });
+    return count > 0;
   }
 }

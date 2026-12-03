@@ -64,6 +64,13 @@ test("configures a named pipeline and retires a stage without losing its deal", 
 
   const pipelineId = new URL(page.url()).searchParams.get("pipeline")!;
   expect(pipelineId).toBeTruthy();
+  const pipelineResponse = await request.get(`${apiUrl}/crm/pipelines/${pipelineId}`, { headers });
+  expect(pipelineResponse.ok()).toBe(true);
+  const pipelineStages = (await pipelineResponse.json()) as {
+    stages: Array<{ id: string; name: string }>;
+  };
+  const reviewStageId = pipelineStages.stages.find((stage) => stage.name === "Review")?.id;
+  expect(reviewStageId).toBeTruthy();
   const named = await request.post(`${apiUrl}/crm/deals`, {
     headers,
     data: { title: "Canal Books renewal", partyId, pipelineId },
@@ -80,11 +87,17 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await handle.focus();
   await handle.press("Space");
   await expect(page.getByTestId("crm-deal-drag-overlay")).toBeVisible();
+  await expect(
+    page.getByTestId("crm-deal-drag-overlay").locator('button:enabled,[href],[tabindex="0"]')
+  ).toHaveCount(0);
   await handle.press("Escape");
   await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
   await handle.press("Space");
   await expect(page.getByTestId("crm-deal-drag-overlay")).toBeVisible();
   await handle.press("ArrowRight");
+  await expect(page.getByRole("status")).toContainText(
+    `was moved over droppable area ${reviewStageId}.`
+  );
   await handle.press("Space");
   const checkMove = async () => {
     const response = await request.get(`${apiUrl}/crm/deals/${deal.id}`, { headers });
@@ -111,8 +124,42 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   deal.version = (await checkMove()).version;
   await expect(page.getByTestId(`crm-deal-kanban-card-${deal.id}`)).toHaveCount(1);
 
-  await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
+  const nextDeal = await request.post(`${apiUrl}/crm/deals`, {
+    headers,
+    data: { title: "Adjacent deal", partyId, pipelineId },
+  });
+  expect(nextDeal.ok()).toBe(true);
+  await page.reload();
+  const cards = target.getByTestId(/^crm-deal-kanban-card-/);
+  await expect(cards).toHaveCount(2);
+  const firstCardId = await cards.first().getAttribute("data-testid");
+  const secondCardId = await cards.last().getAttribute("data-testid");
+  if (!firstCardId || !secondCardId) {
+    throw new Error("Missing board cards");
+  }
+  const firstHandle = target.getByTestId(firstCardId).getByRole("button", { name: "Drag deal" });
+  const firstDealId = firstCardId.replace("crm-deal-kanban-card-", "");
+  const secondDealId = secondCardId.replace("crm-deal-kanban-card-", "");
+  await firstHandle.focus();
+  await firstHandle.press("Space");
+  await expect(
+    page.getByText(`was moved over droppable area ${firstDealId}.`, { exact: false })
+  ).toHaveCount(1);
+  await firstHandle.press("ArrowDown");
+  await expect(
+    page.getByText(`was moved over droppable area ${secondDealId}.`, { exact: false })
+  ).toHaveCount(1);
+  await firstHandle.press("Space");
+  await expect(cards.first()).toHaveAttribute("data-testid", secondCardId);
+  await expect(cards.last()).toHaveAttribute("data-testid", firstCardId);
+  await expect(cards.last().getByRole("button", { name: "Drag deal", exact: true })).toBeEnabled();
+  deal.version = (await checkMove()).version;
+  await page.reload();
+  await expect(cards.first()).toHaveAttribute("data-testid", secondCardId);
+  await expect(cards.last()).toHaveAttribute("data-testid", firstCardId);
+
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
   const desktopShot = testInfo.outputPath("desktop-pipeline-board.png");
   await page.screenshot({ path: desktopShot });
   await testInfo.attach("desktop-pipeline-board", { path: desktopShot, contentType: "image/png" });

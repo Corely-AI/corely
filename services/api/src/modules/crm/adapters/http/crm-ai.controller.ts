@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
+import { isErr, NotFoundError } from "@corely/kernel";
 import {
   ActivityAiExtractInputSchema,
   ActivityAiParseInputSchema,
@@ -123,6 +124,10 @@ export class CrmAiHttpController {
     const ctx = buildUseCaseContext(req);
     await this.links.assertValid(ctx.tenantId, { dealId: input.dealId });
     const result = await this.app.summarizeCommunicationAi.execute(input, ctx);
+    if (isErr(result) && result.error instanceof NotFoundError) {
+      // Preserve the existing not-found response from the global exception filter.
+      throw result.error;
+    }
     return mapResultToHttp(result);
   }
 

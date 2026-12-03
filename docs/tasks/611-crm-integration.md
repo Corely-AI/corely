@@ -24,7 +24,37 @@ records and derives it from the matched Deal on updates. Pipelines remain immuta
 Deals; stages are validated in that pipeline. Missing/foreign pipelines become row errors without
 revealing private names.
 
-## Verification so far (2026-12-03)
+## Reviewed prerequisite refresh (2026-12-04)
+
+Merged the current remote prerequisite heads without replacing their review commits:
+#629, #631, #632, #634, #635, #636, #637, #638, #639, #640, #643, #644 and #645.
+This adds reviewed cursor snapshots, transition replay, table/board recovery, company edit
+snapshots/retry, related-record authorization, sequence checkpoints and standalone CRM defaults.
+Keep the existing transaction-aware Activity commands, merged Party aliases and import locks.
+
+Preserve the explicit activity permission on Deal message logging: a Deal-only role is denied,
+and the regression now also checks success with the complete grants. Update the older sequence
+test to the tenant-and-Deal-scoped cancellation port and assert foreign context is denied.
+Sequence HTTP inputs retain runtime schema validation and explicitly provide required IDs.
+Identity-edit unit tests isolate the unrelated timeline child; timeline behavior remains covered
+by its PostgreSQL and browser suites.
+
+Fresh validation:
+
+- Prisma generation, Contracts/Data builds, API build and API typecheck passed.
+- Applied migration 20261203180000_crm_deal_transition_command to the task-owned local Docker
+  database only. All 13 checked-in migrations are applied.
+- The initial 14-suite PostgreSQL run passed 51 cases with two stale test expectations and seven
+  separately gated app-management cases skipped. Corrected related-record and sequence suites
+  then passed all six cases: 53 distinct cases pass across those runs. The seven gated cases
+  require SSO_TEST_DATABASE_URL and were not claimed as executed.
+- Table interactions and board hooks passed eight unit cases; the corrected identity fixture
+  passed seven. Sequence execution passed four unit cases.
+- Rebuilt and restarted the owned Docker API from this source, then rebuilt its guarded exact-job
+  import driver. Browser evidence below predates this refresh; the dependent brand branch must
+  recheck the combined rendered flows before updated visual handoff.
+
+## Earlier verification (2026-12-03)
 
 - Generated the client from the merged schema; Contracts, Domain, Data and API builds passed.
   API typecheck passed. Web Features has the same five existing Cash/People test errors.

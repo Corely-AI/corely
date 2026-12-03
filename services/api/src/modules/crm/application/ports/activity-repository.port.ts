@@ -102,7 +102,7 @@ export interface ActivityRepoPort {
     providerKey: string,
     recipientEmail: string
   ): Promise<ActivityEntity | null>;
-  upsertWebhookEvent(input: UpsertWebhookEventInput): Promise<boolean>;
+  upsertWebhookEvent(input: UpsertWebhookEventInput, tx?: TransactionContext): Promise<boolean>;
 }
 
 export const ACTIVITY_REPO_PORT = "crm/activity-repository";
