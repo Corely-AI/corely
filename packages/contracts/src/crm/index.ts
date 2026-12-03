@@ -24,6 +24,7 @@ export * from "./list-deals.schema";
 export * from "./get-deal.schema";
 
 // Activity operations
+export * from "./note-attachments.schema";
 export * from "./create-activity.schema";
 export * from "./complete-activity.schema";
 export * from "./get-timeline.schema";

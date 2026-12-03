@@ -49,6 +49,33 @@ replaces that person's employment-company links. Choosing **No company** removes
 The command validates both identities within the tenant, locks them in a stable order and writes
 the relationship, audit entry, outbox event and replay record in the same transaction.
 
+## Notes, follow-ups and private files
+
+CRM follow-ups remain Activity records. Completing one updates that Activity and commits its audit
+entry and event together; retries return the completed result. It does not create an employee Task.
+
+People and Companies have a timeline and note form. Deal timelines support **Load more** and typed
+activity filters. Activity and stage-transition pages share a chronological cursor with stable ties.
+Party timelines include related deal history only when the actor has CRM deal read access. Explicit
+Party links also require Party read. Existing record-ID cursors remain accepted within the same
+authorized timeline. Date groups follow the viewer's local calendar day.
+
+Pin a note to keep it in the record's **Pinned notes** section. Notes preserve existing editor
+formatting and support plain Markdown. Rendering permits known text elements and safe links; script,
+event attributes and embedded content are omitted.
+
+Open **Upload file** on a note to attach a PDF, PNG, JPEG or text file of up to 5 MB. A note supports
+ten files. Downloads recheck CRM activity and every explicit record link; generic Documents access
+does not bypass those checks. Files remain private and downloads use attachment responses with
+no-store caching. Removing an attachment archives its Document and removes the note reference
+in the same transaction. Storage objects follow the existing Documents storage lifecycle.
+
+Note pinning, file changes and follow-up completion write their state, replay, audit and outbox
+records together. Activity creation accepts `X-Idempotency-Key` or `idempotencyKey` in the input;
+existing unkeyed callers continue to work. Reserved note pin/document metadata is changed through
+the note commands. Deploy matching API, shared packages and Backoffice versions. No migration
+is required for these note or timeline changes.
+
 ## Defaults and self-hosted upgrades
 
 The workspace template includes Customers in the default install policy. CRM requires an enabled

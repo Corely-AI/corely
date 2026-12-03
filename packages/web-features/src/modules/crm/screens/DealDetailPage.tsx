@@ -104,11 +104,15 @@ export default function DealDetailPage() {
 
   const stages = usePipelineStages();
   const { data: deal, isLoading, isError, refetch } = useDeal(id);
-  const { data: timelineData, isLoading: timelineLoading } = useDealTimeline(
-    id,
-    timelineFilter,
-    canReadActivities
-  );
+  const {
+    data: timelineData,
+    isLoading: timelineLoading,
+    isError: timelineError,
+    refetch: retryTimeline,
+    hasNextPage: timelineHasMore,
+    isFetchingNextPage: timelineMorePending,
+    fetchNextPage: loadMoreTimeline,
+  } = useDealTimeline(id, timelineFilter, canReadActivities);
   const { data: channels, isLoading: channelsLoading } = useCrmChannels();
   const { data: aiSettings } = useCrmAiSettings();
   const updateAiSettings = useUpdateCrmAiSettings();
@@ -637,6 +641,11 @@ export default function DealDetailPage() {
           )
         }
         timelineLoading={timelineLoading}
+        timelineError={timelineError}
+        onRetryTimeline={() => void retryTimeline()}
+        timelineHasMore={!!timelineHasMore}
+        timelineMorePending={timelineMorePending}
+        onLoadMoreTimeline={() => void loadMoreTimeline()}
         timelineItems={timelineItems}
         aiEnabled={aiEnabled}
         offline={offline}

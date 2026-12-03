@@ -10,6 +10,11 @@ export {
 export { ReadStoredInvoicePdfUseCase } from "../application/use-cases/read-stored-invoice-pdf.usecase";
 export { DocumentsApplication } from "../application/documents.application";
 export {
+  CRM_NOTE_DOCUMENTS,
+  type CrmNoteDocumentsPort,
+  type CrmNoteDocumentScope,
+} from "../application/ports/crm-note-documents.port";
+export {
   OperationalRequestDocuments,
   OPERATIONAL_REQUEST_DOCUMENT_PREFIX,
 } from "../application/ports/operational-request-documents.port";

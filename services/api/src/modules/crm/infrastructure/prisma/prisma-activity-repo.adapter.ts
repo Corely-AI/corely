@@ -1,12 +1,14 @@
+import { readCrmTimeline } from "./prisma-crm-timeline";
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import { ConflictError, ValidationError, type TransactionContext } from "@corely/kernel";
 import { Prisma } from "@prisma/client";
+import type { CrmTimelineFilter } from "@corely/contracts";
 import { ActivityEntity } from "../../domain/activity.entity";
 import type {
   ActivityRepoPort,
   ListActivitiesFilters,
   ListActivitiesResult,
-  TimelineItem,
   TimelineResult,
   UpsertWebhookEventInput,
 } from "../../application/ports/activity-repository.port";
@@ -143,8 +145,17 @@ const toEntity = (row: ActivityRow): ActivityEntity => {
 export class PrismaActivityRepoAdapter implements ActivityRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(tenantId: string, activityId: string): Promise<ActivityEntity | null> {
-    const row = await this.prisma.activity.findFirst({
+  async lock(tenantId: string, activityId: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT id FROM crm."Activity" WHERE id = ${activityId} AND "tenantId" = ${tenantId} FOR UPDATE`;
+  }
+
+  async findById(
+    tenantId: string,
+    activityId: string,
+    tx?: TransactionContext
+  ): Promise<ActivityEntity | null> {
+    const row = await getPrismaClient(this.prisma, tx).activity.findFirst({
       where: { id: activityId, tenantId },
     });
 
@@ -229,8 +240,9 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     pageSize = 20,
     cursor?: string
   ): Promise<ListActivitiesResult> {
-    const where = {
+    const where: Prisma.ActivityWhereInput = {
       tenantId,
+      ...(filters.pinned ? { metadata: { path: ["crmPinned"], equals: true } } : {}),
       ...(filters.partyId ? { partyId: filters.partyId } : {}),
       ...(filters.dealId ? { dealId: filters.dealId } : {}),
       ...(filters.leadId ? { leadId: filters.leadId } : {}),
@@ -250,12 +262,21 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
         : {}),
     };
 
+    if (
+      cursor &&
+      !(await this.prisma.activity.findFirst({
+        where: { ...where, id: cursor },
+        select: { id: true },
+      }))
+    ) {
+      throw new ValidationError("Invalid activity cursor");
+    }
     const results = await this.prisma.activity.findMany({
       where,
       take: pageSize,
       skip: cursor ? 1 : 0,
       ...(cursor ? { cursor: { id: cursor } } : {}),
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     });
 
     const items = results.map((row) => toEntity(row as ActivityRow));
@@ -264,12 +285,12 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     return { items, nextCursor };
   }
 
-  async create(tenantId: string, activity: ActivityEntity): Promise<void> {
+  async create(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void> {
     if (tenantId !== activity.tenantId) {
       throw new Error("Tenant mismatch when creating activity");
     }
 
-    await (this.prisma as any).activity.create({
+    await getPrismaClient(this.prisma, tx).activity.create({
       data: {
         id: activity.id,
         tenantId: activity.tenantId,
@@ -316,13 +337,16 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     });
   }
 
-  async update(tenantId: string, activity: ActivityEntity): Promise<void> {
+  async update(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void> {
     if (tenantId !== activity.tenantId) {
       throw new Error("Tenant mismatch when updating activity");
     }
 
-    await (this.prisma as any).activity.update({
-      where: { id: activity.id },
+    activity.updatedAt = new Date(
+      Math.max(activity.updatedAt.getTime(), activity.persistedUpdatedAt.getTime() + 1)
+    );
+    const result = await getPrismaClient(this.prisma, tx).activity.updateMany({
+      where: { id: activity.id, tenantId, updatedAt: activity.persistedUpdatedAt },
       data: {
         type: activity.type,
         subject: activity.subject,
@@ -363,6 +387,9 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
         metadata: toJsonInput(activity.metadata),
       },
     });
+    if (result.count !== 1) {
+      throw new ConflictError("The activity changed. Reload and retry.");
+    }
   }
 
   async getTimeline(
@@ -370,89 +397,60 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     entityType: "lead" | "party" | "deal",
     entityId: string,
     pageSize = 100,
-    cursor?: string
+    cursor?: string,
+    includeRelatedDeals = false,
+    includePartyRecords = false,
+    filter: CrmTimelineFilter = "ALL"
   ): Promise<TimelineResult> {
-    const activities = await this.prisma.activity.findMany({
-      where: {
-        tenantId,
-        ...(entityType === "lead"
-          ? { leadId: entityId }
-          : entityType === "party"
-            ? { partyId: entityId }
-            : { dealId: entityId }),
-      },
-      orderBy: { createdAt: "desc" },
-      take: pageSize,
-      skip: cursor ? 1 : 0,
-      ...(cursor ? { cursor: { id: cursor } } : {}),
-    });
-
-    const activityItems: TimelineItem[] = activities.map((raw) => {
-      const activity = toEntity(raw as ActivityRow);
-      const isCommunication = activity.type === "COMMUNICATION";
-      return {
-        id: activity.id,
-        type: isCommunication ? ("MESSAGE" as const) : ("ACTIVITY" as const),
-        timestamp: activity.activityDate ?? activity.createdAt,
-        subject: activity.subject,
-        body: activity.body,
-        actorUserId: activity.createdByUserId,
-        channelKey: activity.channelKey ?? undefined,
-        direction: activity.direction ?? activity.messageDirection ?? undefined,
-        status: activity.communicationStatus ?? undefined,
-        to: activity.toRecipients?.at(0) ?? activity.messageTo ?? undefined,
-        threadKey: activity.threadKey ?? activity.externalThreadId ?? undefined,
-        openUrl: activity.openUrl ?? undefined,
-        metadata: {
-          activityType: activity.type,
-          activityStatus: activity.status,
-          communicationStatus: activity.communicationStatus,
-          recordSource: activity.recordSource,
-          assignedToUserId: activity.assignedToUserId,
-          dueAt: activity.dueAt?.toISOString() ?? null,
-          completedAt: activity.completedAt?.toISOString() ?? null,
-          outcome: activity.outcome,
-          durationSeconds: activity.durationSeconds,
-          location: activity.location,
-          attendees: activity.attendees,
-          externalMessageId: activity.externalMessageId,
-          externalThreadId: activity.externalThreadId,
-          providerKey: activity.providerKey,
-          errorCode: activity.errorCode,
-          errorMessage: activity.errorMessage,
-        },
-      };
-    });
-
-    let stageTransitionItems: TimelineItem[] = [];
-    if (entityType === "deal") {
-      const transitions = await this.prisma.dealStageTransition.findMany({
-        where: { tenantId, dealId: entityId },
-        orderBy: { transitionedAt: "desc" },
-        take: pageSize,
-      });
-
-      stageTransitionItems = transitions.map((transition) => ({
-        id: transition.id,
-        type: "STAGE_TRANSITION" as const,
-        timestamp: transition.transitionedAt,
-        subject: `Moved from ${transition.fromStageId ?? "new"} to ${transition.toStageId}`,
-        body: null,
-        actorUserId: transition.transitionedByUserId,
-        metadata: {
-          fromStageId: transition.fromStageId,
-          toStageId: transition.toStageId,
-        },
-      }));
-    }
-
-    const allItems = [...activityItems, ...stageTransitionItems].sort(
-      (a, b) => b.timestamp.getTime() - a.timestamp.getTime()
+    return readCrmTimeline(
+      this.prisma,
+      tenantId,
+      entityType,
+      entityId,
+      pageSize,
+      cursor,
+      includeRelatedDeals,
+      includePartyRecords,
+      filter,
+      (raw) => {
+        const activity = toEntity(raw as ActivityRow);
+        const isCommunication = activity.type === "COMMUNICATION";
+        return {
+          id: activity.id,
+          type: isCommunication ? ("MESSAGE" as const) : ("ACTIVITY" as const),
+          timestamp: activity.activityDate ?? activity.createdAt,
+          subject: activity.subject,
+          body: activity.body,
+          actorUserId: activity.createdByUserId,
+          channelKey: activity.channelKey ?? undefined,
+          direction: activity.direction ?? activity.messageDirection ?? undefined,
+          status: activity.communicationStatus ?? undefined,
+          to: activity.toRecipients?.at(0) ?? activity.messageTo ?? undefined,
+          threadKey: activity.threadKey ?? activity.externalThreadId ?? undefined,
+          openUrl: activity.openUrl ?? undefined,
+          metadata: {
+            activityType: activity.type,
+            pinned: activity.metadata?.crmPinned === true,
+            attachments: activity.attachments ?? [],
+            activityStatus: activity.status,
+            communicationStatus: activity.communicationStatus,
+            recordSource: activity.recordSource,
+            assignedToUserId: activity.assignedToUserId,
+            dueAt: activity.dueAt?.toISOString() ?? null,
+            completedAt: activity.completedAt?.toISOString() ?? null,
+            outcome: activity.outcome,
+            durationSeconds: activity.durationSeconds,
+            location: activity.location,
+            attendees: activity.attendees,
+            externalMessageId: activity.externalMessageId,
+            externalThreadId: activity.externalThreadId,
+            providerKey: activity.providerKey,
+            errorCode: activity.errorCode,
+            errorMessage: activity.errorMessage,
+          },
+        };
+      }
     );
-    const items = allItems.slice(0, pageSize);
-    const nextCursor = items.length === pageSize ? (items.at(-1)?.id ?? null) : null;
-
-    return { items, nextCursor };
   }
 
   async upsertWebhookEvent(input: UpsertWebhookEventInput): Promise<boolean> {

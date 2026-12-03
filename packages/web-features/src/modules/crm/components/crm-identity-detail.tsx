@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
 import type { PartyKind } from "@corely/contracts";
+import { CrmPartyTimeline } from "./crm-party-timeline";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
@@ -24,17 +25,21 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       void invalidate();
     },
   });
-  if (query.isPending) {return <LoadingSkeleton variant="detail" label={t("common.loading")} />;}
-  if (query.isError)
-    {return (
+  if (query.isPending) {
+    return <LoadingSkeleton variant="detail" label={t("common.loading")} />;
+  }
+  if (query.isError) {
+    return (
       <div role="alert" className="p-6 space-y-4">
         <p>{t("common.error")}</p>
         <Button onClick={() => void query.refetch()}>{t("common.retry")}</Button>
       </div>
-    );}
+    );
+  }
   const identity = query.data;
-  if (!identity || identity.kind !== kind)
-    {return <p className="p-6">{t("crm.directory.notFound")}</p>;}
+  if (!identity || identity.kind !== kind) {
+    return <p className="p-6">{t("crm.directory.notFound")}</p>;
+  }
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-5">
       <Link to={base} className="text-sm underline">
@@ -53,8 +58,9 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
               variant="outline"
               disabled={archive.isPending}
               onClick={() => {
-                if (identity.archivedAt || window.confirm(t("crm.directory.archiveConfirm")))
-                  {archive.mutate();}
+                if (identity.archivedAt || window.confirm(t("crm.directory.archiveConfirm"))) {
+                  archive.mutate();
+                }
               }}
             >
               {t(identity.archivedAt ? "crm.directory.restore" : "crm.directory.archive")}
@@ -81,6 +87,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
           ))}
       </dl>
       {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
+      <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
         <CompanyEditor personId={id} disabled={!canManage || !!identity.archivedAt} />
       )}
@@ -109,8 +116,9 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
     mutationFn: () => {
       const companyId = selected || null;
       const fingerprint = JSON.stringify([personId, companyId]);
-      if (!requests.current.has(fingerprint))
-        {requests.current.set(fingerprint, crypto.randomUUID());}
+      if (!requests.current.has(fingerprint)) {
+        requests.current.set(fingerprint, crypto.randomUUID());
+      }
       return crmIdentitiesApi.setCompany(personId, {
         companyId,
         idempotencyKey: requests.current.get(fingerprint)!,
@@ -124,7 +132,9 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
   });
   const value = selected ?? current.data?.companies[0]?.id ?? "";
   const options = new Map((current.data?.companies ?? []).map((company) => [company.id, company]));
-  for (const company of companies.data?.items ?? []) {options.set(company.id, company);}
+  for (const company of companies.data?.items ?? []) {
+    options.set(company.id, company);
+  }
   return (
     <section className="rounded-lg border bg-card p-5 space-y-4">
       <h2 className="text-lg font-semibold">{t("crm.directory.company")}</h2>

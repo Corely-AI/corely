@@ -1,3 +1,5 @@
+import type { TransactionContext } from "@corely/kernel";
+import type { CrmTimelineFilter } from "@corely/contracts";
 import {
   type ActivityEntity,
   type ActivityStatus,
@@ -7,6 +9,7 @@ import {
 } from "../../domain/activity.entity";
 
 export type ListActivitiesFilters = {
+  pinned?: boolean;
   leadId?: string;
   partyId?: string;
   dealId?: string;
@@ -58,21 +61,29 @@ export type TimelineResult = {
 };
 
 export interface ActivityRepoPort {
-  findById(tenantId: string, activityId: string): Promise<ActivityEntity | null>;
+  lock(tenantId: string, activityId: string, tx: TransactionContext): Promise<void>;
+  findById(
+    tenantId: string,
+    activityId: string,
+    tx?: TransactionContext
+  ): Promise<ActivityEntity | null>;
   list(
     tenantId: string,
     filters: ListActivitiesFilters,
     pageSize?: number,
     cursor?: string
   ): Promise<ListActivitiesResult>;
-  create(tenantId: string, activity: ActivityEntity): Promise<void>;
-  update(tenantId: string, activity: ActivityEntity): Promise<void>;
+  create(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void>;
+  update(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void>;
   getTimeline(
     tenantId: string,
     entityType: "lead" | "party" | "deal",
     entityId: string,
     pageSize?: number,
-    cursor?: string
+    cursor?: string,
+    includeRelatedDeals?: boolean,
+    includePartyRecords?: boolean,
+    filter?: CrmTimelineFilter
   ): Promise<TimelineResult>;
   findCommunicationByExternalMessageId(
     tenantId: string,

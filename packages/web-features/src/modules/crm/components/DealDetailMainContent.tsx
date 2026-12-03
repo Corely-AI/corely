@@ -25,6 +25,7 @@ import { DealMetaSidebar } from "./DealMetaSidebar";
 import { DealQuickActions } from "./DealQuickActions";
 import { ActivityComposer } from "./ActivityComposer";
 import { TimelineView } from "./TimelineView";
+import { CrmPinnedNotes } from "./crm-pinned-notes";
 
 interface DealDetailMainContentProps {
   deal: DealDto;
@@ -56,6 +57,11 @@ interface DealDetailMainContentProps {
   timelineChannels: string[];
   onToggleTimelineChannel: (channelKey: string) => void;
   timelineLoading: boolean;
+  timelineError: boolean;
+  onRetryTimeline: () => void;
+  timelineHasMore: boolean;
+  timelineMorePending: boolean;
+  onLoadMoreTimeline: () => void;
   timelineItems: TimelineItem[];
   aiEnabled: boolean;
   offline: boolean;
@@ -107,6 +113,11 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
   timelineChannels,
   onToggleTimelineChannel,
   timelineLoading,
+  timelineError,
+  onRetryTimeline,
+  timelineHasMore,
+  timelineMorePending,
+  onLoadMoreTimeline,
   timelineItems,
   aiEnabled,
   offline,
@@ -158,6 +169,7 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             onEditingChange={onDetailsEditingChange}
           />
 
+          {canReadActivities && <CrmPinnedNotes entityType="deal" entityId={deal.id} />}
           {canReadActivities && (
             <Card>
               <CardContent className="p-0">
@@ -205,7 +217,23 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
                       {timelineLoading ? (
                         <Skeleton className="h-24" />
                       ) : (
-                        <TimelineView items={timelineItems} />
+                        <div className="space-y-3">
+                          {timelineError && (
+                            <Button variant="outline" onClick={onRetryTimeline}>
+                              {t("common.retry")}
+                            </Button>
+                          )}
+                          <TimelineView items={timelineItems} />
+                          {timelineHasMore && (
+                            <Button
+                              variant="outline"
+                              disabled={timelineMorePending}
+                              onClick={onLoadMoreTimeline}
+                            >
+                              {t("crm.notes.loadMore")}
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </TabsContent>

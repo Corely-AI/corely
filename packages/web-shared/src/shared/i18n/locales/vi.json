@@ -3106,6 +3106,20 @@
     }
   },
   "crm": {
+    "notes": {
+      "remove": "Xóa {{name}}",
+      "removeConfirm": "Xóa tệp đính kèm này khỏi ghi chú?",
+      "pinned": "Ghi chú đã ghim",
+      "pin": "Ghim ghi chú",
+      "unpin": "Bỏ ghim",
+      "upload": "Tải tệp lên",
+      "attachmentFor": "Tệp đính kèm cho {{subject}}",
+      "fileLimit": "Chọn tệp PDF, PNG, JPEG hoặc văn bản tối đa 5 MB. Mỗi ghi chú hỗ trợ mười tệp.",
+      "loadMore": "Tải thêm",
+      "subject": "Tiêu đề ghi chú",
+      "body": "Nội dung ghi chú",
+      "add": "Thêm ghi chú"
+    },
     "directory": {
       "companyHelp": "Lưu công ty sẽ thay thế các liên kết công ty hiện tại. Chọn Không có công ty để xóa các liên kết.",
       "people": "Mọi người",

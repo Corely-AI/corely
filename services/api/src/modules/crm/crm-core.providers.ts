@@ -1,6 +1,8 @@
+import { CRM_ACTIVITY_COMMAND_PROVIDERS } from "./crm-activity-command.providers";
 import { CrmRecordLinksService } from "./application/services/crm-record-links.service";
 import { dealLossPolicies } from "./crm-extensions";
 import { type Provider } from "@nestjs/common";
+import { CrmNotesService } from "./application/services/crm-notes.service";
 import {
   AUDIT_PORT,
   IDEMPOTENCY_PORT,
@@ -35,7 +37,6 @@ import { CreateChannelTemplateUseCase } from "./application/use-cases/create-cha
 import { CreateDealUseCase } from "./application/use-cases/create-deal/create-deal.usecase";
 import { CreateLeadUseCase } from "./application/use-cases/create-lead/create-lead.usecase";
 import { CreateSequenceUseCase } from "./application/use-cases/create-sequence/create-sequence.usecase";
-import { CompleteActivityUseCase } from "./application/use-cases/complete-activity/complete-activity.usecase";
 import { ConvertLeadUseCase } from "./application/use-cases/convert-lead/convert-lead.usecase";
 import { DeleteChannelTemplateUseCase } from "./application/use-cases/delete-channel-template/delete-channel-template.usecase";
 import { EnrollEntityUseCase } from "./application/use-cases/enroll-entity/enroll-entity.usecase";
@@ -79,6 +80,8 @@ import { GetDealSummaryTool } from "./copilot/tools/get-deal-summary.tool";
 import { RecommendNextStepTool } from "./copilot/tools/recommend-next-step.tool";
 
 export const CRM_CORE_PROVIDERS: Provider[] = [
+  ...CRM_ACTIVITY_COMMAND_PROVIDERS,
+  CrmNotesService,
   CrmRecordLinksService,
   ChannelCatalogService,
   DealPipelineService,
@@ -336,34 +339,6 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
     inject: [DEAL_REPO_PORT],
   },
   {
-    provide: CreateActivityUseCase,
-    useFactory: (
-      activityRepo: PrismaActivityRepoAdapter,
-      clock: ClockPort,
-      idGen: IdGeneratorPort,
-      parties: PartyQueryPort,
-      deals: PrismaDealRepoAdapter,
-      leads: PrismaLeadRepoAdapter
-    ) =>
-      new CreateActivityUseCase(
-        activityRepo,
-        clock,
-        idGen,
-        new NestLoggerAdapter(),
-        parties,
-        deals,
-        leads
-      ),
-    inject: [
-      ACTIVITY_REPO_PORT,
-      CLOCK_PORT_TOKEN,
-      ID_GENERATOR_TOKEN,
-      PARTY_QUERY_PORT,
-      DEAL_REPO_PORT,
-      LEAD_REPO_PORT,
-    ],
-  },
-  {
     provide: LogMessageUseCase,
     useFactory: (
       activityRepo: PrismaActivityRepoAdapter,
@@ -450,12 +425,6 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
     provide: UpdateActivityUseCase,
     useFactory: (activityRepo: PrismaActivityRepoAdapter, clock: ClockPort) =>
       new UpdateActivityUseCase(activityRepo, clock, new NestLoggerAdapter()),
-    inject: [ACTIVITY_REPO_PORT, CLOCK_PORT_TOKEN],
-  },
-  {
-    provide: CompleteActivityUseCase,
-    useFactory: (activityRepo: PrismaActivityRepoAdapter, clock: ClockPort) =>
-      new CompleteActivityUseCase(activityRepo, clock, new NestLoggerAdapter()),
     inject: [ACTIVITY_REPO_PORT, CLOCK_PORT_TOKEN],
   },
   {

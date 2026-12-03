@@ -10,7 +10,9 @@ import {
   NotFoundError,
   RequireTenant,
   ok,
-  err,
+  type TransactionalIdempotencyPort,
+  type AuditPort,
+  type OutboxPort,
 } from "@corely/kernel";
 import type { CompleteActivityInput, CompleteActivityOutput } from "@corely/contracts";
 import type { ActivityRepoPort } from "../../ports/activity-repository.port";
@@ -25,38 +27,60 @@ export class CompleteActivityUseCase extends BaseUseCase<
   constructor(
     private readonly activityRepo: ActivityRepoPort,
     private readonly clock: ClockPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly commands: TransactionalIdempotencyPort,
+    private readonly audit: AuditPort,
+    private readonly outbox: OutboxPort
   ) {
     super({ logger });
   }
-
-  protected validate(input: CompleteActivityInput): CompleteActivityInput {
-    if (!input.activityId) {
-      throw new ValidationError("activityId is required");
-    }
-    return input;
-  }
-
   protected async handle(
     input: CompleteActivityInput,
     ctx: UseCaseContext
   ): Promise<Result<CompleteActivityOutput, UseCaseError>> {
-    const activity = await this.activityRepo.findById(ctx.tenantId, input.activityId);
-    if (!activity) {
-      return err(new NotFoundError(`Activity ${input.activityId} not found`));
+    if (!input.activityId) {
+      throw new ValidationError("activityId is required");
     }
-    if (activity.status === "COMPLETED") {
-      return ok({ activity: toActivityDto(activity) });
-    }
-    if (activity.status === "CANCELED") {
-      return err(new ValidationError("Cannot complete a canceled activity"));
-    }
-
-    const now = this.clock.now();
-    activity.complete(now, now);
-
-    await this.activityRepo.update(ctx.tenantId, activity);
-
-    return ok({ activity: toActivityDto(activity) });
+    const result = await this.commands.runTransactional(
+      JSON.stringify(["crm.activity.complete", ctx.tenantId, input.activityId]),
+      async (tx) => {
+        await this.activityRepo.lock(ctx.tenantId, input.activityId, tx);
+        const activity = await this.activityRepo.findById(ctx.tenantId, input.activityId, tx);
+        if (!activity) {
+          throw new NotFoundError("Activity not found");
+        }
+        if (activity.status === "COMPLETED") {
+          return { activity: toActivityDto(activity) };
+        }
+        if (activity.status === "CANCELED") {
+          throw new ValidationError("Cannot complete a canceled activity");
+        }
+        const now = this.clock.now();
+        activity.complete(now, now);
+        await this.activityRepo.update(ctx.tenantId, activity, tx);
+        const payload = {
+          activityId: activity.id,
+          dealId: activity.dealId,
+          partyId: activity.partyId,
+        };
+        await this.audit.log(
+          {
+            tenantId: ctx.tenantId,
+            userId: ctx.userId ?? "system",
+            action: "crm.activity.completed",
+            entityType: "crm.activity",
+            entityId: activity.id,
+            metadata: payload,
+          },
+          tx
+        );
+        await this.outbox.enqueue(
+          { tenantId: ctx.tenantId, eventType: "crm.activity.completed", payload },
+          tx
+        );
+        return { activity: toActivityDto(activity) };
+      }
+    );
+    return ok(result);
   }
 }

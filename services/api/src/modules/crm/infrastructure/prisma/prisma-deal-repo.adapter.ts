@@ -72,8 +72,12 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     return PipelineConfigSchema.parse(Array.isArray(stored) ? { stages: stored } : stored);
   }
 
-  async findById(tenantId: string, dealId: string): Promise<DealAggregate | null> {
-    const row = await this.prisma.deal.findFirst({
+  async findById(
+    tenantId: string,
+    dealId: string,
+    tx?: TransactionContext
+  ): Promise<DealAggregate | null> {
+    const row = await getPrismaClient(this.prisma, tx).deal.findFirst({
       where: { id: dealId, tenantId },
     });
 

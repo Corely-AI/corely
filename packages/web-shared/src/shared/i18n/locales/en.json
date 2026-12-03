@@ -3131,6 +3131,20 @@
     }
   },
   "crm": {
+    "notes": {
+      "remove": "Remove {{name}}",
+      "removeConfirm": "Remove this attachment from the note?",
+      "pinned": "Pinned notes",
+      "pin": "Pin note",
+      "unpin": "Unpin note",
+      "upload": "Upload file",
+      "attachmentFor": "Attachment for {{subject}}",
+      "fileLimit": "Choose a PDF, PNG, JPEG or text file up to 5 MB. A note supports ten files.",
+      "loadMore": "Load more",
+      "subject": "Note subject",
+      "body": "Note text",
+      "add": "Add note"
+    },
     "directory": {
       "companyHelp": "Saving a company replaces the current company links. Choose No company to remove them.",
       "people": "People",

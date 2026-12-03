@@ -1,8 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  type InfiniteData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
 import {
   type DealDto,
   type TimelineItem,
+  type CrmTimelineFilter,
   type CreateActivityInput,
   type GetDealAiInsightsOutput,
   type GetDealAiRecommendationsOutput,
@@ -38,32 +45,32 @@ export const useDeal = (id: string | undefined) => {
   });
 };
 
-export type TimelineFilter =
-  | "ALL"
-  | "NOTE"
-  | "TASK"
-  | "CALL"
-  | "MEETING"
-  | "COMMUNICATION"
-  | "STAGE";
+export type TimelineFilter = CrmTimelineFilter;
 
 export const useDealTimeline = (
   id: string | undefined,
   filter: TimelineFilter = "ALL",
   enabled = true
 ) => {
-  return useQuery({
+  return useInfiniteQuery({
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    meta: { persist: false },
     queryKey: id
       ? [...dealQueryKeys.timeline(id), filter]
       : ["deal", "timeline", "missing", filter],
-    queryFn: () => {
+    queryFn: ({ pageParam }) => {
       if (!id) {
         throw new Error("Deal id is required for timeline");
       }
-      return crmApi.getTimeline("deal", id);
+      return crmApi.getTimeline("deal", id, {
+        cursor: typeof pageParam === "string" ? pageParam : undefined,
+        filter,
+      });
     },
     enabled: !!id && enabled,
-    select: (data: { items: TimelineItem[]; nextCursor?: string }) => {
+    select: (pages: InfiniteData<{ items: TimelineItem[]; nextCursor?: string }>) => {
+      const data = { items: pages.pages.flatMap((page) => page.items) };
       if (filter === "ALL") {
         return data;
       }

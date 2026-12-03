@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
+import { DocumentsModule } from "../documents";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { IdentityModule } from "../identity";
@@ -15,6 +16,7 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
 
 @Module({
   imports: [
+    DocumentsModule,
     DataModule,
     IdentityModule,
     KernelModule,

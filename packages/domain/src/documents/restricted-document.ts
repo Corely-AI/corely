@@ -5,9 +5,11 @@ export const VENDOR_BILL_DOCUMENT_PREFIX = "vendor-bill-private-";
 export const KNOWLEDGE_DOCUMENT_PREFIX = "knowledge-private-";
 
 export const TASK_CONTEXT_DOCUMENT_PREFIX = "task-context-private-";
+export const CRM_NOTE_DOCUMENT_PREFIX = "crm-note-private-";
 
 export const isRestrictedDocumentId = (id: string) =>
   id.startsWith(SIGN_DOCUMENT_PREFIX) ||
+  id.startsWith(CRM_NOTE_DOCUMENT_PREFIX) ||
   id.startsWith(TASK_CONTEXT_DOCUMENT_PREFIX) ||
   id.startsWith(VENDOR_BILL_DOCUMENT_PREFIX) ||
   id.startsWith(EXPENSE_RECEIPT_DOCUMENT_PREFIX) ||

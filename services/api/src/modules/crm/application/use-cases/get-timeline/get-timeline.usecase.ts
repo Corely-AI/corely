@@ -9,7 +9,6 @@ import {
   ValidationError,
   RequireTenant,
   ok,
-  err,
 } from "@corely/kernel";
 import type { GetTimelineInput, GetTimelineOutput } from "@corely/contracts";
 import type { ActivityRepoPort } from "../../ports/activity-repository.port";
@@ -49,7 +48,10 @@ export class GetTimelineUseCase extends BaseUseCase<GetTimelineInput, GetTimelin
       input.entityType,
       input.entityId,
       input.limit,
-      input.cursor
+      input.cursor,
+      input.includeRelatedDeals ?? input.entityType !== "party",
+      input.includePartyRecords ?? input.entityType === "party",
+      input.filter ?? "ALL"
     );
 
     const items = result.items.map((item) => ({

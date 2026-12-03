@@ -3095,6 +3095,20 @@
     }
   },
   "crm": {
+    "notes": {
+      "remove": "{{name}} entfernen",
+      "removeConfirm": "Diesen Anhang von der Notiz entfernen?",
+      "pinned": "Angeheftete Notizen",
+      "pin": "Notiz anheften",
+      "unpin": "Notiz lösen",
+      "upload": "Datei hochladen",
+      "attachmentFor": "Anhang für {{subject}}",
+      "fileLimit": "PDF, PNG, JPEG oder Textdatei bis 5 MB wählen. Eine Notiz unterstützt zehn Dateien.",
+      "loadMore": "Mehr laden",
+      "subject": "Notizbetreff",
+      "body": "Notiztext",
+      "add": "Notiz hinzufügen"
+    },
     "directory": {
       "companyHelp": "Das Speichern eines Unternehmens ersetzt die aktuellen Unternehmensverknüpfungen. Wählen Sie Kein Unternehmen, um sie zu entfernen.",
       "people": "Personen",
