@@ -85,6 +85,27 @@ describe("CRM identity screens", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it("keeps a pending company selection visible after searching for another company", async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(person("first", "First person"));
+    api.list.mockImplementation(async ({ q }) => ({
+      items: q
+        ? [{ id: "other", displayName: "Other Company" }]
+        : [{ id: "company", displayName: "Canal Books" }],
+    }));
+    renderDirectory("/crm/contacts/first");
+    const select = await screen.findByRole("combobox", { name: "Company" });
+    await screen.findByRole("option", { name: "Canal Books" });
+    await user.selectOptions(select, "company");
+
+    await user.type(screen.getByRole("textbox", { name: "Search companies" }), "Other");
+    await screen.findByRole("option", { name: "Other Company" });
+
+    expect(select).toHaveDisplayValue("Canal Books");
+    expect(select).toHaveValue("company");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("submits only edited fields after an identity refresh", async () => {
     const user = userEvent.setup();
     const first = person("first", "First person");
