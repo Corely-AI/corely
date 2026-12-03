@@ -7,6 +7,7 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { CrmModule } from "../crm.module";
+import { ProcessResendInboundEmailUseCase } from "../application/use-cases/process-resend-inbound-email/process-resend-inbound-email.usecase";
 import { AI_TEXT_PORT } from "../../../shared/ai/ai-text.port";
 import { DomainExceptionFilter } from "../../../shared/filters/domain-exception.filter";
 import { IdentityModule } from "../../identity/identity.module";
@@ -129,6 +130,107 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       .set(auth)
       .send({ name: retail.name, stages, expectedVersion: 1 })
       .expect(403);
+  });
+
+  it("rolls back a reply receipt with its transition and retries the reply once", async () => {
+    const { auth, tenantId } = await organization("reply-rollback");
+    const api = request(app.getHttpServer());
+    const customer = await api
+      .post("/customers")
+      .set(auth)
+      .send({ displayName: "Reply customer" })
+      .expect(201);
+    const created = await api
+      .post("/crm/deals")
+      .set(auth)
+      .send({ title: "Reply deal", partyId: customer.body.id })
+      .expect(201);
+    const dealId = String(created.body.id);
+    const sequence = await db.client.sequence.create({
+      data: { tenantId, name: "Synthetic sequence" },
+    });
+    const enrollment = await db.client.sequenceEnrollment.create({
+      data: { tenantId, sequenceId: sequence.id, dealId, nextExecutionAt: new Date() },
+    });
+    const externalMessageId = "reply-fixture";
+    const reply = () =>
+      module.get(ProcessResendInboundEmailUseCase).execute(
+        {
+          tenantId,
+          payload: {
+            type: "email.received",
+            data: {
+              email_id: externalMessageId,
+              to: ["replies+" + dealId + "@example.test"],
+              subject: "Re: Welcome",
+            },
+          },
+        },
+        { tenantId }
+      );
+    const rejectEvent = vi
+      .spyOn(module.get<OutboxPort>(OUTBOX_PORT), "enqueue")
+      .mockRejectedValueOnce(new Error("Synthetic reply outbox failure"));
+    try {
+      await expect(reply()).rejects.toThrow("Synthetic reply outbox failure");
+    } finally {
+      rejectEvent.mockRestore();
+    }
+    const events = () =>
+      db.client.communicationWebhookEvent.count({ where: { tenantId, externalMessageId } });
+    const activities = () =>
+      db.client.activity.count({ where: { tenantId, dealId, externalMessageId } });
+    const stage = () => db.client.deal.findUniqueOrThrow({ where: { id: dealId } });
+    const status = () =>
+      db.client.sequenceEnrollment.findUniqueOrThrow({ where: { id: enrollment.id } });
+    expect(await events()).toBe(0);
+    expect(await activities()).toBe(0);
+    expect(await stage()).toMatchObject({ stageId: "lead" });
+    expect(await status()).toMatchObject({ status: "ACTIVE" });
+    expect(await reply()).toMatchObject({ ok: true });
+    expect(await reply()).toMatchObject({ ok: true });
+    expect(await events()).toBe(1);
+    expect(await activities()).toBe(1);
+    expect(await stage()).toMatchObject({ stageId: "qualified", version: 1 });
+    expect(await status()).toMatchObject({ status: "CANCELED" });
+  });
+
+  it("replays a keyed move after a later move without changing the current stage", async () => {
+    const { auth, tenantId } = await organization("durable-replay");
+    const api = request(app.getHttpServer());
+    const pipeline = await api.post("/crm/pipelines").set(auth).send(retail).expect(201);
+    const customer = await api
+      .post("/customers")
+      .set(auth)
+      .send({ displayName: "Replay example" })
+      .expect(201);
+    const created = await api
+      .post("/crm/deals")
+      .set(auth)
+      .send({ title: "Keyed move", partyId: customer.body.id, pipelineId: pipeline.body.id })
+      .expect(201);
+    const dealId = String(created.body.id);
+    const move = (newStageId: string, key: string) =>
+      api
+        .post(`/crm/deals/${dealId}/move-stage`)
+        .set(auth)
+        .set("X-Idempotency-Key", key)
+        .send({ newStageId });
+
+    const first = await move("review", "command-a").expect(201);
+    expect(first.body).toMatchObject({ stageId: "review", version: 1 });
+    await move("contract", "command-b").expect(201);
+    expect((await move("review", "command-a").expect(201)).body).toEqual(first.body);
+    await move("discovery", "command-a").expect(409);
+    const current = await api.get(`/crm/deals/${dealId}`).set(auth).expect(200);
+    expect(current.body).toMatchObject({ stageId: "contract", version: 2 });
+    expect(await db.client.dealStageTransition.count({ where: { tenantId, dealId } })).toBe(2);
+    expect(await db.client.auditLog.count({ where: { tenantId, entityId: dealId } })).toBe(2);
+    expect(
+      await db.client.outboxEvent.count({
+        where: { tenantId, eventType: "crm.deal.stage.changed" },
+      })
+    ).toBe(2);
   });
 
   it("compares versions, replays a move and atomically relocates active deals on stage removal", async () => {
@@ -323,6 +425,9 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       api.post("/crm/deals/board-101/reorder").set(auth).send(input).expect(201);
     expect((await reorder()).body.version).toBe(1);
     expect((await reorder()).body.version).toBe(1);
+    expect(await db.client.deal.findUnique({ where: { id: "board-100" } })).toMatchObject({
+      boardPosition: 100,
+    });
     await api
       .post("/crm/deals/board-101/reorder")
       .set(auth)
@@ -356,7 +461,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(await db.client.deal.findUnique({ where: { id: "board-101" } })).toMatchObject({
       stageId: "lead",
       version: 1,
-      boardPosition: 0,
+      boardPosition: -1024,
     });
     expect(await db.client.dealStageTransition.count({ where: { tenantId } })).toBe(0);
     expect(

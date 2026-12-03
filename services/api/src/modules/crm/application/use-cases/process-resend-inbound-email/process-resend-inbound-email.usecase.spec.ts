@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { isOk } from "@corely/kernel";
+import { isOk, type TransactionContext } from "@corely/kernel";
 import { DealAggregate } from "../../../domain/deal.aggregate";
 import { LeadAggregate } from "../../../domain/lead.aggregate";
 import { ActivityEntity } from "../../../domain/activity.entity";
 import { ProcessResendInboundEmailUseCase } from "./process-resend-inbound-email.usecase";
 
 const NOW = new Date("2026-03-02T12:00:00.000Z");
+const tx = {} as TransactionContext;
 
 function buildDeps() {
   const activityRepo = {
@@ -36,15 +37,7 @@ function buildDeps() {
     touchLastRepliedAt: vi.fn(async () => {}),
     list: vi.fn(),
   };
-  const enrollmentRepo = {
-    create: vi.fn(),
-    findDueEnrollments: vi.fn(),
-    findById: vi.fn(),
-    findBySequenceLeadDealContext: vi.fn(),
-    cancelById: vi.fn(async () => false),
-    cancelPendingByDealContext: vi.fn(async () => 1),
-    updateStatus: vi.fn(),
-  };
+  const transitions = { recordReply: vi.fn(async () => {}) };
   const partyRepo = {
     findPartyByEmail: vi.fn(async () => null),
     findPartyById: vi.fn(async () => null),
@@ -54,14 +47,15 @@ function buildDeps() {
     activityRepo as any,
     dealRepo as any,
     leadRepo as any,
-    enrollmentRepo as any,
+    transitions,
+    { withinTransaction: (operation) => operation(tx) },
     partyRepo as any,
     { now: () => NOW } as any,
     { newId: vi.fn(() => "activity-inbound-1") } as any,
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as any
   );
 
-  return { useCase, activityRepo, dealRepo, leadRepo, enrollmentRepo, partyRepo };
+  return { useCase, activityRepo, dealRepo, leadRepo, transitions, partyRepo };
 }
 
 function buildLead(id: string): LeadAggregate {
@@ -85,8 +79,8 @@ function buildDeal(id: string): DealAggregate {
 }
 
 describe("ProcessResendInboundEmailUseCase", () => {
-  it("parses deal id from plus-address alias and cancels pending deal follow-ups", async () => {
-    const { useCase, activityRepo, dealRepo, leadRepo, enrollmentRepo } = buildDeps();
+  it("parses the deal ID from a plus-address alias and records the reply", async () => {
+    const { useCase, activityRepo, dealRepo, leadRepo, transitions } = buildDeps();
     const deal = buildDeal("11111111-1111-4111-8111-111111111111");
     const lead = buildLead("lead-1");
 
@@ -119,14 +113,17 @@ describe("ProcessResendInboundEmailUseCase", () => {
     expect(createdActivity.dealId).toBe(deal.id);
     expect(createdActivity.leadId).toBe(lead.id);
     expect(createdActivity.metadata?.dealIdFromAlias).toBe(deal.id);
-    expect(leadRepo.touchLastRepliedAt).toHaveBeenCalledWith("tenant-1", lead.id, NOW);
-    expect(enrollmentRepo.cancelPendingByDealContext).toHaveBeenCalledWith("tenant-1", deal.id);
-    expect(dealRepo.update).toHaveBeenCalledTimes(1);
-    expect(deal.stageId).toBe("qualified");
+    expect(leadRepo.touchLastRepliedAt).toHaveBeenCalledWith("tenant-1", lead.id, NOW, tx);
+    expect(transitions.recordReply).toHaveBeenCalledWith(
+      deal,
+      null,
+      expect.objectContaining({ tenantId: "tenant-1" }),
+      tx
+    );
   });
 
-  it("cancels by enrollment id from outbound metadata when available", async () => {
-    const { useCase, activityRepo, dealRepo, leadRepo, enrollmentRepo } = buildDeps();
+  it("passes the enrollment ID from the linked outbound message", async () => {
+    const { useCase, activityRepo, dealRepo, leadRepo, transitions } = buildDeps();
     const deal = buildDeal("22222222-2222-4222-8222-222222222222");
 
     const outbound = ActivityEntity.create({
@@ -155,7 +152,6 @@ describe("ProcessResendInboundEmailUseCase", () => {
       async (_t, _p, externalId) => (externalId === "msg-outbound-1" ? outbound : null)
     );
     dealRepo.findById.mockResolvedValue(deal);
-    enrollmentRepo.cancelById.mockResolvedValue(true);
     leadRepo.findLatestByEmail.mockResolvedValue(null);
     leadRepo.findByConvertedDealId.mockResolvedValue(buildLead("lead-2"));
 
@@ -180,9 +176,13 @@ describe("ProcessResendInboundEmailUseCase", () => {
     );
 
     expect(isOk(result)).toBe(true);
-    expect(enrollmentRepo.cancelById).toHaveBeenCalledWith("enroll-42");
-    expect(enrollmentRepo.cancelPendingByDealContext).not.toHaveBeenCalled();
-    expect(leadRepo.touchLastRepliedAt).toHaveBeenCalledWith("tenant-1", "lead-2", NOW);
+    expect(transitions.recordReply).toHaveBeenCalledWith(
+      deal,
+      "enroll-42",
+      expect.objectContaining({ tenantId: "tenant-1" }),
+      tx
+    );
+    expect(leadRepo.touchLastRepliedAt).toHaveBeenCalledWith("tenant-1", "lead-2", NOW, tx);
   });
 
   it("falls back to References header to correlate outbound context", async () => {
