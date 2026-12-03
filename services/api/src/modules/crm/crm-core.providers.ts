@@ -1,3 +1,7 @@
+import {
+  DEAL_LOSS_POLICIES,
+  DealTransitionService,
+} from "./application/services/deal-transition.service";
 import { dealLossPolicies } from "./crm-extensions";
 import { type Provider } from "@nestjs/common";
 import {
@@ -80,6 +84,8 @@ import { RecommendNextStepTool } from "./copilot/tools/recommend-next-step.tool"
 export const CRM_CORE_PROVIDERS: Provider[] = [
   ChannelCatalogService,
   DealPipelineService,
+  DealTransitionService,
+  { provide: DEAL_LOSS_POLICIES, useValue: dealLossPolicies },
   {
     provide: COPILOT_TOOLS,
     useClass: GetDealSummaryTool,
@@ -287,40 +293,9 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       new UpdateDealUseCase(dealRepo, clock, new NestLoggerAdapter(), parties),
     inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, PARTY_QUERY_PORT],
   },
-  {
-    provide: MoveDealStageUseCase,
-    useFactory: (
-      dealRepo: PrismaDealRepoAdapter,
-      clock: ClockPort,
-      pipeline: DealPipelineService
-    ) => new MoveDealStageUseCase(dealRepo, clock, new NestLoggerAdapter(), pipeline),
-    inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, DealPipelineService],
-  },
-  {
-    provide: MarkDealWonUseCase,
-    useFactory: (
-      dealRepo: PrismaDealRepoAdapter,
-      enrollmentRepo: PrismaEnrollmentRepoAdapter,
-      clock: ClockPort
-    ) => new MarkDealWonUseCase(dealRepo, enrollmentRepo, clock, new NestLoggerAdapter()),
-    inject: [DEAL_REPO_PORT, ENROLLMENT_REPO_PORT, CLOCK_PORT_TOKEN],
-  },
-  {
-    provide: MarkDealLostUseCase,
-    useFactory: (
-      dealRepo: PrismaDealRepoAdapter,
-      enrollmentRepo: PrismaEnrollmentRepoAdapter,
-      clock: ClockPort
-    ) =>
-      new MarkDealLostUseCase(
-        dealRepo,
-        enrollmentRepo,
-        clock,
-        new NestLoggerAdapter(),
-        dealLossPolicies
-      ),
-    inject: [DEAL_REPO_PORT, ENROLLMENT_REPO_PORT, CLOCK_PORT_TOKEN],
-  },
+  MoveDealStageUseCase,
+  MarkDealWonUseCase,
+  MarkDealLostUseCase,
   {
     provide: ListDealsUseCase,
     useFactory: (dealRepo: PrismaDealRepoAdapter) =>

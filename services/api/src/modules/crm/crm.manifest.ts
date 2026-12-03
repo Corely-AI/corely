@@ -29,6 +29,7 @@ export const crmAppManifest: AppManifest = {
   permissions: [
     "crm.deals.read",
     "crm.deals.manage",
+    "crm.pipelines.manage",
     "crm.activities.read",
     "crm.activities.manage",
   ],

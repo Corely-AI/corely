@@ -35,6 +35,7 @@ export class ListDealsUseCase extends BaseUseCase<ListDealsInput, ListDealsOutpu
     const filters = {
       partyId: input.partyId,
       stageId: input.stageId,
+      pipelineId: input.pipelineId,
       status: input.status,
       ownerUserId: input.ownerUserId,
     };

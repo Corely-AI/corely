@@ -1,4 +1,5 @@
 import { type Type } from "@nestjs/common";
+import { DealPipelinesController } from "./adapters/http/deal-pipelines.controller";
 import { LeadsController } from "./adapters/http/leads.controller";
 import { DealsHttpController } from "./adapters/http/deals.controller";
 import {
@@ -18,6 +19,7 @@ import { ChannelTemplatesHttpController } from "./adapters/http/channel-template
 
 export const CRM_HTTP_CONTROLLERS: Type<unknown>[] = [
   DealsHttpController,
+  DealPipelinesController,
   ActivitiesHttpController,
   TimelineHttpController,
   CommunicationsHttpController,

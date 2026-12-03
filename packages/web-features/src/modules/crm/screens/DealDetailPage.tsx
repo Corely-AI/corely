@@ -102,8 +102,11 @@ export default function DealDetailPage() {
     };
   }, []);
 
-  const stages = usePipelineStages();
   const { data: deal, isLoading, isError, refetch } = useDeal(id);
+  const stages = usePipelineStages(deal?.pipelineId);
+  const dealsPath = deal?.pipelineId
+    ? `/crm/deals?pipeline=${encodeURIComponent(deal.pipelineId)}`
+    : "/crm/deals";
   const { data: timelineData, isLoading: timelineLoading } = useDealTimeline(
     id,
     timelineFilter,
@@ -367,10 +370,14 @@ export default function DealDetailPage() {
       return;
     }
     markLost.mutate(
-      { dealId: deal.id, reason: lostReason || t("crm.deals.deletedReason") },
+      {
+        dealId: deal.id,
+        reason: lostReason || t("crm.deals.deletedReason"),
+        expectedVersion: deal.version,
+      },
       {
         onSuccess: () => {
-          navigate("/crm/deals");
+          navigate(dealsPath);
         },
       }
     );
@@ -381,7 +388,7 @@ export default function DealDetailPage() {
       toast.error(t("crm.deals.alreadyClosed"));
       return;
     }
-    markWon.mutate(deal.id);
+    markWon.mutate({ dealId: deal.id, expectedVersion: deal.version });
   };
 
   const handleMarkLost = () => {
@@ -400,7 +407,7 @@ export default function DealDetailPage() {
       toast.error(t("crm.deals.alreadyClosed"));
       return;
     }
-    changeStage.mutate({ dealId: deal.id, stageId });
+    changeStage.mutate({ dealId: deal.id, stageId, expectedVersion: deal.version });
   };
 
   const timelineItems = useMemo(() => {
@@ -508,7 +515,7 @@ export default function DealDetailPage() {
       } else if (recommendation.type === "stageMove") {
         const stageId = recommendation.toolCard.payload.stageId;
         if (stageId) {
-          await crmApi.moveDealStage(deal.id, stageId);
+          await crmApi.moveDealStage(deal.id, stageId, deal.version);
           toast.success(uiCopy("deal-stage-updated"));
         }
       } else if (recommendation.type === "closeDateUpdate") {
@@ -581,7 +588,7 @@ export default function DealDetailPage() {
               <Button variant="accent" onClick={() => refetch()}>
                 {t("common.retry")}
               </Button>
-              <Button variant="outline" onClick={() => navigate("/crm/deals")}>
+              <Button variant="outline" onClick={() => navigate(dealsPath)}>
                 {t("crm.deals.backToDeals")}
               </Button>
             </div>
@@ -741,7 +748,7 @@ export default function DealDetailPage() {
         lostReason={lostReason}
         onLostReasonChange={setLostReason}
         onConfirmMarkLost={() => {
-          markLost.mutate({ dealId: deal.id, reason: lostReason });
+          markLost.mutate({ dealId: deal.id, reason: lostReason, expectedVersion: deal.version });
           setLostDialogOpen(false);
           setLostReason("");
         }}

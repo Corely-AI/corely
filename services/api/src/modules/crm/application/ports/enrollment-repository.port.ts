@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type { EnrollmentStatus, SequenceStepType } from "@prisma/client";
 
 export const ENROLLMENT_REPO_PORT = Symbol("ENROLLMENT_REPO_PORT");
@@ -51,7 +52,11 @@ export interface EnrollmentRepoPort {
 
   cancelById(id: string): Promise<boolean>;
 
-  cancelPendingByDealContext(tenantId: string, dealId: string): Promise<number>;
+  cancelPendingByDealContext(
+    tenantId: string,
+    dealId: string,
+    tx?: TransactionContext
+  ): Promise<number>;
 
   tryClaimForStepExecution(input: {
     id: string;

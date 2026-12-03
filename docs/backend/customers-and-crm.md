@@ -25,6 +25,7 @@ enables it for the organization.
 | `party.customers.manage` | Create, edit, or archive Party records through authorized operations.                                                                       |
 | `crm.deals.read`         | Read CRM deals and leads, and see related deals on the customer detail page.                                                                |
 | `crm.deals.manage`       | Manage deals and leads. Selecting an existing customer also needs Party read. Creating a contact during conversion also needs Party manage. |
+| `crm.pipelines.manage`   | Create and configure tenant-wide deal pipelines and retire stages with a destination for affected open deals.                               |
 | `crm.activities.read`    | Read activities and deal timelines.                                                                                                         |
 | `crm.activities.manage`  | Schedule, update, and complete follow-ups. Selecting a deal or lead also needs CRM deal read. Explicit customer links need Party read.      |
 
@@ -33,6 +34,27 @@ Completing a follow-up from Activities or the CRM dashboard updates the existing
 CRM quick-create uses `POST /customers` and returns the Party ID to the deal form. The customer and
 deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
 their writes. Their callers retain the original key while retrying the same submission.
+
+## Deal pipelines
+
+Open **CRM → Deals** and choose a pipeline to filter the list and board. New deals can be created
+from the chosen pipeline or directly from one of its open stages. The CRM dashboard also filters
+its deal data by pipeline.
+
+An authorized administrator can name a pipeline, order its open stages, and assign optional stage
+colors and default probabilities. Removing a stage with open deals requires an open destination
+in the same pipeline. The stage ID remains available for deal history. Archive a named pipeline
+after closing its open deals. Archived pipelines remain available for viewing or restoration.
+
+- `GET /crm/pipelines` lists the organization's pipelines. `GET /crm/pipelines/:id` returns the
+  configuration and version. `POST /crm/pipelines` uses an idempotency key and
+  `PATCH /crm/pipelines/:id` requires `expectedVersion` for updates.
+- `GET /crm/deals/pipeline` continues to serve the active stages of the default pipeline. Deal
+  creation defaults to that pipeline, and lists may be filtered with `pipelineId`. Deal membership
+  stays fixed after creation.
+- Backoffice sends the deal's `version` as `expectedVersion` when moving or closing it. A conflicting
+  update returns HTTP 409. A successful transition commits with its history, audit entry, and
+  outbox event. Existing callers can still omit `expectedVersion`.
 
 ## Defaults and self-hosted upgrades
 
@@ -47,15 +69,17 @@ Workspace creation uses the same tenant installation records.
 
 Reconciliation inserts missing rows under the existing tenant/app uniqueness constraint and a
 tenant transaction lock. It preserves disabled installations, explicit entitlement values, roles,
-records, and menu preferences. CRM reads an organization's saved pipeline stages and uses the
-existing built-in stages when no stages are configured.
-The existing won and lost actions continue to record sales outcomes.
+records, and menu preferences. The pipeline migration assigns existing deals to the default
+pipeline at version zero. It preserves deal and stage IDs and the organization's saved stage
+configuration. System owner and administrator roles that already have an explicit deal-management
+grant receive the pipeline-management grant. Other existing roles keep their assigned grants.
 
 Host administrators can enable or disable CRM from the tenant Apps tab. When CRM is disabled, its
 routes and APIs deny access, and its records remain available for reactivation. Disable dependent apps before disabling
 Customers. Reconciliation and administrative changes use the same tenant lock. Rolling back the API
-and web revision retains installation rows and business records. The previous revision will apply
-its own entitlement defaults, so review access after a rollback.
+and web revision retains installation rows and business records. Once named pipelines are in use,
+verify that the previous API and Backoffice can serve the intended sales workflows before rolling
+back. Older revisions use the legacy default-stage configuration when interpreting deal stages.
 
 ## Navigation and verification
 

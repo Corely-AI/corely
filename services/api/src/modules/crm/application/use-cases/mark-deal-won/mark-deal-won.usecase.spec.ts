@@ -1,112 +1,96 @@
 import { describe, expect, it, vi } from "vitest";
-import { isOk, NoopLogger } from "@corely/kernel";
+import type { TransactionContext } from "@corely/kernel";
+import { DEFAULT_DEAL_PIPELINE_ID, DEFAULT_PIPELINE_STAGES } from "@corely/contracts";
+import { mock } from "vitest-mock-extended";
 import { DealAggregate } from "../../../domain/deal.aggregate";
+import type { DealRepoPort } from "../../ports/deal-repository.port";
+import type { EnrollmentRepoPort } from "../../ports/enrollment-repository.port";
+import type { DealPipelineService } from "../../deal-pipeline.service";
+import { DealTransitionService } from "../../services/deal-transition.service";
 import { MarkDealWonUseCase } from "./mark-deal-won.usecase";
 import { MarkDealLostUseCase } from "../mark-deal-lost/mark-deal-lost.usecase";
 
-function openDeal(id: string): DealAggregate {
-  return DealAggregate.createDeal({
-    id,
-    tenantId: "tenant-1",
-    title: "Nails pilot",
+function fixture() {
+  const tenantId = "tenant-1";
+  const now = new Date("2026-03-02T10:00:00.000Z");
+  const ctx = { tenantId, userId: "user-1" };
+  const tx = {} as TransactionContext;
+  const deal = DealAggregate.createDeal({
+    id: "deal-1",
+    tenantId,
+    title: "Sales pilot",
     partyId: "party-1",
     stageId: "lead",
-    createdAt: new Date("2026-03-02T10:00:00.000Z"),
+    createdAt: now,
   });
+  const deals = mock<DealRepoPort>();
+  const enrollments = mock<EnrollmentRepoPort>();
+  const pipelines =
+    mock<Pick<DealPipelineService, "withinPipeline" | "getById" | "persistTransition">>();
+  deals.findById.mockResolvedValue(deal);
+  vi.mocked(pipelines.withinPipeline).mockImplementation((_tenant, _pipeline, operation) =>
+    operation(tx)
+  );
+  pipelines.getById.mockResolvedValue({
+    id: DEFAULT_DEAL_PIPELINE_ID,
+    name: "Sales",
+    description: null,
+    version: 0,
+    isArchived: false,
+    stages: DEFAULT_PIPELINE_STAGES,
+  });
+  pipelines.persistTransition.mockImplementation(async (record) => {
+    record.version += 1;
+  });
+  const transitions = new DealTransitionService(deals, enrollments, { now: () => now }, pipelines, [
+    {
+      tenantId,
+      check: ({ reason }) => (reason?.trim() ? undefined : "Enter a reason."),
+    },
+  ]);
+  return { ctx, tx, deal, enrollments, pipelines, transitions };
 }
 
 describe("Deal close sequence cancellation", () => {
-  it("cancels pending enrollments when marking deal won", async () => {
-    const dealRepo = {
-      findById: vi.fn(async () => openDeal("deal-won-1")),
-      list: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(async () => {}),
-      recordStageTransition: vi.fn(),
-      getStageTransitions: vi.fn(),
-    };
-    const enrollmentRepo = {
-      cancelPendingByDealContext: vi.fn(async () => 2),
-    };
-
-    const useCase = new MarkDealWonUseCase(
-      dealRepo as any,
-      enrollmentRepo as any,
-      { now: () => new Date("2026-03-02T12:00:00.000Z") } as any,
-      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as any
-    );
-
-    const result = await useCase.execute(
-      { dealId: "deal-won-1" },
-      { tenantId: "tenant-1", userId: "user-1", correlationId: "corr-won" }
-    );
-
-    expect(isOk(result)).toBe(true);
-    expect(enrollmentRepo.cancelPendingByDealContext).toHaveBeenCalledWith(
-      "tenant-1",
-      "deal-won-1"
-    );
+  it("cancels pending enrollments with the same transaction when marking a deal won", async () => {
+    const { ctx, tx, deal, enrollments, pipelines, transitions } = fixture();
+    const useCase = new MarkDealWonUseCase(transitions);
+    expect(await useCase.execute({ dealId: deal.id, expectedVersion: 0 }, ctx)).toMatchObject({
+      ok: true,
+      value: { deal: { stageId: "won", status: "WON", version: 1 } },
+    });
+    expect(enrollments.cancelPendingByDealContext).toHaveBeenCalledWith(ctx.tenantId, deal.id, tx);
+    expect(pipelines.persistTransition).toHaveBeenCalledWith(deal, "lead", ctx, tx);
   });
 
-  it("declines a loss without a reason for the registered tenant before writes", async () => {
-    const deal = openDeal("policy-deal");
-    const repo = { findById: vi.fn(async () => deal), update: vi.fn(async () => {}) };
-    const enrollment = { cancelPendingByDealContext: vi.fn(async () => 0) };
-    const useCase = new MarkDealLostUseCase(
-      repo,
-      enrollment,
-      { now: () => new Date("2026-03-02T12:00:00.000Z") },
-      new NoopLogger(),
-      [
-        {
-          tenantId: "tenant-1",
-          check: ({ reason }) => (reason?.trim() ? undefined : "Enter a reason."),
-        },
-      ]
-    );
-    const ctx = { tenantId: "tenant-1", userId: "user-1" };
+  it("applies the registered loss policy before writing and preserves idempotent retries", async () => {
+    const { ctx, tx, deal, enrollments, pipelines, transitions } = fixture();
+    const useCase = new MarkDealLostUseCase(transitions);
     const rejected = await useCase.execute({ dealId: deal.id, reason: "  " }, ctx);
     expect(rejected).toMatchObject({ ok: false, error: { code: "Crm:DealLossPolicyRejected" } });
-    expect(deal.status).toBe("OPEN");
-    expect(repo.update).not.toHaveBeenCalled();
-    expect(enrollment.cancelPendingByDealContext).not.toHaveBeenCalled();
-    const accepted = await useCase.execute({ dealId: deal.id, reason: "No budget" }, ctx);
+    expect(pipelines.persistTransition).not.toHaveBeenCalled();
+    const input = { dealId: deal.id, reason: "No budget", expectedVersion: 0 };
+    const accepted = await useCase.execute(input, ctx);
     expect(accepted).toMatchObject({
       ok: true,
-      value: { deal: { status: "LOST", lostReason: "No budget", partyId: "party-1" } },
+      value: { deal: { stageId: "lost", status: "LOST", lostReason: "No budget" } },
     });
-    expect(enrollment.cancelPendingByDealContext).toHaveBeenCalledTimes(1);
+    expect(await useCase.execute(input, ctx)).toEqual(accepted);
+    expect(enrollments.cancelPendingByDealContext).toHaveBeenCalledTimes(1);
+    expect(enrollments.cancelPendingByDealContext).toHaveBeenCalledWith(ctx.tenantId, deal.id, tx);
+    expect(pipelines.persistTransition).toHaveBeenCalledTimes(1);
   });
 
-  it("cancels pending enrollments when marking deal lost", async () => {
-    const dealRepo = {
-      findById: vi.fn(async () => openDeal("deal-lost-1")),
-      list: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(async () => {}),
-      recordStageTransition: vi.fn(),
-      getStageTransitions: vi.fn(),
-    };
-    const enrollmentRepo = {
-      cancelPendingByDealContext: vi.fn(async () => 1),
-    };
-
-    const useCase = new MarkDealLostUseCase(
-      dealRepo as any,
-      enrollmentRepo as any,
-      { now: () => new Date("2026-03-02T12:00:00.000Z") } as any,
-      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } as any
+  it("rejects a stale outcome without altering the deal", async () => {
+    const { ctx, deal, enrollments, pipelines, transitions } = fixture();
+    deal.version = 2;
+    const result = await new MarkDealWonUseCase(transitions).execute(
+      { dealId: deal.id, expectedVersion: 1 },
+      ctx
     );
-
-    const result = await useCase.execute(
-      { dealId: "deal-lost-1", reason: "No budget" },
-      { tenantId: "tenant-1", userId: "user-1", correlationId: "corr-lost" }
-    );
-
-    expect(isOk(result)).toBe(true);
-    expect(enrollmentRepo.cancelPendingByDealContext).toHaveBeenCalledWith(
-      "tenant-1",
-      "deal-lost-1"
-    );
+    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(deal.status).toBe("OPEN");
+    expect(pipelines.persistTransition).not.toHaveBeenCalled();
+    expect(enrollments.cancelPendingByDealContext).not.toHaveBeenCalled();
   });
 });

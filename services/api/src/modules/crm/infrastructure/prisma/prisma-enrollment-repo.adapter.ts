@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { EnrollmentStatus, SequenceEnrollment } from "@prisma/client";
 import type { EnrollmentRepoPort } from "../../application/ports/enrollment-repository.port";
 
@@ -123,8 +124,12 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     return result.count > 0;
   }
 
-  async cancelPendingByDealContext(tenantId: string, dealId: string): Promise<number> {
-    const result = await this.prisma.sequenceEnrollment.updateMany({
+  async cancelPendingByDealContext(
+    tenantId: string,
+    dealId: string,
+    tx?: TransactionContext
+  ): Promise<number> {
+    const result = await getPrismaClient(this.prisma, tx).sequenceEnrollment.updateMany({
       where: {
         tenantId,
         dealId,

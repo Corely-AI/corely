@@ -3106,6 +3106,33 @@
     }
   },
   "crm": {
+    "pipelineManagement": {
+      "conflicts": {
+        "destinationRequired": "Chọn một giai đoạn đích đang mở cho các giao dịch bị ảnh hưởng.",
+        "version": "Quy trình đã thay đổi. Đóng và mở lại trình chỉnh sửa để tải phiên bản mới nhất.",
+        "openDeals": "Hãy đóng các giao dịch đang mở trước khi lưu trữ quy trình."
+      },
+      "pipeline": "Quy trình bán hàng",
+      "loadFailed": "Không thể tải quy trình bán hàng.",
+      "archivedOption": "{{name}} (đã lưu trữ)",
+      "manage": "Quản lý quy trình",
+      "create": "Quy trình mới",
+      "name": "Tên quy trình",
+      "description": "Mô tả",
+      "stages": "Giai đoạn đang mở",
+      "stageName": "Tên giai đoạn",
+      "color": "Màu (mã hex)",
+      "probability": "Xác suất (%)",
+      "retire": "Xóa giai đoạn {{name}}",
+      "moveUp": "Di chuyển giai đoạn {{name}} lên",
+      "moveDown": "Di chuyển giai đoạn {{name}} xuống",
+      "addStage": "Thêm giai đoạn",
+      "destination": "Chuyển giao dịch từ các giai đoạn đã xóa đến",
+      "chooseDestination": "Chọn giai đoạn đích",
+      "destinationHelp": "Chọn giai đoạn đích nếu còn giao dịch đang mở trong các giai đoạn đã xóa.",
+      "archived": "Lưu trữ quy trình",
+      "saveFailed": "Không thể lưu quy trình."
+    },
     "dashboard": {
       "title": "Bảng điều khiển CRM",
       "pageTitle": "Bảng điều khiển CRM",

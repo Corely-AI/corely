@@ -3131,6 +3131,33 @@
     }
   },
   "crm": {
+    "pipelineManagement": {
+      "conflicts": {
+        "destinationRequired": "Choose an open destination stage for the affected deals.",
+        "version": "The pipeline changed. Close and reopen the editor to load the latest version.",
+        "openDeals": "Close the open deals before archiving this pipeline."
+      },
+      "pipeline": "Pipeline",
+      "loadFailed": "Could not load pipelines.",
+      "archivedOption": "{{name}} (archived)",
+      "manage": "Manage pipeline",
+      "create": "New pipeline",
+      "name": "Pipeline name",
+      "description": "Description",
+      "stages": "Open stages",
+      "stageName": "Stage name",
+      "color": "Color (hex)",
+      "probability": "Probability (%)",
+      "retire": "Remove stage {{name}}",
+      "moveUp": "Move stage {{name}} up",
+      "moveDown": "Move stage {{name}} down",
+      "addStage": "Add stage",
+      "destination": "Move deals from removed stages to",
+      "chooseDestination": "Choose a destination",
+      "destinationHelp": "Choose a destination if any open deals are still in the removed stages.",
+      "archived": "Archive pipeline",
+      "saveFailed": "Could not save pipeline."
+    },
     "dashboard": {
       "title": "CRM Dashboard",
       "pageTitle": "CRM Dashboard",

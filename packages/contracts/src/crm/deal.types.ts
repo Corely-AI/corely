@@ -10,6 +10,8 @@ export const DealDtoSchema = z.object({
   title: z.string(),
   partyId: z.string(),
   stageId: z.string(),
+  pipelineId: z.string().optional(),
+  version: z.number().int().nonnegative().optional(),
   amountCents: z.number().int().nullable(),
   currency: z.string(),
   expectedCloseDate: z.string().nullable(), // ISO date string (YYYY-MM-DD)

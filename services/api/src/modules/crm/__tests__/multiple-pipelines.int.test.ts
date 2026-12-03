@@ -1,0 +1,241 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
+import { PrismaService } from "@corely/data";
+import { OUTBOX_PORT, type OutboxPort } from "@corely/kernel";
+import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
+import { Test, type TestingModule } from "@nestjs/testing";
+import type { INestApplication } from "@nestjs/common";
+import request from "supertest";
+import { CrmModule } from "../crm.module";
+import { AI_TEXT_PORT } from "../../../shared/ai/ai-text.port";
+import { DomainExceptionFilter } from "../../../shared/filters/domain-exception.filter";
+import { IdentityModule } from "../../identity/identity.module";
+import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
+import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
+import {
+  ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN,
+  type RolePermissionGrantRepositoryPort,
+} from "../../identity/application/ports/role-permission-grant-repository.port";
+import { TenantEntitlementsService } from "../../platform-entitlements";
+import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
+
+vi.setConfig({ hookTimeout: 120_000 });
+
+const stages = [
+  { id: "discovery", name: "Discovery", probability: 20 },
+  { id: "review", name: "Review" },
+  { id: "contract", name: "Contract" },
+];
+const retail = { name: "Retail", stages, idempotencyKey: "create-retail-pipeline" };
+
+describe("Named CRM pipelines (PostgreSQL)", () => {
+  let db: PostgresTestDb;
+  let module: TestingModule;
+  let app: INestApplication;
+
+  beforeAll(async () => {
+    db = await createTestDb();
+    module = await Test.createTestingModule({ imports: [IdentityModule, CrmModule] })
+      .overrideProvider(PrismaService)
+      .useValue(db.client)
+      .overrideProvider(AI_TEXT_PORT)
+      .useValue({ generateText: vi.fn() })
+      .compile();
+    app = module.createNestApplication();
+    app.useGlobalFilters(new DomainExceptionFilter());
+    await app.init();
+  });
+
+  beforeEach(async () => {
+    await db.reset();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await db?.down();
+    await stopSharedContainer();
+  });
+
+  async function organization(label: string) {
+    const owner = await module
+      .get(SignUpUseCase)
+      .execute(
+        buildSignUpInput({ email: `${label}@example.test`, idempotencyKey: `signup-${label}` })
+      );
+    const { userId, tenantId } = owner;
+    await module.get(TenantEntitlementsService).updateAppEnablement(tenantId, "crm", true, userId);
+    const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
+      tenantId,
+      userId,
+      name: label,
+      kind: "COMPANY",
+    });
+    return {
+      tenantId,
+      membershipId: owner.membershipId,
+      auth: { Authorization: `Bearer ${owner.accessToken}`, "X-Workspace-Id": workspace.id },
+    };
+  }
+
+  it("isolates pipelines and grants administration separately from managing deals", async () => {
+    const { auth, tenantId, membershipId } = await organization("retail");
+    const foreign = await organization("other");
+    const api = request(app.getHttpServer());
+    const legacy = await api.get("/crm/deals/pipeline").set(auth).expect(200);
+    expect(legacy.body.stages.map(({ id }: { id: string }) => id)).toEqual([
+      "lead",
+      "qualified",
+      "proposal",
+      "negotiation",
+      "won",
+      "lost",
+    ]);
+
+    const created = await api.post("/crm/pipelines").set(auth).send(retail).expect(201);
+    const pipelineId = String(created.body.id);
+    expect((await api.post("/crm/pipelines").set(auth).send(retail).expect(201)).body.id).toBe(
+      pipelineId
+    );
+    await api
+      .post("/crm/pipelines")
+      .set(auth)
+      .send({ ...retail, name: "Different" })
+      .expect(409);
+    expect((await api.get("/crm/pipelines").set(auth).expect(200)).body.items).toMatchObject([
+      { id: DEFAULT_DEAL_PIPELINE_ID, version: 0 },
+      { id: pipelineId, version: 1 },
+    ]);
+    await api.get(`/crm/pipelines/${pipelineId}`).set(foreign.auth).expect(404);
+    await api
+      .patch(`/crm/pipelines/${pipelineId}`)
+      .set(foreign.auth)
+      .send({ name: retail.name, stages, expectedVersion: 1 })
+      .expect(404);
+
+    const membership = await db.client.membership.findUniqueOrThrow({
+      where: { id: membershipId },
+    });
+    const grants = module.get<RolePermissionGrantRepositoryPort>(
+      ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN
+    );
+    await grants.replaceAll(tenantId, membership.roleId, [
+      { key: "crm.deals.read", effect: "ALLOW" },
+      { key: "crm.deals.manage", effect: "ALLOW" },
+    ]);
+    await api.get(`/crm/pipelines/${pipelineId}`).set(auth).expect(200);
+    await api.post("/crm/pipelines").set(auth).send(retail).expect(403);
+    await api
+      .patch(`/crm/pipelines/${pipelineId}`)
+      .set(auth)
+      .send({ name: retail.name, stages, expectedVersion: 1 })
+      .expect(403);
+  });
+
+  it("compares versions, replays a move and atomically relocates active deals on stage removal", async () => {
+    const { auth, tenantId } = await organization("transition");
+    const api = request(app.getHttpServer());
+    const created = await api.post("/crm/pipelines").set(auth).send(retail).expect(201);
+    const pipelineId = String(created.body.id);
+    const customer = await api
+      .post("/customers")
+      .set(auth)
+      .send({ displayName: "Sample retailer" })
+      .expect(201);
+    const partyId = String(customer.body.id);
+    const createDeal = (title: string, selectedPipelineId?: string) =>
+      api
+        .post("/crm/deals")
+        .set(auth)
+        .send({ title, partyId, pipelineId: selectedPipelineId })
+        .expect(201);
+    const legacy = await createDeal("Default deal");
+    const deal = await createDeal("Retail deal", pipelineId);
+    const dealId = String(deal.body.id);
+    expect(legacy.body).toMatchObject({
+      pipelineId: DEFAULT_DEAL_PIPELINE_ID,
+      stageId: "lead",
+      version: 0,
+    });
+    expect(deal.body).toMatchObject({
+      pipelineId,
+      stageId: "discovery",
+      probability: 20,
+      version: 0,
+    });
+    expect(
+      (await api.get("/crm/deals").query({ pipelineId }).set(auth).expect(200)).body.items
+    ).toMatchObject([{ id: dealId }]);
+    expect((await api.get("/crm/deals").set(auth).expect(200)).body.items).toHaveLength(2);
+
+    const move = (newStageId: string, expectedVersion: number) =>
+      api.post(`/crm/deals/${dealId}/move-stage`).set(auth).send({ newStageId, expectedVersion });
+    await move("qualified", 0).expect(400);
+    const competing = await Promise.all([move("review", 0), move("contract", 0)]);
+    expect(competing.map((response) => response.status).sort()).toEqual([201, 409]);
+    const currentStage = String(competing.find(({ status }) => status === 201)?.body.stageId);
+    await move(currentStage, 0).expect(201);
+    await move(currentStage, 5).expect(409);
+    const records = () => db.client.dealStageTransition.count({ where: { tenantId, dealId } });
+    const audit = () => db.client.auditLog.count({ where: { tenantId, entityId: dealId } });
+    const outbox = (eventType: string) =>
+      db.client.outboxEvent.count({ where: { tenantId, eventType } });
+    expect(await records()).toBe(1);
+    expect(await audit()).toBe(1);
+    expect(await outbox("crm.deal.stage.changed")).toBe(1);
+
+    const updatePipeline = (destinationStageId?: string) =>
+      api
+        .patch(`/crm/pipelines/${pipelineId}`)
+        .set(auth)
+        .send({
+          name: retail.name,
+          stages: stages.filter(({ id }) => id !== currentStage),
+          expectedVersion: 1,
+          destinationStageId,
+        });
+    await updatePipeline().expect(409);
+    await updatePipeline("qualified").expect(409);
+    const rejectEvent = vi
+      .spyOn(module.get<OutboxPort>(OUTBOX_PORT), "enqueue")
+      .mockRejectedValueOnce(new Error("Synthetic outbox failure"));
+    try {
+      await updatePipeline("discovery").expect(500);
+    } finally {
+      rejectEvent.mockRestore();
+    }
+    expect(await records()).toBe(1);
+    expect(await audit()).toBe(1);
+    expect(await outbox("crm.deal.stage.changed")).toBe(1);
+    expect((await api.get(`/crm/deals/${dealId}`).set(auth).expect(200)).body).toMatchObject({
+      stageId: currentStage,
+      version: 1,
+    });
+    expect((await api.get(`/crm/pipelines/${pipelineId}`).set(auth).expect(200)).body.version).toBe(
+      1
+    );
+
+    const updated = await updatePipeline("discovery").expect(200);
+    expect(updated.body.stages).toContainEqual(
+      expect.objectContaining({ id: currentStage, isRetired: true })
+    );
+    await updatePipeline("discovery").expect(409);
+    expect((await api.get(`/crm/deals/${dealId}`).set(auth).expect(200)).body).toMatchObject({
+      stageId: "discovery",
+      version: 2,
+    });
+    await move(currentStage, 2).expect(400);
+    await api
+      .post(`/crm/deals/${dealId}/mark-won`)
+      .set(auth)
+      .send({ expectedVersion: 1 })
+      .expect(409);
+    const close = () =>
+      api.post(`/crm/deals/${dealId}/mark-won`).set(auth).send({ expectedVersion: 2 }).expect(201);
+    expect((await close()).body).toMatchObject({ status: "WON", stageId: "won", version: 3 });
+    await close();
+    expect(await records()).toBe(3);
+    expect(await audit()).toBe(3);
+    expect(await outbox("crm.deal.stage.changed")).toBe(2);
+    expect(await outbox("crm.deal.won")).toBe(1);
+  });
+});

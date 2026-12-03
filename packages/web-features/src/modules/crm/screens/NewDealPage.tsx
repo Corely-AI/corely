@@ -86,12 +86,17 @@ export default function NewDealPage() {
   const { data: access } = useEffectivePermissions();
   const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
   const canCreateCustomer = hasPermission(access?.permissions, "party.customers.manage");
-  const pipeline = useDealPipeline();
-  const stages = pipeline.data?.stages ?? [];
+  const pipelineId = params.get("pipeline") ?? undefined;
+  const dealsPath = pipelineId
+    ? `/crm/deals?pipeline=${encodeURIComponent(pipelineId)}`
+    : "/crm/deals";
+  const pipeline = useDealPipeline(pipelineId);
+  const stages = pipeline.data?.stages.filter((stage) => !stage.isRetired) ?? [];
   const initialStageId = params.get("stageId");
-  const defaultStage =
-    stages.find((stage) => stage.id === initialStageId && !stage.isClosedStage) ??
-    stages.find((stage) => !stage.isClosedStage);
+  const defaultStage = pipeline.data?.isArchived
+    ? undefined
+    : (stages.find((stage) => stage.id === initialStageId && !stage.isClosedStage) ??
+      stages.find((stage) => !stage.isClosedStage));
   const dealKeys = useRef(new Map<string, string>());
   const customerKeys = useRef(new Map<string, string>());
   const quickCreateTrigger = useRef<HTMLButtonElement>(null);
@@ -135,6 +140,7 @@ export default function NewDealPage() {
         title: values.title,
         partyId: values.partyId,
         stageId: values.stageId,
+        pipelineId,
         amountCents,
         currency: values.currency,
         expectedCloseDate: values.expectedCloseDate || undefined,
@@ -157,7 +163,7 @@ export default function NewDealPage() {
       if (deal?.id) {
         navigate(`/crm/deals/${deal.id}`);
       } else {
-        navigate("/crm/deals");
+        navigate(dealsPath);
       }
     },
     onError: (error) => {
@@ -236,7 +242,7 @@ export default function NewDealPage() {
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/crm/deals")}>
+          <Button variant="ghost" size="icon" onClick={() => navigate(dealsPath)}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
@@ -247,7 +253,7 @@ export default function NewDealPage() {
         <div className="flex gap-2">
           <Button
             variant="outline"
-            onClick={() => navigate("/crm/deals")}
+            onClick={() => navigate(dealsPath)}
             disabled={createDealMutation.isPending}
           >
             {t("common.cancel")}
@@ -536,7 +542,7 @@ export default function NewDealPage() {
           <div className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>{t("crm.deals.pipelineTitle")}</CardTitle>
+                <CardTitle>{pipeline.data?.name ?? t("crm.deals.pipelineTitle")}</CardTitle>
                 <CardDescription>{t("crm.deals.pipelineDescription")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -544,7 +550,6 @@ export default function NewDealPage() {
                   <div key={stage.id} className="flex items-center justify-between text-sm">
                     <div>
                       <div className="font-medium">{stageName(stage)}</div>
-                      <div className="text-muted-foreground">{stage.id}</div>
                     </div>
                     <Badge variant={stage.isClosedStage ? "outline" : "secondary"}>
                       {stage.isClosedStage ? t("common.closed") : t("common.open")}

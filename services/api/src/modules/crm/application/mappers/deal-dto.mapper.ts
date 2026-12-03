@@ -8,6 +8,8 @@ export function toDealDto(deal: DealAggregate): DealDto {
     title: deal.title,
     partyId: deal.partyId,
     stageId: deal.stageId,
+    pipelineId: deal.pipelineId,
+    version: deal.version,
     amountCents: deal.amountCents,
     currency: deal.currency,
     expectedCloseDate: deal.expectedCloseDate,

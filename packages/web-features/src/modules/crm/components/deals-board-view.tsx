@@ -30,6 +30,7 @@ interface DealsBoardViewProps {
   isError?: boolean;
   onRetry?: () => void;
   listParams?: DealsListParams;
+  newDealPath?: string;
 }
 
 export function DealsBoardView({
@@ -40,6 +41,7 @@ export function DealsBoardView({
   isError = false,
   onRetry,
   listParams,
+  newDealPath = "/crm/deals/new",
 }: DealsBoardViewProps) {
   const { t } = useTranslation();
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
@@ -51,7 +53,15 @@ export function DealsBoardView({
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
-  const boardStages = new Map(stages.map((stage) => [stage.id, stage]));
+  const visibleStages = stages.filter(
+    (stage) => !stage.isRetired || deals.some((deal) => deal.stageId === stage.id)
+  );
+  const boardStages = new Map(
+    visibleStages.map((stage) => [
+      stage.id,
+      stage.isRetired ? { ...stage, isClosedStage: true } : stage,
+    ])
+  );
   for (const { stageId } of deals) {
     if (!boardStages.has(stageId)) {
       boardStages.set(stageId, {
@@ -112,6 +122,7 @@ export function DealsBoardView({
     updateStage({
       dealId: draggedDeal.id,
       newStageId: targetStageId,
+      expectedVersion: draggedDeal.version,
       listParams,
     });
   }
@@ -164,7 +175,7 @@ export function DealsBoardView({
         </div>
         {canManage && (
           <button
-            onClick={() => navigate("/crm/deals/new")}
+            onClick={() => navigate(newDealPath)}
             className="flex items-center gap-1.5 text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
             data-testid="crm-board-add-deal-cta"
           >
@@ -193,6 +204,7 @@ export function DealsBoardView({
             stage={stage}
             deals={dealsByStage[stage.id] ?? []}
             canManage={canManage}
+            newDealPath={newDealPath}
           />
         ))}
       </div>

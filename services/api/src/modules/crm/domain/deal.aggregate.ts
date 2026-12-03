@@ -1,4 +1,5 @@
 import type { LocalDate } from "@corely/kernel";
+import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
 
 export type DealStatus = "OPEN" | "WON" | "LOST";
 
@@ -8,6 +9,8 @@ type DealProps = {
   title: string;
   partyId: string;
   stageId: string;
+  pipelineId?: string;
+  version?: number;
   amountCents: number | null;
   currency: string;
   expectedCloseDate: LocalDate | null;
@@ -29,6 +32,8 @@ export class DealAggregate {
   title: string;
   partyId: string;
   stageId: string;
+  readonly pipelineId: string;
+  version: number;
   amountCents: number | null;
   currency: string;
   expectedCloseDate: LocalDate | null;
@@ -65,6 +70,8 @@ export class DealAggregate {
     this.title = props.title;
     this.partyId = props.partyId;
     this.stageId = props.stageId;
+    this.pipelineId = props.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
+    this.version = props.version ?? 0;
     this.amountCents = props.amountCents;
     this.currency = props.currency;
     this.expectedCloseDate = props.expectedCloseDate;
@@ -86,6 +93,7 @@ export class DealAggregate {
     title: string;
     partyId: string;
     stageId: string;
+    pipelineId?: string;
     amountCents?: number | null;
     currency?: string;
     expectedCloseDate?: LocalDate | null;
@@ -182,6 +190,7 @@ export class DealAggregate {
     if (this.status !== "OPEN") {
       throw new Error("Deal is already closed");
     }
+    this.stageId = "won";
     this.status = "WON";
     this.wonAt = wonAt;
     this.touch(now);
@@ -191,6 +200,7 @@ export class DealAggregate {
     if (this.status !== "OPEN") {
       throw new Error("Deal is already closed");
     }
+    this.stageId = "lost";
     this.status = "LOST";
     this.lostAt = lostAt;
     this.lostReason = reason;

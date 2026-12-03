@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { DealDtoSchema, DealStatusSchema } from "./deal.types";
+import { DealPipelineIdSchema } from "./pipeline.types";
 
 export const ListDealsInputSchema = z.object({
   partyId: z.string().optional(),
   stageId: z.string().optional(),
+  pipelineId: DealPipelineIdSchema.optional(),
   status: DealStatusSchema.optional(),
   ownerUserId: z.string().optional(),
   cursor: z.string().optional(),

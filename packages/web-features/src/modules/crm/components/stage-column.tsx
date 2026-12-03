@@ -11,6 +11,7 @@ interface StageColumnProps {
   stage: PipelineStage;
   deals: DealDto[];
   canManage: boolean;
+  newDealPath: string;
 }
 
 function CardSkeleton() {
@@ -73,7 +74,7 @@ function getStageColor(stageId: string) {
   );
 }
 
-export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) => {
+export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage, newDealPath }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
   const canDrop = canManage && !stage.isClosedStage;
@@ -92,6 +93,13 @@ export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) =
         className={`flex items-center justify-between px-3 py-2 rounded-lg border ${colors.header} sticky top-0 z-10`}
       >
         <div className="flex items-center gap-2 min-w-0">
+          {stage.color && (
+            <span
+              aria-hidden="true"
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: stage.color }}
+            />
+          )}
           <span className="font-semibold text-sm text-foreground truncate">{stage.name}</span>
           <span
             className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${colors.badge}`}
@@ -140,7 +148,11 @@ export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) =
         {canDrop && (
           <button
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-1 px-1 py-1 rounded hover:bg-accent/50 transition-colors w-full"
-            onClick={() => navigate(`/crm/deals/new?stageId=${encodeURIComponent(stage.id)}`)}
+            onClick={() =>
+              navigate(
+                `${newDealPath}${newDealPath.includes("?") ? "&" : "?"}stageId=${encodeURIComponent(stage.id)}`
+              )
+            }
             data-testid={`crm-board-add-deal-${stage.id}`}
             aria-label={`Add deal in ${stage.name}`}
           >

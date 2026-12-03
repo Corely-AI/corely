@@ -134,10 +134,11 @@ export class DealsHttpController {
 
   @Get()
   @RequirePermission("crm.deals.read")
-  async list(@Query() query: any, @Req() req: Request) {
+  async list(@Query() query: Record<string, unknown>, @Req() req: Request) {
     const input = ListDealsInputSchema.parse({
       partyId: query.partyId,
       stageId: query.stageId,
+      pipelineId: query.pipelineId,
       status: query.status,
       ownerUserId: query.ownerUserId,
       cursor: query.cursor,
