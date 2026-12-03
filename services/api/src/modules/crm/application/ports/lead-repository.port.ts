@@ -12,7 +12,12 @@ export interface LeadRepoPort {
   findById(tenantId: string, id: string, tx?: TransactionContext): Promise<LeadAggregate | null>;
   findByConvertedDealId(tenantId: string, dealId: string): Promise<LeadAggregate | null>;
   findLatestByEmail(tenantId: string, email: string): Promise<LeadAggregate | null>;
-  touchLastRepliedAt(tenantId: string, id: string, repliedAt: Date): Promise<void>;
+  touchLastRepliedAt(
+    tenantId: string,
+    id: string,
+    repliedAt: Date,
+    tx?: TransactionContext
+  ): Promise<void>;
   list(tenantId: string, filters?: ListLeadsFilters): Promise<LeadAggregate[]>;
 }
 

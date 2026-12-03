@@ -161,6 +161,37 @@ describe("CRM table views and edits (PostgreSQL)", () => {
     const visible = await api.get("/crm/deal-views").set(sameTenant).expect(200);
     expect(visible.body.items.map((row: { id: string }) => row.id)).toEqual([shared.id]);
   });
+  it("retires deleted shared view IDs while replaying the original commands", async () => {
+    const owner = await organization("retired-views");
+    const api = request(app.getHttpServer());
+    const input = {
+      id: randomUUID(),
+      name: "Shared",
+      visibility: "SHARED",
+      state: DealTableStateSchema.parse({}),
+      expectedVersion: 0,
+      idempotencyKey: "create-shared",
+    };
+    const save = (body = input) => api.post("/crm/deal-views").set(owner.auth).send(body);
+    const remove = (idempotencyKey: string) =>
+      api.delete(`/crm/deal-views/${input.id}`).set(owner.auth).send({
+        visibility: input.visibility,
+        expectedVersion: 1,
+        idempotencyKey,
+      });
+
+    const created = await save().expect(201);
+    const deleted = await remove("remove-shared").expect(200);
+    expect((await remove("remove-shared").expect(200)).body).toEqual(deleted.body);
+    expect((await save().expect(201)).body).toEqual(created.body);
+    await save({ ...input, idempotencyKey: "reuse-deleted-id" }).expect(409);
+    await remove("late-delete").expect(404);
+    const freshId = randomUUID();
+    const fresh = await save({ ...input, id: freshId, idempotencyKey: "new-shared" }).expect(201);
+    expect(fresh.body).toMatchObject({ id: freshId, version: 1 });
+    const listed = await api.get("/crm/deal-views").set(owner.auth).expect(200);
+    expect(listed.body.items.map((view: { id: string }) => view.id)).toEqual([freshId]);
+  });
   it("sorts and filters all pages with scoped cursors and preserves stable field IDs", async () => {
     const owner = await organization("table-list");
     const foreign = await organization("table-other");
@@ -170,24 +201,33 @@ describe("CRM table views and edits (PostgreSQL)", () => {
       .set(owner.auth)
       .send({ displayName: "Sample buyer" })
       .expect(201);
-    for (const title of ["Alpine", "alpha", "Beta"]) {
-      await api
+    for (const [index, title] of [
+      "Al-02",
+      "Al-01",
+      "Beta",
+      "Marker 50%_\\",
+      "Marker 50XYZ",
+    ].entries()) {
+      const created = await api
         .post("/crm/deals")
         .set(owner.auth)
         .send({ title, partyId: party.body.id })
         .expect(201);
+      await db.client.deal.update({
+        where: { id: created.body.id },
+        data: { createdAt: new Date(Date.UTC(2026, 0, index + 1)) },
+      });
     }
-    const query = { q: "al", sortBy: "title", sortDirection: "asc", pageSize: 1 };
+    const query = { q: "al", status: "OPEN", sortBy: "title", sortDirection: "asc", pageSize: 1 };
     const first = await api.get("/crm/deals").set(owner.auth).query(query).expect(200);
-    expect(first.body.items).toHaveLength(1);
+    expect(first.body.items.map((deal: { title: string }) => deal.title)).toEqual(["Al-01"]);
     expect(first.body.nextCursor).toBeTruthy();
     const next = await api
       .get("/crm/deals")
       .set(owner.auth)
       .query({ ...query, cursor: first.body.nextCursor })
       .expect(200);
-    expect(next.body.items).toHaveLength(1);
-    expect(next.body.items[0].id).not.toBe(first.body.items[0].id);
+    expect(next.body.items.map((deal: { title: string }) => deal.title)).toEqual(["Al-02"]);
     expect(next.body.nextCursor).toBeNull();
     await api
       .get("/crm/deals")
@@ -195,6 +235,33 @@ describe("CRM table views and edits (PostgreSQL)", () => {
       .query({ ...query, cursor: first.body.nextCursor })
       .expect(400);
     await api.get("/crm/deals").set(owner.auth).query({ sortBy: "tenantId" }).expect(400);
+    const list = (query: object) => api.get("/crm/deals").set(owner.auth).query(query);
+    for (const [direction, title] of [
+      ["asc", "Al-02"],
+      ["desc", "Al-01"],
+    ] as const) {
+      const ordered = await list({ q: "al-", sortDirection: direction, pageSize: 1 }).expect(200);
+      expect(ordered.body.items[0].title).toBe(title);
+    }
+    const defaultOrder = await list({ q: "al-", pageSize: 1 }).expect(200);
+    expect(defaultOrder.body.items[0].title).toBe("Al-01");
+    for (const q of ["%", "_", "\\"]) {
+      const literal = await list({ q }).expect(200);
+      expect(literal.body.items.map((deal: { title: string }) => deal.title)).toEqual([
+        "Marker 50%_\\",
+      ]);
+    }
+    await db.client.deal.update({
+      where: { id: first.body.items[0].id },
+      data: { title: "Al-03" },
+    });
+    const stale = await list({ ...query, cursor: first.body.nextCursor }).expect(400);
+    expect(stale.body.detail).toContain("Stale deal cursor");
+    await db.client.deal.update({
+      where: { id: first.body.items[0].id },
+      data: { title: "Al-01", status: "LOST" },
+    });
+    await list({ ...query, cursor: first.body.nextCursor }).expect(400);
     const oldState = DealTableStateSchema.parse({
       columns: ["title", "stageId"],
       filters: { status: "OPEN" },
@@ -217,8 +284,9 @@ describe("CRM table views and edits (PostgreSQL)", () => {
     const created = await api
       .post("/crm/deals")
       .set(owner.auth)
-      .send({ title: "Initial deal", partyId: party.body.id })
+      .send({ title: "Initial deal", partyId: party.body.id, expectedCloseDate: "2026-02-28" })
       .expect(201);
+    expect(created.body.expectedCloseDate).toBe("2026-02-28");
     const id = String(created.body.id);
     const input = {
       field: "title",
@@ -263,7 +331,7 @@ describe("CRM table views and edits (PostgreSQL)", () => {
       .send({ ...input, field: "expectedCloseDate", value: "2026-02-30", expectedVersion: 1 })
       .expect(400);
     await api.post(`/crm/deals/${id}/edit-cell`).set(foreign.auth).send(input).expect(404);
-    await api
+    const cleared = await api
       .post(`/crm/deals/${id}/edit-cell`)
       .set(owner.auth)
       .send({
@@ -273,5 +341,9 @@ describe("CRM table views and edits (PostgreSQL)", () => {
         idempotencyKey: "clear-date",
       })
       .expect(201);
+    expect(cleared.body.expectedCloseDate).toBeNull();
+    expect(await db.client.deal.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      expectedCloseDate: null,
+    });
   });
 });

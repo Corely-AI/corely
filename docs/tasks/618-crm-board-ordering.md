@@ -17,6 +17,20 @@
   retirement. Desktop and mobile evidence are recorded with this delivery.
 - The Web Features package typecheck reports the existing Cash Management and People test errors.
 
+- The review follow-up passed five targeted PostgreSQL tests, including a direct stage move
+  placed after the destination's existing cards.
+- The English Deals board component was rendered in Chromium with synthetic deals and a failed
+  totals response. At 1440 × 900 and 390 × 844, cards and their controls remained available,
+  unconfirmed totals were hidden, and **Try again** restored the totals.
+  [Desktop](./618-assets/desktop-totals-retry.png) · [Mobile](./618-assets/mobile-totals-retry.png)
+
+## Deployment checks
+
+The board migration backfills existing Deal positions and builds an index on the shared Deal
+table. Rehearse it against representative data and measure the write-lock window before rollout.
+A densely ranked stage can still need rebalancing under the pipeline lock. Measure that path
+using representative stage sizes as well as a move with rank space available.
+
 ## Delivery
 
 The temporary prerequisite base is branch 617-crm-multiple-pipelines in PR #635.

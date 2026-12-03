@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { DealTableStateSchema, type DealTableState } from "@corely/contracts";
+import { DealPipelineIdSchema, DealTableStateSchema, type DealTableState } from "@corely/contracts";
 
 export function useDealTableState(pipelineId: string) {
   const [params, setParams] = useSearchParams();
@@ -15,7 +15,11 @@ export function useDealTableState(pipelineId: string) {
     ...(params.has("direction") ? { sortDirection: params.get("direction") } : {}),
     ...(params.has("columns") ? { columns: params.get("columns")!.split(",") } : {}),
   });
-  const state = parsed.success ? parsed.data : DealTableStateSchema.parse({});
+  const state = parsed.success
+    ? parsed.data
+    : DealTableStateSchema.parse({
+        pipelineId: DealPipelineIdSchema.optional().catch(undefined).parse(pipelineId),
+      });
   function update(next: DealTableState, viewId?: string) {
     setParams(
       (previous) => {

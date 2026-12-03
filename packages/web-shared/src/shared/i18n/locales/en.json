@@ -3733,6 +3733,7 @@
       }
     },
     "board": {
+      "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}"
     },
     "pipelineManagement": {

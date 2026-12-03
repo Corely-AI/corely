@@ -77,6 +77,11 @@ export class DealViewsService {
         if (!removing && !current && collection.length >= 100) {
           throw new ValidationError("The view limit is 100 per scope");
         }
+        if (removing) {
+          await this.views.retire(ctx.tenantId, scope, id, tx);
+        } else if (!current && (await this.views.isRetired(ctx.tenantId, scope, id, tx))) {
+          throw new ConflictError("This view ID has been retired. Create a view with a new ID.");
+        }
         const saved: DealSavedView | null =
           "state" in input
             ? {

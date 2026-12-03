@@ -3708,6 +3708,7 @@
       }
     },
     "board": {
+      "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
       "weighted": "Giá trị theo xác suất {{amount}}"
     },
     "pipelineManagement": {

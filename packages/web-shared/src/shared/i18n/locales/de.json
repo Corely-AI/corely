@@ -3697,6 +3697,7 @@
       }
     },
     "board": {
+      "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}"
     },
     "pipelineManagement": {

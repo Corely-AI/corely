@@ -15,10 +15,14 @@ export const crmDealViewsApi = {
     return DealSavedViewSchema.parse(await apiClient.post<unknown>("/crm/deal-views", input));
   },
   async remove(id: string, input: DeleteDealView): Promise<void> {
-    await apiClient.request(`/crm/deal-views/${id}`, {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
+    await apiClient.request(
+      `/crm/deal-views/${id}`,
+      {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      },
+      { parseJson: false }
+    );
   },
 };
