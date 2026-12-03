@@ -170,7 +170,10 @@ describe("Lead conversion company association", () => {
       existingCompanyId: company.body.id,
       createDeal: false,
     };
-    const convert = () => api.post(`/crm/leads/${leadId}/convert`).set(auth).send(payload);
+    await api.post(`/crm/leads/${leadId}/convert`).set(auth).send(payload).expect(400);
+    expect(await prisma.deal.count({ where: { tenantId } })).toBe(0);
+    const convert = () =>
+      api.post(`/crm/leads/${leadId}/convert-without-deal`).set(auth).send(payload);
     const failure = vi
       .spyOn(module.select(DataModule).get<OutboxPort>(OUTBOX_PORT, { strict: true }), "enqueue")
       .mockRejectedValueOnce(new Error("Synthetic conversion outbox failure"));

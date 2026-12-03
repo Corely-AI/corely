@@ -36,9 +36,11 @@ Older conversion results and deals created without a company may omit `companyId
 
 The conversion wizard offers exact email matches for explicit selection, existing customer/contact
 and company selectors, and **Create a deal** enabled by default. Clearing it converts only the
-identity links. `POST /crm/leads/:id/convert` accepts `createDeal: false` and returns `deal: null`
-for that mode. Omitted flags retain deal creation and the existing replay fingerprint. The converted
-lead stores its primary Party, selected company and optional deal, with links on its detail page.
+identity links and returns `deal: null`. The converted lead stores its primary Party, selected
+company and optional Deal, with links on its detail page.
+Backoffice sends the no-deal request to `POST /crm/leads/:id/convert-without-deal`.
+Older APIs do not expose that route. Retrying during an API cutover keeps the no-deal request on
+the same route. The existing `/convert` route handles Deal creation.
 No-deal conversion emits `crm.lead.identity.converted`; existing deal conversion keeps
 `crm.lead.converted` with a non-null deal ID. Both commit their links, replay, audit and event together.
 

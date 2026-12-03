@@ -414,7 +414,11 @@ export const crmApi = {
   },
 
   async convertLead(input: ConvertLeadInput): Promise<ConvertLeadOutput> {
-    return await apiClient.post<ConvertLeadOutput>(`/crm/leads/${input.leadId}/convert`, input);
+    const action = input.createDeal === false ? "convert-without-deal" : "convert";
+    return await apiClient.post<ConvertLeadOutput>(
+      `/crm/leads/${encodeURIComponent(input.leadId)}/${action}`,
+      input
+    );
   },
 
   async listSequences(): Promise<SequenceDto[]> {

@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import { CreateLeadUseCase } from "../../application/use-cases/create-lead/create-lead.usecase";
 import { ConvertLeadUseCase } from "../../application/use-cases/convert-lead/convert-lead.usecase";
@@ -40,12 +50,28 @@ export class LeadsController {
   @Post(":id/convert")
   @RequirePermission("crm.deals.manage", "party.customers.read")
   async convert(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
-    const rawInput = { ...(body as Record<string, unknown>), leadId: id };
-    const input = ConvertLeadInputSchema.parse(rawInput);
+    return this.runConversion(req, id, body, true);
+  }
+
+  @Post(":id/convert-without-deal")
+  @RequirePermission("crm.deals.manage", "party.customers.read")
+  async convertWithoutDeal(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
+    return this.runConversion(req, id, body, false);
+  }
+
+  private async runConversion(req: Request, id: string, body: unknown, createDeal: boolean) {
+    const input = ConvertLeadInputSchema.parse({
+      ...(body as Record<string, unknown>),
+      leadId: id,
+    });
+    if (input.createDeal !== undefined && input.createDeal !== createDeal) {
+      throw new BadRequestException("The selected conversion route does not match createDeal");
+    }
     const ctx = buildUseCaseContext(req);
     const result = await this.convertLead.execute(
       {
         ...input,
+        createDeal,
         canCreateContact: hasAuthorizedPermission(req, "party.customers.manage"),
       },
       ctx
