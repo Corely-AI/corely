@@ -31,6 +31,15 @@ pnpm --dir apps/e2e exec playwright test --config playwright.config.ts tests/aut
 
 Inspected the English Backoffice as a synthetic organization owner. Verified both cards, keyboard activation of CRM, mobile scrolling and Customers launch, and CRM's empty state. The browser test for a legacy organization verified Customers and a denied CRM deep link.
 
+## Rollout dependency
+
+Include the [CRM sequence execution access change](https://github.com/Corely-AI/corely/pull/632)
+in the rollout that enables CRM for new organizations. Verify that disabling CRM leaves pending
+steps idle and reactivation lets authorized tenant-scoped jobs recover them. First-step
+scheduling can fail after enrollment is saved. Configure and verify the
+[tenant-scoped due-work batch](../scheduling.md#crm-sequence-model) for organizations using
+scheduled sequences so due steps can recover from a missed delivery.
+
 ## Upgrade and rollback
 
 Backoffice typecheck reports the existing `knowledge.procedures` contract mismatch in Operational
