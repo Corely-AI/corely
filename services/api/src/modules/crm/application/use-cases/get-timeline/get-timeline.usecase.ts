@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { CrmRecordLinksService } from "../../services/crm-record-links.service";
 import {
   BaseUseCase,
   type LoggerPort,
@@ -18,7 +19,8 @@ import type { ActivityRepoPort } from "../../ports/activity-repository.port";
 export class GetTimelineUseCase extends BaseUseCase<GetTimelineInput, GetTimelineOutput> {
   constructor(
     private readonly activityRepo: ActivityRepoPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly links: CrmRecordLinksService
   ) {
     super({ logger });
   }
@@ -37,6 +39,11 @@ export class GetTimelineUseCase extends BaseUseCase<GetTimelineInput, GetTimelin
     input: GetTimelineInput,
     ctx: UseCaseContext
   ): Promise<Result<GetTimelineOutput, UseCaseError>> {
+    await this.links.assertValid(ctx.tenantId, {
+      dealId: input.entityType === "deal" ? input.entityId : undefined,
+      partyId: input.entityType === "party" ? input.entityId : undefined,
+      leadId: input.entityType === "lead" ? input.entityId : undefined,
+    });
     const result = await this.activityRepo.getTimeline(
       ctx.tenantId,
       input.entityType,

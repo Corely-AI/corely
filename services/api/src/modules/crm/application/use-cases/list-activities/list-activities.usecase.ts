@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { CrmRecordLinksService } from "../../services/crm-record-links.service";
 import {
   BaseUseCase,
   type LoggerPort,
@@ -19,7 +20,8 @@ import { toActivityDto } from "../../mappers/activity-dto.mapper";
 export class ListActivitiesUseCase extends BaseUseCase<ListActivitiesInput, ListActivitiesOutput> {
   constructor(
     private readonly activityRepo: ActivityRepoPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly links: CrmRecordLinksService
   ) {
     super({ logger });
   }
@@ -32,6 +34,7 @@ export class ListActivitiesUseCase extends BaseUseCase<ListActivitiesInput, List
     input: ListActivitiesInput,
     ctx: UseCaseContext
   ): Promise<Result<ListActivitiesOutput, UseCaseError>> {
+    await this.links.assertValid(ctx.tenantId, input);
     const filters = {
       leadId: input.leadId,
       partyId: input.partyId,

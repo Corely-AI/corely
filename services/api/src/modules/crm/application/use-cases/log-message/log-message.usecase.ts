@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { CrmRecordLinksService } from "../../services/crm-record-links.service";
 import {
   BaseUseCase,
   type ClockPort,
@@ -26,7 +27,8 @@ export class LogMessageUseCase extends BaseUseCase<LogMessageInput, LogMessageOu
     private readonly activityRepo: ActivityRepoPort,
     private readonly clock: ClockPort,
     private readonly idGenerator: IdGeneratorPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly links: CrmRecordLinksService
   ) {
     super({ logger });
   }
@@ -51,6 +53,7 @@ export class LogMessageUseCase extends BaseUseCase<LogMessageInput, LogMessageOu
     input: LogMessageInput,
     ctx: UseCaseContext
   ): Promise<Result<LogMessageOutput, UseCaseError>> {
+    await this.links.assertValid(ctx.tenantId, input);
     const now = this.clock.now();
     const activity = ActivityEntity.create({
       id: this.idGenerator.newId(),

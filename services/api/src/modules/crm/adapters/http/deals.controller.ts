@@ -149,7 +149,7 @@ export class DealsHttpController {
   }
 
   @Post(":id/messages")
-  @RequirePermission("crm.deals.manage")
+  @RequirePermission("crm.deals.manage", "crm.activities.manage", "crm.deals.read")
   async logMessage(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = LogMessageInputSchema.parse({
       ...(body as Record<string, unknown>),
