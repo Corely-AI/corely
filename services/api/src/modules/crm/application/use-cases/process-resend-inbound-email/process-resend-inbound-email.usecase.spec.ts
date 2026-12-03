@@ -48,7 +48,7 @@ function buildDeps() {
     dealRepo as any,
     leadRepo as any,
     transitions,
-    { withinTransaction: (operation) => operation(tx) },
+    { runTransactional: (_key, operation) => operation(tx) },
     partyRepo as any,
     { now: () => NOW } as any,
     { newId: vi.fn(() => "activity-inbound-1") } as any,
@@ -83,6 +83,8 @@ describe("ProcessResendInboundEmailUseCase", () => {
     const { useCase, activityRepo, dealRepo, leadRepo, transitions } = buildDeps();
     const deal = buildDeal("11111111-1111-4111-8111-111111111111");
     const lead = buildLead("lead-1");
+    // Delivery receipts are shared with the status webhook. Reply processing owns its replay key.
+    activityRepo.upsertWebhookEvent.mockResolvedValue(false);
 
     dealRepo.findById.mockImplementation(async (_tenantId: string, id: string) =>
       id === deal.id ? deal : null
