@@ -1,6 +1,6 @@
 import { HttpError } from "@corely/api-client";
 import { useQuery } from "@tanstack/react-query";
-import type { OpenBukStudioResponse } from "@corely/contracts";
+import type { OpenBukStudioResponse, WorkspaceDto } from "@corely/contracts";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { apiClient } from "@corely/web-shared/lib/api-client";
@@ -8,6 +8,10 @@ import { getOperationalLinks } from "./modules/studio/operational-navigation";
 import { readOperationalPackage } from "./modules/studio/operational-package-client";
 
 export const bookingWorkspaceQueryKey = ["booking-workspace"] as const;
+
+export function hasPublicBooking(workspace: WorkspaceDto | null) {
+  return workspace?.publicEnabled === true && workspace.publicModules?.booking === true;
+}
 
 export function useBookingWorkspace(enabled = true) {
   const { activeWorkspace } = useWorkspace();
@@ -23,6 +27,7 @@ export function useBookingWorkspace(enabled = true) {
       activeWorkspace?.publicModules?.booking,
     ],
     enabled: enabled && !!activeWorkspace,
+    retry: false,
     queryFn: async ({ signal }) => {
       if (!activeWorkspace) {
         throw new Error("Select a workspace");
@@ -35,11 +40,7 @@ export function useBookingWorkspace(enabled = true) {
       );
       const links = getOperationalLinks(configuration, "/openbuk");
       const canSetUpStudio = isWorkspaceAdmin && links.some(({ id }) => id === "schedule");
-      if (
-        !canSetUpStudio ||
-        !activeWorkspace.publicEnabled ||
-        !activeWorkspace.publicModules?.booking
-      ) {
+      if (!canSetUpStudio || !hasPublicBooking(activeWorkspace)) {
         return { links, canSetUpStudio, hasPublishedStudio: false };
       }
 

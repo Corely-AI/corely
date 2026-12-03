@@ -1,3 +1,4 @@
+import { trackStudioSetupWrite, type StudioSetupAction } from "./studio-setup-writes";
 import { Button, Input } from "@corely/ui";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -29,7 +30,7 @@ export function SetupForm({
   draft: OpenBukSetupDraft | null;
   onDraftSaved: (draft: OpenBukSetupDraft) => void;
   onSaved: (studio: OpenBukStudio) => void;
-  onWorkspace: (workspace: WorkspaceDto) => Promise<boolean>;
+  onWorkspace: (workspace: WorkspaceDto, action: StudioSetupAction) => Promise<boolean>;
 }) {
   const { t, locale } = useLanguage();
   const settings = draft ?? studio;
@@ -95,37 +96,41 @@ export function SetupForm({
       }
       const options = { workspaceScope: "none" } as const;
       const workspaceId = active.id;
+      const headers = { "Content-Type": "application/json", "X-Workspace-Id": workspaceId };
       if (!publish) {
-        const result = await api.request<OpenBukSetupDraftResponse>(
-          "/openbuk/setup",
-          {
-            ...json("PUT", input),
-            headers: { "Content-Type": "application/json", "X-Workspace-Id": workspaceId },
-          },
-          options
+        const result = await trackStudioSetupWrite(
+          workspaceId,
+          api.request<OpenBukSetupDraftResponse>(
+            "/openbuk/setup",
+            { ...json("PUT", input), headers },
+            options
+          )
         );
         if (!result.draft) {
           throw new Error("Draft was not saved");
         }
-        if (await onWorkspace(active)) {
+        if (await onWorkspace(active, "draft")) {
           onDraftSaved(result.draft);
           setSaved(true);
         }
         return;
       }
-      const result = await api.request<{ studio: OpenBukStudio }>(
-        "/openbuk/studio/publish",
-        {
-          ...json("POST", input),
-          headers: { "Content-Type": "application/json", "X-Workspace-Id": workspaceId },
-        },
-        options
+      const result = await trackStudioSetupWrite(
+        workspaceId,
+        api.request<{ studio: OpenBukStudio }>(
+          "/openbuk/studio/publish",
+          { ...json("POST", input), headers },
+          options
+        )
       );
-      const showPublishedStudio = await onWorkspace({
-        ...active,
-        publicEnabled: true,
-        publicModules: { ...active.publicModules, booking: true },
-      });
+      const showPublishedStudio = await onWorkspace(
+        {
+          ...active,
+          publicEnabled: true,
+          publicModules: { ...active.publicModules, booking: true },
+        },
+        "publish"
+      );
       if (showPublishedStudio) {
         onSaved(result.studio);
       }

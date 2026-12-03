@@ -1,19 +1,28 @@
 import React from "react";
 import { HttpError } from "@corely/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BookingEntry } from "./booking-entry";
 import { useBookingWorkspace } from "./use-booking-workspace";
 
-const request = vi.hoisted(() => vi.fn());
+const { request, workspace } = vi.hoisted(() => ({
+  request: vi.fn(),
+  workspace: { id: "studio-a", publicEnabled: true, publicModules: { booking: true } },
+}));
 vi.mock("@corely/web-shared/lib/api-client", () => ({ apiClient: { request } }));
 vi.mock("@corely/web-shared/lib/auth-provider", () => ({
   useAuth: () => ({ user: { userId: "admin", activeTenantId: "tenant-a" } }),
 }));
 vi.mock("@corely/web-shared/shared/workspaces/workspace-provider", () => ({
   useWorkspace: () => ({
-    activeWorkspace: { id: "studio-a", publicEnabled: true, publicModules: { booking: true } },
+    activeWorkspace: workspace,
   }),
+}));
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ i18n: { language: "en" }, t: (key: string) => key }),
 }));
 
 const configuration = {
@@ -49,6 +58,7 @@ function loadBooking() {
 afterEach(() => {
   cleanup();
   request.mockReset();
+  workspace.publicEnabled = true;
 });
 
 it("keeps the standard Booking launch available when Studio denies the workspace admin", async () => {
@@ -101,4 +111,63 @@ it("keeps a workspace configuration denial distinct from a Studio denial", async
   await waitFor(() => expect(result.current.status).toBe("error"));
   expect(result.current.error).toBe(failure);
   expect(request).toHaveBeenCalledOnce();
+});
+
+function AppointmentDestination() {
+  const { pathname, search, hash } = useLocation();
+  return <output>{pathname + search + hash}</output>;
+}
+
+function openBooking() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter
+        initialEntries={["/booking?workspaceId=studio-a#summary"]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <Routes>
+          <Route path="/booking" element={<BookingEntry />} />
+          <Route path="/booking/bookings" element={<AppointmentDestination />} />
+          <Route path="/openbuk/app" element={<AppointmentDestination />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+it("opens standard Appointments without loading the optional Studio configuration", async () => {
+  workspace.publicEnabled = false;
+  request.mockReturnValue(new Promise(() => {}));
+
+  openBooking();
+
+  expect(await screen.findByText("/booking/bookings?workspaceId=studio-a#summary")).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: "unavailable package", response: new HttpError("Service unavailable", 503) },
+  { name: "invalid package", response: { workspaceId: "studio-a", operationalPackage: null } },
+])("opens Appointments automatically with an $name", async ({ response }) => {
+  if (response instanceof HttpError) {
+    request.mockRejectedValue(response);
+  } else {
+    request.mockResolvedValue(response);
+  }
+
+  openBooking();
+
+  expect(await screen.findByText("/booking/bookings?workspaceId=studio-a#summary")).toBeVisible();
+});
+
+it("continues into Schedule when Studio confirms a published workspace", async () => {
+  request.mockResolvedValueOnce(configuration).mockResolvedValueOnce({
+    studio: { slug: "studio-a" },
+    canManage: true,
+  });
+
+  openBooking();
+
+  expect(await screen.findByText("/openbuk/app?workspaceId=studio-a#summary")).toBeVisible();
 });

@@ -1,5 +1,9 @@
 import React from "react";
-import { OpenBukSetupDraftSchema, type WorkspaceDto } from "@corely/contracts";
+import {
+  OpenBukSetupDraftSchema,
+  type OpenBukSetupDraft,
+  type WorkspaceDto,
+} from "@corely/contracts";
 import {
   getActiveWorkspaceId,
   setActiveWorkspaceId,
@@ -10,8 +14,9 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import EmbeddedStudio from "./embedded-studio";
 
-const { request, workspaceContext } = vi.hoisted(() => ({
+const { request, toastSuccess, workspaceContext } = vi.hoisted(() => ({
   request: vi.fn(),
+  toastSuccess: vi.fn(),
   workspaceContext: {
     activeWorkspace: null as WorkspaceDto | null,
     setWorkspace: vi.fn(),
@@ -19,6 +24,13 @@ const { request, workspaceContext } = vi.hoisted(() => ({
 }));
 vi.mock("@corely/web-shared/shared/workspaces/workspace-provider", () => ({
   useWorkspace: () => workspaceContext,
+}));
+vi.mock("@corely/web-shared/lib/auth-provider", () => ({
+  useAuth: () => ({ user: { userId: "manager", activeTenantId: "tenant-a" } }),
+}));
+vi.mock("sonner", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  toast: { success: toastSuccess },
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ i18n: { language: "en" } }) }));
 vi.mock("./shared/api", () => ({
@@ -47,11 +59,14 @@ function RoutingProbe() {
   return <output aria-label="Current path">{useLocation().pathname}</output>;
 }
 
-function renderStudio(initialWorkspace: WorkspaceDto | null) {
+function renderStudio(
+  initialWorkspace: WorkspaceDto | null,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
   workspaceContext.activeWorkspace = initialWorkspace;
   setActiveWorkspaceId(initialWorkspace?.id ?? null);
   workspaceContext.setWorkspace.mockImplementation((id: string) => setActiveWorkspaceId(id));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["workspaces", "tenant-a"], [workspace]);
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter
@@ -67,11 +82,15 @@ function renderStudio(initialWorkspace: WorkspaceDto | null) {
 
 function prepareSave(publish: boolean) {
   let complete!: () => void;
+  let savedDraft: OpenBukSetupDraft | null = null;
   const write = vi.fn(
     (body: string) =>
       new Promise<unknown>((resolve) => {
         const draft = OpenBukSetupDraftSchema.parse(JSON.parse(body));
-        complete = () => resolve(publish ? { studio: { ...draft, slug: "salon" } } : { draft });
+        complete = () => {
+          savedDraft = draft;
+          resolve(publish ? { studio: { ...draft, slug: "salon" } } : { draft });
+        };
       })
   );
   request.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
@@ -79,7 +98,7 @@ function prepareSave(publish: boolean) {
       return { studio: null, canManage: true };
     }
     if (path === "/openbuk/setup" && options?.method !== "PUT") {
-      return { draft: null };
+      return { draft: savedDraft };
     }
     if (path === "/workspaces/pilot-setup/start") {
       return { workspace };
@@ -109,9 +128,9 @@ function prepareSave(publish: boolean) {
   return { write, finish: () => complete() };
 }
 
-async function submit(publish: boolean) {
+async function submit(publish: boolean, name = workspace.name) {
   fireEvent.change(await screen.findByLabelText("Studio name"), {
-    target: { value: workspace.name },
+    target: { value: name },
   });
   fireEvent.change(screen.getByLabelText("Time zone"), { target: { value: "Europe/Berlin" } });
   if (publish) {
@@ -135,6 +154,7 @@ afterEach(() => {
   cleanup();
   setActiveWorkspaceId(null);
   workspaceContext.setWorkspace.mockReset();
+  toastSuccess.mockReset();
   request.mockReset();
 });
 
@@ -162,6 +182,10 @@ it.each([
     expect(workspaceContext.setWorkspace).not.toHaveBeenCalled();
     expect(getActiveWorkspaceId()).toBe("workspace-b");
     expect(screen.getByLabelText("Current path")).toHaveTextContent("/openbuk/app/settings");
+    expect(toastSuccess).toHaveBeenCalledWith(
+      publish ? "Your booking page is ready" : expect.stringMatching(/^Draft saved/),
+      { description: workspace.name }
+    );
   }
 );
 
@@ -202,4 +226,51 @@ it("leaves workspace selection alone when the studio closes before the write com
 
   expect(workspaceContext.setWorkspace).not.toHaveBeenCalled();
   expect(getActiveWorkspaceId()).toBe(workspace.id);
+});
+
+it("waits for the pending draft before reading setup on return to the same workspace", async () => {
+  const { write, finish } = prepareSave(false);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const firstView = renderStudio(workspace, client);
+  await submit(false, "Updated studio name");
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+
+  firstView.unmount();
+  setActiveWorkspaceId("workspace-b");
+  renderStudio(workspace, client);
+  const countSetupReads = () =>
+    request.mock.calls.filter(([path, options]) => path === "/openbuk/setup" && !options?.method)
+      .length;
+  try {
+    await act(async () => {});
+    expect(countSetupReads()).toBe(1);
+    expect(screen.queryByLabelText("Studio name")).not.toBeInTheDocument();
+  } finally {
+    await act(async () => finish());
+  }
+
+  expect(await screen.findByLabelText("Studio name")).toHaveValue("Updated studio name");
+  expect(countSetupReads()).toBe(2);
+  expect(toastSuccess).toHaveBeenCalledWith(expect.stringMatching(/^Draft saved/), {
+    description: workspace.name,
+  });
+  expect(workspaceContext.setWorkspace).not.toHaveBeenCalled();
+});
+
+it("keeps a completed write from notifying a newer session in the same tenant", async () => {
+  const { write, finish } = prepareSave(true);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = renderStudio(workspace, client);
+  await submit(true);
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+
+  view.unmount();
+  client.clear();
+  client.setQueryData(["workspaces", "tenant-a"], [workspace]);
+  setActiveWorkspaceId("workspace-b");
+  await act(async () => finish());
+
+  expect(toastSuccess).not.toHaveBeenCalled();
+  expect(workspaceContext.setWorkspace).not.toHaveBeenCalled();
+  expect(getActiveWorkspaceId()).toBe("workspace-b");
 });

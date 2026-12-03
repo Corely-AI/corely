@@ -18,7 +18,7 @@ The app directory still launches the existing Booking app. The launch route and 
 
 ## Review follow-up
 
-Booking opens Appointments when the Studio API denies access. A completed studio draft or publish updates the workspace data while respecting a newer workspace selection. The targeted Vitest run passed 103 tests, including regressions for both review findings and checks for first-time setup and publication.
+Booking opens Appointments immediately in workspaces with public booking disabled and falls back automatically when Studio discovery fails. A successful draft or publication in another workspace shows a confirmation for the original workspace. Reopening its Studio waits for any pending setup write before reading. The targeted Vitest run passed 109 tests, including the review regressions and coverage for first-time setup, publication, and session changes.
 
 ## UI/UX evidence
 

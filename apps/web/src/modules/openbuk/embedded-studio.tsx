@@ -1,9 +1,13 @@
+import { resolveCorelyLocale } from "@corely/contracts";
+import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { getActiveWorkspaceId } from "@corely/web-shared/shared/workspaces/workspace-store";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useMatch, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import messages from "./shared/locales/i18n.json";
 import { LanguageProvider } from "./shared/i18n";
 import { Loading } from "./shared/ui";
 import { OperationsPlanForm } from "./modules/studio/operations-plan-form";
@@ -18,7 +22,11 @@ import "./styles/staff.css";
 
 export default function EmbeddedStudio() {
   const { activeWorkspace, setWorkspace } = useWorkspace();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+  // Workspace switches retain this query. An auth change clears the old session's queries.
+  const workspaceList = { queryKey: ["workspaces", user?.activeTenantId], exact: true } as const;
+  const sessionWorkspaceList = queryClient.getQueryCache().find(workspaceList);
   const isMounted = useRef(false);
   useLayoutEffect(() => {
     isMounted.current = true;
@@ -27,18 +35,26 @@ export default function EmbeddedStudio() {
     };
   }, []);
   const { i18n } = useTranslation();
+  const locale = resolveCorelyLocale(i18n.resolvedLanguage ?? i18n.language);
+  const copy = messages[locale];
   const review = useMatch("/openbuk/app/reviews/:id");
   const reviewId = review?.params.id;
   return (
     <div className="openbuk-staff space-y-6 p-4 sm:p-6 lg:p-8">
-      <LanguageProvider interfaceLocale={i18n.resolvedLanguage ?? i18n.language}>
+      <LanguageProvider interfaceLocale={locale}>
         {reviewId ? (
           <AppointmentReviewScreen id={reviewId} />
         ) : (
           <StudioPage
             embedded
             backofficeWorkspace={activeWorkspace}
-            onWorkspaceSaved={(workspace) => {
+            onWorkspaceSaved={(workspace, action) => {
+              if (
+                !sessionWorkspaceList ||
+                queryClient.getQueryCache().find(workspaceList) !== sessionWorkspaceList
+              ) {
+                return false;
+              }
               const selectedId = getActiveWorkspaceId();
               const keepSelection =
                 isMounted.current &&
@@ -46,8 +62,10 @@ export default function EmbeddedStudio() {
               if (keepSelection) {
                 setWorkspace(workspace.id, workspace);
               } else {
-                // The original write completed. Refresh its metadata without selecting that workspace.
-                void queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+                toast.success(action === "publish" ? copy.live : copy.draftSaved, {
+                  description: workspace.name,
+                });
+                void queryClient.invalidateQueries(workspaceList);
               }
               void queryClient.invalidateQueries({ queryKey: bookingWorkspaceQueryKey });
               return keepSelection;

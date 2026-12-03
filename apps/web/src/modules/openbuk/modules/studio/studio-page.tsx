@@ -1,3 +1,4 @@
+import { waitForStudioSetupWrites, type StudioSetupAction } from "./studio-setup-writes";
 import { Button } from "@corely/ui";
 import {
   StaffSelfService,
@@ -55,7 +56,7 @@ export default function StudioPage({
 }: {
   embedded?: boolean;
   backofficeWorkspace?: WorkspaceDto | null;
-  onWorkspaceSaved?: (workspace: WorkspaceDto) => boolean;
+  onWorkspaceSaved?: (workspace: WorkspaceDto, action: StudioSetupAction) => boolean;
 }) {
   const { t, locale } = useLanguage();
   const prefix = embedded ? "/openbuk" : "";
@@ -139,6 +140,10 @@ export default function StudioPage({
             return;
           }
           if (!bookingRoute) {
+            return;
+          }
+          await waitForStudioSetupWrites(chosen.id);
+          if (!active) {
             return;
           }
           const request = { headers: { "X-Workspace-Id": chosen.id } };
@@ -284,9 +289,9 @@ export default function StudioPage({
             onDraftSaved={setDraft}
             workspace={workspace}
             studio={studio}
-            onWorkspace={async (next) => {
+            onWorkspace={async (next, action) => {
               if (onWorkspaceSaved) {
-                if (!onWorkspaceSaved(next)) {
+                if (!onWorkspaceSaved(next, action)) {
                   return false;
                 }
               } else {
