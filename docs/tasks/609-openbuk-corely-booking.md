@@ -13,7 +13,7 @@ The app directory still launches the existing Booking app. The launch route and 
 ## Verification
 
 - 94 focused Vitest tests passed for the directory, workspace routing, navigation and OpenBuk staff deep links.
-- Playwright passed the Booking launch for both workspace types, workspace switching, appointment actions, private draft and publication, team services, anonymous booking and recurring checklists. The Docker runs used an isolated `openbuk_test_609` database with outbound delivery disabled and the production OpenBuk route rewrites mirrored locally.
+- Playwright passed the Booking launch for both workspace types, workspace switching, appointment actions, private draft and publication, team services, anonymous booking, recurring checklists, Daily Work and staff self-service. The Docker runs used an isolated `openbuk_test_609` database with outbound delivery disabled and the production OpenBuk route rewrites mirrored locally. Seven scenarios passed across targeted runs. Daily Work and staff self-service used a 15-second assertion timeout for the local Vite runs. The credentialed background-runner scenario was outside these checks.
 - Scoped ESLint passes. Web typecheck reports two existing `knowledge.procedures` capability errors in the unchanged operational request form. The locale check reports existing shared-catalog gaps.
 
 ## UI/UX evidence
