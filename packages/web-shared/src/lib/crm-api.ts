@@ -52,8 +52,10 @@ import type {
 import { PipelineConfigSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { unwrapActivityResponse, unwrapDealResponse } from "./crm-api.utils";
+import { crmActivitiesApi } from "./crm-activities-api";
 
 export const crmApi = {
+  ...crmActivitiesApi,
   async getDealPipeline(): Promise<PipelineConfig> {
     return PipelineConfigSchema.parse(await apiClient.get<unknown>("/crm/deals/pipeline"));
   },
