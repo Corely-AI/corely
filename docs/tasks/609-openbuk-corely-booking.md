@@ -3,7 +3,7 @@
 ## Tracking and outcome
 
 - [Issue #609](https://github.com/Corely-AI/corely/issues/609), related to [the operational shell in #303](https://github.com/Corely-AI/corely/issues/303)
-- Branch `609-openbuk-corely-booking`, based on `development` at `751cf4cdf`
+- Branch `609-openbuk-corely-booking`, based on `development` at `751cf4cdf` · [Draft PR #610](https://github.com/Corely-AI/corely/pull/610)
 - The Booking card routes published studios to Schedule for authorized managers. Standard Booking opens Appointments, with a Studio settings entry for eligible admins.
 
 ## Reuse and plan

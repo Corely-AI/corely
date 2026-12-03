@@ -278,8 +278,10 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
   expect(bookingRequests).toEqual([]);
   await page.unroute("**/api/openbuk/**");
   await changeMobileLanguage(page, "VI", "English");
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   await page.getByRole("link", { name: "Studio settings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   await page.getByRole("link", { name: "Daily Work", exact: true }).click();
   await expect(card).toBeVisible();
   // Simulate a current access/ownership denial after the page was already loaded.
