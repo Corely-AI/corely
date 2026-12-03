@@ -9,6 +9,7 @@ export const DealDtoSchema = z.object({
   tenantId: z.string(),
   title: z.string(),
   partyId: z.string(),
+  companyId: z.string().optional(),
   stageId: z.string(),
   pipelineId: z.string().optional(),
   version: z.number().int().nonnegative().optional(),

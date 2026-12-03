@@ -42,6 +42,7 @@ const toAggregate = (row: Deal): DealAggregate =>
 const dealFields = (deal: DealAggregate) => ({
   title: deal.title,
   partyId: deal.partyId,
+  companyId: deal.companyId ?? null,
   stageId: deal.stageId,
   amountCents: deal.amountCents,
   currency: deal.currency,

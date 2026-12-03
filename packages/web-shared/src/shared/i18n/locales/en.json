@@ -3761,6 +3761,20 @@
       "destinationHelp": "Choose a destination if any open deals are still in the removed stages.",
       "archived": "Archive pipeline",
       "saveFailed": "Could not save pipeline."
+    },
+    "conversion": {
+      "title": "Convert lead",
+      "matches": "Matches for {{email}}",
+      "matchFailed": "Could not load matching records.",
+      "existing": "Existing customer or contact",
+      "company": "Company (optional)",
+      "createDeal": "Create a deal",
+      "dealTitle": "Deal title",
+      "newContact": "Create contact and convert",
+      "useSelected": "Use selected record",
+      "converted": "Lead converted",
+      "openCompany": "Open company",
+      "openDeal": "Open deal"
     }
   },
   "classes": {

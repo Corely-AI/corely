@@ -8,6 +8,7 @@ type DealProps = {
   tenantId: string;
   title: string;
   partyId: string;
+  companyId?: string | null;
   stageId: string;
   pipelineId?: string;
   version?: number;
@@ -31,6 +32,7 @@ export class DealAggregate {
   tenantId: string;
   title: string;
   partyId: string;
+  readonly companyId: string | null;
   stageId: string;
   readonly pipelineId: string;
   version: number;
@@ -69,6 +71,7 @@ export class DealAggregate {
     this.tenantId = props.tenantId;
     this.title = props.title;
     this.partyId = props.partyId;
+    this.companyId = props.companyId ?? null;
     this.stageId = props.stageId;
     this.pipelineId = props.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
     this.version = props.version ?? 0;
@@ -92,6 +95,7 @@ export class DealAggregate {
     tenantId: string;
     title: string;
     partyId: string;
+    companyId?: string | null;
     stageId: string;
     pipelineId?: string;
     amountCents?: number | null;

@@ -23,7 +23,8 @@ theme/device review.
 
 - Main page typography and midnight/cyan shell follow the tokens.
 - Native selects/checkboxes in pipeline, directory, saved-view and merge controls bypass the
-  shared control shape, focus and selected-state styling.
+  shared control shape, focus and selected-state styling. Lead conversion also needs its native
+  company selector and optional-Deal checkbox aligned, with both Deal choices rechecked.
 - Ad-hoc bordered panels and table separators use the Tailwind preflight border instead of
   the theme token. The live dark-theme probe measured `rgb(229, 231, 235)` for `.border` and
   `rgb(39, 49, 63)` for `.border.border-border`. In the generated stylesheet, the top-level

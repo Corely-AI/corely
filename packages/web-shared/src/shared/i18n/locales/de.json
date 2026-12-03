@@ -3725,6 +3725,20 @@
       "destinationHelp": "Wählen Sie eine Zielphase aus, wenn sich noch offene Deals in entfernten Phasen befinden.",
       "archived": "Pipeline archivieren",
       "saveFailed": "Die Pipeline konnte nicht gespeichert werden."
+    },
+    "conversion": {
+      "title": "Lead umwandeln",
+      "matches": "Übereinstimmungen für {{email}}",
+      "matchFailed": "Passende Einträge konnten nicht geladen werden.",
+      "existing": "Bestehender Kunde oder Kontakt",
+      "company": "Unternehmen (optional)",
+      "createDeal": "Deal erstellen",
+      "dealTitle": "Titel des Deals",
+      "newContact": "Kontakt erstellen und umwandeln",
+      "useSelected": "Ausgewählten Eintrag verwenden",
+      "converted": "Lead umgewandelt",
+      "openCompany": "Unternehmen öffnen",
+      "openDeal": "Deal öffnen"
     }
   },
   "classes": {

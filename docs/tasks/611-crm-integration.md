@@ -8,9 +8,10 @@ feature PRs and their review history. This integration is a prerequisite join, n
 
 ## Branches and scope
 
-The integration starts at 622-crm-csv-import (Draft #645, head 18ebd726) and merges
-619-crm-saved-views (Draft #640, head 85a91d54), which contains #617/#618. The temporary PR base
-is 622-crm-csv-import. Reconcile/retarget after prerequisites integrate into development.
+The integration starts at 622-crm-csv-import (Draft #645, head 18ebd726). Commit 3951a8cc
+joins 619-crm-saved-views (Draft #640, head 85a91d54), which contains #617/#618. A subsequent
+join brings 616-crm-lead-conversion (Draft #639, head fb38f01a). The temporary PR base is
+622-crm-csv-import. Reconcile/retarget after prerequisites integrate into development.
 
 Resolve public client composition so both the Deal APIs and current Activity/note APIs remain
 available. Preserve the infinite mixed timeline and pipeline-aware Deal navigation. Register
@@ -35,6 +36,11 @@ revealing private names.
   its pipeline, and rolls a later stage failure back together with an earlier field edit. Imports
   take the same pipeline-before-record lock order as board changes. Supported Deal amount limits
   become preview errors, so oversized rows cannot strand a background batch on a storage error.
+- The conversion join passed 13 PostgreSQL cases across conversion, merge and CSV suites.
+  The final conversion suite then passed three cases, including a new public Deal-company wire
+  and versioned-cell persistence case. These runs cover 20 distinct PostgreSQL cases overall.
+  Add the optional company field to the shared Deal-create schema, and keep both company
+  validation/persistence and the pipeline/version behavior; no untyped write cast is needed.
 - Checked-in local migrations report no pending migrations on the task-owned Docker database.
   No remote database or production deployment was touched.
 
@@ -44,11 +50,15 @@ The combined Chromium run passed import, duplicate merge, notes/timeline and tab
 The pipeline flow then passed after separating its visual drag overlay from sortable registration;
 keyboard and pointer moves, stage retirement and phone error recovery were exercised. The final
 pipeline capture waits for its drop overlay to disappear. Escape clears a canceled drag.
+The conversion journey also passed (33.8s): matching an existing contact/company, explicitly
+opting out of Deal creation, and navigating the resulting linked identity.
 
 - [Integrated pipeline board](./611-assets/desktop-pipeline-board.png)
 - [Phone stage retirement](./611-assets/mobile-stage-retirement.png)
 - [Integrated Deal table](./611-assets/table-desktop.png)
 - [Phone table](./611-assets/table-mobile.png)
+- [Conversion desktop](./611-assets/conversion-desktop.png)
+- [Conversion phone](./611-assets/conversion-mobile.png)
 
 Synthetic task-owned Docker data; desktop 1440 × 900 and phone 390 × 844. The import flow also
 exercised both themes, reduced motion, retry and German/Vietnamese mobile labels. Shared-client

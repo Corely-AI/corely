@@ -94,6 +94,19 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOu
         if (!(await this.parties.identityExists(ctx.tenantId, input.partyId, transaction))) {
           return err(new NotFoundError("Customer or contact not found"));
         }
+        if (input.companyId) {
+          const company = await this.parties.getSalesIdentity(
+            ctx.tenantId,
+            input.companyId,
+            transaction
+          );
+          if (!company) {
+            return err(new NotFoundError("Company not found"));
+          }
+          if (company.kind !== "ORGANIZATION") {
+            return err(new ValidationError("Select an organization for the company"));
+          }
+        }
         const pipeline = await this.pipeline.getById(ctx.tenantId, pipelineId, transaction);
         if (pipeline.isArchived) {
           return err(new ValidationError("This pipeline is archived."));
@@ -111,6 +124,7 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOu
           tenantId: ctx.tenantId,
           title: input.title,
           partyId: input.partyId,
+          companyId: input.companyId,
           stageId: stage.id,
           pipelineId,
           amountCents: input.amountCents,

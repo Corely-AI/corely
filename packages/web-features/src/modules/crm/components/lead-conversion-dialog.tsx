@@ -1,0 +1,286 @@
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { normalizeError } from "@corely/api-client";
+import type { LeadDto } from "@corely/contracts";
+import {
+  Button,
+  Input,
+  Label,
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@corely/ui";
+import { PartyPicker } from "@corely/web-shared/shared/components";
+import { crmApi } from "@corely/web-shared/lib/crm-api";
+import { customersApi } from "@corely/web-shared/lib/customers-api";
+import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useCrmIdentityContext } from "../hooks/use-crm-identities";
+
+export function LeadConversionDialog({ lead }: { lead: LeadDto }) {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { key } = useCrmIdentityContext();
+  const { data: access } = useEffectivePermissions();
+  const canConvert =
+    hasPermission(access?.permissions, "crm.deals.manage") &&
+    hasPermission(access?.permissions, "party.customers.read");
+  const canCreate = hasPermission(access?.permissions, "party.customers.manage");
+  const [open, setOpen] = useState(false);
+  const [partyId, setPartyId] = useState("");
+  const [role, setRole] = useState<"CUSTOMER" | "CONTACT">("CUSTOMER");
+  const [companyId, setCompanyId] = useState("");
+  const [companySearch, setCompanySearch] = useState(lead.companyName?.slice(0, 200) ?? "");
+  const [createDeal, setCreateDeal] = useState(true);
+  const [title, setTitle] = useState(
+    lead.companyName ?? [lead.firstName, lead.lastName].filter(Boolean).join(" ")
+  );
+  const companies = useQuery({
+    queryKey: key("conversion-companies", companySearch),
+    queryFn: () => crmIdentitiesApi.list({ kind: "ORGANIZATION", q: companySearch, pageSize: 100 }),
+    enabled: open && canConvert,
+    meta: { persist: false },
+  });
+  const matches = useQuery({
+    queryKey: key("conversion-matches", lead.id, lead.email),
+    queryFn: async () => {
+      const results = await Promise.all(
+        (["CUSTOMER", "CONTACT"] as const).map(async (matchRole) => {
+          const response = await customersApi.searchCustomers({
+            role: matchRole,
+            q: lead.email?.slice(0, 200) ?? "",
+            pageSize: 100,
+          });
+          return response.customers
+            .filter(
+              (party) => party.email?.trim().toLowerCase() === lead.email?.trim().toLowerCase()
+            )
+            .map((party) => ({ ...party, role: matchRole }));
+        })
+      );
+      return [...new Map(results.flat().map((party) => [party.id, party])).values()];
+    },
+    enabled: open && canConvert && !!lead.email,
+    meta: { persist: false },
+  });
+  const convert = useMutation({
+    mutationFn: (createNewContact: boolean) =>
+      crmApi.convertLead({
+        leadId: lead.id,
+        createDeal,
+        existingPartyId: createNewContact ? undefined : partyId || undefined,
+        existingCompanyId: companyId || undefined,
+        createNewContact,
+        dealTitle: createDeal ? title.trim() || undefined : undefined,
+      }),
+    onSuccess: (result) => {
+      void client.invalidateQueries();
+      setOpen(false);
+      toast.success(t("crm.conversion.converted"));
+      navigate(
+        result.deal
+          ? `/crm/deals/${result.deal.id}`
+          : `/crm/${result.contact.kind === "ORGANIZATION" ? "companies" : "contacts"}/${result.contact.id}`
+      );
+    },
+  });
+  if (!canConvert || lead.status === "CONVERTED") {
+    return null;
+  }
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!convert.isPending) {
+          setOpen(next);
+          if (next) {
+            convert.reset();
+          }
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button data-testid="crm-lead-convert">{t("crm.conversion.title")}</Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined} className="sm:max-w-xl max-h-[90dvh]">
+        <DialogHeader>
+          <DialogTitle>{t("crm.conversion.title")}</DialogTitle>
+        </DialogHeader>
+        {matches.data && matches.data.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">
+              {t("crm.conversion.matches", { email: lead.email })}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {matches.data.map((match) => (
+                <Button
+                  key={match.id}
+                  type="button"
+                  size="sm"
+                  variant={partyId === match.id ? "default" : "outline"}
+                  onClick={() => {
+                    setRole(match.role);
+                    setPartyId(match.id);
+                  }}
+                >
+                  {match.displayName}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
+        {matches.isError && (
+          <p role="alert" className="text-sm">
+            {t("crm.conversion.matchFailed")}
+          </p>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="conversion-role">{t("crm.conversion.existing")}</Label>
+          <select
+            id="conversion-role"
+            className="w-full h-10 border rounded-md bg-background px-3"
+            value={role}
+            onChange={(event) => {
+              setPartyId("");
+              setRole(event.target.value === "CONTACT" ? "CONTACT" : "CUSTOMER");
+            }}
+          >
+            <option value="CUSTOMER">{t("nav.customers")}</option>
+            <option value="CONTACT">{t("customerWorkspace.contacts")}</option>
+          </select>
+          <PartyPicker
+            role={role}
+            value={partyId}
+            onValueChange={setPartyId}
+            placeholder={t("common.select")}
+            searchPlaceholder={t("common.search")}
+            emptyText={t("common.noResults")}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="conversion-company">{t("crm.conversion.company")}</Label>
+          <Input
+            maxLength={200}
+            aria-label={t("crm.directory.searchCompanies")}
+            value={companySearch}
+            onChange={(event) => {
+              setCompanySearch(event.target.value);
+              setCompanyId("");
+            }}
+          />
+          <select
+            id="conversion-company"
+            className="w-full h-10 border rounded-md bg-background px-3"
+            value={companyId}
+            onChange={(event) => setCompanyId(event.target.value)}
+          >
+            <option value="">{t("crm.directory.noCompany")}</option>
+            {companies.data?.items.map((company) => (
+              <option key={company.id} value={company.id}>
+                {company.displayName}
+              </option>
+            ))}
+          </select>
+          {companies.isError && (
+            <Button variant="outline" onClick={() => void companies.refetch()}>
+              {t("common.retry")}
+            </Button>
+          )}
+        </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={createDeal}
+            onChange={(event) => setCreateDeal(event.target.checked)}
+          />
+          {t("crm.conversion.createDeal")}
+        </label>
+        {createDeal && (
+          <div className="space-y-2">
+            <Label htmlFor="conversion-title">{t("crm.conversion.dealTitle")}</Label>
+            <Input
+              id="conversion-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </div>
+        )}
+        {convert.isError && (
+          <p role="alert" className="rounded border border-destructive/70 p-3 text-sm">
+            {normalizeError(convert.error).detail}
+          </p>
+        )}
+        <DialogFooter className="gap-2 sm:space-x-0">
+          {canCreate && (
+            <Button
+              variant="outline"
+              disabled={convert.isPending || !!partyId}
+              onClick={() => convert.mutate(true)}
+            >
+              {t("crm.conversion.newContact")}
+            </Button>
+          )}
+          <Button disabled={convert.isPending || !partyId} onClick={() => convert.mutate(false)}>
+            {convert.isPending ? t("common.saving") : t("crm.conversion.useSelected")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ConvertedLeadLinks({ lead }: { lead: LeadDto }) {
+  const { t } = useTranslation();
+  const { key } = useCrmIdentityContext();
+  const { data: access } = useEffectivePermissions();
+  const permitted = hasPermission(access?.permissions, "party.customers.read");
+  const identity = useQuery({
+    queryKey: key("detail", lead.convertedPartyId),
+    queryFn: () => crmIdentitiesApi.get(lead.convertedPartyId!),
+    enabled: permitted && lead.status === "CONVERTED" && !!lead.convertedPartyId,
+    meta: { persist: false },
+  });
+  if (
+    lead.status !== "CONVERTED" ||
+    (!lead.convertedDealId && !(permitted && (lead.convertedPartyId || lead.convertedCompanyId)))
+  ) {
+    return null;
+  }
+  return (
+    <div className="rounded-lg border bg-card p-5 space-y-3">
+      {permitted && lead.convertedPartyId && identity.isPending && (
+        <p role="status">{t("common.loading")}</p>
+      )}
+      {permitted && lead.convertedPartyId && identity.isError && (
+        <Button variant="outline" onClick={() => void identity.refetch()}>
+          {t("common.retry")}
+        </Button>
+      )}
+      {identity.data && (
+        <Link
+          className="block underline"
+          to={`/crm/${identity.data.kind === "ORGANIZATION" ? "companies" : "contacts"}/${identity.data.id}`}
+        >
+          {identity.data.displayName}
+        </Link>
+      )}
+      {permitted && lead.convertedCompanyId && (
+        <Link className="block underline" to={`/crm/companies/${lead.convertedCompanyId}`}>
+          {t("crm.conversion.openCompany")}
+        </Link>
+      )}
+      {lead.convertedDealId && (
+        <Link className="block underline" to={`/crm/deals/${lead.convertedDealId}`}>
+          {t("crm.conversion.openDeal")}
+        </Link>
+      )}
+    </div>
+  );
+}

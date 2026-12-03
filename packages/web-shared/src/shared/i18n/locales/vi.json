@@ -3736,6 +3736,20 @@
       "destinationHelp": "Chọn giai đoạn đích nếu còn giao dịch đang mở trong các giai đoạn đã xóa.",
       "archived": "Lưu trữ quy trình",
       "saveFailed": "Không thể lưu quy trình."
+    },
+    "conversion": {
+      "title": "Chuyển đổi khách hàng tiềm năng",
+      "matches": "Bản ghi khớp với {{email}}",
+      "matchFailed": "Không thể tải bản ghi phù hợp.",
+      "existing": "Khách hàng hoặc liên hệ hiện có",
+      "company": "Công ty (không bắt buộc)",
+      "createDeal": "Tạo giao dịch",
+      "dealTitle": "Tiêu đề giao dịch",
+      "newContact": "Tạo liên hệ và chuyển đổi",
+      "useSelected": "Dùng bản ghi đã chọn",
+      "converted": "Đã chuyển đổi khách hàng tiềm năng",
+      "openCompany": "Mở công ty",
+      "openDeal": "Mở giao dịch"
     }
   },
   "classes": {

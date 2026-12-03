@@ -14,6 +14,7 @@ type LeadProps = {
   ownerUserId: string | null;
   convertedDealId: string | null;
   convertedPartyId: string | null;
+  convertedCompanyId?: string | null;
   lastRepliedAt: Date | null;
   notes: string | null;
   createdAt: Date;
@@ -33,6 +34,7 @@ export class LeadAggregate {
   ownerUserId: string | null;
   convertedDealId: string | null;
   convertedPartyId: string | null;
+  convertedCompanyId?: string | null;
   lastRepliedAt: Date | null;
   notes: string | null;
   createdAt: Date;
@@ -51,6 +53,7 @@ export class LeadAggregate {
     this.ownerUserId = props.ownerUserId;
     this.convertedDealId = props.convertedDealId;
     this.convertedPartyId = props.convertedPartyId;
+    this.convertedCompanyId = props.convertedCompanyId ?? null;
     this.lastRepliedAt = props.lastRepliedAt;
     this.notes = props.notes;
     this.createdAt = props.createdAt;
@@ -106,13 +109,14 @@ export class LeadAggregate {
     this.updatedAt = now;
   }
 
-  convert(dealId: string, partyId: string, now: Date) {
+  convert(dealId: string | null, partyId: string, now: Date, companyId: string | null = null) {
     if (this.status === "CONVERTED") {
       throw new Error("Lead is already converted");
     }
     this.status = "CONVERTED";
     this.convertedDealId = dealId;
     this.convertedPartyId = partyId;
+    this.convertedCompanyId = companyId;
     this.updatedAt = now;
   }
 

@@ -605,6 +605,7 @@ model Lead {
   phone            String?
   ownerUserId      String?
   convertedDealId  String?
+  convertedCompanyId String?
   convertedPartyId String?
   lastRepliedAt    DateTime?  @db.Timestamptz(6)
   notes            String?
