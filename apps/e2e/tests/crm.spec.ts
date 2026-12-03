@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
-
+import { selectCrmOption } from "../utils/crm-select.ts";
 test.use({ timezoneId: "Europe/Berlin" });
 
 const API_URL = process.env.API_URL || "http://localhost:3000";
@@ -736,10 +736,10 @@ test.describe("CRM Sequences", () => {
     await expect(page.locator(selectors.crm.sequenceForm)).toBeVisible();
     await page.fill(selectors.crm.sequenceName, sequenceName);
     await page.fill(selectors.crm.sequenceDescription, "E2E sequence description");
-    await page.selectOption(selectors.crm.sequenceStepType, "TASK");
-    await page.fill(selectors.crm.sequenceDayDelay, "0");
-    await page.fill(selectors.crm.sequenceStepSubject, `Task ${suffix}`);
-    await page.fill(selectors.crm.sequenceStepBody, "Follow up with the prospect");
+    await selectCrmOption(page, page.getByLabel("Step Type", { exact: true }), "Task");
+    await page.getByLabel("Day Delay", { exact: true }).fill("0");
+    await page.getByLabel("Step Subject", { exact: true }).fill(`Task ${suffix}`);
+    await page.getByLabel("Step Body", { exact: true }).fill("Follow up with the prospect");
 
     const createSequenceResponsePromise = page.waitForResponse(
       (response) =>
@@ -781,8 +781,8 @@ test.describe("CRM Accounts CRUD", () => {
     await page.fill(selectors.crm.accountPhone, accountPhone);
 
     // Fill CRM profile fields
-    await page.selectOption(selectors.crm.accountType, "CUSTOMER");
-    await page.selectOption(selectors.crm.accountStatus, "ACTIVE");
+    await selectCrmOption(page, page.locator(selectors.crm.accountType), "Customer");
+    await selectCrmOption(page, page.locator(selectors.crm.accountStatus), "Active");
 
     // Submit
     await page.click(selectors.crm.accountSave);

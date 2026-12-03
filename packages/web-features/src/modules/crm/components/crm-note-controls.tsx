@@ -7,6 +7,7 @@ import {
   type UploadCrmNoteAttachment,
 } from "@corely/contracts";
 import { Button, Input } from "@corely/ui";
+import { ConfirmDeleteDialog } from "@corely/web-shared/shared/crud";
 import { useTranslation } from "react-i18next";
 import { Trash2 } from "lucide-react";
 import { normalizeError } from "@corely/api-client";
@@ -107,19 +108,28 @@ export function CrmNoteControls({ item }: { item: TimelineItem }) {
             {attachment.fileName}
           </Button>
           {canManage && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={remove.isPending || mutation.isPending}
-              aria-label={t("crm.notes.remove", { name: attachment.fileName })}
-              onClick={() => {
-                if (attachment.id && window.confirm(t("crm.notes.removeConfirm"))) {
+            <ConfirmDeleteDialog
+              title={t("crm.notes.remove", { name: attachment.fileName })}
+              description={t("crm.notes.removeConfirm")}
+              confirmLabel={t("common.delete")}
+              cancelLabel={t("common.cancel")}
+              isLoading={remove.isPending}
+              onConfirm={() => {
+                if (attachment.id) {
                   remove.mutate(attachment.id);
                 }
               }}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </Button>
+              trigger={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={remove.isPending || mutation.isPending}
+                  aria-label={t("crm.notes.remove", { name: attachment.fileName })}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              }
+            />
           )}
         </div>
       ))}
@@ -157,7 +167,10 @@ export function CrmNoteControls({ item }: { item: TimelineItem }) {
         </div>
       )}
       {(mutation.isError || download.isError || remove.isError) && (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded border border-destructive/70 bg-destructive/10 p-3 text-sm text-foreground"
+        >
           {normalizeError(mutation.error ?? download.error ?? remove.error).detail}
         </p>
       )}

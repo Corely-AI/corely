@@ -1,18 +1,10 @@
 import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
-import {
-  Badge,
-  Button,
-  LoadingSkeleton,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@corely/ui";
+import { Badge, Button, LoadingSkeleton } from "@corely/ui";
 import type { CrmImportJob } from "@corely/contracts";
 import { useCrmImports } from "../hooks/use-crm-imports";
+import { CrmSelect } from "./crm-select";
 
 export function ImportSelect({
   id,
@@ -31,21 +23,17 @@ export function ImportSelect({
 }) {
   return (
     <div className="min-w-0 space-y-2">
-      <label className="text-sm font-medium" htmlFor={id}>
+      <label className="block break-words text-sm font-medium" htmlFor={id}>
         {label}
       </label>
-      <Select value={value} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <CrmSelect
+        id={id}
+        className="w-full"
+        value={value}
+        onValueChange={onChange}
+        options={options}
+        disabled={disabled}
+      />
     </div>
   );
 }

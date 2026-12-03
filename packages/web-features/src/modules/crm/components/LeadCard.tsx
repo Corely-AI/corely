@@ -9,15 +9,15 @@ interface LeadCardProps {
 }
 
 const statusColors: Record<string, string> = {
-  NEW: "bg-blue-100 text-blue-700",
-  QUALIFIED: "bg-yellow-100 text-yellow-700",
-  DISQUALIFIED: "bg-red-100 text-red-700",
-  CONVERTED: "bg-green-100 text-green-700",
+  NEW: "bg-accent/10 text-foreground",
+  QUALIFIED: "bg-warning/10 text-foreground",
+  DISQUALIFIED: "bg-destructive/10 text-foreground",
+  CONVERTED: "bg-success/10 text-foreground",
 };
 
 export function LeadCard({ lead, onClick }: LeadCardProps) {
   const uiCopy = useUiCopy("ui.crm-leadcard");
-  const statusColor = statusColors[lead.status] || "bg-gray-100 text-gray-700";
+  const statusColor = statusColors[lead.status] || "bg-muted text-foreground";
 
   return (
     <Card

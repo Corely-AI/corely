@@ -3130,7 +3130,8 @@
       "archiveConfirm": "Diesen gemeinsamen Datensatz in verbundenen Apps archivieren?",
       "company": "Unternehmen",
       "searchCompanies": "Unternehmen suchen",
-      "noCompany": "Kein Unternehmen"
+      "noCompany": "Kein Unternehmen",
+      "open": "Öffnen"
     },
     "dashboard": {
       "title": "CRM Dashboard",
@@ -3694,7 +3695,8 @@
         "expectedCloseDate": "Erwartetes Abschlussdatum",
         "ownerUserId": "Verantwortlichen-ID",
         "createdAt": "Erstellt"
-      }
+      },
+      "customize": "Ansicht anpassen"
     },
     "board": {
       "weighted": "Gewichtet {{amount}}"
@@ -3724,7 +3726,8 @@
       "chooseDestination": "Zielphase auswählen",
       "destinationHelp": "Wählen Sie eine Zielphase aus, wenn sich noch offene Deals in entfernten Phasen befinden.",
       "archived": "Pipeline archivieren",
-      "saveFailed": "Die Pipeline konnte nicht gespeichert werden."
+      "saveFailed": "Die Pipeline konnte nicht gespeichert werden.",
+      "help": "Benennen Sie die Pipeline und ordnen Sie ihre offenen Phasen. Abgeschlossene Phasen werden automatisch verwaltet."
     },
     "conversion": {
       "title": "Lead umwandeln",
@@ -3738,7 +3741,8 @@
       "useSelected": "Ausgewählten Eintrag verwenden",
       "converted": "Lead umgewandelt",
       "openCompany": "Unternehmen öffnen",
-      "openDeal": "Deal öffnen"
+      "openDeal": "Deal öffnen",
+      "help": "Wählen Sie einen Kontakt und optional ein Unternehmen. Prüfen Sie vor der Konvertierung, ob ein Deal erstellt werden soll."
     }
   },
   "classes": {

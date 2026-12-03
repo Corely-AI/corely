@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,16 @@ import {
   type DealTableState,
   type PipelineStage,
 } from "@corely/contracts";
-import { Button, Input, Label } from "@corely/ui";
+import {
+  Button,
+  Input,
+  Label,
+  Checkbox,
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from "@corely/ui";
+import { ConfirmDeleteDialog } from "@corely/web-shared/shared/crud";
 import { normalizeError } from "@corely/api-client";
 import { crmDealViewsApi } from "@corely/web-shared/lib/crm-deal-views-api";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
@@ -93,37 +103,37 @@ export function DealTableToolbar({
     }
     mutation.reset();
   }
-  const selectClass = "h-10 rounded-md border bg-background px-3 text-sm max-w-full";
   return (
     <section
       className="space-y-4 rounded-lg border p-4 bg-card"
       aria-label={t("crm.table.controls")}
     >
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
+      <div className="grid grid-cols-2 items-end gap-3 lg:flex lg:flex-wrap">
+        <div className="col-span-2 min-w-0 space-y-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-view">
             {t("crm.table.savedView")}
           </Label>
-          <select
+          <CrmSelect
             id="deal-view"
-            className={selectClass}
+            className="w-full"
             value={selectedId}
             disabled={views.isPending}
-            onChange={(event) =>
-              choose(
-                views.data?.find((view) => `${view.visibility}:${view.id}` === event.target.value)
-              )
+            onValueChange={(selectedValue) =>
+              choose(views.data?.find((view) => `${view.visibility}:${view.id}` === selectedValue))
             }
           >
-            <option value="">{t("crm.table.unsaved")}</option>
+            <CrmSelectItem value="">{t("crm.table.unsaved")}</CrmSelectItem>
             {views.data?.map((view) => (
-              <option key={`${view.visibility}:${view.id}`} value={`${view.visibility}:${view.id}`}>
+              <CrmSelectItem
+                key={`${view.visibility}:${view.id}`}
+                value={`${view.visibility}:${view.id}`}
+              >
                 {view.name} · {t(`crm.table.${view.visibility.toLowerCase()}`)}
-              </option>
+              </CrmSelectItem>
             ))}
-          </select>
+          </CrmSelect>
         </div>
-        <div className="space-y-1 flex-1 min-w-40">
+        <div className="col-span-2 min-w-0 space-y-1 lg:flex-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-search">
             {t("common.search")}
           </Label>
@@ -136,75 +146,73 @@ export function DealTableToolbar({
             }
           />
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-status">
             {t("crm.table.fields.status")}
           </Label>
-          <select
+          <CrmSelect
             id="deal-status"
-            className={selectClass}
+            className="w-full"
             value={state.filters.status ?? ""}
-            onChange={(event) =>
+            onValueChange={(selectedValue) =>
               onChange({
                 ...state,
                 filters: {
                   ...state.filters,
-                  status: event.target.value
-                    ? (event.target.value as "OPEN" | "WON" | "LOST")
-                    : undefined,
+                  status: selectedValue ? (selectedValue as "OPEN" | "WON" | "LOST") : undefined,
                 },
               })
             }
           >
-            <option value="">{t("crm.table.all")}</option>
+            <CrmSelectItem value="">{t("crm.table.all")}</CrmSelectItem>
             {(["OPEN", "WON", "LOST"] as const).map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
+              <CrmSelectItem key={value} value={value}>
+                {t(`crm.deals.status.${value.toLowerCase()}`)}
+              </CrmSelectItem>
             ))}
-          </select>
+          </CrmSelect>
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-stage">
             {t("crm.table.fields.stageId")}
           </Label>
-          <select
+          <CrmSelect
             id="deal-stage"
-            className={selectClass}
+            className="w-full"
             value={state.filters.stageId ?? ""}
-            onChange={(event) =>
+            onValueChange={(selectedValue) =>
               onChange({
                 ...state,
-                filters: { ...state.filters, stageId: event.target.value || undefined },
+                filters: { ...state.filters, stageId: selectedValue || undefined },
               })
             }
           >
-            <option value="">{t("crm.table.all")}</option>
+            <CrmSelectItem value="">{t("crm.table.all")}</CrmSelectItem>
             {stages.map((stage) => (
-              <option key={stage.id} value={stage.id}>
+              <CrmSelectItem key={stage.id} value={stage.id}>
                 {stage.name}
-              </option>
+              </CrmSelectItem>
             ))}
-          </select>
+          </CrmSelect>
         </div>
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-sort">
             {t("crm.table.sort")}
           </Label>
-          <select
+          <CrmSelect
             id="deal-sort"
-            className={selectClass}
+            className="w-full"
             value={state.sortBy}
-            onChange={(event) =>
-              onChange({ ...state, sortBy: DealSortFieldSchema.parse(event.target.value) })
+            onValueChange={(selectedValue) =>
+              onChange({ ...state, sortBy: DealSortFieldSchema.parse(selectedValue) })
             }
           >
             {DealSortFieldSchema.options.map((field) => (
-              <option key={field} value={field}>
+              <CrmSelectItem key={field} value={field}>
                 {t(`crm.table.fields.${field}`)}
-              </option>
+              </CrmSelectItem>
             ))}
-          </select>
+          </CrmSelect>
         </div>
         <Button
           variant="outline"
@@ -215,88 +223,95 @@ export function DealTableToolbar({
           {t(`crm.table.${state.sortDirection}`)}
         </Button>
       </div>
-      <details>
-        <summary className="cursor-pointer text-sm font-medium py-2">
-          {t("crm.table.columns")}
-        </summary>
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {DealTableColumnSchema.options.map((field) => (
-            <label key={field} className="flex items-center gap-2 min-h-11 text-sm">
-              <input
-                type="checkbox"
-                disabled={field === "title"}
-                checked={state.columns.includes(field)}
-                onChange={(event) =>
-                  onChange({
-                    ...state,
-                    columns: event.target.checked
-                      ? [...state.columns, field]
-                      : state.columns.filter((id) => id !== field),
-                  })
-                }
-              />
-              {t(`crm.table.fields.${field}`)}
-            </label>
-          ))}
-        </div>
-      </details>
-      <form
-        className="flex flex-wrap items-end gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          mutation.mutate("create");
-        }}
-      >
-        <div className="space-y-1">
-          <Label className="block" htmlFor="deal-view-name">
-            {t("crm.table.viewName")}
-          </Label>
-          <Input
-            id="deal-view-name"
-            maxLength={80}
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        {canShare && (
-          <label className="flex items-center gap-2 text-sm min-h-11">
-            <input
-              type="checkbox"
-              checked={shared}
-              onChange={(event) => setShared(event.target.checked)}
-            />
-            {t("crm.table.shareTenant")}
-          </label>
-        )}
-        <Button type="submit" variant="outline" disabled={mutation.isPending || !name.trim()}>
-          {t("crm.table.saveNew")}
-        </Button>
-        {writable && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate("update")}
-          >
-            {t("crm.table.updateView")}
-          </Button>
-        )}
-        {writable && (
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={mutation.isPending}
-            onClick={() => {
-              if (window.confirm(t("crm.table.deleteConfirm"))) {
-                mutation.mutate("delete");
-              }
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button variant="outline">{t("crm.table.customize")}</Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 pt-4">
+          <details>
+            <summary className="cursor-pointer text-sm font-medium py-2">
+              {t("crm.table.columns")}
+            </summary>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {DealTableColumnSchema.options.map((field) => (
+                <label key={field} className="flex items-center gap-2 min-h-11 text-sm">
+                  <Checkbox
+                    disabled={field === "title"}
+                    checked={state.columns.includes(field)}
+                    onCheckedChange={(selectedValue) =>
+                      onChange({
+                        ...state,
+                        columns:
+                          selectedValue === true
+                            ? [...state.columns, field]
+                            : state.columns.filter((id) => id !== field),
+                      })
+                    }
+                  />
+                  {t(`crm.table.fields.${field}`)}
+                </label>
+              ))}
+            </div>
+          </details>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              mutation.mutate("create");
             }}
           >
-            {t("crm.table.deleteView")}
-          </Button>
-        )}
-      </form>
+            <div className="space-y-1">
+              <Label className="block" htmlFor="deal-view-name">
+                {t("crm.table.viewName")}
+              </Label>
+              <Input
+                id="deal-view-name"
+                maxLength={80}
+                required
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </div>
+            {canShare && (
+              <label className="flex items-center gap-2 text-sm min-h-11">
+                <Checkbox
+                  checked={shared}
+                  onCheckedChange={(selectedValue) => setShared(selectedValue === true)}
+                />
+                {t("crm.table.shareTenant")}
+              </label>
+            )}
+            <Button type="submit" variant="outline" disabled={mutation.isPending || !name.trim()}>
+              {t("crm.table.saveNew")}
+            </Button>
+            {writable && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate("update")}
+              >
+                {t("crm.table.updateView")}
+              </Button>
+            )}
+            {writable && (
+              <ConfirmDeleteDialog
+                title={t("crm.table.deleteView")}
+                description={t("crm.table.deleteConfirm")}
+                confirmLabel={t("common.delete")}
+                cancelLabel={t("common.cancel")}
+                isLoading={mutation.isPending}
+                onConfirm={() => mutation.mutate("delete")}
+                trigger={
+                  <Button type="button" variant="ghost" disabled={mutation.isPending}>
+                    {t("crm.table.deleteView")}
+                  </Button>
+                }
+              />
+            )}
+          </form>
+        </CollapsibleContent>
+      </Collapsible>
       {views.isPending && (
         <p role="status" className="text-sm">
           {t("common.loading")}
@@ -308,7 +323,10 @@ export function DealTableToolbar({
         </Button>
       )}
       {mutation.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded border border-destructive/70 bg-destructive/10 p-3 text-sm text-foreground"
+        >
           {normalizeError(mutation.error).detail}
         </p>
       )}

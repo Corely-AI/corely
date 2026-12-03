@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
@@ -27,7 +28,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await page.waitForURL("**/dashboard");
   await page.goto("/crm/deals");
   const pipelineSelector = page.getByLabel("Pipeline", { exact: true });
-  await expect(pipelineSelector.locator("option:checked")).toHaveText("Default pipeline", {
+  await expect(pipelineSelector).toHaveText("Default pipeline", {
     timeout: 20_000,
   });
 
@@ -58,10 +59,11 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await dialog.getByRole("button", { name: "Add stage" }).click();
   await dialog.getByRole("textbox", { name: "Stage name" }).nth(1).fill("Review");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(pipelineSelector.locator("option:checked")).toHaveText("Retail partnerships");
+  await expect(pipelineSelector).toHaveText("Retail partnerships");
   await expect(page.getByText("Existing default deal")).toHaveCount(0);
 
-  const pipelineId = await pipelineSelector.inputValue();
+  const pipelineId = new URL(page.url()).searchParams.get("pipeline")!;
+  expect(pipelineId).toBeTruthy();
   const named = await request.post(`${apiUrl}/crm/deals`, {
     headers,
     data: { title: "Canal Books renewal", partyId, pipelineId },
@@ -119,7 +121,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(page.getByTestId("crm-deal-stage")).toHaveText("Discovery");
   expect(new URL(page.url()).searchParams.get("pipeline")).toBe(pipelineId);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(pipelineSelector.locator("option:checked")).toHaveText("Retail partnerships");
+  await expect(pipelineSelector).toHaveText("Retail partnerships");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Manage pipeline", exact: true }).click();
@@ -140,7 +142,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   const mobileShot = testInfo.outputPath("mobile-stage-retirement.png");
   await page.screenshot({ path: mobileShot });
   await testInfo.attach("mobile-stage-retirement", { path: mobileShot, contentType: "image/png" });
-  await destination.selectOption({ label: "Review" });
+  await selectCrmOption(page, destination, "Review");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Canal Books renewal")).toBeVisible();
@@ -155,7 +157,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(
     page.getByTestId(`crm-board-column-${moved.stageId}`).getByText("Canal Books renewal")
   ).toBeVisible();
-  await pipelineSelector.selectOption({ label: "Default pipeline" });
+  await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();
   await expect(page.getByText("Canal Books renewal")).toHaveCount(0);
 });

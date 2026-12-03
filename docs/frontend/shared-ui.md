@@ -14,6 +14,7 @@ This document defines how shared UI components and tokens are owned and used acr
 - Design tokens live in `packages/ui/src/tokens.css`.
 - Apps import tokens via `@import "@corely/ui/tokens.css";` in their `index.css` before Tailwind directives.
 - Theme switching (if needed) should be implemented in the app layer and only manipulate CSS classes or variables.
+- The shared Tailwind preset sets the default border color to `hsl(var(--border))`, so preflight and implicit `border` utilities use the active theme. Keep token CSS usable by standalone consumers without requiring Tailwind layer directives.
 
 ## Loading states
 

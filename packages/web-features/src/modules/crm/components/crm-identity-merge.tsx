@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -14,11 +15,13 @@ import {
   Input,
   Label,
   Dialog,
+  DialogTrigger,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
   LoadingSkeleton,
+  Checkbox,
 } from "@corely/ui";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
@@ -31,20 +34,18 @@ export function CrmIdentityMerge({ identity }: { identity: PartyDto }) {
     return null;
   }
   return (
-    <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        {t("crm.merge.review")}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-3xl max-h-[90dvh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{t("crm.merge.review")}</DialogTitle>
-            <DialogDescription>{t("crm.merge.help")}</DialogDescription>
-          </DialogHeader>
-          {open && <MergeReview identity={identity} close={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">{t("crm.merge.review")}</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl max-h-[90dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t("crm.merge.review")}</DialogTitle>
+          <DialogDescription>{t("crm.merge.help")}</DialogDescription>
+        </DialogHeader>
+        {open && <MergeReview identity={identity} close={() => setOpen(false)} />}
+      </DialogContent>
+    </Dialog>
   );
 }
 function MergeReview({ identity, close }: { identity: PartyDto; close: () => void }) {
@@ -114,19 +115,19 @@ function MergeReview({ identity, close }: { identity: PartyDto; close: () => voi
       <Label htmlFor="merge-search">{t("crm.merge.search")}</Label>
       <Input id="merge-search" value={q} onChange={(e) => setQ(e.target.value)} />
       <Label htmlFor="merge-target">{t("crm.merge.target")}</Label>
-      <select
+      <CrmSelect
         id="merge-target"
-        className="w-full border rounded-md p-2 bg-background"
+        className="w-full"
         value={targetId}
-        onChange={(e) => setTargetId(e.target.value)}
+        onValueChange={(selectedValue) => setTargetId(selectedValue)}
       >
-        <option value="">{t("crm.merge.choose")}</option>
+        <CrmSelectItem value="">{t("crm.merge.choose")}</CrmSelectItem>
         {[...options].map(([id, name]) => (
-          <option key={id} value={id}>
+          <CrmSelectItem key={id} value={id}>
             {name}
-          </option>
+          </CrmSelectItem>
         ))}
-      </select>
+      </CrmSelect>
       {targets.isError && (
         <p role="alert">
           {t("common.error")}{" "}
@@ -208,29 +209,28 @@ function MergeExecution({
         {fields.map((field: IdentityMergeField) => (
           <div key={field} className="space-y-1">
             <Label htmlFor={"merge-" + field}>{t("crm.merge.field." + field)}</Label>
-            <select
+            <CrmSelect
               id={"merge-" + field}
               value={choices[field]}
-              onChange={(e) =>
-                setChoices({ ...choices, [field]: e.target.value as "source" | "target" })
+              onValueChange={(selectedValue) =>
+                setChoices({ ...choices, [field]: selectedValue as "source" | "target" })
               }
-              className="w-full border rounded-md p-2 bg-background"
+              className="w-full"
             >
-              <option value="target">
+              <CrmSelectItem value="target">
                 {t("crm.merge.target")}: {preview.target.values[field] || t("crm.merge.empty")}
-              </option>
-              <option value="source">
+              </CrmSelectItem>
+              <CrmSelectItem value="source">
                 {t("crm.merge.source")}: {preview.source.values[field] || t("crm.merge.empty")}
-              </option>
-            </select>
+              </CrmSelectItem>
+            </CrmSelect>
           </div>
         ))}
         <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
+          <Checkbox
             className="mt-1"
             checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
+            onCheckedChange={(selectedValue) => setConfirmed(selectedValue === true)}
           />
           {t("crm.merge.confirm")}
         </label>

@@ -98,8 +98,14 @@ test("pins a company note, downloads its private file and pages a deal timeline"
   const mobile = testInfo.outputPath("notes-mobile.png");
   await page.screenshot({ path: mobile });
   await testInfo.attach("notes-mobile", { path: mobile, contentType: "image/png" });
-  page.once("dialog", async (dialog) => dialog.accept());
   await pinned.getByRole("button", { name: "Remove context.txt", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    pinned.getByRole("button", { name: "Remove context.txt", exact: true })
+  ).toBeFocused();
+  await expect(pinned.getByRole("button", { name: "context.txt", exact: true })).toBeVisible();
+  await pinned.getByRole("button", { name: "Remove context.txt", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(pinned.getByRole("button", { name: "context.txt", exact: true })).toHaveCount(0);
   await pinned.getByRole("button", { name: "Unpin note", exact: true }).click();
   await expect(pinned).toHaveCount(0);
@@ -127,7 +133,9 @@ test("pins a company note, downloads its private file and pages a deal timeline"
   );
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/crm/deals/${deal.id}`);
-  await expect(page.getByRole("heading", { name: "Canal delivery", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Canal delivery", exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.getByTestId("crm-timeline")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId(/^crm-timeline-item-/)).toHaveCount(50);
   await page.getByRole("button", { name: "Load more", exact: true }).click();

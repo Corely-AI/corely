@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
@@ -15,9 +16,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   Input,
   Label,
   Textarea,
+  Checkbox,
 } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
@@ -157,7 +160,6 @@ export function DealPipelineDialog({
       }}
     >
       <DialogContent
-        aria-describedby={undefined}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           trigger.focus();
@@ -168,6 +170,7 @@ export function DealPipelineDialog({
           <DialogTitle>
             {t(pipeline ? "crm.pipelineManagement.manage" : "crm.pipelineManagement.create")}
           </DialogTitle>
+          <DialogDescription>{t("crm.pipelineManagement.help")}</DialogDescription>
         </DialogHeader>
         <form className="space-y-5" onSubmit={submit}>
           <div className="space-y-2">
@@ -290,27 +293,29 @@ export function DealPipelineDialog({
           {removed && (
             <div className="space-y-2">
               <Label htmlFor={`${id}-destination`}>{t("crm.pipelineManagement.destination")}</Label>
-              <select
+              <CrmSelect
                 id={`${id}-destination`}
                 value={destinationStageId}
                 aria-describedby={`${id}-destination-help`}
-                onChange={(event) => {
-                  setDestinationStageId(event.target.value);
+                onValueChange={(selectedValue) => {
+                  setDestinationStageId(selectedValue);
                   if (conflictMessage === "destinationRequired") {
                     save.reset();
                   }
                 }}
-                className="h-10 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-ring"
+                className="w-full"
               >
-                <option value="">{t("crm.pipelineManagement.chooseDestination")}</option>
+                <CrmSelectItem value="">
+                  {t("crm.pipelineManagement.chooseDestination")}
+                </CrmSelectItem>
                 {stages
                   .filter((stage) => stage.name.trim())
                   .map((stage) => (
-                    <option key={stage.id} value={stage.id}>
+                    <CrmSelectItem key={stage.id} value={stage.id}>
                       {stage.name}
-                    </option>
+                    </CrmSelectItem>
                   ))}
-              </select>
+              </CrmSelect>
               <p id={`${id}-destination-help`} className="text-sm text-muted-foreground">
                 {t("crm.pipelineManagement.destinationHelp")}
               </p>
@@ -318,11 +323,10 @@ export function DealPipelineDialog({
           )}
           {pipeline && pipeline.id !== DEFAULT_DEAL_PIPELINE_ID && (
             <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="size-4 accent-primary"
+              <Checkbox
+                className="size-4"
                 checked={archived}
-                onChange={(event) => setArchived(event.target.checked)}
+                onCheckedChange={(selectedValue) => setArchived(selectedValue === true)}
               />
               {t("crm.pipelineManagement.archived")}
             </label>

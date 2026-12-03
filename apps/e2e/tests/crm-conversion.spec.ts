@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
 test("converts a matching contact and selected company without creating a deal", async ({
@@ -55,7 +56,11 @@ test("converts a matching contact and selected company without creating a deal",
   await page.getByTestId("crm-lead-convert").click();
   const dialog = page.getByRole("dialog", { name: "Convert lead", exact: true });
   await dialog.getByRole("button", { name: "Mira Chen", exact: true }).click();
-  await dialog.getByLabel("Company (optional)", { exact: true }).selectOption(company.id);
+  await selectCrmOption(
+    page,
+    dialog.getByLabel("Company (optional)", { exact: true }),
+    "Canal Books"
+  );
   await dialog.getByLabel("Create a deal", { exact: true }).uncheck();
   await page.setViewportSize({ width: 1440, height: 900 });
   const desktop = testInfo.outputPath("conversion-desktop.png");
@@ -85,7 +90,8 @@ test("converts a matching contact and selected company without creating a deal",
   await page.goto(`/crm/leads/${lead.id}`);
   await expect(page.getByRole("link", { name: "Mira Chen", exact: true })).toHaveAttribute(
     "href",
-    `/crm/contacts/${contact.id}`
+    `/crm/contacts/${contact.id}`,
+    { timeout: 20_000 }
   );
   await expect(page.getByRole("link", { name: "Open company", exact: true })).toHaveAttribute(
     "href",

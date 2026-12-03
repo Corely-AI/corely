@@ -3141,7 +3141,8 @@
       "archiveConfirm": "Lưu trữ bản ghi dùng chung này trên các ứng dụng kết nối?",
       "company": "Công ty",
       "searchCompanies": "Tìm công ty",
-      "noCompany": "Không có công ty"
+      "noCompany": "Không có công ty",
+      "open": "Mở"
     },
     "dashboard": {
       "title": "Bảng điều khiển CRM",
@@ -3705,7 +3706,8 @@
         "expectedCloseDate": "Ngày dự kiến chốt",
         "ownerUserId": "ID người phụ trách",
         "createdAt": "Ngày tạo"
-      }
+      },
+      "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
       "weighted": "Giá trị theo xác suất {{amount}}"
@@ -3735,7 +3737,8 @@
       "chooseDestination": "Chọn giai đoạn đích",
       "destinationHelp": "Chọn giai đoạn đích nếu còn giao dịch đang mở trong các giai đoạn đã xóa.",
       "archived": "Lưu trữ quy trình",
-      "saveFailed": "Không thể lưu quy trình."
+      "saveFailed": "Không thể lưu quy trình.",
+      "help": "Đặt tên quy trình và sắp xếp các giai đoạn đang mở. Các giai đoạn đã đóng được quản lý tự động."
     },
     "conversion": {
       "title": "Chuyển đổi khách hàng tiềm năng",
@@ -3749,7 +3752,8 @@
       "useSelected": "Dùng bản ghi đã chọn",
       "converted": "Đã chuyển đổi khách hàng tiềm năng",
       "openCompany": "Mở công ty",
-      "openDeal": "Mở giao dịch"
+      "openDeal": "Mở giao dịch",
+      "help": "Chọn một liên hệ và công ty nếu cần. Xem lại việc tạo cơ hội trước khi chuyển đổi."
     }
   },
   "classes": {

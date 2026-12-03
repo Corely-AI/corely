@@ -1,9 +1,19 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { DealDto, DealTableColumn, PipelineStage } from "@corely/contracts";
-import { Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@corely/ui";
+import {
+  Button,
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+  Checkbox,
+} from "@corely/ui";
 import { useTranslation } from "react-i18next";
 import { DealEditableCell } from "./deal-editable-cell";
+import { DealStatusBadge } from "./DealStatusBadge";
 
 export function DealsTable({
   deals,
@@ -44,6 +54,8 @@ export function DealsTable({
         >
           {deal.title}
         </Link>
+      ) : field === "status" ? (
+        <DealStatusBadge status={deal.status} />
       ) : (
         <span>{value}</span>
       );
@@ -69,14 +81,13 @@ export function DealsTable({
           <TableHeader>
             <TableRow>
               <TableHead className="w-12">
-                <input
-                  type="checkbox"
+                <Checkbox
                   className="h-4 w-4"
                   aria-label={t("crm.table.selectPage")}
                   checked={deals.length > 0 && selectedIds.length === deals.length}
-                  onChange={(event) =>
+                  onCheckedChange={(selectedValue) =>
                     setSelected(
-                      event.target.checked ? new Set(deals.map(({ id }) => id)) : new Set()
+                      selectedValue === true ? new Set(deals.map(({ id }) => id)) : new Set()
                     )
                   }
                 />
@@ -92,15 +103,14 @@ export function DealsTable({
             {deals.map((deal) => (
               <TableRow key={deal.id}>
                 <TableCell>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     className="h-4 w-4"
                     aria-label={t("crm.table.selectRecord", { title: deal.title })}
                     checked={selected.has(deal.id)}
-                    onChange={(event) =>
+                    onCheckedChange={(selectedValue) =>
                       setSelected((previous) => {
                         const next = new Set(previous);
-                        if (event.target.checked) {
+                        if (selectedValue === true) {
                           next.add(deal.id);
                         } else {
                           next.delete(deal.id);

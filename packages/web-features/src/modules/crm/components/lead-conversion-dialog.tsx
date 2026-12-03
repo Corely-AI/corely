@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,9 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
+  Checkbox,
 } from "@corely/ui";
 import { PartyPicker } from "@corely/web-shared/shared/components";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
@@ -109,9 +112,10 @@ export function LeadConversionDialog({ lead }: { lead: LeadDto }) {
       <DialogTrigger asChild>
         <Button data-testid="crm-lead-convert">{t("crm.conversion.title")}</Button>
       </DialogTrigger>
-      <DialogContent aria-describedby={undefined} className="sm:max-w-xl max-h-[90dvh]">
+      <DialogContent className="sm:max-w-xl max-h-[90dvh]">
         <DialogHeader>
           <DialogTitle>{t("crm.conversion.title")}</DialogTitle>
+          <DialogDescription>{t("crm.conversion.help")}</DialogDescription>
         </DialogHeader>
         {matches.data && matches.data.length > 0 && (
           <div className="space-y-2">
@@ -143,18 +147,18 @@ export function LeadConversionDialog({ lead }: { lead: LeadDto }) {
         )}
         <div className="space-y-2">
           <Label htmlFor="conversion-role">{t("crm.conversion.existing")}</Label>
-          <select
+          <CrmSelect
             id="conversion-role"
-            className="w-full h-10 border rounded-md bg-background px-3"
+            className="w-full"
             value={role}
-            onChange={(event) => {
+            onValueChange={(selectedValue) => {
               setPartyId("");
-              setRole(event.target.value === "CONTACT" ? "CONTACT" : "CUSTOMER");
+              setRole(selectedValue === "CONTACT" ? "CONTACT" : "CUSTOMER");
             }}
           >
-            <option value="CUSTOMER">{t("nav.customers")}</option>
-            <option value="CONTACT">{t("customerWorkspace.contacts")}</option>
-          </select>
+            <CrmSelectItem value="CUSTOMER">{t("nav.customers")}</CrmSelectItem>
+            <CrmSelectItem value="CONTACT">{t("customerWorkspace.contacts")}</CrmSelectItem>
+          </CrmSelect>
           <PartyPicker
             role={role}
             value={partyId}
@@ -175,19 +179,19 @@ export function LeadConversionDialog({ lead }: { lead: LeadDto }) {
               setCompanyId("");
             }}
           />
-          <select
+          <CrmSelect
             id="conversion-company"
-            className="w-full h-10 border rounded-md bg-background px-3"
+            className="w-full"
             value={companyId}
-            onChange={(event) => setCompanyId(event.target.value)}
+            onValueChange={(selectedValue) => setCompanyId(selectedValue)}
           >
-            <option value="">{t("crm.directory.noCompany")}</option>
+            <CrmSelectItem value="">{t("crm.directory.noCompany")}</CrmSelectItem>
             {companies.data?.items.map((company) => (
-              <option key={company.id} value={company.id}>
+              <CrmSelectItem key={company.id} value={company.id}>
                 {company.displayName}
-              </option>
+              </CrmSelectItem>
             ))}
-          </select>
+          </CrmSelect>
           {companies.isError && (
             <Button variant="outline" onClick={() => void companies.refetch()}>
               {t("common.retry")}
@@ -195,10 +199,9 @@ export function LeadConversionDialog({ lead }: { lead: LeadDto }) {
           )}
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={createDeal}
-            onChange={(event) => setCreateDeal(event.target.checked)}
+            onCheckedChange={(selectedValue) => setCreateDeal(selectedValue === true)}
           />
           {t("crm.conversion.createDeal")}
         </label>

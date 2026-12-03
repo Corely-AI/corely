@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { useState } from "react";
 import { DEFAULT_DEAL_PIPELINE_ID, type DealPipeline } from "@corely/contracts";
@@ -164,22 +165,22 @@ export default function DealsPage() {
             <label htmlFor="crm-pipeline" className="block text-sm font-medium">
               {t("crm.pipelineManagement.pipeline")}
             </label>
-            <select
+            <CrmSelect
               id="crm-pipeline"
               value={pipeline?.id ?? ""}
-              onChange={(event) => selectPipeline(event.target.value)}
+              onValueChange={(selectedValue) => selectPipeline(selectedValue)}
               disabled={pipelines.isPending}
-              className="h-10 w-full min-w-40 max-w-64 truncate rounded-md border bg-background px-3 text-sm focus-visible:outline-ring"
+              className="w-full"
             >
-              {!pipeline && <option value="">{t("common.loading")}</option>}
+              {!pipeline && <CrmSelectItem value="">{t("common.loading")}</CrmSelectItem>}
               {pipelines.data?.map((item) => (
-                <option key={item.id} value={item.id}>
+                <CrmSelectItem key={item.id} value={item.id}>
                   {item.isArchived
                     ? t("crm.pipelineManagement.archivedOption", { name: item.name })
                     : item.name}
-                </option>
+                </CrmSelectItem>
               ))}
-            </select>
+            </CrmSelect>
           </div>
           {canConfigure && (
             <>

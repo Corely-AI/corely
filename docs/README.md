@@ -69,6 +69,7 @@ Backend specific documentation.
 
 - [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, lead conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
 - [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
+- [CRM brand alignment review](./tasks/628-crm-ui-brand-review.md) — shared controls, theme borders, responsive layouts and browser evidence.
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
 - [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup

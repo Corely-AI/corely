@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 test("reviews duplicate evidence, rejects a stale preview and merges while keeping source history readable", async ({
   page,
@@ -65,7 +66,11 @@ test("reviews duplicate evidence, rejects a stale preview and merges while keepi
   dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Harbor Current", exact: true }).click();
   await expect(dialog.getByLabel("Job title", { exact: true })).toBeVisible();
-  await dialog.getByLabel("Job title", { exact: true }).selectOption("source");
+  await selectCrmOption(
+    page,
+    dialog.getByLabel("Job title", { exact: true }),
+    "Source: Purchasing"
+  );
   await dialog.getByRole("checkbox").check();
   expect(
     (
@@ -79,7 +84,11 @@ test("reviews duplicate evidence, rejects a stale preview and merges while keepi
   await expect(dialog.getByRole("alert")).toBeVisible();
   await dialog.getByRole("button", { name: "Refresh preview", exact: true }).click();
   await expect(dialog.getByRole("checkbox")).not.toBeChecked();
-  await dialog.getByLabel("Job title", { exact: true }).selectOption("source");
+  await selectCrmOption(
+    page,
+    dialog.getByLabel("Job title", { exact: true }),
+    "Source: Purchasing"
+  );
   const desktop = testInfo.outputPath("merge-desktop.png");
   await page.screenshot({ path: desktop });
   await testInfo.attach("merge-desktop", { path: desktop, contentType: "image/png" });

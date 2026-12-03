@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -6,12 +7,27 @@ import { normalizeError } from "@corely/api-client";
 import type { PartyKind } from "@corely/contracts";
 import { CrmIdentityMerge } from "./crm-identity-merge";
 import { CrmPartyTimeline } from "./crm-party-timeline";
-import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
+import {
+  Button,
+  Input,
+  Label,
+  LoadingSkeleton,
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@corely/ui";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
 export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
   const { id = "" } = useParams();
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const archiveTrigger = useRef<HTMLButtonElement>(null);
   const { t } = useTranslation();
   const { key, canManage, invalidate } = useCrmIdentityContext();
   const base = kind === "INDIVIDUAL" ? "/crm/contacts" : "/crm/companies";
@@ -23,6 +39,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
   const archive = useMutation({
     mutationFn: () => crmIdentitiesApi.archive(id, !!query.data?.archivedAt),
     onSuccess: () => {
+      setArchiveOpen(false);
       void invalidate();
     },
   });
@@ -41,8 +58,47 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
   if (!identity || identity.kind !== kind) {
     return <p className="p-6">{t("crm.directory.notFound")}</p>;
   }
+  const fields = [
+    [t("crm.directory.email"), identity.email],
+    [t("crm.directory.phone"), identity.phone],
+    [t("crm.directory.jobTitle"), identity.jobTitle],
+    [t("crm.directory.website"), identity.website],
+  ].filter(([, value]) => value);
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-5">
+      <AlertDialog
+        open={archiveOpen}
+        onOpenChange={(open) => {
+          if (!archive.isPending) {
+            setArchiveOpen(open);
+          }
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            archiveTrigger.current?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("crm.directory.archive")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("crm.directory.archiveConfirm")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={archive.isPending}>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={archive.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                archive.mutate();
+              }}
+            >
+              {t(archive.isPending ? "common.saving" : "crm.directory.archive")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+          {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
+        </AlertDialogContent>
+      </AlertDialog>
       <Link to={base} className="text-sm underline">
         {t(kind === "INDIVIDUAL" ? "crm.directory.people" : "crm.directory.companies")}
       </Link>
@@ -58,9 +114,12 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
             <Button
               variant="outline"
               disabled={archive.isPending}
+              ref={archiveTrigger}
               onClick={() => {
-                if (identity.archivedAt || window.confirm(t("crm.directory.archiveConfirm"))) {
+                if (identity.archivedAt) {
                   archive.mutate();
+                } else {
+                  setArchiveOpen(true);
                 }
               }}
             >
@@ -81,21 +140,16 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       {identity.archivedAt && (
         <p className="text-sm text-muted-foreground">{t("common.archived")}</p>
       )}
-      <dl className="grid gap-4 sm:grid-cols-2 rounded-lg border bg-card p-5">
-        {[
-          [t("crm.directory.email"), identity.email],
-          [t("crm.directory.phone"), identity.phone],
-          [t("crm.directory.jobTitle"), identity.jobTitle],
-          [t("crm.directory.website"), identity.website],
-        ]
-          .filter(([, value]) => value)
-          .map(([label, value]) => (
+      {fields.length > 0 && (
+        <dl className="grid gap-4 sm:grid-cols-2 rounded-lg border bg-card p-5">
+          {fields.map(([label, value]) => (
             <div key={label}>
               <dt className="text-sm text-muted-foreground">{label}</dt>
               <dd className="break-words">{value}</dd>
             </div>
           ))}
-      </dl>
+        </dl>
+      )}
       {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
@@ -182,19 +236,23 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
               />
               <p className="text-sm text-muted-foreground">{t("crm.directory.companyHelp")}</p>
               <Label htmlFor="person-company">{t("crm.directory.company")}</Label>
-              <select
+              <CrmSelect
                 id="person-company"
-                className="w-full h-10 border rounded-md bg-background px-3"
+                className="w-full"
                 value={value}
-                onChange={(event) => setSelected(event.target.value)}
+                onValueChange={(selectedValue) => setSelected(selectedValue)}
               >
-                <option value="">{t("crm.directory.noCompany")}</option>
+                <CrmSelectItem value="">{t("crm.directory.noCompany")}</CrmSelectItem>
                 {[...options.values()].map((company) => (
-                  <option key={company.id} value={company.id} disabled={!!company.archivedAt}>
+                  <CrmSelectItem
+                    key={company.id}
+                    value={company.id}
+                    disabled={!!company.archivedAt}
+                  >
                     {company.displayName}
-                  </option>
+                  </CrmSelectItem>
                 ))}
-              </select>
+              </CrmSelect>
               {companies.isError && (
                 <div role="alert" className="space-y-2">
                   <p>{t("common.error")}</p>

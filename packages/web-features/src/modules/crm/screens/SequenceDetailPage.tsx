@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -221,18 +222,26 @@ export default function SequenceDetailPage() {
   };
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-sequence-detail-page">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/crm/sequences")}>
+    <div
+      className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in"
+      data-testid="crm-sequence-detail-page"
+    >
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            onClick={() => navigate("/crm/sequences")}
+          >
             <ArrowLeft className="h-4 w-4" />
           </Button>
-          <h1 className="text-h1 text-foreground">
+          <h1 className="min-w-0 break-words text-h1 text-foreground">
             {isLoading ? uiCopy("sequence") : (sequence?.name ?? "Sequence")}
           </h1>
         </div>
         {!isLoading && !isError && (
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {isEditing ? (
               <>
                 <Button type="button" variant="outline" onClick={onCancelEdit}>
@@ -337,22 +346,24 @@ export default function SequenceDetailPage() {
                           <Label htmlFor={`sequence-step-type-${step.id}`}>
                             {uiCopy("step-type")}
                           </Label>
-                          <select
+                          <CrmSelect
                             id={`sequence-step-type-${step.id}`}
                             value={step.type}
                             disabled={setReadonly}
-                            onChange={(event) =>
+                            onValueChange={(selectedValue) =>
                               updateStep(step.id, {
-                                type: event.target.value as SequenceStepType,
+                                type: selectedValue as SequenceStepType,
                               })
                             }
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                            className="w-full"
                           >
-                            <option value="TASK">{uiCopy("task")}</option>
-                            <option value="CALL">{uiCopy("call")}</option>
-                            <option value="EMAIL_MANUAL">{uiCopy("email-manual")}</option>
-                            <option value="EMAIL_AUTO">{uiCopy("email-auto")}</option>
-                          </select>
+                            <CrmSelectItem value="TASK">{uiCopy("task")}</CrmSelectItem>
+                            <CrmSelectItem value="CALL">{uiCopy("call")}</CrmSelectItem>
+                            <CrmSelectItem value="EMAIL_MANUAL">
+                              {uiCopy("email-manual")}
+                            </CrmSelectItem>
+                            <CrmSelectItem value="EMAIL_AUTO">{uiCopy("email-auto")}</CrmSelectItem>
+                          </CrmSelect>
                         </div>
                         <div>
                           <Label htmlFor={`sequence-day-delay-${step.id}`}>

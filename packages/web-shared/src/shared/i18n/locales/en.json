@@ -3166,7 +3166,8 @@
       "archiveConfirm": "Archive this shared record across connected apps?",
       "company": "Company",
       "searchCompanies": "Search companies",
-      "noCompany": "No company"
+      "noCompany": "No company",
+      "open": "Open"
     },
     "dashboard": {
       "title": "CRM Dashboard",
@@ -3730,7 +3731,8 @@
         "expectedCloseDate": "Expected close date",
         "ownerUserId": "Owner ID",
         "createdAt": "Created"
-      }
+      },
+      "customize": "Customize view"
     },
     "board": {
       "weighted": "Weighted {{amount}}"
@@ -3760,7 +3762,8 @@
       "chooseDestination": "Choose a destination",
       "destinationHelp": "Choose a destination if any open deals are still in the removed stages.",
       "archived": "Archive pipeline",
-      "saveFailed": "Could not save pipeline."
+      "saveFailed": "Could not save pipeline.",
+      "help": "Name the pipeline and arrange its open stages. Closed stages are managed automatically."
     },
     "conversion": {
       "title": "Convert lead",
@@ -3774,7 +3777,8 @@
       "useSelected": "Use selected record",
       "converted": "Lead converted",
       "openCompany": "Open company",
-      "openDeal": "Open deal"
+      "openDeal": "Open deal",
+      "help": "Choose a contact and an optional company. Review whether to create a deal before converting."
     }
   },
   "classes": {

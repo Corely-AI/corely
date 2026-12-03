@@ -30,10 +30,10 @@ export const ActivityCard: FC<ActivityCardProps> = ({
   const bodyPreview = activity.body ? stripHtml(activity.body) : "";
   const statusColor =
     activity.status === "COMPLETED"
-      ? "bg-green-100 text-green-800"
+      ? "bg-success/10 text-foreground"
       : activity.status === "CANCELED"
-        ? "bg-gray-100 text-gray-800"
-        : "bg-blue-100 text-blue-800";
+        ? "bg-muted text-foreground"
+        : "bg-accent/10 text-foreground";
 
   return (
     <Card

@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
 test("pages deal tables, retains saved views and edits a cell with failure recovery", async ({
@@ -55,7 +56,7 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await page.goto("/crm/deals?view=list");
   await expect(page.getByRole("table", { name: "Deals", exact: true })).toBeVisible();
   await page.getByLabel("Search", { exact: true }).fill("Prospect");
-  await page.getByLabel("Sort by", { exact: true }).selectOption("title");
+  await selectCrmOption(page, page.getByLabel("Sort by", { exact: true }), "Title");
   await page.getByRole("button", { name: "Descending", exact: true }).click();
   await expect(page.getByRole("link", { name: "Prospect 00", exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Select this page", exact: true }).check();
@@ -66,6 +67,7 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "First page", exact: true }).click();
   await expect(page.getByRole("link", { name: "Prospect 00", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Customize view", exact: true }).click();
   await page.getByText("Visible columns", { exact: true }).click();
   await page.getByRole("checkbox", { name: "Currency", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Currency", exact: true })).not.toBeChecked();
@@ -73,14 +75,13 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await page.getByLabel("View name", { exact: true }).fill("My queue");
   await page.getByRole("button", { name: "Save as new view", exact: true }).click();
   const viewSelector = page.getByLabel("Saved view", { exact: true });
-  await expect(viewSelector).not.toHaveValue("");
-  const personalId = await viewSelector.inputValue();
+  await expect(viewSelector).toContainText("My queue");
   await page.reload();
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Prospect");
   await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toHaveCount(0);
-  await viewSelector.selectOption("");
+  await selectCrmOption(page, viewSelector, "Current table");
   await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toBeVisible();
-  await viewSelector.selectOption(personalId);
+  await selectCrmOption(page, viewSelector, "My queue · Personal");
   await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toHaveCount(0);
   const edit = page.getByRole("button", { name: "Edit Title for Prospect 00", exact: true });
   await edit.focus();
@@ -118,10 +119,11 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   ).toHaveCount(0);
   await page.getByLabel("Search", { exact: true }).fill("Prospect reviewed");
   await expect(page.getByRole("link", { name: "Prospect reviewed", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Customize view", exact: true }).click();
   await page.getByLabel("View name", { exact: true }).fill("Team review");
   await page.getByRole("checkbox", { name: "Share with this organization", exact: true }).check();
   await page.getByRole("button", { name: "Save as new view", exact: true }).click();
-  await expect(viewSelector).toHaveValue(/^SHARED:/);
+  await expect(viewSelector).toContainText("Team review");
   await page.getByLabel("Search", { exact: true }).fill("Prospect");
   await page.getByRole("button", { name: "Update view", exact: true }).click();
   await page.reload();
@@ -131,6 +133,8 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await page.screenshot({ path: desktop });
   await testInfo.attach("table-desktop", { path: desktop, contentType: "image/png" });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath("table-mobile-toolbar.png") });
   await page
     .getByTestId("crm-deals-list")
     .evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -138,5 +142,14 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await page.screenshot({ path: mobile });
   await testInfo.attach("table-mobile", { path: mobile, contentType: "image/png" });
   await page.reload();
-  await expect(page.getByLabel("Saved view", { exact: true })).toHaveValue(/^SHARED:/);
+  await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Team review");
+  await page.getByRole("button", { name: "Customize view", exact: true }).click();
+  const removeView = page.getByRole("button", { name: "Delete view", exact: true });
+  await removeView.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(removeView).toBeFocused();
+  await expect(viewSelector).toContainText("Team review");
+  await removeView.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(viewSelector).toContainText("Current table");
 });
