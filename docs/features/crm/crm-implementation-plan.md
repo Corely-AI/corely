@@ -31,6 +31,9 @@ A separate CRM deployment or new host is outside this rollout.
 | 6         | [#627 Reports, workflows and AI](https://github.com/Corely-AI/corely/issues/627)         | #617, #620                         | Verify per-currency totals, authorized triggers, source-backed proposals and confirmed apply.    |
 | 7         | [#628 Upgrade and hardening](https://github.com/Corely-AI/corely/issues/628)             | #618, #619, #622, #623, #626, #627 | Exercise fresh/upgrade installs, reload and recovery, large datasets and accessible use.         |
 
+The sequence execution work found during access review is tracked in
+[#630](https://github.com/Corely-AI/corely/issues/630), a child of #614.
+
 The rows describe delivery tracks. Split distinct provider rollouts, automation actions, advanced
 reports, layouts and pipeline or record interactions when the parent outcomes need separate
 review. Keep each change on its own ticket branch and Draft PR. Work remains at the evidence
