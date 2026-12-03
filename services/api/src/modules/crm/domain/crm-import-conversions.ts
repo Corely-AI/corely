@@ -2,7 +2,8 @@ import type { CrmImportMapping } from "@corely/contracts";
 
 export function importDecimalCents(
   text: string,
-  format: CrmImportMapping["decimalFormat"]
+  format: CrmImportMapping["decimalFormat"],
+  maxCents = Number.MAX_SAFE_INTEGER
 ): number {
   const pattern =
     format === "COMMA"
@@ -17,7 +18,7 @@ export function importDecimalCents(
     format === "COMMA" ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, "");
   const [whole, fraction = ""] = normalized.split(".");
   const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-  if (cents > BigInt(Number.MAX_SAFE_INTEGER)) {
+  if (cents > BigInt(maxCents)) {
     throw new Error("Amount exceeds the supported range");
   }
   return Number(cents);

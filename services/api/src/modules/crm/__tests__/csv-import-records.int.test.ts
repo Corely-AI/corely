@@ -89,6 +89,29 @@ describe("CSV owner commands and rollback (PostgreSQL)", () => {
         where: { tenantId: owner.tenantId, dealId: deal.id },
       })
     ).toBe(1);
+    const bounded = await t.upload(
+      owner.auth,
+      "Title,Party,Amount\nMaximum," +
+        company.id +
+        ",21474836.47\nOversized," +
+        company.id +
+        ",21474836.48",
+      "DEALS",
+      "amount-boundary"
+    );
+    expect(
+      (await t.preview(owner, bounded.id, { ...base, fields: { title: 0, partyId: 1, amount: 2 } }))
+        .counts.errors
+    ).toBe(1);
+    expect(await t.apply(owner, bounded.id)).toMatchObject({
+      status: "PARTIAL",
+      counts: { created: 1, errors: 1 },
+    });
+    expect(
+      await t.db.client.deal.findFirstOrThrow({
+        where: { tenantId: owner.tenantId, title: "Maximum" },
+      })
+    ).toMatchObject({ amountCents: 2_147_483_647 });
     const leadJob = await t.upload(
       owner.auth,
       "First,Email,Company\nAnna,anna@example.test,Harbor",
