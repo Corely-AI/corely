@@ -3146,7 +3146,7 @@
       "add": "Add note"
     },
     "directory": {
-      "companyHelp": "Saving a company replaces the current company links. Choose No company to remove them.",
+      "companyHelp": "Saving a company selection replaces all existing company links for this person. Choose No company to remove them.",
       "people": "People",
       "companies": "Companies",
       "newPerson": "New person",
@@ -3166,6 +3166,7 @@
       "archiveConfirm": "Archive this shared record across connected apps?",
       "company": "Company",
       "searchCompanies": "Search companies",
+      "retryCompanySave": "Retry previous company change",
       "noCompany": "No company"
     },
     "dashboard": {

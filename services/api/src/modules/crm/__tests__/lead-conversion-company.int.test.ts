@@ -123,6 +123,28 @@ describe("Lead conversion company association", () => {
     expect(
       await prisma.partyRole.findMany({ where: { tenantId, partyId: contact.id } })
     ).toMatchObject([{ role: "CONTACT" }]);
+
+    const publicDeal = await api
+      .post("/crm/deals")
+      .set(headers)
+      .send({ title: "Explicit company", partyId: contact.id, companyId: company.id })
+      .expect(201);
+    expect(publicDeal.body).toMatchObject({ partyId: contact.id, companyId: company.id });
+    const savedPublicDeal = await api
+      .get(`/crm/deals/${publicDeal.body.id}`)
+      .set(headers)
+      .expect(200);
+    expect(savedPublicDeal.body.companyId).toBe(company.id);
+    await api
+      .post("/crm/deals")
+      .set(headers)
+      .send({ title: "Foreign company", partyId: contact.id, companyId: foreignCompany.id })
+      .expect(404);
+    await api
+      .post("/crm/deals")
+      .set(headers)
+      .send({ title: "Contact is not a company", partyId: contact.id, companyId: contact.id })
+      .expect(400);
   });
 
   it("accepts the shared Deal company field and retains it through versioned table edits", async () => {
@@ -256,7 +278,10 @@ describe("Lead conversion company association", () => {
       existingCompanyId: company.body.id,
       createDeal: false,
     };
-    const convert = () => api.post(`/crm/leads/${leadId}/convert`).set(auth).send(payload);
+    await api.post(`/crm/leads/${leadId}/convert`).set(auth).send(payload).expect(400);
+    expect(await prisma.deal.count({ where: { tenantId } })).toBe(0);
+    const convert = () =>
+      api.post(`/crm/leads/${leadId}/convert-without-deal`).set(auth).send(payload);
     const failure = vi
       .spyOn(module.select(DataModule).get<OutboxPort>(OUTBOX_PORT, { strict: true }), "enqueue")
       .mockRejectedValueOnce(new Error("Synthetic conversion outbox failure"));
@@ -326,5 +351,18 @@ describe("Lead conversion company association", () => {
       where: { tenantId, eventType: "crm.lead.converted" },
     });
     expect(JSON.parse(event.payloadJson)).toMatchObject({ dealId: legacy.body.deal.id });
+
+    const modernLead = await createLead("Create contact");
+    const modern = await api
+      .post(`/crm/leads/${modernLead}/convert-with-deal`)
+      .set(auth)
+      .send({ createDeal: true, createNewContact: true, existingCompanyId: company.body.id })
+      .expect(201);
+    expect(modern.body.contact.id).not.toBe(company.body.id);
+    expect(modern.body.contact.kind).toBe("INDIVIDUAL");
+    expect(modern.body.deal).toMatchObject({
+      partyId: modern.body.contact.id,
+      companyId: company.body.id,
+    });
   });
 });

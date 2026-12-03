@@ -30,6 +30,14 @@ Temporarily based on 615-crm-people-companies in #638, with the company-link cor
   the no-deal path. Error/retry and permission states are implemented; broader role-matrix and
   locale browser runs remain outstanding.
 
+## Public company contract check
+
+The public Deal input includes optional `companyId`, matching the owning command. The command
+uses the shared contract directly. A fresh disposable PostgreSQL run passed both conversion
+scenarios, including public Deal creation/reload with the selected company and rejection of foreign
+or non-company identities. Contracts/Data builds passed after regenerating Prisma for this branch.
+This backend contract follow-up does not change the conversion interface.
+
 ## UI evidence
 
 - [Desktop conversion](616-assets/conversion-desktop.png)

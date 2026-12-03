@@ -1,5 +1,6 @@
 import { CRM_ACTIVITY_COMMAND_PROVIDERS } from "./crm-activity-command.providers";
 import { CrmRecordLinksService } from "./application/services/crm-record-links.service";
+import { CrmIdentityQueryService } from "./application/services/crm-identity-query.service";
 import { dealLossPolicies } from "./crm-extensions";
 import { type Provider } from "@nestjs/common";
 import { CrmNotesService } from "./application/services/crm-notes.service";
@@ -96,6 +97,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   DealCellEditService,
   { provide: DEAL_VIEW_REPO, useClass: PrismaDealViewRepoAdapter },
   DealBoardService,
+  CrmIdentityQueryService,
   ChannelCatalogService,
   DealPipelineService,
   DealTransitionService,
