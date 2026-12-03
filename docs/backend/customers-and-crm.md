@@ -51,7 +51,9 @@ after closing its open deals. Archived pipelines remain available for viewing or
 
 - `GET /crm/deals/board-totals` returns stage counts and separate totals for each currency.
   `POST /crm/deals/:id/reorder` requires a deal version and a replay key. It moves the card before
-  a selected card in the destination stage, or appends it when the destination ID is null.
+  `beforeDealId` in the destination stage. Set `beforeDealId` to null and pass `afterDealId`
+  to place it immediately after a card, even when later cards are on an unloaded page.
+  Set `beforeDealId` to null and omit `afterDealId` to append.
 - `GET /crm/pipelines` lists the organization's pipelines. `GET /crm/pipelines/:id` returns the
   configuration and version. `POST /crm/pipelines` uses an idempotency key and
   `PATCH /crm/pipelines/:id` requires `expectedVersion` for updates.

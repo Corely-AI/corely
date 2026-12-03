@@ -16,6 +16,7 @@ import {
 } from "@corely/contracts";
 import { DealAggregate } from "../../domain/deal.aggregate";
 import type {
+  DealBoardPlacement,
   DealRepoPort,
   DealStageTransition,
   ListDealsFilters,
@@ -211,7 +212,7 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     dealId: string,
     pipelineId: string,
     stageId: string,
-    beforeDealId: string | null,
+    { beforeDealId, afterDealId }: DealBoardPlacement,
     tx: TransactionContext
   ) {
     const client = getPrismaClient(this.prisma, tx);
@@ -224,11 +225,12 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     if (!rows.some(({ id }) => id === dealId)) {
       throw new NotFoundError("Deal not found in the selected stage");
     }
-    const index = beforeDealId === null ? ids.length : ids.indexOf(beforeDealId);
+    const anchorId = afterDealId ?? beforeDealId;
+    const index = anchorId === null ? ids.length : ids.indexOf(anchorId);
     if (index < 0) {
       throw new ValidationError("Choose a destination deal in the selected stage");
     }
-    ids.splice(index, 0, dealId);
+    ids.splice(index + (afterDealId ? 1 : 0), 0, dealId);
     await client.$executeRaw`
       UPDATE crm."Deal" AS deal SET "boardPosition" = positions.ordinality - 1
       FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) WITH ORDINALITY AS positions(id, ordinality)

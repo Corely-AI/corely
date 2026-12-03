@@ -1,6 +1,6 @@
 import { type DealAggregate, type DealStatus } from "../../domain/deal.aggregate";
 import type { TransactionContext } from "@corely/kernel";
-import type { DealBoardTotals, DealPipeline, PipelineConfig } from "@corely/contracts";
+import type { DealBoardTotals, DealPipeline, PipelineConfig, ReorderDeal } from "@corely/contracts";
 
 export type DealStageTransition = {
   tenantId: string;
@@ -25,6 +25,8 @@ export type ListDealsResult = {
   nextCursor?: string | null;
 };
 
+export type DealBoardPlacement = Pick<ReorderDeal, "beforeDealId" | "afterDealId">;
+
 export interface DealRepoPort {
   boardTotals(tenantId: string, pipelineId: string): Promise<DealBoardTotals>;
   reorder(
@@ -32,7 +34,7 @@ export interface DealRepoPort {
     dealId: string,
     pipelineId: string,
     stageId: string,
-    beforeDealId: string | null,
+    placement: DealBoardPlacement,
     tx: TransactionContext
   ): Promise<void>;
   findPipeline(tenantId: string, tx?: TransactionContext): Promise<PipelineConfig | null>;

@@ -317,17 +317,22 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       "board-101",
       "board-000",
     ]);
-    await api
-      .post("/crm/deals/board-101/reorder")
-      .set(auth)
-      .send({
-        ...input,
-        stageId: "qualified",
-        beforeDealId: "board-000",
-        expectedVersion: 1,
-        idempotencyKey: "invalid-destination",
-      })
-      .expect(400);
+    for (const placement of [
+      { beforeDealId: "board-000" },
+      { beforeDealId: null, afterDealId: "board-000" },
+    ]) {
+      await api
+        .post("/crm/deals/board-101/reorder")
+        .set(auth)
+        .send({
+          ...input,
+          ...placement,
+          stageId: "qualified",
+          expectedVersion: 1,
+          idempotencyKey: `invalid-destination-${placement.beforeDealId === null ? "after" : "before"}`,
+        })
+        .expect(400);
+    }
     expect(await db.client.deal.findUnique({ where: { id: "board-101" } })).toMatchObject({
       stageId: "lead",
       version: 1,
@@ -337,5 +342,22 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(
       await db.client.outboxEvent.count({ where: { tenantId, eventType: "crm.deal.reordered" } })
     ).toBe(1);
+
+    // The target is the last card on the first page. Its successor isn't loaded.
+    await api
+      .post("/crm/deals/board-097/reorder")
+      .set(auth)
+      .send({ ...input, idempotencyKey: "move-down", beforeDealId: null, afterDealId: "board-098" })
+      .expect(201);
+    const boundary = await api
+      .get("/crm/deals")
+      .set(auth)
+      .query({ pipelineId: "default", boardOrder: true, cursor: "board-096", pageSize: 3 })
+      .expect(200);
+    expect(boundary.body.items.map((row: { id: string }) => row.id)).toEqual([
+      "board-098",
+      "board-097",
+      "board-099",
+    ]);
   });
 });

@@ -37,7 +37,7 @@ export function useDealBoard(pipelineId: string) {
   const move = useMutation({
     mutationFn: ({ dealId, ...input }: ReorderDeal & { dealId: string }) =>
       crmApi.reorderDeal(dealId, input),
-    onMutate: async ({ dealId, stageId, beforeDealId }) => {
+    onMutate: async ({ dealId, stageId, beforeDealId, afterDealId }) => {
       await client.cancelQueries({ queryKey: key, exact: true });
       const previous = client.getQueryData<InfiniteData<BoardPage>>(key);
       if (previous) {
@@ -45,28 +45,50 @@ export function useDealBoard(pipelineId: string) {
         const deal = all.find((item) => item.id === dealId);
         if (deal) {
           const reordered = all.filter((item) => item.id !== dealId);
-          const before = reordered.findIndex((item) => item.id === beforeDealId);
-          reordered.splice(before < 0 ? reordered.length : before, 0, { ...deal, stageId });
-          client.setQueryData<InfiniteData<BoardPage>>(key, {
-            ...previous,
-            pages: previous.pages.map((page, index) => ({
-              ...page,
-              deals: reordered.slice(index * 100, (index + 1) * 100),
-            })),
-          });
+          const anchorId = afterDealId ?? beforeDealId;
+          const index =
+            anchorId === null
+              ? reordered.length
+              : reordered.findIndex((item) => item.id === anchorId && item.stageId === stageId);
+          if (index >= 0) {
+            reordered.splice(index + (afterDealId ? 1 : 0), 0, { ...deal, stageId });
+            client.setQueryData<InfiniteData<BoardPage>>(key, {
+              ...previous,
+              pages: previous.pages.map((page, index) => ({
+                ...page,
+                deals: reordered.slice(index * 100, (index + 1) * 100),
+              })),
+            });
+          }
         }
       }
-      return { previous };
+      return { key, previous, activeWorkspaceId };
     },
     onError: (error, _input, context) => {
       if (context?.previous) {
-        client.setQueryData(key, context.previous);
+        client.setQueryData(context.key, context.previous);
       }
       toast.error(normalizeError(error).detail || t("crm.deals.updateFailed"));
     },
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all(activeWorkspaceId) });
-      void client.invalidateQueries({ queryKey: ["deal"] });
+    onSuccess: (savedDeal, _input, context) => {
+      client.setQueryData<InfiniteData<BoardPage>>(
+        context.key,
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              deals: page.deals.map((deal) => (deal.id === savedDeal.id ? savedDeal : deal)),
+            })),
+          }
+      );
+    },
+    onSettled: async (_data, _error, _input, context) => {
+      const workspaceId = context ? context.activeWorkspaceId : activeWorkspaceId;
+      await Promise.all([
+        client.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all(workspaceId) }),
+        client.invalidateQueries({ queryKey: ["deal"] }),
+      ]);
     },
   });
   return { query, totals, move, deals: query.data?.pages.flatMap((page) => page.deals) ?? [] };
