@@ -122,10 +122,42 @@ describe("CRM identity screens", () => {
     await selectCompany();
     await screen.findByRole("alert");
     cleanup();
-    await selectCompany();
+    renderDirectory("/crm/contacts/first");
+    await user.click(await screen.findByRole("button", { name: "Retry previous company change" }));
     await waitFor(() => expect(api.setCompany).toHaveBeenCalledTimes(2));
     expect(api.setCompany.mock.calls[1]).toEqual(api.setCompany.mock.calls[0]);
     expect(api.setCompany.mock.calls[0][1].expectedCompanyIds).toEqual([]);
+  });
+
+  it("uses a fresh command for a new selection and keeps the company snapshot it was based on", async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(person("first", "First person"));
+    api.company.mockResolvedValue({ companies: [{ id: "other", displayName: "Other Company" }] });
+    api.setCompany.mockResolvedValue(undefined);
+    sessionStorage.setItem(
+      JSON.stringify(key("company-command", "first")),
+      JSON.stringify({
+        companyId: "company",
+        idempotencyKey: "previous-command",
+        expectedCompanyIds: [],
+      })
+    );
+
+    const client = renderDirectory("/crm/contacts/first");
+    await screen.findByRole("option", { name: "Canal Books" });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Company" }), "company");
+    act(() => {
+      client.setQueryData(key("company", "first"), {
+        companies: [{ id: "updated", displayName: "Updated Company" }],
+      });
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.setCompany).toHaveBeenCalledOnce());
+    expect(api.setCompany.mock.calls[0][1]).toMatchObject({
+      companyId: "company",
+      expectedCompanyIds: ["other"],
+    });
+    expect(api.setCompany.mock.calls[0][1].idempotencyKey).not.toBe("previous-command");
   });
 
   it("submits only edited fields after an identity refresh", async () => {

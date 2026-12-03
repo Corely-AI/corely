@@ -3130,6 +3130,7 @@
       "archiveConfirm": "Diesen gemeinsamen Datensatz in verbundenen Apps archivieren?",
       "company": "Unternehmen",
       "searchCompanies": "Unternehmen suchen",
+      "retryCompanySave": "Vorherige Firmenänderung erneut versuchen",
       "noCompany": "Kein Unternehmen"
     },
     "dashboard": {
