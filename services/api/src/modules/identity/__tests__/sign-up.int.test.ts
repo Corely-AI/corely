@@ -254,6 +254,18 @@ describe("Organization provisioning integration (Postgres)", () => {
       notes: "Synthetic tenant notes",
       idempotencyKey: "create-synthetic-retry",
     };
+    const snapshotProvisioning = () =>
+      prisma.$transaction([
+        prisma.tenantAppInstall.findMany({ orderBy: { id: "asc" } }),
+        prisma.tenantFeatureOverride.findMany({ orderBy: { id: "asc" } }),
+        prisma.role.findMany({ orderBy: { id: "asc" } }),
+        prisma.rolePermissionGrant.findMany({ orderBy: { id: "asc" } }),
+        prisma.extKv.findMany({ orderBy: { id: "asc" } }),
+        prisma.auditLog.findMany({ orderBy: { id: "asc" } }),
+        prisma.outboxEvent.findMany({ orderBy: { id: "asc" } }),
+        prisma.idempotencyKey.findMany({ orderBy: { id: "asc" } }),
+      ]);
+    const beforeFailure = await snapshotProvisioning();
     const audit = vi
       .spyOn(module.get<AuditPort>(AUDIT_PORT_TOKEN), "write")
       .mockRejectedValueOnce(new Error("Synthetic audit failure"));
@@ -261,6 +273,7 @@ describe("Organization provisioning integration (Postgres)", () => {
     try {
       await expect(createTenant.execute(input, ctx)).rejects.toThrow("Synthetic audit failure");
       expect(await prisma.tenant.findUnique({ where: { slug: input.slug } })).toBeNull();
+      expect(await snapshotProvisioning()).toEqual(beforeFailure);
       const { tenant } = await createTenant.execute(input, ctx);
       expect(
         await prisma.tenantAppInstall.findMany({
