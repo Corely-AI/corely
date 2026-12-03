@@ -133,6 +133,7 @@ export type CrmIdentityPage = z.infer<typeof CrmIdentityPageSchema>;
 export const PartyEmploymentSchema = z.object({
   idempotencyKey: z.string().min(1).max(200),
   companyId: z.string().min(1).nullable(),
+  expectedCompanyIds: z.array(z.string().min(1)).optional(),
 });
 export type PartyEmployment = z.infer<typeof PartyEmploymentSchema>;
 export const PartyEmployerSchema = z.object({

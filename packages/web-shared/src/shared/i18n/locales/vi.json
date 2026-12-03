@@ -3121,7 +3121,7 @@
       "openDeal": "Mở giao dịch"
     },
     "directory": {
-      "companyHelp": "Lưu công ty sẽ thay thế các liên kết công ty hiện tại. Chọn Không có công ty để xóa các liên kết.",
+      "companyHelp": "Lưu lựa chọn công ty sẽ thay thế tất cả liên kết công ty hiện có của người này. Chọn Không có công ty để xóa tất cả các liên kết đó.",
       "people": "Mọi người",
       "companies": "Công ty",
       "newPerson": "Thêm người",
