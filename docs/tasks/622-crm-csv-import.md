@@ -67,6 +67,15 @@ build `src/modules/crm/testkit/build-import-driver.mjs` from services/api and se
 CRM_IMPORT_TEST_CONTAINER=corely-crm-617-api. The driver requires NODE_ENV=test, its explicit
 enablement flag and the exact local disposable database name; it never handles unrelated jobs.
 
+## Deal amount boundary follow-up
+
+Deal amounts are bounded to the existing PostgreSQL integer cents range during preview. A row
+above 2,147,483,647 cents becomes a validation error, while valid rows can complete as a partial
+job; it does not enter a permanent persistence retry. Generic custom money retains its wider
+safe-integer range. Three pure conversion tests and all three fresh PostgreSQL record/rollback
+scenarios passed, including a mixed maximum/overflow file. Contracts/Data builds passed after
+branch-specific Prisma generation. This backend validation does not change the import interface.
+
 ## UI/UX evidence
 
 Routes: /crm/imports, /crm/imports/new and /crm/imports/:id; synthetic authorized CRM manager.
