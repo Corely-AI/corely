@@ -17,7 +17,7 @@ async function login(
 }
 
 test.describe("Customers", () => {
-  test("opens Customers from Apps while CRM stays hidden by default", async ({
+  test("opens Customers from Apps for an older organization without CRM activation", async ({
     page,
     testData,
   }) => {

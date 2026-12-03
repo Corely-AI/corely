@@ -69,22 +69,13 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     });
     catalog = new FeatureCatalogService(registry);
     catalog.compileCatalog();
-    service = new TenantEntitlementsService(
-      f.prisma,
-      catalog,
-      enable,
-      audit,
-      undefined,
-      undefined,
-      installs
-    );
+    service = new TenantEntitlementsService(f.prisma, catalog, enable, audit, undefined, installs);
     // A second process-equivalent instance must see changes without invalidation calls.
     const second = new TenantEntitlementsService(
       f.prisma,
       catalog,
       enable,
       audit,
-      undefined,
       undefined,
       installs
     );
