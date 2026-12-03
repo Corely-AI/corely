@@ -273,6 +273,7 @@ model Deal {
   stageId           String
   boardPosition     Int         @default(0)
   pipelineId        String     @default("default")
+  lastTransitionCommand String?
   version           Int        @default(0)
   amountCents       Int?
   currency          String     @default("EUR") @db.VarChar(3)

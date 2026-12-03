@@ -119,11 +119,19 @@ export function DealsBoardView({
       return;
     }
 
+    const stageDeals = dealsByStage[targetStageId] ?? [];
+    const movingDown =
+      !isOverStage &&
+      draggedDeal.stageId === targetStageId &&
+      stageDeals.findIndex((deal) => deal.id === draggedDeal.id) <
+        stageDeals.findIndex((deal) => deal.id === over.id);
+
     updateStage({
       dealId: draggedDeal.id,
       stageId: targetStageId,
       expectedVersion: draggedDeal.version ?? 0,
-      beforeDealId: isOverStage ? null : String(over.id),
+      beforeDealId: isOverStage || movingDown ? null : String(over.id),
+      ...(movingDown ? { afterDealId: String(over.id) } : {}),
       idempotencyKey: crypto.randomUUID(),
     });
   }

@@ -21,12 +21,17 @@ export const PipelineConfigSchema = z.object({
 
 export type PipelineConfig = z.infer<typeof PipelineConfigSchema>;
 
-export const ReorderDealSchema = z.object({
-  stageId: z.string().min(1),
-  beforeDealId: z.string().min(1).nullable(),
-  expectedVersion: z.number().int().nonnegative(),
-  idempotencyKey: z.string().min(1).max(200),
-});
+export const ReorderDealSchema = z
+  .object({
+    stageId: z.string().min(1),
+    beforeDealId: z.string().min(1).nullable(),
+    afterDealId: z.string().min(1).optional(),
+    expectedVersion: z.number().int().nonnegative(),
+    idempotencyKey: z.string().min(1).max(200),
+  })
+  .refine(({ beforeDealId, afterDealId }) => beforeDealId === null || afterDealId === undefined, {
+    message: "Choose only one destination deal.",
+  });
 export type ReorderDeal = z.infer<typeof ReorderDealSchema>;
 
 export const DealBoardTotalsSchema = z.object({

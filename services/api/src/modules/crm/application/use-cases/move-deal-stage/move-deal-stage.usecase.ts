@@ -16,7 +16,8 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
       input.dealId,
       input.expectedVersion,
       { kind: "move", stageId: input.newStageId },
-      ctx
+      ctx,
+      input.idempotencyKey
     );
     return ok({ deal: toDealDto(deal) });
   }

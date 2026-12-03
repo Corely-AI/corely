@@ -75,11 +75,20 @@ export const crmDealsApi = {
     return unwrapDealResponse(response);
   },
 
-  async moveDealStage(id: string, newStageId: string, expectedVersion?: number): Promise<DealDto> {
-    const response = await apiClient.post<unknown>(`/crm/deals/${id}/move-stage`, {
-      newStageId,
-      expectedVersion,
-    });
+  async moveDealStage(
+    id: string,
+    newStageId: string,
+    expectedVersion?: number,
+    idempotencyKey: string = crypto.randomUUID()
+  ): Promise<DealDto> {
+    const response = await apiClient.post<unknown>(
+      `/crm/deals/${id}/move-stage`,
+      {
+        newStageId,
+        expectedVersion,
+      },
+      { idempotencyKey }
+    );
     return unwrapDealResponse(response);
   },
 
@@ -117,9 +126,15 @@ export const crmDealsApi = {
     }
   ): Promise<{ deals: DealDto[]; nextCursor?: string }> {
     const queryParams = new URLSearchParams();
-    if (params?.q) {queryParams.set("q", params.q);}
-    if (params?.sortBy) {queryParams.set("sortBy", params.sortBy);}
-    if (params?.sortDirection) {queryParams.set("sortDirection", params.sortDirection);}
+    if (params?.q) {
+      queryParams.set("q", params.q);
+    }
+    if (params?.sortBy) {
+      queryParams.set("sortBy", params.sortBy);
+    }
+    if (params?.sortDirection) {
+      queryParams.set("sortDirection", params.sortDirection);
+    }
     if (params?.boardOrder) {
       queryParams.append("boardOrder", "true");
     }

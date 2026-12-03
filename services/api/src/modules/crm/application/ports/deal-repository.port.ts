@@ -1,10 +1,11 @@
-import { type DealAggregate, type DealStatus } from "../../domain/deal.aggregate";
+import type { DealAggregate } from "../../domain/deal.aggregate";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   DealBoardTotals,
   DealPipeline,
-  PipelineConfig,
   ListDealsInput,
+  PipelineConfig,
+  ReorderDeal,
 } from "@corely/contracts";
 
 export type DealStageTransition = {
@@ -16,12 +17,16 @@ export type DealStageTransition = {
   transitionedAt: Date;
 };
 
+export type RelocationDeal = Pick<DealAggregate, "id" | "stageId" | "pipelineId" | "version">;
+
 export type ListDealsFilters = Omit<ListDealsInput, "cursor" | "limit">;
 
 export type ListDealsResult = {
   items: DealAggregate[];
   nextCursor?: string | null;
 };
+
+export type DealBoardPlacement = Pick<ReorderDeal, "beforeDealId" | "afterDealId">;
 
 export interface DealRepoPort {
   boardTotals(tenantId: string, pipelineId: string): Promise<DealBoardTotals>;
@@ -30,7 +35,7 @@ export interface DealRepoPort {
     dealId: string,
     pipelineId: string,
     stageId: string,
-    beforeDealId: string | null,
+    placement: DealBoardPlacement,
     tx: TransactionContext
   ): Promise<void>;
   findPipeline(tenantId: string, tx?: TransactionContext): Promise<PipelineConfig | null>;
@@ -48,7 +53,16 @@ export interface DealRepoPort {
     stages: readonly string[] | null,
     limit: number | undefined,
     tx: TransactionContext
-  ): Promise<DealAggregate[]>;
+  ): Promise<RelocationDeal[]>;
+  relocateOpenDeals(
+    tenantId: string,
+    deals: readonly RelocationDeal[],
+    destination: string,
+    now: Date,
+    userId: string | undefined,
+    correlationId: string | undefined,
+    tx: TransactionContext
+  ): Promise<void>;
   findById(
     tenantId: string,
     dealId: string,

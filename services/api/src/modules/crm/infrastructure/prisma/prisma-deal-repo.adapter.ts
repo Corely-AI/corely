@@ -17,9 +17,11 @@ import {
 } from "@corely/contracts";
 import { DealAggregate } from "../../domain/deal.aggregate";
 import type {
+  DealBoardPlacement,
   DealRepoPort,
   DealStageTransition,
   ListDealsFilters,
+  RelocationDeal,
 } from "../../application/ports/deal-repository.port";
 
 const legacyPipelineSchema = PipelineConfigSchema.extend({
@@ -44,6 +46,7 @@ const dealFields = (deal: DealAggregate) => ({
   title: deal.title,
   partyId: deal.partyId,
   stageId: deal.stageId,
+  lastTransitionCommand: deal.lastTransitionCommand,
   amountCents: deal.amountCents,
   currency: deal.currency,
   expectedCloseDate: deal.expectedCloseDate ? new Date(deal.expectedCloseDate) : null,
@@ -124,8 +127,75 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
       },
       orderBy: { id: "asc" },
       take: limit,
+      select: { id: true, stageId: true, pipelineId: true, version: true },
     });
-    return rows.map(toAggregate);
+    return rows;
+  }
+
+  async relocateOpenDeals(
+    tenantId: string,
+    deals: readonly RelocationDeal[],
+    destination: string,
+    now: Date,
+    userId: string | undefined,
+    correlationId: string | undefined,
+    tx: TransactionContext
+  ) {
+    const client = getPrismaClient(this.prisma, tx);
+    const updated = await client.deal.updateMany({
+      where: { tenantId, status: "OPEN", OR: deals.map(({ id, version }) => ({ id, version })) },
+      data: {
+        stageId: destination,
+        updatedAt: now,
+        version: { increment: 1 },
+        lastTransitionCommand: null,
+      },
+    });
+    if (updated.count !== deals.length) {
+      throw new ConflictError("The deals changed. Reload and retry.");
+    }
+
+    await client.dealStageTransition.createMany({
+      data: deals.map((deal) => ({
+        tenantId,
+        dealId: deal.id,
+        fromStageId: deal.stageId,
+        toStageId: destination,
+        transitionedAt: now,
+        transitionedByUserId: userId ?? null,
+      })),
+    });
+    const eventType = "crm.deal.stage.changed";
+    const events = deals.map((deal) => ({
+      dealId: deal.id,
+      payloadJson: JSON.stringify({
+        dealId: deal.id,
+        pipelineId: deal.pipelineId,
+        fromStageId: deal.stageId,
+        stageId: destination,
+        status: "OPEN",
+        version: deal.version + 1,
+      }),
+    }));
+    await client.auditLog.createMany({
+      data: events.map(({ dealId, payloadJson }) => ({
+        tenantId,
+        actorUserId: userId ?? "system",
+        action: eventType,
+        entity: "deal",
+        entityId: dealId,
+        details: payloadJson,
+      })),
+    });
+    // The enclosing pipeline update enqueues the pipeline event and schedules dispatch.
+    await client.outboxEvent.createMany({
+      data: events.map(({ payloadJson }) => ({
+        tenantId,
+        eventType,
+        correlationId,
+        payloadJson,
+      })),
+    });
   }
 
   async findById(tenantId: string, dealId: string, tx?: TransactionContext) {
@@ -250,7 +320,7 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     dealId: string,
     pipelineId: string,
     stageId: string,
-    beforeDealId: string | null,
+    { beforeDealId, afterDealId }: DealBoardPlacement,
     tx: TransactionContext
   ) {
     const client = getPrismaClient(this.prisma, tx);
@@ -263,11 +333,12 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     if (!rows.some(({ id }) => id === dealId)) {
       throw new NotFoundError("Deal not found in the selected stage");
     }
-    const index = beforeDealId === null ? ids.length : ids.indexOf(beforeDealId);
+    const anchorId = afterDealId ?? beforeDealId;
+    const index = anchorId === null ? ids.length : ids.indexOf(anchorId);
     if (index < 0) {
       throw new ValidationError("Choose a destination deal in the selected stage");
     }
-    ids.splice(index, 0, dealId);
+    ids.splice(index + (afterDealId ? 1 : 0), 0, dealId);
     await client.$executeRaw`
       UPDATE crm."Deal" AS deal SET "boardPosition" = positions.ordinality - 1
       FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) WITH ORDINALITY AS positions(id, ordinality)
