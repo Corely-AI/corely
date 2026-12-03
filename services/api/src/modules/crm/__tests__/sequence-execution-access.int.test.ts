@@ -11,6 +11,7 @@ import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usec
 import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
 import { TenantEntitlementsService } from "../../platform-entitlements";
 import { CrmModule } from "../crm.module";
+import { PrismaEnrollmentRepoAdapter } from "../infrastructure/prisma/prisma-enrollment-repo.adapter";
 
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 
@@ -126,6 +127,25 @@ describe("CRM sequence execution access", () => {
     } finally {
       token.mockRestore();
     }
+  });
+
+  it("skips missing, cross-tenant, and canceled enrollment updates", async () => {
+    const { tenantId, enrollment } = await seedEnrollment("sequence-status-scope");
+    const repo = new PrismaEnrollmentRepoAdapter(prisma);
+
+    expect(await repo.updateStatus(tenantId, "missing", "COMPLETED", null, 1)).toBe(false);
+    expect(await repo.updateStatus("other-tenant", enrollment.id, "COMPLETED", null, 1)).toBe(
+      false
+    );
+    expect(
+      await prisma.sequenceEnrollment.findUnique({ where: { id: enrollment.id } })
+    ).toMatchObject({ status: "ACTIVE", nextExecutionAt: enrollment.nextExecutionAt });
+
+    expect(await repo.cancelById(enrollment.id)).toBe(true);
+    expect(await repo.updateStatus(tenantId, enrollment.id, "ACTIVE", new Date(), 2)).toBe(false);
+    expect(
+      await prisma.sequenceEnrollment.findUnique({ where: { id: enrollment.id } })
+    ).toMatchObject({ status: "CANCELED", nextExecutionAt: null, currentStepOrder: 1 });
   });
 
   it("keeps due work pending during disablement and accepts an authorized queued payload after reactivation", async () => {

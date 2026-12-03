@@ -204,21 +204,23 @@ export class RunSequenceStepsUseCase extends BaseUseCase<{ limit: number }, { pr
               : nextStep.dayDelay;
           const nextRun = new Date(now);
           nextRun.setDate(nextRun.getDate() + delayDays);
-          await this.enrollmentRepo.updateStatus(
+          const advanced = await this.enrollmentRepo.updateStatus(
             tenantId,
             enrollment.id,
             "ACTIVE",
             nextRun,
             nextStep.stepOrder
           );
-          await scheduleCrmSequenceStep({
-            tenantId: enrollment.tenantId,
-            enrollmentId: enrollment.id,
-            stepId: nextStep.id,
-            runAt: nextRun,
-            expectedRunAt: nextRun,
-            traceId: ctx.correlationId,
-          });
+          if (advanced) {
+            await scheduleCrmSequenceStep({
+              tenantId: enrollment.tenantId,
+              enrollmentId: enrollment.id,
+              stepId: nextStep.id,
+              runAt: nextRun,
+              expectedRunAt: nextRun,
+              traceId: ctx.correlationId,
+            });
+          }
         } else {
           // No more steps
           await this.enrollmentRepo.updateStatus(

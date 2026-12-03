@@ -169,14 +169,15 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void> {
-    await this.prisma.sequenceEnrollment.update({
-      where: { id, tenantId },
+  ): Promise<boolean> {
+    const result = await this.prisma.sequenceEnrollment.updateMany({
+      where: { id, tenantId, status: "ACTIVE" },
       data: {
         status,
         nextExecutionAt,
         currentStepOrder,
       },
     });
+    return result.count === 1;
   }
 }

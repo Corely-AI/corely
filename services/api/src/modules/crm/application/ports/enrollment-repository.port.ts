@@ -60,11 +60,12 @@ export interface EnrollmentRepoPort {
     expectedUpdatedAt: Date;
   }): Promise<boolean>;
 
+  /** Returns false if the enrollment is missing or no longer active in this tenant. */
   updateStatus(
     tenantId: string,
     id: string,
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void>;
+  ): Promise<boolean>;
 }

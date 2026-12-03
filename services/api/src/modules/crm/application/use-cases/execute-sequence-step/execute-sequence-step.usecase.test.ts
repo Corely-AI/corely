@@ -31,6 +31,10 @@ class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
     return this.enrollment;
   }
 
+  findBySequenceLeadDealContext = vi.fn();
+  cancelById = vi.fn();
+  cancelPendingByDealContext = vi.fn();
+
   async tryClaimForStepExecution(input: {
     tenantId: string;
     id: string;
@@ -60,14 +64,19 @@ class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
     status: "ACTIVE" | "PAUSED" | "COMPLETED" | "CANCELED",
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void> {
-    if (tenantId !== this.enrollment.tenantId || id !== this.enrollment.id) {
-      return;
+  ): Promise<boolean> {
+    if (
+      tenantId !== this.enrollment.tenantId ||
+      id !== this.enrollment.id ||
+      this.enrollment.status !== "ACTIVE"
+    ) {
+      return false;
     }
     this.enrollment.status = status;
     this.enrollment.nextExecutionAt = nextExecutionAt;
     this.enrollment.currentStepOrder = currentStepOrder;
     this.enrollment.updatedAt = new Date(this.enrollment.updatedAt.getTime() + 1);
+    return true;
   }
 }
 
@@ -78,7 +87,11 @@ const ctx: UseCaseContext = {
 };
 
 describe("ExecuteSequenceStepUseCase", () => {
-  it("is idempotent for repeated execute-step calls", async () => {
+  it.each([
+    { scenario: "advances once on repeated calls", canceled: false },
+    { scenario: "does not schedule the next step after cancellation", canceled: true },
+  ])("$scenario", async ({ canceled }) => {
+    vi.mocked(scheduleCrmSequenceStep).mockClear();
     const now = new Date("2026-03-02T10:00:00.000Z");
     const enrollment: EnrollmentWithRelations = {
       id: "enr-1",
@@ -117,7 +130,12 @@ describe("ExecuteSequenceStepUseCase", () => {
     const activityRepo: ActivityRepoPort = {
       findById: vi.fn(),
       list: vi.fn(),
-      create: vi.fn().mockResolvedValue(undefined),
+      create: vi.fn().mockImplementation(async () => {
+        if (canceled) {
+          enrollment.status = "CANCELED";
+          enrollment.nextExecutionAt = null;
+        }
+      }),
       update: vi.fn(),
       getTimeline: vi.fn(),
       findCommunicationByExternalMessageId: vi.fn(),
@@ -160,6 +178,13 @@ describe("ExecuteSequenceStepUseCase", () => {
     expect(vi.mocked(activityRepo.create)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(outbox.enqueue)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(audit.log)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(scheduleCrmSequenceStep)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(scheduleCrmSequenceStep)).toHaveBeenCalledTimes(canceled ? 0 : 1);
+    if (canceled) {
+      expect(enrollment).toMatchObject({
+        status: "CANCELED",
+        nextExecutionAt: null,
+        currentStepOrder: 1,
+      });
+    }
   });
 });
