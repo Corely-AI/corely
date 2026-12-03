@@ -63,13 +63,13 @@ function ImportsList() {
           <TableHeader>
             <TableRow>
               <TableHead>{t("crm.imports.file")}</TableHead>
-              <TableHead>{t("crm.imports.destination")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("crm.imports.destination")}</TableHead>
               <TableHead>{t("crm.imports.state")}</TableHead>
-              <TableHead>{t("crm.imports.created")}</TableHead>
+              <TableHead className="hidden md:table-cell">{t("crm.imports.created")}</TableHead>
               <TableHead className="text-right">{t("crm.imports.actions")}</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody className="[&_tr>td:nth-child(2)]:hidden sm:[&_tr>td:nth-child(2)]:table-cell [&_tr>td:nth-child(4)]:hidden md:[&_tr>td:nth-child(4)]:table-cell">
             {query.isPending ? (
               <TableLoadingSkeleton columns={5} label={t("common.loading")} />
             ) : (
@@ -82,12 +82,17 @@ function ImportsList() {
                     >
                       {job.fileName || t("crm.imports.expiredFile")}
                     </Link>
+                    <p className="mt-1 text-xs text-muted-foreground sm:hidden">
+                      {t("crm.imports.destinations." + job.destination)}
+                    </p>
                   </TableCell>
-                  <TableCell>{t("crm.imports.destinations." + job.destination)}</TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    {t("crm.imports.destinations." + job.destination)}
+                  </TableCell>
                   <TableCell>
                     <ImportStatus status={job.status} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {new Intl.DateTimeFormat(i18n.language, {
                       dateStyle: "medium",
                       timeStyle: "short",

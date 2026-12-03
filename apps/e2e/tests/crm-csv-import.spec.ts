@@ -71,6 +71,7 @@ test("maps a private UTF-8 CSV, previews without writes, confirms once and downl
     ).ok()
   ).toBe(true);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
   let release = () => {};
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -87,6 +88,7 @@ test("maps a private UTF-8 CSV, previews without writes, confirms once and downl
   ).toBeVisible();
   const skeleton = page.locator("main .animate-pulse").first();
   await expect(skeleton).toBeVisible();
+  await expect(page.locator("main tbody tr").nth(1).locator("td:visible")).toHaveCount(3);
   expect(await skeleton.evaluate((element) => getComputedStyle(element).animationName)).toBe(
     "none"
   );
@@ -208,13 +210,14 @@ test("maps a private UTF-8 CSV, previews without writes, confirms once and downl
   }
   await page.goto("/crm/imports");
   await expect(page.getByRole("link", { name: "buyers.csv", exact: true })).toBeVisible();
-  for (const [locale, title, newLabel] of [
-    ["de", "Importe", "CSV importieren"],
-    ["vi", "Nhập dữ liệu", "Nhập CSV"],
+  for (const [locale, title, newLabel, openLabel] of [
+    ["de", "Importe", "CSV importieren", "Öffnen"],
+    ["vi", "Nhập dữ liệu", "Nhập CSV", "Mở"],
   ]) {
     await page.goto("/crm/imports?lang=" + locale);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: newLabel, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: openLabel, exact: true })).toBeInViewport();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth

@@ -50,7 +50,7 @@ uses existing tenant-owned sales records while jobs/artifacts retain actor/works
 - Chromium real-API journey passed in local Docker: private upload, malformed-header error,
   UTF-8 mapping, preview without writes, duplicate policy, explicit gated confirmation, retained
   successful rows and escaped error download; skeleton/reduced motion, keyboard select/Escape,
-  mobile fit, light/dark, and error/retry were exercised. The final run passed in 39.5 seconds;
+  mobile fit, light/dark, and error/retry were exercised. The final run passed in 59.6 seconds;
   German and Vietnamese mobile list labels and overflow checks passed in the same journey.
 - Web Features typecheck remains blocked by five pre-existing Cash/People test errors.
   Architecture check reports the same 53 existing findings. No repository-wide green claim.
@@ -83,5 +83,7 @@ counts distinguish planned actions from applied changes. The sidebar reuses the 
 
 Desktop 1440 × 900 and phone 390 × 844; no document horizontal overflow. Row tables scroll within
 their own bounded container. English flow and the German/Vietnamese mobile list captures were
-visually inspected. No full accessibility, large-workspace or multi-instance job
+visually inspected. The phone list keeps Open visible, shows destination under the filename, and
+omits the date column; its three visible skeleton columns match the loaded rows. No full
+accessibility, large-workspace or multi-instance job
 readiness claim. The ticket stays Draft pending required CI and prerequisite integration.
