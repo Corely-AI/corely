@@ -38,9 +38,9 @@ test("a manager configures staff eligibility and archives a service with an upco
   });
   expect(started.ok()).toBe(true);
   await page.goto("/openbuk/app/settings?lang=en");
-  await expect(
-    page.getByRole("heading", { name: "Let’s make room for your first booking." })
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Studio settings" })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.getByLabel("Studio name", { exact: true }).fill(name);
   await page.getByLabel("Time zone", { exact: true }).fill("Europe/Berlin");
   await page.getByLabel("Service name", { exact: true }).fill("Gel manicure");

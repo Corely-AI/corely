@@ -335,7 +335,7 @@ export function AppShell({
               <Menu className="h-5 w-5" />
             </Button>
             {showMobileSwitcher ? (
-              <div className="flex-1 px-3">
+              <div className="min-w-0 flex-1 px-3">
                 <WorkspaceSwitcher allowCreate={sidebarProps?.allowWorkspaceCreation} />
               </div>
             ) : (

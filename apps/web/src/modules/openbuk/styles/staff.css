@@ -1,0 +1,118 @@
+.dark .openbuk-staff {
+  color-scheme: dark;
+}
+
+@scope (.openbuk-staff) {
+  h1 {
+    @apply text-3xl font-bold tracking-tight text-foreground md:text-4xl;
+  }
+  h2 {
+    @apply text-lg font-semibold;
+  }
+  h3 {
+    @apply text-sm font-semibold;
+  }
+  .muted {
+    @apply text-sm text-muted-foreground;
+  }
+  .error {
+    @apply my-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive;
+  }
+  .field {
+    @apply grid min-w-0 content-start gap-2 text-sm font-medium;
+  }
+  select {
+    @apply h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .setup-form,
+  .staff-invitations,
+  .team-booking-settings {
+    @apply mt-5 max-w-4xl space-y-4;
+  }
+  fieldset,
+  .live-card,
+  .schedule,
+  .agenda-editor,
+  .staff-invitations {
+    @apply min-w-0 space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground sm:p-5;
+  }
+  legend {
+    @apply px-2 text-sm font-semibold;
+  }
+  .form-grid,
+  .agenda-filters,
+  .agenda-review {
+    @apply grid min-w-0 gap-4 sm:grid-cols-2;
+  }
+  .hours-row {
+    @apply grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[9rem_minmax(0,8rem)_auto_minmax(0,8rem)];
+  }
+  .hours-row .check-label {
+    @apply col-span-full sm:col-span-1;
+  }
+  .check-label {
+    @apply flex items-center gap-2 text-sm;
+  }
+  .actions,
+  .agenda-range,
+  .agenda-toolbar,
+  .agenda-notice,
+  .block-row {
+    @apply flex flex-wrap items-end gap-2;
+  }
+  .page-heading,
+  .live-card {
+    @apply flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between;
+  }
+  .live-card p {
+    @apply truncate text-sm text-muted-foreground;
+  }
+  .live-card > div:first-child {
+    @apply min-w-0;
+  }
+  .agenda-toolbar {
+    @apply justify-between;
+  }
+  .studio-agenda,
+  .appointments,
+  .staff-invitations form {
+    @apply space-y-4;
+  }
+  .schedule-header,
+  .appointment {
+    @apply flex flex-wrap items-center gap-3;
+  }
+  .appointment {
+    @apply border-t border-border py-3;
+  }
+  .appointment-time {
+    @apply grid text-sm;
+  }
+  .appointment small,
+  .appointment-person p {
+    @apply text-xs text-muted-foreground;
+  }
+  .agenda-availability {
+    @apply border-t border-border pt-3 text-sm;
+  }
+  .agenda-availability summary {
+    @apply cursor-pointer;
+  }
+  .badge {
+    @apply rounded-md bg-muted px-2 py-1 text-xs;
+  }
+  .studio-schedule-skeleton {
+    @apply grid gap-3;
+  }
+  .studio-skeleton-title,
+  .studio-skeleton-date {
+    @apply h-10 w-40;
+  }
+  .studio-skeleton-public,
+  .studio-skeleton-row {
+    @apply h-16 w-full;
+  }
+  a.button {
+    @apply inline-flex min-h-10 items-center rounded-md border border-border px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+}

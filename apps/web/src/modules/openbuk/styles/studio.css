@@ -384,18 +384,3 @@
     max-width: 100%;
   }
 }
-
-/* OpenBuk has its own light palette. Give embedded shared views matching tokens. */
-.openbuk-embedded {
-  color-scheme: light;
-  --background: 48 45% 98%;
-  --foreground: 162 28% 18%;
-  --muted-foreground: 150 10% 36%;
-  --border: 100 15% 86%;
-  --input: 100 13% 82%;
-  --card: 0 0% 100%;
-  --card-foreground: var(--foreground);
-  --popover: var(--card);
-  --popover-foreground: var(--foreground);
-  --ring: 153 34% 35%;
-}

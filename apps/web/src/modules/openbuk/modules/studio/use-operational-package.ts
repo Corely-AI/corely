@@ -1,7 +1,8 @@
 import { HttpError } from "@corely/api-client";
-import { OperationalPackageSchema, type OperationalPackage } from "@corely/contracts";
+import type { OperationalPackage } from "@corely/contracts";
 import { useEffect, useState } from "react";
 import { api } from "../../shared/api";
+import { readOperationalPackage } from "./operational-package-client";
 
 type PackageState =
   | { status: "loading" | "denied" | "error"; workspaceId: string }
@@ -22,30 +23,14 @@ export function useOperationalPackage(workspaceId: string | undefined) {
     }
     const controller = new AbortController();
     setState({ status: "loading", workspaceId });
-    const path = "/workspaces/" + encodeURIComponent(workspaceId) + "/config";
-    void api
-      .request<{
-        workspaceId?: unknown;
-        operationalPackage?: unknown;
-        currentUser?: {
-          isWorkspaceAdmin?: unknown;
-        };
-      }>(
-        path + "?scope=web&packageId=internal-operations",
-        { headers: { "X-Workspace-Id": workspaceId } },
-        { workspaceScope: "none", signal: controller.signal }
-      )
-      .then((result) => {
-        const configuration = OperationalPackageSchema.parse(result.operationalPackage);
-        if (result.workspaceId !== workspaceId) {
-          throw new Error("The operational package belongs to a different workspace");
-        }
+    void readOperationalPackage(api, workspaceId, controller.signal)
+      .then(({ configuration, isWorkspaceAdmin }) => {
         if (!controller.signal.aborted) {
           setState({
             status: "ready",
             workspaceId,
             configuration,
-            isWorkspaceAdmin: result.currentUser?.isWorkspaceAdmin === true,
+            isWorkspaceAdmin,
           });
         }
       })

@@ -150,17 +150,17 @@ export const appShellRoutes = (
         }
       />
     ))}
-    <Route
-      path="/openbuk/app/*"
-      element={
-        <RequireSurface surfaces={["platform"]}>
-          <React.Suspense fallback={<PageLoadingSkeleton variant="list" />}>
-            <OpenBukStudio />
-          </React.Suspense>
-        </RequireSurface>
-      }
-    />
     <Route element={<AppShell />}>
+      <Route
+        path="/openbuk/app/*"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <React.Suspense fallback={<PageLoadingSkeleton variant="list" />}>
+              <OpenBukStudio />
+            </React.Suspense>
+          </RequireSurface>
+        }
+      />
       <Route path="/apps" element={<BackofficeDirectory />} />
       <Route path="/freelancer/settings" element={<FreelancerSettings />} />
       <Route element={<SignWorkspace />}>

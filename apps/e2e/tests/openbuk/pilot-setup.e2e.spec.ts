@@ -100,14 +100,20 @@ test("private setup resumes, publishes explicitly, and repeated staff invitation
   );
   await page.getByRole("button", { name: "Save & publish booking page" }).click();
   const setupBody: unknown = (await publishRequest).postDataJSON();
-  await expect(page.getByText("Your booking page is ready", { exact: true })).toBeVisible();
+  await expect(page.getByText("Your booking page is ready", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   expect((await page.request.get(`/api/w/${workspace.slug}/public/openbuk/studio`)).status()).toBe(
     200
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("link", { name: "Studio settings", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Invite staff" })).toBeVisible();
-  await expect(page.getByLabel("Service name", { exact: true })).toHaveValue("Pilot service");
+  await expect(
+    page
+      .getByRole("group", { name: "Your first service", exact: true })
+      .getByLabel("Service name", { exact: true })
+  ).toHaveValue("Pilot service");
   await page.screenshot({ path: testInfo.outputPath("settings-desktop.png"), fullPage: true });
   await page
     .locator(".staff-invitations")
@@ -146,7 +152,9 @@ test("private setup resumes, publishes explicitly, and repeated staff invitation
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("link", { name: "Continue without joining" }).click();
-  await expect(page.getByText("Your booking page is ready", { exact: true })).toBeVisible();
+  await expect(page.getByText("Your booking page is ready", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   const cacheKey = `pilot-publication-${run}`;
   const { tenantId } = JSON.parse(
     Buffer.from(ownerHeaders.Authorization.split(".")[1], "base64url").toString()
@@ -175,9 +183,9 @@ test("private setup resumes, publishes explicitly, and repeated staff invitation
   await member.getByRole("button", { name: "Start free", exact: true }).click();
   await expect(member.getByRole("button", { name: "Accept invitation" })).toBeVisible();
   await member.getByRole("button", { name: "Accept invitation" }).click();
-  await expect(
-    member.getByRole("heading", { name: "Workspace membership is active" })
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(member.getByRole("heading", { name: "Workspace membership is active" })).toBeVisible(
+    { timeout: 15_000 }
+  );
   const memberHeaders = await headers(member);
   const [a, b] = await Promise.all(
     [0, 1].map(() =>

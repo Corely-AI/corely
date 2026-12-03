@@ -49,9 +49,9 @@ The Backoffice includes `apps/web/src/modules/openbuk` with marketing `/`, brand
 setup and operations under `/app`, and public `/book/:studioSlug`. The first slice
 supports one location, one service and one staff member, recurring hours, blocked
 periods, buffers, authoritative availability and guest booking visible in the admin.
-The app is deliberately independent of Corely navigation. Marketing, authentication,
-studio administration and public booking use the [shared Corely locale registry](../../frontend/localization.md).
-The language selector persists the visitor's choice. Studios can set any of these
+Corely staff open **Booking** from **All apps**. It opens Schedule for authorized managers of a published studio and Appointments for standard Booking workspaces. Eligible admins can open **Studio settings** from the Booking sidebar. Existing staff URLs also open in the Corely workspace shell.
+
+Staff use Corely's interface language. OpenBuk marketing, authentication and public booking use the [shared Corely locale registry](../../frontend/localization.md) and their visitor language selector. Studios can set any of these
 three languages as their public booking default; an explicit visitor choice takes
 precedence. Dates, times and prices use the selected locale. Service and staff names
 remain the studio's own content.

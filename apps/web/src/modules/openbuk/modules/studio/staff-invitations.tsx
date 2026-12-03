@@ -1,3 +1,4 @@
+import { Button, Input } from "@corely/ui";
 import { openBukBase } from "../../shared/brand";
 import { useState, type FormEvent } from "react";
 import type { CreateWorkspaceInviteOutput } from "@corely/contracts";
@@ -34,11 +35,11 @@ export function StaffInvitations({ workspaceId }: { workspaceId: string }) {
       <p className="muted">{t("inviteHelp")}</p>
       <form onSubmit={(event) => void submit(event)}>
         <Field label={t("staffEmail")}>
-          <input name="email" type="email" required onChange={() => setInvite(null)} />
+          <Input name="email" type="email" required onChange={() => setInvite(null)} />
         </Field>
-        <button className="button secondary" disabled={pending}>
+        <Button variant="outline" className="button secondary" disabled={pending}>
           {t(pending ? "saving" : "createInvite")}
-        </button>
+        </Button>
       </form>
       {error ? <ErrorMessage /> : null}
       {invite ? (
@@ -47,7 +48,7 @@ export function StaffInvitations({ workspaceId }: { workspaceId: string }) {
             {t("inviteReady")} {new Date(invite.expiresAt).toLocaleDateString(locale)}
           </p>
           <Field label={t("inviteLink")}>
-            <input
+            <Input
               readOnly
               value={`${window.location.origin}${openBukBase}/invite#${invite.token}`}
               onFocus={(event) => event.target.select()}
