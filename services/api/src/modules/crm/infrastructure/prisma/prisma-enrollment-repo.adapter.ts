@@ -110,10 +110,17 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     return row as EnrollmentWithRelations | null;
   }
 
-  async cancelById(id: string): Promise<boolean> {
-    const result = await this.prisma.sequenceEnrollment.updateMany({
+  async cancelById(
+    tenantId: string,
+    dealId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const result = await getPrismaClient(this.prisma, tx).sequenceEnrollment.updateMany({
       where: {
         id,
+        tenantId,
+        dealId,
         status: { in: ["ACTIVE", "PAUSED"] },
       },
       data: {
