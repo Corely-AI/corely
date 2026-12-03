@@ -131,6 +131,44 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       .expect(403);
   });
 
+  it("replays a keyed move after a later move without changing the current stage", async () => {
+    const { auth, tenantId } = await organization("durable-replay");
+    const api = request(app.getHttpServer());
+    const pipeline = await api.post("/crm/pipelines").set(auth).send(retail).expect(201);
+    const customer = await api
+      .post("/customers")
+      .set(auth)
+      .send({ displayName: "Replay example" })
+      .expect(201);
+    const created = await api
+      .post("/crm/deals")
+      .set(auth)
+      .send({ title: "Keyed move", partyId: customer.body.id, pipelineId: pipeline.body.id })
+      .expect(201);
+    const dealId = String(created.body.id);
+    const move = (newStageId: string, key: string) =>
+      api
+        .post(`/crm/deals/${dealId}/move-stage`)
+        .set(auth)
+        .set("X-Idempotency-Key", key)
+        .send({ newStageId });
+
+    const first = await move("review", "command-a").expect(201);
+    expect(first.body).toMatchObject({ stageId: "review", version: 1 });
+    await move("contract", "command-b").expect(201);
+    expect((await move("review", "command-a").expect(201)).body).toEqual(first.body);
+    await move("discovery", "command-a").expect(409);
+    const current = await api.get(`/crm/deals/${dealId}`).set(auth).expect(200);
+    expect(current.body).toMatchObject({ stageId: "contract", version: 2 });
+    expect(await db.client.dealStageTransition.count({ where: { tenantId, dealId } })).toBe(2);
+    expect(await db.client.auditLog.count({ where: { tenantId, entityId: dealId } })).toBe(2);
+    expect(
+      await db.client.outboxEvent.count({
+        where: { tenantId, eventType: "crm.deal.stage.changed" },
+      })
+    ).toBe(2);
+  });
+
   it("compares versions, replays a move and atomically relocates active deals on stage removal", async () => {
     const { auth, tenantId } = await organization("transition");
     const api = request(app.getHttpServer());
