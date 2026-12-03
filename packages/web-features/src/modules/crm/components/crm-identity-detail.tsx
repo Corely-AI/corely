@@ -3,7 +3,12 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
-import type { PartyDto, PartyKind } from "@corely/contracts";
+import {
+  PartyEmploymentSchema,
+  type PartyDto,
+  type PartyEmployment,
+  type PartyKind,
+} from "@corely/contracts";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
@@ -103,7 +108,16 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
   const { key, invalidate } = useCrmIdentityContext();
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<CompanyOption | null>();
-  const requests = useRef(new Map<string, string>());
+  const request = useRef<PartyEmployment>();
+  const requestKey = JSON.stringify(key("company-command", personId));
+  function clearRequest() {
+    request.current = undefined;
+    try {
+      sessionStorage.removeItem(requestKey);
+    } catch {
+      // The in-memory request remains available when session storage is disabled.
+    }
+  }
   const current = useQuery({
     queryKey: key("company", personId),
     queryFn: () => crmIdentitiesApi.company(personId),
@@ -118,19 +132,41 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
   const save = useMutation({
     mutationFn: () => {
       const companyId = selected?.id ?? null;
-      const fingerprint = JSON.stringify([personId, companyId]);
-      if (!requests.current.has(fingerprint)) {
-        requests.current.set(fingerprint, crypto.randomUUID());
+      if (!request.current) {
+        try {
+          const stored = PartyEmploymentSchema.safeParse(
+            JSON.parse(sessionStorage.getItem(requestKey) ?? "null")
+          );
+          if (stored.success && stored.data.companyId === companyId) {
+            request.current = stored.data;
+          }
+        } catch {
+          // A new command can still be submitted without storage.
+        }
       }
-      return crmIdentitiesApi.setCompany(personId, {
+      request.current ??= {
         companyId,
-        idempotencyKey: requests.current.get(fingerprint)!,
-      });
+        idempotencyKey: crypto.randomUUID(),
+        expectedCompanyIds: current.data?.companies.map(({ id }) => id) ?? [],
+      };
+      try {
+        sessionStorage.setItem(requestKey, JSON.stringify(request.current));
+      } catch {
+        // Keep the command in memory for retries on this screen.
+      }
+      return crmIdentitiesApi.setCompany(personId, request.current);
     },
-    onSuccess: () => {
-      requests.current.clear();
+    onSuccess: async () => {
+      clearRequest();
+      await invalidate();
       setSelected(undefined);
-      void invalidate();
+    },
+    onError: async (error) => {
+      if (normalizeError(error).status === 409) {
+        clearRequest();
+        await invalidate();
+        setSelected(undefined);
+      }
     },
   });
   const value =
@@ -186,7 +222,13 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
                 id="person-company"
                 className="w-full h-10 border rounded-md bg-background px-3"
                 value={value}
-                onChange={(event) => setSelected(options.get(event.target.value) ?? null)}
+                disabled={save.isPending}
+                onChange={(event) => {
+                  if (request.current) {
+                    clearRequest();
+                  }
+                  setSelected(options.get(event.target.value) ?? null);
+                }}
               >
                 <option value="">{t("crm.directory.noCompany")}</option>
                 {[...options.values()].map((company) => (

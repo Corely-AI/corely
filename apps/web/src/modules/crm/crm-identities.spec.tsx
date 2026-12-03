@@ -10,7 +10,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { api, key } = vi.hoisted(() => ({
-  api: { get: vi.fn(), update: vi.fn(), list: vi.fn(), company: vi.fn() },
+  api: { get: vi.fn(), update: vi.fn(), list: vi.fn(), company: vi.fn(), setCompany: vi.fn() },
   key: (...parts: unknown[]) => ["crm-identities", ...parts],
 }));
 
@@ -61,6 +61,7 @@ describe("CRM identity screens", () => {
   afterEach(cleanup);
   beforeEach(() => {
     vi.resetAllMocks();
+    sessionStorage.clear();
     api.list.mockResolvedValue({ items: [{ id: "company", displayName: "Canal Books" }] });
     api.company.mockResolvedValue({ companies: [] });
   });
@@ -104,6 +105,27 @@ describe("CRM identity screens", () => {
     expect(select).toHaveDisplayValue("Canal Books");
     expect(select).toHaveValue("company");
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("reuses the company command after a lost response and remount", async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue(person("first", "First person"));
+    api.setCompany
+      .mockRejectedValueOnce(new HttpError("Unavailable", 503))
+      .mockResolvedValue(undefined);
+    const selectCompany = async () => {
+      renderDirectory("/crm/contacts/first");
+      await screen.findByRole("option", { name: "Canal Books" });
+      await user.selectOptions(screen.getByRole("combobox", { name: "Company" }), "company");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+    };
+    await selectCompany();
+    await screen.findByRole("alert");
+    cleanup();
+    await selectCompany();
+    await waitFor(() => expect(api.setCompany).toHaveBeenCalledTimes(2));
+    expect(api.setCompany.mock.calls[1]).toEqual(api.setCompany.mock.calls[0]);
+    expect(api.setCompany.mock.calls[0][1].expectedCompanyIds).toEqual([]);
   });
 
   it("submits only edited fields after an identity refresh", async () => {

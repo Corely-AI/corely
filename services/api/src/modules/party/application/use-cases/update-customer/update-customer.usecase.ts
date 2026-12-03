@@ -70,8 +70,11 @@ export class UpdateCustomerUseCase extends BaseUseCase<UpdateCustomerInput, Upda
       return err(new ConflictError("Cannot update an archived customer"));
     }
 
+    const expectedUpdatedAt = existing.updatedAt;
+    const now = new Date(
+      Math.max(this.useCaseDeps.clock.now().getTime(), expectedUpdatedAt.getTime() + 1)
+    );
     try {
-      const now = this.useCaseDeps.clock.now();
       const billingAddress = input.patch.billingAddress;
       const socialLinks = input.patch.socialLinks;
       const patch = {
@@ -102,7 +105,12 @@ export class UpdateCustomerUseCase extends BaseUseCase<UpdateCustomerInput, Upda
       return err(new ValidationError(message));
     }
 
-    await this.useCaseDeps.partyRepo.updateCustomer(ctx.tenantId, existing);
+    await this.useCaseDeps.partyRepo.updateCustomer(
+      ctx.tenantId,
+      existing,
+      ctx.transaction,
+      expectedUpdatedAt
+    );
     if (input.patch.dimensionAssignments) {
       await this.useCaseDeps.dimensionsWritePort.setEntityAssignments(
         ctx.tenantId,

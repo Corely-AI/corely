@@ -4,7 +4,8 @@ export interface PartyCompanyPort {
   lock(tenantId: string, partyIds: string[], tx: TransactionContext): Promise<void>;
   list(
     tenantId: string,
-    personId: string
+    personId: string,
+    tx?: TransactionContext
   ): Promise<
     {
       id: string;

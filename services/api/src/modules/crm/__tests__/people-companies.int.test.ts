@@ -6,6 +6,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import { OUTBOX_PORT, type OutboxPort } from "@corely/kernel";
 import { CrmModule } from "../crm.module";
+import { PrismaPartyRepoAdapter } from "../../party/infrastructure/prisma/prisma-party-repo.adapter";
 import { AI_TEXT_PORT } from "../../../shared/ai/ai-text.port";
 import { DomainExceptionFilter } from "../../../shared/filters/domain-exception.filter";
 import { IdentityModule } from "../../identity/identity.module";
@@ -108,7 +109,25 @@ describe("CRM People and Companies (PostgreSQL)", () => {
     expect(
       (await api.get(`/crm/identities/${personId}/company`).set(auth).expect(200)).body.companies
     ).toMatchObject([{ id: companyId }]);
+    const repo = module.get(PrismaPartyRepoAdapter);
+    const stale = await repo.findCustomerById(owner.tenantId, personId);
+    if (!stale) {
+      throw new Error("Expected the shared customer");
+    }
+    const expected = stale.updatedAt;
+    await api
+      .put(`/crm/identities/${personId}/company`)
+      .set(auth)
+      .send({ companyId: null, idempotencyKey: "stale-company", expectedCompanyIds: [] })
+      .expect(409);
     await api.post(`/crm/identities/${personId}/archive`).set(auth).expect(201);
+    stale.updateCustomer({ displayName: "Stale profile edit" }, new Date(), () => "unused");
+    await expect(
+      repo.updateCustomer(owner.tenantId, stale, undefined, expected)
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await api.get(`/crm/identities/${personId}`).set(auth).expect(200)).body).toMatchObject(
+      { displayName: "Updated supplier customer", archivedAt: expect.any(String) }
+    );
     expect(
       (await api.get("/crm/identities").set(auth).query({ kind: "INDIVIDUAL" }).expect(200)).body
         .items

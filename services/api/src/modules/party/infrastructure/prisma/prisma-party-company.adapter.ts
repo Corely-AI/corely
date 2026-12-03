@@ -14,8 +14,8 @@ export class PrismaPartyCompanyAdapter implements PartyCompanyPort {
       ORDER BY id FOR UPDATE
     `;
   }
-  async list(tenantId: string, personId: string) {
-    const rows = await this.prisma.partyRelationship.findMany({
+  async list(tenantId: string, personId: string, tx?: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).partyRelationship.findMany({
       where: {
         tenantId,
         fromPartyId: personId,
