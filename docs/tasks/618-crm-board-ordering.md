@@ -24,6 +24,19 @@
   unconfirmed totals were hidden, and **Try again** restored the totals.
   [Desktop](./618-assets/desktop-totals-retry.png) · [Mobile](./618-assets/mobile-totals-retry.png)
 
+## Drag overlay interaction check
+
+The visual drag copy does not register a second sortable node or expose interactive actions.
+Canceling clears the active copy. The Chromium pipeline flow passed on the current board branch
+with the local integrated Docker API: pickup, Escape, another pickup, acknowledged keyboard move,
+pointer movement, adjacent-card order/reload and phone stage retirement. The test waits for the
+move announcement before confirming a keyboard drop, matching the existing vertical-order check.
+Contracts build passed; earlier backend checks above were not rerun for this UI follow-up.
+
+[Desktop without a stale overlay](./618-assets/desktop-overlay-check.png) ·
+[Phone stage retirement](./618-assets/mobile-overlay-retirement.png).
+Shared brand controls and theme borders are delivered separately in #647.
+
 ## Deployment checks
 
 The board migration backfills existing Deal positions and builds an index on the shared Deal
