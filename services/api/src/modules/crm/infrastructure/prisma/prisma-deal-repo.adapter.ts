@@ -220,6 +220,9 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     const direction = filters.boardOrder ? "asc" : (filters.sortDirection ?? "desc");
     const orderBy: Prisma.DealOrderByWithRelationInput[] = [{ [sortBy]: direction }, { id: "asc" }];
     const encodeCursor = (row: Deal) => {
+      if (filters.boardOrder) {
+        return row.id;
+      }
       // Keep tokens bounded even when the sort key is a long title.
       const boundary = createHash("sha256")
         .update(JSON.stringify([sortBy, direction, row[sortBy]]))
@@ -229,15 +232,17 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
 
     let rows: Deal[];
     if (cursor) {
-      let id: unknown;
-      try {
-        if (cursor.length > 512) {
-          throw new Error("Cursor is too long");
+      let id: unknown = cursor;
+      if (!filters.boardOrder) {
+        try {
+          if (cursor.length > 512) {
+            throw new Error("Cursor is too long");
+          }
+          const decoded: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+          id = Array.isArray(decoded) ? decoded[0] : undefined;
+        } catch {
+          throw new ValidationError("Invalid deal cursor. Restart from the first page.");
         }
-        const decoded: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-        id = Array.isArray(decoded) ? decoded[0] : undefined;
-      } catch {
-        throw new ValidationError("Invalid deal cursor. Restart from the first page.");
       }
       if (typeof id !== "string" || !id) {
         throw new ValidationError("Invalid deal cursor. Restart from the first page.");

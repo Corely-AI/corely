@@ -474,7 +474,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       .query({ pipelineId: "default", boardOrder: true, pageSize: 98 })
       .expect(200);
     expect(beforeBoundary.body.items.at(-1).id).toBe("board-096");
-    expect(beforeBoundary.body.nextCursor).toBeTruthy();
+    expect(beforeBoundary.body.nextCursor).toBe("board-096");
 
     // The target is the last card on the first page. Its successor isn't loaded.
     await api

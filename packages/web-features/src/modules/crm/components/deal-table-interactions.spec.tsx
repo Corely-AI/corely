@@ -1,21 +1,21 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { DealDtoSchema, DealTableStateSchema, type DealSavedView } from "@corely/contracts";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDealTableState } from "../hooks/use-deal-table-state";
 import { dealQueryKeys } from "../hooks/useDeal";
 import { DealEditableCell } from "./deal-editable-cell";
 import { DealTableToolbar } from "./deal-table-toolbar";
 import { DealsTable } from "./deals-table";
 
-const { save, edit } = vi.hoisted(() => ({ save: vi.fn(), edit: vi.fn() }));
+const { save, edit, list } = vi.hoisted(() => ({ save: vi.fn(), edit: vi.fn(), list: vi.fn() }));
 vi.mock("@corely/web-shared/lib/crm-api", () => ({
   crmApi: { editDealCell: edit },
 }));
 vi.mock("@corely/web-shared/lib/crm-deal-views-api", () => ({
-  crmDealViewsApi: { list: async () => [], save },
+  crmDealViewsApi: { list, save },
 }));
 vi.mock("@corely/web-shared/shared/workspaces/workspace-provider", () => ({
   useWorkspace: () => ({ activeWorkspaceId: "test" }),
@@ -40,6 +40,12 @@ function ToolbarFixture() {
 }
 
 describe("CRM deal table", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    save.mockReset();
+    list.mockReset().mockResolvedValue([]);
+  });
+
   it.each([false, true])("keeps later filter changes during a save: %s", async (changeFilter) => {
     let completeSave!: (view: DealSavedView) => void;
     save.mockImplementationOnce(
@@ -66,16 +72,27 @@ describe("CRM deal table", () => {
     if (changeFilter) {
       fireEvent.change(search, { target: { value: "new filter" } });
     }
+    const original = {
+      id: "01c72e7d-c968-411d-9780-7c2e420f96e4",
+      ownerUserId: "user",
+      name: "Saved",
+      visibility: "PERSONAL" as const,
+      version: 1,
+      updatedAt: "2026-02-01T00:00:00.000Z",
+      state: DealTableStateSchema.parse({ pipelineId: "partners" }),
+    };
+    list.mockResolvedValue([
+      {
+        ...original,
+        version: 2,
+        state: DealTableStateSchema.parse({
+          pipelineId: "partners",
+          filters: { q: "current saved version" },
+        }),
+      },
+    ]);
     await act(async () => {
-      completeSave({
-        id: "01c72e7d-c968-411d-9780-7c2e420f96e4",
-        ownerUserId: "user",
-        name: "Saved",
-        visibility: "PERSONAL",
-        version: 1,
-        updatedAt: "2026-02-01T00:00:00.000Z",
-        state: DealTableStateSchema.parse({ pipelineId: "partners" }),
-      });
+      completeSave(original);
     });
     if (changeFilter) {
       await waitFor(() =>
@@ -87,7 +104,31 @@ describe("CRM deal table", () => {
       await waitFor(() =>
         expect(screen.getByLabelText("active view")).toHaveTextContent("PERSONAL:")
       );
+      expect(search).toHaveValue("current saved version");
     }
+  });
+
+  it("reuses a saved-view create command after a lost response and remount", async () => {
+    save.mockRejectedValueOnce(new Error("Response lost")).mockResolvedValue(null);
+    const submit = async () => {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={["/crm/deals"]}>
+            <ToolbarFixture />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      fireEvent.change(screen.getByLabelText("crm.table.viewName"), {
+        target: { value: "Team forecast" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "crm.table.saveNew" }));
+    };
+    await submit();
+    await screen.findByRole("alert");
+    cleanup();
+    await submit();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
   });
 
   it("opens the next edit with the committed version while refresh is in flight", async () => {
