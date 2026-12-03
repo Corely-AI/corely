@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
 import { PrismaService } from "@corely/data";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { SummarizeCommunicationAiUseCase } from "../application/use-cases/ai/summarize-communication-ai.usecase";
 import { CrmModule } from "../crm.module";
 import { AI_TEXT_PORT } from "../../../shared/ai/ai-text.port";
 import { DomainExceptionFilter } from "../../../shared/filters/domain-exception.filter";
@@ -103,14 +105,18 @@ describe("CRM related record access (PostgreSQL)", () => {
       .expect(404);
     await api.get(`/crm/timeline/deal/${foreign.dealId}`).set(local.auth).expect(404);
     await api.get("/crm/activities").query({ dealId: foreign.dealId }).set(local.auth).expect(404);
-    await api
-      .post("/crm/comms/ai/summarize")
-      .set(local.auth)
-      .send({
-        body: "Synthetic body",
-        dealId: foreign.dealId,
-      })
-      .expect(404);
+    const summarize = module.get(SummarizeCommunicationAiUseCase);
+    for (const dealId of [foreign.dealId, randomUUID()]) {
+      const input = { body: "Synthetic body", dealId };
+      const result = await summarize.execute(input, { tenantId: local.owner.tenantId });
+      expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+
+      await api.post("/crm/comms/ai/summarize").set(local.auth).send(input).expect(404, {
+        statusCode: 404,
+        error: "NOT_FOUND",
+        message: "Deal not found",
+      });
+    }
     const otherCustomer = await api
       .post("/customers")
       .set(local.auth)
@@ -160,6 +166,11 @@ describe("CRM related record access (PostgreSQL)", () => {
         direction: "OUTBOUND",
         partyId: local.partyId,
       })
+      .expect(403);
+    await api
+      .post("/crm/comms/ai/summarize")
+      .set(local.auth)
+      .send({ body: "Synthetic body", dealId: local.dealId })
       .expect(403);
     await api.get(`/crm/deals/${local.dealId}/ai/insights`).set(local.auth).expect(403);
     await api.get("/crm/activities").query({ dealId: local.dealId }).set(local.auth).expect(403);

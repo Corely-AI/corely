@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
+import { isErr, NotFoundError } from "@corely/kernel";
 import {
   ActivityAiExtractInputSchema,
   ActivityAiParseInputSchema,
@@ -19,7 +20,6 @@ import {
   UpdateCrmAiSettingsInputSchema,
 } from "@corely/contracts";
 import { CrmApplication } from "../../application/crm.application";
-import { CrmRecordLinksService } from "../../application/services/crm-record-links.service";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import {
@@ -36,10 +36,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 @UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class CrmAiHttpController {
-  constructor(
-    private readonly app: CrmApplication,
-    private readonly links: CrmRecordLinksService
-  ) {}
+  constructor(private readonly app: CrmApplication) {}
 
   @Get("deals/:id/ai/insights")
   @RequirePermission("crm.deals.read", "crm.activities.read")
@@ -121,8 +118,11 @@ export class CrmAiHttpController {
       throw new ForbiddenException("Selecting a deal requires crm.deals.read");
     }
     const ctx = buildUseCaseContext(req);
-    await this.links.assertValid(ctx.tenantId, { dealId: input.dealId });
     const result = await this.app.summarizeCommunicationAi.execute(input, ctx);
+    if (isErr(result) && result.error instanceof NotFoundError) {
+      // Preserve the existing not-found response from the global exception filter.
+      throw result.error;
+    }
     return mapResultToHttp(result);
   }
 
