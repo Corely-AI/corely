@@ -21,6 +21,31 @@ export const PipelineConfigSchema = z.object({
 
 export type PipelineConfig = z.infer<typeof PipelineConfigSchema>;
 
+export const ReorderDealSchema = z.object({
+  stageId: z.string().min(1),
+  beforeDealId: z.string().min(1).nullable(),
+  expectedVersion: z.number().int().nonnegative(),
+  idempotencyKey: z.string().min(1).max(200),
+});
+export type ReorderDeal = z.infer<typeof ReorderDealSchema>;
+
+export const DealBoardTotalsSchema = z.object({
+  stages: z.array(
+    z.object({
+      stageId: z.string(),
+      count: z.number().int().nonnegative(),
+      currencies: z.array(
+        z.object({
+          currency: z.string(),
+          amountCents: z.number(),
+          weightedAmountCents: z.number(),
+        })
+      ),
+    })
+  ),
+});
+export type DealBoardTotals = z.infer<typeof DealBoardTotalsSchema>;
+
 export const DEFAULT_DEAL_PIPELINE_ID = "default";
 export const CRM_PIPELINE_CONFLICT_CODES = {
   destinationRequired: "Crm:PipelineDestinationRequired",

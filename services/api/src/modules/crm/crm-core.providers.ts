@@ -2,6 +2,7 @@ import {
   DEAL_LOSS_POLICIES,
   DealTransitionService,
 } from "./application/services/deal-transition.service";
+import { DealBoardService } from "./application/services/deal-board.service";
 import { dealLossPolicies } from "./crm-extensions";
 import { type Provider } from "@nestjs/common";
 import {
@@ -82,6 +83,7 @@ import { GetDealSummaryTool } from "./copilot/tools/get-deal-summary.tool";
 import { RecommendNextStepTool } from "./copilot/tools/recommend-next-step.tool";
 
 export const CRM_CORE_PROVIDERS: Provider[] = [
+  DealBoardService,
   ChannelCatalogService,
   DealPipelineService,
   DealTransitionService,

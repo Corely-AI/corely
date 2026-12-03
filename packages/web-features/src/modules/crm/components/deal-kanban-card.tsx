@@ -67,7 +67,7 @@ export const DealKanbanCard: FC<DealKanbanCardProps> = ({
           <button
             {...attributes}
             {...listeners}
-            className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity"
+            className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             aria-label={uiCopy("drag-deal")}
             onClick={(e) => e.stopPropagation()}
           >

@@ -1,5 +1,7 @@
 import type {
   CreateDealInput,
+  DealBoardTotals,
+  ReorderDeal,
   CreateDealPipeline,
   DealPipeline,
   UpdateDealPipeline,
@@ -10,6 +12,7 @@ import type {
 } from "@corely/contracts";
 import {
   DealPipelineSchema,
+  DealBoardTotalsSchema,
   ListDealPipelinesOutputSchema,
   PipelineConfigSchema,
 } from "@corely/contracts";
@@ -17,6 +20,18 @@ import { apiClient } from "./api-client";
 import { unwrapDealResponse } from "./crm-api.utils";
 
 export const crmDealsApi = {
+  async getBoardTotals(pipelineId: string): Promise<DealBoardTotals> {
+    return DealBoardTotalsSchema.parse(
+      await apiClient.get<unknown>(
+        `/crm/deals/board-totals?pipelineId=${encodeURIComponent(pipelineId)}`
+      )
+    );
+  },
+
+  async reorderDeal(id: string, input: ReorderDeal): Promise<DealDto> {
+    return unwrapDealResponse(await apiClient.post<unknown>(`/crm/deals/${id}/reorder`, input));
+  },
+
   async getDealPipeline(): Promise<PipelineConfig> {
     return PipelineConfigSchema.parse(await apiClient.get<unknown>("/crm/deals/pipeline"));
   },
@@ -91,6 +106,7 @@ export const crmDealsApi = {
 
   async listDeals(params?: {
     pipelineId?: string;
+    boardOrder?: boolean;
     partyId?: string;
     stageId?: string;
     status?: string;
@@ -99,6 +115,9 @@ export const crmDealsApi = {
     pageSize?: number;
   }): Promise<{ deals: DealDto[]; nextCursor?: string }> {
     const queryParams = new URLSearchParams();
+    if (params?.boardOrder) {
+      queryParams.append("boardOrder", "true");
+    }
     if (params?.pipelineId) {
       queryParams.append("pipelineId", params.pipelineId);
     }

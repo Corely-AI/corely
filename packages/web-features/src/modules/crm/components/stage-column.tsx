@@ -2,7 +2,8 @@ import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import type { DealDto, PipelineStage } from "@corely/contracts";
+import { useTranslation } from "react-i18next";
+import type { DealBoardTotals, DealDto, PipelineStage } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
@@ -12,6 +13,7 @@ interface StageColumnProps {
   deals: DealDto[];
   canManage: boolean;
   newDealPath: string;
+  totals?: DealBoardTotals["stages"][number];
 }
 
 function CardSkeleton() {
@@ -74,15 +76,25 @@ function getStageColor(stageId: string) {
   );
 }
 
-export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage, newDealPath }) => {
+export const StageColumn: FC<StageColumnProps> = ({
+  stage,
+  deals,
+  canManage,
+  newDealPath,
+  totals,
+}) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
   const canDrop = canManage && !stage.isClosedStage;
   const { setNodeRef, isOver } = useDroppable({ id: stage.id, disabled: !canDrop });
   const colors = getStageColor(stage.id);
 
-  const totalAmountCents = deals.reduce((sum, d) => sum + (d.amountCents ?? 0), 0);
-  const hasAmount = deals.some((d) => d.amountCents !== null);
+  const money = (currency: string, cents: number) =>
+    new Intl.NumberFormat(i18n.language, {
+      style: "currency",
+      currency,
+    }).format(cents / 100);
 
   const dealIds = deals.map((d) => d.id);
 
@@ -105,21 +117,19 @@ export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage, new
             className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${colors.badge}`}
             data-testid={`crm-board-stage-count-${stage.id}`}
           >
-            {deals.length}
+            {totals?.count ?? 0}
           </span>
         </div>
-        {hasAmount && (
-          <span className="text-xs text-muted-foreground shrink-0 ml-2">
-            {new Intl.NumberFormat("en", {
-              style: "currency",
-              currency: deals.find((d) => d.amountCents !== null)?.currency ?? "USD",
-              maximumFractionDigits: 0,
-              notation: "compact",
-            }).format(totalAmountCents / 100)}
-          </span>
-        )}
       </div>
 
+      {totals?.currencies.map((total) => (
+        <div key={total.currency} className="px-3 text-xs text-muted-foreground space-y-1">
+          <div>{money(total.currency, total.amountCents)}</div>
+          <div>
+            {t("crm.board.weighted", { amount: money(total.currency, total.weightedAmountCents) })}
+          </div>
+        </div>
+      ))}
       {/* Droppable column body */}
       <div
         ref={setNodeRef}

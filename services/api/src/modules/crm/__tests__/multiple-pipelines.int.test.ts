@@ -238,4 +238,104 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(await outbox("crm.deal.stage.changed")).toBe(2);
     expect(await outbox("crm.deal.won")).toBe(1);
   });
+
+  it("pages durable order and calculates exact totals separately for each currency", async () => {
+    const { auth, tenantId } = await organization("board");
+    const api = request(app.getHttpServer());
+    const customer = await api
+      .post("/customers")
+      .set(auth)
+      .send({ displayName: "Board customer" })
+      .expect(201);
+    const partyId = String(customer.body.id);
+    await db.client.deal.createMany({
+      data: Array.from({ length: 102 }, (_, index) => ({
+        id: `board-${index.toString().padStart(3, "0")}`,
+        tenantId,
+        partyId,
+        title: `Board deal ${index}`,
+        stageId: "lead",
+        pipelineId: "default",
+        boardPosition: index,
+        currency: index < 100 ? "EUR" : "USD",
+        amountCents: 10000,
+        probability: 25,
+      })),
+    });
+    const first = await api
+      .get("/crm/deals")
+      .set(auth)
+      .query({ pipelineId: "default", boardOrder: true, pageSize: 100 })
+      .expect(200);
+    expect(first.body.items).toHaveLength(100);
+    const last = await api
+      .get("/crm/deals")
+      .set(auth)
+      .query({
+        pipelineId: "default",
+        boardOrder: true,
+        cursor: first.body.nextCursor,
+        pageSize: 100,
+      })
+      .expect(200);
+    expect(last.body.items.map((row: { id: string }) => row.id)).toEqual([
+      "board-100",
+      "board-101",
+    ]);
+    const totals = await api.get("/crm/deals/board-totals").set(auth).expect(200);
+    expect(totals.body.stages).toEqual([
+      {
+        stageId: "lead",
+        count: 102,
+        currencies: [
+          { currency: "EUR", amountCents: 1000000, weightedAmountCents: 250000 },
+          { currency: "USD", amountCents: 20000, weightedAmountCents: 5000 },
+        ],
+      },
+    ]);
+    const input = {
+      stageId: "lead",
+      beforeDealId: "board-000",
+      expectedVersion: 0,
+      idempotencyKey: "reorder-last",
+    };
+    const reorder = () =>
+      api.post("/crm/deals/board-101/reorder").set(auth).send(input).expect(201);
+    expect((await reorder()).body.version).toBe(1);
+    expect((await reorder()).body.version).toBe(1);
+    await api
+      .post("/crm/deals/board-101/reorder")
+      .set(auth)
+      .send({ ...input, idempotencyKey: "stale-request" })
+      .expect(409);
+    const reloaded = await api
+      .get("/crm/deals")
+      .set(auth)
+      .query({ pipelineId: "default", boardOrder: true, pageSize: 2 })
+      .expect(200);
+    expect(reloaded.body.items.map((row: { id: string }) => row.id)).toEqual([
+      "board-101",
+      "board-000",
+    ]);
+    await api
+      .post("/crm/deals/board-101/reorder")
+      .set(auth)
+      .send({
+        ...input,
+        stageId: "qualified",
+        beforeDealId: "board-000",
+        expectedVersion: 1,
+        idempotencyKey: "invalid-destination",
+      })
+      .expect(400);
+    expect(await db.client.deal.findUnique({ where: { id: "board-101" } })).toMatchObject({
+      stageId: "lead",
+      version: 1,
+      boardPosition: 0,
+    });
+    expect(await db.client.dealStageTransition.count({ where: { tenantId } })).toBe(0);
+    expect(
+      await db.client.outboxEvent.count({ where: { tenantId, eventType: "crm.deal.reordered" } })
+    ).toBe(1);
+  });
 });

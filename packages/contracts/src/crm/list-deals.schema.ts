@@ -9,6 +9,7 @@ export const ListDealsInputSchema = z.object({
   status: DealStatusSchema.optional(),
   ownerUserId: z.string().optional(),
   cursor: z.string().optional(),
+  boardOrder: z.boolean().optional(),
   limit: z.number().int().positive().max(100).optional(),
 });
 

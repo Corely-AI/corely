@@ -1,7 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
-import type { Deal } from "@prisma/client";
-import { ConflictError, parseLocalDate, type TransactionContext } from "@corely/kernel";
+import { Prisma, type Deal } from "@prisma/client";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  parseLocalDate,
+  type TransactionContext,
+} from "@corely/kernel";
 import {
   DealPipelineSchema,
   PipelineConfigSchema,
@@ -129,6 +135,15 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
   }
 
   async list(tenantId: string, filters: ListDealsFilters, pageSize = 20, cursor?: string) {
+    if (
+      cursor &&
+      !(await this.prisma.deal.findFirst({
+        where: { id: cursor, tenantId, pipelineId: filters.pipelineId, stageId: filters.stageId },
+        select: { id: true },
+      }))
+    ) {
+      throw new ValidationError("Invalid deal cursor");
+    }
     const rows = await this.prisma.deal.findMany({
       where: {
         tenantId,
@@ -141,11 +156,85 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
       take: pageSize,
       skip: cursor ? 1 : 0,
       ...(cursor ? { cursor: { id: cursor } } : {}),
-      orderBy: { createdAt: "desc" },
+      orderBy: filters.boardOrder
+        ? [{ boardPosition: "asc" }, { id: "asc" }]
+        : [{ createdAt: "desc" }, { id: "asc" }],
     });
 
     const items = rows.map(toAggregate);
     return { items, nextCursor: items.length === pageSize ? (items.at(-1)?.id ?? null) : null };
+  }
+
+  async boardTotals(tenantId: string, pipelineId: string) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        stageId: string;
+        currency: string;
+        count: bigint;
+        amount: string;
+        weighted: string;
+      }[]
+    >`
+      SELECT "stageId", currency, count(*) AS count,
+        coalesce(sum("amountCents"), 0)::text AS amount,
+        coalesce(sum("amountCents"::numeric * coalesce(probability, 0) / 100), 0)::text AS weighted
+      FROM crm."Deal" WHERE "tenantId" = ${tenantId} AND "pipelineId" = ${pipelineId}
+      GROUP BY "stageId", currency ORDER BY "stageId", currency
+    `;
+    const grouped = new Map<
+      string,
+      {
+        stageId: string;
+        count: number;
+        currencies: {
+          currency: string;
+          amountCents: number;
+          weightedAmountCents: number;
+        }[];
+      }
+    >();
+    for (const row of rows) {
+      const stage = grouped.get(row.stageId) ?? { stageId: row.stageId, count: 0, currencies: [] };
+      stage.count += Number(row.count);
+      stage.currencies.push({
+        currency: row.currency,
+        amountCents: Number(row.amount),
+        weightedAmountCents: Number(row.weighted),
+      });
+      grouped.set(row.stageId, stage);
+    }
+    return { stages: [...grouped.values()] };
+  }
+
+  async reorder(
+    tenantId: string,
+    dealId: string,
+    pipelineId: string,
+    stageId: string,
+    beforeDealId: string | null,
+    tx: TransactionContext
+  ) {
+    const client = getPrismaClient(this.prisma, tx);
+    const rows = await client.deal.findMany({
+      where: { tenantId, pipelineId, stageId },
+      select: { id: true },
+      orderBy: [{ boardPosition: "asc" }, { id: "asc" }],
+    });
+    const ids = rows.map(({ id }) => id).filter((id) => id !== dealId);
+    if (!rows.some(({ id }) => id === dealId)) {
+      throw new NotFoundError("Deal not found in the selected stage");
+    }
+    const index = beforeDealId === null ? ids.length : ids.indexOf(beforeDealId);
+    if (index < 0) {
+      throw new ValidationError("Choose a destination deal in the selected stage");
+    }
+    ids.splice(index, 0, dealId);
+    await client.$executeRaw`
+      UPDATE crm."Deal" AS deal SET "boardPosition" = positions.ordinality - 1
+      FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) WITH ORDINALITY AS positions(id, ordinality)
+      WHERE deal.id = positions.id AND deal."tenantId" = ${tenantId}
+        AND deal."pipelineId" = ${pipelineId} AND deal."stageId" = ${stageId}
+    `;
   }
 
   async create(tenantId: string, deal: DealAggregate, tx?: TransactionContext) {

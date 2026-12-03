@@ -271,6 +271,7 @@ model Deal {
   partyId           String
   companyId         String? // Organization
   stageId           String
+  boardPosition     Int         @default(0)
   pipelineId        String     @default("default")
   version           Int        @default(0)
   amountCents       Int?
@@ -299,6 +300,7 @@ model Deal {
   @@index([tenantId, ownerUserId])
   @@index([tenantId, stageId])
   @@index([tenantId, pipelineId, stageId])
+  @@index([tenantId, pipelineId, stageId, boardPosition, id], map: "Deal_board_order_idx")
   @@index([tenantId, createdAt])
   @@schema("crm")
 }

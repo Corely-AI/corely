@@ -39,13 +39,19 @@ their writes. Their callers retain the original key while retrying the same subm
 
 Open **CRM → Deals** and choose a pipeline to filter the list and board. New deals can be created
 from the chosen pipeline or directly from one of its open stages. The CRM dashboard also filters
-its deal data by pipeline.
+its deal data by pipeline. The board keeps manual card order on the server and loads additional
+cards by cursor. Counts and currency-specific totals include every deal in the selected stage.
+Weighted amounts apply each deal’s saved probability, using zero when it has no probability.
+Use the drag handle with a pointer, or focus it and use Space, arrow keys and Space to move a card.
 
 An authorized administrator can name a pipeline, order its open stages, and assign optional stage
 colors and default probabilities. Removing a stage with open deals requires an open destination
 in the same pipeline. The stage ID remains available for deal history. Archive a named pipeline
 after closing its open deals. Archived pipelines remain available for viewing or restoration.
 
+- `GET /crm/deals/board-totals` returns stage counts and separate totals for each currency.
+  `POST /crm/deals/:id/reorder` requires a deal version and a replay key. It moves the card before
+  a selected card in the destination stage, or appends it when the destination ID is null.
 - `GET /crm/pipelines` lists the organization's pipelines. `GET /crm/pipelines/:id` returns the
   configuration and version. `POST /crm/pipelines` uses an idempotency key and
   `PATCH /crm/pipelines/:id` requires `expectedVersion` for updates.

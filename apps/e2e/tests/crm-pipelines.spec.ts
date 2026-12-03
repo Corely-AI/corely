@@ -71,6 +71,35 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(
     page.getByTestId(`crm-board-column-${deal.stageId}`).getByText("Canal Books renewal")
   ).toBeVisible();
+  const card = page.getByTestId(`crm-deal-kanban-card-${deal.id}`);
+  const handle = card.getByRole("button", { name: "Drag deal", exact: true });
+  await handle.focus();
+  await handle.press("Space");
+  await handle.press("ArrowRight");
+  await handle.press("Space");
+  const checkMove = async () => {
+    const response = await request.get(`${apiUrl}/crm/deals/${deal.id}`, { headers });
+    return (await response.json()) as { stageId: string; version: number };
+  };
+  await expect.poll(async () => (await checkMove()).stageId).not.toBe(deal.stageId);
+  const reviewStage = (await checkMove()).stageId;
+  await expect(page.getByTestId(`crm-board-column-${reviewStage}`).getByText("Canal Books renewal")).toBeVisible();
+
+  const target = page.getByTestId(`crm-board-column-${deal.stageId}`);
+  const from = await handle.boundingBox();
+  const to = await target.boundingBox();
+  if (!from || !to) {
+    throw new Error("Missing drag source or destination");
+  }
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 12, from.y + 12, { steps: 4 });
+  await page.mouse.move(to.x + 24, to.y + 40, { steps: 16 });
+  await page.mouse.up();
+  await expect.poll(async () => (await checkMove()).stageId).toBe(deal.stageId);
+  deal.version = (await checkMove()).version;
+  await expect(page.getByTestId(`crm-deal-kanban-card-${deal.id}`)).toHaveCount(1);
+
   await page.setViewportSize({ width: 1440, height: 900 });
   const desktopShot = testInfo.outputPath("desktop-pipeline-board.png");
   await page.screenshot({ path: desktopShot });

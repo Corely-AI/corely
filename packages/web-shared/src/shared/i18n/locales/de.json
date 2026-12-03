@@ -3095,6 +3095,7 @@
     }
   },
   "crm": {
+    "board": { "weighted": "Gewichtet {{amount}}" },
     "pipelineManagement": {
       "conflicts": {
         "destinationRequired": "Wählen Sie eine offene Zielphase für die betroffenen Deals aus.",
