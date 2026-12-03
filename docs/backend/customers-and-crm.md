@@ -30,6 +30,10 @@ enables it for the organization.
 
 Completing a follow-up from Activities or the CRM dashboard updates the existing activity.
 
+When conversion explicitly selects a company, the resulting deal exposes its existing Party ID
+as `companyId` alongside the primary `partyId`. Both links are stored with the conversion.
+Older conversion results and deals created without a company may omit `companyId`.
+
 CRM quick-create uses `POST /customers` and returns the Party ID to the deal form. The customer and
 deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
 their writes. Their callers retain the original key while retrying the same submission.

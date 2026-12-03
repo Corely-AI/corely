@@ -7,6 +7,7 @@ export function toDealDto(deal: DealAggregate): DealDto {
     tenantId: deal.tenantId,
     title: deal.title,
     partyId: deal.partyId,
+    ...(deal.companyId ? { companyId: deal.companyId } : {}),
     stageId: deal.stageId,
     amountCents: deal.amountCents,
     currency: deal.currency,

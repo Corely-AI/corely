@@ -7,6 +7,7 @@ type DealProps = {
   tenantId: string;
   title: string;
   partyId: string;
+  companyId?: string | null;
   stageId: string;
   amountCents: number | null;
   currency: string;
@@ -28,6 +29,7 @@ export class DealAggregate {
   tenantId: string;
   title: string;
   partyId: string;
+  readonly companyId: string | null;
   stageId: string;
   amountCents: number | null;
   currency: string;
@@ -64,6 +66,7 @@ export class DealAggregate {
     this.tenantId = props.tenantId;
     this.title = props.title;
     this.partyId = props.partyId;
+    this.companyId = props.companyId ?? null;
     this.stageId = props.stageId;
     this.amountCents = props.amountCents;
     this.currency = props.currency;
@@ -85,6 +88,7 @@ export class DealAggregate {
     tenantId: string;
     title: string;
     partyId: string;
+    companyId?: string | null;
     stageId: string;
     amountCents?: number | null;
     currency?: string;
