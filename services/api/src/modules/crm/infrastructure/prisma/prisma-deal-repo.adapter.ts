@@ -213,6 +213,19 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     return row ? toAggregate(row) : null;
   }
 
+  async getPartyIdForActivityLink(
+    tenantId: string,
+    dealId: string,
+    tx: TransactionContext
+  ): Promise<string | null> {
+    const [deal] = await getPrismaClient(this.prisma, tx).$queryRaw<Array<{ partyId: string }>>`
+      SELECT "partyId" FROM "crm"."Deal"
+      WHERE "tenantId" = ${tenantId} AND "id" = ${dealId}
+      FOR SHARE
+    `;
+    return deal?.partyId ?? null;
+  }
+
   async list(tenantId: string, filters: ListDealsFilters, pageSize = 20, cursor?: string) {
     const { rows, nextCursor } = await readDealRows(
       this.prisma,

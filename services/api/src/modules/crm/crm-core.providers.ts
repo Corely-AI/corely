@@ -18,6 +18,8 @@ import {
   IDEMPOTENCY_PORT,
   OUTBOX_PORT,
   TRANSACTIONAL_IDEMPOTENCY_PORT,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type TransactionalIdempotencyPort,
   type AuditPort,
   type IdempotencyPort,

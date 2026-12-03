@@ -1,10 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
 import { PrismaService } from "@corely/data";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { SummarizeCommunicationAiUseCase } from "../application/use-cases/ai/summarize-communication-ai.usecase";
+import { TRANSACTIONAL_IDEMPOTENCY_PORT, type TransactionalIdempotencyPort } from "@corely/kernel";
 import { CrmModule } from "../crm.module";
+import { CreateActivityUseCase } from "../application/use-cases/create-activity/create-activity.usecase";
+import { CreateEmailDraftTool } from "../copilot/tools/create-email-draft.tool";
 import { AI_TEXT_PORT } from "../../../shared/ai/ai-text.port";
 import { DomainExceptionFilter } from "../../../shared/filters/domain-exception.filter";
 import { IdentityModule } from "../../identity/identity.module";
@@ -103,14 +108,18 @@ describe("CRM related record access (PostgreSQL)", () => {
       .expect(404);
     await api.get(`/crm/timeline/deal/${foreign.dealId}`).set(local.auth).expect(404);
     await api.get("/crm/activities").query({ dealId: foreign.dealId }).set(local.auth).expect(404);
-    await api
-      .post("/crm/comms/ai/summarize")
-      .set(local.auth)
-      .send({
-        body: "Synthetic body",
-        dealId: foreign.dealId,
-      })
-      .expect(404);
+    const summarize = module.get(SummarizeCommunicationAiUseCase);
+    for (const dealId of [foreign.dealId, randomUUID()]) {
+      const input = { body: "Synthetic body", dealId };
+      const result = await summarize.execute(input, { tenantId: local.owner.tenantId });
+      expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+
+      await api.post("/crm/comms/ai/summarize").set(local.auth).send(input).expect(404, {
+        statusCode: 404,
+        error: "NOT_FOUND",
+        message: "Deal not found",
+      });
+    }
     const otherCustomer = await api
       .post("/customers")
       .set(local.auth)
@@ -139,6 +148,17 @@ describe("CRM related record access (PostgreSQL)", () => {
       ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN
     );
     const allow = (key: string) => ({ key, effect: "ALLOW" as const });
+    await grants.replaceAll(local.owner.tenantId, membership.roleId, [allow("crm.deals.manage")]);
+    await api
+      .post(`/crm/deals/${local.dealId}/messages`)
+      .set(local.auth)
+      .send({ channelKey: "email", subject: "Log from a scoped deal role" })
+      .expect(201);
+    await api
+      .post("/crm/activities")
+      .set(local.auth)
+      .send({ type: "NOTE", subject: "Restricted" })
+      .expect(403);
     await grants.replaceAll(local.owner.tenantId, membership.roleId, [
       allow("crm.activities.manage"),
       allow("crm.activities.read"),
@@ -161,6 +181,11 @@ describe("CRM related record access (PostgreSQL)", () => {
         partyId: local.partyId,
       })
       .expect(403);
+    await api
+      .post("/crm/comms/ai/summarize")
+      .set(local.auth)
+      .send({ body: "Synthetic body", dealId: local.dealId })
+      .expect(403);
     await api.get(`/crm/deals/${local.dealId}/ai/insights`).set(local.auth).expect(403);
     await api.get("/crm/activities").query({ dealId: local.dealId }).set(local.auth).expect(403);
     await api.get(`/crm/timeline/party/${local.partyId}`).set(local.auth).expect(403);
@@ -180,6 +205,31 @@ describe("CRM related record access (PostgreSQL)", () => {
         dealId: local.dealId,
       })
       .expect(201);
+    const tool = new CreateEmailDraftTool(
+      module.get(CreateActivityUseCase),
+      module.get<TransactionalIdempotencyPort>(TRANSACTIONAL_IDEMPOTENCY_PORT)
+    );
+    const call = {
+      tenantId: local.owner.tenantId,
+      userId: local.owner.userId,
+      runId: "draft-run",
+      toolCallId: "draft-call",
+      input: {
+        dealId: local.dealId,
+        partyId: local.partyId,
+        subject: "Replay draft",
+        body: "Synthetic body",
+      },
+    };
+    expect(await tool.execute(call)).toEqual(await tool.execute(call));
+    expect(
+      await db.client.activity.count({
+        where: { tenantId: local.owner.tenantId, subject: "Replay draft" },
+      })
+    ).toBe(1);
+    await expect(
+      tool.execute({ ...call, input: { ...call.input, body: "Different body" } })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
     await api.get(`/crm/timeline/deal/${local.dealId}`).set(local.auth).expect(200);
     await module
       .get(TenantEntitlementsService)

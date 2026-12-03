@@ -68,6 +68,11 @@ export interface DealRepoPort {
     dealId: string,
     tx?: TransactionContext
   ): Promise<DealAggregate | null>;
+  getPartyIdForActivityLink(
+    tenantId: string,
+    dealId: string,
+    tx: TransactionContext
+  ): Promise<string | null>;
   list(
     tenantId: string,
     filters: ListDealsFilters,
