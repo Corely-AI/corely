@@ -24,19 +24,20 @@ class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
     return [];
   }
 
-  async findById(id: string): Promise<EnrollmentWithRelations | null> {
-    if (id !== this.enrollment.id) {
+  async findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null> {
+    if (tenantId !== this.enrollment.tenantId || id !== this.enrollment.id) {
       return null;
     }
     return this.enrollment;
   }
 
   async tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
   }): Promise<boolean> {
-    if (input.id !== this.enrollment.id) {
+    if (input.tenantId !== this.enrollment.tenantId || input.id !== this.enrollment.id) {
       return false;
     }
     if (this.enrollment.status !== "ACTIVE") {
@@ -54,12 +55,13 @@ class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
   }
 
   async updateStatus(
+    tenantId: string,
     id: string,
     status: "ACTIVE" | "PAUSED" | "COMPLETED" | "CANCELED",
     nextExecutionAt: Date | null,
     currentStepOrder: number
   ): Promise<void> {
-    if (id !== this.enrollment.id) {
+    if (tenantId !== this.enrollment.tenantId || id !== this.enrollment.id) {
       return;
     }
     this.enrollment.status = status;
@@ -84,6 +86,7 @@ describe("ExecuteSequenceStepUseCase", () => {
       sequenceId: "seq-1",
       leadId: null,
       partyId: "party-1",
+      dealId: null,
       currentStepOrder: 1,
       status: "ACTIVE",
       nextExecutionAt: new Date("2026-03-02T09:59:00.000Z"),
@@ -139,7 +142,8 @@ describe("ExecuteSequenceStepUseCase", () => {
       audit,
       outbox,
       clock,
-      idGenerator
+      idGenerator,
+      { isAppEnabled: vi.fn().mockResolvedValue(true) }
     );
 
     const first = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);

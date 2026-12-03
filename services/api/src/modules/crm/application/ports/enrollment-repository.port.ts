@@ -38,9 +38,9 @@ export interface EnrollmentRepoPort {
     nextExecutionAt: Date;
   }): Promise<void>;
 
-  findDueEnrollments(limit: number): Promise<EnrollmentWithRelations[]>;
+  findDueEnrollments(tenantId: string, limit: number): Promise<EnrollmentWithRelations[]>;
 
-  findById(id: string): Promise<EnrollmentWithRelations | null>;
+  findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null>;
 
   findBySequenceLeadDealContext(
     tenantId: string,
@@ -54,12 +54,14 @@ export interface EnrollmentRepoPort {
   cancelPendingByDealContext(tenantId: string, dealId: string): Promise<number>;
 
   tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
   }): Promise<boolean>;
 
   updateStatus(
+    tenantId: string,
     id: string,
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,

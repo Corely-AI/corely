@@ -32,6 +32,7 @@ import {
 } from "../../../../../shared/ports/id-generator.port";
 import { PrismaPartyRepoAdapter } from "../../../../party/infrastructure/prisma/prisma-party-repo.adapter";
 import { scheduleCrmSequenceStep } from "@/shared/infrastructure/worker/schedule-crm-sequence-step";
+import { TenantEntitlementService } from "../../../../platform/public";
 
 @Injectable()
 @RequireTenant()
@@ -52,7 +53,8 @@ export class RunSequenceStepsUseCase extends BaseUseCase<{ limit: number }, { pr
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
-    @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort
+    @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
+    private readonly entitlements: TenantEntitlementService
   ) {
     super({});
   }
@@ -61,10 +63,17 @@ export class RunSequenceStepsUseCase extends BaseUseCase<{ limit: number }, { pr
     input: { limit: number },
     ctx: UseCaseContext
   ): Promise<Result<{ processed: number }, UseCaseError>> {
-    const enrollments = await this.enrollmentRepo.findDueEnrollments(input.limit);
+    const tenantId = ctx.tenantId;
+    if (!(await this.entitlements.isAppEnabled(tenantId, "crm"))) {
+      return ok({ processed: 0 });
+    }
+    const enrollments = await this.enrollmentRepo.findDueEnrollments(tenantId, input.limit);
     let processed = 0;
 
     for (const enrollment of enrollments) {
+      if (!(await this.entitlements.isAppEnabled(tenantId, "crm"))) {
+        break;
+      }
       try {
         // Find current step
         const currentStep = enrollment.sequence.steps.find(
@@ -74,6 +83,7 @@ export class RunSequenceStepsUseCase extends BaseUseCase<{ limit: number }, { pr
         if (!currentStep) {
           // Step not found (maybe sequence changed), complete enrollment?
           await this.enrollmentRepo.updateStatus(
+            tenantId,
             enrollment.id,
             "COMPLETED",
             null,
@@ -195,6 +205,7 @@ export class RunSequenceStepsUseCase extends BaseUseCase<{ limit: number }, { pr
           const nextRun = new Date(now);
           nextRun.setDate(nextRun.getDate() + delayDays);
           await this.enrollmentRepo.updateStatus(
+            tenantId,
             enrollment.id,
             "ACTIVE",
             nextRun,
@@ -211,6 +222,7 @@ export class RunSequenceStepsUseCase extends BaseUseCase<{ limit: number }, { pr
         } else {
           // No more steps
           await this.enrollmentRepo.updateStatus(
+            tenantId,
             enrollment.id,
             "COMPLETED",
             null,

@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { RunSequenceStepsInputSchema, RunSequenceStepsOutputSchema } from "@corely/contracts";
-import { ServiceTokenGuard } from "../../../../shared/http/service-token.guard";
+import { CrmSequenceServiceTokenGuard } from "./crm-sequence-service-token.guard";
 import { RunSequenceStepsUseCase } from "../../application/use-cases/run-sequence-steps/run-sequence-steps.usecase";
 import { ExecuteSequenceStepUseCase } from "../../application/use-cases/execute-sequence-step/execute-sequence-step.usecase";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
@@ -16,7 +16,7 @@ const ExecuteSequenceStepInputSchema = z.object({
 
 @AllowSurfaces("platform", "crm")
 @Controller("internal/crm/sequences")
-@UseGuards(ServiceTokenGuard)
+@UseGuards(CrmSequenceServiceTokenGuard)
 export class SequencesInternalController {
   constructor(
     private readonly runSequenceSteps: RunSequenceStepsUseCase,

@@ -49,7 +49,7 @@ Cloud Tasks config:
 - `CLOUD_TASKS_QUEUE_NAME`
 - `API_BASE_URL` or `INTERNAL_API_URL`
 - `CLOUD_TASKS_INVOKER_SERVICE_ACCOUNT_EMAIL` (optional but recommended)
-- `WORKER_API_SERVICE_TOKEN` (optional internal auth token)
+- `WORKER_API_SERVICE_TOKEN` (required for CRM sequence execution)
 
 Compatibility fallbacks exist in code for older internal URLs/tokens, but new deployments should use the API base URL plus `WORKER_API_SERVICE_TOKEN`.
 
@@ -89,9 +89,13 @@ Use Cloud Scheduler to trigger recurring sequence sweeps:
 
 - Cron: `*/5 * * * *`
 - HTTP target: `POST https://<api-base-url>/internal/crm/sequences/run`
-- Header: `x-service-token: <WORKER_API_SERVICE_TOKEN>` when configured
+- Headers: `x-service-token: <WORKER_API_SERVICE_TOKEN>` and the target organization's `x-tenant-id`.
 
-Treat this as a safety net, not the primary execution path.
+Configure one scoped invocation per organization that uses this safety net. The batch reads due
+enrollments for that organization. Queued step execution accepts a tenant ID in the authenticated
+payload. If the caller also sets a tenant header, both values must match. Disabled CRM installations
+keep due work pending. After reactivation, an authorized retry or tenant-scoped batch can run the
+pending steps.
 
 ## Cloud Run + Cloud Tasks checklist
 

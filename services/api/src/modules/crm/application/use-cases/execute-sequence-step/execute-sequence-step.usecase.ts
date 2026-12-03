@@ -23,6 +23,7 @@ import {
   type IdGeneratorPort,
 } from "../../../../../shared/ports/id-generator.port";
 import { scheduleCrmSequenceStep } from "@/shared/infrastructure/worker/schedule-crm-sequence-step";
+import { TenantEntitlementService } from "../../../../platform/public";
 
 export type ExecuteSequenceStepInput = {
   enrollmentId: string;
@@ -46,7 +47,9 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
-    @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort
+    @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
+    @Inject(TenantEntitlementService)
+    private readonly entitlements: Pick<TenantEntitlementService, "isAppEnabled">
   ) {
     super({});
   }
@@ -55,8 +58,12 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
     input: ExecuteSequenceStepInput,
     ctx: UseCaseContext
   ): Promise<Result<ExecuteSequenceStepOutput, UseCaseError>> {
-    const enrollment = await this.enrollmentRepo.findById(input.enrollmentId);
-    if (!enrollment || enrollment.tenantId !== ctx.tenantId || enrollment.status !== "ACTIVE") {
+    const tenantId = ctx.tenantId;
+    if (!(await this.entitlements.isAppEnabled(tenantId, "crm"))) {
+      return ok({ status: "noop" });
+    }
+    const enrollment = await this.enrollmentRepo.findById(tenantId, input.enrollmentId);
+    if (!enrollment || enrollment.status !== "ACTIVE") {
       return ok({ status: "noop" });
     }
 
@@ -65,6 +72,7 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
     );
     if (!currentStep) {
       await this.enrollmentRepo.updateStatus(
+        tenantId,
         enrollment.id,
         "COMPLETED",
         null,
@@ -97,6 +105,7 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
     }
 
     const claimed = await this.enrollmentRepo.tryClaimForStepExecution({
+      tenantId,
       id: enrollment.id,
       currentStepOrder: enrollment.currentStepOrder,
       expectedUpdatedAt: enrollment.updatedAt,
@@ -161,7 +170,13 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
     if (nextStep) {
       const nextRun = new Date(now);
       nextRun.setDate(nextRun.getDate() + nextStep.dayDelay);
-      await this.enrollmentRepo.updateStatus(enrollment.id, "ACTIVE", nextRun, nextStep.stepOrder);
+      await this.enrollmentRepo.updateStatus(
+        tenantId,
+        enrollment.id,
+        "ACTIVE",
+        nextRun,
+        nextStep.stepOrder
+      );
       await scheduleCrmSequenceStep({
         tenantId: enrollment.tenantId,
         enrollmentId: enrollment.id,
@@ -172,6 +187,7 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
       });
     } else {
       await this.enrollmentRepo.updateStatus(
+        tenantId,
         enrollment.id,
         "COMPLETED",
         null,
