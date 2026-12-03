@@ -1,3 +1,4 @@
+import { Button, Input } from "@corely/ui";
 import { useRef, useState, type FormEvent } from "react";
 import type { OpenBukAppointment, OpenBukReplacement } from "@corely/contracts";
 import { api } from "../../shared/api";
@@ -61,7 +62,9 @@ function CancelEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"conflict" | "failed" | null>(null);
   async function confirm() {
-    if (busy || !appointment.version) {return;}
+    if (busy || !appointment.version) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -73,7 +76,9 @@ function CancelEditor({
     } catch (failure) {
       const stale = agendaErrorStatus(failure) === 409;
       setError(stale ? "conflict" : "failed");
-      if (stale) {onConflict();}
+      if (stale) {
+        onConflict();
+      }
     } finally {
       setBusy(false);
     }
@@ -93,16 +98,22 @@ function CancelEditor({
         </p>
       )}
       <div className="actions">
-        <button autoFocus className="button secondary" disabled={busy} onClick={() => onClose()}>
+        <Button
+          autoFocus
+          variant="outline"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => onClose()}
+        >
           {t("agendaBack")}
-        </button>
-        <button
+        </Button>
+        <Button
           className="button"
           disabled={busy || error === "conflict"}
           onClick={() => void confirm()}
         >
           {t(busy ? "confirming" : "agendaConfirmCancel")}
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -157,7 +168,9 @@ function SlotEditor({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || (!selectedSlot && !preview)) {return;}
+    if (busy || (!selectedSlot && !preview)) {
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -182,8 +195,11 @@ function SlotEditor({
       onClose(true);
     } catch (failure) {
       const status = agendaErrorStatus(failure);
-      if (status === 409 || status === 404) {stale();}
-      else {setError("failed");}
+      if (status === 409 || status === 404) {
+        stale();
+      } else {
+        setError("failed");
+      }
     } finally {
       setBusy(false);
     }
@@ -219,7 +235,7 @@ function SlotEditor({
         <>
           <div className="agenda-filters">
             <Field label={t("date")}>
-              <input
+              <Input
                 autoFocus
                 type="date"
                 value={day}
@@ -256,9 +272,15 @@ function SlotEditor({
           {phase === "error" && (
             <div className="actions">
               <p>{t("requestFailed")}</p>
-              <button type="button" className="button secondary small" onClick={refresh}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="button secondary small"
+                onClick={refresh}
+              >
                 {t("retry")}
-              </button>
+              </Button>
             </div>
           )}
           {phase === "denied" && (
@@ -273,7 +295,7 @@ function SlotEditor({
               <p className="muted">{t("agendaGuestHelp")}</p>
               <div className="agenda-filters">
                 <Field label={t("customerName")}>
-                  <input
+                  <Input
                     required
                     maxLength={200}
                     value={name}
@@ -281,7 +303,7 @@ function SlotEditor({
                   />
                 </Field>
                 <Field label={t("email")}>
-                  <input
+                  <Input
                     required
                     type="email"
                     maxLength={320}
@@ -300,15 +322,16 @@ function SlotEditor({
         </p>
       )}
       <div className="actions">
-        <button
+        <Button
           type="button"
+          variant="outline"
           className="button secondary"
           disabled={busy}
           onClick={() => (preview ? setPreview(null) : onClose())}
         >
           {t("agendaBack")}
-        </button>
-        <button className="button" type="submit" disabled={busy || (!preview && !selectedSlot)}>
+        </Button>
+        <Button className="button" type="submit" disabled={busy || (!preview && !selectedSlot)}>
           {t(
             busy
               ? "confirming"
@@ -318,7 +341,7 @@ function SlotEditor({
                   ? "agendaReview"
                   : "confirm"
           )}
-        </button>
+        </Button>
       </div>
     </form>
   );

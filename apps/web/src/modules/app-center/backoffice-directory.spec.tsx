@@ -50,6 +50,7 @@ function setup() {
         <Routes>
           <Route path="/apps" element={<BackofficeDirectory />} />
           <Route path="/invoices" element={<Destination />} />
+          <Route path="/booking" element={<Destination />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -107,4 +108,26 @@ it("ignores cached launch data when workspace switching cancels the refresh", as
   expect(screen.getByRole("button", { name: "Open: Invoices" })).toBeInTheDocument();
   expect(screen.queryByText("/invoices?workspaceId=workspace-a")).not.toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("uses the Booking entry for both kinds of workspace and shows a single directory card", async () => {
+  const booking: AppCatalogItem = {
+    ...invoice,
+    appId: "booking",
+    name: "Booking",
+    directory: {
+      menuId: "booking-appointments",
+      category: "operations",
+      displayName: { en: "Booking", de: "Buchungen", vi: "Đặt lịch" },
+      path: "/booking/bookings",
+    },
+  };
+  request.mockResolvedValue([booking]);
+  setup();
+
+  const entry = await screen.findByRole("button", { name: "Open: Booking" });
+  expect(screen.queryByRole("link", { name: "OpenBuk Studio" })).not.toBeInTheDocument();
+  fireEvent.click(entry);
+
+  expect(await screen.findByText("/booking?workspaceId=workspace-a")).toBeInTheDocument();
 });

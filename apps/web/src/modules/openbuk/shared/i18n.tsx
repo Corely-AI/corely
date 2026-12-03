@@ -25,12 +25,14 @@ const Context = createContext({
 export function LanguageProvider({
   children,
   marketing = false,
+  interfaceLocale,
 }: {
   children: ReactNode;
   marketing?: boolean;
+  interfaceLocale?: string;
 }) {
   const locales = marketing ? marketingLocales : corelyLocales;
-  const [locale, setValue] = useState<OpenBukLocale>(() => {
+  const [storedLocale, setValue] = useState<OpenBukLocale>(() => {
     const saved = localStorage.getItem("openbuk:locale");
     if (marketing) {
       const stored = normalizeCorelyLocale(saved) ?? "en";
@@ -39,6 +41,8 @@ export function LanguageProvider({
     const hint = new URLSearchParams(location.search).get("lang");
     return resolveCorelyLocale(hint, saved, navigator.language);
   });
+  const locale =
+    interfaceLocale === undefined ? storedLocale : resolveCorelyLocale(interfaceLocale);
   const setLocale = useCallback((value: OpenBukLocale) => {
     setValue(value);
     localStorage.setItem("openbuk:locale", value);
@@ -49,12 +53,15 @@ export function LanguageProvider({
     }
   }, []);
   useEffect(() => {
+    if (interfaceLocale !== undefined) {
+      return;
+    }
     document.documentElement.lang = locale;
     document.title = `OpenBuk — ${translations[locale].tagline}`;
     document
       .querySelector('meta[name="description"]')
       ?.setAttribute("content", `${translations[locale].tagline} ${translations[locale].intro}`);
-  }, [locale]);
+  }, [interfaceLocale, locale]);
   return (
     <Context.Provider value={{ locale, locales, setLocale, t: (key) => translations[locale][key] }}>
       {children}

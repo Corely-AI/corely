@@ -1,3 +1,4 @@
+import { changeMobileLanguage } from "./helpers/change-mobile-language";
 import { test, expect, type Page } from "@playwright/test";
 import { provisionTaskApps } from "./helpers/tasks-app-fixture";
 import { randomUUID } from "node:crypto";
@@ -24,7 +25,9 @@ async function headers(page: Page) {
 }
 async function signup(page: Page, email: string) {
   await page.getByLabel("Your name", { exact: true }).fill("Anna Weber");
-  await page.getByLabel("Studio name", { exact: true }).fill("Linden Studio");
+  await page
+    .getByLabel("Studio name", { exact: true })
+    .fill(`Linden Studio ${email.split("@")[0].slice(-8)}`);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("Tasks-local-312-2026!");
   await page.getByRole("button", { name: "Start free", exact: true }).click();
@@ -38,7 +41,9 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
   const run = randomUUID();
   await page.goto("/openbuk/signup");
   await signup(page, `tasks-owner-${run}@example.test`);
-  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.getByLabel("Studio name", { exact: true }).fill("Linden Studio");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Draft saved");
@@ -52,7 +57,9 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
     await route.abort("failed");
   });
   await page.goto("/openbuk/app/tasks");
-  await expect(page.getByRole("heading", { name: "Section unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Section unavailable" })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.screenshot({
     path: testInfo.outputPath("tasks-disabled-desktop.png"),
     fullPage: true,
@@ -150,7 +157,7 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   );
-  await page.getByRole("combobox", { name: "Interface language" }).selectOption("de");
+  await changeMobileLanguage(page, "EN", "Deutsch");
   await expect(page.getByRole("heading", { name: "Tagesarbeit", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
@@ -158,7 +165,7 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
   await expect(card).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Aufgabe gespeichert" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("tasks-mobile-de.png"), fullPage: true });
-  await page.getByRole("combobox", { name: "Sprache der Oberfläche" }).selectOption("vi");
+  await changeMobileLanguage(page, "DE", "Tiếng Việt");
   await expect(
     page.getByRole("heading", { name: "Công việc hằng ngày", exact: true })
   ).toBeVisible();
@@ -248,7 +255,7 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
       { tokens, workspaceId: workspace.id }
     );
     const admin = await adminContext.newPage();
-    await admin.goto("/tasks");
+    await admin.goto("/tasks?lang=en");
     const sameTask = admin.getByRole("article", {
       name: "Prepare reception for opening",
       exact: true,
@@ -270,9 +277,11 @@ test("Daily Work creates, assigns, completes and reopens one task, including sta
   }
   expect(bookingRequests).toEqual([]);
   await page.unroute("**/api/openbuk/**");
-  await page.getByRole("combobox", { name: "Ngôn ngữ giao diện" }).selectOption("en");
+  await changeMobileLanguage(page, "VI", "English");
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   await page.getByRole("link", { name: "Studio settings", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   await page.getByRole("link", { name: "Daily Work", exact: true }).click();
   await expect(card).toBeVisible();
   // Simulate a current access/ownership denial after the page was already loaded.

@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@corely/api-client";
@@ -109,7 +109,7 @@ afterEach(() => {
 });
 
 describe("OpenBuk operational shell", () => {
-  it("uses approved links, keeps deep links and opens manual views without a Booking or AI call", async () => {
+  it("opens staff deep links without a separate sidebar or a Booking or AI call", async () => {
     const staffExperiences = experiences.map(
       (entry): OperationalExperience =>
         entry.id === "schedule"
@@ -119,12 +119,7 @@ describe("OpenBuk operational shell", () => {
     renderStudio("/openbuk/app/tasks/templates", () => configuration(staffExperiences));
 
     expect(await screen.findByRole("heading", { name: "Checklist templates" })).toBeVisible();
-    const nav = within(screen.getByRole("navigation", { name: "Studio navigation" }));
-    expect(nav.getByRole("link", { name: "Daily Work" })).toHaveAttribute("aria-current", "page");
-    expect(nav.getByRole("link", { name: "Team" })).toHaveAttribute("href", "/openbuk/app/me");
-    expect(nav.queryByRole("link", { name: /schedule|decisions|knowledge|settings/i })).toBeNull();
-    fireEvent.click(nav.getByRole("link", { name: "Team" }));
-    expect(await screen.findByRole("heading", { name: "Staff profile" })).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "Studio navigation" })).toBeNull();
     expect(request.mock.calls.map(([path]) => path)).toEqual(["/workspaces", configurationPath]);
     expect(request).toHaveBeenCalledWith(
       configurationPath,

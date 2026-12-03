@@ -1,8 +1,7 @@
-import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AppCatalogItemSchema, isSafeSsoReturnPath, type AppCatalogItem } from "@corely/contracts";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
@@ -17,7 +16,7 @@ function modulePath(app: AppCatalogItem) {
   }
   const path = app.directory?.path ?? app.directory?.destination?.path;
   if (path && isSafeSsoReturnPath(path)) {
-    return path;
+    return app.appId === "booking" ? "/booking" : path;
   }
   if (app.launch?.availability === "available") {
     if (app.launch.launchId === "invoice") {
@@ -31,7 +30,6 @@ function modulePath(app: AppCatalogItem) {
 }
 
 export function BackofficeDirectory() {
-  const uiCopy = useUiCopy("ui.app-center-backoffice-directory");
   const { activeWorkspaceId } = useWorkspace();
   const { user } = useAuth();
   const { i18n } = useTranslation();
@@ -91,11 +89,6 @@ export function BackofficeDirectory() {
         }}
         onLaunch={(id) => void launch(id)}
       />
-      {query.data?.some((app) => app.appId === "booking" && modulePath(app)) && (
-        <Link className="underline" to={{ pathname: "/openbuk/app", search }}>
-          {uiCopy("openbuk-studio")}
-        </Link>
-      )}
     </main>
   );
 }

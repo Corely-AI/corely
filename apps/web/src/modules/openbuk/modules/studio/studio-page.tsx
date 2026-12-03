@@ -1,3 +1,5 @@
+import { waitForStudioSetupWrites, type StudioSetupAction } from "./studio-setup-writes";
+import { Button } from "@corely/ui";
 import {
   StaffSelfService,
   createStaffJourneyClient,
@@ -50,9 +52,11 @@ function observeConnection(change: () => void) {
 export default function StudioPage({
   embedded = false,
   onWorkspaceSaved,
+  backofficeWorkspace,
 }: {
   embedded?: boolean;
-  onWorkspaceSaved?: (workspace: WorkspaceDto) => void;
+  backofficeWorkspace?: WorkspaceDto | null;
+  onWorkspaceSaved?: (workspace: WorkspaceDto, action: StudioSetupAction) => boolean;
 }) {
   const { t, locale } = useLanguage();
   const prefix = embedded ? "/openbuk" : "";
@@ -104,19 +108,24 @@ export default function StudioPage({
           setNeedsLogin(true);
           return;
         }
-        const result = await api.request<ListWorkspacesOutput>(
-          "/workspaces",
-          {},
-          { workspaceScope: "none", signal: controller.signal }
-        );
-        const selected = await storage.getActiveWorkspaceId();
-        const chosen =
-          result.workspaces.find((w) => w.id === selected) ??
-          (result.workspaces.length === 1 ? result.workspaces[0] : null);
+        let chosen = backofficeWorkspace;
+        if (chosen === undefined) {
+          const result = await api.request<ListWorkspacesOutput>(
+            "/workspaces",
+            {},
+            { workspaceScope: "none", signal: controller.signal }
+          );
+          const selected = await storage.getActiveWorkspaceId();
+          chosen =
+            result.workspaces.find((w) => w.id === selected) ??
+            (result.workspaces.length === 1 ? result.workspaces[0] : null);
+          if (active) {
+            setWorkspaces(result.workspaces);
+          }
+        }
         if (!active) {
           return;
         }
-        setWorkspaces(result.workspaces);
         setWorkspace(chosen);
         if (!chosen || !bookingRoute) {
           setStudio(null);
@@ -124,11 +133,17 @@ export default function StudioPage({
           setCanManage(false);
         }
         if (chosen) {
-          await storage.setActiveWorkspaceId(chosen.id);
+          if (backofficeWorkspace === undefined) {
+            await storage.setActiveWorkspaceId(chosen.id);
+          }
           if (!active) {
             return;
           }
           if (!bookingRoute) {
+            return;
+          }
+          await waitForStudioSetupWrites(chosen.id);
+          if (!active) {
             return;
           }
           const request = { headers: { "X-Workspace-Id": chosen.id } };
@@ -162,7 +177,7 @@ export default function StudioPage({
       active = false;
       controller.abort();
     };
-  }, [bookingRoute, workspaceAttempt]);
+  }, [backofficeWorkspace, bookingRoute, workspaceAttempt]);
   const setup =
     !studio ||
     !workspace?.publicEnabled ||
@@ -176,10 +191,180 @@ export default function StudioPage({
     return <Navigate to={prefix + "/login"} replace />;
   }
 
+  const content = (
+    <div className="space-y-6">
+      {!online && (
+        <p className="error" role="status">
+          {t("studioOffline")}
+        </p>
+      )}
+      {loading || (workspace && (!packageState || packageState.status === "loading")) ? (
+        bookingRoute ? (
+          <StudioScheduleLoading fullView />
+        ) : (
+          <Loading />
+        )
+      ) : failed || packageState?.status === "error" ? (
+        <>
+          <ErrorMessage />
+          <Button
+            className="button"
+            onClick={() => {
+              if (failed) {
+                setWorkspaceAttempt((count) => count + 1);
+              } else {
+                retryPackage();
+              }
+            }}
+          >
+            {t("retry")}
+          </Button>
+        </>
+      ) : !workspace && workspaces.length > 0 ? (
+        <section>
+          <h1 className="text-h1 text-foreground">{t("chooseStudio")}</h1>
+          {workspaces.map((w) => (
+            <Button
+              className="workspace-option"
+              key={w.id}
+              onClick={() => {
+                void storage.setActiveWorkspaceId(w.id).then(() => window.location.reload());
+              }}
+            >
+              {w.name} ↗
+            </Button>
+          ))}
+        </section>
+      ) : workspace && bookingRoute && !canManage && packageState?.status === "ready" ? (
+        <section>
+          <h1 className="text-h1 text-foreground">{t("staffJoined")}</h1>
+          <p>{t("staffAccess")}</p>
+        </section>
+      ) : packageState?.status === "denied" ||
+        knownSectionUnavailable ||
+        (!workspace && !bookingRoute) ? (
+        <section>
+          <h1 className="text-h1 text-foreground">{t("studioSectionUnavailable")}</h1>
+          <p>{t(workspace ? "studioAccessUnavailable" : "studioChooseFirst")}</p>
+          {!workspace && <Link to={prefix + "/app"}>{t("schedule")}</Link>}
+        </section>
+      ) : workspace && sectionLink?.ownerRoute ? (
+        <Navigate
+          to={{
+            pathname: sectionLink.ownerRoute,
+            search: new URLSearchParams({ workspaceId: workspace.id, lang: locale }).toString(),
+          }}
+          replace
+        />
+      ) : workspace && section === "team" ? (
+        <StaffSelfService
+          key={workspace.id}
+          client={staffClient}
+          locale={locale}
+          tasksHref={prefix + "/app/tasks"}
+        />
+      ) : workspace && section === "daily-work" ? (
+        templatesRoute ? (
+          <RecurringChecklists
+            key={workspace.id}
+            client={checklistsClient}
+            tasksClient={tasksClient}
+            locale={locale}
+            backHref={prefix + "/app/tasks"}
+          />
+        ) : (
+          <DailyWork
+            key={workspace.id}
+            client={tasksClient}
+            creationGuidance={getTaskCreationGuidance(workspace.id)}
+            locale={locale}
+            templatesHref={prefix + "/app/tasks/templates"}
+          />
+        )
+      ) : setup ? (
+        <>
+          <SetupForm
+            embedded={embedded}
+            draft={draft}
+            onDraftSaved={setDraft}
+            workspace={workspace}
+            studio={studio}
+            onWorkspace={async (next, action) => {
+              if (onWorkspaceSaved) {
+                if (!onWorkspaceSaved(next, action)) {
+                  return false;
+                }
+              } else {
+                await storage.setActiveWorkspaceId(next.id);
+              }
+              setWorkspace(next);
+              setCanManage(true);
+              return true;
+            }}
+            onSaved={(s) => {
+              setDraft(null);
+              setStudio(s);
+              retryPackage();
+              navigate(`${prefix}/app`);
+            }}
+          />
+          {workspace ? <StaffInvitations workspaceId={workspace.id} /> : null}
+        </>
+      ) : (
+        <>
+          {workspace && (
+            <StudioAgenda
+              reviewsEnabled={embedded}
+              key={`${workspace.id}:${location.pathname}`}
+              workspaceId={workspace.id}
+              studio={studio}
+              publicBooking={
+                <div className="live-card">
+                  <div>
+                    <span className="status-dot" />
+                    <strong>{t("live")}</strong>
+                    <p>{bookingLink(studio.slug)}</p>
+                  </div>
+                  <div className="actions">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="button secondary small"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(bookingLink(studio.slug))
+                          .then(() => setCopied(true));
+                      }}
+                    >
+                      {t(copied ? "copied" : "copy")}
+                    </Button>
+                    <a
+                      className="button small"
+                      href={bookingLink(studio.slug)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t("openBooking")} ↗
+                    </a>
+                  </div>
+                </div>
+              }
+              showWeek={location.pathname.endsWith("/calendar")}
+            />
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return content;
+  }
+
   return (
     <div className="studio-layout">
       <aside className="sidebar">
-        <Logo home={embedded ? "/openbuk" : "/"} />
+        <Logo />
         <p className="eyebrow">{studio?.studioName ?? t("studio")}</p>
         <a href="#studio-main" className="studio-skip-link">
           {t("skipToStudioContent")}
@@ -201,177 +386,19 @@ export default function StudioPage({
         </nav>
         <div className="sidebar-bottom">
           <LanguageSwitch />
-          <button
+          <Button
+            variant="ghost"
             className="text-button"
             onClick={() => {
               void auth.signout().then(() => navigate(`${prefix}/login`));
             }}
           >
             {t("logout")}
-          </button>
+          </Button>
         </div>
       </aside>
       <main id="studio-main" className="studio-main" tabIndex={-1}>
-        {!online && (
-          <p className="error" role="status">
-            {t("studioOffline")}
-          </p>
-        )}
-        {loading || (workspace && (!packageState || packageState.status === "loading")) ? (
-          bookingRoute ? (
-            <StudioScheduleLoading fullView />
-          ) : (
-            <Loading />
-          )
-        ) : failed || packageState?.status === "error" ? (
-          <>
-            <ErrorMessage />
-            <button
-              className="button"
-              onClick={() => {
-                if (failed) {
-                  setWorkspaceAttempt((count) => count + 1);
-                } else {
-                  retryPackage();
-                }
-              }}
-            >
-              {t("retry")}
-            </button>
-          </>
-        ) : !workspace && workspaces.length > 0 ? (
-          <section>
-            <h1>{t("chooseStudio")}</h1>
-            {workspaces.map((w) => (
-              <button
-                className="workspace-option"
-                key={w.id}
-                onClick={() => {
-                  void storage.setActiveWorkspaceId(w.id).then(() => window.location.reload());
-                }}
-              >
-                {w.name} ↗
-              </button>
-            ))}
-          </section>
-        ) : workspace && bookingRoute && !canManage && packageState?.status === "ready" ? (
-          <section>
-            <h1>{t("staffJoined")}</h1>
-            <p>{t("staffAccess")}</p>
-          </section>
-        ) : packageState?.status === "denied" ||
-          knownSectionUnavailable ||
-          (!workspace && !bookingRoute) ? (
-          <section>
-            <h1>{t("studioSectionUnavailable")}</h1>
-            <p>{t(workspace ? "studioAccessUnavailable" : "studioChooseFirst")}</p>
-            {!workspace && <Link to={prefix + "/app"}>{t("schedule")}</Link>}
-          </section>
-        ) : workspace && sectionLink?.ownerRoute ? (
-          <Navigate
-            to={{
-              pathname: sectionLink.ownerRoute,
-              search: new URLSearchParams({ workspaceId: workspace.id, lang: locale }).toString(),
-            }}
-            replace
-          />
-        ) : workspace && section === "team" ? (
-          <StaffSelfService
-            key={workspace.id}
-            client={staffClient}
-            locale={locale}
-            tasksHref={prefix + "/app/tasks"}
-          />
-        ) : workspace && section === "daily-work" ? (
-          templatesRoute ? (
-            <RecurringChecklists
-              key={workspace.id}
-              client={checklistsClient}
-              tasksClient={tasksClient}
-              locale={locale}
-              backHref={prefix + "/app/tasks"}
-            />
-          ) : (
-            <DailyWork
-              key={workspace.id}
-              client={tasksClient}
-              creationGuidance={getTaskCreationGuidance(workspace.id)}
-              locale={locale}
-              templatesHref={prefix + "/app/tasks/templates"}
-            />
-          )
-        ) : setup ? (
-          <>
-            <SetupForm
-              draft={draft}
-              onDraftSaved={setDraft}
-              workspace={workspace}
-              studio={studio}
-              onWorkspace={async (next) => {
-                if (onWorkspaceSaved) {
-                  onWorkspaceSaved(next);
-                } else {
-                  await storage.setActiveWorkspaceId(next.id);
-                }
-                setWorkspace(next);
-                setCanManage(true);
-              }}
-              onSaved={(s) => {
-                setDraft(null);
-                setStudio(s);
-                retryPackage();
-                navigate(`${prefix}/app`);
-              }}
-            />
-            {workspace ? <StaffInvitations workspaceId={workspace.id} /> : null}
-          </>
-        ) : (
-          <>
-            <div className="page-heading">
-              <div>
-                <p className="eyebrow">{studio.studioName}</p>
-                <h1>{t(location.pathname.endsWith("/calendar") ? "calendar" : "today")}</h1>
-                <p className="muted">{t("scheduleIntro")}</p>
-              </div>
-            </div>
-            <div className="live-card">
-              <div>
-                <span className="status-dot" />
-                <strong>{t("live")}</strong>
-                <p>{bookingLink(studio.slug)}</p>
-              </div>
-              <div className="actions">
-                <button
-                  className="button secondary small"
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(bookingLink(studio.slug))
-                      .then(() => setCopied(true));
-                  }}
-                >
-                  {t(copied ? "copied" : "copy")}
-                </button>
-                <a
-                  className="button small"
-                  href={bookingLink(studio.slug)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t("openBooking")} ↗
-                </a>
-              </div>
-            </div>
-            {workspace && (
-              <StudioAgenda
-                reviewsEnabled={embedded}
-                key={`${workspace.id}:${location.pathname}`}
-                workspaceId={workspace.id}
-                studio={studio}
-                showWeek={location.pathname.endsWith("/calendar")}
-              />
-            )}
-          </>
-        )}
+        {content}
       </main>
     </div>
   );

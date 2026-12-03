@@ -38,7 +38,11 @@ test("reviews a move and cancellation and preserves the booking draft after a re
     ).ok()
   ).toBe(true);
 
-  await page.goto("/openbuk/app/settings?lang=en");
+  await page.goto("/apps");
+  await page.getByRole("button", { name: "Open: Booking", exact: true }).click();
+  await expect(page).toHaveURL(/\/booking\/bookings/);
+  await page.getByRole("link", { name: "Studio settings", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Studio settings", exact: true })).toBeVisible();
   await page.getByLabel("Studio name", { exact: true }).fill(studio);
   await page.getByLabel("Time zone", { exact: true }).fill("Europe/Berlin");
   await page.getByLabel("Service name", { exact: true }).fill("Consultation");
@@ -49,6 +53,14 @@ test("reviews a move and cancellation and preserves the booking draft after a re
     .getAttribute("href");
   expect(publicUrl).toBeTruthy();
   const slug = new URL(publicUrl!, page.url()).pathname.split("/").at(-1);
+
+  await page.getByRole("link", { name: "All apps", exact: true }).click();
+  await expect(page.getByRole("link", { name: "OpenBuk Studio", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open: Booking", exact: true }).click();
+  await expect(page).toHaveURL(/\/openbuk\/app(?:\?|$)/);
+  await expect(page.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Studio navigation" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "All apps", exact: true })).toBeVisible();
 
   const future = new Date();
   future.setUTCDate(future.getUTCDate() + ((8 - future.getUTCDay()) % 7 || 7));
@@ -127,12 +139,21 @@ test("reviews a move and cancellation and preserves the booking draft after a re
     reducedMotion: "reduce",
   });
   try {
+    await mobile.addInitScript(() => {
+      localStorage.setItem(
+        "Corely One ERP-theme",
+        JSON.stringify({ state: { theme: "light" }, version: 0 })
+      );
+    });
     const phone = await mobile.newPage();
     await phone.goto("/openbuk/app?lang=en");
     await phone.getByLabel("Date", { exact: true }).fill(day);
     const record = phone
       .getByRole("article")
       .filter({ has: phone.getByRole("heading", { name: "Agenda guest", exact: true }) });
+    await expect(phone.locator("html")).toHaveClass(/\blight\b/);
+    await expect(record).toBeVisible();
+    await phone.screenshot({ path: testInfo.outputPath("agenda-day-mobile.png") });
     await record.getByRole("button", { name: "Cancel appointment" }).click();
     const cancellation = phone.getByRole("region", { name: "Cancel appointment" });
     await expect(cancellation).toContainText("Cancelling frees this time");
@@ -164,4 +185,20 @@ test("reviews a move and cancellation and preserves the booking draft after a re
   });
   expect([400, 403, 404]).toContain(unknownWorkspace.status());
   expect(await unknownWorkspace.text()).not.toContain("Agenda guest");
+
+  const secondWorkspaceName = `Standard ${studio}`;
+  const created = await page.request.post("/api/workspaces", {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { name: secondWorkspaceName, kind: "COMPANY", countryCode: "DE", currency: "EUR" },
+  });
+  expect(created.ok()).toBe(true);
+  await page.reload();
+  await page.locator('[data-testid="workspace-switcher-trigger"]:visible').click();
+  await page.getByRole("menuitem", { name: new RegExp(secondWorkspaceName) }).click();
+  await expect(page.locator('[data-testid="workspace-switcher-trigger"]:visible')).toContainText(
+    secondWorkspaceName
+  );
+  await page.getByRole("link", { name: "All apps", exact: true }).click();
+  await page.getByRole("button", { name: "Open: Booking", exact: true }).click();
+  await expect(page).toHaveURL(/\/booking\/bookings/);
 });

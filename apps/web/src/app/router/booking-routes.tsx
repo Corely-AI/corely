@@ -1,5 +1,6 @@
 import React from "react";
 import { Route } from "react-router-dom";
+import { BookingEntry } from "../../modules/openbuk/booking-entry";
 import { BookingsPage } from "../../modules/booking/screens/BookingsPage";
 import BookingDetailPage from "../../modules/booking/screens/BookingDetailPage";
 import BookingEditorPage from "../../modules/booking/screens/BookingEditorPage";
@@ -13,6 +14,7 @@ import BookingPublicPageRedirect from "../../modules/booking/screens/BookingPubl
 
 export const bookingRoutes = (
   <>
+    <Route path="/booking" element={<BookingEntry />} />
     <Route path="/booking/bookings" element={<BookingsPage />} />
     <Route path="/booking/bookings/new" element={<BookingEditorPage />} />
     <Route path="/booking/bookings/:id" element={<BookingDetailPage />} />
