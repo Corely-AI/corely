@@ -17,7 +17,7 @@ A separate CRM deployment or new host is outside this rollout.
 | 1         | [#612 Provision new organizations](https://github.com/Corely-AI/corely/issues/612)       | Independent                        | Verify signup, host provisioning, launcher, rollback, existing inactivity and authorized access. |
 | 1         | [#614 Access](https://github.com/Corely-AI/corely/issues/614)                            | Independent                        | Verify application and job rights with positive and negative scope tests.                        |
 | 1         | [#615 Party-backed records](https://github.com/Corely-AI/corely/issues/615)              | #614                               | Use the same Party IDs across CRM and Customers. Cover archive/restore and company links.        |
-| 1         | [#616 Lead conversion](https://github.com/Corely-AI/corely/issues/616)                   | #615                               | Verify conversion without a deal plus concurrent retries and visible resulting links.            |
+| 1         | [#616 Lead conversion](https://github.com/Corely-AI/corely/issues/616)                   | #615                               | Verify optional Deal creation, persisted Party links and concurrent retries.                     |
 | 2         | [#617 Pipeline lifecycle](https://github.com/Corely-AI/corely/issues/617)                | #614                               | Migrate one legacy pipeline into the default and preserve recorded deals and history.            |
 | 2         | [#618 Board experience](https://github.com/Corely-AI/corely/issues/618)                  | #617                               | Verify cross-stage movement, rollback, persistence, currency totals and keyboard operation.      |
 | 2         | [#619 Tables and saved views](https://github.com/Corely-AI/corely/issues/619)            | #614                               | Reload shared and personal views, preserve scoped filters and check edit errors.                 |
@@ -66,12 +66,19 @@ level recorded in its ticket. [Corely engineering guide](../../engineering-guide
   access, load, performance, accessibility, upgrade and rollback evidence on existing surfaces.
   Self-hosted release and operational acceptance are separate from implementation delivery.
 
+## Lead status configuration
+
+CRM owns Lead qualification and uses the fixed
+[`LeadStatus` contract](../../../packages/contracts/src/crm/lead.types.ts) at the baseline.
+Configurable Lead statuses are deferred. If prioritized, track them in a dedicated CRM work item
+with acceptance checks for preserving existing Lead statuses and conversion behavior.
+
 ## Required scenario coverage
 
 | Scenario                              | Primary work item     | Observable outcome                                                                               |
 | ------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
 | Party identity                        | #615                  | Person and company show the same authoritative IDs in CRM and Customers.                         |
-| Lead conversion                       | #616                  | Existing links persist and replay returns the same result.                                       |
+| Lead conversion                       | #616                  | Party links, including the Deal's `companyId`, survive reload. Retries return the same result.   |
 | Stage movement and concurrent updates | #617, #618            | Stage and history persist on reload. A stale browser receives actionable conflict feedback.      |
 | Saved views                           | #619                  | Filter, sort and column selection persist and respect visibility.                                |
 | Tasks, notes and attachments          | #620                  | Related records show authorized items in the correct chronological scope.                        |
