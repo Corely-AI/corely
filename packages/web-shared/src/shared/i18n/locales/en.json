@@ -3131,7 +3131,10 @@
     }
   },
   "crm": {
-    "board": { "weighted": "Weighted {{amount}}" },
+    "board": {
+      "totalsUnavailable": "Board totals are unavailable.",
+      "weighted": "Weighted {{amount}}"
+    },
     "pipelineManagement": {
       "conflicts": {
         "destinationRequired": "Choose an open destination stage for the affected deals.",

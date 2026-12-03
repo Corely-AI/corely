@@ -3095,7 +3095,10 @@
     }
   },
   "crm": {
-    "board": { "weighted": "Gewichtet {{amount}}" },
+    "board": {
+      "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
+      "weighted": "Gewichtet {{amount}}"
+    },
     "pipelineManagement": {
       "conflicts": {
         "destinationRequired": "Wählen Sie eine offene Zielphase für die betroffenen Deals aus.",

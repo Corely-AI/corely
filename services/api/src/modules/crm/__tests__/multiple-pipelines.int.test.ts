@@ -484,5 +484,31 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       "board-097",
       "board-099",
     ]);
+
+    await db.client.deal.create({
+      data: {
+        id: "board-existing-qualified",
+        tenantId,
+        partyId,
+        title: "Existing qualified",
+        pipelineId: "default",
+        stageId: "qualified",
+        boardPosition: 1000000,
+      },
+    });
+    await api
+      .post("/crm/deals/board-011/move-stage")
+      .set(auth)
+      .send({ newStageId: "qualified", expectedVersion: 0 })
+      .expect(201);
+    const qualified = await api
+      .get("/crm/deals")
+      .set(auth)
+      .query({ pipelineId: "default", stageId: "qualified", boardOrder: true })
+      .expect(200);
+    expect(qualified.body.items.map((row: { id: string }) => row.id)).toEqual([
+      "board-existing-qualified",
+      "board-011",
+    ]);
   });
 });

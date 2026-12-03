@@ -190,6 +190,16 @@ export class DealPipelineService {
     tx: TransactionContext
   ) {
     await this.deals.update(ctx.tenantId, deal, tx);
+    if (deal.stageId !== fromStageId) {
+      await this.deals.reorder(
+        ctx.tenantId,
+        deal.id,
+        deal.pipelineId,
+        deal.stageId,
+        { beforeDealId: null },
+        tx
+      );
+    }
     await this.deals.recordStageTransition(
       {
         tenantId: ctx.tenantId,

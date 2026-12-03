@@ -342,10 +342,11 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
 
     if (position !== undefined && position >= minPosition && position <= maxPosition) {
       if (current.boardPosition !== position) {
-        await client.deal.updateMany({
-          where: { ...stage, id: dealId },
-          data: { boardPosition: position },
-        });
+        await client.$executeRaw`
+          UPDATE crm."Deal" SET "boardPosition" = ${position}
+          WHERE id = ${dealId} AND "tenantId" = ${tenantId}
+            AND "pipelineId" = ${pipelineId} AND "stageId" = ${stageId}
+        `;
       }
       return;
     }

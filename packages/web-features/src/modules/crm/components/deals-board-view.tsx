@@ -137,7 +137,7 @@ export function DealsBoardView({
   }
 
   // ── Loading state ──────────────────────────────────────────────────────────
-  if (isLoading || board.query.isPending || board.totals.isPending) {
+  if (isLoading || board.query.isPending) {
     return (
       <LoadingSkeleton label={t("common.loading")}>
         <div className="flex gap-4 overflow-x-auto pb-4 px-1">
@@ -150,7 +150,7 @@ export function DealsBoardView({
   }
 
   // ── Error state ────────────────────────────────────────────────────────────
-  if (isError || (board.query.isError && !board.query.data) || board.totals.isError) {
+  if (isError || (board.query.isError && !board.query.data)) {
     return (
       <div
         className="flex flex-col items-center justify-center py-16 gap-4 text-muted-foreground"
@@ -218,11 +218,27 @@ export function DealsBoardView({
             deals={dealsByStage[stage.id] ?? []}
             canManage={canManage && !board.move.isPending}
             newDealPath={newDealPath}
-            totals={board.totals.data?.stages.find((item) => item.stageId === stage.id)}
+            showTotals={board.totals.isSuccess}
+            totals={
+              board.totals.isSuccess
+                ? board.totals.data.stages.find((item) => item.stageId === stage.id)
+                : undefined
+            }
           />
         ))}
       </div>
 
+      {board.totals.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+        >
+          <span>{t("crm.board.totalsUnavailable")}</span>
+          <Button variant="outline" onClick={() => void board.totals.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
       {board.query.isFetchNextPageError && (
         <p role="alert" className="text-sm text-muted-foreground">
           {uiCopy("failed-to-load-deals")}
