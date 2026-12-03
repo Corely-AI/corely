@@ -43,13 +43,13 @@ async function scheduleWithCloudTasks(
   }
 
   const requestedRunAt = input.runAt ?? new Date();
-  const { effectivePayload, effectiveRunAt } = applyCheckpointIfNeeded(
+  const { effectivePayload, effectiveRunAt, checkpoint } = applyCheckpointIfNeeded(
     input.jobName,
     input.payload,
     requestedRunAt,
     Date.now()
   );
-  const endpoint = `${config.baseUrl}${pathForJob(input.jobName)}`;
+  const endpoint = `${config.baseUrl}${pathForJob(input.jobName, checkpoint)}`;
   const taskName =
     input.idempotencyKey && input.idempotencyKey.trim().length > 0
       ? `${config.queuePath}/tasks/${taskIdFor(input.jobName, input.idempotencyKey)}`
@@ -62,6 +62,7 @@ async function scheduleWithCloudTasks(
       url: endpoint,
       headers: {
         "Content-Type": "application/json",
+        ...tenantHeaders(input),
         ...(config.serviceToken ? { "x-service-token": config.serviceToken } : {}),
       },
       body: Buffer.from(JSON.stringify(effectivePayload)),
@@ -127,6 +128,7 @@ async function triggerDirectly(input: ScheduleWorkerJobInput): Promise<ScheduleW
       method: "POST",
       headers: {
         "content-type": "application/json",
+        ...tenantHeaders(input),
         ...(process.env.WORKER_API_SERVICE_TOKEN
           ? { "x-service-token": process.env.WORKER_API_SERVICE_TOKEN }
           : {}),
@@ -162,11 +164,26 @@ function resolveApiBaseUrl(): string | null {
   return raw ? raw.replace(/\/$/, "") : null;
 }
 
-function pathForJob(job: WorkerJobName): string {
+function tenantHeaders({ jobName, payload }: ScheduleWorkerJobInput): Record<string, string> {
+  if (
+    jobName === "crm.sequence.executeStep" &&
+    payload &&
+    typeof payload === "object" &&
+    "tenantId" in payload &&
+    typeof payload.tenantId === "string"
+  ) {
+    return { "x-tenant-id": payload.tenantId };
+  }
+  return {};
+}
+
+function pathForJob(job: WorkerJobName, checkpoint = false): string {
   if (job === "worker.tick") {
     return "/internal/background/outbox/run";
   }
-  return "/internal/crm/sequences/execute-step";
+  return checkpoint
+    ? "/internal/crm/sequences/execute-step-checkpoint"
+    : "/internal/crm/sequences/execute-step";
 }
 
 function taskIdFor(job: WorkerJobName, idempotencyKey: string): string {
@@ -183,7 +200,7 @@ function applyCheckpointIfNeeded(
   payload: unknown,
   requestedRunAt: Date,
   nowMs: number
-): { effectivePayload: unknown; effectiveRunAt: Date } {
+): { effectivePayload: unknown; effectiveRunAt: Date; checkpoint?: boolean } {
   if (job !== "crm.sequence.executeStep") {
     return { effectivePayload: payload, effectiveRunAt: requestedRunAt };
   }
@@ -223,6 +240,7 @@ function applyCheckpointIfNeeded(
       originalRunAt: requestedRunAt.toISOString(),
     },
     effectiveRunAt: horizonAt,
+    checkpoint: true,
   };
 }
 

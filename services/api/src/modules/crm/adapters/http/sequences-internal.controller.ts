@@ -36,6 +36,16 @@ export class SequencesInternalController {
     return RunSequenceStepsOutputSchema.parse(mapResultToHttp(result));
   }
 
+  @Post("execute-step-checkpoint")
+  async executeCheckpoint(@Body() body: unknown, @Req() req: Request) {
+    const input = ExecuteSequenceStepInputSchema.extend({
+      checkpoint: z.literal(true),
+      originalRunAt: z.string().datetime(),
+    }).parse(body ?? {});
+    const result = await this.executeSequenceStep.execute(input, buildUseCaseContext(req));
+    return mapResultToHttp(result);
+  }
+
   @Post("execute-step")
   async executeStep(@Body() body: unknown, @Req() req: Request) {
     const parsed = ExecuteSequenceStepInputSchema.parse(body ?? {});

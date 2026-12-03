@@ -87,7 +87,7 @@ const ctx: UseCaseContext = {
 };
 
 describe("ExecuteSequenceStepUseCase", () => {
-  const setup = (canceled = false) => {
+  const setup = (canceled = false, enabled = true) => {
     vi.mocked(scheduleCrmSequenceStep).mockReset().mockResolvedValue(true);
     const now = new Date("2026-03-02T10:00:00.000Z");
     const enrollment: EnrollmentWithRelations = {
@@ -158,7 +158,7 @@ describe("ExecuteSequenceStepUseCase", () => {
       outbox,
       clock,
       idGenerator,
-      { isAppEnabled: vi.fn().mockResolvedValue(true) }
+      { isAppEnabled: vi.fn().mockResolvedValue(enabled) }
     );
 
     return { enrollment, useCase, activityRepo, outbox, audit };
@@ -193,38 +193,41 @@ describe("ExecuteSequenceStepUseCase", () => {
     }
   });
 
-  it("reschedules a matching future checkpoint without executing the step", async () => {
-    const { enrollment, useCase, activityRepo } = setup();
-    const dueAt = new Date("2026-04-02T10:00:00.000Z");
-    enrollment.nextExecutionAt = dueAt;
+  it.each([true, false])(
+    "continues a matching future checkpoint with CRM enabled: %s",
+    async (enabled) => {
+      const { enrollment, useCase, activityRepo } = setup(false, enabled);
+      const dueAt = new Date("2026-04-02T10:00:00.000Z");
+      enrollment.nextExecutionAt = dueAt;
 
-    const checkpoint = {
-      enrollmentId: enrollment.id,
-      stepId: "step-1",
-      checkpoint: true,
-      originalRunAt: dueAt.toISOString(),
-      checkpointSequence: 2,
-    };
-    expect(await useCase.execute(checkpoint, ctx)).toMatchObject({ value: { status: "noop" } });
-    expect(scheduleCrmSequenceStep).toHaveBeenCalledWith(
-      expect.objectContaining({ tenantId: ctx.tenantId, runAt: dueAt, checkpointSequence: 3 })
-    );
-    expect(activityRepo.create).not.toHaveBeenCalled();
+      const checkpoint = {
+        enrollmentId: enrollment.id,
+        stepId: "step-1",
+        checkpoint: true,
+        originalRunAt: dueAt.toISOString(),
+        checkpointSequence: 2,
+      };
+      expect(await useCase.execute(checkpoint, ctx)).toMatchObject({ value: { status: "noop" } });
+      expect(scheduleCrmSequenceStep).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: ctx.tenantId, runAt: dueAt, checkpointSequence: 3 })
+      );
+      expect(activityRepo.create).not.toHaveBeenCalled();
 
-    expect(
-      await useCase.execute(
-        {
-          ...checkpoint,
-          originalRunAt: "2026-04-03T10:00:00.000Z",
-        },
-        ctx
-      )
-    ).toMatchObject({ value: { status: "noop" } });
-    expect(scheduleCrmSequenceStep).toHaveBeenCalledTimes(1);
+      expect(
+        await useCase.execute(
+          {
+            ...checkpoint,
+            originalRunAt: "2026-04-03T10:00:00.000Z",
+          },
+          ctx
+        )
+      ).toMatchObject({ value: { status: "noop" } });
+      expect(scheduleCrmSequenceStep).toHaveBeenCalledTimes(1);
 
-    vi.mocked(scheduleCrmSequenceStep).mockResolvedValueOnce(false);
-    expect(await useCase.execute(checkpoint, ctx)).toMatchObject({
-      error: { code: "EXTERNAL_SERVICE_ERROR" },
-    });
-  });
+      vi.mocked(scheduleCrmSequenceStep).mockResolvedValueOnce(false);
+      expect(await useCase.execute(checkpoint, ctx)).toMatchObject({
+        error: { code: "EXTERNAL_SERVICE_ERROR" },
+      });
+    }
+  );
 });

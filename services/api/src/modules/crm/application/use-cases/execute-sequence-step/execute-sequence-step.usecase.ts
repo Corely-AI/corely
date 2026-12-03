@@ -64,7 +64,8 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<ExecuteSequenceStepOutput, UseCaseError>> {
     const tenantId = ctx.tenantId;
-    if (!(await this.entitlements.isAppEnabled(tenantId, "crm"))) {
+    const enabled = await this.entitlements.isAppEnabled(tenantId, "crm");
+    if (!enabled && !input.checkpoint) {
       return ok({ status: "noop" });
     }
     const enrollment = await this.enrollmentRepo.findById(tenantId, input.enrollmentId);
@@ -76,6 +77,9 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
       (step) => step.stepOrder === enrollment.currentStepOrder
     );
     if (!currentStep) {
+      if (!enabled) {
+        return ok({ status: "noop" });
+      }
       await this.enrollmentRepo.updateStatus(
         tenantId,
         enrollment.id,
@@ -120,6 +124,10 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
           return err(new ExternalServiceError("Could not reschedule the CRM sequence checkpoint"));
         }
       }
+      return ok({ status: "noop" });
+    }
+
+    if (!enabled) {
       return ok({ status: "noop" });
     }
 
