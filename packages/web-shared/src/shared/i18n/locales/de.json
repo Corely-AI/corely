@@ -3095,6 +3095,44 @@
     }
   },
   "crm": {
+    "table": {
+      "all": "Alle",
+      "controls": "Tabellenansichten und Filter",
+      "savedView": "Gespeicherte Ansicht",
+      "unsaved": "Aktuelle Tabelle",
+      "personal": "Persönlich",
+      "shared": "Geteilt",
+      "viewName": "Name der Ansicht",
+      "shareTenant": "Mit dieser Organisation teilen",
+      "saveNew": "Als neue Ansicht speichern",
+      "updateView": "Ansicht aktualisieren",
+      "deleteView": "Ansicht löschen",
+      "deleteConfirm": "Diese gespeicherte Ansicht löschen?",
+      "sort": "Sortieren nach",
+      "asc": "Aufsteigend",
+      "desc": "Absteigend",
+      "columns": "Sichtbare Spalten",
+      "caption": "Verkaufschancen",
+      "selectPage": "Diese Seite auswählen",
+      "selectRecord": "{{title}} auswählen",
+      "selected": "{{count}} auf dieser Seite ausgewählt",
+      "firstPage": "Erste Seite",
+      "nextPage": "Nächste Seite",
+      "editField": "{{field}} für {{title}} bearbeiten",
+      "invalidValue": "Gültigen Wert eingeben. Zum Neuladen abbrechen und erneut öffnen.",
+      "amountInput": "Betrag in Cent ({{currency}})",
+      "fields": {
+        "title": "Titel",
+        "stageId": "Phase",
+        "status": "Status",
+        "amountCents": "Betrag",
+        "currency": "Währung",
+        "probability": "Wahrscheinlichkeit (%)",
+        "expectedCloseDate": "Erwartetes Abschlussdatum",
+        "ownerUserId": "Verantwortlichen-ID",
+        "createdAt": "Erstellt"
+      }
+    },
     "board": { "weighted": "Gewichtet {{amount}}" },
     "pipelineManagement": {
       "conflicts": {

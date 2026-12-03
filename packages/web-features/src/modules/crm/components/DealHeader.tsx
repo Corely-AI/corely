@@ -12,6 +12,7 @@ import { MoreHorizontal, Copy, Pencil, Trophy, XOctagon } from "lucide-react";
 import { formatMoney, formatDate } from "@corely/web-shared/shared/lib/formatters";
 import type { DealDto } from "@corely/contracts";
 import { DealStatusBadge } from "./DealStatusBadge";
+import { DealEditableCell } from "./deal-editable-cell";
 import { DealStageSelect } from "./DealStageSelect";
 import { useTranslation } from "react-i18next";
 
@@ -57,7 +58,9 @@ export const DealHeader: React.FC<DealHeaderProps> = ({
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="space-y-2">
         <div className="flex items-center gap-3">
-          <h1 className="text-h1 text-foreground">{deal.title}</h1>
+          <DealEditableCell deal={deal} field="title" enabled={!!onEdit}>
+            <h1 className="text-h1 text-foreground">{deal.title}</h1>
+          </DealEditableCell>
           <DealStatusBadge status={deal.status} />
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">

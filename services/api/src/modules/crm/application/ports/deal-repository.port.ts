@@ -1,6 +1,11 @@
 import { type DealAggregate, type DealStatus } from "../../domain/deal.aggregate";
 import type { TransactionContext } from "@corely/kernel";
-import type { DealBoardTotals, DealPipeline, PipelineConfig } from "@corely/contracts";
+import type {
+  DealBoardTotals,
+  DealPipeline,
+  PipelineConfig,
+  ListDealsInput,
+} from "@corely/contracts";
 
 export type DealStageTransition = {
   tenantId: string;
@@ -11,14 +16,7 @@ export type DealStageTransition = {
   transitionedAt: Date;
 };
 
-export type ListDealsFilters = {
-  partyId?: string;
-  stageId?: string;
-  pipelineId?: string;
-  boardOrder?: boolean;
-  status?: DealStatus;
-  ownerUserId?: string;
-};
+export type ListDealsFilters = Omit<ListDealsInput, "cursor" | "limit">;
 
 export type ListDealsResult = {
   items: DealAggregate[];

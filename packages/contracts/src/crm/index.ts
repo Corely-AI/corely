@@ -13,6 +13,7 @@ export * from "./convert-lead.schema";
 // TODO: Add party operation schemas (create-party, update-party, list-parties, etc.)
 
 // Deal operations
+export * from "./deal-table.schema";
 export * from "./create-deal.schema";
 export * from "./update-deal.schema";
 export * from "./sequence.types";

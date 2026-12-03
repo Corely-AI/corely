@@ -7,7 +7,9 @@ import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { Button } from "@corely/ui";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
-import { DealCard } from "../components/DealCard";
+import { DealsTable } from "../components/deals-table";
+import { DealTableToolbar } from "../components/deal-table-toolbar";
+import { useDealTableState } from "../hooks/use-deal-table-state";
 import { DealsBoardView } from "../components/deals-board-view";
 import { useDealsList } from "../hooks/use-deals-list";
 import { useDealPipelines } from "../hooks/use-deal-pipeline";
@@ -58,13 +60,27 @@ export default function DealsPage() {
         } else {
           updated.set("pipeline", id);
         }
+        updated.delete("cursor");
+        updated.delete("stage");
+        updated.delete("savedView");
         return updated;
       },
       { replace: true }
     );
   }
 
-  const listParams = { pageSize: 100, pipelineId };
+  const table = useDealTableState(pipelineId);
+  const listParams =
+    view === "list"
+      ? {
+          pageSize: 25,
+          pipelineId,
+          ...table.state.filters,
+          sortBy: table.state.sortBy,
+          sortDirection: table.state.sortDirection,
+          cursor: table.cursor,
+        }
+      : { pageSize: 100, pipelineId };
   const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
   const deals = dealsData?.deals ?? [];
   const stages = pipeline?.stages ?? [];
@@ -189,6 +205,14 @@ export default function DealsPage() {
         </div>
       )}
 
+      {view === "list" && (
+        <DealTableToolbar
+          state={table.state}
+          onChange={table.update}
+          selectedId={table.savedViewId}
+          stages={stages}
+        />
+      )}
       {view === "board" ? (
         <DealsBoardView
           deals={deals}
@@ -206,11 +230,13 @@ export default function DealsPage() {
       ) : isLoading ? (
         /* List loading skeleton */
         <div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+          className="space-y-2"
+          role="status"
+          aria-label={t("common.loading")}
           data-testid="crm-deals-list-skeleton"
         >
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-32 bg-muted/50 rounded-xl animate-pulse" />
+            <div key={i} className="h-12 bg-muted/50 rounded-xl motion-safe:animate-pulse" />
           ))}
         </div>
       ) : isError ? (
@@ -220,6 +246,11 @@ export default function DealsPage() {
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               {uiCopy("try-again")}
             </Button>
+            {table.cursor && (
+              <Button variant="outline" onClick={() => table.page()}>
+                {t("crm.table.firstPage")}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : deals.length === 0 ? (
@@ -233,19 +264,16 @@ export default function DealsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-          data-testid="crm-deals-list"
-        >
-          {deals.map((deal) => (
-            <DealCard
-              key={deal.id}
-              deal={deal}
-              stageLabel={stages.find(({ id }) => id === deal.stageId)?.name}
-              onClick={() => navigate(`/crm/deals/${deal.id}`)}
-            />
-          ))}
-        </div>
+        <DealsTable
+          key={JSON.stringify(listParams)}
+          deals={deals}
+          columns={table.state.columns}
+          stages={stages}
+          canManage={canManage}
+          cursor={table.cursor}
+          nextCursor={dealsData?.nextCursor}
+          onPage={table.page}
+        />
       )}
       {dialog && (
         <DealPipelineDialog

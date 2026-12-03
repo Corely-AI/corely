@@ -1,5 +1,7 @@
 import type {
   CreateDealInput,
+  EditDealCell,
+  ListDealsInput,
   DealBoardTotals,
   ReorderDeal,
   CreateDealPipeline,
@@ -20,6 +22,10 @@ import { apiClient } from "./api-client";
 import { unwrapDealResponse } from "./crm-api.utils";
 
 export const crmDealsApi = {
+  async editDealCell(id: string, input: EditDealCell): Promise<DealDto> {
+    return unwrapDealResponse(await apiClient.post<unknown>(`/crm/deals/${id}/edit-cell`, input));
+  },
+
   async getBoardTotals(pipelineId: string): Promise<DealBoardTotals> {
     return DealBoardTotalsSchema.parse(
       await apiClient.get<unknown>(
@@ -104,17 +110,16 @@ export const crmDealsApi = {
     return unwrapDealResponse(response);
   },
 
-  async listDeals(params?: {
-    pipelineId?: string;
-    boardOrder?: boolean;
-    partyId?: string;
-    stageId?: string;
-    status?: string;
-    ownerUserId?: string;
-    cursor?: string;
-    pageSize?: number;
-  }): Promise<{ deals: DealDto[]; nextCursor?: string }> {
+  async listDeals(
+    params?: Omit<ListDealsInput, "limit" | "status"> & {
+      status?: string;
+      pageSize?: number;
+    }
+  ): Promise<{ deals: DealDto[]; nextCursor?: string }> {
     const queryParams = new URLSearchParams();
+    if (params?.q) {queryParams.set("q", params.q);}
+    if (params?.sortBy) {queryParams.set("sortBy", params.sortBy);}
+    if (params?.sortDirection) {queryParams.set("sortDirection", params.sortDirection);}
     if (params?.boardOrder) {
       queryParams.append("boardOrder", "true");
     }

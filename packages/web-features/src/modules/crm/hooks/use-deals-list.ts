@@ -1,15 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
-import type { DealDto } from "@corely/contracts";
+import type { DealDto, ListDealsInput } from "@corely/contracts";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 
-export type DealsListParams = {
-  pipelineId?: string;
-  partyId?: string;
-  stageId?: string;
+export type DealsListParams = Omit<ListDealsInput, "limit" | "status"> & {
   status?: string;
-  ownerUserId?: string;
   pageSize?: number;
 };
 
@@ -23,6 +19,7 @@ export function useDealsList(params?: DealsListParams) {
     meta: { persist: false },
     queryFn: () =>
       crmApi.listDeals({
+        ...params,
         pipelineId: params?.pipelineId,
         partyId: params?.partyId,
         stageId: params?.stageId,

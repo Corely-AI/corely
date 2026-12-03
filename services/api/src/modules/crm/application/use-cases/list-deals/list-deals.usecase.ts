@@ -37,6 +37,9 @@ export class ListDealsUseCase extends BaseUseCase<ListDealsInput, ListDealsOutpu
       stageId: input.stageId,
       pipelineId: input.pipelineId,
       boardOrder: input.boardOrder,
+      q: input.q,
+      sortBy: input.sortBy,
+      sortDirection: input.sortDirection,
       status: input.status,
       ownerUserId: input.ownerUserId,
     };

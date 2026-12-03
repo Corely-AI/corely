@@ -135,34 +135,38 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
   }
 
   async list(tenantId: string, filters: ListDealsFilters, pageSize = 20, cursor?: string) {
+    const where: Prisma.DealWhereInput = {
+      tenantId,
+      ...(filters.partyId ? { partyId: filters.partyId } : {}),
+      ...(filters.pipelineId ? { pipelineId: filters.pipelineId } : {}),
+      ...(filters.stageId ? { stageId: filters.stageId } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.ownerUserId ? { ownerUserId: filters.ownerUserId } : {}),
+      ...(filters.q ? { title: { contains: filters.q, mode: "insensitive" } } : {}),
+    };
     if (
       cursor &&
       !(await this.prisma.deal.findFirst({
-        where: { id: cursor, tenantId, pipelineId: filters.pipelineId, stageId: filters.stageId },
+        where: { ...where, id: cursor },
         select: { id: true },
       }))
-    ) {
-      throw new ValidationError("Invalid deal cursor");
-    }
+    )
+      {throw new ValidationError("Invalid deal cursor");}
+    const sort: Prisma.DealOrderByWithRelationInput = filters.sortBy
+      ? { [filters.sortBy]: filters.sortDirection ?? "desc" }
+      : { createdAt: "desc" };
     const rows = await this.prisma.deal.findMany({
-      where: {
-        tenantId,
-        ...(filters.partyId ? { partyId: filters.partyId } : {}),
-        ...(filters.pipelineId ? { pipelineId: filters.pipelineId } : {}),
-        ...(filters.stageId ? { stageId: filters.stageId } : {}),
-        ...(filters.status ? { status: filters.status } : {}),
-        ...(filters.ownerUserId ? { ownerUserId: filters.ownerUserId } : {}),
-      },
-      take: pageSize,
+      where,
+      take: pageSize + 1,
       skip: cursor ? 1 : 0,
       ...(cursor ? { cursor: { id: cursor } } : {}),
       orderBy: filters.boardOrder
         ? [{ boardPosition: "asc" }, { id: "asc" }]
-        : [{ createdAt: "desc" }, { id: "asc" }],
+        : [sort, { id: "asc" }],
     });
 
-    const items = rows.map(toAggregate);
-    return { items, nextCursor: items.length === pageSize ? (items.at(-1)?.id ?? null) : null };
+    const items = rows.slice(0, pageSize).map(toAggregate);
+    return { items, nextCursor: rows.length > pageSize ? (items.at(-1)?.id ?? null) : null };
   }
 
   async boardTotals(tenantId: string, pipelineId: string) {

@@ -5,6 +5,10 @@ import {
 import { DealBoardService } from "./application/services/deal-board.service";
 import { dealLossPolicies } from "./crm-extensions";
 import { type Provider } from "@nestjs/common";
+import { DealViewsService } from "./application/services/deal-views.service";
+import { DealCellEditService } from "./application/services/deal-cell-edit.service";
+import { DEAL_VIEW_REPO } from "./application/ports/deal-view-repository.port";
+import { PrismaDealViewRepoAdapter } from "./infrastructure/prisma/prisma-deal-view-repo.adapter";
 import {
   AUDIT_PORT,
   IDEMPOTENCY_PORT,
@@ -83,6 +87,9 @@ import { GetDealSummaryTool } from "./copilot/tools/get-deal-summary.tool";
 import { RecommendNextStepTool } from "./copilot/tools/recommend-next-step.tool";
 
 export const CRM_CORE_PROVIDERS: Provider[] = [
+  DealViewsService,
+  DealCellEditService,
+  { provide: DEAL_VIEW_REPO, useClass: PrismaDealViewRepoAdapter },
   DealBoardService,
   ChannelCatalogService,
   DealPipelineService,

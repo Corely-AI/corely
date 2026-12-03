@@ -3106,6 +3106,44 @@
     }
   },
   "crm": {
+    "table": {
+      "all": "Tất cả",
+      "controls": "Chế độ xem bảng và bộ lọc",
+      "savedView": "Chế độ xem đã lưu",
+      "unsaved": "Bảng hiện tại",
+      "personal": "Cá nhân",
+      "shared": "Dùng chung",
+      "viewName": "Tên chế độ xem",
+      "shareTenant": "Chia sẻ với tổ chức này",
+      "saveNew": "Lưu thành chế độ xem mới",
+      "updateView": "Cập nhật chế độ xem",
+      "deleteView": "Xóa chế độ xem",
+      "deleteConfirm": "Xóa chế độ xem đã lưu này?",
+      "sort": "Sắp xếp theo",
+      "asc": "Tăng dần",
+      "desc": "Giảm dần",
+      "columns": "Cột hiển thị",
+      "caption": "Cơ hội",
+      "selectPage": "Chọn trang này",
+      "selectRecord": "Chọn {{title}}",
+      "selected": "Đã chọn {{count}} trên trang này",
+      "firstPage": "Trang đầu",
+      "nextPage": "Trang tiếp",
+      "editField": "Sửa {{field}} của {{title}}",
+      "invalidValue": "Nhập giá trị hợp lệ. Hủy rồi mở lại để tải cơ hội đã thay đổi.",
+      "amountInput": "Số tiền theo đơn vị xu ({{currency}})",
+      "fields": {
+        "title": "Tiêu đề",
+        "stageId": "Giai đoạn",
+        "status": "Trạng thái",
+        "amountCents": "Số tiền",
+        "currency": "Tiền tệ",
+        "probability": "Xác suất (%)",
+        "expectedCloseDate": "Ngày dự kiến chốt",
+        "ownerUserId": "ID người phụ trách",
+        "createdAt": "Ngày tạo"
+      }
+    },
     "board": { "weighted": "Giá trị theo xác suất {{amount}}" },
     "pipelineManagement": {
       "conflicts": {

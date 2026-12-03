@@ -62,6 +62,27 @@ after closing its open deals. Archived pipelines remain available for viewing or
   update returns HTTP 409. A successful transition commits with its history, audit entry, and
   outbox event. Existing callers can still omit `expectedVersion`.
 
+## Deal tables and saved views
+
+The Deals list has cursor paging, title search, status/stage filters, typed sorting and visible-column
+selection. Filters, sorting, columns and paging remain in the URL. The board retains its manual
+ordering and pipeline scope. Editing a table cell refreshes table, board and detail caches.
+
+Use the edit button beside an open deal's title, amount, probability or expected close date.
+Enter submits; Escape cancels and restores focus. Amount editing uses integer cents in the deal's
+currency. Empty numeric/date values clear those fields. Title editing is also available on detail
+headers. Stale versions return a conflict, and failed edits keep their input for an explicit retry.
+
+Users with `crm.deals.read` can save personal table views. Shared views are visible to other users
+with CRM read access in the same tenant; creating, updating or deleting them additionally requires
+`crm.views.manage`. View visibility follows CRM's tenant-wide record scope. Selecting a view applies
+its saved query and columns. Editing the current table and choosing **Update view** saves the changes;
+**Save as new view** creates a separate personal or shared entry. Hiding a column changes presentation.
+
+Views use existing extension storage with schema version 1 and stable field IDs. Each scope holds
+at most 100 views. Mutations check versions and commit storage, replay, audit and outbox together.
+No database migration is needed for saved views. Deploy matching API and Backoffice versions.
+
 ## Defaults and self-hosted upgrades
 
 The workspace template includes Customers in the default install policy. CRM requires an enabled

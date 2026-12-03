@@ -3131,6 +3131,44 @@
     }
   },
   "crm": {
+    "table": {
+      "all": "All",
+      "controls": "Table views and filters",
+      "savedView": "Saved view",
+      "unsaved": "Current table",
+      "personal": "Personal",
+      "shared": "Shared",
+      "viewName": "View name",
+      "shareTenant": "Share with this organization",
+      "saveNew": "Save as new view",
+      "updateView": "Update view",
+      "deleteView": "Delete view",
+      "deleteConfirm": "Delete this saved view?",
+      "sort": "Sort by",
+      "asc": "Ascending",
+      "desc": "Descending",
+      "columns": "Visible columns",
+      "caption": "Deals",
+      "selectPage": "Select this page",
+      "selectRecord": "Select {{title}}",
+      "selected": "{{count}} selected on this page",
+      "firstPage": "First page",
+      "nextPage": "Next page",
+      "editField": "Edit {{field}} for {{title}}",
+      "invalidValue": "Enter a valid value. Cancel and reopen to reload a changed deal.",
+      "amountInput": "Amount in cents ({{currency}})",
+      "fields": {
+        "title": "Title",
+        "stageId": "Stage",
+        "status": "Status",
+        "amountCents": "Amount",
+        "currency": "Currency",
+        "probability": "Probability (%)",
+        "expectedCloseDate": "Expected close date",
+        "ownerUserId": "Owner ID",
+        "createdAt": "Created"
+      }
+    },
     "board": { "weighted": "Weighted {{amount}}" },
     "pipelineManagement": {
       "conflicts": {
