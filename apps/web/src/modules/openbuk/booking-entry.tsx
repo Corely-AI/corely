@@ -4,11 +4,11 @@ import { Navigate, useLocation } from "react-router-dom";
 import { hasPublicBooking, useBookingWorkspace } from "./use-booking-workspace";
 
 export function BookingEntry() {
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const location = useLocation();
   const checkStudio = hasPublicBooking(activeWorkspace);
   const state = useBookingWorkspace(checkStudio);
-  if (checkStudio && state.isLoading) {
+  if ((activeWorkspaceId && !activeWorkspace) || (checkStudio && state.isLoading)) {
     return <PageLoadingSkeleton variant="list" />;
   }
   return (
