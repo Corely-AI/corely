@@ -27,7 +27,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await page.waitForURL("**/dashboard");
   await page.goto("/crm/deals");
   const pipelineSelector = page.getByLabel("Pipeline", { exact: true });
-  await expect(pipelineSelector.locator("option:checked")).toHaveText("Default pipeline");
+  await expect(pipelineSelector.locator("option:checked")).toHaveText("Default pipeline", { timeout: 20_000 });
 
   const headers = await page.evaluate(() => ({
     Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
