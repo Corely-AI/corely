@@ -139,4 +139,9 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await testInfo.attach("table-mobile", { path: mobile, contentType: "image/png" });
   await page.reload();
   await expect(page.getByLabel("Saved view", { exact: true })).toHaveValue(/^SHARED:/);
+  page.once("dialog", async (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete view", exact: true }).click();
+  await expect(page.getByLabel("Saved view", { exact: true })).toHaveValue("");
+  await page.reload();
+  await expect(page.getByLabel("Saved view", { exact: true })).toHaveValue("");
 });
