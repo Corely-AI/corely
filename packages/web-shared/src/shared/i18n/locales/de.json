@@ -3096,7 +3096,7 @@
   },
   "crm": {
     "directory": {
-      "companyHelp": "Das Speichern eines Unternehmens ersetzt die aktuellen Unternehmensverknüpfungen. Wählen Sie Kein Unternehmen, um sie zu entfernen.",
+      "companyHelp": "Wenn Sie ein Unternehmen auswählen und speichern, werden alle bestehenden Unternehmensverknüpfungen dieser Person ersetzt. Wählen Sie Kein Unternehmen, um alle Verknüpfungen zu entfernen.",
       "people": "Personen",
       "companies": "Unternehmen",
       "newPerson": "Neue Person",

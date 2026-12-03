@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
-import type { PartyDto, PartyKind } from "@corely/contracts";
+import type { PartyDto, PartyKind, UpdateCustomerInput } from "@corely/contracts";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
@@ -18,16 +18,20 @@ export function CrmIdentityForm({ kind }: { kind: PartyKind }) {
     enabled: !!id,
     meta: { persist: false },
   });
-  if (id && query.isPending) {return <LoadingSkeleton variant="form" label={t("common.loading")} />;}
-  if (id && (!query.data || query.isError))
-    {return (
+  if (id && query.isPending) {
+    return <LoadingSkeleton variant="form" label={t("common.loading")} />;
+  }
+  if (id && (!query.data || query.isError)) {
+    return (
       <div className="p-6" role="alert">
         {t("common.error")}
         <Button onClick={() => void query.refetch()}>{t("common.retry")}</Button>
       </div>
-    );}
-  if (query.data && query.data.kind !== kind)
-    {return <p className="p-6">{t("crm.directory.notFound")}</p>;}
+    );
+  }
+  if (query.data && query.data.kind !== kind) {
+    return <p className="p-6">{t("crm.directory.notFound")}</p>;
+  }
   return <IdentityEditor key={id ?? kind} kind={kind} identity={query.data} />;
 }
 
@@ -36,23 +40,49 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
   const { canManage, invalidate } = useCrmIdentityContext();
   const navigate = useNavigate();
   const base = kind === "INDIVIDUAL" ? "/crm/contacts" : "/crm/companies";
-  const [name, setName] = useState(identity?.displayName ?? "");
-  const [email, setEmail] = useState(identity?.email ?? "");
-  const [phone, setPhone] = useState(identity?.phone ?? "");
-  const [jobTitle, setJobTitle] = useState(identity?.jobTitle ?? "");
-  const [website, setWebsite] = useState(identity?.website ?? "");
+  // Keep user edits separate so untouched fields always reflect the latest query result.
+  const [edits, setEdits] = useState<
+    Partial<Record<"name" | "email" | "phone" | "jobTitle" | "website", string>>
+  >({});
+  const name = edits.name ?? identity?.displayName ?? "";
+  const email = edits.email ?? identity?.email ?? "";
+  const phone = edits.phone ?? identity?.phone ?? "";
+  const jobTitle = edits.jobTitle ?? identity?.jobTitle ?? "";
+  const website = edits.website ?? identity?.website ?? "";
+  const patch: UpdateCustomerInput["patch"] = {};
+  if (identity) {
+    if (edits.name !== undefined && name.trim() !== identity.displayName) {
+      patch.displayName = name.trim();
+      if (kind === "ORGANIZATION") {
+        patch.organizationName = patch.displayName;
+      }
+    }
+    if (edits.email !== undefined && (email.trim() || null) !== (identity.email ?? null)) {
+      patch.email = email.trim() || null;
+    }
+    if (edits.phone !== undefined && (phone.trim() || null) !== (identity.phone ?? null)) {
+      patch.phone = phone.trim() || null;
+    }
+    if (
+      kind === "INDIVIDUAL" &&
+      edits.jobTitle !== undefined &&
+      (jobTitle.trim() || null) !== (identity.jobTitle ?? null)
+    ) {
+      patch.jobTitle = jobTitle.trim() || null;
+    }
+    if (
+      kind === "ORGANIZATION" &&
+      edits.website !== undefined &&
+      (website.trim() || null) !== (identity.website ?? null)
+    ) {
+      patch.website = website.trim() || null;
+    }
+  }
   const requests = useRef(new Map<string, string>());
   const save = useMutation({
     mutationFn: async () => {
       if (identity) {
-        return crmIdentitiesApi.update(identity.id, {
-          displayName: name.trim(),
-          email: email.trim() || null,
-          phone: phone.trim() || null,
-          ...(kind === "INDIVIDUAL"
-            ? { jobTitle: jobTitle.trim() || null }
-            : { organizationName: name.trim(), website: website.trim() || null }),
-        });
+        return crmIdentitiesApi.update(identity.id, patch);
       }
       const payload = {
         kind,
@@ -64,8 +94,9 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
           : { organizationName: name.trim(), website: website.trim() || undefined }),
       };
       const fingerprint = JSON.stringify(payload);
-      if (!requests.current.has(fingerprint))
-        {requests.current.set(fingerprint, crypto.randomUUID());}
+      if (!requests.current.has(fingerprint)) {
+        requests.current.set(fingerprint, crypto.randomUUID());
+      }
       return crmIdentitiesApi.create(payload, requests.current.get(fingerprint)!);
     },
     onSuccess: (saved) => {
@@ -73,6 +104,12 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
       navigate(`${base}/${saved.id}`);
     },
   });
+  const canSave =
+    canManage &&
+    !identity?.archivedAt &&
+    !save.isPending &&
+    !!name.trim() &&
+    (!identity || Object.keys(patch).length > 0);
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-2xl mx-auto space-y-5">
       <h1 className="text-h1">
@@ -88,7 +125,9 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
         className="space-y-5 rounded-lg border bg-card p-5"
         onSubmit={(event) => {
           event.preventDefault();
-          save.mutate();
+          if (canSave) {
+            save.mutate();
+          }
         }}
       >
         <div className="space-y-2">
@@ -99,7 +138,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
             required
             maxLength={200}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setEdits({ ...edits, name: event.target.value })}
           />
         </div>
         <div className="space-y-2">
@@ -109,7 +148,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
             type="email"
             autoComplete="email"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => setEdits({ ...edits, email: event.target.value })}
           />
         </div>
         <div className="space-y-2">
@@ -119,7 +158,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
             type="tel"
             autoComplete="tel"
             value={phone}
-            onChange={(event) => setPhone(event.target.value)}
+            onChange={(event) => setEdits({ ...edits, phone: event.target.value })}
           />
         </div>
         {kind === "INDIVIDUAL" ? (
@@ -128,7 +167,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
             <Input
               id="identity-job"
               value={jobTitle}
-              onChange={(event) => setJobTitle(event.target.value)}
+              onChange={(event) => setEdits({ ...edits, jobTitle: event.target.value })}
             />
           </div>
         ) : (
@@ -138,7 +177,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
               id="identity-website"
               type="url"
               value={website}
-              onChange={(event) => setWebsite(event.target.value)}
+              onChange={(event) => setEdits({ ...edits, website: event.target.value })}
             />
           </div>
         )}
@@ -151,10 +190,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
           <Button asChild variant="outline">
             <Link to={identity ? `${base}/${identity.id}` : base}>{t("common.cancel")}</Link>
           </Button>
-          <Button
-            type="submit"
-            disabled={!canManage || !!identity?.archivedAt || save.isPending || !name.trim()}
-          >
+          <Button type="submit" disabled={!canSave}>
             {save.isPending ? t("common.saving") : t("common.save")}
           </Button>
         </div>
