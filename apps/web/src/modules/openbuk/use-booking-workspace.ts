@@ -1,3 +1,4 @@
+import { HttpError } from "@corely/api-client";
 import { useQuery } from "@tanstack/react-query";
 import type { OpenBukStudioResponse } from "@corely/contracts";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
@@ -34,18 +35,33 @@ export function useBookingWorkspace(enabled = true) {
       );
       const links = getOperationalLinks(configuration, "/openbuk");
       const canSetUpStudio = isWorkspaceAdmin && links.some(({ id }) => id === "schedule");
-      const published =
-        canSetUpStudio && activeWorkspace.publicEnabled && activeWorkspace.publicModules?.booking
-          ? await apiClient.request<OpenBukStudioResponse>(
-              "/openbuk/studio",
-              { headers: { "X-Workspace-Id": workspaceId } },
-              { workspaceScope: "none", signal }
-            )
-          : null;
+      if (
+        !canSetUpStudio ||
+        !activeWorkspace.publicEnabled ||
+        !activeWorkspace.publicModules?.booking
+      ) {
+        return { links, canSetUpStudio, hasPublishedStudio: false };
+      }
+
+      try {
+        const { studio, canManage } = await apiClient.request<OpenBukStudioResponse>(
+          "/openbuk/studio",
+          { headers: { "X-Workspace-Id": workspaceId } },
+          { workspaceScope: "none", signal }
+        );
+        if (canManage) {
+          return { links, canSetUpStudio: true, hasPublishedStudio: !!studio };
+        }
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 403) {
+          throw error;
+        }
+      }
+
       return {
-        links,
-        canSetUpStudio,
-        hasPublishedStudio: !!published?.studio && published.canManage,
+        links: links.filter(({ id }) => id !== "schedule"),
+        canSetUpStudio: false,
+        hasPublishedStudio: false,
       };
     },
   });

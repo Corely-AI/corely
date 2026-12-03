@@ -29,7 +29,7 @@ export function SetupForm({
   draft: OpenBukSetupDraft | null;
   onDraftSaved: (draft: OpenBukSetupDraft) => void;
   onSaved: (studio: OpenBukStudio) => void;
-  onWorkspace: (workspace: WorkspaceDto) => Promise<void>;
+  onWorkspace: (workspace: WorkspaceDto) => Promise<boolean>;
 }) {
   const { t, locale } = useLanguage();
   const settings = draft ?? studio;
@@ -107,9 +107,10 @@ export function SetupForm({
         if (!result.draft) {
           throw new Error("Draft was not saved");
         }
-        onDraftSaved(result.draft);
-        setSaved(true);
-        await onWorkspace(active);
+        if (await onWorkspace(active)) {
+          onDraftSaved(result.draft);
+          setSaved(true);
+        }
         return;
       }
       const result = await api.request<{ studio: OpenBukStudio }>(
@@ -120,12 +121,14 @@ export function SetupForm({
         },
         options
       );
-      await onWorkspace({
+      const showPublishedStudio = await onWorkspace({
         ...active,
         publicEnabled: true,
         publicModules: { ...active.publicModules, booking: true },
       });
-      onSaved(result.studio);
+      if (showPublishedStudio) {
+        onSaved(result.studio);
+      }
     } catch {
       const invalidZone = OpenBukSetupDraftSchema.shape.timezone.safeParse(string("timezone"));
       setError(invalidZone.success ? "setupError" : "invalidTimezone");

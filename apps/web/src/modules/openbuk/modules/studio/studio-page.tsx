@@ -55,7 +55,7 @@ export default function StudioPage({
 }: {
   embedded?: boolean;
   backofficeWorkspace?: WorkspaceDto | null;
-  onWorkspaceSaved?: (workspace: WorkspaceDto) => void;
+  onWorkspaceSaved?: (workspace: WorkspaceDto) => boolean;
 }) {
   const { t, locale } = useLanguage();
   const prefix = embedded ? "/openbuk" : "";
@@ -286,12 +286,15 @@ export default function StudioPage({
             studio={studio}
             onWorkspace={async (next) => {
               if (onWorkspaceSaved) {
-                onWorkspaceSaved(next);
+                if (!onWorkspaceSaved(next)) {
+                  return false;
+                }
               } else {
                 await storage.setActiveWorkspaceId(next.id);
               }
               setWorkspace(next);
               setCanManage(true);
+              return true;
             }}
             onSaved={(s) => {
               setDraft(null);

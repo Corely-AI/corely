@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
-import { useMemo } from "react";
+import { getActiveWorkspaceId } from "@corely/web-shared/shared/workspaces/workspace-store";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useMatch, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LanguageProvider } from "./shared/i18n";
@@ -18,6 +19,13 @@ import "./styles/staff.css";
 export default function EmbeddedStudio() {
   const { activeWorkspace, setWorkspace } = useWorkspace();
   const queryClient = useQueryClient();
+  const isMounted = useRef(false);
+  useLayoutEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   const { i18n } = useTranslation();
   const review = useMatch("/openbuk/app/reviews/:id");
   const reviewId = review?.params.id;
@@ -31,8 +39,18 @@ export default function EmbeddedStudio() {
             embedded
             backofficeWorkspace={activeWorkspace}
             onWorkspaceSaved={(workspace) => {
-              setWorkspace(workspace.id, workspace);
+              const selectedId = getActiveWorkspaceId();
+              const keepSelection =
+                isMounted.current &&
+                (selectedId === workspace.id || (selectedId === null && activeWorkspace === null));
+              if (keepSelection) {
+                setWorkspace(workspace.id, workspace);
+              } else {
+                // The original write completed. Refresh its metadata without selecting that workspace.
+                void queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+              }
               void queryClient.invalidateQueries({ queryKey: bookingWorkspaceQueryKey });
+              return keepSelection;
             }}
           />
         )}
