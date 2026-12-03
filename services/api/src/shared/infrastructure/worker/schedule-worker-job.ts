@@ -207,6 +207,7 @@ function applyCheckpointIfNeeded(
     stepId: string;
     expectedRunAt?: string;
     tenantId?: string;
+    checkpointSequence?: number;
   };
 
   return {
@@ -216,6 +217,9 @@ function applyCheckpointIfNeeded(
       ...(stepPayload.expectedRunAt ? { expectedRunAt: stepPayload.expectedRunAt } : {}),
       ...(stepPayload.tenantId ? { tenantId: stepPayload.tenantId } : {}),
       checkpoint: true,
+      ...(stepPayload.checkpointSequence === undefined
+        ? {}
+        : { checkpointSequence: stepPayload.checkpointSequence }),
       originalRunAt: requestedRunAt.toISOString(),
     },
     effectiveRunAt: horizonAt,

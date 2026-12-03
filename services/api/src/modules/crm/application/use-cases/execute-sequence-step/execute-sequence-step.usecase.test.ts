@@ -12,7 +12,7 @@ import type { IdGeneratorPort } from "../../../../../shared/ports/id-generator.p
 import { scheduleCrmSequenceStep } from "@/shared/infrastructure/worker/schedule-crm-sequence-step";
 
 vi.mock("@/shared/infrastructure/worker/schedule-crm-sequence-step", () => ({
-  scheduleCrmSequenceStep: vi.fn().mockResolvedValue(undefined),
+  scheduleCrmSequenceStep: vi.fn().mockResolvedValue(true),
 }));
 
 class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
@@ -87,11 +87,8 @@ const ctx: UseCaseContext = {
 };
 
 describe("ExecuteSequenceStepUseCase", () => {
-  it.each([
-    { scenario: "advances once on repeated calls", canceled: false },
-    { scenario: "does not schedule the next step after cancellation", canceled: true },
-  ])("$scenario", async ({ canceled }) => {
-    vi.mocked(scheduleCrmSequenceStep).mockClear();
+  const setup = (canceled = false) => {
+    vi.mocked(scheduleCrmSequenceStep).mockReset().mockResolvedValue(true);
     const now = new Date("2026-03-02T10:00:00.000Z");
     const enrollment: EnrollmentWithRelations = {
       id: "enr-1",
@@ -164,6 +161,14 @@ describe("ExecuteSequenceStepUseCase", () => {
       { isAppEnabled: vi.fn().mockResolvedValue(true) }
     );
 
+    return { enrollment, useCase, activityRepo, outbox, audit };
+  };
+
+  it.each([
+    { scenario: "advances once on repeated calls", canceled: false },
+    { scenario: "does not schedule the next step after cancellation", canceled: true },
+  ])("$scenario", async ({ canceled }) => {
+    const { enrollment, useCase, activityRepo, outbox, audit } = setup(canceled);
     const first = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);
     const second = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);
 
@@ -186,5 +191,40 @@ describe("ExecuteSequenceStepUseCase", () => {
         currentStepOrder: 1,
       });
     }
+  });
+
+  it("reschedules a matching future checkpoint without executing the step", async () => {
+    const { enrollment, useCase, activityRepo } = setup();
+    const dueAt = new Date("2026-04-02T10:00:00.000Z");
+    enrollment.nextExecutionAt = dueAt;
+
+    const checkpoint = {
+      enrollmentId: enrollment.id,
+      stepId: "step-1",
+      checkpoint: true,
+      originalRunAt: dueAt.toISOString(),
+      checkpointSequence: 2,
+    };
+    expect(await useCase.execute(checkpoint, ctx)).toMatchObject({ value: { status: "noop" } });
+    expect(scheduleCrmSequenceStep).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: ctx.tenantId, runAt: dueAt, checkpointSequence: 3 })
+    );
+    expect(activityRepo.create).not.toHaveBeenCalled();
+
+    expect(
+      await useCase.execute(
+        {
+          ...checkpoint,
+          originalRunAt: "2026-04-03T10:00:00.000Z",
+        },
+        ctx
+      )
+    ).toMatchObject({ value: { status: "noop" } });
+    expect(scheduleCrmSequenceStep).toHaveBeenCalledTimes(1);
+
+    vi.mocked(scheduleCrmSequenceStep).mockResolvedValueOnce(false);
+    expect(await useCase.execute(checkpoint, ctx)).toMatchObject({
+      error: { code: "EXTERNAL_SERVICE_ERROR" },
+    });
   });
 });

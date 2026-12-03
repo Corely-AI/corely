@@ -80,8 +80,9 @@ Primary flow:
 
 Safety net:
 
-- Sequence sweeps scan due enrollments and schedule missing jobs.
-- The sweeper is bounded by row/time limits.
+- Authenticated tenant-scoped batches process due enrollments for enabled CRM organizations.
+- The API registers the scoped batch endpoint. The historical cross-tenant sweep module is
+  outside the API module graph.
 
 ## Cloud Scheduler example
 

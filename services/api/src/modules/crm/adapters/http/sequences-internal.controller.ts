@@ -12,6 +12,9 @@ const ExecuteSequenceStepInputSchema = z.object({
   enrollmentId: z.string().min(1),
   stepId: z.string().min(1),
   expectedRunAt: z.string().datetime().optional(),
+  checkpoint: z.boolean().optional(),
+  originalRunAt: z.string().datetime().optional(),
+  checkpointSequence: z.number().int().nonnegative().optional(),
 });
 
 @AllowSurfaces("platform", "crm")
@@ -39,13 +42,8 @@ export class SequencesInternalController {
     if (!parsed.enrollmentId || !parsed.stepId) {
       throw new BadRequestException("Invalid execute-step payload");
     }
-    const input = {
-      enrollmentId: parsed.enrollmentId,
-      stepId: parsed.stepId,
-      ...(parsed.expectedRunAt ? { expectedRunAt: parsed.expectedRunAt } : {}),
-    };
     const ctx = buildUseCaseContext(req);
-    const result = await this.executeSequenceStep.execute(input, ctx);
+    const result = await this.executeSequenceStep.execute(parsed, ctx);
     return mapResultToHttp(result);
   }
 }

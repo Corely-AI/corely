@@ -2,6 +2,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   AUDIT_PORT,
   BaseUseCase,
+  err,
+  ExternalServiceError,
   ok,
   OUTBOX_PORT,
   RequireTenant,
@@ -29,6 +31,9 @@ export type ExecuteSequenceStepInput = {
   enrollmentId: string;
   stepId: string;
   expectedRunAt?: string;
+  checkpoint?: boolean;
+  originalRunAt?: string;
+  checkpointSequence?: number;
 };
 
 export type ExecuteSequenceStepOutput = {
@@ -89,19 +94,33 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
       return ok({ status: "noop" });
     }
 
-    const now = this.clock.now();
-    if (enrollment.nextExecutionAt.getTime() > now.getTime()) {
+    const dueAt = enrollment.nextExecutionAt;
+    if (input.expectedRunAt && Date.parse(input.expectedRunAt) !== dueAt.getTime()) {
+      return ok({ status: "noop" });
+    }
+    if (
+      input.checkpoint &&
+      (!input.originalRunAt || Date.parse(input.originalRunAt) !== dueAt.getTime())
+    ) {
       return ok({ status: "noop" });
     }
 
-    if (input.expectedRunAt) {
-      const expectedRunAt = new Date(input.expectedRunAt);
-      if (
-        Number.isNaN(expectedRunAt.getTime()) ||
-        expectedRunAt.getTime() !== enrollment.nextExecutionAt.getTime()
-      ) {
-        return ok({ status: "noop" });
+    const now = this.clock.now();
+    if (dueAt.getTime() > now.getTime()) {
+      if (input.checkpoint) {
+        const scheduled = await scheduleCrmSequenceStep({
+          tenantId,
+          enrollmentId: enrollment.id,
+          stepId: currentStep.id,
+          runAt: dueAt,
+          checkpointSequence: (input.checkpointSequence ?? 0) + 1,
+          traceId: ctx.correlationId,
+        });
+        if (!scheduled) {
+          return err(new ExternalServiceError("Could not reschedule the CRM sequence checkpoint"));
+        }
       }
+      return ok({ status: "noop" });
     }
 
     const claimed = await this.enrollmentRepo.tryClaimForStepExecution({
