@@ -41,10 +41,17 @@ Open **CRM → Deals** and choose a pipeline to filter the list and board. New d
 from the chosen pipeline or directly from one of its open stages. The CRM dashboard also filters
 its deal data by pipeline.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c76b8fe8673571b32331eb8db0ba5cdf90be81cd22f7c1b03f3bd385fcee259c -->
+
 An authorized administrator can name a pipeline, order its open stages, and assign optional stage
 colors and default probabilities. Removing a stage with open deals requires an open destination
-in the same pipeline. The stage ID remains available for deal history. Archive a named pipeline
+in the same pipeline. One update can relocate up to 1,000 open deals across the removed stages.
+Above that limit, move deals first and retry. The stage ID remains available for deal history. Archive a named pipeline
 after closing its open deals. Archived pipelines remain available for viewing or restoration.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - `GET /crm/pipelines` lists the organization's pipelines. `GET /crm/pipelines/:id` returns the
   configuration and version. `POST /crm/pipelines` uses an idempotency key and

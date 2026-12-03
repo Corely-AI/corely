@@ -54,11 +54,20 @@ export const crmDealsApi = {
     return unwrapDealResponse(response);
   },
 
-  async moveDealStage(id: string, newStageId: string, expectedVersion?: number): Promise<DealDto> {
-    const response = await apiClient.post<unknown>(`/crm/deals/${id}/move-stage`, {
-      newStageId,
-      expectedVersion,
-    });
+  async moveDealStage(
+    id: string,
+    newStageId: string,
+    expectedVersion?: number,
+    idempotencyKey: string = crypto.randomUUID()
+  ): Promise<DealDto> {
+    const response = await apiClient.post<unknown>(
+      `/crm/deals/${id}/move-stage`,
+      {
+        newStageId,
+        expectedVersion,
+      },
+      { idempotencyKey }
+    );
     return unwrapDealResponse(response);
   },
 

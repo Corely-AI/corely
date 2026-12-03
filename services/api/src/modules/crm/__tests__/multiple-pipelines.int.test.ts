@@ -174,6 +174,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(competing.map((response) => response.status).sort()).toEqual([201, 409]);
     const currentStage = String(competing.find(({ status }) => status === 201)?.body.stageId);
     await move(currentStage, 0).expect(201);
+    await move(currentStage, 0).set("X-Idempotency-Key", "different-command").expect(409);
     await move(currentStage, 5).expect(409);
     const records = () => db.client.dealStageTransition.count({ where: { tenantId, dealId } });
     const audit = () => db.client.auditLog.count({ where: { tenantId, entityId: dealId } });
@@ -214,7 +215,22 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       1
     );
 
+    await db.client.deal.createMany({
+      data: Array.from({ length: 1000 }, (_, index) => ({
+        tenantId,
+        partyId,
+        pipelineId,
+        stageId: currentStage,
+        title: `Batch deal ${index}`,
+      })),
+    });
+    await updatePipeline("discovery").expect(409);
+    await db.client.deal.deleteMany({ where: { tenantId, title: "Batch deal 0" } });
+    const started = performance.now();
     const updated = await updatePipeline("discovery").expect(200);
+    if (process.env.CRM_RETIREMENT_BENCHMARK) {
+      console.info(`Retired 1,000 deals in ${Math.round(performance.now() - started)} ms`);
+    }
     expect(updated.body.stages).toContainEqual(
       expect.objectContaining({ id: currentStage, isRetired: true })
     );
@@ -223,6 +239,10 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       stageId: "discovery",
       version: 2,
     });
+    await move("discovery", 1).expect(409);
+    expect(
+      await db.client.deal.count({ where: { tenantId, pipelineId, stageId: "discovery" } })
+    ).toBe(1000);
     await move(currentStage, 2).expect(400);
     await api
       .post(`/crm/deals/${dealId}/mark-won`)
@@ -235,7 +255,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     await close();
     expect(await records()).toBe(3);
     expect(await audit()).toBe(3);
-    expect(await outbox("crm.deal.stage.changed")).toBe(2);
+    expect(await outbox("crm.deal.stage.changed")).toBe(1001);
     expect(await outbox("crm.deal.won")).toBe(1);
   });
 });
