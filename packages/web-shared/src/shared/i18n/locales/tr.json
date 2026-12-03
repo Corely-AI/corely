@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Müşteri bilgilerini iş uygulamalarınızda düzenleyin.",
+    "allTypes": "Tüm türler",
+    "INDIVIDUAL": "Kişi",
+    "ORGANIZATION": "Kuruluş",
+    "sort": "Sırala",
+    "newest": "En yeniler önce",
+    "includeArchived": "Arşivlenenleri dahil et",
+    "archive": "Arşivle",
+    "loadFailed": "Bu müşteri yüklenemedi.",
+    "relatedDeals": "İlgili fırsatlar",
+    "dealsFailed": "İlgili fırsatlar yüklenemedi.",
+    "noDeals": "Bu müşteriye henüz fırsat bağlanmamış.",
+    "readRequired": "Müşteri seçmek için müşteri okuma izni gerekir.",
+    "openCustomer": "Müşteriyi aç",
+    "created": "Müşteri oluşturuldu.",
+    "createFailed": "Müşteri oluşturulamadı.",
+    "convertDescription": "Mevcut bir müşteri veya kişi seçin ya da adaydan bir kişi oluşturun.",
+    "contacts": "Kişiler",
+    "newContact": "Kişi ve fırsat oluştur",
+    "useSelected": "Seçilen kaydı kullan"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Davet açılıyor…",
@@ -3087,6 +3109,7 @@
       "emptyDescription": "Etkileşimlerinizi ve görevlerinizi buradan takip edin."
     },
     "activity": {
+      "complete": "Tamamlandı",
       "newTitle": "Yeni Etkinlik",
       "newSubtitle": "CRM'nizi güncel tutmak için bir görevi, çağrıyı veya toplantıyı günlüğe kaydedin.",
       "create": "Etkinlik Oluştur",

@@ -69,9 +69,25 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     });
     catalog = new FeatureCatalogService(registry);
     catalog.compileCatalog();
-    service = new TenantEntitlementsService(f.prisma, catalog, enable, audit);
+    service = new TenantEntitlementsService(
+      f.prisma,
+      catalog,
+      enable,
+      audit,
+      undefined,
+      undefined,
+      installs
+    );
     // A second process-equivalent instance must see changes without invalidation calls.
-    const second = new TenantEntitlementsService(f.prisma, catalog, enable, audit);
+    const second = new TenantEntitlementsService(
+      f.prisma,
+      catalog,
+      enable,
+      audit,
+      undefined,
+      undefined,
+      installs
+    );
     observer = new TenantEntitlementService(
       installs,
       registry,
@@ -250,13 +266,13 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
       enabled: false,
       cascade: true,
       expectedDependents: stale.body.dependents,
-    }).expect(200);
-    expect(await observer.isAppEnabled(f.tenantId, "invoices")).toBe(false);
-    expect(await observer.isAppEnabled(f.tenantId, "synthetic-dependent")).toBe(false);
-    // Existing callers may still explicitly cascade without a preview snapshot.
-    await patch(hostToken, f.tenantId, "invoices", { enabled: true }).expect(200);
-    await patch(hostToken, f.tenantId, "parties", { enabled: false, cascade: true }).expect(200);
-    expect(await observer.isAppEnabled(f.tenantId, "invoices")).toBe(false);
+    }).expect(409);
+    expect(await observer.isAppEnabled(f.tenantId, "invoices")).toBe(true);
+    expect(await observer.isAppEnabled(f.tenantId, "synthetic-dependent")).toBe(true);
+    await patch(hostToken, f.tenantId, "invoices", { enabled: false }).expect(200);
+    await patch(hostToken, f.tenantId, "synthetic-dependent", { enabled: false }).expect(200);
+    await patch(hostToken, f.tenantId, "parties", { enabled: false }).expect(200);
+    expect(await observer.isAppEnabled(f.tenantId, "parties")).toBe(false);
   });
   it("can disable a default-entitled app without creating installation records", async () => {
     await patch(hostToken, f.tenantId, "invoices", { enabled: false }).expect(200);

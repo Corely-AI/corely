@@ -57,6 +57,7 @@ import { PartyPicker } from "@corely/web-shared/shared/components";
 import { cn } from "@corely/web-shared/shared/lib/utils";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { customersApi } from "@corely/web-shared/lib/customers-api";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { toast } from "sonner";
 import { useCrmChannels } from "../hooks/useChannels";
 import { useCrmAiSettings } from "../hooks/useDeal";
@@ -82,6 +83,9 @@ const normalizeWhatsAppPhone = (phone: string | null | undefined) => {
 export default function NewActivityPage() {
   const uiCopy = useUiCopy("ui.crm-newactivitypage");
   const { t, i18n } = useTranslation();
+  const { data: access } = useEffectivePermissions();
+  const canReadDeals = hasPermission(access?.permissions, "crm.deals.read");
+  const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
   const { data: channels = [] } = useCrmChannels();
   const { data: aiSettings } = useCrmAiSettings();
   const aiEnabled = Boolean(aiSettings?.settings.aiEnabled);
@@ -150,8 +154,8 @@ export default function NewActivityPage() {
         type: values.type,
         subject: values.subject,
         body: values.body || undefined,
-        partyId: values.partyId || undefined,
-        dealId: values.dealId || undefined,
+        partyId: canReadCustomers ? values.partyId || undefined : undefined,
+        dealId: canReadDeals ? values.dealId || undefined : undefined,
         dueAt: values.type === "COMMUNICATION" ? undefined : dueAtIso,
         channelKey: values.type === "COMMUNICATION" ? values.channelKey : undefined,
         direction: values.type === "COMMUNICATION" ? values.direction : undefined,
@@ -238,6 +242,7 @@ export default function NewActivityPage() {
   const { data: selectableDealsData, isLoading: selectableDealsLoading } = useQuery({
     queryKey: ["crm", "activity", "selectable-deals"],
     queryFn: () => crmApi.listDeals({ pageSize: 100 }),
+    enabled: canReadDeals,
     staleTime: 60_000,
   });
 
@@ -245,19 +250,19 @@ export default function NewActivityPage() {
   const { data: dealsSuggestionData } = useQuery({
     queryKey: ["crm", "activity", "deal-suggestions", linkSuggestionQuery],
     queryFn: () => crmApi.listDeals({ pageSize: 25 }),
-    enabled: aiEnabled && linkSuggestionQuery.length >= 3,
+    enabled: canReadDeals && aiEnabled && linkSuggestionQuery.length >= 3,
     staleTime: 60_000,
   });
   const { data: contactsSuggestionData } = useQuery({
     queryKey: ["crm", "activity", "contact-suggestions", linkSuggestionQuery],
     queryFn: () => customersApi.searchCustomers({ q: linkSuggestionQuery, pageSize: 5 }),
-    enabled: aiEnabled && linkSuggestionQuery.length >= 3,
+    enabled: canReadCustomers && aiEnabled && linkSuggestionQuery.length >= 3,
     staleTime: 60_000,
   });
 
   const dealSuggestions = useMemo(() => {
     const query = linkSuggestionQuery.toLowerCase();
-    const deals = dealsSuggestionData?.deals ?? [];
+    const deals = canReadDeals ? (dealsSuggestionData?.deals ?? []) : [];
     return deals
       .map((deal) => {
         const title = deal.title.toLowerCase();
@@ -277,15 +282,15 @@ export default function NewActivityPage() {
       .filter((item) => item.score >= 0.3)
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);
-  }, [dealsSuggestionData?.deals, linkSuggestionQuery]);
+  }, [canReadDeals, dealsSuggestionData?.deals, linkSuggestionQuery]);
 
   const contactSuggestions = useMemo(
     () =>
-      (contactsSuggestionData?.customers ?? []).map((customer) => ({
+      (canReadCustomers ? (contactsSuggestionData?.customers ?? []) : []).map((customer) => ({
         id: customer.id,
         label: customer.displayName,
       })),
-    [contactsSuggestionData?.customers]
+    [canReadCustomers, contactsSuggestionData?.customers]
   );
 
   const selectableDealOptions = useMemo(
@@ -303,16 +308,34 @@ export default function NewActivityPage() {
     [selectableDealOptions, dealIdValue]
   );
 
+  const selectActivityDeal = (dealId: string) => {
+    const partyId = form.getValues("partyId");
+    const deal = selectableDealOptions.find((option) => option.id === dealId);
+    if (dealId && partyId && partyId !== deal?.partyId) {
+      form.setValue("partyId", "", { shouldDirty: true });
+    }
+    form.setValue("dealId", dealId, { shouldDirty: true });
+  };
+
+  const selectActivityParty = (partyId: string) => {
+    const dealId = form.getValues("dealId");
+    const deal = selectableDealOptions.find((option) => option.id === dealId);
+    if (partyId && dealId && partyId !== deal?.partyId) {
+      form.setValue("dealId", "", { shouldDirty: true });
+    }
+    form.setValue("partyId", partyId, { shouldDirty: true });
+  };
+
   const { data: selectedDealContact } = useQuery({
     queryKey: ["crm", "activity", "selected-deal-contact", selectedDealOption?.partyId],
     queryFn: () => customersApi.getCustomer(selectedDealOption?.partyId as string),
-    enabled: Boolean(selectedDealOption?.partyId),
+    enabled: canReadCustomers && canReadDeals && Boolean(selectedDealOption?.partyId),
     staleTime: 60_000,
   });
 
   const whatsappPhone = useMemo(
-    () => normalizeWhatsAppPhone(selectedDealContact?.phone),
-    [selectedDealContact?.phone]
+    () => (canReadCustomers ? normalizeWhatsAppPhone(selectedDealContact?.phone) : null),
+    [canReadCustomers, selectedDealContact?.phone]
   );
   const whatsappMessage = useMemo(() => {
     const displayName = selectedDealContact?.displayName?.trim();
@@ -410,11 +433,10 @@ export default function NewActivityPage() {
     if (parsed.dueAt) {
       form.setValue("dueAt", parsed.dueAt, { shouldDirty: true });
     }
-    if (parsed.suggestedDeals[0]) {
-      form.setValue("dealId", parsed.suggestedDeals[0].id, { shouldDirty: true });
-    }
-    if (parsed.suggestedContacts[0]) {
-      form.setValue("partyId", parsed.suggestedContacts[0].id, { shouldDirty: true });
+    if (canReadDeals && parsed.suggestedDeals[0]) {
+      selectActivityDeal(parsed.suggestedDeals[0].id);
+    } else if (canReadCustomers && parsed.suggestedContacts[0]) {
+      selectActivityParty(parsed.suggestedContacts[0].id);
     }
     toast.success(uiCopy("parsed-fields-applied"));
   };
@@ -528,7 +550,7 @@ export default function NewActivityPage() {
                     {new Date(parseResult.result.dueAt).toLocaleString(i18n.language)}
                   </p>
                 ) : null}
-                {parseResult.result.suggestedDeals.length ? (
+                {canReadDeals && parseResult.result.suggestedDeals.length ? (
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground">{uiCopy("suggested-deals")}</p>
                     <div className="flex flex-wrap gap-2">
@@ -537,7 +559,7 @@ export default function NewActivityPage() {
                           key={item.id}
                           size="sm"
                           variant="outline"
-                          onClick={() => form.setValue("dealId", item.id, { shouldDirty: true })}
+                          onClick={() => selectActivityDeal(item.id)}
                         >
                           {item.label}
                         </Button>
@@ -545,7 +567,7 @@ export default function NewActivityPage() {
                     </div>
                   </div>
                 ) : null}
-                {parseResult.result.suggestedContacts.length ? (
+                {canReadCustomers && parseResult.result.suggestedContacts.length ? (
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground">{uiCopy("suggested-contacts")}</p>
                     <div className="flex flex-wrap gap-2">
@@ -554,7 +576,7 @@ export default function NewActivityPage() {
                           key={item.id}
                           size="sm"
                           variant="outline"
-                          onClick={() => form.setValue("partyId", item.id, { shouldDirty: true })}
+                          onClick={() => selectActivityParty(item.id)}
                         >
                           {item.label}
                         </Button>
@@ -764,147 +786,151 @@ export default function NewActivityPage() {
                   </>
                 )}
 
-                <FormField
-                  control={form.control}
-                  name="dealId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t("crm.activity.dealIdOptional")}</FormLabel>
-                      <FormControl>
-                        <div className="space-y-2">
-                          <input
-                            type="hidden"
-                            name={field.name}
-                            value={field.value ?? ""}
-                            onChange={field.onChange}
-                            onBlur={field.onBlur}
-                            ref={field.ref}
-                            data-testid="crm-new-activity-deal-id"
-                          />
-                          <Popover open={dealComboboxOpen} onOpenChange={setDealComboboxOpen}>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                type="button"
-                                role="combobox"
-                                aria-expanded={dealComboboxOpen}
-                                data-testid="crm-new-activity-deal-picker"
-                                className="w-full justify-between"
-                              >
-                                <span className={cn(!field.value && "text-muted-foreground")}>
-                                  {selectedDealOption?.label ||
-                                    field.value ||
-                                    t("crm.activity.dealIdPlaceholder")}
-                                </span>
-                                <ChevronDown className="ml-2 h-4 w-4 opacity-70" />
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0">
-                              <Command>
-                                <CommandInput placeholder={uiCopy("search-deals")} />
-                                <CommandList>
-                                  <CommandEmpty>
-                                    {selectableDealsLoading
-                                      ? uiCopy("loading-deals")
-                                      : uiCopy("no-deals-found")}
-                                  </CommandEmpty>
-                                  <CommandGroup>
-                                    {field.value ? (
-                                      <CommandItem
-                                        value="clear-selected-deal"
-                                        onSelect={() => {
-                                          field.onChange("");
-                                          setDealComboboxOpen(false);
-                                        }}
-                                      >
-                                        {uiCopy("clear-selection")}
-                                      </CommandItem>
-                                    ) : null}
-                                    {selectableDealOptions.map((deal) => (
-                                      <CommandItem
-                                        key={deal.id}
-                                        value={`${deal.label} ${deal.id}`}
-                                        data-testid={`crm-new-activity-deal-option-${deal.id}`}
-                                        onSelect={() => {
-                                          field.onChange(deal.id);
-                                          setDealComboboxOpen(false);
-                                        }}
-                                      >
-                                        <Check
-                                          className={cn(
-                                            "mr-2 h-4 w-4",
-                                            field.value === deal.id ? "opacity-100" : "opacity-0"
-                                          )}
-                                        />
-                                        <div className="flex min-w-0 flex-col">
-                                          <span className="truncate">{deal.label}</span>
-                                          <span className="text-xs text-muted-foreground truncate">
-                                            {deal.id}
-                                          </span>
-                                        </div>
-                                      </CommandItem>
-                                    ))}
-                                  </CommandGroup>
-                                </CommandList>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-                      </FormControl>
-                      <FormDescription>{t("crm.activity.linkRequiredHint")}</FormDescription>
-                      {whatsappHref ? (
-                        <Button
-                          asChild
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="mt-2 w-fit"
-                          data-testid="crm-new-activity-whatsapp-link"
-                        >
-                          <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
-                            <MessageCircle className="mr-2 h-4 w-4" />
-                            {uiCopy("chat-on-whatsapp")}
-                          </a>
-                        </Button>
-                      ) : null}
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {canReadDeals && (
+                  <FormField
+                    control={form.control}
+                    name="dealId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t("crm.activity.dealIdOptional")}</FormLabel>
+                        <FormControl>
+                          <div className="space-y-2">
+                            <input
+                              type="hidden"
+                              name={field.name}
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onBlur={field.onBlur}
+                              ref={field.ref}
+                              data-testid="crm-new-activity-deal-id"
+                            />
+                            <Popover open={dealComboboxOpen} onOpenChange={setDealComboboxOpen}>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  variant="outline"
+                                  type="button"
+                                  role="combobox"
+                                  aria-expanded={dealComboboxOpen}
+                                  data-testid="crm-new-activity-deal-picker"
+                                  className="w-full justify-between"
+                                >
+                                  <span className={cn(!field.value && "text-muted-foreground")}>
+                                    {selectedDealOption?.label ||
+                                      field.value ||
+                                      t("crm.activity.dealIdPlaceholder")}
+                                  </span>
+                                  <ChevronDown className="ml-2 h-4 w-4 opacity-70" />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0">
+                                <Command>
+                                  <CommandInput placeholder={uiCopy("search-deals")} />
+                                  <CommandList>
+                                    <CommandEmpty>
+                                      {selectableDealsLoading
+                                        ? uiCopy("loading-deals")
+                                        : uiCopy("no-deals-found")}
+                                    </CommandEmpty>
+                                    <CommandGroup>
+                                      {field.value ? (
+                                        <CommandItem
+                                          value="clear-selected-deal"
+                                          onSelect={() => {
+                                            field.onChange("");
+                                            setDealComboboxOpen(false);
+                                          }}
+                                        >
+                                          {uiCopy("clear-selection")}
+                                        </CommandItem>
+                                      ) : null}
+                                      {selectableDealOptions.map((deal) => (
+                                        <CommandItem
+                                          key={deal.id}
+                                          value={`${deal.label} ${deal.id}`}
+                                          data-testid={`crm-new-activity-deal-option-${deal.id}`}
+                                          onSelect={() => {
+                                            selectActivityDeal(deal.id);
+                                            setDealComboboxOpen(false);
+                                          }}
+                                        >
+                                          <Check
+                                            className={cn(
+                                              "mr-2 h-4 w-4",
+                                              field.value === deal.id ? "opacity-100" : "opacity-0"
+                                            )}
+                                          />
+                                          <div className="flex min-w-0 flex-col">
+                                            <span className="truncate">{deal.label}</span>
+                                            <span className="text-xs text-muted-foreground truncate">
+                                              {deal.id}
+                                            </span>
+                                          </div>
+                                        </CommandItem>
+                                      ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
+                          </div>
+                        </FormControl>
+                        <FormDescription>{t("crm.activity.linkRequiredHint")}</FormDescription>
+                        {whatsappHref ? (
+                          <Button
+                            asChild
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="mt-2 w-fit"
+                            data-testid="crm-new-activity-whatsapp-link"
+                          >
+                            <a href={whatsappHref} target="_blank" rel="noopener noreferrer">
+                              <MessageCircle className="mr-2 h-4 w-4" />
+                              {uiCopy("chat-on-whatsapp")}
+                            </a>
+                          </Button>
+                        ) : null}
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
-                <FormField
-                  control={form.control}
-                  name="partyId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t("crm.activity.partyIdOptional")}</FormLabel>
-                      <FormControl>
-                        <div className="space-y-2">
-                          <input
-                            type="hidden"
-                            name={field.name}
-                            value={field.value ?? ""}
-                            onChange={field.onChange}
-                            onBlur={field.onBlur}
-                            ref={field.ref}
-                            data-testid="crm-new-activity-party-id"
-                          />
-                          <PartyPicker
-                            value={field.value}
-                            onValueChange={field.onChange}
-                            placeholder={t("crm.activity.partyIdPlaceholder")}
-                            searchPlaceholder="Search contacts..."
-                            emptyText={uiCopy("no-contacts-found")}
-                            testId="crm-new-activity-party-picker"
-                            optionTestIdPrefix="crm-new-activity-party-option"
-                          />
-                        </div>
-                      </FormControl>
-                      <FormDescription>{t("crm.activity.linkRequiredHint")}</FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {canReadCustomers && (
+                  <FormField
+                    control={form.control}
+                    name="partyId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t("crm.activity.partyIdOptional")}</FormLabel>
+                        <FormControl>
+                          <div className="space-y-2">
+                            <input
+                              type="hidden"
+                              name={field.name}
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              onBlur={field.onBlur}
+                              ref={field.ref}
+                              data-testid="crm-new-activity-party-id"
+                            />
+                            <PartyPicker
+                              value={field.value}
+                              onValueChange={selectActivityParty}
+                              placeholder={t("crm.activity.partyIdPlaceholder")}
+                              searchPlaceholder={t("common.search")}
+                              emptyText={uiCopy("no-contacts-found")}
+                              testId="crm-new-activity-party-picker"
+                              optionTestIdPrefix="crm-new-activity-party-option"
+                            />
+                          </div>
+                        </FormControl>
+                        <FormDescription>{t("crm.activity.linkRequiredHint")}</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
                 {aiEnabled && (dealSuggestions.length || contactSuggestions.length) ? (
                   <div className="md:col-span-2 space-y-2 rounded-md border p-3">
@@ -919,9 +945,7 @@ export default function NewActivityPage() {
                               size="sm"
                               variant="outline"
                               type="button"
-                              onClick={() =>
-                                form.setValue("dealId", dealSuggestion.id, { shouldDirty: true })
-                              }
+                              onClick={() => selectActivityDeal(dealSuggestion.id)}
                             >
                               {dealSuggestion.label}
                             </Button>
@@ -939,11 +963,7 @@ export default function NewActivityPage() {
                               size="sm"
                               variant="outline"
                               type="button"
-                              onClick={() =>
-                                form.setValue("partyId", contactSuggestion.id, {
-                                  shouldDirty: true,
-                                })
-                              }
+                              onClick={() => selectActivityParty(contactSuggestion.id)}
                             >
                               {contactSuggestion.label}
                             </Button>

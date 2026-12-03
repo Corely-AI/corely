@@ -35,6 +35,14 @@ export class EnableAppUseCase {
   ) {}
 
   async execute(input: EnableAppInput, tx?: TransactionContext): Promise<EnableAppOutput> {
+    return this.appInstallRepo.withTenantLock(
+      input.tenantId,
+      (transaction) => this.enable(input, transaction),
+      tx
+    );
+  }
+
+  private async enable(input: EnableAppInput, tx: TransactionContext): Promise<EnableAppOutput> {
     // 1. Validate app exists
     const manifest = this.appRegistry.get(input.appId);
     if (!manifest) {

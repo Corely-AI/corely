@@ -27,11 +27,11 @@ export class ListCustomersUseCase extends BaseUseCase<ListCustomersInput, ListCu
       return err(new ValidationError("tenantId is required"));
     }
 
-    const pageSize = input.pageSize ?? 20;
+    const { pageSize = 20, cursor, ...filters } = input;
     const { items, nextCursor } = await this.useCaseDeps.partyRepo.listCustomers(
       ctx.tenantId,
-      { includeArchived: input.includeArchived, role: input.role },
-      { pageSize, cursor: input.cursor }
+      filters,
+      { pageSize, cursor }
     );
 
     return ok({ items: items.map(toCustomerDto), nextCursor: nextCursor ?? null });

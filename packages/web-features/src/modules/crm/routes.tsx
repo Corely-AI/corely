@@ -23,92 +23,120 @@ const AccountFormPage = React.lazy(() => import("./screens/AccountFormPage"));
 export const crmRoutes = [
   {
     path: "/crm",
+    permission: "crm.deals.read",
     element: <CrmDashboardPage />,
   },
   {
     path: "/crm/overview",
+    permission: "crm.deals.read",
     element: <Navigate to="/crm" replace />,
   },
   {
     path: "/crm/deals",
+    permission: "crm.deals.read",
     element: <DealsPage />,
   },
   {
     path: "/crm/deals/new",
+    permission: "crm.deals.manage",
     element: <NewDealPage />,
   },
   {
     path: "/crm/deals/:id",
+    permission: "crm.deals.read",
     element: <DealDetailPage />,
   },
   {
     path: "/crm/activities",
+    permission: "crm.activities.read",
     element: <ActivitiesPage />,
   },
   {
     path: "/crm/activities/new",
+    permission: "crm.activities.manage",
     element: <NewActivityPage />,
   },
   {
     path: "/crm/leads",
+    permission: "crm.deals.read",
     element: <LeadsPage />,
   },
   {
     path: "/crm/leads/new",
+    permission: "crm.deals.manage",
     element: <NewLeadPage />,
   },
   {
     path: "/crm/leads/:id",
+    permission: "crm.deals.read",
     element: <LeadDetailPage />,
   },
   {
     path: "/crm/contacts",
+    permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
     element: <ContactsPage />,
   },
   {
     path: "/crm/contacts/new",
+    permission: "crm.deals.manage",
+    partyPermission: "party.customers.manage",
     element: <ContactFormPage />,
   },
   {
     path: "/crm/contacts/:id",
+    permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
     element: <ContactDetailPage />,
   },
   {
     path: "/crm/contacts/:id/edit",
+    permission: "crm.deals.manage",
+    partyPermission: "party.customers.manage",
     element: <ContactFormPage />,
   },
   {
     path: "/crm/sequences",
+    permission: "crm.deals.read",
     element: <SequencesPage />,
   },
   {
     path: "/crm/sequences/new",
+    permission: "crm.deals.manage",
     element: <NewSequencePage />,
   },
   {
     path: "/crm/sequences/:id",
+    permission: "crm.deals.read",
     element: <SequenceDetailPage />,
   },
   {
     path: "/crm/settings/email",
+    permission: "crm.deals.manage",
     element: <CrmEmailSettingsPage />,
   },
-  { path: "/crm/deals/:id/edit", element: <DealDetailPage /> },
+  { path: "/crm/deals/:id/edit", permission: "crm.deals.manage", element: <DealDetailPage /> },
   // ── Account routes ──
   {
     path: "/crm/accounts",
+    permission: "crm.deals.read",
     element: <AccountsPage />,
   },
   {
     path: "/crm/accounts/new",
+    permission: "crm.deals.manage",
+    partyPermission: "party.customers.manage",
     element: <AccountFormPage />,
   },
   {
     path: "/crm/accounts/:id",
+    permission: "crm.deals.read",
     element: <AccountDetailPage />,
   },
   {
     path: "/crm/accounts/:id/edit",
+    permission: "crm.deals.manage",
+    partyPermission: "party.customers.manage",
     element: <AccountFormPage />,
   },
 ];

@@ -25,6 +25,7 @@ import { useNavigate } from "react-router-dom";
 interface DealsBoardViewProps {
   deals: DealDto[];
   stages: PipelineStage[];
+  canManage: boolean;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
@@ -34,6 +35,7 @@ interface DealsBoardViewProps {
 export function DealsBoardView({
   deals,
   stages,
+  canManage,
   isLoading = false,
   isError = false,
   onRetry,
@@ -49,9 +51,20 @@ export function DealsBoardView({
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
+  const boardStages = new Map(stages.map((stage) => [stage.id, stage]));
+  for (const { stageId } of deals) {
+    if (!boardStages.has(stageId)) {
+      boardStages.set(stageId, {
+        id: stageId,
+        name: stageId,
+        orderIndex: boardStages.size,
+        isClosedStage: true,
+      });
+    }
+  }
 
   // Group deals by stageId
-  const dealsByStage = stages.reduce<Record<string, DealDto[]>>((acc, stage) => {
+  const dealsByStage = [...boardStages.values()].reduce<Record<string, DealDto[]>>((acc, stage) => {
     acc[stage.id] = deals.filter((d) => d.stageId === stage.id);
     return acc;
   }, {});
@@ -64,12 +77,12 @@ export function DealsBoardView({
   function handleDragEnd({ active, over }: DragEndEvent) {
     setActiveDeal(null);
 
-    if (!over) {
+    if (!canManage || !over) {
       return;
     }
 
     const draggedDeal = deals.find((d) => d.id === active.id);
-    if (!draggedDeal) {
+    if (draggedDeal?.status !== "OPEN") {
       return;
     }
 
@@ -89,7 +102,10 @@ export function DealsBoardView({
       targetStageId = overDeal.stageId;
     }
 
-    if (draggedDeal.stageId === targetStageId) {
+    if (
+      draggedDeal.stageId === targetStageId ||
+      boardStages.get(targetStageId)?.isClosedStage !== false
+    ) {
       return;
     }
 
@@ -146,14 +162,16 @@ export function DealsBoardView({
           <p className="font-medium text-foreground">{uiCopy("no-deals-yet")}</p>
           <p className="text-sm">{uiCopy("create-your-first-deal")}</p>
         </div>
-        <button
-          onClick={() => navigate("/crm/deals/new")}
-          className="flex items-center gap-1.5 text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
-          data-testid="crm-board-add-deal-cta"
-        >
-          <Plus className="h-4 w-4" />
-          {uiCopy("add-deal")}
-        </button>
+        {canManage && (
+          <button
+            onClick={() => navigate("/crm/deals/new")}
+            className="flex items-center gap-1.5 text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
+            data-testid="crm-board-add-deal-cta"
+          >
+            <Plus className="h-4 w-4" />
+            {uiCopy("add-deal")}
+          </button>
+        )}
       </div>
     );
   }
@@ -169,8 +187,13 @@ export function DealsBoardView({
         className="flex gap-4 overflow-x-auto pb-4 px-1 h-[calc(100vh-200px)] items-start"
         data-testid="crm-deals-board"
       >
-        {stages.map((stage) => (
-          <StageColumn key={stage.id} stage={stage} deals={dealsByStage[stage.id] ?? []} />
+        {[...boardStages.values()].map((stage) => (
+          <StageColumn
+            key={stage.id}
+            stage={stage}
+            deals={dealsByStage[stage.id] ?? []}
+            canManage={canManage}
+          />
         ))}
       </div>
 

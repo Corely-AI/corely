@@ -32,7 +32,7 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     ctx: UseCaseContext
   ): Promise<Result<SyncCrmMailboxOutput, UseCaseError>> {
     const mailbox = await this.repository.findMailboxById(ctx.tenantId!, input.mailboxId);
-    if (!mailbox) {
+    if (!mailbox || mailbox.workspaceId !== ctx.workspaceId) {
       throw new NotFoundError("Mailbox not found", { mailboxId: input.mailboxId });
     }
 

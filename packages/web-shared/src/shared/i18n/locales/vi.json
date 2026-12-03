@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Quản lý thông tin khách hàng trên các ứng dụng kinh doanh.",
+    "allTypes": "Tất cả loại",
+    "INDIVIDUAL": "Cá nhân",
+    "ORGANIZATION": "Tổ chức",
+    "sort": "Sắp xếp",
+    "newest": "Mới nhất trước",
+    "includeArchived": "Bao gồm mục đã lưu trữ",
+    "archive": "Lưu trữ",
+    "loadFailed": "Không thể tải khách hàng này.",
+    "relatedDeals": "Cơ hội liên quan",
+    "dealsFailed": "Không thể tải cơ hội liên quan.",
+    "noDeals": "Chưa có cơ hội nào liên kết với khách hàng này.",
+    "readRequired": "Bạn cần quyền xem khách hàng để chọn khách hàng.",
+    "openCustomer": "Mở khách hàng",
+    "created": "Đã tạo khách hàng.",
+    "createFailed": "Không thể tạo khách hàng.",
+    "convertDescription": "Chọn khách hàng hoặc liên hệ hiện có, hoặc tạo liên hệ từ khách hàng tiềm năng.",
+    "contacts": "Liên hệ",
+    "newContact": "Tạo liên hệ và cơ hội",
+    "useSelected": "Dùng bản ghi đã chọn"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Đang mở lời mời…",
@@ -3100,6 +3122,7 @@
       "emptyDescription": "Theo dõi các tương tác và nhiệm vụ của bạn tại đây."
     },
     "activity": {
+      "complete": "Hoàn thành",
       "newTitle": "Hoạt động mới",
       "newSubtitle": "Ghi lại một nhiệm vụ, cuộc gọi hoặc cuộc họp.",
       "create": "Tạo hoạt động",

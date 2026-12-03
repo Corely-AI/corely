@@ -107,6 +107,14 @@ docker compose logs -f web
 docker compose logs -f --tail=50 api
 ```
 
+### Customers and CRM
+
+New organizations include Customers. Host administrators can enable CRM from the tenant Apps tab.
+After upgrading an existing deployment, the first authorized workspace or app visit reconciles
+missing default installations. See the
+[default app and upgrade guide](../backend/customers-and-crm.md) for disablement,
+permission checks, and rollback behavior.
+
 ### Database Migrations (Prisma)
 
 ```bash

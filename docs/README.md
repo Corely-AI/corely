@@ -67,6 +67,7 @@ Design and implementation of the AI features.
 
 Backend specific documentation.
 
+- [Customers and CRM](./backend/customers-and-crm.md) — shared identity, default access, permissions, and self-hosted reconciliation
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
 - [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup

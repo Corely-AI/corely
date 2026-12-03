@@ -8,6 +8,7 @@ import {
   type UseCaseContext,
   type UseCaseError,
   ValidationError,
+  NotFoundError,
   RequireTenant,
   ok,
   err,
@@ -16,6 +17,9 @@ import type { CreateActivityInput, CreateActivityOutput } from "@corely/contract
 import type { ActivityRepoPort } from "../../ports/activity-repository.port";
 import { ActivityEntity } from "../../../domain/activity.entity";
 import { toActivityDto } from "../../mappers/activity-dto.mapper";
+import type { DealRepoPort } from "../../ports/deal-repository.port";
+import type { LeadRepoPort } from "../../ports/lead-repository.port";
+import type { PartyQueryPort } from "../../../../party/public";
 
 @RequireTenant()
 @Injectable()
@@ -24,7 +28,10 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
     private readonly activityRepo: ActivityRepoPort,
     private readonly clock: ClockPort,
     private readonly idGenerator: IdGeneratorPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly parties: PartyQueryPort,
+    private readonly deals: DealRepoPort,
+    private readonly leads: LeadRepoPort
   ) {
     super({ logger });
   }
@@ -43,6 +50,22 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
     input: CreateActivityInput,
     ctx: UseCaseContext
   ): Promise<Result<CreateActivityOutput, UseCaseError>> {
+    if (input.partyId && !(await this.parties.identityExists(ctx.tenantId, input.partyId))) {
+      return err(new NotFoundError("Customer or contact not found"));
+    }
+    if (input.dealId) {
+      const deal = await this.deals.findById(ctx.tenantId, input.dealId);
+      if (!deal) {
+        return err(new NotFoundError("Deal not found"));
+      }
+      if (input.partyId && input.partyId !== deal.partyId) {
+        return err(new ValidationError("The deal belongs to a different customer or contact"));
+      }
+    }
+    if (input.leadId && !(await this.leads.findById(ctx.tenantId, input.leadId))) {
+      return err(new NotFoundError("Lead not found"));
+    }
+
     const now = this.clock.now();
     const activity = ActivityEntity.create({
       id: this.idGenerator.newId(),

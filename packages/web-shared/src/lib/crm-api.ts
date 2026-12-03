@@ -2,6 +2,7 @@ import type {
   CreateDealInput,
   UpdateDealInput,
   ListDealsOutput,
+  PipelineConfig,
   DealDto,
   CreateActivityInput,
   UpdateActivityInput,
@@ -46,8 +47,6 @@ import type {
   GenerateChannelTemplateAiOutput,
   UpdateCrmAiSettingsInput,
   UpdateCrmAiSettingsOutput,
-} from "@corely/contracts";
-import type {
   CreateCommunicationDraftInput,
   LogCommunicationInput,
   LogMessageInput,
@@ -55,12 +54,17 @@ import type {
   SendCommunicationInput,
   ListChannelsOutput,
 } from "@corely/contracts";
+import { PipelineConfigSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { unwrapActivityResponse, unwrapDealResponse } from "./crm-api.utils";
 
 export const crmApi = {
-  async createDeal(input: CreateDealInput): Promise<DealDto> {
-    const response = await apiClient.post<unknown>("/crm/deals", input);
+  async getDealPipeline(): Promise<PipelineConfig> {
+    return PipelineConfigSchema.parse(await apiClient.get<unknown>("/crm/deals/pipeline"));
+  },
+
+  async createDeal(input: CreateDealInput, idempotencyKey?: string): Promise<DealDto> {
+    const response = await apiClient.post<unknown>("/crm/deals", input, { idempotencyKey });
     return unwrapDealResponse(response);
   },
 

@@ -10,20 +10,20 @@ import type {
 } from "../../application/ports/password-reset-email.port";
 
 export class ResendPasswordResetEmailAdapter implements PasswordResetEmailPort {
-  private resend!: Resend;
-  private fromAddress!: string;
+  private readonly resend?: Resend;
+  private readonly fromAddress: string;
   private replyTo?: string;
 
   constructor(apiKey?: string, fromAddress?: string, replyTo?: string) {
-    if (!apiKey) {
-      throw new Error("RESEND_API_KEY is required");
-    }
-    this.resend = new Resend(apiKey);
+    this.resend = apiKey ? new Resend(apiKey) : undefined;
     this.fromAddress = fromAddress ?? "Corely <no-reply@example.com>";
     this.replyTo = replyTo ?? undefined;
   }
 
   async send(request: PasswordResetEmailRequest): Promise<void> {
+    if (!this.resend) {
+      throw new Error("RESEND_API_KEY is required to send a password reset email");
+    }
     const props = { resetUrl: request.resetUrl };
     const subject = buildPasswordResetEmailSubject(props);
     const { html, text } = await renderEmail(PasswordResetEmail(props));

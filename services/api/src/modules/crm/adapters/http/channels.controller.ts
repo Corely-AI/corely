@@ -4,9 +4,12 @@ import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
 
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
+
 @AllowSurfaces("platform", "crm")
 @Controller("crm/channels")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class ChannelsHttpController {
   constructor(private readonly channelCatalog: ChannelCatalogService) {}
 

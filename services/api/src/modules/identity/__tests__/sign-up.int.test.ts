@@ -26,6 +26,7 @@ const appPaths = {
   expenses: "/expenses",
   booking: "/booking/bookings",
   sign: "/sign",
+  parties: "/customers",
 };
 
 describe("Sign Up integration (Postgres)", () => {
@@ -143,7 +144,7 @@ describe("Sign Up integration (Postgres)", () => {
   });
 
   it.each(["PERSONAL", "COMPANY"] as const)(
-    "provides all four App Center destinations after %s workspace setup",
+    "provides the included App Center destinations after %s workspace setup",
     async (kind) => {
       const owner = await useCase.execute(
         buildSignUpInput({
@@ -157,8 +158,9 @@ describe("Sign Up integration (Postgres)", () => {
         where: { tenantId, enabled: true },
       });
       expect(installs.map(({ appId }) => appId)).toEqual(
-        expect.arrayContaining([...Object.keys(appPaths), "parties"])
+        expect.arrayContaining(Object.keys(appPaths))
       );
+      expect(installs.some(({ appId }) => appId === "crm")).toBe(false);
       const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
         tenantId,
         userId,
@@ -189,6 +191,7 @@ describe("Sign Up integration (Postgres)", () => {
           path
         );
       }
+      expect(launches.find((item) => item.appId === "crm")?.directory?.destination).toBeUndefined();
     }
   );
 
@@ -252,7 +255,11 @@ describe("Sign Up integration (Postgres)", () => {
     expect(await prisma.tenant.findUnique({ where: { slug: "rollbacksignup" } })).toBeNull();
     expect(await prisma.user.findUnique({ where: { email: input.email } })).toBeNull();
     const retry = await useCase.execute(input);
-    expect(await prisma.tenantAppInstall.count({ where: { tenantId: retry.tenantId } })).toBe(5);
+    const installed = await prisma.tenantAppInstall.findMany({
+      where: { tenantId: retry.tenantId },
+      select: { appId: true },
+    });
+    expect(installed.map(({ appId }) => appId).sort()).toEqual(Object.keys(appPaths).sort());
   });
 
   it("is idempotent - returns same result for duplicate idempotency key", async () => {

@@ -25,6 +25,7 @@ import { GenerateChannelTemplateAiUseCase } from "./application/use-cases/ai/gen
 import { GetCrmAiSettingsUseCase } from "./application/use-cases/ai/get-crm-ai-settings.usecase";
 import { GetDealAiInsightsUseCase } from "./application/use-cases/ai/get-deal-ai-insights.usecase";
 import { GetDealAiRecommendationsUseCase } from "./application/use-cases/ai/get-deal-ai-recommendations.usecase";
+import { DealPipelineService } from "./application/deal-pipeline.service";
 import { ParseActivityAiUseCase } from "./application/use-cases/ai/parse-activity-ai.usecase";
 import { SummarizeCommunicationAiUseCase } from "./application/use-cases/ai/summarize-communication-ai.usecase";
 import { UpdateCrmAiSettingsUseCase } from "./application/use-cases/ai/update-crm-ai-settings.usecase";
@@ -97,9 +98,25 @@ export const CRM_AI_PROVIDERS: Provider[] = [
   },
   {
     provide: GetDealAiRecommendationsUseCase,
-    useFactory: (snapshotRepo: CrmAiSnapshotRepositoryPort, analytics: DealAiAnalyticsService) =>
-      new GetDealAiRecommendationsUseCase(snapshotRepo, analytics, new NestLoggerAdapter()),
-    inject: [CRM_AI_SNAPSHOT_REPOSITORY_PORT, DealAiAnalyticsService],
+    useFactory: (
+      snapshotRepo: CrmAiSnapshotRepositoryPort,
+      analytics: DealAiAnalyticsService,
+      pipeline: DealPipelineService,
+      deals: PrismaDealRepoAdapter
+    ) =>
+      new GetDealAiRecommendationsUseCase(
+        snapshotRepo,
+        analytics,
+        new NestLoggerAdapter(),
+        pipeline,
+        deals
+      ),
+    inject: [
+      CRM_AI_SNAPSHOT_REPOSITORY_PORT,
+      DealAiAnalyticsService,
+      DealPipelineService,
+      DEAL_REPO_PORT,
+    ],
   },
   {
     provide: DraftDealAiMessageUseCase,

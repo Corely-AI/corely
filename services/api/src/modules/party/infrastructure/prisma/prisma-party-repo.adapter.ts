@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { PartyAggregate } from "../../domain/party.aggregate";
 import {
   PartyRepoPort,
@@ -118,12 +119,16 @@ const toAggregate = (row: PartyWithRelations): PartyAggregate => {
 export class PrismaPartyRepoAdapter implements PartyRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createCustomer(tenantId: string, party: PartyAggregate): Promise<void> {
+  async createCustomer(
+    tenantId: string,
+    party: PartyAggregate,
+    transaction?: TransactionContext
+  ): Promise<void> {
     if (tenantId !== party.tenantId) {
       throw new Error("Tenant mismatch when creating customer");
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const create = async (tx: PrismaTransactionClient) => {
       await tx.party.create({
         data: {
           id: party.id,
@@ -189,7 +194,12 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
           },
         });
       }
-    });
+    };
+    if (transaction) {
+      await create(getPrismaClient(this.prisma, transaction));
+    } else {
+      await this.prisma.$transaction(create);
+    }
   }
 
   async updateCustomer(tenantId: string, party: PartyAggregate): Promise<void> {
@@ -347,38 +357,13 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
 
   async listCustomers(tenantId: string, filters: ListCustomersFilters, pagination: Pagination) {
     const role = filters.role ?? "CUSTOMER";
+    const q = filters.q?.trim();
     const where = {
       tenantId,
-      roles: { some: { role: role as any } },
+      kind: filters.kind,
+      roles: { some: { role } },
       archivedAt: filters.includeArchived ? undefined : null,
-    };
-
-    const results = await this.prisma.party.findMany({
-      where,
-      take: pagination.pageSize ?? 20,
-      skip: pagination.cursor ? 1 : 0,
-      ...(pagination.cursor ? { cursor: { id: pagination.cursor } } : {}),
-      orderBy: { createdAt: "desc" },
-      include: { contactPoints: true, addresses: true, roles: true },
-    });
-
-    const items = results.map((row) => toAggregate(row as any));
-    const nextCursor = items.length === (pagination.pageSize ?? 20) ? items.at(-1)?.id : null;
-    return { items, nextCursor };
-  }
-
-  async searchCustomers(
-    tenantId: string,
-    q: string | undefined,
-    role: PartyRoleType | undefined,
-    pagination: Pagination
-  ) {
-    const requestedRole = role ?? "CUSTOMER";
-    const where = {
-      tenantId,
-      roles: { some: { role: requestedRole as any } },
-      archivedAt: null,
-      ...(q && q.trim()
+      ...(q
         ? {
             OR: [
               { displayName: { contains: q, mode: "insensitive" as const } },
@@ -393,18 +378,38 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
           }
         : {}),
     };
-
+    const pageSize = pagination.pageSize ?? 20;
+    const cursor = pagination.cursor;
+    if (
+      cursor &&
+      !(await this.prisma.party.findFirst({
+        where: { tenantId, id: cursor },
+        select: { id: true },
+      }))
+    ) {
+      return { items: [], nextCursor: null };
+    }
     const results = await this.prisma.party.findMany({
-      where,
-      take: pagination.pageSize ?? 20,
-      skip: pagination.cursor ? 1 : 0,
-      ...(pagination.cursor ? { cursor: { id: pagination.cursor } } : {}),
-      orderBy: { createdAt: "desc" },
+      where: cursor ? { ...where, id: { not: cursor } } : where,
+      take: pageSize + 1,
+      ...(cursor ? { cursor: { id: cursor } } : {}),
+      orderBy: [
+        filters.sort === "name" ? { displayName: "asc" } : { createdAt: "desc" },
+        { id: "asc" },
+      ],
       include: { contactPoints: true, addresses: true, roles: true },
     });
-
-    const items = results.map((row) => toAggregate(row as any));
-    const nextCursor = items.length === (pagination.pageSize ?? 20) ? items.at(-1)?.id : null;
+    const items = results.slice(0, pageSize).map(toAggregate);
+    const nextCursor = results.length > pageSize ? items.at(-1)?.id : null;
     return { items, nextCursor };
+  }
+
+  async searchCustomers(
+    tenantId: string,
+    q: string | undefined,
+    role: PartyRoleType | undefined,
+    pagination: Pagination
+  ) {
+    return this.listCustomers(tenantId, { q, role }, pagination);
   }
 }

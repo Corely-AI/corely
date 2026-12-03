@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Inject, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import type { AppLaunchId, MenuGroup, MenuItem, SurfaceId } from "@corely/contracts";
 import { MenuComposerService } from "../services/menu-composer.service";
 import { WorkspaceExperienceResolverService } from "../services/workspace-experience-resolver.service";
@@ -8,12 +8,6 @@ import {
   evaluateSurfaceAwareRequest,
   type SurfaceResolutionSource,
 } from "../../../../shared/request-context/request-surface";
-import {
-  TENANT_APP_INSTALL_REPOSITORY_TOKEN,
-  type TenantAppInstallRepositoryPort,
-} from "../ports/tenant-app-install-repository.port";
-import { randomUUID } from "crypto";
-import { APP_REGISTRY_TOKEN, type AppRegistryPort } from "../ports/app-registry.port";
 
 export interface ComposeMenuInput {
   launchId?: AppLaunchId;
@@ -61,11 +55,7 @@ export class ComposeMenuUseCase {
   constructor(
     private readonly menuComposer: MenuComposerService,
     private readonly experienceResolver: WorkspaceExperienceResolverService,
-    private readonly templateService: WorkspaceTemplateService,
-    @Inject(TENANT_APP_INSTALL_REPOSITORY_TOKEN)
-    private readonly appInstallRepo: TenantAppInstallRepositoryPort,
-    @Inject(APP_REGISTRY_TOKEN)
-    private readonly appRegistry: AppRegistryPort
+    private readonly templateService: WorkspaceTemplateService
   ) {}
 
   async execute(input: ComposeMenuInput): Promise<ComposeMenuOutput> {
@@ -108,11 +98,12 @@ export class ComposeMenuUseCase {
       throw new BadRequestException(surfacePolicy.message);
     }
 
-    let experience = await this.experienceResolver.resolve({
+    const experience = await this.experienceResolver.resolve({
       tenantId: input.tenantId,
       userId: input.userId,
       workspaceId: input.workspaceId,
       surfaceId: input.surfaceId,
+      defaultApps: input.launchId || input.surfaceId === "crm" ? "customers" : "baseline",
       permissions: input.permissions,
     });
 
@@ -143,18 +134,6 @@ export class ComposeMenuUseCase {
 
     const workspace = experience.workspace;
     const workspaceKind = experience.workspaceKind;
-
-    const installedDefaults =
-      !input.launchId && (await this.ensureDefaultAppsInstalled(input.tenantId, input.userId));
-    if (installedDefaults) {
-      experience = await this.experienceResolver.resolve({
-        tenantId: input.tenantId,
-        userId: input.userId,
-        workspaceId: input.workspaceId,
-        surfaceId: input.surfaceId,
-        permissions: input.permissions,
-      });
-    }
 
     const menu = await this.menuComposer.composeMenuTree({
       launchId: input.launchId,
@@ -200,38 +179,5 @@ export class ComposeMenuUseCase {
       surfaceId: experience.surfaceId,
       workspace: workspaceMetadata,
     };
-  }
-
-  /**
-   * Install any missing baseline apps for the tenant.
-   * Runs on every menu request but upserts are idempotent.
-   */
-  private async ensureDefaultAppsInstalled(tenantId: string, userId: string): Promise<boolean> {
-    const currentInstalls = await this.appInstallRepo.listByTenant(tenantId);
-    const installed = new Set(currentInstalls.map((i) => i.appId));
-    const defaultApps = this.templateService.getDefaultEnabledApps();
-    let installedAny = false;
-
-    for (const appId of defaultApps) {
-      if (installed.has(appId)) {
-        continue;
-      }
-      const manifest = this.appRegistry.get(appId);
-      if (!manifest) {
-        continue;
-      }
-      await this.appInstallRepo.upsert({
-        id: randomUUID(),
-        tenantId,
-        appId,
-        enabled: true,
-        installedVersion: manifest.version ?? "1.0.0",
-        enabledAt: new Date(),
-        enabledByUserId: userId,
-      });
-      installedAny = true;
-    }
-
-    return installedAny;
   }
 }

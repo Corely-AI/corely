@@ -13,7 +13,11 @@ export const AppDirectoryDescriptorSchema = z.object({
     .object({ iconKey: z.string().min(1), tone: z.enum(["primary", "accent", "muted"]) })
     .optional(),
   menuId: z.string().min(1),
+  fallbackMenuIds: z.array(z.string().min(1)).optional(),
   displayName: z.object({ en: z.string().min(1), de: z.string().min(1), vi: z.string().min(1) }),
+  description: z
+    .object({ en: z.string().min(1), de: z.string().min(1), vi: z.string().min(1) })
+    .optional(),
   category: AppDirectoryCategorySchema,
 });
 // Static implemented entry routes only; no parameters, queries or redirect targets.

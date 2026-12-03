@@ -27,10 +27,14 @@ import { CrmAiFeatureGateService } from "../../services/crm-ai-feature-gate.serv
 import { PartyApplication } from "../../../../party/application/party.application";
 import { normalizeLanguage, parseAiJson, resolveWorkspaceId } from "./crm-ai.shared";
 
+type ParseActivityCommand = ActivityAiParseInput & {
+  linkAccess: { deals: boolean; customers: boolean };
+};
+
 @RequireTenant()
 @Injectable()
 export class ParseActivityAiUseCase extends BaseUseCase<
-  ActivityAiParseInput,
+  ParseActivityCommand,
   ActivityAiParseOutput
 > {
   constructor(
@@ -46,12 +50,12 @@ export class ParseActivityAiUseCase extends BaseUseCase<
     super({ logger });
   }
 
-  protected validate(input: ActivityAiParseInput): ActivityAiParseInput {
-    return ActivityAiParseInputSchema.parse(input);
+  protected validate(input: ParseActivityCommand): ParseActivityCommand {
+    return { ...ActivityAiParseInputSchema.parse(input), linkAccess: input.linkAccess };
   }
 
   protected async handle(
-    input: ActivityAiParseInput,
+    input: ParseActivityCommand,
     ctx: UseCaseContext
   ): Promise<Result<ActivityAiParseOutput, UseCaseError>> {
     const workspaceId = resolveWorkspaceId(ctx.tenantId, ctx.workspaceId);
@@ -60,8 +64,8 @@ export class ParseActivityAiUseCase extends BaseUseCase<
     const language = normalizeLanguage(input.workspaceLanguage);
     const fallback = this.fallbackParse(input.description);
     const [suggestedDeals, suggestedContacts] = await Promise.all([
-      this.suggestDeals(ctx.tenantId, input.description),
-      this.suggestContacts(input.description, ctx),
+      input.linkAccess.deals ? this.suggestDeals(ctx.tenantId, input.description) : [],
+      input.linkAccess.customers ? this.suggestContacts(input.description, ctx) : [],
     ]);
 
     try {
@@ -229,11 +233,12 @@ export class ParseActivityAiUseCase extends BaseUseCase<
   }
 
   private toCreateActivityPayload(result: ActivityAiParseOutput["result"]) {
+    const dealId = result.suggestedDeals[0]?.id;
     const base = {
       subject: result.subject ?? "Follow up",
       body: result.notesTemplate,
-      dealId: result.suggestedDeals[0]?.id,
-      partyId: result.suggestedContacts[0]?.id,
+      dealId,
+      partyId: dealId ? undefined : result.suggestedContacts[0]?.id,
       dueAt: result.dueAt ?? undefined,
     };
     if (result.activityType === "COMMUNICATION") {

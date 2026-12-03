@@ -1,0 +1,77 @@
+# Customers and CRM
+
+Customers keeps customer information organized across business apps and is available by default.
+CRM tracks leads, deals, and follow-ups using the same Party identities when a host administrator
+enables it for the organization.
+
+## Ownership and access
+
+- Party (`parties`) owns people, organizations, contact details, addresses, roles, tags, and supported
+  relationships and custom fields. `/customers` lists the customer role. Existing supplier and
+  other Party roles keep their routes and permissions.
+- CRM (`crm`) owns leads, deals, pipeline stages, activities, and sales communication. A deal
+  refers to a Party ID. Lead conversion can link a selected customer or contact. Creating a
+  contact during conversion keeps the contact role and leaves customer classification to its own
+  workflow. A matching email prompts an explicit choice and never merges records.
+- Core customer and sales records use their existing tenant scope. Requests using a workspace
+  selector must pass membership checks. Workspace-specific records, including CRM channel
+  templates, continue to use their workspace scope.
+- Invoices owns issued invoice snapshots and Booking owns appointments. Changes to live Party
+  details do not update previously issued snapshots.
+
+| Grant                    | Access                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `party.customers.read`   | Read customer details and use Party selectors.                                                                                              |
+| `party.customers.manage` | Create, edit, or archive Party records through authorized operations.                                                                       |
+| `crm.deals.read`         | Read CRM deals and leads, and see related deals on the customer detail page.                                                                |
+| `crm.deals.manage`       | Manage deals and leads. Selecting an existing customer also needs Party read. Creating a contact during conversion also needs Party manage. |
+| `crm.activities.read`    | Read activities and deal timelines.                                                                                                         |
+| `crm.activities.manage`  | Schedule, update, and complete follow-ups. Selecting a deal or lead also needs CRM deal read. Explicit customer links need Party read.      |
+
+Completing a follow-up from Activities or the CRM dashboard updates the existing activity.
+
+CRM quick-create uses `POST /customers` and returns the Party ID to the deal form. The customer and
+deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
+their writes. Their callers retain the original key while retrying the same submission.
+
+## Defaults and self-hosted upgrades
+
+The workspace template includes Customers in the default install policy. CRM requires an enabled
+installation, an enabled entitlement, and effective Customers access.
+
+Deploy matching API and Backoffice images through the normal [self-hosted workflow](../devops/DOCKER.md).
+Signup and host tenant creation provision Customers using the existing database schema. Existing
+tenants and seed-created tenants reconcile missing default installations on the first authorized
+menu or workspace configuration read. An authorized Customers API call can also initialize Customers.
+Workspace creation uses the same tenant installation records.
+
+Reconciliation inserts missing rows under the existing tenant/app uniqueness constraint and a
+tenant transaction lock. It preserves disabled installations, explicit entitlement values, roles,
+records, and menu preferences. CRM reads an organization's saved pipeline stages and uses the
+existing built-in stages when no stages are configured.
+The existing won and lost actions continue to record sales outcomes.
+
+Host administrators can enable or disable CRM from the tenant Apps tab. When CRM is disabled, its
+routes and APIs deny access, and its records remain available for reactivation. Disable dependent apps before disabling
+Customers. Reconciliation and administrative changes use the same tenant lock. Rolling back the API
+and web revision retains installation rows and business records. The previous revision will apply
+its own entitlement defaults, so review access after a rollback.
+
+## Navigation and verification
+
+The Backoffice app directory shows Customers by default and adds CRM for authorized users after
+activation. While working in CRM, the sidebar includes Customers for users with Party read access.
+Suppliers remains in its platform experience. Invoice and Booking selectors keep using Party
+without adding CRM navigation.
+
+Run these checks with synthetic organizations in an isolated environment.
+
+1. As a new owner, open Apps and launch Customers. Verify CRM is absent from Apps and a direct CRM
+   link denies access.
+2. Enable CRM from host administration. Verify the CRM card appears, create a deal from a customer
+   detail page, and complete a follow-up.
+3. Give a member Customers read only. Verify customer details open and no deal request is sent.
+   Open a CRM deal URL and verify access is denied. With deal manage and customer read, verify the
+   picker works and quick-create is unavailable.
+4. Disable CRM through host administration. Verify Customers still opens, the related-deals
+   section is absent, CRM deep links are denied, and re-enabling restores the existing deals.

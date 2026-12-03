@@ -10,12 +10,19 @@ import {
 import { CrmApplication } from "../../application/crm.application";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  RbacGuard,
+  RequirePermission,
+  hasAuthorizedPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
+
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class CrmAiHttpController {
   constructor(private readonly app: CrmApplication) {}
 
@@ -69,7 +76,16 @@ export class CrmAiHttpController {
   async parseActivity(@Body() body: unknown, @Req() req: Request) {
     const input = ActivityAiParseInputSchema.parse(body);
     const ctx = buildUseCaseContext(req);
-    const result = await this.app.parseActivityAi.execute(input, ctx);
+    const result = await this.app.parseActivityAi.execute(
+      {
+        ...input,
+        linkAccess: {
+          deals: hasAuthorizedPermission(req, "crm.deals.read"),
+          customers: hasAuthorizedPermission(req, "party.customers.read"),
+        },
+      },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 

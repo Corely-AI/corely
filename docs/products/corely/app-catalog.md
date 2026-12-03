@@ -19,6 +19,12 @@ Finance is the umbrella; Accounting is bookkeeping and financial records;
 Financing is funding and borrowing administration. None is a prerequisite for
 the operational package.
 
+Customers is included by default. Host administrators can enable CRM for an organization. Both use
+the existing `parties` and `crm` runtime IDs.
+Customers owns the customer directory through Party. CRM owns sales workflows and references the
+same identities. See [Customers and CRM](../../backend/customers-and-crm.md) for implemented access,
+navigation, and upgrade behavior.
+
 ## Daily work and coordination
 
 ### 01. Corely Tasks

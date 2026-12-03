@@ -23,11 +23,11 @@ const escapeHtml = (value: string): string =>
     .replaceAll("'", "&#39;");
 
 export class ResendBookingNotificationAdapter implements BookingNotificationPort {
-  private readonly sender: ResendEmailSenderAdapter;
+  private readonly sender?: ResendEmailSenderAdapter;
 
   constructor(apiKey?: string, fromAddress?: string, replyTo?: string) {
     if (!apiKey) {
-      throw new Error("RESEND_API_KEY is required for booking notifications");
+      return;
     }
 
     this.sender = new ResendEmailSenderAdapter({
@@ -40,6 +40,12 @@ export class ResendBookingNotificationAdapter implements BookingNotificationPort
   async sendBookingConfirmationEmails(input: SendBookingConfirmationEmailsInput): Promise<void> {
     const customerEmail = normalizeEmail(input.customerEmail);
     const ownerEmail = normalizeEmail(input.ownerEmail);
+    if (!customerEmail && !ownerEmail) {
+      return;
+    }
+    if (!this.sender) {
+      throw new Error("RESEND_API_KEY is required for booking notifications");
+    }
 
     const details = this.formatDetails(input.startAt, input.endAt, input.timezone);
     const serviceLine = input.serviceName ? input.serviceName : "General booking";

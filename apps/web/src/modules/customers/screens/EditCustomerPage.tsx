@@ -1,7 +1,8 @@
+import { useSurfaceId } from "@corely/web-shared/shared/surface";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft } from "lucide-react";
@@ -24,8 +25,8 @@ import CustomerPackagesSection from "../components/CustomerPackagesSection";
 
 export default function EditCustomerPage() {
   const uiCopy = useUiCopy("ui.customers-editcustomerpage");
-  const { t } = useTranslation();
   const navigate = useNavigate();
+  const surfaceId = useSurfaceId();
   const { id } = useParams<{ id: string }>();
   const customerId = id ?? "";
   const queryClient = useQueryClient();
@@ -34,7 +35,7 @@ export default function EditCustomerPage() {
   );
 
   const { data: customer, isLoading } = useQuery({
-    queryKey: ["customers", customerId],
+    queryKey: workspaceQueryKeys.customers.detail(customerId),
     queryFn: () => customersApi.getCustomer(customerId),
     enabled: Boolean(customerId),
   });
@@ -60,9 +61,9 @@ export default function EditCustomerPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
-      void queryClient.invalidateQueries({ queryKey: ["customers", customerId] });
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.customers.all() });
       toast.success(uiCopy("customer-updated-successfully"));
-      navigate("/customers");
+      navigate(`/customers/${customerId}`);
     },
     onError: (error) => {
       console.error("Error updating customer:", error);
@@ -103,9 +104,11 @@ export default function EditCustomerPage() {
           <h1 className="text-h1 text-foreground">{uiCopy("edit-customer")}</h1>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => navigate("/customers/birthdays")}>
-            {uiCopy("birthday-reminders")}
-          </Button>
+          {surfaceId !== "crm" && (
+            <Button variant="outline" onClick={() => navigate("/customers/birthdays")}>
+              {uiCopy("birthday-reminders")}
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => navigate("/customers")}
@@ -139,8 +142,12 @@ export default function EditCustomerPage() {
         onChange={setCustomAttributes}
       />
 
-      <CustomerLoyaltySection customerId={customerId} />
-      <CustomerPackagesSection customerId={customerId} />
+      {surfaceId !== "crm" && (
+        <>
+          <CustomerLoyaltySection customerId={customerId} />
+          <CustomerPackagesSection customerId={customerId} />
+        </>
+      )}
     </div>
   );
 }

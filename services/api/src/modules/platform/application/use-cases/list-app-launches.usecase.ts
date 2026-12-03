@@ -19,17 +19,18 @@ export class ListAppLaunchesUseCase {
   ) {}
 
   async execute(input: ComposeMenuInput): Promise<AppCatalogItem[]> {
+    const legacyMenu = await this.menus.execute({ ...input, launchId: undefined });
     const catalog = await this.catalog.execute(input.tenantId);
     const visible: AppCatalogItem[] = [];
     const enabledApps = new Set(catalog.filter((app) => app.enabled).map((app) => app.appId));
-    const legacyMenu = catalog.some((app) => app.directory)
-      ? await this.menus.execute({ ...input, launchId: undefined })
-      : undefined;
     for (const app of catalog) {
       const entry = app.directory;
-      const item = legacyMenu?.groups
-        .find((group) => group.appId === app.appId)
-        ?.items.find((menuItem) => menuItem.id === entry?.menuId);
+      const items = legacyMenu.groups.find((group) => group.appId === app.appId)?.items ?? [];
+      const item = entry
+        ? [entry.menuId, ...(entry.fallbackMenuIds ?? [])]
+            .map((id) => items.find((menuItem) => menuItem.id === id))
+            .find((match) => match !== undefined)
+        : undefined;
       const path = AppDirectoryPathSchema.safeParse(item?.route);
       if (
         app.enabled &&

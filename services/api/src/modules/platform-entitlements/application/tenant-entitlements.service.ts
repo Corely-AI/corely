@@ -1,6 +1,11 @@
 import { Injectable, Inject, ConflictException, NotFoundException, Optional } from "@nestjs/common";
 import { AUDIT_PORT, type AuditPort, type TransactionContext } from "@corely/kernel";
-import { EnableAppUseCase } from "../../platform/public";
+import {
+  DefaultAppProvisioner,
+  EnableAppUseCase,
+  TENANT_APP_INSTALL_REPOSITORY_TOKEN,
+  type TenantAppInstallRepositoryPort,
+} from "../../platform/public";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { FeatureCatalogService } from "./feature-catalog.service";
 import {
@@ -23,7 +28,11 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Optional()
     @Inject(BILLING_ACCESS_PORT)
-    private readonly billingAccess?: BillingAccessPort
+    private readonly billingAccess?: BillingAccessPort,
+    @Optional() private readonly defaults?: DefaultAppProvisioner,
+    @Optional()
+    @Inject(TENANT_APP_INSTALL_REPOSITORY_TOKEN)
+    private readonly installs?: TenantAppInstallRepositoryPort
   ) {}
 
   async getEntitlements(tenantId: string, tx?: TransactionContext): Promise<TenantEntitlements> {
@@ -113,48 +122,50 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
       throw new NotFoundException(`App ${appId} not found`);
     }
 
-    await this.prisma.$transaction(
-      async (tx) => {
-        const context = tx as unknown as TransactionContext;
-        const dependents = enabled ? [] : await this.findDependents(tenantId, appId, context);
-        if (dependents.length && !cascade) {
+    await this.withAppAccessLock(tenantId, async (context) => {
+      const dependents = enabled ? [] : await this.findDependents(tenantId, appId, context);
+      if (dependents.length && !cascade) {
+        throw new ConflictException({
+          message: `Cannot disable ${appId} while dependent apps are enabled: ${dependents.join(", ")}`,
+          dependents,
+        });
+      }
+      if (!enabled && cascade && expectedDependents !== undefined) {
+        const approved = new Set(expectedDependents);
+        if (dependents.some((id) => !approved.has(id))) {
           throw new ConflictException({
-            message: `Cannot disable ${appId} while dependent apps are enabled: ${dependents.join(", ")}`,
+            message: "Dependent apps changed. Review the updated list before disabling.",
             dependents,
+            approvalChanged: true,
           });
         }
-        if (!enabled && cascade && expectedDependents !== undefined) {
-          const approved = new Set(expectedDependents);
-          if (dependents.some((id) => !approved.has(id))) {
-            throw new ConflictException({
-              message: "Dependent apps changed. Review the updated list before disabling.",
-              dependents,
-              approvalChanged: true,
-            });
-          }
-        }
-        const affected = enabled ? this.resolveDependencies(appId) : [appId, ...dependents];
-        if (enabled) {
-          // Platform owns install records, dependency validation and the enabled audit.
-          await this.enableApp.execute({ tenantId, appId, actorUserId: userId }, context);
-        }
-        await this.writeAppEnablement(tenantId, affected, enabled, userId, context);
-        if (!enabled) {
-          await this.audit.log(
-            {
-              tenantId,
-              userId,
-              action: "platform.app.disabled",
-              entityType: "App",
-              entityId: appId,
-              metadata: { disabledDependents: dependents },
-            },
-            context
-          );
-        }
-      },
-      { isolationLevel: "Serializable" }
-    );
+      }
+      if (appId === "parties" && dependents.length) {
+        throw new ConflictException({
+          message: `Disable dependent apps before disabling Customers: ${dependents.join(", ")}`,
+          dependents,
+        });
+      }
+      const affected = enabled ? this.resolveDependencies(appId) : [appId, ...dependents];
+      if (enabled) {
+        // Platform owns install records, dependency validation and the enabled audit.
+        await this.enableApp.execute({ tenantId, appId, actorUserId: userId }, context);
+      }
+      await this.writeAppEnablement(tenantId, affected, enabled, userId, context);
+      if (!enabled) {
+        await this.audit.log(
+          {
+            tenantId,
+            userId,
+            action: "platform.app.disabled",
+            entityType: "App",
+            entityId: appId,
+            metadata: { disabledDependents: dependents },
+          },
+          context
+        );
+      }
+    });
   }
 
   async provisionSignupApps(
@@ -170,6 +181,18 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
       }
     }
     await this.writeAppEnablement(tenantId, affected, true, userId, tx);
+    if (this.defaults) {
+      await this.defaults.reconcile(
+        tenantId,
+        userId,
+        async (transaction) => {
+          const { apps } = await this.getEntitlements(tenantId, transaction);
+          return Object.fromEntries(apps.map(({ appId, enabled }) => [appId, enabled]));
+        },
+        true,
+        tx
+      );
+    }
   }
 
   private async writeAppEnablement(
@@ -210,7 +233,19 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
       // TODO: Detailed validation
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    await this.withAppAccessLock(tenantId, async (context) => {
+      const tx = getPrismaClient(this.prisma, context);
+      const customersKey =
+        this.featureCatalog.getAppEntitlementDefinition("parties")?.enabledFeatureKey;
+      if (updates.some(({ key, value }) => key === customersKey && value !== true)) {
+        const dependents = await this.findDependents(tenantId, "parties", context);
+        if (dependents.length) {
+          throw new ConflictException({
+            message: `Disable dependent apps before disabling Customers: ${dependents.join(", ")}`,
+            dependents,
+          });
+        }
+      }
       for (const update of updates) {
         await tx.tenantFeatureOverride.upsert({
           where: { tenantId_featureKey: { tenantId, featureKey: update.key } },
@@ -227,11 +262,22 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
   }
 
   async resetFeature(tenantId: string, featureKey: string): Promise<void> {
-    await this.prisma.tenantFeatureOverride
-      .delete({
-        where: { tenantId_featureKey: { tenantId, featureKey } },
-      })
-      .catch(() => null); // Ignore if not found
+    await this.withAppAccessLock(tenantId, async (tx) => {
+      await getPrismaClient(this.prisma, tx).tenantFeatureOverride.deleteMany({
+        where: { tenantId, featureKey },
+      });
+    });
+  }
+
+  private withAppAccessLock<T>(
+    tenantId: string,
+    action: (tx: TransactionContext) => Promise<T>
+  ): Promise<T> {
+    return this.installs
+      ? this.installs.withTenantLock(tenantId, action)
+      : this.prisma.$transaction((tx) => action(tx as unknown as TransactionContext), {
+          isolationLevel: "Serializable",
+        });
   }
 
   private resolveDependencies(appId: string, visited = new Set<string>()): string[] {
@@ -258,7 +304,13 @@ export class TenantEntitlementsService implements SignupAppProvisioner {
     tx?: TransactionContext
   ): Promise<string[]> {
     const entitlements = await this.getEntitlements(tenantId, tx);
-    const enabledApps = entitlements.apps.filter((a) => a.enabled);
+    const installed =
+      appId === "parties" && this.installs
+        ? new Set((await this.installs.listEnabledByTenant(tenantId, tx)).map((row) => row.appId))
+        : undefined;
+    const enabledApps = entitlements.apps.filter(
+      (a) => a.enabled && (!installed || installed.has(a.appId))
+    );
 
     const dependents: string[] = [];
     for (const app of enabledApps) {

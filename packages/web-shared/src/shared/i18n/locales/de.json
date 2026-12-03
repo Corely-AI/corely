@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Kundeninformationen in allen Geschäftsanwendungen übersichtlich verwalten.",
+    "allTypes": "Alle Typen",
+    "INDIVIDUAL": "Person",
+    "ORGANIZATION": "Organisation",
+    "sort": "Sortieren",
+    "newest": "Neueste zuerst",
+    "includeArchived": "Archivierte einbeziehen",
+    "archive": "Archivieren",
+    "loadFailed": "Dieser Kunde konnte nicht geladen werden.",
+    "relatedDeals": "Zugehörige Verkaufschancen",
+    "dealsFailed": "Zugehörige Verkaufschancen konnten nicht geladen werden.",
+    "noDeals": "Mit diesem Kunden sind noch keine Verkaufschancen verknüpft.",
+    "readRequired": "Sie benötigen Lesezugriff auf Kunden, um einen Kunden auszuwählen.",
+    "openCustomer": "Kunden öffnen",
+    "created": "Kunde erstellt.",
+    "createFailed": "Der Kunde konnte nicht erstellt werden.",
+    "convertDescription": "Wählen Sie einen vorhandenen Kunden oder Kontakt oder erstellen Sie einen Kontakt aus dem Lead.",
+    "contacts": "Kontakte",
+    "newContact": "Kontakt und Verkaufschance erstellen",
+    "useSelected": "Ausgewählten Datensatz verwenden"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Einladung wird geöffnet…",
@@ -3089,6 +3111,7 @@
       "emptyDescription": "Verfolgen Sie Ihre Interaktionen und Aufgaben hier."
     },
     "activity": {
+      "complete": "Komplett",
       "newTitle": "Neue Aktivität",
       "newSubtitle": "Erfassen Sie eine Aufgabe, einen Anruf oder ein Treffen.",
       "create": "Aktivität erstellen",

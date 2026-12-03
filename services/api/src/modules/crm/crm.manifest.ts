@@ -8,16 +8,23 @@ export const crmAppManifest: AppManifest = {
   appId: "crm",
   directory: {
     menuId: "crm-deals",
+    fallbackMenuIds: ["crm-activities"],
     logo: { iconKey: "FolderKanban", tone: "primary" },
     displayName: { en: "CRM", de: "CRM", vi: "CRM" },
+    description: {
+      en: "Track leads, manage deals, and stay on top of follow-ups.",
+      de: "Leads verfolgen, Verkaufschancen verwalten und Wiedervorlagen im Blick behalten.",
+      vi: "Theo dõi khách hàng tiềm năng, quản lý cơ hội và lên lịch chăm sóc.",
+    },
     category: "sales",
   },
   name: "CRM",
   tier: 2,
   version: "1.0.0",
-  description: "Manage deals, activities, and customer relationships",
+  description: "Track leads, manage deals, and stay on top of follow-ups.",
   dependencies: ["parties"],
   allowedSurfaces: ["platform", "crm"],
+  entitlement: { defaultEnabled: false },
   capabilities: ["crm.deals", "crm.activities"],
   permissions: [
     "crm.deals.read",
@@ -36,6 +43,7 @@ export const crmAppManifest: AppManifest = {
       icon: "LayoutDashboard",
       order: 30,
       exact: true,
+      requiresPermissions: ["crm.deals.read"],
     },
     {
       id: "crm-assistant",
@@ -47,6 +55,8 @@ export const crmAppManifest: AppManifest = {
       icon: "Sparkles",
       order: 31,
       allowedSurfaces: ["platform", "crm"],
+      requiresPermissions: ["crm.deals.read"],
+      requiresApps: ["ai-copilot"],
     },
     {
       id: "crm-deals",
@@ -68,6 +78,7 @@ export const crmAppManifest: AppManifest = {
       route: "/crm/leads",
       icon: "Users",
       order: 33,
+      requiresPermissions: ["crm.deals.read"],
     },
     {
       id: "crm-activities",
@@ -89,7 +100,7 @@ export const crmAppManifest: AppManifest = {
       route: "/crm/sequences",
       icon: "Zap",
       order: 35,
-      // requiresPermissions: ["crm.sequences.read"], // TODO: Add permissions
+      requiresPermissions: ["crm.deals.read"],
     },
     {
       id: "crm-email-settings",
@@ -100,6 +111,7 @@ export const crmAppManifest: AppManifest = {
       route: "/crm/settings/email",
       icon: "Mail",
       order: 36,
+      requiresPermissions: ["crm.deals.manage"],
     },
     {
       id: "crm-templates-settings",

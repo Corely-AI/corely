@@ -41,8 +41,8 @@ export class PrismaTenantRepository implements TenantRepositoryPort {
     return Tenant.restore(data);
   }
 
-  async findBySlug(slug: string): Promise<Tenant | null> {
-    const data = await this.prisma.tenant.findUnique({
+  async findBySlug(slug: string, tx?: TransactionContext): Promise<Tenant | null> {
+    const data = await getPrismaClient(this.prisma, tx).tenant.findUnique({
       where: { slug },
     });
 

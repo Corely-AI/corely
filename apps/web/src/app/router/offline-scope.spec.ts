@@ -67,12 +67,15 @@ it("does not persist the new scope's cache through an obsolete subscription", as
   expect(persist).not.toHaveBeenCalled();
 });
 
-it("purges old Knowledge and explicitly live-only data while retaining the rest of the snapshot", async () => {
+it("purges old access configuration, Knowledge, and live-only data from the snapshot", async () => {
   const originalClient = new QueryClient();
   originalClient.setQueryData(["knowledge", "workspace-a", "detail"], {
     title: "Private procedure",
   });
   originalClient.setQueryData(["workspace-summary"], "Offline workspace summary");
+  originalClient.setQueryData(["workspace-config", "workspace-a", "web", "platform"], {
+    capabilities: { "crm.advanced": true },
+  });
   await originalClient.fetchQuery({
     queryKey: ["other-private-record"],
     queryFn: () => "Current private details",
@@ -93,6 +96,9 @@ it("purges old Knowledge and explicitly live-only data while retaining the rest 
   const persister = scopePersister(original, () => true);
   await persistQueryClientRestore({ queryClient: client, buster: "test", persister });
   expect(client.getQueryData(["knowledge", "workspace-a", "detail"])).toBeUndefined();
+  expect(
+    client.getQueryData(["workspace-config", "workspace-a", "web", "platform"])
+  ).toBeUndefined();
   expect(client.getQueryData(["other-private-record"])).toBeUndefined();
   expect(client.getQueryData(["workspace-summary"])).toBe("Offline workspace summary");
   await persister.persistClient(previous);

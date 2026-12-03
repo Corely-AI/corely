@@ -1,3 +1,6 @@
+import { normalizeError } from "@corely/api-client";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -82,6 +85,11 @@ export default function DealDetailPage() {
     useState<CreateActivityToolCard | null>(null);
   const queryClient = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
+  const { data: access } = useEffectivePermissions();
+  const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
+  const canReadActivities = hasPermission(access?.permissions, "crm.activities.read");
+  const canManageActivities = hasPermission(access?.permissions, "crm.activities.manage");
+  const canManageDeal = hasPermission(access?.permissions, "crm.deals.manage");
 
   useEffect(() => {
     const markOnline = () => setIsOnline(true);
@@ -96,7 +104,11 @@ export default function DealDetailPage() {
 
   const stages = usePipelineStages();
   const { data: deal, isLoading, isError, refetch } = useDeal(id);
-  const { data: timelineData, isLoading: timelineLoading } = useDealTimeline(id, timelineFilter);
+  const { data: timelineData, isLoading: timelineLoading } = useDealTimeline(
+    id,
+    timelineFilter,
+    canReadActivities
+  );
   const { data: channels, isLoading: channelsLoading } = useCrmChannels();
   const { data: aiSettings } = useCrmAiSettings();
   const updateAiSettings = useUpdateCrmAiSettings();
@@ -106,11 +118,26 @@ export default function DealDetailPage() {
   const insightsQuery = useDealAiInsights(deal?.id, Boolean(deal?.id && aiEnabled));
   const recommendationsQuery = useDealAiRecommendations(deal?.id, Boolean(deal?.id && aiEnabled));
 
-  const { data: party } = useQuery({
-    queryKey: ["deal-party", deal?.partyId],
-    queryFn: () => customersApi.getCustomer(deal?.partyId as string),
-    enabled: Boolean(deal?.partyId),
+  const partyQuery = useQuery({
+    queryKey: [...workspaceQueryKeys.customers.all(activeWorkspaceId), "deal-party", deal?.partyId],
+    queryFn: async () => {
+      const partyId = deal?.partyId;
+      if (!partyId) {
+        return null;
+      }
+      try {
+        return { record: await customersApi.getCustomer(partyId, "CUSTOMER"), isCustomer: true };
+      } catch (error) {
+        if (!normalizeError(error).isNotFound()) {
+          throw error;
+        }
+        return { record: await customersApi.getCustomer(partyId, "CONTACT"), isCustomer: false };
+      }
+    },
+    enabled: canReadCustomers && Boolean(deal?.partyId),
+    retry: false,
   });
+  const party = canReadCustomers ? partyQuery.data?.record : undefined;
 
   const refreshInsights = useMutation({
     mutationFn: async () => {
@@ -320,7 +347,7 @@ export default function DealDetailPage() {
           type: "NOTE",
           subject,
           body,
-          partyId: deal.partyId ?? undefined,
+          partyId: canReadCustomers ? deal.partyId : undefined,
         },
       },
       {
@@ -465,7 +492,10 @@ export default function DealDetailPage() {
     try {
       if (recommendation.type === "scheduleTask") {
         const card = recommendation.toolCard;
-        await crmApi.createActivity(card.payload, { idempotencyKey: card.idempotencyKey });
+        await crmApi.createActivity(
+          { ...card.payload, partyId: canReadCustomers ? card.payload.partyId : undefined },
+          { idempotencyKey: card.idempotencyKey }
+        );
         toast.success(card.title);
       } else if (recommendation.type === "draftMessage") {
         const channel = channels?.find((item) => item.key === recommendation.channel) ?? null;
@@ -500,9 +530,13 @@ export default function DealDetailPage() {
       return;
     }
     try {
-      await crmApi.createActivity(pendingFollowUpToolCard.payload, {
-        idempotencyKey: pendingFollowUpToolCard.idempotencyKey,
-      });
+      await crmApi.createActivity(
+        {
+          ...pendingFollowUpToolCard.payload,
+          partyId: canReadCustomers ? pendingFollowUpToolCard.payload.partyId : undefined,
+        },
+        { idempotencyKey: pendingFollowUpToolCard.idempotencyKey }
+      );
       if (deal?.id) {
         invalidateDealData(deal.id);
       }
@@ -563,7 +597,21 @@ export default function DealDetailPage() {
         <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
       </div>
       <DealDetailMainContent
+        canReadCustomers={canReadCustomers}
         deal={deal}
+        customerLink={
+          party
+            ? {
+                label: party.displayName,
+                href: partyQuery.data?.isCustomer
+                  ? `/customers/${party.id}`
+                  : `/crm/contacts/${party.id}`,
+              }
+            : undefined
+        }
+        canManageDeal={canManageDeal && isOpen}
+        canReadActivities={canReadActivities}
+        canManageActivities={canManageActivities}
         stages={stages}
         isOpen={isOpen}
         detailsEditing={detailsEditing}
@@ -683,7 +731,7 @@ export default function DealDetailPage() {
               subject,
               body,
               dealId: deal.id,
-              partyId: deal.partyId ?? undefined,
+              partyId: canReadCustomers ? deal.partyId : undefined,
               dueAt: dueAt.toISOString(),
             },
           });

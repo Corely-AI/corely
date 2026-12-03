@@ -12,12 +12,13 @@ import type {
   SetPrimaryPayerOutput,
   ListStudentGuardiansOutput,
   PartyRoleType,
+  ListCustomersInput,
   SearchCustomersOutput,
 } from "@corely/contracts";
 
 export const createCustomersApi = (http: FeatureHttpClient = apiClient) => ({
-  async createCustomer(input: CreateCustomerInput): Promise<CustomerDto> {
-    const response = await http.post<CreateCustomerOutput>("/customers", input);
+  async createCustomer(input: CreateCustomerInput, idempotencyKey?: string): Promise<CustomerDto> {
+    const response = await http.post<CreateCustomerOutput>("/customers", input, { idempotencyKey });
     // Support both wrapped `{ customer }` responses and raw DTO bodies
     if (typeof response === "object" && response !== null && "customer" in response) {
       return (response as CreateCustomerOutput).customer;
@@ -54,12 +55,9 @@ export const createCustomersApi = (http: FeatureHttpClient = apiClient) => ({
     return response as CustomerDto;
   },
 
-  async listCustomers(params?: {
-    cursor?: string;
-    pageSize?: number;
-    includeArchived?: boolean;
-    role?: PartyRoleType;
-  }): Promise<{ customers: CustomerDto[]; nextCursor?: string }> {
+  async listCustomers(
+    params?: ListCustomersInput
+  ): Promise<{ customers: CustomerDto[]; nextCursor?: string }> {
     const queryParams = new URLSearchParams();
     if (params?.cursor) {
       queryParams.append("cursor", params.cursor);
@@ -72,6 +70,15 @@ export const createCustomersApi = (http: FeatureHttpClient = apiClient) => ({
     }
     if (params?.role) {
       queryParams.append("role", params.role);
+    }
+    if (params?.q) {
+      queryParams.append("q", params.q);
+    }
+    if (params?.kind) {
+      queryParams.append("kind", params.kind);
+    }
+    if (params?.sort) {
+      queryParams.append("sort", params.sort);
     }
     const queryString = queryParams.toString();
     const endpoint = queryString ? `/customers?${queryString}` : "/customers";

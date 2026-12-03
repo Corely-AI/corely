@@ -4,11 +4,13 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   type Result,
+  type TransactionalIdempotencyPort,
   type UseCaseContext,
   type UseCaseError,
   ValidationError,
   err,
   ok,
+  isErr,
 } from "@corely/kernel";
 import {
   CustomerBillingAddressSchema,
@@ -38,6 +40,7 @@ type Deps = {
   dimensionsWritePort: DimensionsWritePort;
   customFieldsWritePort: CustomFieldsWritePort;
   policies?: readonly CustomerCreationRegistration[];
+  commands?: TransactionalIdempotencyPort;
 };
 
 export class CreateCustomerUseCase extends BaseUseCase<CreateCustomerInput, CreateCustomerOutput> {
@@ -58,6 +61,16 @@ export class CreateCustomerUseCase extends BaseUseCase<CreateCustomerInput, Crea
   ): Promise<Result<CreateCustomerOutput, UseCaseError>> {
     if (!ctx.tenantId) {
       return err(new ValidationError("tenantId is required"));
+    }
+    if (input.idempotencyKey && this.useCaseDeps.commands && !ctx.transaction) {
+      const key = JSON.stringify(["party.create", ctx.tenantId, ctx.userId, input.idempotencyKey]);
+      return this.useCaseDeps.commands.runTransactional(key, async (transaction) => {
+        const result = await this.handle(input, { ...ctx, transaction });
+        if (isErr(result)) {
+          throw result.error;
+        }
+        return result;
+      });
     }
 
     const { policies = [] } = this.useCaseDeps;
@@ -87,7 +100,7 @@ export class CreateCustomerUseCase extends BaseUseCase<CreateCustomerInput, Crea
         }))
       : undefined;
 
-    const roles: PartyAggregate["roles"] = ["CUSTOMER"];
+    const roles: PartyAggregate["roles"] = input.role === "CONTACT" ? [] : ["CUSTOMER"];
     if (input.role && !roles.includes(input.role)) {
       roles.push(input.role);
     }
@@ -118,18 +131,21 @@ export class CreateCustomerUseCase extends BaseUseCase<CreateCustomerInput, Crea
       generateId: () => this.useCaseDeps.idGenerator.newId(),
     });
 
-    await this.useCaseDeps.partyRepo.createCustomer(ctx.tenantId, party);
+    const txArgs = ctx.transaction ? ([ctx.transaction] as const) : ([] as const);
+    await this.useCaseDeps.partyRepo.createCustomer(ctx.tenantId, party, ...txArgs);
     await this.useCaseDeps.dimensionsWritePort.setEntityAssignments(
       ctx.tenantId,
       "party",
       party.id,
-      input.dimensionAssignments ?? []
+      input.dimensionAssignments ?? [],
+      ...txArgs
     );
     await this.useCaseDeps.customFieldsWritePort.setEntityValues(
       ctx.tenantId,
       "party",
       party.id,
-      input.customFieldValues ?? {}
+      input.customFieldValues ?? {},
+      ...txArgs
     );
     return ok({ customer: toCustomerDto(party) });
   }

@@ -115,7 +115,7 @@ export const selectors = {
     activityComposer: 'div[data-testid="crm-activity-composer"]',
     activityAdd: 'button[data-testid="crm-activity-add"]',
     activitySubject: 'input[data-testid="crm-activity-subject"]',
-    activityBody: 'textarea[data-testid="crm-activity-body"]',
+    activityBody: '[data-testid="crm-activity-body"] [contenteditable="true"]',
     newActivitySubject: 'input[data-testid="crm-new-activity-subject"]',
     activityType: 'button[data-testid="crm-activity-type"]',
     activityOutcome: 'button[data-testid="crm-activity-outcome"]',
@@ -261,7 +261,7 @@ export const selectors = {
 
   customers: {
     listContainer: 'div[data-testid="customers-list"]',
-    createButton: 'button[data-testid="add-customer-button"]',
+    createButton: '[data-testid="add-customer-button"]',
     customerForm: 'form[data-testid="customer-form"]',
     displayNameInput: 'input[data-testid="customer-displayName-input"]',
     emailInput: 'input[data-testid="customer-email-input"]',

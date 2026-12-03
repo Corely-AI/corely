@@ -1,8 +1,6 @@
-import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
 import {
-  DEFAULT_PIPELINE_STAGES,
   type DealDto,
   type TimelineItem,
   type CreateActivityInput,
@@ -12,8 +10,11 @@ import {
   type UpdateCrmAiSettingsInput,
   type UpdateCrmAiSettingsOutput,
 } from "@corely/contracts";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { useDealPipeline } from "./use-deal-pipeline";
 
 export const dealQueryKeys = {
   list: ["deals"] as const,
@@ -46,7 +47,11 @@ export type TimelineFilter =
   | "COMMUNICATION"
   | "STAGE";
 
-export const useDealTimeline = (id: string | undefined, filter: TimelineFilter = "ALL") => {
+export const useDealTimeline = (
+  id: string | undefined,
+  filter: TimelineFilter = "ALL",
+  enabled = true
+) => {
   return useQuery({
     queryKey: id
       ? [...dealQueryKeys.timeline(id), filter]
@@ -57,7 +62,7 @@ export const useDealTimeline = (id: string | undefined, filter: TimelineFilter =
       }
       return crmApi.getTimeline("deal", id);
     },
-    enabled: !!id,
+    enabled: !!id && enabled,
     select: (data: { items: TimelineItem[]; nextCursor?: string }) => {
       if (filter === "ALL") {
         return data;
@@ -90,6 +95,7 @@ const invalidateDeal = (queryClient: ReturnType<typeof useQueryClient>, dealId: 
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.aiInsights(dealId) });
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.aiRecommendations(dealId) });
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.list });
+  void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all() });
   void queryClient.invalidateQueries({ queryKey: ["activities"] });
 };
 
@@ -100,6 +106,24 @@ export const useCrmAiSettings = () => {
     retry: false,
   });
 };
+
+export function useCompleteCrmActivity() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => crmApi.completeActivity(id),
+    onSuccess: async (activity) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["activities"] }),
+        queryClient.invalidateQueries({ queryKey: ["crm", "dashboard", "activities"] }),
+        ...(activity.dealId
+          ? [queryClient.invalidateQueries({ queryKey: dealQueryKeys.timeline(activity.dealId) })]
+          : []),
+      ]);
+    },
+    onError: () => toast.error(t("common.error")),
+  });
+}
 
 export const useUpdateCrmAiSettings = () => {
   const queryClient = useQueryClient();
@@ -242,13 +266,10 @@ export const useAddDealActivity = () => {
 };
 
 export const usePipelineStages = () => {
-  return useMemo(
-    () =>
-      DEFAULT_PIPELINE_STAGES.map((stage) => ({
-        id: stage.id,
-        name: stage.name,
-        isClosed: stage.isClosedStage,
-      })),
-    []
-  );
+  const { data } = useDealPipeline();
+  return (data?.stages ?? []).map((stage) => ({
+    id: stage.id,
+    name: stage.name,
+    isClosed: stage.isClosedStage,
+  }));
 };

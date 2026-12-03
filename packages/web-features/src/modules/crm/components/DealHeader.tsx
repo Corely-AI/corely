@@ -67,6 +67,7 @@ export const DealHeader: React.FC<DealHeaderProps> = ({
             value={deal.stageId}
             stages={stages}
             onChange={(value) => onChangeStage?.(value)}
+            disabled={!onChangeStage}
             showBadge
           />
           {healthBadge ? (
@@ -102,34 +103,36 @@ export const DealHeader: React.FC<DealHeaderProps> = ({
             {t("crm.deals.markWon")}
           </Button>
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon">
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuLabel>{t("common.actions")}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {onEdit && (
-              <DropdownMenuItem onClick={onEdit}>
-                <Pencil className="mr-2 h-4 w-4" />
-                {t("crm.deals.edit")}
-              </DropdownMenuItem>
-            )}
-            {onMarkLost && (
-              <DropdownMenuItem onClick={onMarkLost}>
-                <XOctagon className="mr-2 h-4 w-4" />
-                {t("crm.deals.markLost")}
-              </DropdownMenuItem>
-            )}
-            {onDelete && (
-              <DropdownMenuItem className="text-destructive" onClick={onDelete}>
-                {t("crm.deals.delete")}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {(onEdit || onMarkLost || onDelete) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>{t("common.actions")}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {onEdit && (
+                <DropdownMenuItem onClick={onEdit}>
+                  <Pencil className="mr-2 h-4 w-4" />
+                  {t("crm.deals.edit")}
+                </DropdownMenuItem>
+              )}
+              {onMarkLost && (
+                <DropdownMenuItem onClick={onMarkLost}>
+                  <XOctagon className="mr-2 h-4 w-4" />
+                  {t("crm.deals.markLost")}
+                </DropdownMenuItem>
+              )}
+              {onDelete && (
+                <DropdownMenuItem className="text-destructive" onClick={onDelete}>
+                  {t("crm.deals.delete")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </div>
   );

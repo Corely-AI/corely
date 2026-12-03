@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { LeadAggregate, LeadStatus, LeadSource } from "../../domain/lead.aggregate";
 import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-repository.port";
 
@@ -30,9 +31,9 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     });
   }
 
-  async update(tenantId: string, lead: LeadAggregate): Promise<void> {
-    await (this.prisma as any).lead.update({
-      where: { id: lead.id },
+  async update(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).lead.update({
+      where: { id: lead.id, tenantId },
       data: {
         status: lead.status,
         ownerUserId: lead.ownerUserId,
@@ -40,12 +41,16 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
-      } as any,
+      },
     });
   }
 
-  async findById(tenantId: string, id: string): Promise<LeadAggregate | null> {
-    const row = await (this.prisma as any).lead.findFirst({
+  async findById(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<LeadAggregate | null> {
+    const row = await getPrismaClient(this.prisma, tx).lead.findFirst({
       where: { id, tenantId },
     });
     if (!row) {

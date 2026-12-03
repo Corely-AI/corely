@@ -1,9 +1,11 @@
+import { RequireCapability } from "@corely/web-shared/shared/workspaces/RequireCapability";
 import React from "react";
 import { Navigate, Route } from "react-router-dom";
 import { RequirePermission, RequireSurface } from "@corely/web-shared/shared/permissions";
 import {
   BirthdayRemindersPage,
   CustomersPage,
+  CustomerDetailPage,
   EditCustomerPage,
   EditSupplierPage,
   NewCustomerPage,
@@ -173,41 +175,51 @@ export const customerRoutes = (
     <Route
       path="/customers"
       element={
-        <RequirePermission permission="party.customers.read">
-          <CustomersPage />
-        </RequirePermission>
+        <RequireCapability capability="party.customers">
+          <RequirePermission permission="party.customers.read">
+            <CustomersPage />
+          </RequirePermission>
+        </RequireCapability>
       }
     />
     <Route
       path="/customers/new"
       element={
-        <RequirePermission permission="party.customers.manage">
-          <NewCustomerPage />
-        </RequirePermission>
+        <RequireCapability capability="party.customers">
+          <RequirePermission permission="party.customers.manage">
+            <NewCustomerPage />
+          </RequirePermission>
+        </RequireCapability>
       }
     />
     <Route
       path="/customers/:id"
       element={
-        <RequirePermission permission="party.customers.manage">
-          <EditCustomerPage />
-        </RequirePermission>
+        <RequireCapability capability="party.customers">
+          <RequirePermission permission="party.customers.read">
+            <CustomerDetailPage />
+          </RequirePermission>
+        </RequireCapability>
       }
     />
     <Route
       path="/customers/:id/edit"
       element={
-        <RequirePermission permission="party.customers.manage">
-          <EditCustomerPage />
-        </RequirePermission>
+        <RequireCapability capability="party.customers">
+          <RequirePermission permission="party.customers.manage">
+            <EditCustomerPage />
+          </RequirePermission>
+        </RequireCapability>
       }
     />
     <Route
       path="/customers/birthdays"
       element={
-        <RequirePermission permission="party.customers.read">
-          <BirthdayRemindersPage />
-        </RequirePermission>
+        <RequireCapability capability="party.customers">
+          <RequirePermission permission="party.customers.read">
+            <BirthdayRemindersPage />
+          </RequirePermission>
+        </RequireCapability>
       }
     />
     <Route
@@ -248,10 +260,22 @@ export const customerRoutes = (
   </>
 );
 
-export const crmRoutes = crmFeatureRoutes.map(({ path, element }) => (
+export const crmRoutes = crmFeatureRoutes.map(({ path, element, permission, partyPermission }) => (
   <Route
     key={path}
     path={path}
-    element={<RequireSurface surfaces={["platform", "crm"]}>{element}</RequireSurface>}
+    element={
+      <RequireSurface surfaces={["platform", "crm"]}>
+        <RequireCapability capability="crm.advanced">
+          <RequirePermission permission={permission}>
+            {partyPermission ? (
+              <RequirePermission permission={partyPermission}>{element}</RequirePermission>
+            ) : (
+              element
+            )}
+          </RequirePermission>
+        </RequireCapability>
+      </RequireSurface>
+    }
   />
 ));

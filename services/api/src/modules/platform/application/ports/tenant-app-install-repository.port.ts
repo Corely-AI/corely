@@ -40,6 +40,12 @@ export interface UpdateTenantAppInstallDto {
  * Tenant App Install Repository Port
  */
 export interface TenantAppInstallRepositoryPort {
+  withTenantLock<T>(
+    tenantId: string,
+    action: (tx: TransactionContext) => Promise<T>,
+    tx?: TransactionContext
+  ): Promise<T>;
+
   /**
    * Find app install by tenant and app ID
    */
@@ -63,6 +69,12 @@ export interface TenantAppInstallRepositoryPort {
    * Create or update an app install
    */
   upsert(data: CreateTenantAppInstallDto, tx?: TransactionContext): Promise<TenantAppInstallEntity>;
+
+  /** Insert a default without overwriting a concurrent administrative choice. */
+  insertIfMissing(
+    data: CreateTenantAppInstallDto,
+    tx?: TransactionContext
+  ): Promise<TenantAppInstallEntity>;
 
   /**
    * Update an app install

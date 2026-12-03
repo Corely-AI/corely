@@ -1,3 +1,5 @@
+import type { TransactionContext } from "../ports/unit-of-work.port";
+
 export type UseCaseContext = {
   tenantId?: string | null;
   workspaceId?: string | null;
@@ -10,4 +12,5 @@ export type UseCaseContext = {
   tenantAdminRoleId?: string;
   metadata?: Record<string, unknown>;
   activeAppId?: string;
+  transaction?: TransactionContext;
 };

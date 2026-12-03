@@ -1,3 +1,4 @@
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useNavigate } from "react-router-dom";
@@ -51,6 +52,7 @@ export default function NewCustomerPage() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.customers.all() });
       toast.success(uiCopy("customer-created-successfully"));
       navigate("/customers");
     },

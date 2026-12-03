@@ -12,9 +12,14 @@ import { formatDistanceToNow } from "date-fns";
 interface DealKanbanCardProps {
   deal: DealDto;
   isDragging?: boolean;
+  canMove?: boolean;
 }
 
-export const DealKanbanCard: FC<DealKanbanCardProps> = ({ deal, isDragging = false }) => {
+export const DealKanbanCard: FC<DealKanbanCardProps> = ({
+  deal,
+  isDragging = false,
+  canMove = false,
+}) => {
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { i18n } = useTranslation();
   const navigate = useNavigate();
@@ -26,7 +31,7 @@ export const DealKanbanCard: FC<DealKanbanCardProps> = ({ deal, isDragging = fal
     transform,
     transition,
     isDragging: isSortableDragging,
-  } = useSortable({ id: deal.id });
+  } = useSortable({ id: deal.id, disabled: !canMove });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -58,15 +63,17 @@ export const DealKanbanCard: FC<DealKanbanCardProps> = ({ deal, isDragging = fal
     >
       {/* Drag handle row */}
       <div className="flex items-start gap-2">
-        <button
-          {...attributes}
-          {...listeners}
-          className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity"
-          aria-label={uiCopy("drag-deal")}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
+        {canMove && (
+          <button
+            {...attributes}
+            {...listeners}
+            className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity"
+            aria-label={uiCopy("drag-deal")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+        )}
         <div className="flex-1 min-w-0 space-y-1.5">
           {/* Title */}
           <p className="font-medium text-sm text-foreground leading-tight line-clamp-2">

@@ -11,12 +11,15 @@ import {
   ok,
 } from "@corely/kernel";
 import {
-  DEFAULT_PIPELINE_STAGES,
   GetDealAiRecommendationsOutputSchema,
   type DealAiRecommendation,
   type GetDealAiRecommendationsOutput,
   type CrmMessageDraft,
+  type DealDto,
+  type PipelineStage,
 } from "@corely/contracts";
+import type { DealPipelineService } from "../../deal-pipeline.service";
+import type { DealRepoPort } from "../../ports/deal-repository.port";
 import {
   CRM_AI_SNAPSHOT_REPOSITORY_PORT,
   type CrmAiSnapshotRepositoryPort,
@@ -45,7 +48,9 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     @Inject(CRM_AI_SNAPSHOT_REPOSITORY_PORT)
     private readonly snapshotRepo: CrmAiSnapshotRepositoryPort,
     private readonly analytics: DealAiAnalyticsService,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly pipeline: DealPipelineService,
+    private readonly deals: DealRepoPort
   ) {
     super({ logger });
   }
@@ -75,16 +80,30 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       if (cached) {
         const parsed = GetDealAiRecommendationsOutputSchema.safeParse(cached.payloadJson);
         if (parsed.success) {
+          if (parsed.data.recommendations.some((item) => item.type === "stageMove")) {
+            const deal = await this.deals.findById(ctx.tenantId, input.dealId);
+            if (deal?.status !== "OPEN") {
+              return ok({
+                ...parsed.data,
+                recommendations: parsed.data.recommendations.filter(
+                  (item) => item.type !== "stageMove"
+                ),
+              });
+            }
+          }
           return ok(parsed.data);
         }
       }
     }
 
     const healthContext = await this.analytics.buildHealthContext(ctx.tenantId, input.dealId, now);
+    const { stages } = await this.pipeline.get(ctx.tenantId);
     const recommendations = this.buildRecommendations({
       dealId: healthContext.deal.id,
       dealTitle: healthContext.deal.title,
       stageId: healthContext.deal.stageId,
+      status: healthContext.deal.status,
+      stages,
       expectedCloseDate: healthContext.deal.expectedCloseDate,
       partyId: healthContext.deal.partyId,
       health: healthContext.health,
@@ -126,6 +145,8 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     dealId: string;
     dealTitle: string;
     stageId: string;
+    status: DealDto["status"];
+    stages: PipelineStage[];
     expectedCloseDate: string | null;
     partyId: string;
     health: { winProbability?: number; forecastCloseDate?: string | null };
@@ -227,10 +248,14 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       5
     );
 
-    const nextStage = this.getNextPipelineStage(params.stageId);
+    const currentStage = params.stages.findIndex((stage) => stage.id === params.stageId);
+    const nextStage =
+      currentStage >= 0
+        ? params.stages.slice(currentStage + 1).find((stage) => !stage.isClosedStage)
+        : undefined;
     const winProbability = params.health.winProbability ?? 0.5;
 
-    if (nextStage && winProbability >= 0.7) {
+    if (params.status === "OPEN" && nextStage && winProbability >= 0.7) {
       suggestionsPush(
         recommendations,
         {
@@ -283,16 +308,6 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     }
 
     return recommendations.slice(0, 5);
-  }
-
-  private getNextPipelineStage(stageId: string) {
-    const sorted = [...DEFAULT_PIPELINE_STAGES].sort((a, b) => a.orderIndex - b.orderIndex);
-    const index = sorted.findIndex((stage) => stage.id === stageId);
-    if (index === -1 || index >= sorted.length - 1) {
-      return null;
-    }
-    const next = sorted[index + 1];
-    return next.isClosedStage ? null : next;
   }
 
   private buildDraft(params: {

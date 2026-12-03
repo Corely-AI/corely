@@ -1,11 +1,16 @@
-import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Calendar as CalendarIcon, Plus } from "lucide-react";
 import { z } from "zod";
-import { DEFAULT_PIPELINE_STAGES } from "@corely/contracts";
+import {
+  DEFAULT_PIPELINE_STAGES,
+  type CreateCustomerInput,
+  type CreateDealInput,
+  type PipelineStage,
+} from "@corely/contracts";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@corely/ui";
@@ -19,28 +24,34 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@corely/ui";
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@corely/ui";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@corely/ui";
 import { Input } from "@corely/ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@corely/ui";
 import { Calendar } from "@corely/ui";
+import { apiClient } from "@corely/web-shared/lib/api-client";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { customersApi } from "@corely/web-shared/lib/customers-api";
 import { PartyPicker } from "@corely/web-shared/shared/components";
 import { cn } from "@corely/web-shared/shared/lib/utils";
 import { toast } from "sonner";
+import { useDealPipeline } from "../hooks/use-deal-pipeline";
+
+function getSubmissionKey(keys: Map<string, string>, payload: string) {
+  const key = keys.get(payload) ?? apiClient.generateIdempotencyKey();
+  keys.set(payload, key);
+  return key;
+}
 
 export default function NewDealPage() {
   const { t, i18n } = useTranslation();
+  const stageName = (stage: PipelineStage) =>
+    DEFAULT_PIPELINE_STAGES.some((item) => item.id === stage.id && item.name === stage.name)
+      ? t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })
+      : stage.name;
   const dealFormSchema = useMemo(
     () =>
       z.object({
@@ -71,14 +82,27 @@ export default function NewDealPage() {
   type DealFormValues = z.infer<typeof dealFormSchema>;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const { data: access } = useEffectivePermissions();
+  const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
+  const canCreateCustomer = hasPermission(access?.permissions, "party.customers.manage");
+  const pipeline = useDealPipeline();
+  const stages = pipeline.data?.stages ?? [];
+  const initialStageId = params.get("stageId");
+  const defaultStage =
+    stages.find((stage) => stage.id === initialStageId && !stage.isClosedStage) ??
+    stages.find((stage) => !stage.isClosedStage);
+  const dealKeys = useRef(new Map<string, string>());
+  const customerKeys = useRef(new Map<string, string>());
+  const quickCreateTrigger = useRef<HTMLButtonElement>(null);
   const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false);
 
   const form = useForm<DealFormValues>({
     resolver: zodResolver(dealFormSchema),
     defaultValues: {
       title: "",
-      partyId: "",
-      stageId: DEFAULT_PIPELINE_STAGES[0]?.id ?? "lead",
+      partyId: params.get("partyId") ?? "",
+      stageId: "",
       amount: "",
       currency: "EUR",
       expectedCloseDate: "",
@@ -87,6 +111,12 @@ export default function NewDealPage() {
       tags: "",
     },
   });
+  const { getValues, setValue } = form;
+  useEffect(() => {
+    if (defaultStage && !getValues("stageId")) {
+      setValue("stageId", defaultStage.id);
+    }
+  }, [defaultStage, getValues, setValue]);
   const createDealMutation = useMutation({
     mutationFn: async (values: DealFormValues) => {
       const amountValue = values.amount?.trim();
@@ -101,10 +131,10 @@ export default function NewDealPage() {
           .map((tag) => tag.trim())
           .filter(Boolean) ?? [];
 
-      const deal = await crmApi.createDeal({
+      const payload: CreateDealInput = {
         title: values.title,
         partyId: values.partyId,
-        stageId: values.stageId || "lead",
+        stageId: values.stageId,
         amountCents,
         currency: values.currency,
         expectedCloseDate: values.expectedCloseDate || undefined,
@@ -114,13 +144,16 @@ export default function NewDealPage() {
             : undefined,
         notes: values.notes || undefined,
         tags: tags.length ? tags : undefined,
-      });
-
-      return deal;
+      };
+      return crmApi.createDeal(
+        payload,
+        getSubmissionKey(dealKeys.current, JSON.stringify(payload))
+      );
     },
     onSuccess: (deal) => {
       toast.success(t("crm.deals.created"));
       void queryClient.invalidateQueries({ queryKey: ["deals"] });
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all() });
       if (deal?.id) {
         navigate(`/crm/deals/${deal.id}`);
       } else {
@@ -154,30 +187,44 @@ export default function NewDealPage() {
   });
 
   const createCustomerMutation = useMutation({
-    mutationFn: async (values: NewCustomerFormValues) =>
-      customersApi.createCustomer({
+    mutationFn: async (values: NewCustomerFormValues) => {
+      const payload = {
         role: "CUSTOMER",
         kind: "INDIVIDUAL",
         displayName: values.displayName.trim(),
         email: values.email?.trim() || undefined,
         phone: values.phone?.trim() || undefined,
-      }),
-    onSuccess: (customer) => {
+      } satisfies CreateCustomerInput;
+      const signature = JSON.stringify(payload);
+      const customer = await customersApi.createCustomer(
+        payload,
+        getSubmissionKey(customerKeys.current, signature)
+      );
+      return { customer, signature };
+    },
+    onSuccess: ({ customer, signature }) => {
       void queryClient.invalidateQueries({ queryKey: ["customers"] });
-      void queryClient.invalidateQueries({ queryKey: ["party-picker"] });
+      customerKeys.current.delete(signature);
+      queryClient.setQueryData(
+        [...workspaceQueryKeys.customers.all(), "picker", "selected", "CUSTOMER", customer.id],
+        customer
+      );
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.customers.all() });
       form.setValue("partyId", customer.id, { shouldValidate: true, shouldDirty: true });
       newCustomerForm.reset();
       setIsCreateCustomerOpen(false);
-      toast.success(t("customers.addNewCustomer"));
+      toast.success(t("customerWorkspace.created"));
     },
     onError: (error) => {
       console.error("Error creating customer:", error);
-      toast.error(t("crm.deals.createFailed"));
+      toast.error(t("customerWorkspace.createFailed"));
     },
   });
 
   const onSubmit = (values: DealFormValues) => {
-    createDealMutation.mutate(values);
+    if (canReadCustomers && defaultStage && !createDealMutation.isPending) {
+      createDealMutation.mutate(values);
+    }
   };
 
   const closeDateValue = form.watch("expectedCloseDate");
@@ -208,7 +255,7 @@ export default function NewDealPage() {
           <Button
             variant="accent"
             onClick={form.handleSubmit(onSubmit)}
-            disabled={createDealMutation.isPending}
+            disabled={!canReadCustomers || !defaultStage || createDealMutation.isPending}
             data-testid="submit-deal-button"
           >
             {createDealMutation.isPending ? t("common.saving") : t("crm.deals.create")}
@@ -248,30 +295,49 @@ export default function NewDealPage() {
                   name="partyId"
                   render={({ field }) => (
                     <FormItem className="md:col-span-2">
-                      <FormLabel className="flex items-center justify-between gap-2">
-                        <span>{t("crm.deals.customer")}</span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => setIsCreateCustomerOpen(true)}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <FormLabel>{t("crm.deals.customer")}</FormLabel>
+                        {canReadCustomers && canCreateCustomer && (
+                          <Button
+                            ref={quickCreateTrigger}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setIsCreateCustomerOpen(true)}
+                          >
+                            <Plus className="mr-1 h-3 w-3" />
+                            {t("customers.addNewCustomer")}
+                          </Button>
+                        )}
+                      </div>
+                      {canReadCustomers ? (
+                        <FormControl>
+                          <PartyPicker
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            role="CUSTOMER"
+                            placeholder={t("crm.deals.customerPlaceholder")}
+                            searchPlaceholder={t("common.search")}
+                            emptyText={t("common.noResults")}
+                            testId="crm-deal-party-id"
+                          />
+                        </FormControl>
+                      ) : (
+                        <p role="status" className="text-sm text-muted-foreground">
+                          {t("customerWorkspace.readRequired")}
+                        </p>
+                      )}
+                      {canReadCustomers && field.value && (
+                        <Link
+                          className="inline-block text-sm text-primary underline"
+                          to={`/customers/${encodeURIComponent(field.value)}`}
+                          target="_blank"
+                          rel="noopener"
                         >
-                          <Plus className="mr-1 h-3 w-3" />
-                          {t("customers.addNewClient")}
-                        </Button>
-                      </FormLabel>
-                      <FormControl>
-                        <PartyPicker
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          role="CUSTOMER"
-                          placeholder={t("crm.deals.customerPlaceholder")}
-                          searchPlaceholder="Search customers..."
-                          testId="crm-deal-party-id"
-                        />
-                      </FormControl>
-                      <FormDescription>{t("crm.deals.customersHint")}</FormDescription>
+                          {t("customerWorkspace.openCustomer")}
+                        </Link>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}
@@ -283,20 +349,38 @@ export default function NewDealPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{t("crm.deals.stage")}</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select
+                        disabled={!defaultStage}
+                        onValueChange={field.onChange}
+                        value={field.value}
+                      >
                         <FormControl>
                           <SelectTrigger data-testid="crm-deal-stage">
                             <SelectValue placeholder={t("crm.deals.stagePlaceholder")} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {DEFAULT_PIPELINE_STAGES.map((stage) => (
-                            <SelectItem key={stage.id} value={stage.id}>
-                              {t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })}
-                            </SelectItem>
-                          ))}
+                          {stages
+                            .filter((stage) => !stage.isClosedStage)
+                            .map((stage) => (
+                              <SelectItem key={stage.id} value={stage.id}>
+                                {stageName(stage)}
+                              </SelectItem>
+                            ))}
                         </SelectContent>
                       </Select>
+                      {pipeline.isError && (
+                        <div role="alert" className="flex items-center gap-2">
+                          <span>{t("common.error")}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void pipeline.refetch()}
+                          >
+                            {t("common.retry")}
+                          </Button>
+                        </div>
+                      )}
                       <FormMessage />
                     </FormItem>
                   )}
@@ -456,12 +540,10 @@ export default function NewDealPage() {
                 <CardDescription>{t("crm.deals.pipelineDescription")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                {DEFAULT_PIPELINE_STAGES.map((stage) => (
+                {stages.map((stage) => (
                   <div key={stage.id} className="flex items-center justify-between text-sm">
                     <div>
-                      <div className="font-medium">
-                        {t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })}
-                      </div>
+                      <div className="font-medium">{stageName(stage)}</div>
                       <div className="text-muted-foreground">{stage.id}</div>
                     </div>
                     <Badge variant={stage.isClosedStage ? "outline" : "secondary"}>
@@ -487,19 +569,34 @@ export default function NewDealPage() {
         </form>
       </Form>
 
-      <Dialog open={isCreateCustomerOpen} onOpenChange={setIsCreateCustomerOpen}>
-        <DialogContent className="max-w-lg">
+      <Dialog
+        open={isCreateCustomerOpen && canCreateCustomer}
+        onOpenChange={(open) => {
+          if (!createCustomerMutation.isPending) {
+            setIsCreateCustomerOpen(open);
+          }
+        }}
+      >
+        <DialogContent
+          className="max-w-lg"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            quickCreateTrigger.current?.focus();
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>{t("customers.addNewClient")}</DialogTitle>
+            <DialogTitle>{t("customers.addNewCustomer")}</DialogTitle>
             <DialogDescription>{t("customers.createDescription")}</DialogDescription>
           </DialogHeader>
 
           <Form {...newCustomerForm}>
             <form
               className="space-y-4"
-              onSubmit={newCustomerForm.handleSubmit((values) =>
-                createCustomerMutation.mutate(values)
-              )}
+              onSubmit={newCustomerForm.handleSubmit((values) => {
+                if (!createCustomerMutation.isPending) {
+                  createCustomerMutation.mutate(values);
+                }
+              })}
             >
               <FormField
                 control={newCustomerForm.control}
@@ -560,6 +657,7 @@ export default function NewDealPage() {
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={createCustomerMutation.isPending}
                   onClick={() => setIsCreateCustomerOpen(false)}
                 >
                   {t("common.cancel")}

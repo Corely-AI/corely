@@ -3,6 +3,7 @@ import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { IdentityModule } from "../identity";
 import { IntegrationsModule } from "../integrations";
+import { PlatformModule } from "../platform";
 import { CrmMailboxesController } from "./adapters/http/crm-mailboxes.controller";
 import { CrmMailApplication } from "./application/crm-mail.application";
 import { CreateCrmMailboxUseCase } from "./application/use-cases/create-crm-mailbox.usecase";
@@ -15,7 +16,7 @@ import { PrismaCrmMailboxRepositoryAdapter } from "./infrastructure/prisma/prism
 import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations-email.adapter";
 
 @Module({
-  imports: [DataModule, KernelModule, IdentityModule, IntegrationsModule],
+  imports: [DataModule, KernelModule, IdentityModule, IntegrationsModule, PlatformModule],
   controllers: [CrmMailboxesController],
   providers: [
     PrismaCrmMailboxRepositoryAdapter,

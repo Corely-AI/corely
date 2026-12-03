@@ -41,7 +41,7 @@ export class WorkspaceTemplateService {
       "tax.profiles": true,
 
       // CRM
-      "crm.advanced": true,
+      "crm.advanced": false,
       "marketing.basic": false, // Can be enabled separately
 
       // Booking
@@ -136,6 +136,10 @@ export class WorkspaceTemplateService {
     ];
   }
 
+  getDefaultCustomerApps(): readonly string[] {
+    return ["parties"];
+  }
+
   getDefaultEnabledApps(): string[] {
     return [
       "core",
@@ -146,7 +150,7 @@ export class WorkspaceTemplateService {
       "booking",
       "invoices",
       "expenses",
-      "parties",
+      ...this.getDefaultCustomerApps(),
       "forms",
       "tax",
       "portfolio",
