@@ -92,6 +92,7 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
         ownerUserId: lead.ownerUserId,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
+        convertedCompanyId: lead.convertedCompanyId ?? null,
         lastRepliedAt: lead.lastRepliedAt ? lead.lastRepliedAt.toISOString() : null,
         notes: lead.notes,
         createdAt: lead.createdAt.toISOString(),

@@ -59,6 +59,7 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           input.createNewContact ?? false,
           input.dealTitle || null,
           input.assignToUserId ?? null,
+          ...(input.createDeal === false ? [false] : []),
         ])
       )
       .digest("hex");
@@ -74,7 +75,13 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           throw new ValidationError("Lead already converted");
         }
 
-        const linkedId = lead.convertedPartyId ?? input.existingPartyId ?? input.existingCompanyId;
+        if (input.existingPartyId && input.createNewContact) {
+          throw new ValidationError("Choose an existing Party or create a new contact");
+        }
+        const linkedId =
+          lead.convertedPartyId ??
+          input.existingPartyId ??
+          (input.createNewContact ? undefined : input.existingCompanyId);
         let contact;
         let company = null;
         if (input.existingCompanyId) {
@@ -122,24 +129,31 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           contact = await this.getParty(tenantId, created.value.customer.id, transaction);
         }
 
-        const createdDeal = await this.deps.createDeal.execute(
-          {
-            title: input.dealTitle || `${lead.companyName || contact.displayName} Deal`,
-            partyId: contact.id,
-            companyId: company?.id,
-            currency: "EUR",
-            ownerUserId: input.assignToUserId ?? lead.ownerUserId ?? undefined,
-          },
-          { ...ctx, transaction }
-        );
-        if (isErr(createdDeal)) {
-          throw createdDeal.error;
+        let deal: ConvertLeadOutput["deal"] = null;
+        if (input.createDeal !== false) {
+          const createdDeal = await this.deps.createDeal.execute(
+            {
+              title: input.dealTitle || `${lead.companyName || contact.displayName} Deal`,
+              partyId: contact.id,
+              companyId: company?.id,
+              currency: "EUR",
+              ownerUserId: input.assignToUserId ?? lead.ownerUserId ?? undefined,
+            },
+            { ...ctx, transaction }
+          );
+          if (isErr(createdDeal)) {
+            throw createdDeal.error;
+          }
+          deal = createdDeal.value.deal;
         }
-        const deal = createdDeal.value.deal;
-        lead.convert(deal.id, contact.id, this.deps.clock.now());
+        lead.convert(deal?.id ?? null, contact.id, this.deps.clock.now(), company?.id ?? null);
         await this.deps.leadRepo.update(tenantId, lead, transaction);
 
-        const links = { dealId: deal.id, contactId: contact.id, companyId: company?.id ?? null };
+        const links = {
+          dealId: deal?.id ?? null,
+          contactId: contact.id,
+          companyId: company?.id ?? null,
+        };
         await this.deps.audit.log(
           {
             tenantId,
@@ -153,7 +167,7 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
         );
         await this.deps.outbox.enqueue(
           {
-            eventType: "crm.lead.converted",
+            eventType: deal ? "crm.lead.converted" : "crm.lead.identity.converted",
             tenantId,
             correlationId: ctx.correlationId,
             payload: { leadId: lead.id, ...links },
@@ -171,6 +185,9 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
     const party = await this.deps.parties.getSalesIdentity(tenantId, id, tx);
     if (!party) {
       throw new NotFoundError("Customer or contact not found");
+    }
+    if (party.archivedAt) {
+      throw new ValidationError("Restore the selected record before conversion");
     }
     return party;
   }

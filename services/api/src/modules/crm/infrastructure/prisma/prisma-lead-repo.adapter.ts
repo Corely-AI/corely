@@ -27,6 +27,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
+        convertedCompanyId: lead.convertedCompanyId ?? null,
       } as any,
     });
   }
@@ -41,6 +42,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
+        convertedCompanyId: lead.convertedCompanyId ?? null,
       },
     });
   }
@@ -118,6 +120,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
       ownerUserId: row.ownerUserId,
       convertedDealId: row.convertedDealId,
       convertedPartyId: row.convertedPartyId,
+      convertedCompanyId: row.convertedCompanyId ?? null,
       lastRepliedAt: row.lastRepliedAt,
       notes: row.notes,
       createdAt: row.createdAt,

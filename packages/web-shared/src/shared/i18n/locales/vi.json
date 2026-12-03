@@ -3106,6 +3106,20 @@
     }
   },
   "crm": {
+    "conversion": {
+      "title": "Chuyển đổi khách hàng tiềm năng",
+      "matches": "Bản ghi khớp với {{email}}",
+      "matchFailed": "Không thể tải bản ghi phù hợp.",
+      "existing": "Khách hàng hoặc liên hệ hiện có",
+      "company": "Công ty (không bắt buộc)",
+      "createDeal": "Tạo giao dịch",
+      "dealTitle": "Tiêu đề giao dịch",
+      "newContact": "Tạo liên hệ và chuyển đổi",
+      "useSelected": "Dùng bản ghi đã chọn",
+      "converted": "Đã chuyển đổi khách hàng tiềm năng",
+      "openCompany": "Mở công ty",
+      "openDeal": "Mở giao dịch"
+    },
     "directory": {
       "companyHelp": "Lưu công ty sẽ thay thế các liên kết công ty hiện tại. Chọn Không có công ty để xóa các liên kết.",
       "people": "Mọi người",

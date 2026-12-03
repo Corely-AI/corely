@@ -3131,6 +3131,20 @@
     }
   },
   "crm": {
+    "conversion": {
+      "title": "Convert lead",
+      "matches": "Matches for {{email}}",
+      "matchFailed": "Could not load matching records.",
+      "existing": "Existing customer or contact",
+      "company": "Company (optional)",
+      "createDeal": "Create a deal",
+      "dealTitle": "Deal title",
+      "newContact": "Create contact and convert",
+      "useSelected": "Use selected record",
+      "converted": "Lead converted",
+      "openCompany": "Open company",
+      "openDeal": "Open deal"
+    },
     "directory": {
       "companyHelp": "Saving a company replaces the current company links. Choose No company to remove them.",
       "people": "People",

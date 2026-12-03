@@ -378,14 +378,14 @@ test.describe("CRM Leads -> Deals", () => {
     await expect(page).toHaveURL(/\/crm\/leads\/.+/);
 
     await page.click(selectors.crm.leadConvert);
-    const convert = page.getByRole("dialog", { name: "Convert to Deal" });
+    const convert = page.getByRole("dialog", { name: "Convert lead" });
     const convertLeadResponsePromise = page.waitForResponse(
       (response) =>
         response.url().includes("/crm/leads/") &&
         response.url().includes("/convert") &&
         response.request().method() === "POST"
     );
-    await convert.getByRole("button", { name: "Create contact and deal" }).click();
+    await convert.getByRole("button", { name: "Create contact and convert" }).click();
     const convertLeadResponse = await convertLeadResponsePromise;
     if (!convertLeadResponse.ok()) {
       throw new Error(

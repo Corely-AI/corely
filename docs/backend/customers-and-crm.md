@@ -34,6 +34,14 @@ When conversion explicitly selects a company, the resulting deal exposes its exi
 as `companyId` alongside the primary `partyId`. Both links are stored with the conversion.
 Older conversion results and deals created without a company may omit `companyId`.
 
+The conversion wizard offers exact email matches for explicit selection, existing customer/contact
+and company selectors, and **Create a deal** enabled by default. Clearing it converts only the
+identity links. `POST /crm/leads/:id/convert` accepts `createDeal: false` and returns `deal: null`
+for that mode. Omitted flags retain deal creation and the existing replay fingerprint. The converted
+lead stores its primary Party, selected company and optional deal, with links on its detail page.
+No-deal conversion emits `crm.lead.identity.converted`; existing deal conversion keeps
+`crm.lead.converted` with a non-null deal ID. Both commit their links, replay, audit and event together.
+
 CRM quick-create uses `POST /customers` and returns the Party ID to the deal form. The customer and
 deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
 their writes. Their callers retain the original key while retrying the same submission.

@@ -1,4 +1,6 @@
-import { PrismaService } from "@corely/data";
+import { createHash } from "node:crypto";
+import { OUTBOX_PORT, type OutboxPort } from "@corely/kernel";
+import { DataModule, PrismaService } from "@corely/data";
 import { createTestDb, type PostgresTestDb, stopSharedContainer } from "@corely/testkit";
 import type { INestApplication } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
@@ -121,5 +123,122 @@ describe("Lead conversion company association", () => {
     expect(
       await prisma.partyRole.findMany({ where: { tenantId, partyId: contact.id } })
     ).toMatchObject([{ role: "CONTACT" }]);
+  });
+
+  it("converts without a deal atomically and preserves the default replay fingerprint", async () => {
+    const owner = await module.get(SignUpUseCase).execute(
+      buildSignUpInput({
+        email: "optional-deal@example.test",
+        idempotencyKey: "optional-deal-owner",
+      })
+    );
+    const { tenantId, userId } = owner;
+    await module.get(TenantEntitlementsService).updateAppEnablement(tenantId, "crm", true, userId);
+    const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
+      tenantId,
+      userId,
+      name: "Optional deal team",
+      kind: "COMPANY",
+    });
+    const auth = { Authorization: `Bearer ${owner.accessToken}`, "X-Workspace-Id": workspace.id };
+    const api = request(app.getHttpServer());
+    const company = await api
+      .post("/crm/identities")
+      .set(auth)
+      .send({
+        kind: "ORGANIZATION",
+        displayName: "Canal Books",
+      })
+      .expect(201);
+    const createLead = async (name: string) =>
+      String(
+        (
+          await api
+            .post("/crm/leads")
+            .set(auth)
+            .send({
+              firstName: name,
+              lastName: "Chen",
+              companyName: "Canal Books",
+            })
+            .expect(201)
+        ).body.lead.id
+      );
+    const leadId = await createLead("Mira");
+    const payload = {
+      createNewContact: true,
+      existingCompanyId: company.body.id,
+      createDeal: false,
+    };
+    const convert = () => api.post(`/crm/leads/${leadId}/convert`).set(auth).send(payload);
+    const failure = vi
+      .spyOn(module.select(DataModule).get<OutboxPort>(OUTBOX_PORT, { strict: true }), "enqueue")
+      .mockRejectedValueOnce(new Error("Synthetic conversion outbox failure"));
+    try {
+      await convert().expect(500);
+    } finally {
+      failure.mockRestore();
+    }
+    expect(await prisma.party.count({ where: { tenantId } })).toBe(1);
+    expect(await prisma.lead.findUnique({ where: { id: leadId } })).toMatchObject({
+      status: "NEW",
+      convertedPartyId: null,
+      convertedCompanyId: null,
+    });
+    const [converted, replay] = await Promise.all([convert().expect(201), convert().expect(201)]);
+    expect(converted.body.deal).toBeNull();
+    expect(replay.body).toEqual(converted.body);
+    expect(converted.body.contact.id).not.toBe(company.body.id);
+    expect(converted.body.contact.kind).toBe("INDIVIDUAL");
+    expect(converted.body.contact.roles).toEqual(["CONTACT"]);
+    expect(await prisma.party.count({ where: { tenantId } })).toBe(2);
+    expect(await prisma.deal.count({ where: { tenantId } })).toBe(0);
+    expect((await api.get(`/crm/leads/${leadId}`).set(auth).expect(200)).body).toMatchObject({
+      status: "CONVERTED",
+      convertedDealId: null,
+      convertedPartyId: converted.body.contact.id,
+      convertedCompanyId: company.body.id,
+    });
+    await api
+      .post(`/crm/leads/${leadId}/convert`)
+      .set(auth)
+      .send({ ...payload, createDeal: true })
+      .expect(409);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId, eventType: "crm.lead.identity.converted" },
+      })
+    ).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({ where: { tenantId, eventType: "crm.lead.converted" } })
+    ).toBe(0);
+
+    const legacyLead = await createLead("Legacy");
+    const legacyInput = {
+      existingPartyId: converted.body.contact.id,
+      existingCompanyId: company.body.id,
+    };
+    const legacy = await api
+      .post(`/crm/leads/${legacyLead}/convert`)
+      .set(auth)
+      .send(legacyInput)
+      .expect(201);
+    expect(legacy.body.deal).toMatchObject({
+      partyId: converted.body.contact.id,
+      companyId: company.body.id,
+    });
+    const key = JSON.stringify(["crm.lead.convert", tenantId, legacyLead]);
+    const stored = await prisma.idempotencyKey.findFirstOrThrow({
+      where: { key, actionKey: "usecase" },
+    });
+    expect(stored.requestHash).toBe(
+      createHash("sha256")
+        .update(JSON.stringify([converted.body.contact.id, company.body.id, false, null, null]))
+        .digest("hex")
+    );
+    const event = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId, eventType: "crm.lead.converted" },
+    });
+    expect(JSON.parse(event.payloadJson)).toMatchObject({ dealId: legacy.body.deal.id });
   });
 });
