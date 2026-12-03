@@ -7,12 +7,19 @@ import { GetLeadUseCase } from "../../application/use-cases/get-lead/get-lead.us
 import { CreateLeadInputSchema, ConvertLeadInputSchema } from "@corely/contracts";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  RbacGuard,
+  RequirePermission,
+  hasAuthorizedPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
+
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/leads")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class LeadsController {
   constructor(
     private readonly createLead: CreateLeadUseCase,
@@ -31,13 +38,18 @@ export class LeadsController {
   }
 
   @Post(":id/convert")
-  @RequirePermission("crm.deals.manage")
+  @RequirePermission("crm.deals.manage", "party.customers.read")
   async convert(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
-    // Merge id into input
-    const rawInput = { ...(body as any), leadId: id };
+    const rawInput = { ...(body as Record<string, unknown>), leadId: id };
     const input = ConvertLeadInputSchema.parse(rawInput);
     const ctx = buildUseCaseContext(req);
-    const result = await this.convertLead.execute(input, ctx);
+    const result = await this.convertLead.execute(
+      {
+        ...input,
+        canCreateContact: hasAuthorizedPermission(req, "party.customers.manage"),
+      },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 

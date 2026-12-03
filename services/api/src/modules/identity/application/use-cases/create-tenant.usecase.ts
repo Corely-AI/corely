@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { CreateTenantInput, CreateTenantResponse } from "@corely/contracts";
 import { ValidationFailedError } from "@corely/domain";
 import { OUTBOX_PORT, type OutboxPort, type UseCaseContext } from "@corely/kernel";
@@ -28,6 +28,7 @@ import {
   PLATFORM_PERMISSION_KEYS,
 } from "../policies/platform-permissions.policy";
 import { TenantRoleSeederService } from "../services/tenant-role-seeder.service";
+import { TenantEntitlementService } from "../../../platform/public";
 
 export type CreateTenantCommand = CreateTenantInput;
 
@@ -47,7 +48,8 @@ export class CreateTenantUseCase {
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(EXT_KV_PORT) private readonly extKv: ExtKvPort,
-    private readonly roleSeeder: TenantRoleSeederService
+    private readonly roleSeeder: TenantRoleSeederService,
+    @Optional() private readonly tenantEntitlements?: TenantEntitlementService
   ) {}
 
   async execute(input: CreateTenantCommand, ctx: UseCaseContext): Promise<CreateTenantResponse> {
@@ -89,6 +91,7 @@ export class CreateTenantUseCase {
 
     // Seed default roles
     await this.roleSeeder.seed(tenant.getId(), ctx.userId ?? "system");
+    await this.tenantEntitlements?.reconcileDefaults(tenant.getId(), ctx.userId ?? "system", true);
 
     const notes = input.notes?.trim();
     if (notes) {

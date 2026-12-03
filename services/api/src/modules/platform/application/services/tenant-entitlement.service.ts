@@ -1,7 +1,8 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { ForbiddenError, TENANT_ENTITLEMENTS_READ_PORT_TOKEN } from "@corely/kernel";
 import type { TenantEntitlementsReadPort, TransactionContext } from "@corely/kernel";
 import { TenantEntitlement } from "../../domain/entitlement.aggregate";
+import { DefaultAppProvisioner } from "./default-app-provisioner.service";
 import { APP_REGISTRY_TOKEN, type AppRegistryPort } from "../ports/app-registry.port";
 import {
   TENANT_APP_INSTALL_REPOSITORY_TOKEN,
@@ -20,7 +21,8 @@ export class TenantEntitlementService {
     @Inject(APP_REGISTRY_TOKEN)
     private readonly appRegistry: AppRegistryPort,
     @Inject(TENANT_ENTITLEMENTS_READ_PORT_TOKEN)
-    private readonly entitlementsReadPort: TenantEntitlementsReadPort
+    private readonly entitlementsReadPort: TenantEntitlementsReadPort,
+    @Optional() private readonly provisioner?: DefaultAppProvisioner
   ) {}
 
   /**
@@ -40,7 +42,24 @@ export class TenantEntitlementService {
       .map((i) => i.appId)
       .filter((appId) => enablementMap[appId] === true);
 
-    return TenantEntitlement.fromEnabledApps(tenantId, enabledAppIds, this.appRegistry);
+    const effective = enabledAppIds.filter(
+      (id) =>
+        id !== "crm" ||
+        this.appRegistry.get(id)?.dependencies.every((dep) => enabledAppIds.includes(dep))
+    );
+    return TenantEntitlement.fromEnabledApps(tenantId, effective, this.appRegistry);
+  }
+
+  async reconcileDefaults(tenantId: string, userId: string, connectedOnly: boolean): Promise<void> {
+    if (!this.provisioner) {
+      return;
+    }
+    await this.provisioner.reconcile(
+      tenantId,
+      userId,
+      (tx) => this.entitlementsReadPort.getAppEnablementMap(tenantId, tx),
+      connectedOnly
+    );
   }
 
   /**

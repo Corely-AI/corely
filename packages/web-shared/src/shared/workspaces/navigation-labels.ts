@@ -32,7 +32,7 @@ const NAV_ITEM_KEY_BY_ID: Record<string, string> = {
   "crm-assistant": "nav.assistant",
   expenses: "nav.expenses",
   invoices: "nav.invoices",
-  clients: "nav.clients",
+  clients: "nav.customers",
   portfolio: "nav.portfolio",
   "website-sites": "nav.website",
   "tax-overview": "nav.tax.overview",

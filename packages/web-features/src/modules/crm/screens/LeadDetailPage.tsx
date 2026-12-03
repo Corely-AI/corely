@@ -1,5 +1,6 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, User, Building, Mail, Phone, Calendar } from "lucide-react";
@@ -13,7 +14,17 @@ import {
   CardDescription,
   Badge,
   Separator,
+  Dialog,
+  DialogTrigger,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
 } from "@corely/ui";
+import { PartyPicker } from "@corely/web-shared/shared/components";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { toast } from "sonner";
 import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
@@ -23,7 +34,14 @@ export default function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [isConverting, setIsConverting] = useState(false);
+  const { t } = useTranslation();
+  const { data: access } = useEffectivePermissions();
+  const canConvert =
+    hasPermission(access?.permissions, "crm.deals.manage") &&
+    hasPermission(access?.permissions, "party.customers.read");
+  const canCreateContact = hasPermission(access?.permissions, "party.customers.manage");
+  const [partyId, setPartyId] = useState("");
+  const [role, setRole] = useState<"CUSTOMER" | "CONTACT">("CUSTOMER");
 
   const { data: lead, isLoading } = useQuery({
     queryKey: ["lead", id],
@@ -32,14 +50,14 @@ export default function LeadDetailPage() {
   });
 
   const convertMutation = useMutation({
-    mutationFn: () =>
-      crmApi.convertLead({
-        leadId: id!,
-        dealTitle: lead?.companyName ? `${lead.companyName} Deal` : undefined,
-      }),
+    mutationFn: (selection: { existingPartyId?: string; createNewContact?: boolean }) =>
+      crmApi.convertLead({ leadId: id!, ...selection }),
     onSuccess: (data) => {
       toast.success(uiCopy("lead-converted-successfully"));
       void queryClient.invalidateQueries({ queryKey: ["leads"] });
+      void queryClient.invalidateQueries({ queryKey: ["deals"] });
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.customers.all() });
+      void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all() });
       // Redirect to the new deal
       if (data.deal) {
         navigate(`/crm/deals/${data.deal.id}`);
@@ -65,16 +83,6 @@ export default function LeadDetailPage() {
     return <div>{uiCopy("lead-not-found")}</div>;
   }
 
-  const handleConvert = () => {
-    if (
-      confirm(
-        "Are you sure you want to convert this lead? This will create a Contact, Company (if applicable), and Deal."
-      )
-    ) {
-      convertMutation.mutate();
-    }
-  };
-
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-lead-detail-page">
       <div className="flex items-center justify-between">
@@ -93,15 +101,67 @@ export default function LeadDetailPage() {
           </div>
         </div>
 
-        {lead.status !== "CONVERTED" && (
-          <Button
-            onClick={handleConvert}
-            disabled={convertMutation.isPending}
-            data-testid="crm-lead-convert"
-          >
-            {convertMutation.isPending ? uiCopy("converting") : uiCopy("convert-to-deal")}
-            <ArrowRight className="ml-2 h-4 w-4" />
-          </Button>
+        {canConvert && lead.status !== "CONVERTED" && (
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button data-testid="crm-lead-convert">
+                {uiCopy("convert-to-deal")}
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{uiCopy("convert-to-deal")}</DialogTitle>
+                <DialogDescription>{t("customerWorkspace.convertDescription")}</DialogDescription>
+              </DialogHeader>
+              <label className="grid gap-1 text-sm font-medium">
+                {t("common.type")}
+                <select
+                  className="min-h-10 rounded-md border bg-background px-3"
+                  value={role}
+                  onChange={(event) => {
+                    setPartyId("");
+                    setRole(event.target.value === "CONTACT" ? "CONTACT" : "CUSTOMER");
+                  }}
+                >
+                  <option value="CUSTOMER">{t("nav.customers")}</option>
+                  <option value="CONTACT">{t("customerWorkspace.contacts")}</option>
+                </select>
+              </label>
+              <PartyPicker
+                role={role}
+                value={partyId}
+                onValueChange={setPartyId}
+                placeholder={t("common.select")}
+                searchPlaceholder={t("common.search")}
+                emptyText={t("common.noResults")}
+              />
+              {convertMutation.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {uiCopy("failed-to-convert-lead")}
+                </p>
+              )}
+              <DialogFooter>
+                {canCreateContact && (
+                  <Button
+                    variant="outline"
+                    disabled={convertMutation.isPending || !!partyId}
+                    onClick={() => convertMutation.mutate({ createNewContact: true })}
+                  >
+                    {t("customerWorkspace.newContact")}
+                  </Button>
+                )}
+                <Button
+                  disabled={convertMutation.isPending || !partyId}
+                  onClick={() => convertMutation.mutate({ existingPartyId: partyId })}
+                >
+                  {convertMutation.isPending
+                    ? uiCopy("converting")
+                    : t("customerWorkspace.useSelected")}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         )}
       </div>
 

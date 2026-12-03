@@ -11,12 +11,13 @@ import {
   ok,
 } from "@corely/kernel";
 import {
-  DEFAULT_PIPELINE_STAGES,
   GetDealAiRecommendationsOutputSchema,
   type DealAiRecommendation,
   type GetDealAiRecommendationsOutput,
   type CrmMessageDraft,
+  type PipelineStage,
 } from "@corely/contracts";
+import type { DealPipelineService } from "../../deal-pipeline.service";
 import {
   CRM_AI_SNAPSHOT_REPOSITORY_PORT,
   type CrmAiSnapshotRepositoryPort,
@@ -45,7 +46,8 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     @Inject(CRM_AI_SNAPSHOT_REPOSITORY_PORT)
     private readonly snapshotRepo: CrmAiSnapshotRepositoryPort,
     private readonly analytics: DealAiAnalyticsService,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly pipeline: DealPipelineService
   ) {
     super({ logger });
   }
@@ -81,10 +83,12 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     }
 
     const healthContext = await this.analytics.buildHealthContext(ctx.tenantId, input.dealId, now);
+    const { stages } = await this.pipeline.get(ctx.tenantId);
     const recommendations = this.buildRecommendations({
       dealId: healthContext.deal.id,
       dealTitle: healthContext.deal.title,
       stageId: healthContext.deal.stageId,
+      stages,
       expectedCloseDate: healthContext.deal.expectedCloseDate,
       partyId: healthContext.deal.partyId,
       health: healthContext.health,
@@ -126,6 +130,7 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     dealId: string;
     dealTitle: string;
     stageId: string;
+    stages: PipelineStage[];
     expectedCloseDate: string | null;
     partyId: string;
     health: { winProbability?: number; forecastCloseDate?: string | null };
@@ -227,7 +232,11 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       5
     );
 
-    const nextStage = this.getNextPipelineStage(params.stageId);
+    const currentStage = params.stages.findIndex((stage) => stage.id === params.stageId);
+    const nextStage =
+      currentStage >= 0
+        ? params.stages.slice(currentStage + 1).find((stage) => !stage.isClosedStage)
+        : undefined;
     const winProbability = params.health.winProbability ?? 0.5;
 
     if (nextStage && winProbability >= 0.7) {
@@ -283,16 +292,6 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
     }
 
     return recommendations.slice(0, 5);
-  }
-
-  private getNextPipelineStage(stageId: string) {
-    const sorted = [...DEFAULT_PIPELINE_STAGES].sort((a, b) => a.orderIndex - b.orderIndex);
-    const index = sorted.findIndex((stage) => stage.id === stageId);
-    if (index === -1 || index >= sorted.length - 1) {
-      return null;
-    }
-    const next = sorted[index + 1];
-    return next.isClosedStage ? null : next;
   }
 
   private buildDraft(params: {

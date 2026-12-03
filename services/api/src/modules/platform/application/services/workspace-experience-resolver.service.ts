@@ -23,6 +23,7 @@ export interface ResolveWorkspaceExperienceInput {
   workspaceId?: string;
   permissions?: Iterable<string>;
   packageId?: WorkspacePackageId;
+  defaultApps?: "baseline" | "connected-customers";
 }
 
 export interface WorkspaceExperienceContext {
@@ -50,12 +51,21 @@ export class WorkspaceExperienceResolverService {
   ) {}
 
   async resolve(input: ResolveWorkspaceExperienceInput): Promise<WorkspaceExperienceContext> {
-    const entitlement = await this.entitlementService.getTenantEntitlement(input.tenantId);
     const workspace = await this.resolveWorkspace(input.tenantId, input.workspaceId);
+    if (input.defaultApps) {
+      await this.entitlementService.reconcileDefaults(
+        input.tenantId,
+        input.userId,
+        input.defaultApps === "connected-customers"
+      );
+    }
+    const entitlement = await this.entitlementService.getTenantEntitlement(input.tenantId);
     const workspaceKind = workspace?.legalEntity?.kind === "COMPANY" ? "COMPANY" : "PERSONAL";
     const defaults = {
       ...this.templateService.getDefaultCapabilities(),
       "sign.templates": entitlement.hasCapability("sign.templates"),
+      "crm.advanced": entitlement.isAppEnabled("crm"),
+      "party.customers": entitlement.isAppEnabled("parties"),
     };
     const capabilities = input.packageId ? operationalCapabilities(defaults) : defaults;
     const capabilityKeys = new Set(Object.keys(capabilities));

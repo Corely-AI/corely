@@ -96,11 +96,21 @@ export function resolveBackofficeNavigation(
   groups: WorkspaceNavigationGroup[],
   surfaceId: SurfaceId = "platform"
 ) {
-  // The dedicated CRM and POS hosts keep their existing surface navigation.
-  if (
-    (surfaceId === "crm" && !matchPath("/crm/*", pathname)) ||
-    (surfaceId === "pos" && !matchPath("/cash/billing", pathname))
-  ) {
+  const appId = resolveAppId(pathname);
+  if (surfaceId === "crm" || appId === "crm") {
+    const focused = groups.flatMap((group) => {
+      if (group.id === "crm") {
+        return [group];
+      }
+      if (group.id === "parties") {
+        const items = group.items.filter((item) => item.id === "clients");
+        return items.length ? [{ ...group, items }] : [];
+      }
+      return [];
+    });
+    return { groups: focused, scope: "app" as const };
+  }
+  if (surfaceId === "pos" && !matchPath("/cash/billing", pathname)) {
     return { groups, scope: "workspace" as const };
   }
 
@@ -127,7 +137,6 @@ export function resolveBackofficeNavigation(
     };
   }
 
-  const appId = resolveAppId(pathname);
   if (appId) {
     return { groups: groups.filter((group) => group.id === appId), scope: "app" as const };
   }

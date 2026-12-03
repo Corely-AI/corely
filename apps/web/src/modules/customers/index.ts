@@ -1,6 +1,7 @@
 import type { Command } from "@/shared/command-palette/types";
 
 export { default as CustomersPage } from "./screens/CustomersPage";
+export { default as CustomerDetailPage } from "./screens/customer-detail-page";
 export { default as NewCustomerPage } from "./screens/NewCustomerPage";
 export { default as EditCustomerPage } from "./screens/EditCustomerPage";
 export { default as SuppliersPage } from "./screens/SuppliersPage";

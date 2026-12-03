@@ -136,6 +136,10 @@ export class WorkspaceTemplateService {
     ];
   }
 
+  getConnectedCustomerApps(): readonly string[] {
+    return ["parties", "crm"];
+  }
+
   getDefaultEnabledApps(): string[] {
     return [
       "core",
@@ -146,7 +150,7 @@ export class WorkspaceTemplateService {
       "booking",
       "invoices",
       "expenses",
-      "parties",
+      ...this.getConnectedCustomerApps(),
       "forms",
       "tax",
       "portfolio",

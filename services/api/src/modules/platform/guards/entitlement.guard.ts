@@ -2,6 +2,7 @@ import { Injectable, CanActivate, ExecutionContext, SetMetadata } from "@nestjs/
 import { Reflector } from "@nestjs/core";
 import { ForbiddenError } from "@corely/kernel";
 import { TenantEntitlementService } from "../application/services/tenant-entitlement.service";
+import type { ContextAwareRequest } from "../../../shared/request-context";
 
 export const REQUIRE_APP = "require_app";
 export const REQUIRE_CAPABILITY = "require_capability";
@@ -33,7 +34,7 @@ export class EntitlementGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<ContextAwareRequest>();
     const tenantId = request.context?.tenantId ?? request.tenantId;
 
     if (!tenantId) {
@@ -42,7 +43,15 @@ export class EntitlementGuard implements CanActivate {
       });
     }
 
-    const entitlement = await this.entitlementService.getTenantEntitlement(tenantId);
+    let entitlement = await this.entitlementService.getTenantEntitlement(tenantId);
+    if (
+      (requiredApp === "crm" || requiredApp === "parties") &&
+      !entitlement.isAppEnabled(requiredApp) &&
+      request.user?.userId
+    ) {
+      await this.entitlementService.reconcileDefaults(tenantId, request.user.userId, true);
+      entitlement = await this.entitlementService.getTenantEntitlement(tenantId);
+    }
 
     // Check required app
     if (requiredApp && !entitlement.isAppEnabled(requiredApp)) {

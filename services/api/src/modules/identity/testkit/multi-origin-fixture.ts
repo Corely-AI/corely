@@ -185,7 +185,7 @@ export async function createMultiOriginFixture() {
       new PrismaTenantMenuOverrideRepositoryAdapter(prisma)
     )
   );
-  const menus = new ComposeMenuUseCase(composer, experience, template, installs, registry);
+  const menus = new ComposeMenuUseCase(composer, experience, template);
   // Operational-package composition is outside this focused-app fixture; fail if it is accidentally requested.
   const operational = {
     compose: async () => {
@@ -197,8 +197,6 @@ export async function createMultiOriginFixture() {
     experience,
     template,
     workspaceRepo,
-    installs,
-    registry,
     operational
   );
   const launches = new ListAppLaunchesUseCase(

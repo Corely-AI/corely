@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Organizza le informazioni dei clienti nelle tue app aziendali.",
+    "allTypes": "Tutti i tipi",
+    "INDIVIDUAL": "Persona",
+    "ORGANIZATION": "Organizzazione",
+    "sort": "Ordina",
+    "newest": "Più recenti prima",
+    "includeArchived": "Includi archiviati",
+    "archive": "Archivia",
+    "loadFailed": "Impossibile caricare questo cliente.",
+    "relatedDeals": "Opportunità collegate",
+    "dealsFailed": "Impossibile caricare le opportunità collegate.",
+    "noDeals": "Non ci sono ancora opportunità collegate a questo cliente.",
+    "readRequired": "Per selezionare un cliente serve il permesso di lettura dei clienti.",
+    "openCustomer": "Apri cliente",
+    "created": "Cliente creato.",
+    "createFailed": "Impossibile creare il cliente.",
+    "convertDescription": "Scegli un cliente o un contatto esistente, oppure crea un contatto dal lead.",
+    "contacts": "Contatti",
+    "newContact": "Crea contatto e opportunità",
+    "useSelected": "Usa il record selezionato"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Apertura dell’invito…",
@@ -3092,6 +3114,7 @@
       "emptyDescription": "Tieni traccia delle tue interazioni e attività qui."
     },
     "activity": {
+      "complete": "Completo",
       "newTitle": "Nuova attività",
       "newSubtitle": "Registra un'attività, una chiamata o una riunione per mantenere aggiornato il tuo CRM.",
       "create": "Crea attività",

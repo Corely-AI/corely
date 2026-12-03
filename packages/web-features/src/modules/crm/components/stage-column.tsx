@@ -10,7 +10,7 @@ import { Plus } from "lucide-react";
 interface StageColumnProps {
   stage: PipelineStage;
   deals: DealDto[];
-  isOver?: boolean;
+  canManage: boolean;
 }
 
 function CardSkeleton() {
@@ -73,10 +73,11 @@ function getStageColor(stageId: string) {
   );
 }
 
-export const StageColumn: FC<StageColumnProps> = ({ stage, deals }) => {
+export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
+  const canDrop = canManage && !stage.isClosedStage;
+  const { setNodeRef, isOver } = useDroppable({ id: stage.id, disabled: !canDrop });
   const colors = getStageColor(stage.id);
 
   const totalAmountCents = deals.reduce((sum, d) => sum + (d.amountCents ?? 0), 0);
@@ -122,23 +123,31 @@ export const StageColumn: FC<StageColumnProps> = ({ stage, deals }) => {
         <SortableContext items={dealIds} strategy={verticalListSortingStrategy}>
           {deals.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground/50 text-xs gap-2">
-              <span>{uiCopy("drop-deals-here")}</span>
+              {canDrop && <span>{uiCopy("drop-deals-here")}</span>}
             </div>
           ) : (
-            deals.map((deal) => <DealKanbanCard key={deal.id} deal={deal} />)
+            deals.map((deal) => (
+              <DealKanbanCard
+                key={deal.id}
+                deal={deal}
+                canMove={canManage && deal.status === "OPEN"}
+              />
+            ))
           )}
         </SortableContext>
 
         {/* Add deal CTA */}
-        <button
-          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-1 px-1 py-1 rounded hover:bg-accent/50 transition-colors w-full"
-          onClick={() => navigate(`/crm/deals/new`)}
-          data-testid={`crm-board-add-deal-${stage.id}`}
-          aria-label={`Add deal in ${stage.name}`}
-        >
-          <Plus className="h-3 w-3 shrink-0" />
-          {uiCopy("add-deal")}
-        </button>
+        {canDrop && (
+          <button
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-1 px-1 py-1 rounded hover:bg-accent/50 transition-colors w-full"
+            onClick={() => navigate(`/crm/deals/new?stageId=${encodeURIComponent(stage.id)}`)}
+            data-testid={`crm-board-add-deal-${stage.id}`}
+            aria-label={`Add deal in ${stage.name}`}
+          >
+            <Plus className="h-3 w-3 shrink-0" />
+            {uiCopy("add-deal")}
+          </button>
+        )}
       </div>
     </div>
   );

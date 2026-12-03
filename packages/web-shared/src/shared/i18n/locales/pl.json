@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Porządkuj dane klientów we wszystkich aplikacjach biznesowych.",
+    "allTypes": "Wszystkie typy",
+    "INDIVIDUAL": "Osoba",
+    "ORGANIZATION": "Organizacja",
+    "sort": "Sortuj",
+    "newest": "Od najnowszych",
+    "includeArchived": "Uwzględnij zarchiwizowane",
+    "archive": "Archiwizuj",
+    "loadFailed": "Nie udało się wczytać klienta.",
+    "relatedDeals": "Powiązane szanse sprzedaży",
+    "dealsFailed": "Nie udało się wczytać powiązanych szans.",
+    "noDeals": "Ten klient nie ma jeszcze powiązanych szans sprzedaży.",
+    "readRequired": "Aby wybrać klienta, potrzebujesz uprawnienia do odczytu danych klientów.",
+    "openCustomer": "Otwórz klienta",
+    "created": "Utworzono klienta.",
+    "createFailed": "Nie udało się utworzyć klienta.",
+    "convertDescription": "Wybierz istniejącego klienta lub kontakt albo utwórz kontakt na podstawie leada.",
+    "contacts": "Kontakty",
+    "newContact": "Utwórz kontakt i szansę sprzedaży",
+    "useSelected": "Użyj wybranego rekordu"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Otwieranie zaproszenia…",
@@ -3097,6 +3119,7 @@
       "emptyDescription": "Śledź tutaj swoje interakcje i zadania."
     },
     "activity": {
+      "complete": "Kompletny",
       "newTitle": "Nowa aktywność",
       "newSubtitle": "Zarejestruj zadanie, rozmowę lub spotkanie, aby na bieżąco aktualizować swój CRM.",
       "create": "Utwórz aktywność",

@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
 import { DealAggregate } from "../../domain/deal.aggregate";
-import { parseLocalDate } from "@corely/kernel";
+import { parseLocalDate, type TransactionContext } from "@corely/kernel";
+import { PipelineConfigSchema, type PipelineConfig } from "@corely/contracts";
 import type {
   DealRepoPort,
   DealStageTransition,
@@ -59,6 +60,18 @@ const toAggregate = (row: DealRow): DealAggregate => {
 export class PrismaDealRepoAdapter implements DealRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findPipeline(tenantId: string, tx?: TransactionContext): Promise<PipelineConfig | null> {
+    const record = await getPrismaClient(this.prisma, tx).pipelineConfig.findUnique({
+      where: { tenantId },
+      select: { stagesJson: true },
+    });
+    if (!record) {
+      return null;
+    }
+    const stored: unknown = JSON.parse(record.stagesJson);
+    return PipelineConfigSchema.parse(Array.isArray(stored) ? { stages: stored } : stored);
+  }
+
   async findById(tenantId: string, dealId: string): Promise<DealAggregate | null> {
     const row = await this.prisma.deal.findFirst({
       where: { id: dealId, tenantId },
@@ -99,12 +112,12 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     return { items, nextCursor };
   }
 
-  async create(tenantId: string, deal: DealAggregate): Promise<void> {
+  async create(tenantId: string, deal: DealAggregate, tx?: TransactionContext): Promise<void> {
     if (tenantId !== deal.tenantId) {
       throw new Error("Tenant mismatch when creating deal");
     }
 
-    await this.prisma.deal.create({
+    await getPrismaClient(this.prisma, tx).deal.create({
       data: {
         id: deal.id,
         tenantId: deal.tenantId,

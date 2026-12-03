@@ -45,6 +45,12 @@ export class CompleteActivityUseCase extends BaseUseCase<
     if (!activity) {
       return err(new NotFoundError(`Activity ${input.activityId} not found`));
     }
+    if (activity.status === "COMPLETED") {
+      return ok({ activity: toActivityDto(activity) });
+    }
+    if (activity.status === "CANCELED") {
+      return err(new ValidationError("Cannot complete a canceled activity"));
+    }
 
     const now = this.clock.now();
     activity.complete(now, now);

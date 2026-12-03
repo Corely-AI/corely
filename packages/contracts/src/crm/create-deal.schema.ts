@@ -2,9 +2,10 @@ import { z } from "zod";
 import { DealDtoSchema } from "./deal.types";
 
 export const CreateDealInputSchema = z.object({
+  idempotencyKey: z.string().min(1).max(200).optional(),
   title: z.string().min(1),
   partyId: z.string(),
-  stageId: z.string().default("lead"),
+  stageId: z.string().optional(),
   amountCents: z.number().int().optional(),
   currency: z.string().default("EUR"),
   expectedCloseDate: z.string().optional(), // ISO date string (YYYY-MM-DD)

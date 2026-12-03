@@ -107,6 +107,13 @@ docker compose logs -f web
 docker compose logs -f --tail=50 api
 ```
 
+### Customers and CRM
+
+New organizations include Customers and CRM. After upgrading an existing deployment,
+its first authorized workspace or app visit reconciles missing installations. See the
+[default app and upgrade guide](../backend/customers-and-crm.md) for disablement,
+permission checks, and rollback behavior.
+
 ### Database Migrations (Prisma)
 
 ```bash

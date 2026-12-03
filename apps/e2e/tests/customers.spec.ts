@@ -117,8 +117,9 @@ test.describe("Customers", () => {
     // Click on the newly created customer to edit
     await page.click(`text=${originalName}`);
 
-    // Verify we're on the edit page
-    await expect(page).toHaveURL(/\/customers\/[a-zA-Z0-9-]+$/);
+    await expect(page.getByRole("heading", { name: originalName })).toBeVisible();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(page).toHaveURL(/\/customers\/[a-zA-Z0-9-]+\/edit$/);
     await expect(page.locator(selectors.customers.customerForm)).toBeVisible();
 
     // Verify form is pre-filled with existing data
@@ -134,11 +135,8 @@ test.describe("Customers", () => {
     // Submit the form
     await page.click(selectors.customers.submitButton);
 
-    // Verify navigation back to customers list
-    await expect(page).toHaveURL(/\/customers$/, { timeout: 10_000 });
-
-    // Verify updated customer appears in list
-    await expect(page.locator(`text=${updatedName}`)).toBeVisible();
+    await expect(page).toHaveURL(/\/customers\/[a-zA-Z0-9-]+$/);
+    await expect(page.getByRole("heading", { name: updatedName })).toBeVisible();
   });
 
   test("displays customer details correctly", async ({ page, testData }) => {
@@ -176,8 +174,10 @@ test.describe("Customers", () => {
     // Wait for redirect
     await expect(page).toHaveURL(/\/customers$/, { timeout: 10_000 });
 
-    // Open the customer for editing to view details
-    await page.click(`text=${customerData.displayName}`);
+    await page.getByRole("link", { name: customerData.displayName }).click();
+    await expect(page.getByRole("heading", { name: customerData.displayName })).toBeVisible();
+    await expect(page.getByText(customerData.email)).toBeVisible();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
 
     // Verify all fields are correctly populated
     await expect(page.locator(selectors.customers.displayNameInput)).toHaveValue(

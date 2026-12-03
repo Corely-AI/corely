@@ -27,12 +27,6 @@ import {
   WORKSPACE_REPOSITORY_PORT,
   type WorkspaceRepositoryPort,
 } from "../../../workspaces/application/ports/workspace-repository.port";
-import {
-  TENANT_APP_INSTALL_REPOSITORY_TOKEN,
-  type TenantAppInstallRepositoryPort,
-} from "../ports/tenant-app-install-repository.port";
-import { APP_REGISTRY_TOKEN, type AppRegistryPort } from "../ports/app-registry.port";
-import { randomUUID } from "crypto";
 import { OperationalPackageService } from "../services/operational-package.service";
 
 export interface GetWorkspaceConfigInput {
@@ -62,10 +56,6 @@ export class GetWorkspaceConfigUseCase {
     private readonly templateService: WorkspaceTemplateService,
     @Inject(WORKSPACE_REPOSITORY_PORT)
     private readonly workspaceRepo: WorkspaceRepositoryPort,
-    @Inject(TENANT_APP_INSTALL_REPOSITORY_TOKEN)
-    private readonly appInstallRepo: TenantAppInstallRepositoryPort,
-    @Inject(APP_REGISTRY_TOKEN)
-    private readonly appRegistry: AppRegistryPort,
     private readonly operationalPackages: OperationalPackageService
   ) {}
 
@@ -118,11 +108,32 @@ export class GetWorkspaceConfigUseCase {
       throw new BadRequestException(surfacePolicy.message);
     }
 
-    let experience = await this.experienceResolver.resolve({
+    const hasAccess = await this.workspaceRepo.checkUserHasWorkspaceAccess(
+      input.tenantId,
+      input.workspaceId,
+      input.userId
+    );
+    if (!hasAccess && !input.tenantAdminRoleId) {
+      if (
+        !(await this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
+          input.tenantId,
+          input.workspaceId
+        ))
+      ) {
+        throw new NotFoundException("Workspace not found");
+      }
+      throw new ForbiddenException("You do not have access to this workspace");
+    }
+
+    const experience = await this.experienceResolver.resolve({
       tenantId: input.tenantId,
       userId: input.userId,
       workspaceId: input.workspaceId,
       surfaceId: input.surfaceId,
+      defaultApps:
+        input.launchId || input.packageId || input.surfaceId === "crm"
+          ? "connected-customers"
+          : "baseline",
       permissions: input.permissions,
       packageId: input.packageId,
     });
@@ -152,15 +163,6 @@ export class GetWorkspaceConfigUseCase {
       })
     );
 
-    const hasAccess = await this.workspaceRepo.checkUserHasWorkspaceAccess(
-      input.tenantId,
-      input.workspaceId,
-      input.userId
-    );
-    if (!hasAccess && !input.tenantAdminRoleId) {
-      throw new ForbiddenException("You do not have access to this workspace");
-    }
-
     const workspace = experience.workspace;
     if (!workspace || !workspace.legalEntity) {
       throw new NotFoundException("Workspace not found");
@@ -168,20 +170,6 @@ export class GetWorkspaceConfigUseCase {
 
     const workspaceKind = experience.workspaceKind;
     const capabilities = experience.capabilities;
-
-    const installedDefaults =
-      !input.packageId &&
-      !input.launchId &&
-      (await this.ensureDefaultAppsInstalled(input.tenantId, input.userId));
-    if (installedDefaults) {
-      experience = await this.experienceResolver.resolve({
-        tenantId: input.tenantId,
-        userId: input.userId,
-        workspaceId: input.workspaceId,
-        surfaceId: input.surfaceId,
-        permissions: input.permissions,
-      });
-    }
 
     const menu = input.packageId
       ? { groups: [] }
@@ -242,35 +230,5 @@ export class GetWorkspaceConfigUseCase {
       order: index + 1,
       items: group.items,
     }));
-  }
-
-  private async ensureDefaultAppsInstalled(tenantId: string, userId: string): Promise<boolean> {
-    // Existing disabled installs are explicit choices, not missing defaults.
-    const currentInstalls = await this.appInstallRepo.listByTenant(tenantId);
-    const installed = new Set(currentInstalls.map((i) => i.appId));
-    const defaultApps = this.templateService.getDefaultEnabledApps();
-    let installedAny = false;
-
-    for (const appId of defaultApps) {
-      if (installed.has(appId)) {
-        continue;
-      }
-      const manifest = this.appRegistry.get(appId);
-      if (!manifest) {
-        continue;
-      }
-      await this.appInstallRepo.upsert({
-        id: randomUUID(),
-        tenantId,
-        appId,
-        enabled: true,
-        installedVersion: manifest.version ?? "1.0.0",
-        enabledAt: new Date(),
-        enabledByUserId: userId,
-      });
-      installedAny = true;
-    }
-
-    return installedAny;
   }
 }

@@ -13,8 +13,8 @@ import {
   err,
 } from "@corely/kernel";
 import type { MoveDealStageInput, MoveDealStageOutput } from "@corely/contracts";
+import type { DealPipelineService } from "../../deal-pipeline.service";
 import type { DealRepoPort } from "../../ports/deal-repository.port";
-import type { EnrollmentRepoPort } from "../../ports/enrollment-repository.port";
 import { toDealDto } from "../../mappers/deal-dto.mapper";
 
 @RequireTenant()
@@ -22,9 +22,9 @@ import { toDealDto } from "../../mappers/deal-dto.mapper";
 export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDealStageOutput> {
   constructor(
     private readonly dealRepo: DealRepoPort,
-    private readonly enrollmentRepo: EnrollmentRepoPort,
     private readonly clock: ClockPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly pipeline: DealPipelineService
   ) {
     super({ logger });
   }
@@ -32,9 +32,6 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
   protected validate(input: MoveDealStageInput): MoveDealStageInput {
     if (!input.dealId) {
       throw new ValidationError("dealId is required");
-    }
-    if (!input.newStageId) {
-      throw new ValidationError("newStageId is required");
     }
     return input;
   }
@@ -46,6 +43,16 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
     const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId);
     if (!deal) {
       return err(new NotFoundError(`Deal ${input.dealId} not found`));
+    }
+    if (deal.status !== "OPEN") {
+      return err(new ValidationError("Cannot move a closed deal"));
+    }
+    if (deal.stageId === input.newStageId) {
+      return ok({ deal: toDealDto(deal) });
+    }
+    const { stages } = await this.pipeline.get(ctx.tenantId);
+    if (!stages.some((stage) => stage.id === input.newStageId && !stage.isClosedStage)) {
+      return err(new ValidationError("Choose an open stage or record the deal outcome"));
     }
 
     const now = this.clock.now();
@@ -62,10 +69,6 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
       transitionedByUserId: ctx.userId ?? null,
       transitionedAt: now,
     });
-
-    if (input.newStageId === "won" || input.newStageId === "lost") {
-      await this.enrollmentRepo.cancelPendingByDealContext(ctx.tenantId, deal.id);
-    }
 
     return ok({ deal: toDealDto(deal) });
   }

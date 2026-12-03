@@ -28,6 +28,10 @@ import { TimelineView } from "./TimelineView";
 
 interface DealDetailMainContentProps {
   deal: DealDto;
+  customerLink?: { label: string; href: string };
+  canManageDeal: boolean;
+  canReadActivities: boolean;
+  canManageActivities: boolean;
   stages: { id: string; name: string; isClosed?: boolean }[];
   isOpen: boolean;
   detailsEditing: boolean;
@@ -78,6 +82,10 @@ interface DealDetailMainContentProps {
 
 export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
   deal,
+  customerLink,
+  canManageDeal,
+  canReadActivities,
+  canManageActivities,
   stages,
   isOpen,
   detailsEditing,
@@ -130,11 +138,11 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
         deal={deal}
         stages={stages}
         healthBadge={<DealAiHealthBadge visible={aiEnabled} health={health} />}
-        onEdit={onEditHeader}
-        onChangeStage={onChangeStage}
-        onMarkWon={onMarkWon}
-        onMarkLost={onMarkLost}
-        onDelete={onDelete}
+        onEdit={canManageDeal ? onEditHeader : undefined}
+        onChangeStage={canManageDeal ? onChangeStage : undefined}
+        onMarkWon={canManageDeal ? onMarkWon : undefined}
+        onMarkLost={canManageDeal ? onMarkLost : undefined}
+        onDelete={canManageDeal ? onDelete : undefined}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -143,80 +151,87 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             deal={deal}
             onSave={onUpdateDetails}
             isSaving={updateDealPending}
-            editing={detailsEditing}
+            editing={canManageDeal && detailsEditing}
+            readOnly={!canManageDeal}
             onEditingChange={onDetailsEditingChange}
           />
 
-          <Card>
-            <CardContent className="p-0">
-              <Tabs value={timelineFilter} onValueChange={onTimelineFilterChange}>
-                <div className="flex items-center justify-between px-6 pt-6">
-                  <div>
-                    <p className="text-lg font-semibold">{t("crm.timeline.title")}</p>
-                    <p className="text-sm text-muted-foreground">{t("crm.timeline.subtitle")}</p>
+          {canReadActivities && (
+            <Card>
+              <CardContent className="p-0">
+                <Tabs value={timelineFilter} onValueChange={onTimelineFilterChange}>
+                  <div className="flex items-center justify-between px-6 pt-6">
+                    <div>
+                      <p className="text-lg font-semibold">{t("crm.timeline.title")}</p>
+                      <p className="text-sm text-muted-foreground">{t("crm.timeline.subtitle")}</p>
+                    </div>
+                    <TabsList>
+                      <TabsTrigger value="ALL">{t("crm.timeline.filters.all")}</TabsTrigger>
+                      <TabsTrigger value="NOTE">{t("crm.timeline.filters.notes")}</TabsTrigger>
+                      <TabsTrigger value="CALL">{t("crm.timeline.filters.calls")}</TabsTrigger>
+                      <TabsTrigger value="MEETING">
+                        {t("crm.timeline.filters.meetings")}
+                      </TabsTrigger>
+                      <TabsTrigger value="TASK">{t("crm.timeline.filters.tasks")}</TabsTrigger>
+                      <TabsTrigger value="COMMUNICATION">
+                        {t("crm.timeline.filters.communications")}
+                      </TabsTrigger>
+                      <TabsTrigger value="STAGE">{t("crm.timeline.filters.stage")}</TabsTrigger>
+                    </TabsList>
                   </div>
-                  <TabsList>
-                    <TabsTrigger value="ALL">{t("crm.timeline.filters.all")}</TabsTrigger>
-                    <TabsTrigger value="NOTE">{t("crm.timeline.filters.notes")}</TabsTrigger>
-                    <TabsTrigger value="CALL">{t("crm.timeline.filters.calls")}</TabsTrigger>
-                    <TabsTrigger value="MEETING">{t("crm.timeline.filters.meetings")}</TabsTrigger>
-                    <TabsTrigger value="TASK">{t("crm.timeline.filters.tasks")}</TabsTrigger>
-                    <TabsTrigger value="COMMUNICATION">
-                      {t("crm.timeline.filters.communications")}
-                    </TabsTrigger>
-                    <TabsTrigger value="STAGE">{t("crm.timeline.filters.stage")}</TabsTrigger>
-                  </TabsList>
-                </div>
-                {channels.length ? (
-                  <div className="px-6 pt-3 flex flex-wrap items-center gap-2">
-                    {channels.map((channel) => {
-                      const active = timelineChannels.includes(channel.key);
-                      return (
-                        <Button
-                          key={channel.key}
-                          type="button"
-                          variant={active ? "secondary" : "outline"}
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => onToggleTimelineChannel(channel.key)}
-                        >
-                          {channel.label}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                <TabsContent value={timelineFilter}>
-                  <div className="p-6">
-                    {timelineLoading ? (
-                      <Skeleton className="h-24" />
-                    ) : (
-                      <TimelineView items={timelineItems} />
-                    )}
-                  </div>
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
+                  {channels.length ? (
+                    <div className="px-6 pt-3 flex flex-wrap items-center gap-2">
+                      {channels.map((channel) => {
+                        const active = timelineChannels.includes(channel.key);
+                        return (
+                          <Button
+                            key={channel.key}
+                            type="button"
+                            variant={active ? "secondary" : "outline"}
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => onToggleTimelineChannel(channel.key)}
+                          >
+                            {channel.label}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <TabsContent value={timelineFilter}>
+                    <div className="p-6">
+                      {timelineLoading ? (
+                        <Skeleton className="h-24" />
+                      ) : (
+                        <TimelineView items={timelineItems} />
+                      )}
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+          )}
 
-          <ActivityComposer dealId={deal.id} partyId={deal.partyId} />
+          {canManageActivities && <ActivityComposer dealId={deal.id} partyId={deal.partyId} />}
         </div>
 
         <div className="space-y-6">
-          <DealQuickActions
-            deal={deal}
-            stages={stages}
-            onChangeStage={onChangeStage}
-            onMarkWon={onMarkWon}
-            onMarkLost={onMarkLost}
-            onQuickNote={onQuickNote}
-            onDelete={onDelete}
-            disabled={quickActionsDisabled || !isOpen}
-            channels={channels}
-            channelsLoading={channelsLoading}
-            onSelectChannel={onSelectChannel}
-            contactContext={contactContext}
-          />
+          {canManageDeal && canManageActivities && (
+            <DealQuickActions
+              deal={deal}
+              stages={stages}
+              onChangeStage={onChangeStage}
+              onMarkWon={onMarkWon}
+              onMarkLost={onMarkLost}
+              onQuickNote={onQuickNote}
+              onDelete={onDelete}
+              disabled={quickActionsDisabled || !isOpen}
+              channels={channels}
+              channelsLoading={channelsLoading}
+              onSelectChannel={onSelectChannel}
+              contactContext={contactContext}
+            />
+          )}
 
           <DealAiInsightsCard
             enabled={aiEnabled}
@@ -318,7 +333,7 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             </Card>
           ) : null}
 
-          <DealMetaSidebar deal={deal} />
+          <DealMetaSidebar deal={deal} customerLink={customerLink} />
         </div>
       </div>
     </>

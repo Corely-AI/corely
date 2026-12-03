@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import {
   CreateActivityInputSchema,
@@ -10,12 +21,19 @@ import {
 import { CrmApplication } from "../../application/crm.application";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  RbacGuard,
+  RequirePermission,
+  hasAuthorizedPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
+
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/activities")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class ActivitiesHttpController {
   constructor(private readonly app: CrmApplication) {}
 
@@ -23,6 +41,12 @@ export class ActivitiesHttpController {
   @RequirePermission("crm.activities.manage")
   async create(@Body() body: unknown, @Req() req: Request) {
     const input = CreateActivityInputSchema.parse(body);
+    if ((input.dealId || input.leadId) && !hasAuthorizedPermission(req, "crm.deals.read")) {
+      throw new ForbiddenException("Selecting a deal or lead requires crm.deals.read");
+    }
+    if (input.partyId && !input.dealId && !hasAuthorizedPermission(req, "party.customers.read")) {
+      throw new ForbiddenException("Selecting a customer requires party.customers.read");
+    }
     const ctx = buildUseCaseContext(req);
     const result = await this.app.createActivity.execute(input, ctx);
     return mapResultToHttp(result).activity;
@@ -32,8 +56,8 @@ export class ActivitiesHttpController {
   @RequirePermission("crm.activities.manage")
   async update(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = UpdateActivityInputSchema.parse({
-      activityId: id,
       ...(body as Record<string, unknown>),
+      activityId: id,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.updateActivity.execute(input, ctx);
@@ -44,8 +68,8 @@ export class ActivitiesHttpController {
   @RequirePermission("crm.activities.manage")
   async complete(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = CompleteActivityInputSchema.parse({
-      activityId: id,
       ...(body as Record<string, unknown>),
+      activityId: id,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.completeActivity.execute(input, ctx);
@@ -75,8 +99,10 @@ export class ActivitiesHttpController {
   }
 }
 
+@AllowSurfaces("platform", "crm")
 @Controller("crm/timeline")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class TimelineHttpController {
   constructor(private readonly app: CrmApplication) {}
 

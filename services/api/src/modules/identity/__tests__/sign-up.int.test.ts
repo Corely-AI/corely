@@ -26,6 +26,8 @@ const appPaths = {
   expenses: "/expenses",
   booking: "/booking/bookings",
   sign: "/sign",
+  parties: "/customers",
+  crm: "/crm/deals",
 };
 
 describe("Sign Up integration (Postgres)", () => {
@@ -143,7 +145,7 @@ describe("Sign Up integration (Postgres)", () => {
   });
 
   it.each(["PERSONAL", "COMPANY"] as const)(
-    "provides all four App Center destinations after %s workspace setup",
+    "provides the included App Center destinations after %s workspace setup",
     async (kind) => {
       const owner = await useCase.execute(
         buildSignUpInput({
@@ -157,7 +159,7 @@ describe("Sign Up integration (Postgres)", () => {
         where: { tenantId, enabled: true },
       });
       expect(installs.map(({ appId }) => appId)).toEqual(
-        expect.arrayContaining([...Object.keys(appPaths), "parties"])
+        expect.arrayContaining(Object.keys(appPaths))
       );
       const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
         tenantId,
@@ -252,7 +254,7 @@ describe("Sign Up integration (Postgres)", () => {
     expect(await prisma.tenant.findUnique({ where: { slug: "rollbacksignup" } })).toBeNull();
     expect(await prisma.user.findUnique({ where: { email: input.email } })).toBeNull();
     const retry = await useCase.execute(input);
-    expect(await prisma.tenantAppInstall.count({ where: { tenantId: retry.tenantId } })).toBe(5);
+    expect(await prisma.tenantAppInstall.count({ where: { tenantId: retry.tenantId } })).toBe(6);
   });
 
   it("is idempotent - returns same result for duplicate idempotency key", async () => {

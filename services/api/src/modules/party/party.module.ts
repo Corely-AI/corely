@@ -1,6 +1,12 @@
 import { customerCreationPolicies } from "./customer-extensions";
 import { Module, forwardRef } from "@nestjs/common";
 import {
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
+  type ClockPort,
+  type IdGeneratorPort,
+  type TransactionalIdempotencyPort,
+} from "@corely/kernel";
+import {
   DataModule,
   EXT_ENTITY_LINK_PORT,
   type ExtEntityLinkPort,
@@ -65,10 +71,11 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
       provide: CreateCustomerUseCase,
       useFactory: (
         repo: PrismaPartyRepoAdapter,
-        idGen: any,
-        clock: any,
+        idGen: IdGeneratorPort,
+        clock: ClockPort,
         dimensionsWritePort: DimensionsWritePort,
-        customFieldsWritePort: CustomFieldsWritePort
+        customFieldsWritePort: CustomFieldsWritePort,
+        commands: TransactionalIdempotencyPort
       ) =>
         new CreateCustomerUseCase({
           logger: new NestLoggerAdapter(),
@@ -78,6 +85,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
           dimensionsWritePort,
           customFieldsWritePort,
           policies: customerCreationPolicies,
+          commands,
         }),
       inject: [
         PrismaPartyRepoAdapter,
@@ -85,6 +93,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
         CLOCK_PORT_TOKEN,
         DIMENSIONS_WRITE_PORT,
         CUSTOM_FIELDS_WRITE_PORT,
+        TRANSACTIONAL_IDEMPOTENCY_PORT,
       ],
     },
     {

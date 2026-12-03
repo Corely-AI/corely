@@ -3,12 +3,14 @@ import type { FC } from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@corely/ui";
 import type { ActivityDto } from "@corely/contracts";
 import { ActivityTypeIcon } from "./ActivityTypeIcon";
-import { Badge } from "@corely/ui";
+import { Badge, Button } from "@corely/ui";
 import { useTranslation } from "react-i18next";
 
 interface ActivityCardProps {
   activity: ActivityDto;
   onClick?: () => void;
+  onComplete?: () => void;
+  completing?: boolean;
 }
 
 const stripHtml = (value: string) =>
@@ -17,7 +19,12 @@ const stripHtml = (value: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-export const ActivityCard: FC<ActivityCardProps> = ({ activity, onClick }) => {
+export const ActivityCard: FC<ActivityCardProps> = ({
+  activity,
+  onClick,
+  onComplete,
+  completing,
+}) => {
   const uiCopy = useUiCopy("ui.crm-activitycard");
   const { t, i18n } = useTranslation();
   const bodyPreview = activity.body ? stripHtml(activity.body) : "";
@@ -52,6 +59,19 @@ export const ActivityCard: FC<ActivityCardProps> = ({ activity, onClick }) => {
               )}
             </CardDescription>
           </div>
+          {onComplete && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={completing}
+              onClick={(event) => {
+                event.stopPropagation();
+                onComplete();
+              }}
+            >
+              {t("crm.activity.complete")}
+            </Button>
+          )}
         </div>
       </CardHeader>
       {activity.body && (

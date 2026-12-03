@@ -21,7 +21,6 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import { SignWorkspace } from "./sign-workspace";
 import { AppShell } from "../AppShell";
 import { DashboardPage } from "../../modules/core";
-import { AssistantPage } from "../../modules/assistant";
 import {
   ExpensesPage,
   NewExpensePage,
@@ -73,6 +72,7 @@ import {
 import { CopilotPage, OperationalCopilotPage } from "../../routes/copilot";
 import { WorkspaceOnboardingPage } from "../../modules/workspaces";
 import { RequireAuth } from "./require-auth";
+import { assistantRoutes } from "./app-shell-assistant-routes";
 import { appSettingsRoutes } from "./app-settings-routes";
 import {
   classRoutes,
@@ -92,7 +92,6 @@ import { CoachingEngagementDetailPage } from "../../modules/coaching-engagements
 import { CoachingOffersPage } from "../../modules/coaching-engagements/screens/CoachingOffersPage";
 import CoachingOfferDetailPage from "../../modules/coaching-engagements/screens/CoachingOfferDetailPage";
 import CoachingOfferEditorPage from "../../modules/coaching-engagements/screens/CoachingOfferEditorPage";
-import { useSurfaceId } from "@corely/web-shared/shared/surface";
 
 const OpenBukStudio = React.lazy(() => import("../../modules/openbuk/embedded-studio"));
 const CashLayout = React.lazy(() => import("./cash-layout"));
@@ -106,16 +105,6 @@ const SignRequestPage = React.lazy(() => import("@corely/web-features/modules/si
 const SignTemplateEditor = React.lazy(
   () => import("@corely/web-features/modules/sign/template-page")
 );
-
-const SurfaceAssistantPage = () => {
-  const surfaceId = useSurfaceId();
-
-  if (surfaceId === "pos") {
-    return <Navigate to="/restaurant/copilot" replace />;
-  }
-
-  return <AssistantPage activeModule={surfaceId === "crm" ? "crm" : "freelancer"} />;
-};
 
 const CashLegacyRedirect = ({ dayClose = false }: { dayClose?: boolean }) => {
   const { id } = useParams();
@@ -174,17 +163,6 @@ export const appShellRoutes = (
     <Route element={<AppShell />}>
       <Route path="/apps" element={<BackofficeDirectory />} />
       <Route path="/freelancer/settings" element={<FreelancerSettings />} />
-      {["/crm/assistant", "/crm/assistant/t/:threadId"].map((path) => (
-        <Route
-          key={path}
-          path={path}
-          element={
-            <RequireSurface surfaces={["platform", "crm"]}>
-              <AssistantPage basePath="/crm/assistant" activeModule="crm" />
-            </RequireSurface>
-          }
-        />
-      ))}
       <Route element={<SignWorkspace />}>
         {["/sign", "/sign/settings"].map((path) => (
           <Route key={path} path={path} element={<SignOverviewPage />} />
@@ -286,8 +264,7 @@ export const appShellRoutes = (
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/dashboard/teacher" element={<TeacherDashboardPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
-      <Route path="/assistant" element={<SurfaceAssistantPage />} />
-      <Route path="/assistant/t/:threadId" element={<SurfaceAssistantPage />} />
+      {assistantRoutes}
       <Route path="/cms/posts" element={<CmsPostsPage />} />
       <Route path="/cms/posts/new" element={<CmsPostEditorPage />} />
       <Route path="/cms/posts/:id" element={<CmsPostEditorPage />} />

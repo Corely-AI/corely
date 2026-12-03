@@ -1,5 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { IdempotencyPort, TransactionContext } from "@corely/kernel";
+import type {
+  IdempotencyPort,
+  TransactionContext,
+  TransactionalIdempotencyPort,
+} from "@corely/kernel";
 import { PrismaService } from "../prisma/prisma.service";
 import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
 
@@ -8,11 +12,26 @@ import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
  * Supports both transactional and non-transactional operations.
  */
 @Injectable()
-export class PrismaIdempotencyAdapter implements IdempotencyPort {
+export class PrismaIdempotencyAdapter implements IdempotencyPort, TransactionalIdempotencyPort {
   private readonly actionKey = "usecase";
   private readonly tenantId = "__global__";
 
   constructor(private readonly prisma: PrismaService) {}
+
+  async runTransactional<T>(key: string, fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(async (client) => {
+      // The lock, writes, and replay result share one PostgreSQL transaction.
+      await client.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+      const tx = client as unknown as TransactionContext;
+      const existing = await this.getResult<T>(key, tx);
+      if (existing !== null) {
+        return existing;
+      }
+      const result = await fn(tx);
+      await this.markAsProcessed(key, result, tx);
+      return result;
+    });
+  }
 
   async isProcessed(key: string, tx?: TransactionContext): Promise<boolean> {
     const client = getPrismaClient(this.prisma, tx);

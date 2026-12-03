@@ -103,8 +103,6 @@ describe("Backoffice app navigation", () => {
   });
 
   it.each([
-    ["crm", "/assistant/t/thread"],
-    ["crm", "/notifications"],
     ["pos", "/cash/registers/register"],
     ["pos", "/cash-registers/register"],
   ] as const)("keeps the %s host's menu on %s", (surface, pathname) => {
@@ -112,6 +110,30 @@ describe("Backoffice app navigation", () => {
       groups,
       scope: "workspace",
     });
+  });
+
+  it.each([
+    ["platform", "/crm/deals"],
+    ["crm", "/crm/deals"],
+    ["crm", "/customers/customer"],
+  ] as const)("shows only sales and the customer entry on %s at %s", (surface, path) => {
+    const item = (id: string, route: string) => ({
+      id,
+      route,
+      label: id,
+      section: id,
+      icon: "Users",
+      order: 1,
+    });
+    const focused = groups.map((group) =>
+      group.id === "parties"
+        ? { ...group, items: [item("clients", "/customers"), item("suppliers", "/suppliers")] }
+        : group
+    );
+    const result = resolveBackofficeNavigation(path, focused, surface);
+    expect(result.scope).toBe("app");
+    expect(result.groups.map(({ id }) => id)).toEqual(["crm", "parties"]);
+    expect(result.groups[1]?.items.map(({ id }) => id)).toEqual(["clients"]);
   });
 
   it.each([

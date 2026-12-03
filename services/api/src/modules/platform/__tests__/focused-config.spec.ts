@@ -90,14 +90,12 @@ function setup() {
   return {
     installs,
     workspace,
-    menu: new ComposeMenuUseCase(composer, experience, template, installs, registry),
+    menu: new ComposeMenuUseCase(composer, experience, template),
     config: new GetWorkspaceConfigUseCase(
       composer,
       experience,
       template,
       workspace,
-      installs,
-      registry,
       mockDeep<OperationalPackageService>()
     ),
   };

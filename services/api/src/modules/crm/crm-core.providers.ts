@@ -4,6 +4,8 @@ import {
   AUDIT_PORT,
   IDEMPOTENCY_PORT,
   OUTBOX_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
+  type TransactionalIdempotencyPort,
   type AuditPort,
   type IdempotencyPort,
   type OutboxPort,
@@ -14,10 +16,10 @@ import type { IdGeneratorPort } from "../../shared/ports/id-generator.port";
 import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { COPILOT_TOOLS } from "../ai-copilot/application/ports/tool-registry.port";
-import { PartyApplication } from "../party/application/party.application";
+import { PartyApplication, PARTY_QUERY_PORT, type PartyQueryPort } from "../party/public";
 import { PrismaPartyRepoAdapter } from "../party/infrastructure/prisma/prisma-party-repo.adapter";
 import { ChannelCatalogService } from "./application/channel-catalog.service";
-import { CrmApplication } from "./application/crm.application";
+import { DealPipelineService } from "./application/deal-pipeline.service";
 import { ACCOUNT_REPO_PORT } from "./application/ports/account-repository.port";
 import { ACTIVITY_REPO_PORT } from "./application/ports/activity-repository.port";
 import { DEAL_REPO_PORT } from "./application/ports/deal-repository.port";
@@ -77,6 +79,7 @@ import { RecommendNextStepTool } from "./copilot/tools/recommend-next-step.tool"
 
 export const CRM_CORE_PROVIDERS: Provider[] = [
   ChannelCatalogService,
+  DealPipelineService,
   {
     provide: COPILOT_TOOLS,
     useClass: GetDealSummaryTool,
@@ -219,31 +222,31 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
     useFactory: (
       leadRepo: PrismaLeadRepoAdapter,
       partyApp: PartyApplication,
+      parties: PartyQueryPort,
       createDeal: CreateDealUseCase,
       clock: ClockPort,
-      idGen: IdGeneratorPort,
-      idempotency: IdempotencyPort,
+      commands: TransactionalIdempotencyPort,
       audit: AuditPort,
       outbox: OutboxPort
     ) =>
       new ConvertLeadUseCase({
         leadRepo,
         partyApp,
+        parties,
         createDeal,
         clock,
-        idGenerator: idGen,
         logger: new NestLoggerAdapter(),
-        idempotency,
+        commands,
         audit,
         outbox,
       }),
     inject: [
       LEAD_REPO_PORT,
       PartyApplication,
+      PARTY_QUERY_PORT,
       CreateDealUseCase,
       CLOCK_PORT_TOKEN,
-      ID_GENERATOR_TOKEN,
-      IDEMPOTENCY_PORT,
+      TRANSACTIONAL_IDEMPOTENCY_PORT,
       AUDIT_PORT,
       OUTBOX_PORT,
     ],
@@ -252,24 +255,46 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   GetLeadUseCase,
   {
     provide: CreateDealUseCase,
-    useFactory: (dealRepo: PrismaDealRepoAdapter, clock: ClockPort, idGen: IdGeneratorPort) =>
-      new CreateDealUseCase(dealRepo, clock, idGen, new NestLoggerAdapter()),
-    inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, ID_GENERATOR_TOKEN],
+    useFactory: (
+      dealRepo: PrismaDealRepoAdapter,
+      clock: ClockPort,
+      idGen: IdGeneratorPort,
+      parties: PartyQueryPort,
+      commands: TransactionalIdempotencyPort,
+      pipeline: DealPipelineService
+    ) =>
+      new CreateDealUseCase(
+        dealRepo,
+        clock,
+        idGen,
+        new NestLoggerAdapter(),
+        parties,
+        commands,
+        pipeline
+      ),
+    inject: [
+      DEAL_REPO_PORT,
+      CLOCK_PORT_TOKEN,
+      ID_GENERATOR_TOKEN,
+      PARTY_QUERY_PORT,
+      TRANSACTIONAL_IDEMPOTENCY_PORT,
+      DealPipelineService,
+    ],
   },
   {
     provide: UpdateDealUseCase,
-    useFactory: (dealRepo: PrismaDealRepoAdapter, clock: ClockPort) =>
-      new UpdateDealUseCase(dealRepo, clock, new NestLoggerAdapter()),
-    inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN],
+    useFactory: (dealRepo: PrismaDealRepoAdapter, clock: ClockPort, parties: PartyQueryPort) =>
+      new UpdateDealUseCase(dealRepo, clock, new NestLoggerAdapter(), parties),
+    inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, PARTY_QUERY_PORT],
   },
   {
     provide: MoveDealStageUseCase,
     useFactory: (
       dealRepo: PrismaDealRepoAdapter,
-      enrollmentRepo: PrismaEnrollmentRepoAdapter,
-      clock: ClockPort
-    ) => new MoveDealStageUseCase(dealRepo, enrollmentRepo, clock, new NestLoggerAdapter()),
-    inject: [DEAL_REPO_PORT, ENROLLMENT_REPO_PORT, CLOCK_PORT_TOKEN],
+      clock: ClockPort,
+      pipeline: DealPipelineService
+    ) => new MoveDealStageUseCase(dealRepo, clock, new NestLoggerAdapter(), pipeline),
+    inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, DealPipelineService],
   },
   {
     provide: MarkDealWonUseCase,
@@ -313,9 +338,28 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
     useFactory: (
       activityRepo: PrismaActivityRepoAdapter,
       clock: ClockPort,
-      idGen: IdGeneratorPort
-    ) => new CreateActivityUseCase(activityRepo, clock, idGen, new NestLoggerAdapter()),
-    inject: [ACTIVITY_REPO_PORT, CLOCK_PORT_TOKEN, ID_GENERATOR_TOKEN],
+      idGen: IdGeneratorPort,
+      parties: PartyQueryPort,
+      deals: PrismaDealRepoAdapter,
+      leads: PrismaLeadRepoAdapter
+    ) =>
+      new CreateActivityUseCase(
+        activityRepo,
+        clock,
+        idGen,
+        new NestLoggerAdapter(),
+        parties,
+        deals,
+        leads
+      ),
+    inject: [
+      ACTIVITY_REPO_PORT,
+      CLOCK_PORT_TOKEN,
+      ID_GENERATOR_TOKEN,
+      PARTY_QUERY_PORT,
+      DEAL_REPO_PORT,
+      LEAD_REPO_PORT,
+    ],
   },
   {
     provide: LogMessageUseCase,

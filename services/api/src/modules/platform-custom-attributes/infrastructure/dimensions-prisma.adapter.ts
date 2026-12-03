@@ -1,5 +1,6 @@
+import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
 import { NotFoundError, ValidationFailedError } from "@corely/domain";
 import type {
   CreateDimensionTypeInput,
@@ -154,9 +155,10 @@ export class DimensionsPrismaAdapter implements DimensionsReadPort, DimensionsWr
   async getEntityAssignments(
     tenantId: string,
     entityType: string,
-    entityId: string
+    entityId: string,
+    transaction?: TransactionContext
   ): Promise<EntityDimensionsDto> {
-    const rows = await this.prisma.entityDimension.findMany({
+    const rows = await getPrismaClient(this.prisma, transaction).entityDimension.findMany({
       where: { tenantId, entityType, entityId },
       include: {
         type: true,
@@ -186,9 +188,11 @@ export class DimensionsPrismaAdapter implements DimensionsReadPort, DimensionsWr
     tenantId: string,
     entityType: string,
     entityId: string,
-    assignments: EntityDimensionAssignment[]
+    assignments: EntityDimensionAssignment[],
+    transaction?: TransactionContext
   ): Promise<EntityDimensionsDto> {
-    const activeTypes = await this.prisma.dimensionType.findMany({
+    const client = getPrismaClient(this.prisma, transaction);
+    const activeTypes = await client.dimensionType.findMany({
       where: {
         tenantId,
         isActive: true,
@@ -236,7 +240,7 @@ export class DimensionsPrismaAdapter implements DimensionsReadPort, DimensionsWr
 
     const requestedTypeIds = [...new Set(assignments.map((item) => item.typeId))];
     if (requestedTypeIds.length) {
-      const activeValues = await this.prisma.dimensionValue.findMany({
+      const activeValues = await client.dimensionValue.findMany({
         where: {
           tenantId,
           typeId: { in: requestedTypeIds },
@@ -276,7 +280,7 @@ export class DimensionsPrismaAdapter implements DimensionsReadPort, DimensionsWr
       }))
     );
 
-    await this.prisma.$transaction(async (tx) => {
+    const write = async (tx: PrismaTransactionClient) => {
       await tx.entityDimension.deleteMany({ where: { tenantId, entityType, entityId } });
       if (rows.length) {
         await tx.entityDimension.createMany({
@@ -284,9 +288,14 @@ export class DimensionsPrismaAdapter implements DimensionsReadPort, DimensionsWr
           skipDuplicates: true,
         });
       }
-    });
+    };
+    if (transaction) {
+      await write(client);
+    } else {
+      await this.prisma.$transaction(write);
+    }
 
-    return this.getEntityAssignments(tenantId, entityType, entityId);
+    return this.getEntityAssignments(tenantId, entityType, entityId, transaction);
   }
 
   async deleteEntityAssignments(

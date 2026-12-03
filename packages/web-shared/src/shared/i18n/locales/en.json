@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Keep customer information organized across your business apps.",
+    "allTypes": "All types",
+    "INDIVIDUAL": "Person",
+    "ORGANIZATION": "Organization",
+    "sort": "Sort",
+    "newest": "Newest first",
+    "includeArchived": "Include archived",
+    "archive": "Archive",
+    "loadFailed": "Could not load this customer.",
+    "relatedDeals": "Related deals",
+    "dealsFailed": "Could not load related deals.",
+    "noDeals": "No deals are linked to this customer yet.",
+    "readRequired": "You need customer read access to select a customer.",
+    "openCustomer": "Open customer",
+    "created": "Customer created.",
+    "createFailed": "Could not create the customer.",
+    "convertDescription": "Choose an existing customer or contact, or create a contact from the lead.",
+    "contacts": "Contacts",
+    "newContact": "Create contact and deal",
+    "useSelected": "Use selected record"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Opening invitation…",
@@ -3125,6 +3147,7 @@
       "emptyDescription": "Keep track of your interactions and tasks here."
     },
     "activity": {
+      "complete": "Complete",
       "newTitle": "New Activity",
       "newSubtitle": "Log a task, call, or meeting to keep your CRM updated.",
       "create": "Create Activity",

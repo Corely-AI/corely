@@ -48,7 +48,11 @@ export class CustomersHttpController {
   @Post()
   @RequirePermission("party.customers.manage")
   async create(@Body() body: unknown, @Req() req: Request) {
-    const input = CreateCustomerInputSchema.parse(body);
+    const parsed = CreateCustomerInputSchema.parse(body);
+    const input = {
+      ...parsed,
+      idempotencyKey: resolveIdempotencyKey(req) ?? parsed.idempotencyKey,
+    };
     const ctx = buildUseCaseContext(req);
     const result = await this.app.createCustomer.execute(input, ctx);
     return mapResultToHttp(result).customer;
@@ -144,6 +148,9 @@ export class CustomersHttpController {
       pageSize: query.pageSize ? Number(query.pageSize) : undefined,
       includeArchived: query.includeArchived === "true" || query.includeArchived === true,
       role: typeof query.role === "string" ? query.role : undefined,
+      q: query.q,
+      kind: query.kind,
+      sort: query.sort,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.listCustomers.execute(input, ctx);

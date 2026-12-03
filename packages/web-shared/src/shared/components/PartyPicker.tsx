@@ -14,9 +14,13 @@ import {
 } from "@corely/ui";
 import { Popover, PopoverContent, PopoverTrigger } from "@corely/ui";
 import { customersApi } from "@corely/web-shared/lib/customers-api";
+import { workspaceQueryKeys } from "../workspaces/workspace-query-keys";
 import { cn } from "@corely/web-shared/shared/lib/utils";
 
-interface PartyPickerProps {
+interface PartyPickerProps extends Pick<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "id" | "aria-label" | "aria-describedby" | "aria-invalid"
+> {
   value?: string;
   onValueChange: (partyId: string) => void;
   role?: PartyRoleType;
@@ -46,7 +50,9 @@ export function PartyPicker({
   allowClear = true,
   testId,
   optionTestIdPrefix,
+  ...accessibility
 }: PartyPickerProps) {
+  const key = workspaceQueryKeys.customers.all();
   const uiCopy = useUiCopy("ui.shared-partypicker");
   const [open, setOpen] = React.useState(false);
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -54,21 +60,21 @@ export function PartyPicker({
   const isSearching = trimmedSearchTerm.length >= 2;
 
   const listQuery = useQuery({
-    queryKey: ["party-picker", "list", { role: role ?? null, pageSize }],
+    queryKey: [...key, "picker", "list", { role: role ?? null, pageSize }],
     queryFn: () => customersApi.listCustomers({ pageSize, role }),
     staleTime: 60_000,
   });
 
   const searchQuery = useQuery({
-    queryKey: ["party-picker", "search", { role: role ?? null, q: trimmedSearchTerm, pageSize }],
+    queryKey: [...key, "picker", "search", { role: role ?? null, q: trimmedSearchTerm, pageSize }],
     queryFn: () => customersApi.searchCustomers({ q: trimmedSearchTerm, pageSize, role }),
     enabled: isSearching,
     staleTime: 30_000,
   });
 
   const selectedPartyQuery = useQuery({
-    queryKey: ["party-picker", "selected", value ?? null],
-    queryFn: () => customersApi.getCustomer(value as string),
+    queryKey: [...key, "picker", "selected", role, value ?? null],
+    queryFn: () => customersApi.getCustomer(value as string, role),
     enabled: Boolean(value),
     staleTime: 60_000,
   });
@@ -113,6 +119,7 @@ export function PartyPicker({
     >
       <PopoverTrigger asChild>
         <Button
+          {...accessibility}
           variant="outline"
           type="button"
           role="combobox"
@@ -128,20 +135,14 @@ export function PartyPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-        <Command>
+        <Command shouldFilter={false}>
           <CommandInput
             value={searchTerm}
             onValueChange={setSearchTerm}
             placeholder={searchPlaceholder}
           />
           <CommandList>
-            <CommandEmpty>
-              {isLoading
-                ? uiCopy("loading-parties")
-                : isSearching
-                  ? `No results for "${trimmedSearchTerm}"`
-                  : emptyText}
-            </CommandEmpty>
+            <CommandEmpty>{isLoading ? uiCopy("loading-parties") : emptyText}</CommandEmpty>
             <CommandGroup>
               {allowClear && value ? (
                 <CommandItem

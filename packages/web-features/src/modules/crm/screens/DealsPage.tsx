@@ -5,12 +5,13 @@ import { Briefcase, KanbanSquare, LayoutList, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { Button } from "@corely/ui";
-import { DEFAULT_PIPELINE_STAGES } from "@corely/contracts";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { DealCard } from "../components/DealCard";
 import { DealsBoardView } from "../components/deals-board-view";
 import { useDealsList, dealsListQueryKey } from "../hooks/use-deals-list";
+import { useDealPipeline } from "../hooks/use-deal-pipeline";
 import { useQueryClient } from "@tanstack/react-query";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 
 type ViewMode = "list" | "board";
 
@@ -20,6 +21,8 @@ export default function DealsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { data: access } = useEffectivePermissions();
+  const canManage = hasPermission(access?.permissions, "crm.deals.manage");
 
   const view: ViewMode = searchParams.get("view") === "board" ? "board" : "list";
 
@@ -42,7 +45,8 @@ export default function DealsPage() {
   const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
 
   const deals = dealsData?.deals ?? [];
-  const stages = DEFAULT_PIPELINE_STAGES;
+  const pipeline = useDealPipeline();
+  const stages = pipeline.data?.stages ?? [];
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-deals-page">
@@ -90,14 +94,16 @@ export default function DealsPage() {
           </div>
 
           {/* New deal button */}
-          <Button
-            variant="accent"
-            onClick={() => navigate("/crm/deals/new")}
-            data-testid="crm-deals-create"
-          >
-            <Plus className="h-4 w-4" />
-            {t("crm.deals.new")}
-          </Button>
+          {canManage && (
+            <Button
+              variant="accent"
+              onClick={() => navigate("/crm/deals/new")}
+              data-testid="crm-deals-create"
+            >
+              <Plus className="h-4 w-4" />
+              {t("crm.deals.new")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -106,9 +112,11 @@ export default function DealsPage() {
         <DealsBoardView
           deals={deals}
           stages={stages}
-          isLoading={isLoading}
-          isError={isError}
+          canManage={canManage}
+          isLoading={isLoading || pipeline.isPending}
+          isError={isError || pipeline.isError}
           onRetry={() => {
+            void pipeline.refetch();
             void queryClient.invalidateQueries({
               queryKey: dealsListQueryKey(listParams),
             });

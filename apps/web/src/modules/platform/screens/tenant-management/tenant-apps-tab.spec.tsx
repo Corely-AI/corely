@@ -13,6 +13,7 @@ afterEach(() => {
 const catalog = [
   { appId: "invoices", name: "Invoice", version: "1", tier: 1, dependencies: ["parties"] },
   { appId: "parties", name: "Customers", version: "1", tier: 1, dependencies: [] },
+  { appId: "reporting", name: "Reporting", version: "1", tier: 1, dependencies: ["invoices"] },
 ];
 function setup(enabled = false, installed = true) {
   const refresh = vi.fn();
@@ -44,26 +45,27 @@ describe("existing host app controls", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
   it("explains dependent constraints without forcing a cascading disable", async () => {
-    update.mockRejectedValue({ status: 409 });
+    update.mockRejectedValue({ status: 409, body: { dependents: ["invoices"] } });
     const refresh = setup(true);
     fireEvent.click(screen.getByRole("button", { name: "Disable: Customers" }));
     expect((await screen.findByRole("alert")).textContent).toContain("dependent apps");
     expect(update).toHaveBeenCalledOnce();
     expect(update).toHaveBeenCalledWith("tenant-a", "parties", false);
     expect(refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
   it("preserves explicit cascading disable with server-listed dependencies and confirmation", async () => {
     update
-      .mockRejectedValueOnce({ status: 409, body: { dependents: ["invoices"] } })
+      .mockRejectedValueOnce({ status: 409, body: { dependents: ["reporting"] } })
       .mockResolvedValueOnce({ success: true });
     setup(true);
-    fireEvent.click(screen.getByRole("button", { name: "Disable: Customers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Disable: Invoice" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("Invoice");
+    expect(dialog.textContent).toContain("Reporting");
     expect(update).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Disable app and dependents" }));
     await waitFor(() =>
-      expect(update).toHaveBeenLastCalledWith("tenant-a", "parties", false, true, ["invoices"])
+      expect(update).toHaveBeenLastCalledWith("tenant-a", "invoices", false, true, ["reporting"])
     );
     expect((await screen.findByRole("status")).textContent).toContain("audit log");
   });
@@ -85,24 +87,24 @@ describe("existing host app controls", () => {
   });
   it("requires a new confirmation if additional dependent apps appear", async () => {
     update
-      .mockRejectedValueOnce({ status: 409, body: { dependents: ["invoices"] } })
+      .mockRejectedValueOnce({ status: 409, body: { dependents: ["reporting"] } })
       .mockRejectedValueOnce({
         status: 409,
-        body: { dependents: ["invoices", "forms"], approvalChanged: true },
+        body: { dependents: ["reporting", "forms"], approvalChanged: true },
       })
       .mockResolvedValueOnce({ success: true });
     setup(true);
-    fireEvent.click(screen.getByRole("button", { name: "Disable: Customers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Disable: Invoice" }));
     const confirm = await screen.findByRole("button", { name: "Disable app and dependents" });
     confirm.focus();
     fireEvent.click(confirm);
     await waitFor(() => expect(screen.getByRole("alertdialog").textContent).toContain("forms"));
-    expect(update).toHaveBeenLastCalledWith("tenant-a", "parties", false, true, ["invoices"]);
+    expect(update).toHaveBeenLastCalledWith("tenant-a", "invoices", false, true, ["reporting"]);
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "Disable app and dependents" }));
     await waitFor(() =>
-      expect(update).toHaveBeenLastCalledWith("tenant-a", "parties", false, true, [
-        "invoices",
+      expect(update).toHaveBeenLastCalledWith("tenant-a", "invoices", false, true, [
+        "reporting",
         "forms",
       ])
     );

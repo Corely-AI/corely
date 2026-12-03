@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Organize os dados dos clientes nas suas aplicações de negócio.",
+    "allTypes": "Todos os tipos",
+    "INDIVIDUAL": "Pessoa",
+    "ORGANIZATION": "Organização",
+    "sort": "Ordenar",
+    "newest": "Mais recentes primeiro",
+    "includeArchived": "Incluir arquivados",
+    "archive": "Arquivar",
+    "loadFailed": "Não foi possível carregar este cliente.",
+    "relatedDeals": "Oportunidades relacionadas",
+    "dealsFailed": "Não foi possível carregar as oportunidades relacionadas.",
+    "noDeals": "Ainda não existem oportunidades associadas a este cliente.",
+    "readRequired": "Precisa de acesso de leitura aos clientes para selecionar um cliente.",
+    "openCustomer": "Abrir cliente",
+    "created": "Cliente criado.",
+    "createFailed": "Não foi possível criar o cliente.",
+    "convertDescription": "Selecione um cliente ou contacto existente, ou crie um contacto a partir do lead.",
+    "contacts": "Contactos",
+    "newContact": "Criar contacto e oportunidade",
+    "useSelected": "Usar registo selecionado"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "A abrir o convite…",
@@ -3092,6 +3114,7 @@
       "emptyDescription": "Acompanhe aqui as suas interações e tarefas."
     },
     "activity": {
+      "complete": "Completo",
       "newTitle": "Nova atividade",
       "newSubtitle": "Registe uma tarefa, chamada ou reunião para manter o seu CRM atualizado.",
       "create": "Criar atividade",
