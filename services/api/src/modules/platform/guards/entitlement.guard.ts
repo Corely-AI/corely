@@ -45,7 +45,7 @@ export class EntitlementGuard implements CanActivate {
 
     let entitlement = await this.entitlementService.getTenantEntitlement(tenantId);
     if (
-      (requiredApp === "crm" || requiredApp === "parties") &&
+      requiredApp === "parties" &&
       !entitlement.isAppEnabled(requiredApp) &&
       request.user?.userId
     ) {

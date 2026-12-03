@@ -53,7 +53,7 @@ export class TenantEntitlementService {
   async reconcileDefaults(
     tenantId: string,
     userId: string,
-    connectedOnly: boolean,
+    customersOnly: boolean,
     transaction?: TransactionContext
   ): Promise<void> {
     if (!this.provisioner) {
@@ -63,7 +63,7 @@ export class TenantEntitlementService {
       tenantId,
       userId,
       (tx) => this.entitlementsReadPort.getAppEnablementMap(tenantId, tx),
-      connectedOnly,
+      customersOnly,
       transaction
     );
   }

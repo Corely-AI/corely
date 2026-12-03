@@ -24,7 +24,7 @@ export const crmAppManifest: AppManifest = {
   description: "Track leads, manage deals, and stay on top of follow-ups.",
   dependencies: ["parties"],
   allowedSurfaces: ["platform", "crm"],
-  entitlement: { defaultEnabled: true },
+  entitlement: { defaultEnabled: false },
   capabilities: ["crm.deals", "crm.activities"],
   permissions: [
     "crm.deals.read",

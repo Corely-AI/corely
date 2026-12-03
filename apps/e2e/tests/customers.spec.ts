@@ -17,6 +17,22 @@ async function login(
 }
 
 test.describe("Customers", () => {
+  test("opens Customers from Apps while CRM stays hidden by default", async ({
+    page,
+    testData,
+  }) => {
+    await login(page, { email: testData.user.email, password: testData.user.password });
+    await page.goto("/apps");
+    const customers = page.getByRole("button", { name: "Open: Customers" });
+    await expect(customers).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Open: CRM" })).toHaveCount(0);
+    await page.goto("/crm/deals");
+    await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
+    await page.goto("/apps");
+    await customers.click();
+    await expect(page).toHaveURL(/\/customers(?:\?|$)/);
+  });
+
   test("displays customer list correctly", async ({ page, testData }) => {
     await login(page, { email: testData.user.email, password: testData.user.password });
 

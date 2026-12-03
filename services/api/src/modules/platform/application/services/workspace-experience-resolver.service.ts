@@ -23,7 +23,7 @@ export interface ResolveWorkspaceExperienceInput {
   workspaceId?: string;
   permissions?: Iterable<string>;
   packageId?: WorkspacePackageId;
-  defaultApps?: "baseline" | "connected-customers";
+  defaultApps?: "baseline" | "customers";
 }
 
 export interface WorkspaceExperienceContext {
@@ -56,7 +56,7 @@ export class WorkspaceExperienceResolverService {
       await this.entitlementService.reconcileDefaults(
         input.tenantId,
         input.userId,
-        input.defaultApps === "connected-customers"
+        input.defaultApps === "customers"
       );
     }
     const entitlement = await this.entitlementService.getTenantEntitlement(input.tenantId);

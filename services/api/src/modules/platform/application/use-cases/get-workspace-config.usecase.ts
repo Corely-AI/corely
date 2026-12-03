@@ -131,9 +131,7 @@ export class GetWorkspaceConfigUseCase {
       workspaceId: input.workspaceId,
       surfaceId: input.surfaceId,
       defaultApps:
-        input.launchId || input.packageId || input.surfaceId === "crm"
-          ? "connected-customers"
-          : "baseline",
+        input.launchId || input.packageId || input.surfaceId === "crm" ? "customers" : "baseline",
       permissions: input.permissions,
       packageId: input.packageId,
     });

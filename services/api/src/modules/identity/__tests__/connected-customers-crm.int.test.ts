@@ -95,7 +95,7 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       await expect(createTenant.execute(input, ctx)).rejects.toThrow("Synthetic audit failure");
       expect(await prisma.tenant.findUnique({ where: { slug: input.slug } })).toBeNull();
       const { tenant } = await createTenant.execute(input, ctx);
-      expect(await prisma.tenantAppInstall.count({ where: { tenantId: tenant.id } })).toBe(2);
+      expect(await prisma.tenantAppInstall.count({ where: { tenantId: tenant.id } })).toBe(1);
       expect((await createTenant.execute(input, ctx)).tenant.id).toBe(tenant.id);
     } finally {
       audit.mockRestore();
@@ -110,7 +110,7 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
     await stopSharedContainer();
   });
 
-  it("reconciles an older organization on direct CRM entry and preserves disable choices", async () => {
+  it("provisions Customers on direct entry and keeps CRM opt-in", async () => {
     const owner = await useCase.execute(
       buildSignUpInput({
         email: "legacy-connected@example.test",
@@ -139,7 +139,12 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       });
     const crm = { tenantId_appId: { tenantId, appId: "crm" } };
     const customers = { tenantId_appId: { tenantId, appId: "parties" } };
-    await prisma.tenantAppInstall.delete({ where: crm });
+    await prisma.tenantAppInstall.delete({ where: customers });
+    const defaultConfig = await config();
+    expect(defaultConfig.capabilities["party.customers"]).toBe(true);
+    expect(defaultConfig.capabilities["crm.advanced"]).toBe(false);
+    expect(defaultConfig.navigation.groups.map(({ id }) => id)).toEqual(["parties"]);
+    expect(await prisma.tenantAppInstall.findUnique({ where: crm })).toBeNull();
     await prisma.tenantAppInstall.update({ where: customers, data: { enabled: false } });
     expect((await config()).capabilities["crm.advanced"]).toBe(false);
     expect(await prisma.tenantAppInstall.findUnique({ where: crm })).toBeNull();
@@ -155,6 +160,8 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
     expect(disabled.capabilities["party.customers"]).toBe(true);
     expect(await prisma.tenantAppInstall.findUnique({ where: crm })).toBeNull();
     await settings.resetFeature(tenantId, "app.crm.enabled");
+    expect((await config()).capabilities["crm.advanced"]).toBe(false);
+    await settings.updateAppEnablement(tenantId, "crm", true, userId);
 
     for (const result of await Promise.all([config(), config(), config()])) {
       expect(result.capabilities["crm.advanced"]).toBe(true);
@@ -177,7 +184,7 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       await prisma.tenantFeatureOverride.findFirst({
         where: { tenantId, featureKey: "app.crm.enabled" },
       })
-    ).toBeNull();
+    ).toMatchObject({ valueJson: "true" });
     expect(await prisma.deal.count({ where: { tenantId } })).toBe(0);
     expect(await prisma.sequenceEnrollment.count({ where: { tenantId } })).toBe(0);
     expect(await prisma.pipelineConfig.count({ where: { tenantId } })).toBe(0);
@@ -198,6 +205,8 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       })
     );
     const { tenantId, userId } = owner;
+    const settings = module.get(TenantEntitlementsService);
+    await settings.updateAppEnablement(tenantId, "crm", true, userId);
     const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
       tenantId,
       userId,
@@ -210,6 +219,7 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
         idempotencyKey: "connected-foreign-signup",
       })
     );
+    await settings.updateAppEnablement(foreign.tenantId, "crm", true, foreign.userId);
     const foreignWorkspace = (
       await module.get(CreateWorkspaceUseCase).execute({
         tenantId: foreign.tenantId,

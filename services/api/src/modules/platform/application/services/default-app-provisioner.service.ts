@@ -23,11 +23,11 @@ export class DefaultAppProvisioner {
     tenantId: string,
     userId: string,
     readEnablement: (tx: TransactionContext) => Promise<Readonly<Record<string, boolean>>>,
-    connectedOnly: boolean,
+    customersOnly: boolean,
     tx?: TransactionContext
   ): Promise<void> {
-    const candidates = connectedOnly
-      ? this.template.getConnectedCustomerApps()
+    const candidates = customersOnly
+      ? this.template.getDefaultCustomerApps()
       : this.template.getDefaultEnabledApps();
     const installed = new Set(
       (await this.installs.listByTenant(tenantId, tx)).map((row) => row.appId)
@@ -39,7 +39,7 @@ export class DefaultAppProvisioner {
       tenantId,
       async (transaction) => {
         const enablement = await readEnablement(transaction);
-        await this.installMissing(tenantId, userId, enablement, connectedOnly, transaction);
+        await this.installMissing(tenantId, userId, enablement, candidates, transaction);
       },
       tx
     );
@@ -49,11 +49,10 @@ export class DefaultAppProvisioner {
     tenantId: string,
     userId: string,
     enablement: Readonly<Record<string, boolean>>,
-    connectedOnly: boolean,
+    candidates: readonly string[],
     tx: TransactionContext
   ): Promise<void> {
-    const connected = this.template.getConnectedCustomerApps();
-    const candidates = connectedOnly ? connected : this.template.getDefaultEnabledApps();
+    const defaultCustomerApps = this.template.getDefaultCustomerApps();
     const current = new Map(
       (await this.installs.listByTenant(tenantId, tx)).map((install) => [install.appId, install])
     );
@@ -64,9 +63,8 @@ export class DefaultAppProvisioner {
         continue;
       }
 
-      // These included apps honor both administrative switches and their dependency chain.
-      // Keep the historical installation policy for the rest of the baseline.
-      if (connected.includes(appId)) {
+      // Apply the customer app's entitlement and dependency checks during default installation.
+      if (defaultCustomerApps.includes(appId)) {
         if (enablement[appId] !== true) {
           continue;
         }

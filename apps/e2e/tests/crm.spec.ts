@@ -6,6 +6,22 @@ test.use({ timezoneId: "Europe/Berlin" });
 
 const API_URL = process.env.API_URL || "http://localhost:3000";
 
+test.beforeEach(async ({ request, testData, hostAdminData }) => {
+  const session = await request.post(`${API_URL}/auth/login`, {
+    data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
+  });
+  expect(session.ok()).toBe(true);
+  const { accessToken } = (await session.json()) as { accessToken: string };
+  const enabled = await request.patch(
+    `${API_URL}/platform/tenants/${testData.tenant.id}/apps/crm`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      data: { enabled: true },
+    }
+  );
+  expect(enabled.ok()).toBe(true);
+});
+
 async function login(
   page: Page,
   creds: {

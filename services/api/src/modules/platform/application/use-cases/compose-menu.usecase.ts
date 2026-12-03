@@ -103,7 +103,7 @@ export class ComposeMenuUseCase {
       userId: input.userId,
       workspaceId: input.workspaceId,
       surfaceId: input.surfaceId,
-      defaultApps: input.launchId || input.surfaceId === "crm" ? "connected-customers" : "baseline",
+      defaultApps: input.launchId || input.surfaceId === "crm" ? "customers" : "baseline",
       permissions: input.permissions,
     });
 
