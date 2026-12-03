@@ -414,7 +414,12 @@ export const crmApi = {
   },
 
   async convertLead(input: ConvertLeadInput): Promise<ConvertLeadOutput> {
-    const action = input.createDeal === false ? "convert-without-deal" : "convert";
+    const action =
+      input.createDeal === undefined
+        ? "convert"
+        : input.createDeal
+          ? "convert-with-deal"
+          : "convert-without-deal";
     return await apiClient.post<ConvertLeadOutput>(
       `/crm/leads/${encodeURIComponent(input.leadId)}/${action}`,
       input

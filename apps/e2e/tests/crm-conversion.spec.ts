@@ -70,7 +70,7 @@ test("converts a matching contact and selected company without creating a deal",
   await testInfo.attach("conversion-mobile", { path: mobile, contentType: "image/png" });
   const converted = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname.endsWith(`/crm/leads/${lead.id}/convert`) &&
+      new URL(response.url()).pathname.endsWith(`/crm/leads/${lead.id}/convert-without-deal`) &&
       response.request().method() === "POST"
   );
   await dialog.getByRole("button", { name: "Use selected record", exact: true }).click();

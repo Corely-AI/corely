@@ -47,7 +47,7 @@ export class LeadsController {
     return mapResultToHttp(result);
   }
 
-  @Post(":id/convert")
+  @Post([":id/convert", ":id/convert-with-deal"])
   @RequirePermission("crm.deals.manage", "party.customers.read")
   async convert(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
     return this.runConversion(req, id, body, true);

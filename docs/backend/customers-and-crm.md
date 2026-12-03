@@ -38,9 +38,10 @@ The conversion wizard offers exact email matches for explicit selection, existin
 and company selectors, and **Create a deal** enabled by default. Clearing it converts only the
 identity links and returns `deal: null`. The converted lead stores its primary Party, selected
 company and optional Deal, with links on its detail page.
-Backoffice sends the no-deal request to `POST /crm/leads/:id/convert-without-deal`.
-Older APIs do not expose that route. Retrying during an API cutover keeps the no-deal request on
-the same route. The existing `/convert` route handles Deal creation.
+The Backoffice wizard sends explicit choices to `POST /crm/leads/:id/convert-with-deal` or
+`POST /crm/leads/:id/convert-without-deal`. Older APIs reject both routes, preserving the user's
+selected identity and Deal options during a cutover. Clients using the existing `/convert` route
+continue to create a Deal by default.
 No-deal conversion emits `crm.lead.identity.converted`; existing deal conversion keeps
 `crm.lead.converted` with a non-null deal ID. Both commit their links, replay, audit and event together.
 

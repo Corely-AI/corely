@@ -243,5 +243,18 @@ describe("Lead conversion company association", () => {
       where: { tenantId, eventType: "crm.lead.converted" },
     });
     expect(JSON.parse(event.payloadJson)).toMatchObject({ dealId: legacy.body.deal.id });
+
+    const modernLead = await createLead("Create contact");
+    const modern = await api
+      .post(`/crm/leads/${modernLead}/convert-with-deal`)
+      .set(auth)
+      .send({ createDeal: true, createNewContact: true, existingCompanyId: company.body.id })
+      .expect(201);
+    expect(modern.body.contact.id).not.toBe(company.body.id);
+    expect(modern.body.contact.kind).toBe("INDIVIDUAL");
+    expect(modern.body.deal).toMatchObject({
+      partyId: modern.body.contact.id,
+      companyId: company.body.id,
+    });
   });
 });
