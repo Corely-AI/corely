@@ -82,8 +82,13 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     return row ? this.toAggregate(row) : null;
   }
 
-  async touchLastRepliedAt(tenantId: string, id: string, repliedAt: Date): Promise<void> {
-    await (this.prisma as any).lead.updateMany({
+  async touchLastRepliedAt(
+    tenantId: string,
+    id: string,
+    repliedAt: Date,
+    tx?: TransactionContext
+  ): Promise<void> {
+    await getPrismaClient(this.prisma, tx).lead.updateMany({
       where: { id, tenantId },
       data: {
         lastRepliedAt: repliedAt,

@@ -50,7 +50,12 @@ export interface EnrollmentRepoPort {
     dealId: string
   ): Promise<EnrollmentWithRelations | null>;
 
-  cancelById(id: string): Promise<boolean>;
+  cancelById(
+    tenantId: string,
+    dealId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<boolean>;
 
   cancelPendingByDealContext(
     tenantId: string,

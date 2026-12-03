@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import {
   type ActivityEntity,
   type ActivityStatus,
@@ -65,7 +66,7 @@ export interface ActivityRepoPort {
     pageSize?: number,
     cursor?: string
   ): Promise<ListActivitiesResult>;
-  create(tenantId: string, activity: ActivityEntity): Promise<void>;
+  create(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void>;
   update(tenantId: string, activity: ActivityEntity): Promise<void>;
   getTimeline(
     tenantId: string,
@@ -89,7 +90,7 @@ export interface ActivityRepoPort {
     providerKey: string,
     recipientEmail: string
   ): Promise<ActivityEntity | null>;
-  upsertWebhookEvent(input: UpsertWebhookEventInput): Promise<boolean>;
+  upsertWebhookEvent(input: UpsertWebhookEventInput, tx?: TransactionContext): Promise<boolean>;
 }
 
 export const ACTIVITY_REPO_PORT = "crm/activity-repository";

@@ -84,9 +84,12 @@ grant receive the pipeline-management grant. Other existing roles keep their ass
 Host administrators can enable or disable CRM from the tenant Apps tab. When CRM is disabled, its
 routes and APIs deny access, and its records remain available for reactivation. Disable dependent apps before disabling
 Customers. Reconciliation and administrative changes use the same tenant lock. Rolling back the API
-and web revision retains installation rows and business records. Once named pipelines are in use,
-verify that the previous API and Backoffice can serve the intended sales workflows before rolling
-back. Older revisions use the legacy default-stage configuration when interpreting deal stages.
+and web revision retains installation rows and business records. Older API revisions interpret
+every deal through the legacy default stages and can write without advancing the deal version.
+Before reverting to one, pause CRM writes for organizations that use named pipelines or changed
+default stages, including scheduled jobs and inbound reply processing. Leave writes paused until
+a compatible API is restored. If a legacy revision accepted writes, reconcile its affected deal
+stages and transition history against the current pipeline configuration before reopening writes.
 
 ## Navigation and verification
 

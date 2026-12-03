@@ -81,6 +81,17 @@ describe("Deal close sequence cancellation", () => {
     expect(pipelines.persistTransition).toHaveBeenCalledTimes(1);
   });
 
+  it("repairs pending enrollments when retrying a matching legacy close", async () => {
+    const { ctx, tx, deal, enrollments, pipelines, transitions } = fixture();
+    const closedAt = new Date("2026-03-01T10:00:00.000Z");
+    deal.markWon(closedAt, closedAt);
+    expect(
+      await new MarkDealWonUseCase(transitions).execute({ dealId: deal.id }, ctx)
+    ).toMatchObject({ ok: true, value: { deal: { status: "WON" } } });
+    expect(enrollments.cancelPendingByDealContext).toHaveBeenCalledWith(ctx.tenantId, deal.id, tx);
+    expect(pipelines.persistTransition).not.toHaveBeenCalled();
+  });
+
   it("rejects a stale outcome without altering the deal", async () => {
     const { ctx, deal, enrollments, pipelines, transitions } = fixture();
     deal.version = 2;
