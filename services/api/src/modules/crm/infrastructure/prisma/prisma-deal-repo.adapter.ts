@@ -141,10 +141,17 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     tx: TransactionContext
   ) {
     const client = getPrismaClient(this.prisma, tx);
+    const last = await client.deal.findFirst({
+      where: { tenantId, pipelineId: deals[0].pipelineId, stageId: destination },
+      orderBy: { boardPosition: "desc" },
+      select: { boardPosition: true },
+    });
+    const destinationPosition = Math.min((last?.boardPosition ?? -1) + 1, 2147483647);
     const updated = await client.deal.updateMany({
       where: { tenantId, status: "OPEN", OR: deals.map(({ id, version }) => ({ id, version })) },
       data: {
         stageId: destination,
+        boardPosition: destinationPosition,
         updatedAt: now,
         version: { increment: 1 },
         lastTransitionCommand: null,

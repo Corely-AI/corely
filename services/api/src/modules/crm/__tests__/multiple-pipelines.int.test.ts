@@ -324,6 +324,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
         pipelineId,
         stageId: currentStage,
         title: `Batch deal ${index}`,
+        boardPosition: index + 10,
       })),
     });
     await updatePipeline("discovery").expect(409);
@@ -345,6 +346,11 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(
       await db.client.deal.count({ where: { tenantId, pipelineId, stageId: "discovery" } })
     ).toBe(1000);
+    expect(
+      await db.client.deal.findFirst({
+        where: { tenantId, pipelineId, stageId: "discovery", title: "Batch deal 10" },
+      })
+    ).toMatchObject({ boardPosition: 0 });
     await move(currentStage, 2).expect(400);
     await api
       .post(`/crm/deals/${dealId}/mark-won`)
