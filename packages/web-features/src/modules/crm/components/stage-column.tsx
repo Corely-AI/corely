@@ -13,6 +13,7 @@ interface StageColumnProps {
   deals: DealDto[];
   canManage: boolean;
   newDealPath: string;
+  showTotals: boolean;
   totals?: DealBoardTotals["stages"][number];
 }
 
@@ -81,6 +82,7 @@ export const StageColumn: FC<StageColumnProps> = ({
   deals,
   canManage,
   newDealPath,
+  showTotals,
   totals,
 }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
@@ -113,12 +115,14 @@ export const StageColumn: FC<StageColumnProps> = ({
             />
           )}
           <span className="font-semibold text-sm text-foreground truncate">{stage.name}</span>
-          <span
-            className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${colors.badge}`}
-            data-testid={`crm-board-stage-count-${stage.id}`}
-          >
-            {totals?.count ?? 0}
-          </span>
+          {showTotals && (
+            <span
+              className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${colors.badge}`}
+              data-testid={`crm-board-stage-count-${stage.id}`}
+            >
+              {totals?.count ?? 0}
+            </span>
+          )}
         </div>
       </div>
 

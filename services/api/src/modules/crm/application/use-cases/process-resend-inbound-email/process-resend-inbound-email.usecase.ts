@@ -7,7 +7,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
-  type UnitOfWorkPort,
+  type TransactionalIdempotencyPort,
   ValidationError,
   RequireTenant,
   ok,
@@ -56,7 +56,7 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
     @Inject(DEAL_REPO_PORT) private readonly dealRepo: DealRepoPort,
     @Inject(LEAD_REPO_PORT) private readonly leadRepo: LeadRepoPort,
     private readonly transitions: Pick<DealTransitionService, "recordReply">,
-    private readonly transactionRunner: UnitOfWorkPort,
+    private readonly commands: TransactionalIdempotencyPort,
     private readonly partyRepo: PrismaPartyRepoAdapter,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
@@ -81,6 +81,15 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
   ): Promise<Result<ProcessResendInboundEmailOutput, UseCaseError>> {
     const now = this.clock.now();
     const normalized = this.normalizeInbound(input.payload);
+
+    const previousActivity = await this.activityRepo.findCommunicationByExternalMessageId(
+      input.tenantId,
+      "resend",
+      normalized.externalMessageId
+    );
+    if (previousActivity?.direction === "INBOUND") {
+      return ok({ ok: true });
+    }
 
     const linkedActivity = await this.findLinkedActivity(input.tenantId, normalized);
 
@@ -113,8 +122,14 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
       partyId = lead?.convertedPartyId ?? null;
     }
 
-    await this.transactionRunner.withinTransaction(async (tx) => {
-      const inserted = await this.activityRepo.upsertWebhookEvent(
+    const key = JSON.stringify([
+      "crm.resend.inbound.reply",
+      input.tenantId,
+      normalized.externalMessageId,
+      normalized.eventType,
+    ]);
+    await this.commands.runTransactional(key, async (tx) => {
+      await this.activityRepo.upsertWebhookEvent(
         {
           tenantId: input.tenantId,
           providerKey: "resend",
@@ -126,10 +141,6 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
         },
         tx
       );
-
-      if (!inserted) {
-        return;
-      }
 
       if (leadId || partyId || dealId) {
         const activity = ActivityEntity.create({
@@ -169,7 +180,7 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
       if (leadId) {
         await this.leadRepo.touchLastRepliedAt(input.tenantId, leadId, now, tx);
       }
-      if (relatedDeal) {
+      if (relatedDeal?.status === "OPEN") {
         await this.transitions.recordReply(
           relatedDeal,
           this.resolveEnrollmentIdFromMetadata(linkedActivity),
@@ -177,6 +188,7 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
           tx
         );
       }
+      return true;
     });
 
     return ok({ ok: true });

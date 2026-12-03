@@ -3144,7 +3144,10 @@
         "createdAt": "Ngày tạo"
       }
     },
-    "board": { "weighted": "Giá trị theo xác suất {{amount}}" },
+    "board": {
+      "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
+      "weighted": "Giá trị theo xác suất {{amount}}"
+    },
     "pipelineManagement": {
       "conflicts": {
         "destinationRequired": "Chọn một giai đoạn đích đang mở cho các giao dịch bị ảnh hưởng.",

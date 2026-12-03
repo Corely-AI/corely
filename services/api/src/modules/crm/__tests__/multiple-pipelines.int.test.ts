@@ -324,6 +324,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
         pipelineId,
         stageId: currentStage,
         title: `Batch deal ${index}`,
+        boardPosition: index + 10,
       })),
     });
     await updatePipeline("discovery").expect(409);
@@ -345,6 +346,11 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(
       await db.client.deal.count({ where: { tenantId, pipelineId, stageId: "discovery" } })
     ).toBe(1000);
+    expect(
+      await db.client.deal.findFirst({
+        where: { tenantId, pipelineId, stageId: "discovery", title: "Batch deal 10" },
+      })
+    ).toMatchObject({ boardPosition: 0 });
     await move(currentStage, 2).expect(400);
     await api
       .post(`/crm/deals/${dealId}/mark-won`)
@@ -496,6 +502,32 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       "board-098",
       "board-097",
       "board-099",
+    ]);
+
+    await db.client.deal.create({
+      data: {
+        id: "board-existing-qualified",
+        tenantId,
+        partyId,
+        title: "Existing qualified",
+        pipelineId: "default",
+        stageId: "qualified",
+        boardPosition: 1000000,
+      },
+    });
+    await api
+      .post("/crm/deals/board-011/move-stage")
+      .set(auth)
+      .send({ newStageId: "qualified", expectedVersion: 0 })
+      .expect(201);
+    const qualified = await api
+      .get("/crm/deals")
+      .set(auth)
+      .query({ pipelineId: "default", stageId: "qualified", boardOrder: true })
+      .expect(200);
+    expect(qualified.body.items.map((row: { id: string }) => row.id)).toEqual([
+      "board-existing-qualified",
+      "board-011",
     ]);
   });
 });
