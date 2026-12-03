@@ -70,8 +70,10 @@ level recorded in its ticket. [Corely engineering guide](../../engineering-guide
 
 CRM owns Lead qualification and uses the fixed
 [`LeadStatus` contract](../../../packages/contracts/src/crm/lead.types.ts) at the baseline.
-Configurable Lead statuses are deferred. If prioritized, track them in a dedicated CRM work item
-with acceptance checks for preserving existing Lead statuses and conversion behavior.
+Configurable Lead statuses are deferred. If prioritized, track them in a dedicated CRM work item.
+Verify that authorized CRM administrators can save and reload allowed Lead status transitions,
+that Lead commands enforce them (including conversion), and that the default configuration
+preserves existing Lead statuses and conversion behavior.
 
 ## Required scenario coverage
 
