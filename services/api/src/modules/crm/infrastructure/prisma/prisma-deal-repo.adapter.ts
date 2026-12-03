@@ -15,6 +15,7 @@ type DealRow = {
   tenantId: string;
   title: string;
   partyId: string;
+  companyId: string | null;
   stageId: string;
   amountCents: number | null;
   currency: string;
@@ -37,6 +38,7 @@ const toAggregate = (row: DealRow): DealAggregate => {
     tenantId: row.tenantId,
     title: row.title,
     partyId: row.partyId,
+    companyId: row.companyId,
     stageId: row.stageId,
     amountCents: row.amountCents,
     currency: row.currency,
@@ -123,6 +125,7 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
         tenantId: deal.tenantId,
         title: deal.title,
         partyId: deal.partyId,
+        companyId: deal.companyId,
         stageId: deal.stageId,
         amountCents: deal.amountCents,
         currency: deal.currency,

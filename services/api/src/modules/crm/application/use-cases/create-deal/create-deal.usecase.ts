@@ -23,9 +23,11 @@ import type { DealRepoPort } from "../../ports/deal-repository.port";
 import { DealAggregate } from "../../../domain/deal.aggregate";
 import { toDealDto } from "../../mappers/deal-dto.mapper";
 
+type CreateDealCommand = CreateDealInput & { companyId?: string };
+
 @RequireTenant()
 @Injectable()
-export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOutput> {
+export class CreateDealUseCase extends BaseUseCase<CreateDealCommand, CreateDealOutput> {
   constructor(
     private readonly dealRepo: DealRepoPort,
     private readonly clock: ClockPort,
@@ -38,7 +40,7 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOu
     super({ logger });
   }
 
-  protected validate(input: CreateDealInput): CreateDealInput {
+  protected validate(input: CreateDealCommand): CreateDealCommand {
     if (!input.title.trim()) {
       throw new ValidationError("Deal title is required");
     }
@@ -54,7 +56,7 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOu
   }
 
   protected async handle(
-    input: CreateDealInput,
+    input: CreateDealCommand,
     ctx: UseCaseContext
   ): Promise<Result<CreateDealOutput, UseCaseError>> {
     if (input.idempotencyKey && !ctx.transaction) {
@@ -76,6 +78,19 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOu
     if (!(await this.parties.identityExists(ctx.tenantId, input.partyId, ctx.transaction))) {
       return err(new NotFoundError("Customer or contact not found"));
     }
+    if (input.companyId) {
+      const company = await this.parties.getSalesIdentity(
+        ctx.tenantId,
+        input.companyId,
+        ctx.transaction
+      );
+      if (!company) {
+        return err(new NotFoundError("Company not found"));
+      }
+      if (company.kind !== "ORGANIZATION") {
+        return err(new ValidationError("Select an organization for the company"));
+      }
+    }
     const { stages } = await this.pipeline.get(ctx.tenantId, ctx.transaction);
     const stage = stages.find(
       (stage) => !stage.isClosedStage && (!input.stageId || stage.id === input.stageId)
@@ -90,6 +105,7 @@ export class CreateDealUseCase extends BaseUseCase<CreateDealInput, CreateDealOu
       tenantId: ctx.tenantId,
       title: input.title,
       partyId: input.partyId,
+      companyId: input.companyId,
       stageId: stage.id,
       amountCents: input.amountCents,
       currency: input.currency,

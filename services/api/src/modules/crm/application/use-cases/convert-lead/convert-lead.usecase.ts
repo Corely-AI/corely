@@ -126,6 +126,7 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           {
             title: input.dealTitle || `${lead.companyName || contact.displayName} Deal`,
             partyId: contact.id,
+            companyId: company?.id,
             currency: "EUR",
             ownerUserId: input.assignToUserId ?? lead.ownerUserId ?? undefined,
           },
