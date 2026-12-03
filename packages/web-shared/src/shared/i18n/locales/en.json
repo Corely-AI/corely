@@ -3685,13 +3685,82 @@
         "amount": "Amount",
         "probability": "Probability (%)",
         "expectedCloseDate": "Expected close date",
-        "stageId": "Stage ID"
+        "stageId": "Stage ID",
+        "pipelineId": "Pipeline ID"
       },
       "plannedCounts": {
         "created": "To create",
         "updated": "To update",
         "skipped": "To skip"
       }
+    },
+    "table": {
+      "all": "All",
+      "controls": "Table views and filters",
+      "savedView": "Saved view",
+      "unsaved": "Current table",
+      "personal": "Personal",
+      "shared": "Shared",
+      "viewName": "View name",
+      "shareTenant": "Share with this organization",
+      "saveNew": "Save as new view",
+      "updateView": "Update view",
+      "deleteView": "Delete view",
+      "deleteConfirm": "Delete this saved view?",
+      "sort": "Sort by",
+      "asc": "Ascending",
+      "desc": "Descending",
+      "columns": "Visible columns",
+      "caption": "Deals",
+      "selectPage": "Select this page",
+      "selectRecord": "Select {{title}}",
+      "selected": "{{count}} selected on this page",
+      "firstPage": "First page",
+      "nextPage": "Next page",
+      "editField": "Edit {{field}} for {{title}}",
+      "invalidValue": "Enter a valid value. Cancel and reopen to reload a changed deal.",
+      "amountInput": "Amount in cents ({{currency}})",
+      "fields": {
+        "title": "Title",
+        "stageId": "Stage",
+        "status": "Status",
+        "amountCents": "Amount",
+        "currency": "Currency",
+        "probability": "Probability (%)",
+        "expectedCloseDate": "Expected close date",
+        "ownerUserId": "Owner ID",
+        "createdAt": "Created"
+      }
+    },
+    "board": {
+      "weighted": "Weighted {{amount}}"
+    },
+    "pipelineManagement": {
+      "conflicts": {
+        "destinationRequired": "Choose an open destination stage for the affected deals.",
+        "version": "The pipeline changed. Close and reopen the editor to load the latest version.",
+        "openDeals": "Close the open deals before archiving this pipeline."
+      },
+      "pipeline": "Pipeline",
+      "loadFailed": "Could not load pipelines.",
+      "archivedOption": "{{name}} (archived)",
+      "manage": "Manage pipeline",
+      "create": "New pipeline",
+      "name": "Pipeline name",
+      "description": "Description",
+      "stages": "Open stages",
+      "stageName": "Stage name",
+      "color": "Color (hex)",
+      "probability": "Probability (%)",
+      "retire": "Remove stage {{name}}",
+      "moveUp": "Move stage {{name}} up",
+      "moveDown": "Move stage {{name}} down",
+      "addStage": "Add stage",
+      "destination": "Move deals from removed stages to",
+      "chooseDestination": "Choose a destination",
+      "destinationHelp": "Choose a destination if any open deals are still in the removed stages.",
+      "archived": "Archive pipeline",
+      "saveFailed": "Could not save pipeline."
     }
   },
   "classes": {

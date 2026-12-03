@@ -3649,13 +3649,82 @@
         "amount": "Betrag",
         "probability": "Wahrscheinlichkeit (%)",
         "expectedCloseDate": "Erwarteter Abschluss",
-        "stageId": "Phasen-ID"
+        "stageId": "Phasen-ID",
+        "pipelineId": "Pipeline-ID"
       },
       "plannedCounts": {
         "created": "Zu erstellen",
         "updated": "Zu aktualisieren",
         "skipped": "Zu überspringen"
       }
+    },
+    "table": {
+      "all": "Alle",
+      "controls": "Tabellenansichten und Filter",
+      "savedView": "Gespeicherte Ansicht",
+      "unsaved": "Aktuelle Tabelle",
+      "personal": "Persönlich",
+      "shared": "Geteilt",
+      "viewName": "Name der Ansicht",
+      "shareTenant": "Mit dieser Organisation teilen",
+      "saveNew": "Als neue Ansicht speichern",
+      "updateView": "Ansicht aktualisieren",
+      "deleteView": "Ansicht löschen",
+      "deleteConfirm": "Diese gespeicherte Ansicht löschen?",
+      "sort": "Sortieren nach",
+      "asc": "Aufsteigend",
+      "desc": "Absteigend",
+      "columns": "Sichtbare Spalten",
+      "caption": "Verkaufschancen",
+      "selectPage": "Diese Seite auswählen",
+      "selectRecord": "{{title}} auswählen",
+      "selected": "{{count}} auf dieser Seite ausgewählt",
+      "firstPage": "Erste Seite",
+      "nextPage": "Nächste Seite",
+      "editField": "{{field}} für {{title}} bearbeiten",
+      "invalidValue": "Gültigen Wert eingeben. Zum Neuladen abbrechen und erneut öffnen.",
+      "amountInput": "Betrag in Cent ({{currency}})",
+      "fields": {
+        "title": "Titel",
+        "stageId": "Phase",
+        "status": "Status",
+        "amountCents": "Betrag",
+        "currency": "Währung",
+        "probability": "Wahrscheinlichkeit (%)",
+        "expectedCloseDate": "Erwartetes Abschlussdatum",
+        "ownerUserId": "Verantwortlichen-ID",
+        "createdAt": "Erstellt"
+      }
+    },
+    "board": {
+      "weighted": "Gewichtet {{amount}}"
+    },
+    "pipelineManagement": {
+      "conflicts": {
+        "destinationRequired": "Wählen Sie eine offene Zielphase für die betroffenen Deals aus.",
+        "version": "Die Pipeline wurde geändert. Schließen und öffnen Sie den Editor erneut, um die aktuelle Version zu laden.",
+        "openDeals": "Schließen Sie die offenen Deals, bevor Sie diese Pipeline archivieren."
+      },
+      "pipeline": "Pipeline",
+      "loadFailed": "Pipelines konnten nicht geladen werden.",
+      "archivedOption": "{{name}} (archiviert)",
+      "manage": "Pipeline verwalten",
+      "create": "Neue Pipeline",
+      "name": "Name der Pipeline",
+      "description": "Beschreibung",
+      "stages": "Offene Phasen",
+      "stageName": "Name der Phase",
+      "color": "Farbe (Hex)",
+      "probability": "Wahrscheinlichkeit (%)",
+      "retire": "Phase {{name}} entfernen",
+      "moveUp": "Phase {{name}} nach oben verschieben",
+      "moveDown": "Phase {{name}} nach unten verschieben",
+      "addStage": "Phase hinzufügen",
+      "destination": "Deals aus entfernten Phasen verschieben nach",
+      "chooseDestination": "Zielphase auswählen",
+      "destinationHelp": "Wählen Sie eine Zielphase aus, wenn sich noch offene Deals in entfernten Phasen befinden.",
+      "archived": "Pipeline archivieren",
+      "saveFailed": "Die Pipeline konnte nicht gespeichert werden."
     }
   },
   "classes": {

@@ -2,7 +2,8 @@ import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import type { DealDto, PipelineStage } from "@corely/contracts";
+import { useTranslation } from "react-i18next";
+import type { DealBoardTotals, DealDto, PipelineStage } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
@@ -11,6 +12,8 @@ interface StageColumnProps {
   stage: PipelineStage;
   deals: DealDto[];
   canManage: boolean;
+  newDealPath: string;
+  totals?: DealBoardTotals["stages"][number];
 }
 
 function CardSkeleton() {
@@ -73,15 +76,25 @@ function getStageColor(stageId: string) {
   );
 }
 
-export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) => {
+export const StageColumn: FC<StageColumnProps> = ({
+  stage,
+  deals,
+  canManage,
+  newDealPath,
+  totals,
+}) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
   const canDrop = canManage && !stage.isClosedStage;
   const { setNodeRef, isOver } = useDroppable({ id: stage.id, disabled: !canDrop });
   const colors = getStageColor(stage.id);
 
-  const totalAmountCents = deals.reduce((sum, d) => sum + (d.amountCents ?? 0), 0);
-  const hasAmount = deals.some((d) => d.amountCents !== null);
+  const money = (currency: string, cents: number) =>
+    new Intl.NumberFormat(i18n.language, {
+      style: "currency",
+      currency,
+    }).format(cents / 100);
 
   const dealIds = deals.map((d) => d.id);
 
@@ -92,26 +105,31 @@ export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) =
         className={`flex items-center justify-between px-3 py-2 rounded-lg border ${colors.header} sticky top-0 z-10`}
       >
         <div className="flex items-center gap-2 min-w-0">
+          {stage.color && (
+            <span
+              aria-hidden="true"
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: stage.color }}
+            />
+          )}
           <span className="font-semibold text-sm text-foreground truncate">{stage.name}</span>
           <span
             className={`text-xs font-bold px-1.5 py-0.5 rounded-full ${colors.badge}`}
             data-testid={`crm-board-stage-count-${stage.id}`}
           >
-            {deals.length}
+            {totals?.count ?? 0}
           </span>
         </div>
-        {hasAmount && (
-          <span className="text-xs text-muted-foreground shrink-0 ml-2">
-            {new Intl.NumberFormat("en", {
-              style: "currency",
-              currency: deals.find((d) => d.amountCents !== null)?.currency ?? "USD",
-              maximumFractionDigits: 0,
-              notation: "compact",
-            }).format(totalAmountCents / 100)}
-          </span>
-        )}
       </div>
 
+      {totals?.currencies.map((total) => (
+        <div key={total.currency} className="px-3 text-xs text-muted-foreground space-y-1">
+          <div>{money(total.currency, total.amountCents)}</div>
+          <div>
+            {t("crm.board.weighted", { amount: money(total.currency, total.weightedAmountCents) })}
+          </div>
+        </div>
+      ))}
       {/* Droppable column body */}
       <div
         ref={setNodeRef}
@@ -140,7 +158,11 @@ export const StageColumn: FC<StageColumnProps> = ({ stage, deals, canManage }) =
         {canDrop && (
           <button
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mt-1 px-1 py-1 rounded hover:bg-accent/50 transition-colors w-full"
-            onClick={() => navigate(`/crm/deals/new?stageId=${encodeURIComponent(stage.id)}`)}
+            onClick={() =>
+              navigate(
+                `${newDealPath}${newDealPath.includes("?") ? "&" : "?"}stageId=${encodeURIComponent(stage.id)}`
+              )
+            }
             data-testid={`crm-board-add-deal-${stage.id}`}
             aria-label={`Add deal in ${stage.name}`}
           >

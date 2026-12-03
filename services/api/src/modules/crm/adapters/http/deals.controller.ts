@@ -12,6 +12,9 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import {
+  ReorderDealSchema,
+  DealPipelineIdSchema,
+  DEFAULT_DEAL_PIPELINE_ID,
   CreateDealInputSchema,
   UpdateDealInputSchema,
   MoveDealStageInputSchema,
@@ -22,6 +25,7 @@ import {
   LogMessageInputSchema,
 } from "@corely/contracts";
 import { CrmApplication } from "../../application/crm.application";
+import { DealBoardService } from "../../application/services/deal-board.service";
 import { DealPipelineService } from "../../application/deal-pipeline.service";
 import {
   buildUseCaseContext,
@@ -46,7 +50,8 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 export class DealsHttpController {
   constructor(
     private readonly app: CrmApplication,
-    private readonly pipeline: DealPipelineService
+    private readonly pipeline: DealPipelineService,
+    private readonly board: DealBoardService
   ) {}
 
   @Post()
@@ -123,6 +128,21 @@ export class DealsHttpController {
     return this.pipeline.get(tenantId);
   }
 
+  @Get("board-totals")
+  @RequirePermission("crm.deals.read")
+  getBoardTotals(@Query("pipelineId") pipelineId: string | undefined, @Req() req: Request) {
+    return this.board.totals(
+      DealPipelineIdSchema.parse(pipelineId ?? DEFAULT_DEAL_PIPELINE_ID),
+      buildUseCaseContext(req)
+    );
+  }
+
+  @Post(":id/reorder")
+  @RequirePermission("crm.deals.manage")
+  reorder(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    return this.board.reorder(id, ReorderDealSchema.parse(body), buildUseCaseContext(req));
+  }
+
   @Get(":id")
   @RequirePermission("crm.deals.read")
   async get(@Param("id") id: string, @Req() req: Request) {
@@ -134,10 +154,15 @@ export class DealsHttpController {
 
   @Get()
   @RequirePermission("crm.deals.read")
-  async list(@Query() query: any, @Req() req: Request) {
+  async list(@Query() query: Record<string, unknown>, @Req() req: Request) {
     const input = ListDealsInputSchema.parse({
       partyId: query.partyId,
       stageId: query.stageId,
+      pipelineId: query.pipelineId,
+      boardOrder: query.boardOrder === "true",
+      q: query.q,
+      sortBy: query.sortBy,
+      sortDirection: query.sortDirection,
       status: query.status,
       ownerUserId: query.ownerUserId,
       cursor: query.cursor,

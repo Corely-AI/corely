@@ -278,6 +278,9 @@ model Deal {
   partyId           String
   companyId         String? // Organization
   stageId           String
+  boardPosition     Int         @default(0)
+  pipelineId        String     @default("default")
+  version           Int        @default(0)
   amountCents       Int?
   currency          String     @default("EUR") @db.VarChar(3)
   expectedCloseDate DateTime?  @db.Date
@@ -303,6 +306,8 @@ model Deal {
   @@index([tenantId, partyId])
   @@index([tenantId, ownerUserId])
   @@index([tenantId, stageId])
+  @@index([tenantId, pipelineId, stageId])
+  @@index([tenantId, pipelineId, stageId, boardPosition, id], map: "Deal_board_order_idx")
   @@index([tenantId, createdAt])
   @@schema("crm")
 }
@@ -529,6 +534,19 @@ model DealStageTransition {
   deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, dealId, transitionedAt])
+  @@schema("crm")
+}
+
+model DealPipeline {
+  tenantId    String
+  id          String
+  name        String
+  description String?
+  stages      Json
+  version     Int     @default(1)
+  isArchived  Boolean @default(false)
+
+  @@id([tenantId, id])
   @@schema("crm")
 }
 

@@ -1,0 +1,59 @@
+# 611 — Reconcile CRM pipeline/table and identity/import branches
+
+## Outcome
+
+Join the pipeline, board ordering and Deal table/saved-view implementations with canonical
+People/Companies, notes/timelines, merge aliases and private CSV jobs. Preserve the separate
+feature PRs and their review history. This integration is a prerequisite join, not epic completion.
+
+## Branches and scope
+
+The integration starts at 622-crm-csv-import (Draft #645, head 18ebd726) and merges
+619-crm-saved-views (Draft #640, head 85a91d54), which contains #617/#618. The temporary PR base
+is 622-crm-csv-import. Reconcile/retarget after prerequisites integrate into development.
+
+Resolve public client composition so both the Deal APIs and current Activity/note APIs remain
+available. Preserve the infinite mixed timeline and pipeline-aware Deal navigation. Register
+all owning controllers/providers. Extend the new query filters with server-derived Party alias
+groups rather than dropping merged history.
+
+Preserve version-checked Deal persistence and centralized pipeline transitions while retaining
+the caller transaction used by each import row. Deal CSV mapping accepts a pipeline ID for new
+records and derives it from the matched Deal on updates. Pipelines remain immutable for existing
+Deals; stages are validated in that pipeline. Missing/foreign pipelines become row errors without
+revealing private names.
+
+## Verification so far (2026-12-03)
+
+- Generated the client from the merged schema; Contracts, Domain, Data and API builds passed.
+  API typecheck passed. Web Features has the same five existing Cash/People test errors.
+- Four PostgreSQL suites passed 15 cases together: named pipelines, Deal table/views, merge
+  aliases and CSV owner commands. The final CSV suite passed six cases, adding missing/foreign
+  pipeline privacy and a competing board/import lock-order check: 17 distinct PostgreSQL cases
+  are covered across these runs. Three numeric/date conversion cases also passed.
+- The import regression creates a named-pipeline Deal, updates its stage without defaulting
+  its pipeline, and rolls a later stage failure back together with an earlier field edit. Imports
+  take the same pipeline-before-record lock order as board changes. Supported Deal amount limits
+  become preview errors, so oversized rows cannot strand a background batch on a storage error.
+- Checked-in local migrations report no pending migrations on the task-owned Docker database.
+  No remote database or production deployment was touched.
+
+## Browser and UI evidence
+
+The combined Chromium run passed import, duplicate merge, notes/timeline and table/view flows.
+The pipeline flow then passed after separating its visual drag overlay from sortable registration;
+keyboard and pointer moves, stage retirement and phone error recovery were exercised. The final
+pipeline capture waits for its drop overlay to disappear. Escape clears a canceled drag.
+
+- [Integrated pipeline board](./611-assets/desktop-pipeline-board.png)
+- [Phone stage retirement](./611-assets/mobile-stage-retirement.png)
+- [Integrated Deal table](./611-assets/table-desktop.png)
+- [Phone table](./611-assets/table-mobile.png)
+
+Synthetic task-owned Docker data; desktop 1440 × 900 and phone 390 × 844. The import flow also
+exercised both themes, reduced motion, retry and German/Vietnamese mobile labels. Shared-client
+composition retained notes, private file downloads, merge review and infinite timeline paging.
+
+The UI still needs the brand fixes recorded in [the review](./628-crm-ui-brand-review.md).
+This join does not certify full accessibility, large-workspace or multi-instance job readiness.
+Keep Draft pending prerequisite integration, required checks and the remaining epic work.

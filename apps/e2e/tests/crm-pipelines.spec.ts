@@ -1,0 +1,161 @@
+import { test, expect } from "./fixtures.ts";
+import { selectors } from "../utils/selectors.ts";
+
+const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+
+test("configures a named pipeline and retires a stage without losing its deal", async ({
+  page,
+  request,
+  testData,
+  hostAdminData,
+}, testInfo) => {
+  const hostLogin = await request.post(`${apiUrl}/auth/login`, {
+    data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
+  });
+  expect(hostLogin.ok()).toBe(true);
+  const host = (await hostLogin.json()) as { accessToken: string };
+  const enabled = await request.patch(`${apiUrl}/platform/tenants/${testData.tenant.id}/apps/crm`, {
+    headers: { Authorization: `Bearer ${host.accessToken}` },
+    data: { enabled: true },
+  });
+  expect(enabled.ok()).toBe(true);
+
+  await page.goto(`/auth/login?tenant=${encodeURIComponent(testData.tenant.id)}`);
+  await page.locator(selectors.auth.loginEmailInput).fill(testData.user.email);
+  await page.locator(selectors.auth.loginPasswordInput).fill(testData.user.password);
+  await page.locator(selectors.auth.loginSubmitButton).click();
+  await page.waitForURL("**/dashboard");
+  await page.goto("/crm/deals");
+  const pipelineSelector = page.getByLabel("Pipeline", { exact: true });
+  await expect(pipelineSelector.locator("option:checked")).toHaveText("Default pipeline", {
+    timeout: 20_000,
+  });
+
+  const headers = await page.evaluate(() => ({
+    Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+    "X-Workspace-Id": localStorage.getItem("corely-active-workspace") ?? "",
+  }));
+  const customer = await request.post(`${apiUrl}/customers`, {
+    headers,
+    data: { displayName: "Canal Books" },
+  });
+  expect(customer.ok()).toBe(true);
+  const { id: partyId } = (await customer.json()) as { id: string };
+  const legacy = await request.post(`${apiUrl}/crm/deals`, {
+    headers,
+    data: { title: "Existing default deal", partyId },
+  });
+  expect(legacy.ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByText("Existing default deal")).toBeVisible();
+
+  await page.getByRole("button", { name: "New pipeline", exact: true }).click();
+  let dialog = page.getByRole("dialog", { name: "New pipeline" });
+  await dialog.getByLabel("Pipeline name").fill("Retail partnerships");
+  await dialog.getByRole("textbox", { name: "Stage name" }).fill("Discovery");
+  await dialog.getByLabel("Color (hex)").fill("#2563eb");
+  await dialog.getByLabel("Probability (%)").fill("20");
+  await dialog.getByRole("button", { name: "Add stage" }).click();
+  await dialog.getByRole("textbox", { name: "Stage name" }).nth(1).fill("Review");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(pipelineSelector.locator("option:checked")).toHaveText("Retail partnerships");
+  await expect(page.getByText("Existing default deal")).toHaveCount(0);
+
+  const pipelineId = await pipelineSelector.inputValue();
+  const named = await request.post(`${apiUrl}/crm/deals`, {
+    headers,
+    data: { title: "Canal Books renewal", partyId, pipelineId },
+  });
+  expect(named.ok()).toBe(true);
+  const deal = (await named.json()) as { id: string; stageId: string; version: number };
+  await page.reload();
+  await page.getByTestId("crm-deals-view-board").click();
+  await expect(
+    page.getByTestId(`crm-board-column-${deal.stageId}`).getByText("Canal Books renewal")
+  ).toBeVisible();
+  const card = page.getByTestId(`crm-deal-kanban-card-${deal.id}`);
+  const handle = card.getByRole("button", { name: "Drag deal", exact: true });
+  await handle.focus();
+  await handle.press("Space");
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toBeVisible();
+  await handle.press("Escape");
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
+  await handle.press("Space");
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toBeVisible();
+  await handle.press("ArrowRight");
+  await handle.press("Space");
+  const checkMove = async () => {
+    const response = await request.get(`${apiUrl}/crm/deals/${deal.id}`, { headers });
+    return (await response.json()) as { stageId: string; version: number };
+  };
+  await expect.poll(async () => (await checkMove()).stageId).not.toBe(deal.stageId);
+  const reviewStage = (await checkMove()).stageId;
+  await expect(
+    page.getByTestId(`crm-board-column-${reviewStage}`).getByText("Canal Books renewal")
+  ).toBeVisible();
+
+  const target = page.getByTestId(`crm-board-column-${deal.stageId}`);
+  const from = await handle.boundingBox();
+  const to = await target.boundingBox();
+  if (!from || !to) {
+    throw new Error("Missing drag source or destination");
+  }
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 12, from.y + 12, { steps: 4 });
+  await page.mouse.move(to.x + 24, to.y + 40, { steps: 16 });
+  await page.mouse.up();
+  await expect.poll(async () => (await checkMove()).stageId).toBe(deal.stageId);
+  deal.version = (await checkMove()).version;
+  await expect(page.getByTestId(`crm-deal-kanban-card-${deal.id}`)).toHaveCount(1);
+
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const desktopShot = testInfo.outputPath("desktop-pipeline-board.png");
+  await page.screenshot({ path: desktopShot });
+  await testInfo.attach("desktop-pipeline-board", { path: desktopShot, contentType: "image/png" });
+
+  await page.getByTestId(`crm-board-add-deal-${deal.stageId}`).click();
+  await expect(page.getByTestId("crm-deal-stage")).toHaveText("Discovery");
+  expect(new URL(page.url()).searchParams.get("pipeline")).toBe(pipelineId);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(pipelineSelector.locator("option:checked")).toHaveText("Retail partnerships");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Manage pipeline", exact: true }).click();
+  dialog = page.getByRole("dialog", { name: "Manage pipeline" });
+  await dialog.getByRole("button", { name: "Remove stage Discovery" }).click();
+  const rejected = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith(`/crm/pipelines/${pipelineId}`) &&
+      response.request().method() === "PATCH"
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const rejection = await rejected;
+  expect(rejection.status()).toBe(409);
+  expect(await rejection.json()).toMatchObject({ code: "Crm:PipelineDestinationRequired" });
+  await expect(dialog.getByRole("alert")).toContainText("Choose an open destination stage");
+  const destination = dialog.getByLabel("Move deals from removed stages to");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).scrollIntoViewIfNeeded();
+  const mobileShot = testInfo.outputPath("mobile-stage-retirement.png");
+  await page.screenshot({ path: mobileShot });
+  await testInfo.attach("mobile-stage-retirement", { path: mobileShot, contentType: "image/png" });
+  await destination.selectOption({ label: "Review" });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Canal Books renewal")).toBeVisible();
+
+  await page.getByTestId("crm-deals-view-board").click();
+  await expect(page.getByTestId(`crm-board-column-${deal.stageId}`)).toHaveCount(0);
+  const updated = await request.get(`${apiUrl}/crm/deals/${deal.id}`, { headers });
+  expect(updated.ok()).toBe(true);
+  const moved = (await updated.json()) as { pipelineId: string; stageId: string; version: number };
+  expect(moved).toMatchObject({ pipelineId, version: deal.version + 1 });
+  expect(moved.stageId).not.toBe(deal.stageId);
+  await expect(
+    page.getByTestId(`crm-board-column-${moved.stageId}`).getByText("Canal Books renewal")
+  ).toBeVisible();
+  await pipelineSelector.selectOption({ label: "Default pipeline" });
+  await expect(page.getByText("Existing default deal")).toBeVisible();
+  await expect(page.getByText("Canal Books renewal")).toHaveCount(0);
+});

@@ -4,6 +4,15 @@ import { dealLossPolicies } from "./crm-extensions";
 import { type Provider } from "@nestjs/common";
 import { CrmNotesService } from "./application/services/crm-notes.service";
 import {
+  DEAL_LOSS_POLICIES,
+  DealTransitionService,
+} from "./application/services/deal-transition.service";
+import { DealBoardService } from "./application/services/deal-board.service";
+import { DealViewsService } from "./application/services/deal-views.service";
+import { DealCellEditService } from "./application/services/deal-cell-edit.service";
+import { DEAL_VIEW_REPO } from "./application/ports/deal-view-repository.port";
+import { PrismaDealViewRepoAdapter } from "./infrastructure/prisma/prisma-deal-view-repo.adapter";
+import {
   AUDIT_PORT,
   IDEMPOTENCY_PORT,
   OUTBOX_PORT,
@@ -83,8 +92,14 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   ...CRM_ACTIVITY_COMMAND_PROVIDERS,
   CrmNotesService,
   CrmRecordLinksService,
+  DealViewsService,
+  DealCellEditService,
+  { provide: DEAL_VIEW_REPO, useClass: PrismaDealViewRepoAdapter },
+  DealBoardService,
   ChannelCatalogService,
   DealPipelineService,
+  DealTransitionService,
+  { provide: DEAL_LOSS_POLICIES, useValue: dealLossPolicies },
   {
     provide: COPILOT_TOOLS,
     useClass: GetDealSummaryTool,
@@ -292,40 +307,9 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       new UpdateDealUseCase(dealRepo, clock, new NestLoggerAdapter(), parties),
     inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, PARTY_QUERY_PORT],
   },
-  {
-    provide: MoveDealStageUseCase,
-    useFactory: (
-      dealRepo: PrismaDealRepoAdapter,
-      clock: ClockPort,
-      pipeline: DealPipelineService
-    ) => new MoveDealStageUseCase(dealRepo, clock, new NestLoggerAdapter(), pipeline),
-    inject: [DEAL_REPO_PORT, CLOCK_PORT_TOKEN, DealPipelineService],
-  },
-  {
-    provide: MarkDealWonUseCase,
-    useFactory: (
-      dealRepo: PrismaDealRepoAdapter,
-      enrollmentRepo: PrismaEnrollmentRepoAdapter,
-      clock: ClockPort
-    ) => new MarkDealWonUseCase(dealRepo, enrollmentRepo, clock, new NestLoggerAdapter()),
-    inject: [DEAL_REPO_PORT, ENROLLMENT_REPO_PORT, CLOCK_PORT_TOKEN],
-  },
-  {
-    provide: MarkDealLostUseCase,
-    useFactory: (
-      dealRepo: PrismaDealRepoAdapter,
-      enrollmentRepo: PrismaEnrollmentRepoAdapter,
-      clock: ClockPort
-    ) =>
-      new MarkDealLostUseCase(
-        dealRepo,
-        enrollmentRepo,
-        clock,
-        new NestLoggerAdapter(),
-        dealLossPolicies
-      ),
-    inject: [DEAL_REPO_PORT, ENROLLMENT_REPO_PORT, CLOCK_PORT_TOKEN],
-  },
+  MoveDealStageUseCase,
+  MarkDealWonUseCase,
+  MarkDealLostUseCase,
   {
     provide: ListDealsUseCase,
     useFactory: (dealRepo: PrismaDealRepoAdapter, links: CrmRecordLinksService) =>

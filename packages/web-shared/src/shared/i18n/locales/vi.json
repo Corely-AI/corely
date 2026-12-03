@@ -3660,13 +3660,82 @@
         "amount": "Số tiền",
         "probability": "Xác suất (%)",
         "expectedCloseDate": "Ngày chốt dự kiến",
-        "stageId": "ID giai đoạn"
+        "stageId": "ID giai đoạn",
+        "pipelineId": "ID quy trình bán hàng"
       },
       "plannedCounts": {
         "created": "Sẽ tạo",
         "updated": "Sẽ cập nhật",
         "skipped": "Sẽ bỏ qua"
       }
+    },
+    "table": {
+      "all": "Tất cả",
+      "controls": "Chế độ xem bảng và bộ lọc",
+      "savedView": "Chế độ xem đã lưu",
+      "unsaved": "Bảng hiện tại",
+      "personal": "Cá nhân",
+      "shared": "Dùng chung",
+      "viewName": "Tên chế độ xem",
+      "shareTenant": "Chia sẻ với tổ chức này",
+      "saveNew": "Lưu thành chế độ xem mới",
+      "updateView": "Cập nhật chế độ xem",
+      "deleteView": "Xóa chế độ xem",
+      "deleteConfirm": "Xóa chế độ xem đã lưu này?",
+      "sort": "Sắp xếp theo",
+      "asc": "Tăng dần",
+      "desc": "Giảm dần",
+      "columns": "Cột hiển thị",
+      "caption": "Cơ hội",
+      "selectPage": "Chọn trang này",
+      "selectRecord": "Chọn {{title}}",
+      "selected": "Đã chọn {{count}} trên trang này",
+      "firstPage": "Trang đầu",
+      "nextPage": "Trang tiếp",
+      "editField": "Sửa {{field}} của {{title}}",
+      "invalidValue": "Nhập giá trị hợp lệ. Hủy rồi mở lại để tải cơ hội đã thay đổi.",
+      "amountInput": "Số tiền theo đơn vị xu ({{currency}})",
+      "fields": {
+        "title": "Tiêu đề",
+        "stageId": "Giai đoạn",
+        "status": "Trạng thái",
+        "amountCents": "Số tiền",
+        "currency": "Tiền tệ",
+        "probability": "Xác suất (%)",
+        "expectedCloseDate": "Ngày dự kiến chốt",
+        "ownerUserId": "ID người phụ trách",
+        "createdAt": "Ngày tạo"
+      }
+    },
+    "board": {
+      "weighted": "Giá trị theo xác suất {{amount}}"
+    },
+    "pipelineManagement": {
+      "conflicts": {
+        "destinationRequired": "Chọn một giai đoạn đích đang mở cho các giao dịch bị ảnh hưởng.",
+        "version": "Quy trình đã thay đổi. Đóng và mở lại trình chỉnh sửa để tải phiên bản mới nhất.",
+        "openDeals": "Hãy đóng các giao dịch đang mở trước khi lưu trữ quy trình."
+      },
+      "pipeline": "Quy trình bán hàng",
+      "loadFailed": "Không thể tải quy trình bán hàng.",
+      "archivedOption": "{{name}} (đã lưu trữ)",
+      "manage": "Quản lý quy trình",
+      "create": "Quy trình mới",
+      "name": "Tên quy trình",
+      "description": "Mô tả",
+      "stages": "Giai đoạn đang mở",
+      "stageName": "Tên giai đoạn",
+      "color": "Màu (mã hex)",
+      "probability": "Xác suất (%)",
+      "retire": "Xóa giai đoạn {{name}}",
+      "moveUp": "Di chuyển giai đoạn {{name}} lên",
+      "moveDown": "Di chuyển giai đoạn {{name}} xuống",
+      "addStage": "Thêm giai đoạn",
+      "destination": "Chuyển giao dịch từ các giai đoạn đã xóa đến",
+      "chooseDestination": "Chọn giai đoạn đích",
+      "destinationHelp": "Chọn giai đoạn đích nếu còn giao dịch đang mở trong các giai đoạn đã xóa.",
+      "archived": "Lưu trữ quy trình",
+      "saveFailed": "Không thể lưu quy trình."
     }
   },
   "classes": {

@@ -5,6 +5,12 @@ export const PipelineStageSchema = z.object({
   name: z.string(),
   orderIndex: z.number().int(),
   isClosedStage: z.boolean(),
+  isRetired: z.boolean().optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
+  probability: z.number().int().min(0).max(100).optional(),
 });
 
 export type PipelineStage = z.infer<typeof PipelineStageSchema>;
@@ -14,6 +20,83 @@ export const PipelineConfigSchema = z.object({
 });
 
 export type PipelineConfig = z.infer<typeof PipelineConfigSchema>;
+
+export const ReorderDealSchema = z.object({
+  stageId: z.string().min(1),
+  beforeDealId: z.string().min(1).nullable(),
+  expectedVersion: z.number().int().nonnegative(),
+  idempotencyKey: z.string().min(1).max(200),
+});
+export type ReorderDeal = z.infer<typeof ReorderDealSchema>;
+
+export const DealBoardTotalsSchema = z.object({
+  stages: z.array(
+    z.object({
+      stageId: z.string(),
+      count: z.number().int().nonnegative(),
+      currencies: z.array(
+        z.object({
+          currency: z.string(),
+          amountCents: z.number(),
+          weightedAmountCents: z.number(),
+        })
+      ),
+    })
+  ),
+});
+export type DealBoardTotals = z.infer<typeof DealBoardTotalsSchema>;
+
+export const DEFAULT_DEAL_PIPELINE_ID = "default";
+export const CRM_PIPELINE_CONFLICT_CODES = {
+  destinationRequired: "Crm:PipelineDestinationRequired",
+  version: "Crm:PipelineVersionConflict",
+  openDeals: "Crm:PipelineHasOpenDeals",
+} as const;
+export const DealPipelineIdSchema = z.string().min(1).max(120);
+
+export const DealPipelineSchema = PipelineConfigSchema.extend({
+  id: DealPipelineIdSchema,
+  name: z.string(),
+  description: z.string().nullable(),
+  version: z.number().int().nonnegative(),
+  isArchived: z.boolean(),
+});
+
+export const ListDealPipelinesOutputSchema = z.object({
+  items: z.array(DealPipelineSchema),
+});
+
+const EditableStageSchema = PipelineStageSchema.pick({ color: true, probability: true }).extend({
+  id: DealPipelineIdSchema.refine((id) => id !== "won" && id !== "lost"),
+  name: z.string().trim().min(1).max(80),
+});
+
+const PipelineFieldsSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(500).nullable().optional(),
+  stages: z
+    .array(EditableStageSchema)
+    .min(1)
+    .max(30)
+    .refine(
+      (stages) => new Set(stages.map(({ id }) => id)).size === stages.length,
+      "Stage IDs must be unique"
+    ),
+});
+
+export const CreateDealPipelineSchema = PipelineFieldsSchema.extend({
+  idempotencyKey: z.string().min(1).max(200),
+});
+
+export const UpdateDealPipelineSchema = PipelineFieldsSchema.extend({
+  expectedVersion: z.number().int().nonnegative(),
+  isArchived: z.boolean().optional(),
+  destinationStageId: DealPipelineIdSchema.optional(),
+});
+
+export type DealPipeline = z.infer<typeof DealPipelineSchema>;
+export type CreateDealPipeline = z.infer<typeof CreateDealPipelineSchema>;
+export type UpdateDealPipeline = z.infer<typeof UpdateDealPipelineSchema>;
 
 // Default pipeline stages for new tenants
 export const DEFAULT_PIPELINE_STAGES: PipelineStage[] = [

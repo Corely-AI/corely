@@ -15,28 +15,25 @@ interface DealKanbanCardProps {
   canMove?: boolean;
 }
 
-export const DealKanbanCard: FC<DealKanbanCardProps> = ({
-  deal,
-  isDragging = false,
-  canMove = false,
-}) => {
+export const DealKanbanCard: FC<DealKanbanCardProps> = (props) =>
+  props.isDragging ? <DealKanbanCardContent {...props} /> : <SortableDealKanbanCard {...props} />;
+
+function SortableDealKanbanCard(props: DealKanbanCardProps) {
+  const drag = useSortable({ id: props.deal.id, disabled: !props.canMove });
+  return <DealKanbanCardContent {...props} drag={drag} />;
+}
+
+const DealKanbanCardContent: FC<
+  DealKanbanCardProps & { drag?: ReturnType<typeof useSortable> }
+> = ({ drag, deal, isDragging = false, canMove = false }) => {
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { i18n } = useTranslation();
   const navigate = useNavigate();
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging: isSortableDragging,
-  } = useSortable({ id: deal.id, disabled: !canMove });
-
   const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isSortableDragging ? 0.4 : 1,
+    transform: CSS.Transform.toString(drag?.transform ?? null),
+    transition: drag?.transition,
+    opacity: drag?.isDragging ? 0.4 : 1,
   };
 
   const formattedAmount =
@@ -52,22 +49,23 @@ export const DealKanbanCard: FC<DealKanbanCardProps> = ({
 
   return (
     <div
-      ref={setNodeRef}
+      ref={drag?.setNodeRef}
+      aria-hidden={isDragging || undefined}
       style={style}
       className={`group bg-card rounded-lg border border-border p-3 shadow-sm cursor-pointer select-none
         hover:shadow-md hover:border-primary/30 transition-all duration-150
         ${isDragging ? "shadow-xl ring-2 ring-primary/40 rotate-1" : ""}
       `}
-      data-testid={`crm-deal-kanban-card-${deal.id}`}
-      onClick={() => navigate(`/crm/deals/${deal.id}`)}
+      data-testid={isDragging ? "crm-deal-drag-overlay" : `crm-deal-kanban-card-${deal.id}`}
+      onClick={isDragging ? undefined : () => navigate(`/crm/deals/${deal.id}`)}
     >
       {/* Drag handle row */}
       <div className="flex items-start gap-2">
         {canMove && (
           <button
-            {...attributes}
-            {...listeners}
-            className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity"
+            {...drag?.attributes}
+            {...drag?.listeners}
+            className="mt-0.5 shrink-0 text-muted-foreground/40 hover:text-muted-foreground cursor-grab active:cursor-grabbing opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             aria-label={uiCopy("drag-deal")}
             onClick={(e) => e.stopPropagation()}
           >

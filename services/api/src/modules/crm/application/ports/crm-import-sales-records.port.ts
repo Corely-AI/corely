@@ -8,6 +8,7 @@ export type ImportSalesMatch = {
   updatedAt: string;
   status: string;
   stageId?: string;
+  pipelineId?: string;
   partyId?: string;
 };
 export type ImportLeadPatch = Pick<

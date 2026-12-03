@@ -29,6 +29,7 @@ export const CrmImportFieldSchema = z.enum([
   "probability",
   "expectedCloseDate",
   "stageId",
+  "pipelineId",
 ]);
 export type CrmImportField = z.infer<typeof CrmImportFieldSchema>;
 export const CrmImportUploadSchema = z

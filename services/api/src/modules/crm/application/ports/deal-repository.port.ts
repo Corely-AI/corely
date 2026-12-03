@@ -1,6 +1,11 @@
 import { type DealAggregate, type DealStatus } from "../../domain/deal.aggregate";
 import type { TransactionContext } from "@corely/kernel";
-import type { PipelineConfig } from "@corely/contracts";
+import type {
+  DealBoardTotals,
+  DealPipeline,
+  PipelineConfig,
+  ListDealsInput,
+} from "@corely/contracts";
 
 export type DealStageTransition = {
   tenantId: string;
@@ -11,13 +16,7 @@ export type DealStageTransition = {
   transitionedAt: Date;
 };
 
-export type ListDealsFilters = {
-  partyId?: string;
-  partyIds?: string[];
-  stageId?: string;
-  status?: DealStatus;
-  ownerUserId?: string;
-};
+export type ListDealsFilters = Omit<ListDealsInput, "cursor" | "limit"> & { partyIds?: string[] };
 
 export type ListDealsResult = {
   items: DealAggregate[];
@@ -25,7 +24,31 @@ export type ListDealsResult = {
 };
 
 export interface DealRepoPort {
+  boardTotals(tenantId: string, pipelineId: string): Promise<DealBoardTotals>;
+  reorder(
+    tenantId: string,
+    dealId: string,
+    pipelineId: string,
+    stageId: string,
+    beforeDealId: string | null,
+    tx: TransactionContext
+  ): Promise<void>;
   findPipeline(tenantId: string, tx?: TransactionContext): Promise<PipelineConfig | null>;
+  listPipelines(tenantId: string): Promise<DealPipeline[]>;
+  findNamedPipeline(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<DealPipeline | null>;
+  putPipeline(tenantId: string, pipeline: DealPipeline, tx: TransactionContext): Promise<void>;
+  lockPipeline(tenantId: string, pipelineId: string, tx: TransactionContext): Promise<void>;
+  findOpenPipelineDeals(
+    tenantId: string,
+    pipelineId: string,
+    stages: readonly string[] | null,
+    limit: number | undefined,
+    tx: TransactionContext
+  ): Promise<DealAggregate[]>;
   findById(
     tenantId: string,
     dealId: string,
@@ -39,11 +62,7 @@ export interface DealRepoPort {
   ): Promise<ListDealsResult>;
   create(tenantId: string, deal: DealAggregate, tx?: TransactionContext): Promise<void>;
   update(tenantId: string, deal: DealAggregate, tx?: TransactionContext): Promise<void>;
-  applyOpenStageTransition(
-    transition: DealStageTransition & { fromStageId: string },
-    tx?: TransactionContext
-  ): Promise<DealAggregate | null>;
-  recordStageTransition(transition: DealStageTransition): Promise<void>;
+  recordStageTransition(transition: DealStageTransition, tx?: TransactionContext): Promise<void>;
   getStageTransitions(
     tenantId: string,
     dealId: string,

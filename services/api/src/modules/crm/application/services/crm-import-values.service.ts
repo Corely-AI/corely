@@ -32,7 +32,11 @@ export class CrmImportValuesService {
       try {
         if (field === "amount") {
           if (text) {
-            values.amountCents = importDecimalCents(text, mapping.decimalFormat);
+            values.amountCents = importDecimalCents(
+              text,
+              mapping.decimalFormat,
+              destination === "DEALS" ? 2_147_483_647 : undefined
+            );
           }
           continue;
         }

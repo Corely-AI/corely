@@ -300,10 +300,15 @@ test("retries pipeline loading and keeps a custom stage name", async ({ page, te
   });
   await createDealFixture(page, uniqueSuffix());
   let pipelineAvailable = false;
-  await page.route("**/api/crm/deals/pipeline", (route) =>
+  await page.route("**/api/crm/pipelines/default", (route) =>
     pipelineAvailable
       ? route.fulfill({
           json: {
+            id: "default",
+            name: "Default pipeline",
+            description: null,
+            version: 0,
+            isArchived: false,
             stages: [{ id: "lead", name: "Discovery", orderIndex: 0, isClosedStage: false }],
           },
         })

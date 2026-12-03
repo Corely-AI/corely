@@ -2,6 +2,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PIPELINE_STAGES, type CrmImportMapping } from "@corely/contracts";
 import { ValidationError } from "@corely/kernel";
 import { PartyCompanyService } from "../../party/public";
+import { DealPipelineService } from "../application/deal-pipeline.service";
+import {
+  CRM_IMPORT_SALES_RECORDS,
+  type CrmImportSalesRecords,
+} from "../application/ports/crm-import-sales-records.port";
 import { CustomizationService } from "../../customization/public";
 import {
   CUSTOM_FIELDS_READ_PORT,
@@ -89,6 +94,29 @@ describe("CSV owner commands and rollback (PostgreSQL)", () => {
         where: { tenantId: owner.tenantId, dealId: deal.id },
       })
     ).toBe(1);
+    const bounded = await t.upload(
+      owner.auth,
+      "Title,Party,Amount\nMaximum," +
+        company.id +
+        ",21474836.47\nOversized," +
+        company.id +
+        ",21474836.48",
+      "DEALS",
+      "amount-boundary"
+    );
+    expect(
+      (await t.preview(owner, bounded.id, { ...base, fields: { title: 0, partyId: 1, amount: 2 } }))
+        .counts.errors
+    ).toBe(1);
+    expect(await t.apply(owner, bounded.id)).toMatchObject({
+      status: "PARTIAL",
+      counts: { created: 1, errors: 1 },
+    });
+    expect(
+      await t.db.client.deal.findFirstOrThrow({
+        where: { tenantId: owner.tenantId, title: "Maximum" },
+      })
+    ).toMatchObject({ amountCents: 2_147_483_647 });
     const leadJob = await t.upload(
       owner.auth,
       "First,Email,Company\nAnna,anna@example.test,Harbor",
@@ -127,6 +155,228 @@ describe("CSV owner commands and rollback (PostgreSQL)", () => {
       source: "IMPORT",
       status: "NEW",
     });
+  });
+  it("imports named-pipeline Deals, retains their pipeline on updates and rolls a failed transition back with its other edits", async () => {
+    const owner = await t.org("csv-named-pipeline");
+    const company = (
+      await t.api
+        .post("/crm/identities")
+        .set(owner.auth)
+        .send({ displayName: "Named buyer", kind: "ORGANIZATION" })
+        .expect(201)
+    ).body as { id: string };
+    const pipeline = (
+      await t.api
+        .post("/crm/pipelines")
+        .set(owner.auth)
+        .send({
+          name: "Wholesale",
+          stages: [
+            { id: "discovery", name: "Discovery" },
+            { id: "review", name: "Review" },
+          ],
+          idempotencyKey: "wholesale",
+        })
+        .expect(201)
+    ).body as { id: string };
+    const source = await t.upload(
+      owner.auth,
+      "Title,Party,Pipeline,Stage\nSupply," + company.id + "," + pipeline.id + ",discovery",
+      "DEALS",
+      "named-source"
+    );
+    const ready = await t.preview(owner, source.id, {
+      ...base,
+      fields: { title: 0, partyId: 1, pipelineId: 2, stageId: 3 },
+    });
+    expect(ready.counts.errors).toBe(0);
+    expect((await t.apply(owner, source.id)).status).toBe("COMPLETED");
+    const deal = await t.db.client.deal.findFirstOrThrow({ where: { tenantId: owner.tenantId } });
+    expect(deal).toMatchObject({ pipelineId: pipeline.id, stageId: "discovery", version: 0 });
+    const update = await t.upload(
+      owner.auth,
+      "ID,Stage\n" + deal.id + ",review",
+      "DEALS",
+      "named-update"
+    );
+    await t.preview(owner, update.id, {
+      ...base,
+      match: "ID",
+      duplicates: "UPDATE",
+      fields: { recordId: 0, stageId: 1 },
+    });
+    expect((await t.apply(owner, update.id)).counts.updated).toBe(1);
+    const before = await t.db.client.deal.findUniqueOrThrow({ where: { id: deal.id } });
+    expect(before).toMatchObject({ pipelineId: pipeline.id, stageId: "review", version: 1 });
+    const failing = await t.upload(
+      owner.auth,
+      "ID,Notes,Stage\n" + deal.id + ",Must roll back,discovery",
+      "DEALS",
+      "named-rollback"
+    );
+    await t.preview(owner, failing.id, {
+      ...base,
+      match: "ID",
+      duplicates: "UPDATE",
+      fields: { recordId: 0, notes: 1, stageId: 2 },
+    });
+    const service = t.module.get(DealPipelineService),
+      original = service.persistTransition.bind(service);
+    const failure = vi
+      .spyOn(service, "persistTransition")
+      .mockImplementationOnce(async (...args) => {
+        await original(...args);
+        throw new ValidationError("Synthetic named transition failure");
+      });
+    try {
+      expect((await t.apply(owner, failing.id)).counts.errors).toBe(1);
+    } finally {
+      failure.mockRestore();
+    }
+    expect(await t.db.client.deal.findUniqueOrThrow({ where: { id: deal.id } })).toEqual(before);
+    expect(
+      await t.db.client.dealStageTransition.count({
+        where: { tenantId: owner.tenantId, dealId: deal.id },
+      })
+    ).toBe(1);
+    const wrong = await t.upload(
+      owner.auth,
+      "ID,Pipeline,Stage\n" + deal.id + ",default,lead",
+      "DEALS",
+      "wrong-pipeline"
+    );
+    expect(
+      (
+        await t.preview(owner, wrong.id, {
+          ...base,
+          match: "ID",
+          duplicates: "UPDATE",
+          fields: { recordId: 0, pipelineId: 1, stageId: 2 },
+        })
+      ).counts.errors
+    ).toBe(1);
+  });
+  it("serializes an import before a competing board move without reversing pipeline and record locks", async () => {
+    const owner = await t.org("csv-board-order");
+    const company = (
+      await t.api
+        .post("/crm/identities")
+        .set(owner.auth)
+        .send({ displayName: "Buyer", kind: "ORGANIZATION" })
+        .expect(201)
+    ).body as { id: string };
+    const deal = (
+      await t.api
+        .post("/crm/deals")
+        .set(owner.auth)
+        .send({ title: "Serialized deal", partyId: company.id })
+        .expect(201)
+    ).body as { id: string; stageId: string; version: number };
+    const job = await t.upload(
+      owner.auth,
+      "ID,Notes\n" + deal.id + ",Imported note",
+      "DEALS",
+      "serialized"
+    );
+    await t.preview(owner, job.id, {
+      ...base,
+      match: "ID",
+      duplicates: "UPDATE",
+      fields: { recordId: 0, notes: 1 },
+    });
+    let entered: () => void = () => {},
+      release: () => void = () => {};
+    const reached = new Promise<void>((resolve) => {
+        entered = resolve;
+      }),
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    const sales = t.module.get<CrmImportSalesRecords>(CRM_IMPORT_SALES_RECORDS),
+      original = sales.lock.bind(sales);
+    const paused = vi.spyOn(sales, "lock").mockImplementationOnce(async (...args) => {
+      entered();
+      await gate;
+      await original(...args);
+    });
+    const importing = t.apply(owner, job.id);
+    let competing: Promise<{ status: number }> | undefined;
+    try {
+      await reached;
+      competing = t.api
+        .post("/crm/deals/" + deal.id + "/reorder")
+        .set(owner.auth)
+        .send({
+          stageId: "qualified",
+          beforeDealId: null,
+          expectedVersion: deal.version,
+          idempotencyKey: "competing-board",
+        })
+        .then((response) => ({ status: response.status }));
+      await expect
+        .poll(async () => {
+          const rows = await t.db.client.$queryRaw<
+            { waiting: number }[]
+          >`SELECT count(*)::int AS waiting FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`;
+          return rows[0].waiting;
+        })
+        .toBeGreaterThan(0);
+      release();
+      expect((await importing).counts.updated).toBe(1);
+      expect((await competing).status).toBe(409);
+      expect(await t.db.client.deal.findUniqueOrThrow({ where: { id: deal.id } })).toMatchObject({
+        stageId: deal.stageId,
+        notes: "Imported note",
+        version: deal.version + 1,
+      });
+    } finally {
+      release();
+      paused.mockRestore();
+      await importing.catch(() => {});
+      await competing?.catch(() => {});
+    }
+  });
+  it("reports missing or foreign pipelines as row errors without revealing their names", async () => {
+    const owner = await t.org("csv-pipeline-owner"),
+      foreign = await t.org("csv-pipeline-foreign");
+    const company = (
+      await t.api
+        .post("/crm/identities")
+        .set(owner.auth)
+        .send({ displayName: "Buyer", kind: "ORGANIZATION" })
+        .expect(201)
+    ).body as { id: string };
+    const pipeline = (
+      await t.api
+        .post("/crm/pipelines")
+        .set(foreign.auth)
+        .send({
+          name: "Private foreign label",
+          stages: [{ id: "start", name: "Start" }],
+          idempotencyKey: "private-pipeline",
+        })
+        .expect(201)
+    ).body as { id: string };
+    for (const id of ["missing-pipeline", pipeline.id]) {
+      const job = await t.upload(
+        owner.auth,
+        "Title,Party,Pipeline\nRequest," + company.id + "," + id,
+        "DEALS",
+        id
+      );
+      expect(
+        await t.preview(owner, job.id, { ...base, fields: { title: 0, partyId: 1, pipelineId: 2 } })
+      ).toMatchObject({ status: "READY", counts: { errors: 1 } });
+      const rows = (
+        await t.api
+          .get("/crm/imports/" + job.id + "/rows")
+          .set(owner.auth)
+          .expect(200)
+      ).body as { items: { action: string }[] };
+      expect(rows.items[0].action).toBe("ERROR");
+      expect(JSON.stringify(rows)).not.toContain("Private foreign label");
+    }
+    expect(await t.db.client.deal.count({ where: { tenantId: owner.tenantId } })).toBe(0);
   });
   it("rolls a created person, company link, custom storage and events back together and escapes the error CSV", async () => {
     const owner = await t.org("csv-rollback");

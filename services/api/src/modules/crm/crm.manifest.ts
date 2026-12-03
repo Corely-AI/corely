@@ -30,6 +30,8 @@ export const crmAppManifest: AppManifest = {
     "crm.imports.manage",
     "crm.deals.read",
     "crm.deals.manage",
+    "crm.pipelines.manage",
+    "crm.views.manage",
     "crm.activities.read",
     "crm.activities.manage",
   ],

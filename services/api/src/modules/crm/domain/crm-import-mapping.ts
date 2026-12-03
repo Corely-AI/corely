@@ -22,6 +22,7 @@ const fields: Record<CrmImportDestination, readonly string[]> = {
     "probability",
     "expectedCloseDate",
     "stageId",
+    "pipelineId",
     "notes",
     "tags",
   ],

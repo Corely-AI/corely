@@ -18,7 +18,9 @@ import type { DealDto, PipelineStage } from "@corely/contracts";
 import { StageColumn, StageColumnSkeleton } from "./stage-column";
 import { DealKanbanCard } from "./deal-kanban-card";
 import type { DealsListParams } from "../hooks/use-deals-list";
-import { useUpdateDealStage } from "../hooks/use-update-deal-stage";
+import { useDealBoard } from "../hooks/use-deal-board";
+import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
+import { Button } from "@corely/ui";
 import { Briefcase, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
@@ -30,28 +32,39 @@ interface DealsBoardViewProps {
   isError?: boolean;
   onRetry?: () => void;
   listParams?: DealsListParams;
+  newDealPath?: string;
 }
 
 export function DealsBoardView({
-  deals,
   stages,
   canManage,
   isLoading = false,
   isError = false,
   onRetry,
   listParams,
+  newDealPath = "/crm/deals/new",
 }: DealsBoardViewProps) {
   const { t } = useTranslation();
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
-  const { mutate: updateStage } = useUpdateDealStage();
+  const board = useDealBoard(listParams?.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID);
+  const deals = board.deals;
+  const { mutate: updateStage } = board.move;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
-  const boardStages = new Map(stages.map((stage) => [stage.id, stage]));
+  const visibleStages = stages.filter(
+    (stage) => !stage.isRetired || deals.some((deal) => deal.stageId === stage.id)
+  );
+  const boardStages = new Map(
+    visibleStages.map((stage) => [
+      stage.id,
+      stage.isRetired ? { ...stage, isClosedStage: true } : stage,
+    ])
+  );
   for (const { stageId } of deals) {
     if (!boardStages.has(stageId)) {
       boardStages.set(stageId, {
@@ -77,7 +90,7 @@ export function DealsBoardView({
   function handleDragEnd({ active, over }: DragEndEvent) {
     setActiveDeal(null);
 
-    if (!canManage || !over) {
+    if (!canManage || board.move.isPending || !over || active.id === over.id) {
       return;
     }
 
@@ -102,22 +115,21 @@ export function DealsBoardView({
       targetStageId = overDeal.stageId;
     }
 
-    if (
-      draggedDeal.stageId === targetStageId ||
-      boardStages.get(targetStageId)?.isClosedStage !== false
-    ) {
+    if (boardStages.get(targetStageId)?.isClosedStage !== false) {
       return;
     }
 
     updateStage({
       dealId: draggedDeal.id,
-      newStageId: targetStageId,
-      listParams,
+      stageId: targetStageId,
+      expectedVersion: draggedDeal.version ?? 0,
+      beforeDealId: isOverStage ? null : String(over.id),
+      idempotencyKey: crypto.randomUUID(),
     });
   }
 
   // ── Loading state ──────────────────────────────────────────────────────────
-  if (isLoading) {
+  if (isLoading || board.query.isPending || board.totals.isPending) {
     return (
       <LoadingSkeleton label={t("common.loading")}>
         <div className="flex gap-4 overflow-x-auto pb-4 px-1">
@@ -130,7 +142,7 @@ export function DealsBoardView({
   }
 
   // ── Error state ────────────────────────────────────────────────────────────
-  if (isError) {
+  if (isError || (board.query.isError && !board.query.data) || board.totals.isError) {
     return (
       <div
         className="flex flex-col items-center justify-center py-16 gap-4 text-muted-foreground"
@@ -139,7 +151,11 @@ export function DealsBoardView({
         <p className="text-sm">{uiCopy("failed-to-load-deals")}</p>
         {onRetry && (
           <button
-            onClick={onRetry}
+            onClick={() => {
+              onRetry?.();
+              void board.query.refetch();
+              void board.totals.refetch();
+            }}
             className="text-sm text-primary hover:underline"
             data-testid="crm-board-retry"
           >
@@ -164,7 +180,7 @@ export function DealsBoardView({
         </div>
         {canManage && (
           <button
-            onClick={() => navigate("/crm/deals/new")}
+            onClick={() => navigate(newDealPath)}
             className="flex items-center gap-1.5 text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
             data-testid="crm-board-add-deal-cta"
           >
@@ -181,6 +197,7 @@ export function DealsBoardView({
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
+      onDragCancel={() => setActiveDeal(null)}
       onDragEnd={handleDragEnd}
     >
       <div
@@ -192,10 +209,27 @@ export function DealsBoardView({
             key={stage.id}
             stage={stage}
             deals={dealsByStage[stage.id] ?? []}
-            canManage={canManage}
+            canManage={canManage && !board.move.isPending}
+            newDealPath={newDealPath}
+            totals={board.totals.data?.stages.find((item) => item.stageId === stage.id)}
           />
         ))}
       </div>
+
+      {board.query.isFetchNextPageError && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          {uiCopy("failed-to-load-deals")}
+        </p>
+      )}
+      {board.query.hasNextPage && (
+        <Button
+          variant="outline"
+          disabled={board.query.isFetchingNextPage}
+          onClick={() => void board.query.fetchNextPage()}
+        >
+          {board.query.isFetchingNextPage ? t("common.loading") : t("common.loadMore")}
+        </Button>
+      )}
 
       {/* Drag overlay: floating ghost card */}
       <DragOverlay>

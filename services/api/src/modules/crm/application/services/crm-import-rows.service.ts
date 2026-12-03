@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { z, ZodError } from "zod";
 import {
+  DEFAULT_DEAL_PIPELINE_ID,
   CreateCustomerInputSchema,
   UpdateCustomerInputSchema,
   CreateLeadInputSchema,
@@ -9,7 +10,13 @@ import {
   type CrmImportRow,
   type CrmImportMapping,
 } from "@corely/contracts";
-import { ConflictError, ValidationError, isErr, type UseCaseContext } from "@corely/kernel";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  isErr,
+  type UseCaseContext,
+} from "@corely/kernel";
 import { PARTY_QUERY_PORT, type PartyQueryPort, PartyImportService } from "../../../party/public";
 import {
   CRM_IMPORT_SALES_RECORDS,
@@ -22,7 +29,7 @@ import { CreateLeadUseCase } from "../use-cases/create-lead/create-lead.usecase"
 import { CreateDealUseCase } from "../use-cases/create-deal/create-deal.usecase";
 import { UpdateDealUseCase } from "../use-cases/update-deal/update-deal.usecase";
 import { MoveDealStageUseCase } from "../use-cases/move-deal-stage/move-deal-stage.usecase";
-import { DealPipelineService } from "../deal-pipeline.service";
+import { DealPipelineService, isOpenPipelineStage } from "../deal-pipeline.service";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
 
 const partyFields = [
@@ -61,13 +68,7 @@ const pick = (values: CrmImportRow["values"], fields: string[], keepNull = false
   );
 const string = (values: CrmImportRow["values"], field: string) =>
   typeof values[field] === "string" ? (values[field] as string) : "";
-type Match = {
-  id: string;
-  displayName: string;
-  updatedAt: string;
-  status?: string;
-  stageId?: string;
-};
+type Match = Omit<ImportSalesMatch, "status"> & { status?: string };
 @Injectable()
 export class CrmImportRowsService {
   constructor(
@@ -280,10 +281,21 @@ export class CrmImportRowsService {
             ctx
           );
         }
-        const stages = (await this.pipeline.get(ctx.tenantId, ctx.transaction)).stages;
+        const pipelineId =
+          string(row.values, "pipelineId") || match?.pipelineId || DEFAULT_DEAL_PIPELINE_ID;
+        if (row.action === "UPDATE" && pipelineId !== match.pipelineId) {
+          throw new ValidationError("A Deal cannot move to another pipeline");
+        }
+        const pipeline = await this.pipeline.getById(ctx.tenantId, pipelineId, ctx.transaction);
+        if (pipeline.isArchived) {
+          throw new ValidationError("Choose an active pipeline");
+        }
+        row.values.pipelineId = pipeline.id;
+        const stages = pipeline.stages;
         if (row.action === "CREATE" || row.values.stageId) {
           const stage = stages.find(
-            (item) => !item.isClosedStage && (!row.values.stageId || item.id === row.values.stageId)
+            (item) =>
+              isOpenPipelineStage(item) && (!row.values.stageId || item.id === row.values.stageId)
           );
           if (!stage) {
             throw new ValidationError("Choose an open pipeline stage");
@@ -294,6 +306,7 @@ export class CrmImportRowsService {
           const input = CreateDealInputSchema.parse({
             ...pick(row.values, dealFields),
             stageId: row.values.stageId,
+            pipelineId: row.values.pipelineId,
           });
           row.values.currency = input.currency;
         } else if (Object.keys(pick(row.values, dealFields)).length) {
@@ -312,7 +325,11 @@ export class CrmImportRowsService {
             message: issue.message.slice(0, 300),
           }))
         );
-      } else if (error instanceof ValidationError || error instanceof ConflictError) {
+      } else if (
+        error instanceof ValidationError ||
+        error instanceof ConflictError ||
+        error instanceof NotFoundError
+      ) {
         row.errors.push({ field: "record", message: error.message.slice(0, 300) });
       } else {
         throw error;
@@ -333,6 +350,13 @@ export class CrmImportRowsService {
     }
     if (!ctx.transaction) {
       throw new ValidationError("Import rows require a transaction");
+    }
+    if (record.job.destination === "DEALS") {
+      await this.pipeline.lockForWrite(
+        ctx.tenantId,
+        string(row.values, "pipelineId") || DEFAULT_DEAL_PIPELINE_ID,
+        ctx.transaction
+      );
     }
     // Matching evidence is locked inside the row transaction. Fresh plans are compared before entering it.
     if (mapping.duplicates !== "CREATE") {
@@ -436,6 +460,7 @@ export class CrmImportRowsService {
         CreateDealInputSchema.parse({
           ...pick(row.values, dealFields),
           stageId: row.values.stageId,
+          pipelineId: row.values.pipelineId,
           idempotencyKey: rowKey,
         }),
         ctx

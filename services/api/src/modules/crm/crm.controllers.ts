@@ -2,6 +2,8 @@ import { CrmImportsController } from "./adapters/http/crm-imports.controller";
 import { CrmIdentitiesController } from "./adapters/http/crm-identities.controller";
 import { type Type } from "@nestjs/common";
 import { CrmNotesController } from "./adapters/http/crm-notes.controller";
+import { DealViewsController } from "./adapters/http/deal-views.controller";
+import { DealPipelinesController } from "./adapters/http/deal-pipelines.controller";
 import { LeadsController } from "./adapters/http/leads.controller";
 import { DealsHttpController } from "./adapters/http/deals.controller";
 import {
@@ -23,7 +25,9 @@ export const CRM_HTTP_CONTROLLERS: Type<unknown>[] = [
   CrmImportsController,
   CrmNotesController,
   CrmIdentitiesController,
+  DealViewsController,
   DealsHttpController,
+  DealPipelinesController,
   ActivitiesHttpController,
   TimelineHttpController,
   CommunicationsHttpController,

@@ -24,6 +24,18 @@ export const crmPermissions: PermissionGroup[] = [
         description: "Create and update deals, stages, and outcomes.",
       },
       {
+        key: "crm.views.manage",
+        group: "crm",
+        label: "Manage shared views",
+        description: "Create, update and delete tenant-shared CRM views.",
+      },
+      {
+        key: "crm.pipelines.manage",
+        group: "crm",
+        label: "Manage pipelines",
+        description: "Configure and retire CRM pipelines and stages.",
+      },
+      {
         key: "crm.activities.read",
         group: "crm",
         label: "Read activities",

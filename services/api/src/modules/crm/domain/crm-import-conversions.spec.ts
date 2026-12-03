@@ -10,6 +10,11 @@ describe("explicit CRM import conversions", () => {
       expect(() => importDecimalCents(text, "DOT")).toThrow();
     }
   });
+  it("enforces the owned Deal persistence range without narrowing generic custom money", () => {
+    expect(importDecimalCents("21,474,836.47", "DOT", 2_147_483_647)).toBe(2_147_483_647);
+    expect(() => importDecimalCents("21,474,836.48", "DOT", 2_147_483_647)).toThrow();
+    expect(importDecimalCents("21,474,836.48", "DOT")).toBe(2_147_483_648);
+  });
   it("requires explicit day/month ordering and rejects rollover dates", () => {
     expect(importCalendarDate("03/04/2026", "DMY")).toBe("2026-04-03");
     expect(importCalendarDate("03/04/2026", "MDY")).toBe("2026-03-04");

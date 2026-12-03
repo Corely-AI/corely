@@ -36,6 +36,7 @@ export class PrismaCrmImportSalesRecords implements CrmImportSalesRecords {
           status: true,
           updatedAt: true,
           stageId: true,
+          pipelineId: true,
           partyId: true,
         },
       });
@@ -47,6 +48,7 @@ export class PrismaCrmImportSalesRecords implements CrmImportSalesRecords {
               status: record.status,
               updatedAt: record.updatedAt.toISOString(),
               stageId: record.stageId,
+              pipelineId: record.pipelineId,
               partyId: record.partyId,
             },
           ]

@@ -14,7 +14,9 @@ filename must end in .csv. Quoted cells may contain separators and line breaks.
 Map each column once. Select an explicit decimal and calendar-date format. Amounts convert
 exactly to currency minor units; invalid dates and imprecise or out-of-range numbers become errors.
 Related records use existing IDs the user can access; imports do not create related companies,
-people or stages automatically. People and Companies can map currently configured Party custom
+people or stages automatically. Deal creation accepts a mapped pipeline ID and otherwise uses
+its default. Deal updates derive the pipeline from the matched record; a CSV cannot move an
+existing Deal to another pipeline. Stage validation uses that same pipeline. People and Companies can map currently configured Party custom
 fields. Lead/Deal custom-field definitions are not provided by this slice.
 
 Choose record ID, normalized email/phone, or company website-domain evidence where supported.

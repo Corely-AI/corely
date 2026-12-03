@@ -38,6 +38,11 @@ export class ListDealsUseCase extends BaseUseCase<ListDealsInput, ListDealsOutpu
       partyId: input.partyId,
       partyIds: input.partyId ? await this.links.groupIds(ctx.tenantId, input.partyId) : undefined,
       stageId: input.stageId,
+      pipelineId: input.pipelineId,
+      boardOrder: input.boardOrder,
+      q: input.q,
+      sortBy: input.sortBy,
+      sortDirection: input.sortDirection,
       status: input.status,
       ownerUserId: input.ownerUserId,
     };
