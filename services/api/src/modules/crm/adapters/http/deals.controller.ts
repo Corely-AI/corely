@@ -87,6 +87,8 @@ export class DealsHttpController {
   async moveStage(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = MoveDealStageInputSchema.parse({
       ...(body as Record<string, unknown>),
+      idempotencyKey:
+        resolveIdempotencyKey(req) ?? (body as Record<string, unknown>)?.idempotencyKey,
       dealId: id,
     });
     const ctx = buildUseCaseContext(req);

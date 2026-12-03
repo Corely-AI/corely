@@ -11,6 +11,8 @@ export type DealStageTransition = {
   transitionedAt: Date;
 };
 
+export type RelocationDeal = Pick<DealAggregate, "id" | "stageId" | "pipelineId" | "version">;
+
 export type ListDealsFilters = {
   partyId?: string;
   stageId?: string;
@@ -52,7 +54,16 @@ export interface DealRepoPort {
     stages: readonly string[] | null,
     limit: number | undefined,
     tx: TransactionContext
-  ): Promise<DealAggregate[]>;
+  ): Promise<RelocationDeal[]>;
+  relocateOpenDeals(
+    tenantId: string,
+    deals: readonly RelocationDeal[],
+    destination: string,
+    now: Date,
+    userId: string | undefined,
+    correlationId: string | undefined,
+    tx: TransactionContext
+  ): Promise<void>;
   findById(
     tenantId: string,
     dealId: string,

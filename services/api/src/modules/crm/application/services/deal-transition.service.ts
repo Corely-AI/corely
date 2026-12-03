@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { ConflictError, NotFoundError, ValidationError, type UseCaseContext } from "@corely/kernel";
 import {
@@ -35,7 +36,8 @@ export class DealTransitionService {
     dealId: string,
     expectedVersion: number | undefined,
     change: DealTransition,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    idempotencyKey?: string
   ) {
     // Pipeline identity is immutable. Reload the deal after taking the same lock used by stage edits.
     const before = await this.deals.findById(ctx.tenantId, dealId);
@@ -51,6 +53,9 @@ export class DealTransitionService {
           throw new NotFoundError("Deal not found.");
         }
 
+        const command = createHash("sha256")
+          .update(JSON.stringify([ctx.userId, expectedVersion, change, idempotencyKey]))
+          .digest("hex");
         const alreadyApplied =
           change.kind === "move"
             ? deal.status === "OPEN" && deal.stageId === change.stageId
@@ -61,7 +66,7 @@ export class DealTransitionService {
           alreadyApplied &&
           (expectedVersion === undefined ||
             deal.version === expectedVersion ||
-            deal.version === expectedVersion + 1)
+            (deal.version === expectedVersion + 1 && deal.lastTransitionCommand === command))
         ) {
           return deal;
         }
@@ -100,6 +105,7 @@ export class DealTransitionService {
           deal.markLost(timestamp, change.reason, timestamp);
         }
 
+        deal.lastTransitionCommand = command;
         await this.pipelines.persistTransition(deal, fromStageId, ctx, tx);
         if (deal.status !== "OPEN") {
           await this.enrollments.cancelPendingByDealContext(ctx.tenantId, deal.id, tx);
