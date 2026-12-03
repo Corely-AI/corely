@@ -9,6 +9,7 @@ import {
 } from "../identity/sso-email-code-requested.handler";
 import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-recorded.handler";
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
+import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
 import { createEmployeeTaskEventHandlers } from "../tasks/employee-task-recorded.handler";
 import { createProcedurePublicationHandlers } from "../knowledge/procedure-publication.handler";
 import { SignModule } from "../../../../sign/public";
@@ -198,6 +199,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           supplierInvoiceRequestedHandler,
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
+          ...createIdentityMergeHandlers(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),

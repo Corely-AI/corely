@@ -36,6 +36,8 @@ Personnel/student/guardian roles and conflicting nonempty tax identities block t
   from a stale preview, selected fields, confirmed, opened grouped history and followed the
   source's current-identity link. Checked 1440×900 desktop and 390×844 phone layouts. The phone
   dialog stays within the viewport and scrolls to the action buttons.
+- The API-hosted outbox recognizes the merge fact and rejects malformed deliveries permanently;
+  its unit case passed. No external delivery or workflow side effect is attached to this fact.
 - API build and typecheck passed. Targeted lint has no errors. Web Features typecheck retains
   five existing Cash Management/People test errors. Architecture check retains 53 baseline
   findings. Full repository checks are not green.
