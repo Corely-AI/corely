@@ -285,26 +285,88 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     tx: TransactionContext
   ) {
     const client = getPrismaClient(this.prisma, tx);
+    const stage = { tenantId, pipelineId, stageId };
+    const positionStep = 1024;
+    const minPosition = -2147483648;
+    const maxPosition = 2147483647;
+    const current = await client.deal.findFirst({
+      where: { ...stage, id: dealId },
+      select: { boardPosition: true },
+    });
+    if (!current) {
+      throw new NotFoundError("Deal not found in the selected stage");
+    }
+
+    const anchorId = afterDealId ?? beforeDealId;
+    const anchor =
+      anchorId === null
+        ? null
+        : await client.deal.findFirst({
+            where: { ...stage, id: anchorId },
+            select: { id: true, boardPosition: true },
+          });
+    if ((anchorId !== null && !anchor) || anchor?.id === dealId) {
+      throw new ValidationError("Choose a destination deal in the selected stage");
+    }
+
+    const descending = !anchor || !afterDealId;
+    const comparison = descending ? "lt" : "gt";
+    const direction = descending ? "desc" : "asc";
+    const neighbor = await client.deal.findFirst({
+      where: {
+        ...stage,
+        id: { not: dealId },
+        ...(anchor
+          ? {
+              OR: [
+                { boardPosition: { [comparison]: anchor.boardPosition } },
+                { boardPosition: anchor.boardPosition, id: { [comparison]: anchor.id } },
+              ],
+            }
+          : {}),
+      },
+      select: { boardPosition: true },
+      orderBy: [{ boardPosition: direction }, { id: direction }],
+    });
+    const previousPosition = (descending ? neighbor : anchor)?.boardPosition;
+    const nextPosition = (descending ? anchor : neighbor)?.boardPosition;
+
+    let position: number | undefined;
+    if (previousPosition === undefined) {
+      position = nextPosition === undefined ? 0 : nextPosition - positionStep;
+    } else if (nextPosition === undefined) {
+      position = previousPosition + positionStep;
+    } else if (nextPosition - previousPosition > 1) {
+      position = Math.floor((previousPosition + nextPosition) / 2);
+    }
+
+    if (position !== undefined && position >= minPosition && position <= maxPosition) {
+      if (current.boardPosition !== position) {
+        await client.deal.updateMany({
+          where: { ...stage, id: dealId },
+          data: { boardPosition: position },
+        });
+      }
+      return;
+    }
+
+    // Existing dense or tied positions occasionally need rebalancing. Leave gaps so subsequent
+    // moves can use the indexed neighbors and update just the moved deal.
     const rows = await client.deal.findMany({
-      where: { tenantId, pipelineId, stageId },
+      where: { ...stage, id: { not: dealId } },
       select: { id: true },
       orderBy: [{ boardPosition: "asc" }, { id: "asc" }],
     });
-    const ids = rows.map(({ id }) => id).filter((id) => id !== dealId);
-    if (!rows.some(({ id }) => id === dealId)) {
-      throw new NotFoundError("Deal not found in the selected stage");
-    }
-    const anchorId = afterDealId ?? beforeDealId;
+    const ids = rows.map(({ id }) => id);
     const index = anchorId === null ? ids.length : ids.indexOf(anchorId);
-    if (index < 0) {
-      throw new ValidationError("Choose a destination deal in the selected stage");
-    }
     ids.splice(index + (afterDealId ? 1 : 0), 0, dealId);
+    const spacing = Math.max(1, Math.min(positionStep, Math.floor(maxPosition / ids.length)));
     await client.$executeRaw`
-      UPDATE crm."Deal" AS deal SET "boardPosition" = positions.ordinality - 1
-      FROM unnest(ARRAY[${Prisma.join(ids)}]::text[]) WITH ORDINALITY AS positions(id, ordinality)
+      UPDATE crm."Deal" AS deal SET "boardPosition" = (positions.ordinality - 1) * ${spacing}
+      FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) WITH ORDINALITY AS positions(id, ordinality)
       WHERE deal.id = positions.id AND deal."tenantId" = ${tenantId}
         AND deal."pipelineId" = ${pipelineId} AND deal."stageId" = ${stageId}
+        AND deal."boardPosition" IS DISTINCT FROM (positions.ordinality - 1) * ${spacing}
     `;
   }
 

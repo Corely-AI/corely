@@ -425,6 +425,9 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       api.post("/crm/deals/board-101/reorder").set(auth).send(input).expect(201);
     expect((await reorder()).body.version).toBe(1);
     expect((await reorder()).body.version).toBe(1);
+    expect(await db.client.deal.findUnique({ where: { id: "board-100" } })).toMatchObject({
+      boardPosition: 100,
+    });
     await api
       .post("/crm/deals/board-101/reorder")
       .set(auth)
@@ -458,7 +461,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(await db.client.deal.findUnique({ where: { id: "board-101" } })).toMatchObject({
       stageId: "lead",
       version: 1,
-      boardPosition: 0,
+      boardPosition: -1024,
     });
     expect(await db.client.dealStageTransition.count({ where: { tenantId } })).toBe(0);
     expect(
