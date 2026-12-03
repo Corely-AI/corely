@@ -205,6 +205,7 @@ export function DealsBoardView({
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
+      onDragCancel={() => setActiveDeal(null)}
       onDragEnd={handleDragEnd}
     >
       <div

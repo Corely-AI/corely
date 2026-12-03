@@ -62,6 +62,13 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(page.getByText("Existing default deal")).toHaveCount(0);
 
   const pipelineId = await pipelineSelector.inputValue();
+  const pipelineResponse = await request.get(`${apiUrl}/crm/pipelines/${pipelineId}`, { headers });
+  expect(pipelineResponse.ok()).toBe(true);
+  const pipelineStages = (await pipelineResponse.json()) as {
+    stages: Array<{ id: string; name: string }>;
+  };
+  const reviewStageId = pipelineStages.stages.find((stage) => stage.name === "Review")?.id;
+  expect(reviewStageId).toBeTruthy();
   const named = await request.post(`${apiUrl}/crm/deals`, {
     headers,
     data: { title: "Canal Books renewal", partyId, pipelineId },
@@ -77,7 +84,18 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   const handle = card.getByRole("button", { name: "Drag deal", exact: true });
   await handle.focus();
   await handle.press("Space");
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toBeVisible();
+  await expect(
+    page.getByTestId("crm-deal-drag-overlay").locator('button:enabled,[href],[tabindex="0"]')
+  ).toHaveCount(0);
+  await handle.press("Escape");
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
+  await handle.press("Space");
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toBeVisible();
   await handle.press("ArrowRight");
+  await expect(page.getByRole("status")).toContainText(
+    `was moved over droppable area ${reviewStageId}.`
+  );
   await handle.press("Space");
   const checkMove = async () => {
     const response = await request.get(`${apiUrl}/crm/deals/${deal.id}`, { headers });
@@ -139,6 +157,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(cards.last()).toHaveAttribute("data-testid", firstCardId);
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId("crm-deal-drag-overlay")).toHaveCount(0);
   const desktopShot = testInfo.outputPath("desktop-pipeline-board.png");
   await page.screenshot({ path: desktopShot });
   await testInfo.attach("desktop-pipeline-board", { path: desktopShot, contentType: "image/png" });
