@@ -13,6 +13,7 @@ export type DealStageTransition = {
 
 export type ListDealsFilters = {
   partyId?: string;
+  partyIds?: string[];
   stageId?: string;
   status?: DealStatus;
   ownerUserId?: string;

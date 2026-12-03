@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import {
+  MergeIdentitiesSchema,
   CreateCustomerInputSchema,
   ListCrmIdentitiesSchema,
   PartyEmploymentSchema,
@@ -24,6 +25,7 @@ import {
   type PartyQueryPort,
   PartyApplication,
   PartyCompanyService,
+  IdentityMergeService,
 } from "../../../party/public";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
@@ -43,6 +45,7 @@ export class CrmIdentitiesController {
   constructor(
     @Inject(PARTY_QUERY_PORT) private readonly parties: PartyQueryPort,
     private readonly app: PartyApplication,
+    private readonly merging: IdentityMergeService,
     private readonly employment: PartyCompanyService
   ) {}
   @Get()
@@ -122,6 +125,26 @@ export class CrmIdentitiesController {
       )
     );
     return this.get(id, req);
+  }
+  @Get(":id/duplicates")
+  @RequirePermission("crm.deals.read", "party.customers.read", "party.identities.merge")
+  duplicates(@Param("id") id: string, @Req() req: Request) {
+    return this.merging.duplicates(id, buildUseCaseContext(req));
+  }
+  @Get(":id/merge-preview/:targetId")
+  @RequirePermission("crm.deals.read", "party.customers.read", "party.identities.merge")
+  preview(@Param("id") id: string, @Param("targetId") targetId: string, @Req() req: Request) {
+    return this.merging.preview(id, targetId, buildUseCaseContext(req));
+  }
+  @Post(":id/merge")
+  @RequirePermission(
+    "crm.deals.manage",
+    "party.customers.read",
+    "party.customers.manage",
+    "party.identities.merge"
+  )
+  merge(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    return this.merging.merge(id, MergeIdentitiesSchema.parse(body), buildUseCaseContext(req));
   }
   @Get(":id/company")
   @RequirePermission("crm.deals.read", "party.customers.read")

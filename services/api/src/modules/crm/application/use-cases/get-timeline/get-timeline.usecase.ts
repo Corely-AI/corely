@@ -51,7 +51,10 @@ export class GetTimelineUseCase extends BaseUseCase<GetTimelineInput, GetTimelin
       input.cursor,
       input.includeRelatedDeals ?? input.entityType !== "party",
       input.includePartyRecords ?? input.entityType === "party",
-      input.filter ?? "ALL"
+      input.filter ?? "ALL",
+      input.entityType === "party"
+        ? await this.links.groupIds(ctx.tenantId, input.entityId)
+        : undefined
     );
 
     const items = result.items.map((item) => ({

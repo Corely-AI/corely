@@ -18,16 +18,33 @@ export function CrmIdentityForm({ kind }: { kind: PartyKind }) {
     enabled: !!id,
     meta: { persist: false },
   });
-  if (id && query.isPending) {return <LoadingSkeleton variant="form" label={t("common.loading")} />;}
-  if (id && (!query.data || query.isError))
-    {return (
+  if (id && query.isPending) {
+    return <LoadingSkeleton variant="form" label={t("common.loading")} />;
+  }
+  if (id && (!query.data || query.isError)) {
+    return (
       <div className="p-6" role="alert">
         {t("common.error")}
         <Button onClick={() => void query.refetch()}>{t("common.retry")}</Button>
       </div>
-    );}
-  if (query.data && query.data.kind !== kind)
-    {return <p className="p-6">{t("crm.directory.notFound")}</p>;}
+    );
+  }
+  if (query.data && query.data.kind !== kind) {
+    return <p className="p-6">{t("crm.directory.notFound")}</p>;
+  }
+  if (query.data?.mergedIntoPartyId) {
+    return (
+      <p className="p-6">
+        {t("crm.merge.merged")}{" "}
+        <Link
+          className="underline"
+          to={`/crm/${kind === "INDIVIDUAL" ? "contacts" : "companies"}/${query.data.mergedIntoPartyId}`}
+        >
+          {t("crm.merge.current")}
+        </Link>
+      </p>
+    );
+  }
   return <IdentityEditor key={id ?? kind} kind={kind} identity={query.data} />;
 }
 
@@ -64,8 +81,9 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
           : { organizationName: name.trim(), website: website.trim() || undefined }),
       };
       const fingerprint = JSON.stringify(payload);
-      if (!requests.current.has(fingerprint))
-        {requests.current.set(fingerprint, crypto.randomUUID());}
+      if (!requests.current.has(fingerprint)) {
+        requests.current.set(fingerprint, crypto.randomUUID());
+      }
       return crmIdentitiesApi.create(payload, requests.current.get(fingerprint)!);
     },
     onSuccess: (saved) => {

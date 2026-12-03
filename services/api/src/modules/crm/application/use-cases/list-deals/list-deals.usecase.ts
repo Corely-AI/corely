@@ -1,3 +1,4 @@
+import { CrmRecordLinksService } from "../../services/crm-record-links.service";
 import { Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
@@ -19,7 +20,8 @@ import { toDealDto } from "../../mappers/deal-dto.mapper";
 export class ListDealsUseCase extends BaseUseCase<ListDealsInput, ListDealsOutput> {
   constructor(
     private readonly dealRepo: DealRepoPort,
-    logger: LoggerPort
+    logger: LoggerPort,
+    private readonly links: CrmRecordLinksService
   ) {
     super({ logger });
   }
@@ -34,6 +36,7 @@ export class ListDealsUseCase extends BaseUseCase<ListDealsInput, ListDealsOutpu
   ): Promise<Result<ListDealsOutput, UseCaseError>> {
     const filters = {
       partyId: input.partyId,
+      partyIds: input.partyId ? await this.links.groupIds(ctx.tenantId, input.partyId) : undefined,
       stageId: input.stageId,
       status: input.status,
       ownerUserId: input.ownerUserId,

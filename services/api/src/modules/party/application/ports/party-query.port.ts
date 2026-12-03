@@ -12,6 +12,7 @@ export interface PartyLifecycleTransitionDTO {
 }
 
 export interface PartyQueryPort {
+  identityGroupIds(tenantId: string, id: string, tx?: TransactionContext): Promise<string[]>;
   listSalesIdentities(tenantId: string, input: ListCrmIdentities): Promise<CrmIdentityPage>;
   identityExists(tenantId: string, partyId: string, tx?: TransactionContext): Promise<boolean>;
   hasMatchingEmail(tenantId: string, email: string, tx?: TransactionContext): Promise<boolean>;

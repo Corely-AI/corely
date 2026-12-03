@@ -3460,6 +3460,55 @@
         "saveConnectionFirst": "Hãy lưu kết nối Resend trước.",
         "connectionTestFailed": "Kiểm tra kết nối thất bại"
       }
+    },
+    "merge": {
+      "review": "Kiểm tra bản trùng",
+      "help": "Chọn hồ sơ cần giữ và kiểm tra các trường khác nhau. Hồ sơ nguồn được lưu trữ cho lịch sử; tham chiếu hiện có giữ nguyên ID. Thông tin liên hệ và vai trò được kết hợp. Liên kết công ty hiện tại được ưu tiên.",
+      "source": "Nguồn",
+      "target": "Giữ hồ sơ này",
+      "suggestions": "Kết quả gợi ý",
+      "noMatches": "Không tìm thấy email, số điện thoại hoặc tên miền công ty trùng.",
+      "search": "Tìm hồ sơ",
+      "choose": "Chọn hồ sơ",
+      "retained": "Hồ sơ cần giữ",
+      "fields": "Chọn giá trị các trường",
+      "empty": "Trống",
+      "confirm": "Tôi đã kiểm tra và xác nhận hợp nhất. Hồ sơ nguồn sẽ chỉ cho phép đọc.",
+      "execute": "Hợp nhất hồ sơ",
+      "refresh": "Làm mới bản xem trước",
+      "merged": "Hồ sơ này đã được hợp nhất và chỉ cho phép đọc.",
+      "current": "Mở hồ sơ hiện tại",
+      "reasons": {
+        "email": "Email trùng",
+        "phone": "Số điện thoại trùng",
+        "domain": "Tên miền công ty trùng"
+      },
+      "blockers": {
+        "same-record": "Chọn hai hồ sơ khác nhau.",
+        "kind": "Chọn cùng loại hồ sơ.",
+        "archived": "Khôi phục cả hai hồ sơ trước.",
+        "already-merged": "Chọn hồ sơ hiện tại.",
+        "roles": "Vai trò được bảo vệ cần kiểm tra riêng.",
+        "tax": "Xử lý mã số thuế khác nhau trước.",
+        "limit": "Hợp nhất vượt quá kích thước hỗ trợ."
+      },
+      "field": {
+        "displayName": "Tên",
+        "firstName": "Tên",
+        "lastName": "Họ",
+        "organizationName": "Tên công ty",
+        "jobTitle": "Chức danh",
+        "department": "Phòng ban",
+        "industry": "Ngành",
+        "website": "Trang web",
+        "vatId": "Mã số thuế",
+        "notes": "Ghi chú",
+        "size": "Quy mô công ty",
+        "birthday": "Ngày sinh",
+        "email": "Email chính",
+        "phone": "Điện thoại chính",
+        "billingAddress": "Địa chỉ thanh toán"
+      }
     }
   },
   "classes": {
@@ -3700,7 +3749,6 @@
     "vendorBills": {
       "amounts": {
         "total": "Tổng cộng",
-
         "totals": "Tổng tiền",
         "subtotal": "Tạm tính",
         "tax": "Thuế",

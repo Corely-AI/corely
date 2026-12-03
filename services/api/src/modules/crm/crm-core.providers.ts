@@ -328,9 +328,9 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   },
   {
     provide: ListDealsUseCase,
-    useFactory: (dealRepo: PrismaDealRepoAdapter) =>
-      new ListDealsUseCase(dealRepo, new NestLoggerAdapter()),
-    inject: [DEAL_REPO_PORT],
+    useFactory: (dealRepo: PrismaDealRepoAdapter, links: CrmRecordLinksService) =>
+      new ListDealsUseCase(dealRepo, new NestLoggerAdapter(), links),
+    inject: [DEAL_REPO_PORT, CrmRecordLinksService],
   },
   {
     provide: GetDealByIdUseCase,

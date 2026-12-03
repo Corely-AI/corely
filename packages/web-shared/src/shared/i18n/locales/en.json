@@ -3485,6 +3485,55 @@
         "saveConnectionFirst": "Save a Resend connection first.",
         "connectionTestFailed": "Connection test failed"
       }
+    },
+    "merge": {
+      "review": "Review duplicates",
+      "help": "Choose the identity to keep and review conflicting fields. The source stays archived for history; existing references keep their IDs. Contacts and roles are combined. The current company link takes precedence.",
+      "source": "Source",
+      "target": "Keep this identity",
+      "suggestions": "Suggested matches",
+      "noMatches": "No email, phone or company-domain matches found.",
+      "search": "Search identities",
+      "choose": "Choose an identity",
+      "retained": "Identity to keep",
+      "fields": "Choose field values",
+      "empty": "Empty",
+      "confirm": "I have reviewed the values and confirm this merge. The source will become read-only.",
+      "execute": "Merge identities",
+      "refresh": "Refresh preview",
+      "merged": "This identity was merged and is read-only.",
+      "current": "Open current identity",
+      "reasons": {
+        "email": "Matching email",
+        "phone": "Matching phone",
+        "domain": "Matching company domain"
+      },
+      "blockers": {
+        "same-record": "Choose two different identities.",
+        "kind": "Choose the same identity type.",
+        "archived": "Restore both identities first.",
+        "already-merged": "Choose the current identity.",
+        "roles": "Protected roles require separate review.",
+        "tax": "Resolve conflicting tax IDs first.",
+        "limit": "This merge exceeds the supported size."
+      },
+      "field": {
+        "displayName": "Name",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "organizationName": "Company name",
+        "jobTitle": "Job title",
+        "department": "Department",
+        "industry": "Industry",
+        "website": "Website",
+        "vatId": "Tax ID",
+        "notes": "Notes",
+        "size": "Company size",
+        "birthday": "Birthday",
+        "email": "Primary email",
+        "phone": "Primary phone",
+        "billingAddress": "Billing address"
+      }
     }
   },
   "classes": {
@@ -3742,7 +3791,6 @@
     "vendorBills": {
       "amounts": {
         "total": "Total",
-
         "totals": "Totals",
         "subtotal": "Subtotal",
         "tax": "Tax",

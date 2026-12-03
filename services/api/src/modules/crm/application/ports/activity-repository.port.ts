@@ -12,6 +12,7 @@ export type ListActivitiesFilters = {
   pinned?: boolean;
   leadId?: string;
   partyId?: string;
+  partyIds?: string[];
   dealId?: string;
   assignedToUserId?: string;
   status?: ActivityStatus;
@@ -83,7 +84,8 @@ export interface ActivityRepoPort {
     cursor?: string,
     includeRelatedDeals?: boolean,
     includePartyRecords?: boolean,
-    filter?: CrmTimelineFilter
+    filter?: CrmTimelineFilter,
+    partyIds?: string[]
   ): Promise<TimelineResult>;
   findCommunicationByExternalMessageId(
     tenantId: string,

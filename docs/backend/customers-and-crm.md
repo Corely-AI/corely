@@ -99,6 +99,31 @@ Customers. Reconciliation and administrative changes use the same tenant lock. R
 and web revision retains installation rows and business records. The previous revision will apply
 its own entitlement defaults, so review access after a rollback.
 
+## Duplicate review and merge
+
+CRM People and Companies can suggest duplicates from normalized email, phone and company-domain
+evidence. Names alone do not produce a match. Review requires `party.identities.merge` plus CRM
+and Party read access; execution additionally requires both manage grants. Protected personnel,
+student and guardian roles require a separate workflow. Conflicting nonempty tax IDs block merging.
+
+Choose the surviving identity and conflicting field values, then explicitly confirm. Execution locks
+both identities, rechecks the preview and writes the merge, audit, provenance and outbox event in one
+idempotent transaction. A changed preview requires another review. The source retains its ID,
+identity values, contact IDs and roles, becomes archived, and points to the survivor. Source identity
+edits, restoration and role changes are rejected. Existing invoice/booking snapshots and foreign IDs
+remain unchanged. Historical source lookups remain available through Party.
+
+CRM lists, pinned notes and timelines group the survivor and its aliases through Party's public query
+port; they retain current record permissions. Private note downloads remain subject to the original
+activity's links. Other apps retain their existing filters and historical lookups; merging does not
+rewrite their records or silently combine all their reports. Contact/relationship copies and original
+field snapshots are recorded in Party extension storage. The existing target employer takes
+precedence when both people have company links. Relationship reads deduplicate company aliases.
+
+Merges support at most 200 combined contact points, 1,000 existing aliases and 1,000 source
+relationships, with bounded provenance storage. Review large merges separately. Retain the nullable
+alias columns when rolling back the application; do not remove source records or alias history.
+
 ## Navigation and verification
 
 The Backoffice app directory shows Customers by default and adds CRM for authorized users after

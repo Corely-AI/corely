@@ -25,6 +25,7 @@ export async function readCrmTimeline(
   includeRelatedDeals: boolean,
   includePartyRecords: boolean,
   filter: CrmTimelineFilter,
+  partyIds: string[],
   mapActivity: (row: Activity) => TimelineItem
 ) {
   const sources = Prisma.sql`
@@ -38,10 +39,10 @@ export async function readCrmTimeline(
       AND (
         (${entityType} = 'lead' AND a."leadId" = ${entityId}) OR
         (${entityType} = 'deal' AND a."dealId" = ${entityId}) OR
-        (${entityType} = 'party' AND (a."partyId" = ${entityId} OR (
+        (${entityType} = 'party' AND (a."partyId" IN (${Prisma.join(partyIds.length ? partyIds : [entityId])}) OR (
           ${includeRelatedDeals} AND EXISTS (
             SELECT 1 FROM crm."Deal" d WHERE d.id = a."dealId"
-              AND d."tenantId" = ${tenantId} AND d."partyId" = ${entityId}
+              AND d."tenantId" = ${tenantId} AND d."partyId" IN (${Prisma.join(partyIds.length ? partyIds : [entityId])})
           )
         )))
       )
@@ -52,7 +53,7 @@ export async function readCrmTimeline(
         (${entityType} = 'deal' AND t."dealId" = ${entityId}) OR
         (${entityType} = 'party' AND ${includeRelatedDeals} AND EXISTS (
           SELECT 1 FROM crm."Deal" d WHERE d.id = t."dealId"
-            AND d."tenantId" = ${tenantId} AND d."partyId" = ${entityId}
+            AND d."tenantId" = ${tenantId} AND d."partyId" IN (${Prisma.join(partyIds.length ? partyIds : [entityId])})
         ))
       )
     )

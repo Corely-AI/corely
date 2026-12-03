@@ -60,6 +60,7 @@ export type CustomerPatch = {
 };
 
 export class PartyAggregate {
+  readonly persistedUpdatedAt: Date;
   id: string;
   tenantId: string;
   displayName: string;
@@ -101,6 +102,7 @@ export class PartyAggregate {
     this.archivedAt = props.archivedAt ?? null;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
+    this.persistedUpdatedAt = props.updatedAt;
     this.roles = props.roles;
     this.kind = props.kind;
     this.firstName = props.firstName ?? null;

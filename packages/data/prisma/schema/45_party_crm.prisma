@@ -190,6 +190,11 @@ model Party {
   lifecycleStatus  PartyLifecycleStatus @default(LEAD)
   archivedAt       DateTime?            @db.Timestamptz(6)
   archivedByUserId String?
+  mergedIntoPartyId String?
+  mergedAt DateTime? @db.Timestamptz(6)
+  mergedByUserId String?
+  mergedInto Party? @relation("PartyMergeTarget", fields: [tenantId, mergedIntoPartyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "Party_mergedIntoPartyId_tenant_fkey")
+  mergedSources Party[] @relation("PartyMergeTarget")
   createdAt        DateTime             @default(now()) @db.Timestamptz(6)
   updatedAt        DateTime             @updatedAt @db.Timestamptz(6)
 
@@ -205,6 +210,8 @@ model Party {
   enrollments       SequenceEnrollment[]
   crmAccountProfile CrmAccountProfile? // Optional CRM account profile
 
+  @@unique([tenantId, id])
+  @@index([tenantId, mergedIntoPartyId])
   @@index([tenantId, displayName])
   @@index([tenantId, archivedAt])
   @@index([tenantId, birthday])

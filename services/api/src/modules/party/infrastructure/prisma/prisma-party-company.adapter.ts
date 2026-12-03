@@ -22,10 +22,18 @@ export class PrismaPartyCompanyAdapter implements PartyCompanyPort {
         type: "WORKS_FOR",
         toParty: { tenantId, kind: "ORGANIZATION" },
       },
-      include: { toParty: true },
+      include: { toParty: { include: { mergedInto: true } } },
       orderBy: { toPartyId: "asc" },
     });
-    return rows.map(({ toParty }) => ({
+    const canonical = [
+      ...new Map(
+        rows.map(({ toParty }) => {
+          const current = toParty.mergedInto ?? toParty;
+          return [current.id, current] as const;
+        })
+      ).values(),
+    ];
+    return canonical.map((toParty) => ({
       id: toParty.id,
       displayName: toParty.displayName,
       archivedAt: toParty.archivedAt?.toISOString() ?? null,

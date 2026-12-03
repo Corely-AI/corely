@@ -20,7 +20,7 @@ export const partyAppManifest: AppManifest = {
   dependencies: [],
   allowedSurfaces: ["platform", "crm"],
   capabilities: [],
-  permissions: ["party.customers.read", "party.customers.manage"],
+  permissions: ["party.customers.read", "party.customers.manage", "party.identities.merge"],
   entitlement: {
     defaultEnabled: true,
   },

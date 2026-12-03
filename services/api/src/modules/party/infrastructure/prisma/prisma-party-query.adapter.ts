@@ -13,6 +13,24 @@ import {
 export class PrismaPartyQueryAdapter implements PartyQueryPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async identityGroupIds(tenantId: string, id: string, tx?: TransactionContext) {
+    const client = getPrismaClient(this.prisma, tx);
+    const record = await client.party.findFirst({
+      where: { tenantId, id },
+      select: { id: true, mergedIntoPartyId: true },
+    });
+    if (!record) {
+      return [];
+    }
+    const rootId = record.mergedIntoPartyId ?? record.id;
+    const aliases = await client.party.findMany({
+      where: { tenantId, mergedIntoPartyId: rootId },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+    return [rootId, ...aliases.map((row) => row.id)];
+  }
+
   async identityExists(
     tenantId: string,
     partyId: string,
@@ -131,6 +149,8 @@ const toSalesIdentity = (
   phone: party.contactPoints.find((point) => point.type === "PHONE")?.value,
   lifecycleStatus: party.lifecycleStatus,
   archivedAt: party.archivedAt?.toISOString() ?? null,
+  mergedIntoPartyId: party.mergedIntoPartyId,
+  mergedAt: party.mergedAt?.toISOString() ?? null,
   createdAt: party.createdAt.toISOString(),
   updatedAt: party.updatedAt.toISOString(),
 });

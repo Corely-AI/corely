@@ -88,6 +88,8 @@ export type Address = z.infer<typeof AddressSchema>;
 export const PartyDtoSchema = z.object({
   id: z.string(),
   tenantId: z.string(),
+  mergedIntoPartyId: z.string().nullable().optional(),
+  mergedAt: utcInstantSchema.nullable().optional(),
   // Core Identity
   kind: PartyKindSchema.default("INDIVIDUAL"),
   displayName: z.string(),

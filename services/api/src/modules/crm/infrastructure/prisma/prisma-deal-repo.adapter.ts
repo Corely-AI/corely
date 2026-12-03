@@ -96,7 +96,11 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
   ): Promise<ListDealsResult> {
     const where = {
       tenantId,
-      ...(filters.partyId ? { partyId: filters.partyId } : {}),
+      ...(filters.partyIds
+        ? { partyId: { in: filters.partyIds } }
+        : filters.partyId
+          ? { partyId: filters.partyId }
+          : {}),
       ...(filters.stageId ? { stageId: filters.stageId } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...(filters.ownerUserId ? { ownerUserId: filters.ownerUserId } : {}),

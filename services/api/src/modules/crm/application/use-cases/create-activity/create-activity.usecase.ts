@@ -108,7 +108,12 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
       if (!deal) {
         return err(new NotFoundError("Deal not found"));
       }
-      if (input.partyId && input.partyId !== deal.partyId) {
+      if (
+        input.partyId &&
+        !(
+          await this.parties.identityGroupIds(ctx.tenantId, input.partyId, ctx.transaction)
+        ).includes(deal.partyId)
+      ) {
         return err(new ValidationError("The deal belongs to a different customer or contact"));
       }
     }

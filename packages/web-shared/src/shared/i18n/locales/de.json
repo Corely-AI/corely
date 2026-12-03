@@ -3449,6 +3449,55 @@
         "saveConnectionFirst": "Speichern Sie zuerst eine Resend-Verbindung.",
         "connectionTestFailed": "Verbindungstest fehlgeschlagen"
       }
+    },
+    "merge": {
+      "review": "Duplikate prüfen",
+      "help": "Wähle die zu behaltende Identität und prüfe abweichende Felder. Die Quelle bleibt für den Verlauf archiviert; bestehende Verweise behalten ihre IDs. Kontakte und Rollen werden kombiniert. Die bestehende Firmenzuordnung hat Vorrang.",
+      "source": "Quelle",
+      "target": "Diese Identität behalten",
+      "suggestions": "Vorgeschlagene Treffer",
+      "noMatches": "Keine Treffer für E-Mail, Telefon oder Firmendomain.",
+      "search": "Identitäten suchen",
+      "choose": "Identität auswählen",
+      "retained": "Zu behaltende Identität",
+      "fields": "Feldwerte auswählen",
+      "empty": "Leer",
+      "confirm": "Ich habe die Werte geprüft und bestätige die Zusammenführung. Die Quelle wird schreibgeschützt.",
+      "execute": "Identitäten zusammenführen",
+      "refresh": "Vorschau aktualisieren",
+      "merged": "Diese Identität wurde zusammengeführt und ist schreibgeschützt.",
+      "current": "Aktuelle Identität öffnen",
+      "reasons": {
+        "email": "Gleiche E-Mail",
+        "phone": "Gleiche Telefonnummer",
+        "domain": "Gleiche Firmendomain"
+      },
+      "blockers": {
+        "same-record": "Wähle zwei verschiedene Identitäten.",
+        "kind": "Wähle denselben Identitätstyp.",
+        "archived": "Stelle zuerst beide Identitäten wieder her.",
+        "already-merged": "Wähle die aktuelle Identität.",
+        "roles": "Geschützte Rollen benötigen eine gesonderte Prüfung.",
+        "tax": "Klär zuerst die abweichenden Steuer-IDs.",
+        "limit": "Die Zusammenführung überschreitet die unterstützte Größe."
+      },
+      "field": {
+        "displayName": "Name",
+        "firstName": "Vorname",
+        "lastName": "Nachname",
+        "organizationName": "Firmenname",
+        "jobTitle": "Position",
+        "department": "Abteilung",
+        "industry": "Branche",
+        "website": "Webseite",
+        "vatId": "Steuer-ID",
+        "notes": "Notizen",
+        "size": "Firmengröße",
+        "birthday": "Geburtstag",
+        "email": "Primäre E-Mail",
+        "phone": "Primäre Telefonnummer",
+        "billingAddress": "Rechnungsadresse"
+      }
     }
   },
   "classes": {
@@ -3689,7 +3738,6 @@
     "vendorBills": {
       "amounts": {
         "total": "Gesamt",
-
         "totals": "Summen",
         "subtotal": "Zwischensumme",
         "tax": "Steuer",

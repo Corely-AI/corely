@@ -38,6 +38,7 @@ export class ListActivitiesUseCase extends BaseUseCase<ListActivitiesInput, List
     const filters = {
       leadId: input.leadId,
       partyId: input.partyId,
+      partyIds: input.partyId ? await this.links.groupIds(ctx.tenantId, input.partyId) : undefined,
       dealId: input.dealId,
       type: input.type,
       status: input.status,

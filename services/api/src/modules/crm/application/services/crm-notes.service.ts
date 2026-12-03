@@ -89,7 +89,13 @@ export class CrmNotesService {
     await this.links.assertValid(ctx.tenantId, filter);
     const result = await this.activities.list(
       ctx.tenantId,
-      { ...filter, type: "NOTE", pinned: true },
+      {
+        ...filter,
+        partyIds:
+          entityType === "party" ? await this.links.groupIds(ctx.tenantId, entityId) : undefined,
+        type: "NOTE",
+        pinned: true,
+      },
       20,
       cursor
     );

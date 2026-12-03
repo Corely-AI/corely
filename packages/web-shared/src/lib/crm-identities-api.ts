@@ -1,4 +1,8 @@
 import {
+  IdentityDuplicatesSchema,
+  IdentityMergePreviewSchema,
+  IdentityMergeResultSchema,
+  type MergeIdentities,
   CrmIdentityPageSchema,
   PartyDtoSchema,
   PartyEmployerSchema,
@@ -10,14 +14,35 @@ import {
 import { apiClient } from "./api-client";
 
 export const crmIdentitiesApi = {
+  async duplicates(id: string) {
+    return IdentityDuplicatesSchema.parse(
+      await apiClient.get<unknown>(`/crm/identities/${encodeURIComponent(id)}/duplicates`)
+    );
+  },
+  async previewMerge(id: string, targetId: string) {
+    return IdentityMergePreviewSchema.parse(
+      await apiClient.get<unknown>(
+        `/crm/identities/${encodeURIComponent(id)}/merge-preview/${encodeURIComponent(targetId)}`
+      )
+    );
+  },
+  async merge(id: string, input: MergeIdentities) {
+    return IdentityMergeResultSchema.parse(
+      await apiClient.post<unknown>(`/crm/identities/${encodeURIComponent(id)}/merge`, input)
+    );
+  },
   async list(input: ListCrmIdentities) {
     const query = new URLSearchParams({
       kind: input.kind,
       pageSize: String(input.pageSize),
       includeArchived: String(input.includeArchived ?? false),
     });
-    if (input.q) {query.set("q", input.q);}
-    if (input.cursor) {query.set("cursor", input.cursor);}
+    if (input.q) {
+      query.set("q", input.q);
+    }
+    if (input.cursor) {
+      query.set("cursor", input.cursor);
+    }
     return CrmIdentityPageSchema.parse(await apiClient.get<unknown>(`/crm/identities?${query}`));
   },
   async get(id: string) {

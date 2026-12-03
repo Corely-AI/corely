@@ -11,6 +11,9 @@ export class CrmRecordLinksService {
     @Inject(DEAL_REPO_PORT) private readonly deals: DealRepoPort,
     @Inject(LEAD_REPO_PORT) private readonly leads: LeadRepoPort
   ) {}
+  groupIds(tenantId: string, id: string, tx?: TransactionContext) {
+    return this.parties.identityGroupIds(tenantId, id, tx);
+  }
   async assertValid(
     tenantId: string,
     links: { partyId?: string; dealId?: string; leadId?: string },
@@ -24,7 +27,10 @@ export class CrmRecordLinksService {
       if (!deal) {
         throw new NotFoundError("Deal not found");
       }
-      if (links.partyId && deal.partyId !== links.partyId) {
+      if (
+        links.partyId &&
+        !(await this.groupIds(tenantId, links.partyId, tx)).includes(deal.partyId)
+      ) {
         throw new ValidationError("The deal belongs to a different customer or contact");
       }
     }

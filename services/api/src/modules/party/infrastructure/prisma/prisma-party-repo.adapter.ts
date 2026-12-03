@@ -1,3 +1,4 @@
+import { lockPartyWrite } from "./lock-party-write";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
@@ -208,6 +209,7 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await lockPartyWrite(tx, tenantId, party.id, party.persistedUpdatedAt);
       await tx.party.update({
         where: { id: party.id },
         data: {
@@ -338,20 +340,23 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
   }
 
   async ensurePartyRole(tenantId: string, partyId: string, role: PartyRoleType): Promise<void> {
-    await this.prisma.partyRole.upsert({
-      where: {
-        tenantId_partyId_role: {
+    await this.prisma.$transaction(async (tx) => {
+      await lockPartyWrite(tx, tenantId, partyId);
+      await tx.partyRole.upsert({
+        where: {
+          tenantId_partyId_role: {
+            tenantId,
+            partyId,
+            role: role as any,
+          },
+        },
+        update: {},
+        create: {
           tenantId,
           partyId,
           role: role as any,
         },
-      },
-      update: {},
-      create: {
-        tenantId,
-        partyId,
-        role: role as any,
-      },
+      });
     });
   }
 

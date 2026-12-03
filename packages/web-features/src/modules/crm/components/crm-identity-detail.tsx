@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
 import type { PartyKind } from "@corely/contracts";
+import { CrmIdentityMerge } from "./crm-identity-merge";
 import { CrmPartyTimeline } from "./crm-party-timeline";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
@@ -47,7 +48,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       </Link>
       <div className="flex flex-wrap justify-between gap-4 items-start">
         <h1 className="text-h1 break-words min-w-0">{identity.displayName}</h1>
-        {canManage && (
+        {canManage && !identity.mergedIntoPartyId && (
           <div className="flex flex-wrap gap-2">
             {!identity.archivedAt && (
               <Button asChild variant="outline">
@@ -68,6 +69,15 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
           </div>
         )}
       </div>
+      {identity.mergedIntoPartyId && (
+        <p role="status" className="rounded-lg border p-4">
+          {t("crm.merge.merged")}{" "}
+          <Link className="underline" to={`${base}/${identity.mergedIntoPartyId}`}>
+            {t("crm.merge.current")}
+          </Link>
+        </p>
+      )}
+      {!identity.archivedAt && <CrmIdentityMerge identity={identity} />}
       {identity.archivedAt && (
         <p className="text-sm text-muted-foreground">{t("common.archived")}</p>
       )}

@@ -243,7 +243,11 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     const where: Prisma.ActivityWhereInput = {
       tenantId,
       ...(filters.pinned ? { metadata: { path: ["crmPinned"], equals: true } } : {}),
-      ...(filters.partyId ? { partyId: filters.partyId } : {}),
+      ...(filters.partyIds
+        ? { partyId: { in: filters.partyIds } }
+        : filters.partyId
+          ? { partyId: filters.partyId }
+          : {}),
       ...(filters.dealId ? { dealId: filters.dealId } : {}),
       ...(filters.leadId ? { leadId: filters.leadId } : {}),
       ...(filters.type ? { type: filters.type } : {}),
@@ -400,7 +404,8 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     cursor?: string,
     includeRelatedDeals = false,
     includePartyRecords = false,
-    filter: CrmTimelineFilter = "ALL"
+    filter: CrmTimelineFilter = "ALL",
+    partyIds: string[] = [entityId]
   ): Promise<TimelineResult> {
     return readCrmTimeline(
       this.prisma,
@@ -412,6 +417,7 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
       includeRelatedDeals,
       includePartyRecords,
       filter,
+      partyIds,
       (raw) => {
         const activity = toEntity(raw as ActivityRow);
         const isCommunication = activity.type === "COMMUNICATION";
