@@ -3127,6 +3127,7 @@
       "archiveConfirm": "Lưu trữ bản ghi dùng chung này trên các ứng dụng kết nối?",
       "company": "Công ty",
       "searchCompanies": "Tìm công ty",
+      "retryCompanySave": "Thử lại thay đổi công ty trước đó",
       "noCompany": "Không có công ty"
     },
     "dashboard": {

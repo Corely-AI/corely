@@ -3152,6 +3152,7 @@
       "archiveConfirm": "Archive this shared record across connected apps?",
       "company": "Company",
       "searchCompanies": "Search companies",
+      "retryCompanySave": "Retry previous company change",
       "noCompany": "No company"
     },
     "dashboard": {

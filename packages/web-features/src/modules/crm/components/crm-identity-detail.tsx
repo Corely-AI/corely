@@ -95,7 +95,11 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       </dl>
       {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
       {kind === "INDIVIDUAL" && (
-        <CompanyEditor key={id} personId={id} disabled={!canManage || !!identity.archivedAt} />
+        <CompanyEditor
+          key={JSON.stringify(key("company-editor", id))}
+          personId={id}
+          disabled={!canManage || !!identity.archivedAt}
+        />
       )}
     </div>
   );
@@ -107,15 +111,30 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
   const { t } = useTranslation();
   const { key, invalidate } = useCrmIdentityContext();
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<CompanyOption | null>();
+  const [selection, setSelection] = useState<{
+    company: CompanyOption | null;
+    expectedCompanyIds: string[];
+  }>();
+  const selected = selection?.company;
   const request = useRef<PartyEmployment>();
   const requestKey = JSON.stringify(key("company-command", personId));
+  const [pendingRetry, setPendingRetry] = useState<PartyEmployment | undefined>(() => {
+    try {
+      const result = PartyEmploymentSchema.safeParse(
+        JSON.parse(sessionStorage.getItem(requestKey) ?? "null")
+      );
+      return result.success ? result.data : undefined;
+    } catch {
+      return undefined;
+    }
+  });
   function clearRequest() {
     request.current = undefined;
+    setPendingRetry(undefined);
     try {
       sessionStorage.removeItem(requestKey);
     } catch {
-      // The in-memory request remains available when session storage is disabled.
+      // The command is already cleared in memory.
     }
   }
   const current = useQuery({
@@ -130,45 +149,39 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
     enabled: !disabled,
   });
   const save = useMutation({
-    mutationFn: () => {
-      const companyId = selected?.id ?? null;
-      if (!request.current) {
-        try {
-          const stored = PartyEmploymentSchema.safeParse(
-            JSON.parse(sessionStorage.getItem(requestKey) ?? "null")
-          );
-          if (stored.success && stored.data.companyId === companyId) {
-            request.current = stored.data;
-          }
-        } catch {
-          // A new command can still be submitted without storage.
-        }
-      }
-      request.current ??= {
-        companyId,
-        idempotencyKey: crypto.randomUUID(),
-        expectedCompanyIds: current.data?.companies.map(({ id }) => id) ?? [],
-      };
+    mutationFn: (command: PartyEmployment) => {
+      setPendingRetry(command);
       try {
-        sessionStorage.setItem(requestKey, JSON.stringify(request.current));
+        sessionStorage.setItem(requestKey, JSON.stringify(command));
       } catch {
-        // Keep the command in memory for retries on this screen.
+        // Keep the command in memory while this screen is mounted.
       }
-      return crmIdentitiesApi.setCompany(personId, request.current);
+      return crmIdentitiesApi.setCompany(personId, command);
     },
     onSuccess: async () => {
       clearRequest();
       await invalidate();
-      setSelected(undefined);
+      setSelection(undefined);
     },
     onError: async (error) => {
       if (normalizeError(error).status === 409) {
         clearRequest();
         await invalidate();
-        setSelected(undefined);
+        setSelection(undefined);
       }
     },
   });
+  function saveSelection() {
+    if (!selection || save.isPending) {
+      return;
+    }
+    request.current ??= {
+      companyId: selection.company?.id ?? null,
+      idempotencyKey: crypto.randomUUID(),
+      expectedCompanyIds: selection.expectedCompanyIds,
+    };
+    save.mutate(request.current);
+  }
   const value =
     selected === undefined ? (current.data?.companies[0]?.id ?? "") : (selected?.id ?? "");
   const options = new Map<string, CompanyOption>();
@@ -224,10 +237,11 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
                 value={value}
                 disabled={save.isPending}
                 onChange={(event) => {
-                  if (request.current) {
-                    clearRequest();
-                  }
-                  setSelected(options.get(event.target.value) ?? null);
+                  request.current = undefined;
+                  setSelection({
+                    company: options.get(event.target.value) ?? null,
+                    expectedCompanyIds: current.data?.companies.map(({ id }) => id) ?? [],
+                  });
                 }}
               >
                 <option value="">{t("crm.directory.noCompany")}</option>
@@ -245,12 +259,20 @@ function CompanyEditor({ personId, disabled }: { personId: string; disabled: boo
                   </Button>
                 </div>
               )}
-              <Button
-                disabled={selected === undefined || save.isPending}
-                onClick={() => save.mutate()}
-              >
-                {save.isPending ? t("common.saving") : t("common.save")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={selected === undefined || save.isPending} onClick={saveSelection}>
+                  {save.isPending ? t("common.saving") : t("common.save")}
+                </Button>
+                {selected === undefined && pendingRetry && (
+                  <Button
+                    variant="outline"
+                    disabled={save.isPending}
+                    onClick={() => save.mutate(pendingRetry)}
+                  >
+                    {t("crm.directory.retryCompanySave")}
+                  </Button>
+                )}
+              </div>
             </div>
           )}
         </>
