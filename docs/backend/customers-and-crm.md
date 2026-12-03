@@ -94,10 +94,18 @@ routes and APIs deny access, and its records remain available for reactivation. 
 Customers. Reconciliation and administrative changes use the same tenant lock. Rolling back the API
 and web revision retains installation rows and business records. Older API revisions interpret
 every deal through the legacy default stages and can write without advancing the deal version.
-Before reverting to one, pause CRM writes for organizations that use named pipelines or changed
-default stages, including scheduled jobs and inbound reply processing. Leave writes paused until
-a compatible API is restored. If a legacy revision accepted writes, reconcile its affected deal
-stages and transition history against the current pipeline configuration before reopening writes.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bd5552c75994640cd87058bef293a75844816056de9c1dd4b59d4a696b83a206 -->
+
+Before reverting to an older API, pause CRM writes for every organization, including those with
+unchanged default stages. Block incoming write requests and pause scheduled jobs and inbound reply
+processing. Let in-flight writes finish before switching revisions. Keep writes paused throughout the
+rollback and until a compatible API is fully restored, so delayed requests cannot reach an older API
+that ignores deal versions. If a legacy revision accepted writes, reconcile the affected deal stages
+and transition history against the current pipeline configuration before reopening writes.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Navigation and verification
 
