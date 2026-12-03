@@ -1,3 +1,7 @@
+import { CRM_IMPORT_PROVIDERS } from "./crm-import.providers";
+import { CrmImportService } from "./application/services/crm-import.service";
+import { CrmImportRunnerService } from "./application/services/crm-import-runner.service";
+import { CustomizationModule } from "../customization/customization.module";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { DocumentsModule } from "../documents";
@@ -16,6 +20,7 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
 
 @Module({
   imports: [
+    CustomizationModule,
     DocumentsModule,
     DataModule,
     IdentityModule,
@@ -27,7 +32,12 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     PromptModule,
   ],
   controllers: CRM_HTTP_CONTROLLERS,
-  providers: [...CRM_CORE_PROVIDERS, ...CRM_AI_PROVIDERS, CRM_APPLICATION_PROVIDER],
-  exports: [CrmApplication],
+  providers: [
+    ...CRM_CORE_PROVIDERS,
+    ...CRM_AI_PROVIDERS,
+    ...CRM_IMPORT_PROVIDERS,
+    CRM_APPLICATION_PROVIDER,
+  ],
+  exports: [CrmApplication, CrmImportService, CrmImportRunnerService],
 })
 export class CrmModule {}

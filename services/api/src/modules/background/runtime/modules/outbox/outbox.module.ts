@@ -1,3 +1,6 @@
+import { CrmModule } from "../../../../crm/crm.module";
+import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
+import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
 import { SupplierInvoiceRequestModule } from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule } from "../../../../issues";
@@ -82,6 +85,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
 
 @Module({
   imports: [
+    CrmModule,
     IdentityModule,
     KernelModule,
     AccountingWorkerModule,
@@ -104,6 +108,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     SupplierInvoiceRequestModule,
   ],
   providers: [
+    CrmImportBatchHandler,
+    CrmImportExpirationHandler,
     OperationalRequestReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
@@ -189,7 +195,9 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         ssoEmailHandler: SsoEmailCodeRequestedHandler,
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
-        supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler
+        supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        crmImportBatch: CrmImportBatchHandler,
+        crmImportExpiration: CrmImportExpirationHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -200,6 +208,9 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
           ...createIdentityMergeHandlers(),
+          ...createCrmImportRecordedHandlers(),
+          crmImportBatch,
+          crmImportExpiration,
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),
@@ -260,6 +271,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        CrmImportBatchHandler,
+        CrmImportExpirationHandler,
       ],
     },
   ],

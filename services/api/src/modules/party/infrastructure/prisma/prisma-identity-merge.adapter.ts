@@ -90,7 +90,12 @@ export class PrismaIdentityMergeAdapter implements IdentityMergeRepository {
     });
     return row ? snapshot(row) : null;
   }
-  async candidates(tenantId: string, source: IdentityMergeRecord) {
+  async lockEvidence(tenantId: string, key: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["party.import-evidence", tenantId, key])},0))::text`;
+  }
+  async candidates(tenantId: string, source: IdentityMergeRecord, tx?: TransactionContext) {
+    const client = getPrismaClient(this.prisma, tx);
     const emails = source.contacts
       .filter((c) => c.type === "EMAIL")
       .map((c) => normalizeIdentityEmail(c.value))
@@ -100,7 +105,7 @@ export class PrismaIdentityMergeAdapter implements IdentityMergeRepository {
       .map((c) => normalizeIdentityPhone(c.value))
       .filter((v): v is string => !!v);
     const domain = normalizeIdentityDomain(source.values.website);
-    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+    const rows = await client.$queryRaw<{ id: string }[]>`
       SELECT p.id FROM crm."Party" p
       WHERE p."tenantId" = ${tenantId} AND p.id <> ${source.id} AND p.kind::text = ${source.kind}
       AND p."archivedAt" IS NULL AND p."mergedIntoPartyId" IS NULL
@@ -114,7 +119,7 @@ export class PrismaIdentityMergeAdapter implements IdentityMergeRepository {
           substring(lower(trim(p.website)) from '^(?:https?://)?(?:[^/@]*@)?(?:www[.])?([^/:?#]+)') = ${domain})
       ) ORDER BY p.id LIMIT 50`;
     return (
-      await this.prisma.party.findMany({
+      await client.party.findMany({
         where: { tenantId, id: { in: rows.map((r) => r.id) } },
         include,
       })

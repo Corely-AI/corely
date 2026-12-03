@@ -68,6 +68,7 @@ Design and implementation of the AI features.
 Backend specific documentation.
 
 - [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, notes, timelines, shared identity, permissions, and self-hosted reconciliation
+- [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
 - [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup

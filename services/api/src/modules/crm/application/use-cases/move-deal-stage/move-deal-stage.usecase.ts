@@ -41,7 +41,8 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
     input: MoveDealStageInput,
     ctx: UseCaseContext
   ): Promise<Result<MoveDealStageOutput, UseCaseError>> {
-    const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId);
+    const txArgs = ctx.transaction ? ([ctx.transaction] as const) : ([] as const);
+    const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId, ...txArgs);
     if (!deal) {
       return err(new NotFoundError(`Deal ${input.dealId} not found`));
     }
@@ -51,7 +52,7 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
     if (deal.stageId === input.newStageId) {
       return ok({ deal: toDealDto(deal) });
     }
-    const { stages } = await this.pipeline.get(ctx.tenantId);
+    const { stages } = await this.pipeline.get(ctx.tenantId, ...txArgs);
     if (!stages.some((stage) => stage.id === input.newStageId && !stage.isClosedStage)) {
       return err(new ValidationError("Choose an open stage or record the deal outcome"));
     }
@@ -59,18 +60,21 @@ export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDe
     const fromStageId = deal.stageId;
     const now = this.clock.now();
     deal.moveToStage(input.newStageId, now);
-    const updated = await this.dealRepo.applyOpenStageTransition({
-      tenantId: ctx.tenantId,
-      dealId: deal.id,
-      fromStageId,
-      toStageId: deal.stageId,
-      transitionedByUserId: ctx.userId ?? null,
-      transitionedAt: now,
-    });
+    const updated = await this.dealRepo.applyOpenStageTransition(
+      {
+        tenantId: ctx.tenantId,
+        dealId: deal.id,
+        fromStageId,
+        toStageId: deal.stageId,
+        transitionedByUserId: ctx.userId ?? null,
+        transitionedAt: now,
+      },
+      ...txArgs
+    );
     if (updated) {
       return ok({ deal: toDealDto(updated) });
     }
-    const latest = await this.dealRepo.findById(ctx.tenantId, input.dealId);
+    const latest = await this.dealRepo.findById(ctx.tenantId, input.dealId, ...txArgs);
     if (latest?.status === "OPEN" && latest.stageId === input.newStageId) {
       return ok({ deal: toDealDto(latest) });
     }

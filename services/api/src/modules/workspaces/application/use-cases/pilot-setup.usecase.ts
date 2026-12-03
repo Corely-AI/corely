@@ -23,7 +23,7 @@ import {
   CreatePilotInviteInputSchema,
   AcceptPilotWorkspaceInviteInputSchema,
 } from "@corely/contracts";
-import { AssociateInvitedAccountUseCase } from "../../../identity/public";
+import { AssociateInvitedAccountUseCase } from "../../../identity/public/invited-accounts";
 import { AuthorizeWorkspaceUseCase } from "./authorize-workspace.usecase";
 import { GetWorkspaceUseCase } from "./get-workspace.usecase";
 import {

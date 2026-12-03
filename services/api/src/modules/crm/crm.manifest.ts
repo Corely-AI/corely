@@ -27,12 +27,24 @@ export const crmAppManifest: AppManifest = {
   entitlement: { defaultEnabled: false },
   capabilities: ["crm.deals", "crm.activities"],
   permissions: [
+    "crm.imports.manage",
     "crm.deals.read",
     "crm.deals.manage",
     "crm.activities.read",
     "crm.activities.manage",
   ],
   menu: [
+    {
+      id: "crm-imports",
+      scope: "web",
+      section: "crm",
+      labelKey: "crm.imports.title",
+      defaultLabel: "Imports",
+      route: "/crm/imports",
+      icon: "FileText",
+      order: 37,
+      requiresPermissions: ["crm.imports.manage", "crm.deals.read"],
+    },
     {
       id: "crm-dashboard",
       scope: "web",

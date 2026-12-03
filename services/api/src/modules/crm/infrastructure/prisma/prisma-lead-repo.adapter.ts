@@ -8,8 +8,8 @@ import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-rep
 export class PrismaLeadRepoAdapter implements LeadRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(tenantId: string, lead: LeadAggregate): Promise<void> {
-    await (this.prisma as any).lead.create({
+  async create(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).lead.create({
       data: {
         id: lead.id,
         tenantId,
@@ -27,7 +27,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
-      } as any,
+      },
     });
   }
 

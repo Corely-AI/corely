@@ -57,10 +57,12 @@ export class UpdateCustomerUseCase extends BaseUseCase<UpdateCustomerInput, Upda
       return err(new ValidationError("tenantId is required"));
     }
 
+    const txArgs = ctx.transaction ? ([ctx.transaction] as const) : ([] as const);
     const existing = await this.useCaseDeps.partyRepo.findCustomerById(
       ctx.tenantId,
       input.id,
-      input.role
+      input.role,
+      ...txArgs
     );
     if (!existing) {
       return err(new NotFoundError("Customer not found"));
@@ -102,13 +104,14 @@ export class UpdateCustomerUseCase extends BaseUseCase<UpdateCustomerInput, Upda
       return err(new ValidationError(message));
     }
 
-    await this.useCaseDeps.partyRepo.updateCustomer(ctx.tenantId, existing);
+    await this.useCaseDeps.partyRepo.updateCustomer(ctx.tenantId, existing, ...txArgs);
     if (input.patch.dimensionAssignments) {
       await this.useCaseDeps.dimensionsWritePort.setEntityAssignments(
         ctx.tenantId,
         "party",
         existing.id,
-        input.patch.dimensionAssignments
+        input.patch.dimensionAssignments,
+        ...txArgs
       );
     }
     if (input.patch.customFieldValues !== undefined) {
@@ -116,7 +119,8 @@ export class UpdateCustomerUseCase extends BaseUseCase<UpdateCustomerInput, Upda
         ctx.tenantId,
         "party",
         existing.id,
-        input.patch.customFieldValues ?? {}
+        input.patch.customFieldValues ?? {},
+        ...txArgs
       );
     }
     return ok({ customer: toCustomerDto(existing) });

@@ -49,14 +49,14 @@ export class UpdateDealUseCase extends BaseUseCase<UpdateDealInput, UpdateDealOu
     input: UpdateDealInput,
     ctx: UseCaseContext
   ): Promise<Result<UpdateDealOutput, UseCaseError>> {
-    const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId);
+    const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId, ctx.transaction);
     if (!deal) {
       return err(new NotFoundError(`Deal ${input.dealId} not found`));
     }
     if (
       input.partyId !== undefined &&
       input.partyId !== deal.partyId &&
-      !(await this.parties.identityExists(ctx.tenantId, input.partyId))
+      !(await this.parties.identityExists(ctx.tenantId, input.partyId, ctx.transaction))
     ) {
       return err(new NotFoundError("Customer or contact not found"));
     }
@@ -79,7 +79,11 @@ export class UpdateDealUseCase extends BaseUseCase<UpdateDealInput, UpdateDealOu
       now
     );
 
-    await this.dealRepo.update(ctx.tenantId, deal);
+    await this.dealRepo.update(
+      ctx.tenantId,
+      deal,
+      ...(ctx.transaction ? ([ctx.transaction] as const) : ([] as const))
+    );
 
     return ok({ deal: toDealDto(deal) });
   }

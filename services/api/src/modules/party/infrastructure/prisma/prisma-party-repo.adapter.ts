@@ -203,12 +203,16 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
     }
   }
 
-  async updateCustomer(tenantId: string, party: PartyAggregate): Promise<void> {
+  async updateCustomer(
+    tenantId: string,
+    party: PartyAggregate,
+    transaction?: TransactionContext
+  ): Promise<void> {
     if (tenantId !== party.tenantId) {
       throw new Error("Tenant mismatch when updating customer");
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const update = async (tx: PrismaTransactionClient) => {
       await lockPartyWrite(tx, tenantId, party.id, party.persistedUpdatedAt);
       await tx.party.update({
         where: { id: party.id },
@@ -301,16 +305,22 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
           where: { tenantId, partyId: party.id, type: "BILLING" },
         });
       }
-    });
+    };
+    if (transaction) {
+      await update(getPrismaClient(this.prisma, transaction));
+    } else {
+      await this.prisma.$transaction(update);
+    }
   }
 
   async findCustomerById(
     tenantId: string,
     partyId: string,
-    role?: PartyRoleType
+    role?: PartyRoleType,
+    transaction?: TransactionContext
   ): Promise<PartyAggregate | null> {
     const requestedRole = role ?? "CUSTOMER";
-    const row = (await this.prisma.party.findFirst({
+    const row = (await getPrismaClient(this.prisma, transaction).party.findFirst({
       where: { id: partyId, tenantId, roles: { some: { role: requestedRole as any } } },
       include: { contactPoints: true, addresses: true, roles: true },
     })) as any;

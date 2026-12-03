@@ -47,6 +47,7 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
       return err(new ValidationError("Tenant ID required"));
     }
 
+    const txArgs = ctx.transaction ? ([ctx.transaction] as const) : ([] as const);
     const now = this.deps.clock.now();
     const lead = LeadAggregate.create({
       id: this.deps.idGenerator.newId(),
@@ -62,21 +63,27 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
       createdAt: now,
     });
 
-    await this.deps.leadRepo.create(ctx.tenantId, lead);
-    await this.deps.audit.log({
-      tenantId: ctx.tenantId,
-      userId: ctx.userId ?? "system",
-      action: "crm.lead.create",
-      entityType: "lead",
-      entityId: lead.id,
-      metadata: { source: lead.source, status: lead.status },
-    });
-    await this.deps.outbox.enqueue({
-      eventType: "crm.lead.created",
-      tenantId: ctx.tenantId,
-      correlationId: ctx.correlationId,
-      payload: { leadId: lead.id },
-    });
+    await this.deps.leadRepo.create(ctx.tenantId, lead, ...txArgs);
+    await this.deps.audit.log(
+      {
+        tenantId: ctx.tenantId,
+        userId: ctx.userId ?? "system",
+        action: "crm.lead.create",
+        entityType: "lead",
+        entityId: lead.id,
+        metadata: { source: lead.source, status: lead.status },
+      },
+      ...txArgs
+    );
+    await this.deps.outbox.enqueue(
+      {
+        eventType: "crm.lead.created",
+        tenantId: ctx.tenantId,
+        correlationId: ctx.correlationId,
+        payload: { leadId: lead.id },
+      },
+      ...txArgs
+    );
 
     return ok({
       lead: {

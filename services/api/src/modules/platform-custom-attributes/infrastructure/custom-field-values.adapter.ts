@@ -32,14 +32,22 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
   async getEntityValues(
     tenantId: string,
     entityType: string,
-    entityId: string
+    entityId: string,
+    transaction?: TransactionContext
   ): Promise<Record<string, unknown>> {
-    const attrs = await this.extEntityAttr.list({
-      tenantId,
-      moduleId: MODULE_ID,
-      entityType,
-      entityId,
-    });
+    if (transaction) {
+      await getPrismaClient(this.prisma, transaction)
+        .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["customization.values", tenantId, entityType, entityId])},0))::text`;
+    }
+    const attrs = await this.extEntityAttr.list(
+      {
+        tenantId,
+        moduleId: MODULE_ID,
+        entityType,
+        entityId,
+      },
+      ...(transaction ? ([transaction] as const) : ([] as const))
+    );
 
     const values: Record<string, unknown> = {};
     for (const attr of attrs) {
@@ -78,6 +86,7 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
     const normalizedByKey = validateAndNormalizeCustomValues(definitions as any, valuesByKey);
 
     const write = async (tx: PrismaTransactionClient) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["customization.values", tenantId, entityType, entityId])},0))::text`;
       await tx.extEntityAttr.deleteMany({
         where: {
           tenantId,

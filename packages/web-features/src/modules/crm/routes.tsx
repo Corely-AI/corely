@@ -13,6 +13,9 @@ const SequencesPage = React.lazy(() => import("./screens/SequencesPage"));
 const NewSequencePage = React.lazy(() => import("./screens/NewSequencePage"));
 const SequenceDetailPage = React.lazy(() => import("./screens/SequenceDetailPage"));
 const CrmEmailSettingsPage = React.lazy(() => import("./screens/CrmEmailSettingsPage"));
+const CrmImportsPage = React.lazy(() => import("./screens/crm-imports-page"));
+const CrmImportUploadPage = React.lazy(() => import("./screens/crm-import-upload-page"));
+const CrmImportDetailPage = React.lazy(() => import("./screens/crm-import-detail-page"));
 const CompaniesPage = React.lazy(() => import("./screens/companies-page"));
 const CompanyFormPage = React.lazy(() => import("./screens/company-form-page"));
 const CompanyDetailPage = React.lazy(() => import("./screens/company-detail-page"));
@@ -24,6 +27,9 @@ const AccountDetailPage = React.lazy(() => import("./screens/AccountDetailPage")
 const AccountFormPage = React.lazy(() => import("./screens/AccountFormPage"));
 
 export const crmRoutes = [
+  { path: "/crm/imports", permission: "crm.imports.manage", element: <CrmImportsPage /> },
+  { path: "/crm/imports/new", permission: "crm.imports.manage", element: <CrmImportUploadPage /> },
+  { path: "/crm/imports/:id", permission: "crm.imports.manage", element: <CrmImportDetailPage /> },
   {
     path: "/crm",
     permission: "crm.deals.read",

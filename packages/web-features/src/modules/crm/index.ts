@@ -1,3 +1,6 @@
+export { default as CrmImportsPage } from "./screens/crm-imports-page";
+export { default as CrmImportUploadPage } from "./screens/crm-import-upload-page";
+export { default as CrmImportDetailPage } from "./screens/crm-import-detail-page";
 export { default as CrmDashboardPage } from "./screens/CrmDashboardPage";
 export { default as DealsPage } from "./screens/DealsPage";
 export { default as DealDetailPage } from "./screens/DealDetailPage";

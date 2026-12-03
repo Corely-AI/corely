@@ -7,7 +7,7 @@ export type ListLeadsFilters = {
 };
 
 export interface LeadRepoPort {
-  create(tenantId: string, lead: LeadAggregate): Promise<void>;
+  create(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void>;
   update(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void>;
   findById(tenantId: string, id: string, tx?: TransactionContext): Promise<LeadAggregate | null>;
   findByConvertedDealId(tenantId: string, dealId: string): Promise<LeadAggregate | null>;

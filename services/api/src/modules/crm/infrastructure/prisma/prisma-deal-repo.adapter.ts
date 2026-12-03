@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService, getPrismaClient } from "@corely/data";
+import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
 import { DealAggregate } from "../../domain/deal.aggregate";
 import { parseLocalDate, type TransactionContext } from "@corely/kernel";
 import { PipelineConfigSchema, type PipelineConfig } from "@corely/contracts";
@@ -149,12 +149,12 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     });
   }
 
-  async update(tenantId: string, deal: DealAggregate): Promise<void> {
+  async update(tenantId: string, deal: DealAggregate, tx?: TransactionContext): Promise<void> {
     if (tenantId !== deal.tenantId) {
       throw new Error("Tenant mismatch when updating deal");
     }
 
-    await this.prisma.deal.update({
+    await getPrismaClient(this.prisma, tx).deal.update({
       where: { id: deal.id },
       data: {
         title: deal.title,
@@ -176,9 +176,12 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     });
   }
 
-  async applyOpenStageTransition(transition: DealStageTransition & { fromStageId: string }) {
+  async applyOpenStageTransition(
+    transition: DealStageTransition & { fromStageId: string },
+    tx?: TransactionContext
+  ) {
     const { dealId, tenantId, fromStageId, toStageId, transitionedAt } = transition;
-    return this.prisma.$transaction(async (client) => {
+    const apply = async (client: PrismaTransactionClient) => {
       const { count } = await client.deal.updateMany({
         where: { id: dealId, tenantId, status: "OPEN", stageId: fromStageId },
         data: { stageId: toStageId, updatedAt: transitionedAt },
@@ -189,7 +192,8 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
       await client.dealStageTransition.create({ data: transition });
       const updated = await client.deal.findFirstOrThrow({ where: { id: dealId, tenantId } });
       return toAggregate(updated);
-    });
+    };
+    return tx ? apply(getPrismaClient(this.prisma, tx)) : this.prisma.$transaction(apply);
   }
 
   async recordStageTransition(transition: DealStageTransition): Promise<void> {

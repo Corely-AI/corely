@@ -3,7 +3,12 @@ import type { TransactionContext } from "@corely/kernel";
 export const IDENTITY_MERGE_REPO = Symbol("party.identity-merge-repository");
 export interface IdentityMergeRepository {
   get(tenantId: string, id: string, tx?: TransactionContext): Promise<IdentityMergeRecord | null>;
-  candidates(tenantId: string, source: IdentityMergeRecord): Promise<IdentityMergeRecord[]>;
+  lockEvidence(tenantId: string, key: string, tx: TransactionContext): Promise<void>;
+  candidates(
+    tenantId: string,
+    source: IdentityMergeRecord,
+    tx?: TransactionContext
+  ): Promise<IdentityMergeRecord[]>;
   apply(
     tenantId: string,
     source: IdentityMergeRecord,

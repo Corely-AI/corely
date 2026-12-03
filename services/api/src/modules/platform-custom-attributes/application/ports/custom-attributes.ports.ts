@@ -65,7 +65,8 @@ export interface CustomFieldsReadPort {
   getEntityValues(
     tenantId: string,
     entityType: string,
-    entityId: string
+    entityId: string,
+    tx?: TransactionContext
   ): Promise<Record<string, unknown>>;
   resolveEntityIdsByCustomFieldFilters(
     tenantId: string,

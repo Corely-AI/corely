@@ -1,3 +1,4 @@
+import { PartyImportService } from "./application/services/party-import.service";
 import { IdentityMergeService } from "./application/services/identity-merge.service";
 import { IDENTITY_MERGE_REPO } from "./application/ports/identity-merge-repository.port";
 import { PrismaIdentityMergeAdapter } from "./infrastructure/prisma/prisma-identity-merge.adapter";
@@ -68,6 +69,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
   ],
   controllers: [CustomersHttpController, PartyInternalController],
   providers: [
+    PartyImportService,
     IdentityMergeService,
     { provide: IDENTITY_MERGE_REPO, useClass: PrismaIdentityMergeAdapter },
     PartyCompanyService,
@@ -317,6 +319,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     },
   ],
   exports: [
+    PartyImportService,
     IdentityMergeService,
     PartyCompanyService,
     PartyApplication,

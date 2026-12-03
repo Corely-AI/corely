@@ -14,7 +14,7 @@ import {
   ResolvedFeatureValue,
   TenantEntitlements,
 } from "../domain/entitlement.types";
-import { BILLING_ACCESS_PORT, type BillingAccessPort } from "../../billing";
+import { BILLING_ACCESS_PORT, type BillingAccessPort } from "../../billing/public";
 import type { SignupAppProvisioner } from "../signup-app-provisioner.port";
 
 const signupApps = ["invoices", "expenses", "booking", "sign"] as const;
