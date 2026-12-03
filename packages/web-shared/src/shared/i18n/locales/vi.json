@@ -3106,6 +3106,29 @@
     }
   },
   "crm": {
+    "directory": {
+      "companyHelp": "Lưu công ty sẽ thay thế các liên kết công ty hiện tại. Chọn Không có công ty để xóa các liên kết.",
+      "people": "Mọi người",
+      "companies": "Công ty",
+      "newPerson": "Thêm người",
+      "newCompany": "Thêm công ty",
+      "search": "Tìm theo tên",
+      "includeArchived": "Hiện bản ghi đã lưu trữ",
+      "empty": "Không tìm thấy bản ghi",
+      "edit": "Chỉnh sửa",
+      "name": "Tên",
+      "email": "Email",
+      "phone": "Điện thoại",
+      "jobTitle": "Chức danh",
+      "website": "Trang web",
+      "notFound": "Không tìm thấy bản ghi",
+      "restore": "Khôi phục",
+      "archive": "Lưu trữ",
+      "archiveConfirm": "Lưu trữ bản ghi dùng chung này trên các ứng dụng kết nối?",
+      "company": "Công ty",
+      "searchCompanies": "Tìm công ty",
+      "noCompany": "Không có công ty"
+    },
     "dashboard": {
       "title": "Bảng điều khiển CRM",
       "pageTitle": "Bảng điều khiển CRM",

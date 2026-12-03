@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
+import type { Prisma } from "@prisma/client";
 import type { TransactionContext } from "@corely/kernel";
-import type { PartyDto } from "@corely/contracts";
+import { ValidationError } from "@corely/kernel";
+import type { ListCrmIdentities, PartyDto } from "@corely/contracts";
 import {
   PartyQueryPort,
   PartyLifecycleTransitionDTO,
@@ -52,24 +54,38 @@ export class PrismaPartyQueryAdapter implements PartyQueryPort {
     if (!party) {
       return null;
     }
+    return toSalesIdentity(party);
+  }
+
+  async listSalesIdentities(tenantId: string, input: ListCrmIdentities) {
+    const where: Prisma.PartyWhereInput = {
+      tenantId,
+      kind: input.kind,
+      roles: { some: { role: { in: ["CUSTOMER", "CONTACT"] } } },
+      ...(input.includeArchived ? {} : { archivedAt: null }),
+      ...(input.q ? { displayName: { contains: input.q, mode: "insensitive" } } : {}),
+    };
+    if (
+      input.cursor &&
+      !(await this.prisma.party.findFirst({
+        where: { ...where, id: input.cursor },
+        select: { id: true },
+      }))
+    ) {
+      throw new ValidationError("Invalid identity cursor");
+    }
+    const rows = await this.prisma.party.findMany({
+      where,
+      include: { roles: true, contactPoints: { where: { isPrimary: true } } },
+      orderBy: [{ displayName: "asc" }, { id: "asc" }],
+      take: input.pageSize + 1,
+      ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+    });
+    const page = rows.slice(0, input.pageSize);
+    const identities = page.map(toSalesIdentity);
     return {
-      id: party.id,
-      tenantId: party.tenantId,
-      kind: party.kind,
-      displayName: party.displayName,
-      firstName: party.firstName,
-      lastName: party.lastName,
-      organizationName: party.organizationName,
-      roles: party.roles.map(({ role }) => role),
-      notes: party.notes,
-      tags: party.tags,
-      vatId: party.vatId,
-      email: party.contactPoints.find((point) => point.type === "EMAIL")?.value,
-      phone: party.contactPoints.find((point) => point.type === "PHONE")?.value,
-      lifecycleStatus: party.lifecycleStatus,
-      archivedAt: party.archivedAt?.toISOString() ?? null,
-      createdAt: party.createdAt.toISOString(),
-      updatedAt: party.updatedAt.toISOString(),
+      items: identities,
+      nextCursor: rows.length > input.pageSize ? (page.at(-1)?.id ?? null) : null,
     };
   }
 
@@ -92,3 +108,29 @@ export class PrismaPartyQueryAdapter implements PartyQueryPort {
     }));
   }
 }
+
+const toSalesIdentity = (
+  party: Prisma.PartyGetPayload<{ include: { roles: true; contactPoints: true } }>
+): PartyDto => ({
+  id: party.id,
+  tenantId: party.tenantId,
+  kind: party.kind,
+  displayName: party.displayName,
+  firstName: party.firstName,
+  lastName: party.lastName,
+  organizationName: party.organizationName,
+  jobTitle: party.jobTitle,
+  department: party.department,
+  industry: party.industry,
+  website: party.website,
+  roles: party.roles.map(({ role }) => role),
+  notes: party.notes,
+  tags: party.tags,
+  vatId: party.vatId,
+  email: party.contactPoints.find((point) => point.type === "EMAIL")?.value,
+  phone: party.contactPoints.find((point) => point.type === "PHONE")?.value,
+  lifecycleStatus: party.lifecycleStatus,
+  archivedAt: party.archivedAt?.toISOString() ?? null,
+  createdAt: party.createdAt.toISOString(),
+  updatedAt: party.updatedAt.toISOString(),
+});

@@ -3131,6 +3131,29 @@
     }
   },
   "crm": {
+    "directory": {
+      "companyHelp": "Saving a company replaces the current company links. Choose No company to remove them.",
+      "people": "People",
+      "companies": "Companies",
+      "newPerson": "New person",
+      "newCompany": "New company",
+      "search": "Search by name",
+      "includeArchived": "Include archived",
+      "empty": "No records found",
+      "edit": "Edit",
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "jobTitle": "Job title",
+      "website": "Website",
+      "notFound": "Record not found",
+      "restore": "Restore",
+      "archive": "Archive",
+      "archiveConfirm": "Archive this shared record across connected apps?",
+      "company": "Company",
+      "searchCompanies": "Search companies",
+      "noCompany": "No company"
+    },
     "dashboard": {
       "title": "CRM Dashboard",
       "pageTitle": "CRM Dashboard",

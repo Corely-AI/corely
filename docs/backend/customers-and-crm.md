@@ -34,6 +34,21 @@ CRM quick-create uses `POST /customers` and returns the Party ID to the deal for
 deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
 their writes. Their callers retain the original key while retrying the same submission.
 
+## People and Companies
+
+People and Companies show individual and organization Party records with a customer or contact
+role. Existing CRM account profiles appear through their canonical Party IDs. Editing an identity
+updates the same record used by Customers and other connected apps. Creating a CRM identity
+assigns the contact role.
+
+Authorized users can archive and restore shared identities. Archival applies across connected apps
+and retains their roles and company relationships. Use **Include archived** to find archived entries.
+
+A person's Company selector uses the existing Party `WORKS_FOR` relationship. Saving a company
+replaces that person's employment-company links. Choosing **No company** removes those links.
+The command validates both identities within the tenant, locks them in a stable order and writes
+the relationship, audit entry, outbox event and replay record in the same transaction.
+
 ## Defaults and self-hosted upgrades
 
 The workspace template includes Customers in the default install policy. CRM requires an enabled

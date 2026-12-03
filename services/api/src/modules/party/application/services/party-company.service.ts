@@ -1,0 +1,88 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
+import type { PartyEmployment } from "@corely/contracts";
+import {
+  AUDIT_PORT,
+  OUTBOX_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
+  NotFoundError,
+  ValidationError,
+  type AuditPort,
+  type OutboxPort,
+  type TransactionalIdempotencyPort,
+  type UseCaseContext,
+} from "@corely/kernel";
+import { PARTY_QUERY_PORT, type PartyQueryPort } from "../ports/party-query.port";
+import { PARTY_COMPANY_PORT, type PartyCompanyPort } from "../ports/party-company.port";
+
+@Injectable()
+export class PartyCompanyService {
+  constructor(
+    @Inject(PARTY_QUERY_PORT) private readonly parties: PartyQueryPort,
+    @Inject(PARTY_COMPANY_PORT) private readonly links: PartyCompanyPort,
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
+  ) {}
+  async get(personId: string, ctx: UseCaseContext) {
+    const person = await this.parties.getSalesIdentity(ctx.tenantId, personId);
+    if (!person || person.kind !== "INDIVIDUAL") {
+      throw new NotFoundError("Person not found");
+    }
+    return { companies: await this.links.list(ctx.tenantId, personId) };
+  }
+  async set(personId: string, input: PartyEmployment, ctx: UseCaseContext) {
+    const hash = createHash("sha256")
+      .update(JSON.stringify([personId, input.companyId]))
+      .digest("hex");
+    return this.commands.runTransactional(
+      JSON.stringify(["party.company", ctx.tenantId, ctx.userId, input.idempotencyKey]),
+      async (tx) => {
+        await this.links.lock(
+          ctx.tenantId,
+          [personId, ...(input.companyId ? [input.companyId] : [])],
+          tx
+        );
+        const person = await this.parties.getSalesIdentity(ctx.tenantId, personId, tx);
+        if (!person || person.kind !== "INDIVIDUAL") {
+          throw new NotFoundError("Person not found");
+        }
+        if (person.archivedAt) {
+          throw new ValidationError("Restore the person before changing their company");
+        }
+        if (input.companyId) {
+          const company = await this.parties.getSalesIdentity(ctx.tenantId, input.companyId, tx);
+          if (!company || company.kind !== "ORGANIZATION") {
+            throw new NotFoundError("Company not found");
+          }
+          if (company.archivedAt) {
+            throw new ValidationError("Choose an active company");
+          }
+        }
+        await this.links.set(ctx.tenantId, personId, input.companyId, tx);
+        const payload = { personId, companyId: input.companyId };
+        await this.audit.log(
+          {
+            tenantId: ctx.tenantId,
+            userId: ctx.userId ?? "system",
+            action: "party.company.changed",
+            entityType: "party",
+            entityId: personId,
+            metadata: payload,
+          },
+          tx
+        );
+        await this.outbox.enqueue(
+          {
+            tenantId: ctx.tenantId,
+            eventType: "party.company.changed",
+            payload,
+          },
+          tx
+        );
+        return payload;
+      },
+      hash
+    );
+  }
+}

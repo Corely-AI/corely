@@ -1,3 +1,4 @@
+export { PartyCompanyService } from "../application/services/party-company.service";
 export { StaffPartyLookupAdapter } from "../infrastructure/prisma/staff-party-lookup.adapter";
 export {
   CUSTOMER_QUERY_PORT,

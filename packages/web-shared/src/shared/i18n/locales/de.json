@@ -3095,6 +3095,29 @@
     }
   },
   "crm": {
+    "directory": {
+      "companyHelp": "Das Speichern eines Unternehmens ersetzt die aktuellen Unternehmensverknüpfungen. Wählen Sie Kein Unternehmen, um sie zu entfernen.",
+      "people": "Personen",
+      "companies": "Unternehmen",
+      "newPerson": "Neue Person",
+      "newCompany": "Neues Unternehmen",
+      "search": "Nach Namen suchen",
+      "includeArchived": "Archivierte anzeigen",
+      "empty": "Keine Einträge gefunden",
+      "edit": "Bearbeiten",
+      "name": "Name",
+      "email": "E-Mail",
+      "phone": "Telefon",
+      "jobTitle": "Position",
+      "website": "Website",
+      "notFound": "Eintrag nicht gefunden",
+      "restore": "Wiederherstellen",
+      "archive": "Archivieren",
+      "archiveConfirm": "Diesen gemeinsamen Datensatz in verbundenen Apps archivieren?",
+      "company": "Unternehmen",
+      "searchCompanies": "Unternehmen suchen",
+      "noCompany": "Kein Unternehmen"
+    },
     "dashboard": {
       "title": "CRM Dashboard",
       "pageTitle": "CRM Dashboard",

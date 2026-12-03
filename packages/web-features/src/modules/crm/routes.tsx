@@ -13,6 +13,9 @@ const SequencesPage = React.lazy(() => import("./screens/SequencesPage"));
 const NewSequencePage = React.lazy(() => import("./screens/NewSequencePage"));
 const SequenceDetailPage = React.lazy(() => import("./screens/SequenceDetailPage"));
 const CrmEmailSettingsPage = React.lazy(() => import("./screens/CrmEmailSettingsPage"));
+const CompaniesPage = React.lazy(() => import("./screens/companies-page"));
+const CompanyFormPage = React.lazy(() => import("./screens/company-form-page"));
+const CompanyDetailPage = React.lazy(() => import("./screens/company-detail-page"));
 const ContactsPage = React.lazy(() => import("./screens/ContactsPage"));
 const ContactFormPage = React.lazy(() => import("./screens/ContactFormPage"));
 const ContactDetailPage = React.lazy(() => import("./screens/ContactDetailPage"));
@@ -116,6 +119,30 @@ export const crmRoutes = [
     element: <CrmEmailSettingsPage />,
   },
   { path: "/crm/deals/:id/edit", permission: "crm.deals.manage", element: <DealDetailPage /> },
+  {
+    path: "/crm/companies",
+    permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
+    element: <CompaniesPage />,
+  },
+  {
+    path: "/crm/companies/new",
+    permission: "crm.deals.manage",
+    partyPermission: "party.customers.manage",
+    element: <CompanyFormPage />,
+  },
+  {
+    path: "/crm/companies/:id",
+    permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
+    element: <CompanyDetailPage />,
+  },
+  {
+    path: "/crm/companies/:id/edit",
+    permission: "crm.deals.manage",
+    partyPermission: "party.customers.manage",
+    element: <CompanyFormPage />,
+  },
   // ── Account routes ──
   {
     path: "/crm/accounts",

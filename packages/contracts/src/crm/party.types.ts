@@ -116,3 +116,27 @@ export const PartyDtoSchema = z.object({
 
 export type PartyDto = z.infer<typeof PartyDtoSchema>;
 export type PartyDTO = PartyDto;
+
+export const ListCrmIdentitiesSchema = z.object({
+  kind: PartyKindSchema,
+  q: z.string().trim().max(200).optional(),
+  includeArchived: z.boolean().optional(),
+  cursor: z.string().min(1).optional(),
+  pageSize: z.number().int().min(1).max(100).default(30),
+});
+export type ListCrmIdentities = z.infer<typeof ListCrmIdentitiesSchema>;
+export const CrmIdentityPageSchema = z.object({
+  items: z.array(PartyDtoSchema),
+  nextCursor: z.string().nullable(),
+});
+export type CrmIdentityPage = z.infer<typeof CrmIdentityPageSchema>;
+export const PartyEmploymentSchema = z.object({
+  idempotencyKey: z.string().min(1).max(200),
+  companyId: z.string().min(1).nullable(),
+});
+export type PartyEmployment = z.infer<typeof PartyEmploymentSchema>;
+export const PartyEmployerSchema = z.object({
+  companies: z.array(
+    z.object({ id: z.string(), displayName: z.string(), archivedAt: utcInstantSchema.nullable() })
+  ),
+});
