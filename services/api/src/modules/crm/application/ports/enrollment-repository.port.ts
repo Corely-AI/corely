@@ -39,9 +39,9 @@ export interface EnrollmentRepoPort {
     nextExecutionAt: Date;
   }): Promise<void>;
 
-  findDueEnrollments(limit: number): Promise<EnrollmentWithRelations[]>;
+  findDueEnrollments(tenantId: string, limit: number): Promise<EnrollmentWithRelations[]>;
 
-  findById(id: string): Promise<EnrollmentWithRelations | null>;
+  findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null>;
 
   findBySequenceLeadDealContext(
     tenantId: string,
@@ -64,15 +64,18 @@ export interface EnrollmentRepoPort {
   ): Promise<number>;
 
   tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
   }): Promise<boolean>;
 
+  /** Returns false if the enrollment is missing or no longer active in this tenant. */
   updateStatus(
+    tenantId: string,
     id: string,
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void>;
+  ): Promise<boolean>;
 }

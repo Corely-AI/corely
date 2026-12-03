@@ -26,7 +26,12 @@ Job mapping:
 - outbox wakeup -> `POST /internal/background/outbox/run`
 - CRM sequence step -> `POST /internal/crm/sequences/execute-step`
 
-For `crm.sequence.executeStep`, if `runAt` is beyond the Cloud Tasks scheduling horizon, the driver schedules a checkpoint delivery at about 29 days and re-schedules closer to the true target time.
+For `crm.sequence.executeStep`, a target time past the Cloud Tasks horizon uses the
+`/internal/crm/sequences/execute-step-checkpoint` endpoint at about 29 days. A matching checkpoint
+can keep future delivery scheduled during disablement. Actual step execution checks CRM
+enablement at the due time. Earlier API revisions reject the checkpoint endpoint so the queue
+can retry against a compatible receiver. Step requests carry the tenant in both the payload
+and the `x-tenant-id` header for compatibility with earlier receivers.
 
 ### Noop driver
 
@@ -49,7 +54,7 @@ Cloud Tasks config:
 - `CLOUD_TASKS_QUEUE_NAME`
 - `API_BASE_URL` or `INTERNAL_API_URL`
 - `CLOUD_TASKS_INVOKER_SERVICE_ACCOUNT_EMAIL` (optional but recommended)
-- `WORKER_API_SERVICE_TOKEN` (optional internal auth token)
+- `WORKER_API_SERVICE_TOKEN` (required for CRM sequence execution)
 
 Compatibility fallbacks exist in code for older internal URLs/tokens, but new deployments should use the API base URL plus `WORKER_API_SERVICE_TOKEN`.
 
@@ -80,8 +85,9 @@ Primary flow:
 
 Safety net:
 
-- Sequence sweeps scan due enrollments and schedule missing jobs.
-- The sweeper is bounded by row/time limits.
+- Authenticated tenant-scoped batches process due enrollments for enabled CRM organizations.
+- The API registers the scoped batch endpoint. The historical cross-tenant sweep module is
+  outside the API module graph.
 
 ## Cloud Scheduler example
 
@@ -89,9 +95,14 @@ Use Cloud Scheduler to trigger recurring sequence sweeps:
 
 - Cron: `*/5 * * * *`
 - HTTP target: `POST https://<api-base-url>/internal/crm/sequences/run`
-- Header: `x-service-token: <WORKER_API_SERVICE_TOKEN>` when configured
+- Headers: `x-service-token: <WORKER_API_SERVICE_TOKEN>` and the target organization's `x-tenant-id`.
 
-Treat this as a safety net, not the primary execution path.
+Before upgrading deployments that used a shared scan, inventory the organizations it covered.
+Configure and verify one scoped invocation per organization that uses this safety net. The batch reads due
+enrollments for that organization. Queued step execution accepts a tenant ID in the authenticated
+payload. If the caller also sets a tenant header, both values must match. Disabled CRM installations
+keep due work pending. After reactivation, an authorized retry or tenant-scoped batch can run the
+pending steps.
 
 ## Cloud Run + Cloud Tasks checklist
 

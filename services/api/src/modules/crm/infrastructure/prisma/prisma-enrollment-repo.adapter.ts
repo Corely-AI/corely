@@ -45,9 +45,11 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     });
   }
 
-  async findDueEnrollments(limit = 10): Promise<EnrollmentWithRelations[]> {
+  async findDueEnrollments(tenantId: string, limit: number): Promise<EnrollmentWithRelations[]> {
     return this.prisma.sequenceEnrollment.findMany({
       where: {
+        tenantId,
+        sequence: { tenantId },
         status: "ACTIVE",
         nextExecutionAt: { lte: new Date() },
       },
@@ -55,6 +57,7 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
         sequence: {
           include: {
             steps: {
+              where: { tenantId },
               orderBy: { stepOrder: "asc" },
             },
           },
@@ -65,13 +68,14 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     });
   }
 
-  async findById(id: string): Promise<EnrollmentWithRelations | null> {
-    const row = await this.prisma.sequenceEnrollment.findUnique({
-      where: { id },
+  async findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null> {
+    const row = await this.prisma.sequenceEnrollment.findFirst({
+      where: { id, tenantId, sequence: { tenantId } },
       include: {
         sequence: {
           include: {
             steps: {
+              where: { tenantId },
               orderBy: { stepOrder: "asc" },
             },
           },
@@ -151,6 +155,7 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
   }
 
   async tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
@@ -158,6 +163,7 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     const result = await this.prisma.sequenceEnrollment.updateMany({
       where: {
         id: input.id,
+        tenantId: input.tenantId,
         status: "ACTIVE",
         currentStepOrder: input.currentStepOrder,
         updatedAt: input.expectedUpdatedAt,
@@ -170,18 +176,20 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
   }
 
   async updateStatus(
+    tenantId: string,
     id: string,
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void> {
-    await this.prisma.sequenceEnrollment.update({
-      where: { id },
+  ): Promise<boolean> {
+    const result = await this.prisma.sequenceEnrollment.updateMany({
+      where: { id, tenantId, status: "ACTIVE" },
       data: {
         status,
         nextExecutionAt,
         currentStepOrder,
       },
     });
+    return result.count === 1;
   }
 }
