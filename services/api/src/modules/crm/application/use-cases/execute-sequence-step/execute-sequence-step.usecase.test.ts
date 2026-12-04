@@ -164,6 +164,21 @@ describe("ExecuteSequenceStepUseCase", () => {
     return { enrollment, useCase, activityRepo, outbox, audit };
   };
 
+  it("prepares automatic email steps for approval without claiming provider delivery", async () => {
+    const { enrollment, useCase, activityRepo } = setup();
+    enrollment.sequence.steps[0].type = "EMAIL_AUTO";
+    const result = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);
+    expect(isOk(result)).toBe(true);
+    expect(activityRepo.create).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        type: "COMMUNICATION",
+        communicationStatus: "DRAFT",
+        status: "OPEN",
+        metadata: { requiresMailboxApproval: true, scheduledBySequence: true },
+      })
+    );
+  });
   it.each([
     { scenario: "advances once on repeated calls", canceled: false },
     { scenario: "does not schedule the next step after cancellation", canceled: true },

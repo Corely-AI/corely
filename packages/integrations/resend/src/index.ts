@@ -10,6 +10,7 @@ export interface ResendMailSendInput {
   html?: string;
   text?: string;
   replyTo?: string;
+  idempotencyKey?: string;
 }
 
 export class ResendMailClient {
@@ -29,6 +30,7 @@ export class ResendMailClient {
       method: "POST",
       headers: {
         Authorization: `Bearer ${input.apiKey}`,
+        ...(input.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
       },
       body: {
         from: input.from,

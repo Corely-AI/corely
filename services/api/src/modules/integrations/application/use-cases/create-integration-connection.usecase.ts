@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
   NoopLogger,
+  ForbiddenError,
   RequireTenant,
   ValidationError,
   type Result,
@@ -46,6 +47,8 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
     input: CreateIntegrationConnectionInput,
     ctx: UseCaseContext
   ): Promise<Result<CreateIntegrationConnectionOutput, UseCaseError>> {
+    if (!ctx.workspaceId || input.workspaceId !== ctx.workspaceId)
+      {throw new ForbiddenError("Select the current workspace before configuring a connection");}
     const connection = new IntegrationConnectionEntity({
       id: randomUUID(),
       tenantId: ctx.tenantId!,

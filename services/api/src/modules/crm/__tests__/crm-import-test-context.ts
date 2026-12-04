@@ -3,7 +3,7 @@ import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/
 import { PrismaService } from "@corely/data";
 import { GcsObjectStorageAdapter } from "@corely/storage";
 import { Test, type TestingModule } from "@nestjs/testing";
-import type { INestApplication } from "@nestjs/common";
+import type { INestApplication, Type } from "@nestjs/common";
 import request from "supertest";
 import { json } from "express";
 import {
@@ -37,10 +37,12 @@ export class ImportStorage extends FakeObjectStoragePort {
     }
   }
 }
-export async function createImportTestContext() {
+export async function createImportTestContext(extraImports: Type<unknown>[] = []) {
   const db: PostgresTestDb = await createTestDb(),
     storage = new ImportStorage();
-  const module: TestingModule = await Test.createTestingModule({ imports: [CrmModule] })
+  const module: TestingModule = await Test.createTestingModule({
+    imports: [CrmModule, ...extraImports],
+  })
     .overrideProvider(PrismaService)
     .useValue(db.client)
     .overrideProvider(AI_TEXT_PORT)

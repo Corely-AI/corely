@@ -49,6 +49,9 @@ export class CompleteActivityUseCase extends BaseUseCase<
         if (!activity) {
           throw new NotFoundError("Activity not found");
         }
+        if (activity.metadata?.crmCalendarManaged === true) {
+          throw new ValidationError("Use the calendar meeting command");
+        }
         if (activity.status === "COMPLETED") {
           return { activity: toActivityDto(activity) };
         }

@@ -1,6 +1,7 @@
 import {
   type LucideIcon,
   Calendar,
+  Mail,
   GraduationCap,
   Globe,
   LayoutDashboard,
@@ -53,6 +54,7 @@ import {
  */
 export const iconMap: Record<string, LucideIcon> = {
   Calendar,
+  Mail,
   GraduationCap,
   Globe,
   LayoutDashboard,

@@ -9,6 +9,9 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
+- [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, durable send receipts, atomic sync and private meetings.
+- [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
+
 ## Engineering workflow
 
 - [Corely Engineering Guide](./engineering-guide.md) — ticket delivery, verification, PRs and UI/UX review

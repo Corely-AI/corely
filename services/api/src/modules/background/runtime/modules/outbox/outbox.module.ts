@@ -1,3 +1,6 @@
+import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
+import { CrmMailDeliveryRecordedHandler } from "../crm/crm-mail-delivery.handlers";
+import { CrmMailboxPolicyRecordedHandler } from "../crm/crm-mailbox-policy.handlers";
 import { CrmFieldsChangedRecordedHandler } from "../crm/crm-fields.handlers";
 import { createCrmFavoriteRecordedHandlers } from "../crm/crm-favorite.handlers";
 import {
@@ -231,6 +234,9 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           ...createCrmExportRecordedHandlers(),
           ...createCrmFavoriteRecordedHandlers(),
           new CrmFieldsChangedRecordedHandler(),
+          new CrmMailboxPolicyRecordedHandler(),
+          new CrmMailDeliveryRecordedHandler(),
+          new CrmMeetingChangedHandler(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),

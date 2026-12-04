@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CrmMailDeliveryReceiptSchema } from "./mail-delivery.schema";
 import { IntegrationKindSchema } from "../integrations";
 
 const EmailAddressSchema = z.object({
@@ -15,6 +16,7 @@ export const CrmMailboxDtoSchema = z.object({
   address: z.string().email(),
   displayName: z.string().nullable().optional(),
   syncCursor: z.string().nullable().optional(),
+  syncVersion: z.number().int().nonnegative().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -52,6 +54,21 @@ export const CrmMailMessageDtoSchema = z.object({
 });
 export type CrmMailMessageDto = z.infer<typeof CrmMailMessageDtoSchema>;
 
+export const ListCrmMailboxesSchema = z.object({
+  items: z
+    .array(
+      CrmMailboxDtoSchema.omit({ syncCursor: true }).extend({
+        canRead: z.boolean(),
+        canSend: z.boolean(),
+      })
+    )
+    .max(100),
+  hasMore: z.boolean(),
+});
+export const ListCrmMailboxMessagesSchema = z.object({
+  items: z.array(CrmMailMessageDtoSchema).max(50),
+  hasMore: z.boolean(),
+});
 export const CreateCrmMailboxInputSchema = z.object({
   workspaceId: z.string(),
   integrationConnectionId: z.string(),
@@ -67,20 +84,41 @@ export type CreateCrmMailboxOutput = z.infer<typeof CreateCrmMailboxOutputSchema
 
 export const SendCrmMailboxMessageInputSchema = z.object({
   mailboxId: z.string(),
-  to: z.array(z.string().email()).min(1),
-  cc: z.array(z.string().email()).optional(),
-  bcc: z.array(z.string().email()).optional(),
-  subject: z.string().min(1),
-  html: z.string().optional(),
-  text: z.string().optional(),
+  to: z.array(z.string().email()).min(1).max(50),
+  cc: z.array(z.string().email()).max(50).optional(),
+  bcc: z.array(z.string().email()).max(50).optional(),
+  subject: z
+    .string()
+    .min(1)
+    .max(300)
+    .refine((value) => !/[\r\n]/.test(value), "Subject must be one line"),
+  html: z.string().max(65536).optional(),
+  text: z.string().max(32768).optional(),
+  approved: z.boolean().optional(),
+  expectedReceiptVersion: z.number().int().positive().optional(),
+  idempotencyKey: z.string().min(1).max(200).optional(),
 });
 export type SendCrmMailboxMessageInput = z.infer<typeof SendCrmMailboxMessageInputSchema>;
 
 export const SendCrmMailboxMessageOutputSchema = z.object({
   message: CrmMailMessageDtoSchema,
+  receipt: CrmMailDeliveryReceiptSchema.optional(),
 });
 export type SendCrmMailboxMessageOutput = z.infer<typeof SendCrmMailboxMessageOutputSchema>;
 
+export const ShareCrmMailMessageSchema = z
+  .object({
+    target: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("party"), id: z.string().min(1) }).strict(),
+      z.object({ type: z.literal("lead"), id: z.string().min(1) }).strict(),
+      z.object({ type: z.literal("deal"), id: z.string().min(1) }).strict(),
+    ]),
+    confirmed: z.literal(true),
+    idempotencyKey: z.string().min(1).max(200),
+  })
+  .strict();
+export const ShareCrmMailMessageResultSchema = z.object({ activityId: z.string().min(1) }).strict();
+export type ShareCrmMailMessage = z.infer<typeof ShareCrmMailMessageSchema>;
 export const SyncCrmMailboxInputSchema = z.object({
   mailboxId: z.string(),
   limit: z.number().int().positive().max(200).optional(),

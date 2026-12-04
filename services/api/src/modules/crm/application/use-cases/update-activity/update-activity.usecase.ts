@@ -46,6 +46,12 @@ export class UpdateActivityUseCase extends BaseUseCase<UpdateActivityInput, Upda
       return err(new NotFoundError(`Activity ${input.activityId} not found`));
     }
 
+    if (
+      activity.metadata?.crmCalendarManaged === true ||
+      (input.metadata && Object.keys(input.metadata).some((key) => key.startsWith("crmCalendar")))
+    ) {
+      throw new ValidationError("Use the calendar meeting command");
+    }
     if (input.metadata?.crmPinned !== undefined) {
       throw new ValidationError("Use the note pin command");
     }

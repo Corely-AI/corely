@@ -1,0 +1,238 @@
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  Input,
+  Label,
+  Textarea,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@corely/ui";
+import type { CrmMailDeliveryReceipt } from "@corely/contracts";
+import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
+import { useCrmScopeSignal } from "../hooks/use-crm-favorites";
+import { ImportError } from "./crm-import-ui";
+export function CrmMailComposer({
+  mailboxId,
+  onRecorded,
+}: {
+  mailboxId: string;
+  onRecorded: () => void;
+}) {
+  const { t } = useTranslation(),
+    signal = useCrmScopeSignal();
+  const [to, setTo] = useState(""),
+    [subject, setSubject] = useState(""),
+    [text, setText] = useState("");
+  const [nonce, setNonce] = useState(() => crypto.randomUUID());
+  const [receipt, setReceipt] = useState<CrmMailDeliveryReceipt>(),
+    [open, setOpen] = useState(false),
+    [restart, setRestart] = useState(false);
+  const input = () => ({
+    mailboxId,
+    to: to.split(/[\s,;]+/).filter(Boolean),
+    subject: subject.trim(),
+    text,
+    idempotencyKey: nonce,
+  });
+  const review = useMutation({
+    mutationFn: () => crmMailApi.review(input(), signal()),
+    onSuccess: (result) => {
+      setReceipt(result);
+      setOpen(true);
+    },
+  });
+  const status = useMutation({
+    mutationFn: () => crmMailApi.status(mailboxId, nonce, signal()),
+    onSuccess: setReceipt,
+  });
+  const send = useMutation({
+    mutationFn: () =>
+      crmMailApi.send(
+        { ...input(), approved: true, expectedReceiptVersion: receipt?.version },
+        signal()
+      ),
+    onSuccess: (result) => {
+      setReceipt(result.receipt);
+      onRecorded();
+    },
+    onError: () => status.mutate(),
+  });
+  const busy = review.isPending || send.isPending || status.isPending;
+  const reset = () => {
+    setReceipt(undefined);
+    setNonce(crypto.randomUUID());
+    setOpen(false);
+    setRestart(false);
+    setTo("");
+    setSubject("");
+    setText("");
+    review.reset();
+    send.reset();
+    status.reset();
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("crm.mail.compose")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">{t("crm.mail.draftHelp")}</p>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            review.mutate();
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="mail-to">{t("crm.mail.to")}</Label>
+            <Input
+              id="mail-to"
+              type="email"
+              multiple
+              required
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              disabled={!!receipt || busy}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mail-subject">{t("crm.mail.subject")}</Label>
+            <Input
+              id="mail-subject"
+              required
+              maxLength={300}
+              value={subject}
+              onChange={(event) => setSubject(event.target.value)}
+              disabled={!!receipt || busy}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mail-body">{t("crm.mail.body")}</Label>
+            <Textarea
+              id="mail-body"
+              rows={7}
+              maxLength={32768}
+              required
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              disabled={!!receipt || busy}
+            />
+          </div>
+          {review.isError && <ImportError error={review.error} />}
+          <div className="flex flex-wrap gap-2">
+            {!receipt ? (
+              <Button type="submit" variant="accent" disabled={busy}>
+                {t("crm.mail.review")}
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(true)}>
+                {t("crm.mail.showReview")}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => (receipt?.attempts ? setRestart(true) : reset())}
+            >
+              {t("crm.mail.newMessage")}
+            </Button>
+          </div>
+        </form>
+        <Dialog
+          open={open}
+          onOpenChange={(value) => {
+            if (!busy) {setOpen(value);}
+          }}
+        >
+          <DialogContent
+            closeLabel={t("common.close")}
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+          >
+            <DialogHeader>
+              <DialogTitle>{t("crm.mail.review")}</DialogTitle>
+              <DialogDescription>{t("crm.mail.reviewHelp")}</DialogDescription>
+            </DialogHeader>
+            <dl className="space-y-3 break-words text-sm">
+              <div>
+                <dt className="text-muted-foreground">{t("crm.mail.to")}</dt>
+                <dd>{to}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("crm.mail.subject")}</dt>
+                <dd className="font-medium">{subject}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("crm.mail.body")}</dt>
+                <dd className="whitespace-pre-wrap">{text}</dd>
+              </div>
+            </dl>
+            {receipt && (
+              <div role="status" className="rounded-lg border bg-muted p-3 space-y-2 text-sm">
+                <p className="font-medium">{t("crm.mail.states." + receipt.state)}</p>
+                <p>
+                  {t(
+                    receipt.state === "RECORDED" || receipt.state === "ACCEPTED"
+                      ? "crm.mail.acceptedHelp"
+                      : receipt.state === "UNCERTAIN"
+                        ? "crm.mail.uncertainHelp"
+                        : "crm.mail.statusHelp"
+                  )}
+                </p>
+              </div>
+            )}
+            {send.isError && <ImportError error={send.error} />}
+            {status.isError && <ImportError error={status.error} />}
+            <div className="flex flex-wrap gap-2">
+              {receipt?.canRetry && (
+                <Button variant="accent" disabled={busy} onClick={() => send.mutate()}>
+                  {t(
+                    receipt.state === "PREPARED"
+                      ? "crm.mail.approveSend"
+                      : receipt.state === "ACCEPTED"
+                        ? "crm.mail.finishRecording"
+                        : "crm.mail.retrySame"
+                  )}
+                </Button>
+              )}
+              {receipt && (
+                <Button variant="outline" disabled={busy} onClick={() => status.mutate()}>
+                  {t("crm.mail.refreshStatus")}
+                </Button>
+              )}
+              <Button variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
+                {t("common.close")}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={restart} onOpenChange={setRestart}>
+          <DialogContent closeLabel={t("common.close")}>
+            <DialogHeader>
+              <DialogTitle>{t("crm.mail.newMessage")}</DialogTitle>
+              <DialogDescription>{t("crm.mail.newMessageWarning")}</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setRestart(false)}>
+                {t("common.cancel")}
+              </Button>
+              <Button variant="accent" onClick={reset}>
+                {t("crm.mail.startNew")}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
+  );
+}

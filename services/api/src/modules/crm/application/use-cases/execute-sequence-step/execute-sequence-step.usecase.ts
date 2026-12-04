@@ -159,10 +159,10 @@ export class ExecuteSequenceStepUseCase extends BaseUseCase<
         type: "COMMUNICATION",
         channelKey: "email",
         direction: "OUTBOUND",
-        communicationStatus: "SENT",
-        subject: `[Auto Email] ${activityBase.subject}`,
+        communicationStatus: "DRAFT",
+        subject: activityBase.subject,
+        metadata: { requiresMailboxApproval: true, scheduledBySequence: true },
       });
-      activity.complete(now, now);
       await this.activityRepo.create(enrollment.tenantId, activity);
     } else if (currentStep.type === "EMAIL_MANUAL") {
       const activity = ActivityEntity.create({

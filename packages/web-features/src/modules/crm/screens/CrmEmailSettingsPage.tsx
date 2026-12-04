@@ -1,7 +1,5 @@
-import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Loader2, Mail, Plug } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -12,300 +10,203 @@ import {
   CardTitle,
   Input,
   Label,
+  LoadingSkeleton,
 } from "@corely/ui";
-import type { IntegrationConnectionDto } from "@corely/contracts";
+import { CrudListPageLayout } from "@corely/web-shared/shared/crud";
 import { integrationsApi } from "@corely/web-shared/lib/integrations-api";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
-import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
-
-const DEFAULT_FROM_ADDRESS = "nails@corely.one";
-
-const readConfigString = (config: Record<string, unknown>, key: string): string | null => {
-  const value = config[key];
-  if (typeof value !== "string") {
-    return null;
-  }
-  const normalized = value.trim();
-  return normalized.length > 0 ? normalized : null;
-};
-
+import { CrmMailboxAccess } from "../components/crm-mailbox-access";
+import { ImportError } from "../components/crm-import-ui";
 export default function CrmEmailSettingsPage() {
-  const uiCopy = useUiCopy("ui.crm-crmemailsettingspage");
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { activeWorkspaceId, isLoading: isWorkspaceLoading } = useWorkspace();
-
-  const [displayName, setDisplayName] = useState("CRM Resend");
-  const [fromAddress, setFromAddress] = useState(DEFAULT_FROM_ADDRESS);
-  const [replyTo, setReplyTo] = useState(DEFAULT_FROM_ADDRESS);
-  const [apiKey, setApiKey] = useState("");
-
-  const { data: connections = [], isLoading: isLoadingConnections } = useQuery({
-    queryKey: ["integration-connections", "resend", activeWorkspaceId],
+  const { t } = useTranslation(),
+    { key } = useCrmSearchScope(),
+    grants = useEffectivePermissions();
+  const scope = JSON.stringify(key());
+  const manage =
+    hasPermission(grants.data?.permissions, "settings.integrations.manage") &&
+    hasPermission(grants.data?.permissions, "crm.mailboxes.manage");
+  if (grants.isPending)
+    {return <LoadingSkeleton variant="detail" className="p-6" label={t("common.loading")} />;}
+  if (grants.isError)
+    {return <ImportError error={grants.error} retry={() => void grants.refetch()} />;}
+  if (!manage)
+    {return (
+      <p role="alert" className="p-6">
+        {t("crm.mail.denied")}
+      </p>
+    );}
+  return <SettingsContent key={scope} />;
+}
+function SettingsContent() {
+  const { t } = useTranslation(),
+    { activeWorkspaceId } = useWorkspace(),
+    { key } = useCrmSearchScope();
+  const client = useQueryClient();
+  const [name, setName] = useState(""),
+    [address, setAddress] = useState(""),
+    [replyTo, setReplyTo] = useState(""),
+    [secret, setSecret] = useState("");
+  const [saved, setSaved] = useState(false),
+    [checked, setChecked] = useState(false);
+  const queryKey = key("mail-connections", "resend");
+  const connections = useQuery({
+    queryKey,
     queryFn: () =>
-      integrationsApi.listConnections({
-        workspaceId: activeWorkspaceId ?? undefined,
-        kind: "resend",
-      }),
-    enabled: Boolean(activeWorkspaceId),
+      integrationsApi.listConnections({ workspaceId: activeWorkspaceId!, kind: "resend" }),
+    enabled: !!activeWorkspaceId,
+    meta: { persist: false },
   });
-
-  const activeConnection = useMemo<IntegrationConnectionDto | null>(() => {
-    if (connections.length === 0) {
-      return null;
-    }
-    return connections.find((connection) => connection.status === "active") ?? connections[0];
-  }, [connections]);
-
+  const connection =
+    connections.data?.find((row) => row.status === "active") || connections.data?.[0] || null;
   useEffect(() => {
-    if (!activeConnection) {
-      setDisplayName("CRM Resend");
-      setFromAddress(DEFAULT_FROM_ADDRESS);
-      setReplyTo(DEFAULT_FROM_ADDRESS);
-      return;
-    }
-
-    const config = activeConnection.config ?? {};
-    setDisplayName(activeConnection.displayName ?? "CRM Resend");
-    setFromAddress(
-      readConfigString(config, "fromAddress") ??
-        readConfigString(config, "from") ??
-        DEFAULT_FROM_ADDRESS
-    );
-    setReplyTo(
-      readConfigString(config, "replyTo") ??
-        readConfigString(config, "reply_to") ??
-        readConfigString(config, "fromAddress") ??
-        DEFAULT_FROM_ADDRESS
-    );
-  }, [activeConnection]);
-
-  const saveMutation = useMutation({
+    const config = connection?.config || {};
+    setName(connection?.displayName || "");
+    setAddress(typeof config.fromAddress === "string" ? config.fromAddress : "");
+    setReplyTo(typeof config.replyTo === "string" ? config.replyTo : "");
+    setSecret("");
+    setSaved(false);
+    setChecked(false);
+  }, [connection]);
+  const save = useMutation({
     mutationFn: async () => {
-      if (!activeWorkspaceId) {
-        throw new Error(t("crm.emailSettings.errors.selectWorkspace"));
-      }
-
-      const normalizedDisplayName = displayName.trim() || t("crm.emailSettings.defaultDisplayName");
-      const normalizedFrom = fromAddress.trim() || DEFAULT_FROM_ADDRESS;
-      const normalizedReplyTo = replyTo.trim() || undefined;
-      const normalizedApiKey = apiKey.trim();
-
-      if (!activeConnection) {
-        if (!normalizedApiKey) {
-          throw new Error(t("crm.emailSettings.errors.apiKeyRequired"));
-        }
-
-        return integrationsApi.createConnection({
-          workspaceId: activeWorkspaceId,
-          kind: "resend",
-          authMethod: "api_key",
-          displayName: normalizedDisplayName,
-          config: {
-            fromAddress: normalizedFrom,
-            ...(normalizedReplyTo ? { replyTo: normalizedReplyTo } : {}),
-          },
-          secret: normalizedApiKey,
-        });
-      }
-
-      return integrationsApi.updateConnection(activeConnection.id, {
-        displayName: normalizedDisplayName,
-        status: "active",
-        config: {
-          ...activeConnection.config,
-          fromAddress: normalizedFrom,
-          ...(normalizedReplyTo ? { replyTo: normalizedReplyTo } : {}),
-        },
-        ...(normalizedApiKey ? { secret: normalizedApiKey } : {}),
+      const config = {
+        fromAddress: address.trim(),
+        ...(replyTo.trim() ? { replyTo: replyTo.trim() } : {}),
+      };
+      if (connection)
+        {return integrationsApi.updateConnection(connection.id, {
+          displayName: name.trim() || t("crm.emailSettings.defaultDisplayName"),
+          status: "active",
+          config,
+          ...(secret.trim() ? { secret: secret.trim() } : {}),
+        });}
+      return integrationsApi.createConnection({
+        workspaceId: activeWorkspaceId!,
+        kind: "resend",
+        authMethod: "api_key",
+        displayName: name.trim() || t("crm.emailSettings.defaultDisplayName"),
+        config,
+        secret: secret.trim(),
       });
     },
     onSuccess: async () => {
-      setApiKey("");
-      toast.success(t("crm.emailSettings.saved"));
-      await queryClient.invalidateQueries({
-        queryKey: ["integration-connections", "resend", activeWorkspaceId],
-      });
-    },
-    onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : t("crm.emailSettings.errors.saveFailed")
-      );
+      setSecret("");
+      await client.invalidateQueries({ queryKey });
+      setSaved(true);
     },
   });
-
-  const testMutation = useMutation({
-    mutationFn: async () => {
-      if (!activeConnection) {
-        throw new Error(t("crm.emailSettings.errors.saveConnectionFirst"));
-      }
-      return integrationsApi.testConnection(activeConnection.id);
-    },
-    onSuccess: (result) => {
-      if (result.ok) {
-        toast.success(t("crm.emailSettings.connectionValid"));
-        return;
-      }
-      toast.error(
-        result.detail ?? result.code ?? t("crm.emailSettings.errors.connectionTestFailed")
-      );
-    },
-    onError: (error) => {
-      toast.error(
-        error instanceof Error ? error.message : t("crm.emailSettings.errors.connectionTestFailed")
-      );
-    },
+  const test = useMutation({
+    mutationFn: () => integrationsApi.testConnection(connection!.id),
+    onSuccess: (result) => setChecked(result.ok),
   });
-
-  const webhookUrl = `${
-    import.meta.env.VITE_API_BASE_URL || "http://localhost:3000"
-  }/webhooks/resend/inbound`;
-
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in max-w-3xl mx-auto">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/crm/sequences")}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h1 className="text-h1 text-foreground">{t("crm.emailSettings.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("crm.emailSettings.subtitle")}</p>
-        </div>
+    <CrudListPageLayout title={t("crm.emailSettings.title")} subtitle={t("crm.mail.settingsHelp")}>
+      <div className="max-w-3xl space-y-6 p-4 sm:p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("crm.emailSettings.connectionTitle")}</CardTitle>
+            <CardDescription>{t("crm.mail.connectionHelp")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {connections.isPending ? (
+              <LoadingSkeleton variant="detail" label={t("common.loading")} />
+            ) : connections.isError ? (
+              <ImportError error={connections.error} retry={() => void connections.refetch()} />
+            ) : (
+              <form
+                className="space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setSaved(false);
+                  setChecked(false);
+                  save.mutate();
+                }}
+              >
+                <div className="space-y-2">
+                  <Label htmlFor="mail-name">{t("crm.emailSettings.connectionName")}</Label>
+                  <Input
+                    id="mail-name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    maxLength={200}
+                  />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="mail-from">{t("crm.emailSettings.fromAddress")}</Label>
+                    <Input
+                      id="mail-from"
+                      type="email"
+                      required
+                      value={address}
+                      onChange={(event) => setAddress(event.target.value)}
+                      placeholder="sales@example.com"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="mail-reply">{t("crm.emailSettings.replyToAddress")}</Label>
+                    <Input
+                      id="mail-reply"
+                      type="email"
+                      value={replyTo}
+                      onChange={(event) => setReplyTo(event.target.value)}
+                      placeholder="sales@example.com"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="mail-secret">{t("crm.emailSettings.apiKeyLabel")}</Label>
+                  <Input
+                    id="mail-secret"
+                    type="password"
+                    autoComplete="new-password"
+                    required={!connection}
+                    value={secret}
+                    onChange={(event) => setSecret(event.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("crm.emailSettings.apiKeyLeaveBlank")}
+                  </p>
+                </div>
+                {save.isError && <ImportError error={save.error} />}
+                {test.isError && <ImportError error={test.error} />}
+                {test.data && !test.data.ok && (
+                  <p role="alert" className="text-sm">
+                    {t("crm.mail.configInvalid")}
+                  </p>
+                )}
+                {(saved || checked) && (
+                  <p role="status" className="text-sm">
+                    {t(checked ? "crm.mail.configChecked" : "crm.emailSettings.saved")}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="accent"
+                    type="submit"
+                    disabled={!activeWorkspaceId || save.isPending || test.isPending}
+                  >
+                    {t("common.save")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={!connection || save.isPending || test.isPending}
+                    onClick={() => test.mutate()}
+                  >
+                    {t("crm.mail.checkConfig")}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+        {!connections.isPending && !connections.isError && (
+          <CrmMailboxAccess connection={connection} address={address} />
+        )}
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Mail className="h-4 w-4" />
-            {t("crm.emailSettings.connectionTitle")}
-          </CardTitle>
-          <CardDescription>
-            {t("crm.emailSettings.connectionDescription")} <code>{DEFAULT_FROM_ADDRESS}</code>.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <Label htmlFor="crm-resend-display-name">{t("crm.emailSettings.connectionName")}</Label>
-            <Input
-              id="crm-resend-display-name"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-              placeholder={t("crm.emailSettings.defaultDisplayName")}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="crm-resend-from">{t("crm.emailSettings.fromAddress")}</Label>
-              <Input
-                id="crm-resend-from"
-                value={fromAddress}
-                onChange={(event) => setFromAddress(event.target.value)}
-                placeholder={DEFAULT_FROM_ADDRESS}
-              />
-            </div>
-            <div>
-              <Label htmlFor="crm-resend-reply-to">{t("crm.emailSettings.replyToAddress")}</Label>
-              <Input
-                id="crm-resend-reply-to"
-                value={replyTo}
-                onChange={(event) => setReplyTo(event.target.value)}
-                placeholder={DEFAULT_FROM_ADDRESS}
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="crm-resend-api-key">
-              {t("crm.emailSettings.apiKeyLabel")}{" "}
-              {activeConnection ? `(${t("crm.emailSettings.apiKeyLeaveBlank")})` : ""}
-            </Label>
-            <Input
-              id="crm-resend-api-key"
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder={t("crm.emailSettings.apiKeyPlaceholder")}
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="accent"
-              onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending || isWorkspaceLoading || isLoadingConnections}
-            >
-              {saveMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" />
-              )}
-              {t("common.save")}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => testMutation.mutate()}
-              disabled={
-                testMutation.isPending ||
-                saveMutation.isPending ||
-                !activeConnection ||
-                isWorkspaceLoading ||
-                isLoadingConnections
-              }
-            >
-              {testMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plug className="h-4 w-4" />
-              )}
-              {t("crm.emailSettings.testConnection")}
-            </Button>
-          </div>
-
-          {!activeWorkspaceId && (
-            <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
-              {t("crm.emailSettings.noWorkspace")}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("crm.emailSettings.inboundWebhookTitle")}</CardTitle>
-          <CardDescription>{t("crm.emailSettings.inboundWebhookDescription")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <code className="block text-xs rounded bg-muted px-3 py-2 break-all">{webhookUrl}</code>
-          <p className="text-xs text-muted-foreground">
-            {t("crm.emailSettings.tenantResolution")} <code>?tenantId=&lt;tenant-id&gt;</code>
-            {" " + uiCopy("if-needed")}
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("crm.emailSettings.setupGuideTitle")}</CardTitle>
-          <CardDescription>{t("crm.emailSettings.setupGuideDescription")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <ol className="list-decimal pl-5 space-y-1">
-            <li>{t("crm.emailSettings.guide.step1")}</li>
-            <li>{t("crm.emailSettings.guide.step2")}</li>
-            <li>
-              {t("crm.emailSettings.guide.step3")} <code>{uiCopy("email-received")}</code>.
-            </li>
-            <li>{t("crm.emailSettings.guide.step4")}</li>
-          </ol>
-          <p className="text-xs text-muted-foreground">
-            {t("crm.emailSettings.guide.localhostNotePrefix")} <code>http://localhost</code>{" "}
-            {t("crm.emailSettings.guide.localhostNoteSuffix")}
-          </p>
-        </CardContent>
-      </Card>
-    </div>
+    </CrudListPageLayout>
   );
 }

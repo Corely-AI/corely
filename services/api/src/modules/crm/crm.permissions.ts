@@ -5,6 +5,11 @@ export const crmPermissions: PermissionGroup[] = [
     id: "crm",
     label: "CRM",
     permissions: [
+      { key: "crm.mailboxes.manage", group: "crm", label: "Manage mailbox access", danger: true },
+      { key: "crm.mail.read", group: "crm", label: "Read approved mailboxes", danger: true },
+      { key: "crm.mail.send", group: "crm", label: "Send approved mailbox messages", danger: true },
+      { key: "crm.calendar.read", group: "crm", label: "Read CRM calendar" },
+      { key: "crm.calendar.manage", group: "crm", label: "Manage CRM meetings" },
       {
         key: "crm.exports.manage",
         group: "crm",

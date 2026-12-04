@@ -7,10 +7,11 @@ import {
   type UseCaseContext,
   type UseCaseError,
   ValidationError,
+  ForbiddenError,
   ok,
 } from "@corely/kernel";
 import type { CreateCrmMailboxInput, CreateCrmMailboxOutput } from "@corely/contracts";
-import { IntegrationConnectionResolverService } from "../../../integrations";
+import { MailboxPolicyService } from "../services/mailbox-policy.service";
 import {
   CRM_MAILBOX_REPOSITORY_PORT,
   type CrmMailboxRepositoryPort,
@@ -25,7 +26,7 @@ export class CreateCrmMailboxUseCase extends BaseUseCase<
   constructor(
     @Inject(CRM_MAILBOX_REPOSITORY_PORT)
     private readonly repository: CrmMailboxRepositoryPort,
-    private readonly resolver: IntegrationConnectionResolverService
+    private readonly policy: MailboxPolicyService
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -38,13 +39,24 @@ export class CreateCrmMailboxUseCase extends BaseUseCase<
       throw new ValidationError("workspaceId is required");
     }
 
-    const resolved = await this.resolver.resolveById(ctx.tenantId!, input.integrationConnectionId);
+    const actor = await this.policy.assertManager(ctx);
+    if (input.workspaceId !== actor.workspaceId)
+      {throw new ForbiddenError("Mailbox workspace must match the current workspace");}
+    const descriptor = await this.policy.connection(
+      {
+        tenantId: actor.tenantId,
+        workspaceId: actor.workspaceId,
+        integrationConnectionId: input.integrationConnectionId,
+        address: input.address,
+      },
+      true
+    );
 
     const mailbox = await this.repository.createMailbox({
       tenantId: ctx.tenantId!,
       workspaceId: input.workspaceId,
       integrationConnectionId: input.integrationConnectionId,
-      providerKind: resolved.connection.toObject().kind,
+      providerKind: descriptor.kind,
       address: input.address,
       displayName: input.displayName,
     });

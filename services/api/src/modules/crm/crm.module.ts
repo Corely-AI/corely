@@ -1,3 +1,7 @@
+import { CrmCalendarService } from "./application/services/crm-calendar.service";
+import { CRM_CALENDAR_PORT } from "./application/ports/crm-calendar.port";
+import { ExtKvCrmCalendarAdapter } from "./infrastructure/prisma/ext-kv-crm-calendar.adapter";
+import { CrmSharedCommunicationService } from "./application/services/crm-shared-communication.service";
 import { CrmCustomFieldsService } from "./application/services/crm-custom-fields.service";
 import { CRM_SEARCH_PROVIDERS } from "./crm-search.providers";
 import { CrmJobAccessService } from "./application/services/crm-job-access.service";
@@ -41,6 +45,10 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
   providers: [
     CrmJobAccessService,
     CrmCustomFieldsService,
+    CrmCalendarService,
+    ExtKvCrmCalendarAdapter,
+    { provide: CRM_CALENDAR_PORT, useExisting: ExtKvCrmCalendarAdapter },
+    CrmSharedCommunicationService,
     ...CRM_CORE_PROVIDERS,
     ...CRM_AI_PROVIDERS,
     ...CRM_IMPORT_PROVIDERS,
@@ -49,6 +57,8 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [
+    CrmSharedCommunicationService,
+    CrmJobAccessService,
     CrmApplication,
     CrmImportService,
     CrmImportRunnerService,
