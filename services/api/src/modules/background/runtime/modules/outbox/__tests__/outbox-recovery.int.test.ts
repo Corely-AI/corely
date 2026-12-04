@@ -3,7 +3,7 @@ import { EnvService, envSchema } from "@corely/config";
 import { OutboxRepository, PrismaService } from "@corely/data";
 import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { OutboxPollerService } from "./outbox-poller.service";
+import { OutboxPollerService } from "../outbox-poller.service";
 
 const url = process.env.OUTBOX_RECOVERY_TEST_DATABASE_URL;
 const disposable =

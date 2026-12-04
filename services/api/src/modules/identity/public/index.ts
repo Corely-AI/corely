@@ -12,3 +12,5 @@ export {
   USER_REPOSITORY_TOKEN,
   type UserRepositoryPort,
 } from "../application/ports/user-repository.port";
+export { ActiveTenantQuery } from "../infrastructure/prisma-active-tenant.query";
+export { PortalIdentityQuery } from "../infrastructure/portal-identity-query";

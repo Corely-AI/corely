@@ -1,3 +1,4 @@
+import { ActiveWorkspaceQuery } from "@/modules/workspaces/public";
 import { Module, Logger, InternalServerErrorException, Inject } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { DataModule } from "@corely/data";
@@ -46,6 +47,7 @@ async function launchBrowserWithTimeout(timeoutMs: number): Promise<Browser> {
 @Module({
   imports: [DataModule, DocumentsModule, NotificationsModule, InvoicePdfStorageModule],
   providers: [
+    ActiveWorkspaceQuery,
     InvoiceReminderRunnerService,
     PrismaInvoicePdfModelAdapter,
     { provide: INVOICE_PDF_MODEL_PORT, useExisting: PrismaInvoicePdfModelAdapter },

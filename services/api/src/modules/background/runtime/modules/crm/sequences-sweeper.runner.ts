@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { SequenceScheduleQuery } from "@/modules/crm/public";
 import { Runner, RunnerReport, TickContext } from "../../application/runner.interface";
 import {
   JOB_SCHEDULER_PORT,
@@ -16,7 +16,7 @@ export class SequencesSweeperRunnerService implements Runner {
   public readonly singletonLockKey = "worker:scheduler:sequences_sweep";
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly schedule: SequenceScheduleQuery,
     @Inject(JOB_SCHEDULER_PORT) private readonly jobScheduler: JobSchedulerPort
   ) {}
 
@@ -25,27 +25,7 @@ export class SequencesSweeperRunnerService implements Runner {
     const maxItems = Math.min(SWEEPER_MAX_ITEMS, Math.max(1, ctx.budgets.perRunnerMaxItems));
     const deadlineMs = startedAtMs + Math.min(SWEEPER_MAX_MS, ctx.budgets.perRunnerMaxMs);
 
-    const due = await this.prisma.sequenceEnrollment.findMany({
-      where: {
-        status: "ACTIVE",
-        nextExecutionAt: { lte: new Date() },
-      },
-      include: {
-        sequence: {
-          include: {
-            steps: {
-              orderBy: { stepOrder: "asc" },
-              select: {
-                id: true,
-                stepOrder: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: { nextExecutionAt: "asc" },
-      take: maxItems,
-    });
+    const due = await this.schedule.listDue(new Date(), maxItems);
 
     let scheduledCount = 0;
     let skippedCount = 0;

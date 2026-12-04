@@ -1,13 +1,23 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { PrismaService } from "@corely/data";
-import { PrismaCashRepository } from "../../infrastructure/adapters/prisma-cash-repository.adapter";
-import { ConfirmCashEntryUseCase } from "./confirm-cash-entry.usecase";
-import { ConfirmHandoffUseCase } from "./confirm-handoff.usecase";
-import { PrismaUnitOfWork } from "@corely/data";
-import { createIdempotencyKey } from "@corely/api-client";
-import { ValidationError, ok, isOk, isErr } from "@corely/kernel";
+import { randomUUID } from "node:crypto";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { getPrismaClient, PrismaUnitOfWork, type PrismaService } from "@corely/data";
+import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
+import { PrismaCashRepository } from "../infrastructure/adapters/prisma-cash-repository.adapter";
+import { ConfirmCashEntryUseCase } from "../application/use-cases/confirm-cash-entry.usecase";
+import { ConfirmHandoffUseCase } from "../application/use-cases/confirm-handoff.usecase";
+import {
+  ValidationError,
+  ok,
+  isOk,
+  isErr,
+  type TransactionContext,
+  type UseCaseContext,
+} from "@corely/kernel";
+
+vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 
 describe("ConfirmHandoffUseCase Integration", () => {
+  let db: PostgresTestDb;
   let prisma: PrismaService;
   let handoffRepo: PrismaCashRepository;
   let confirmationRepo: PrismaCashRepository;
@@ -21,16 +31,8 @@ describe("ConfirmHandoffUseCase Integration", () => {
   const conversationId = "int-conv-1";
 
   beforeAll(async () => {
-    // Override the DB URL to ensure we connect to E2E
-    process.env.DATABASE_URL = "postgresql://hadoan@localhost:5432/corely_cash_e2e?schema=public";
-    prisma = new PrismaService();
-    // Assuming DB is already migrated and empty (e2e db)
-    await prisma.cashWorkspaceHandoff.deleteMany({});
-    await prisma.cashEntryConfirmation.deleteMany({});
-    await prisma.cashEntry.deleteMany({});
-    await prisma.cashRegister.deleteMany({});
-    await prisma.workspace.deleteMany({ where: { id: workspaceId } });
-    await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    db = await createTestDb();
+    prisma = db.client;
 
     // Seed required relations
     await prisma.tenant.create({
@@ -69,19 +71,19 @@ describe("ConfirmHandoffUseCase Integration", () => {
 
     // Mock confirmCashEntryUseCase to simulate a delay and create an entry
     confirmCashEntryUseCase = {
-      execute: async (input: any, ctx: any) => {
+      execute: async (_input: unknown, ctx: UseCaseContext & { tx: TransactionContext }) => {
         // Sleep for 50ms to ensure overlap
         await new Promise((r) => setTimeout(r, 50));
 
         // Use the passed transaction to create an entry
-        await (ctx.tx as any).cashEntry.create({
+        await getPrismaClient(prisma, ctx.tx).cashEntry.create({
           data: {
-            id: createIdempotencyKey(),
+            id: randomUUID(),
             tenantId,
             workspaceId,
             registerId,
             dayKey: "2026-07-27",
-            entryNo: Math.floor(Math.random() * 1000000),
+            entryNo: 1,
             occurredAt: new Date(),
             type: "SALE_CASH",
             amountCents: 1000,
@@ -97,7 +99,7 @@ describe("ConfirmHandoffUseCase Integration", () => {
 
         return ok({ entryId: "fake-entry-id" });
       },
-    } as any;
+    } as unknown as ConfirmCashEntryUseCase;
 
     useCase = new ConfirmHandoffUseCase(
       handoffRepo,
@@ -108,7 +110,8 @@ describe("ConfirmHandoffUseCase Integration", () => {
   });
 
   afterAll(async () => {
-    await prisma.$disconnect();
+    await db?.down();
+    await stopSharedContainer();
   });
 
   it("should block concurrent confirmations on the same handoff", async () => {
@@ -154,8 +157,8 @@ describe("ConfirmHandoffUseCase Integration", () => {
       expiresAt: new Date(Date.now() + 100000),
     });
 
-    const idempotencyKey = createIdempotencyKey();
-    const ctx = {
+    const idempotencyKey = randomUUID();
+    const ctx: UseCaseContext = {
       tenantId,
       workspaceId,
       userId: "user-1",
@@ -181,10 +184,9 @@ describe("ConfirmHandoffUseCase Integration", () => {
     expect(successCount).toBe(1);
     expect(errorCount).toBe(1);
 
-    if (isErr(res1)) {
-      expect(res1.error).toBeInstanceOf(ValidationError);
-      expect(res1.error.message).toBe("Handoff has already been consumed");
-    }
+    const rejected = [res1, res2].find(isErr);
+    expect(rejected?.error).toBeInstanceOf(ValidationError);
+    expect(rejected?.error.message).toBe("Handoff has already been consumed");
     if (isErr(res2)) {
       expect(res2.error).toBeInstanceOf(ValidationError);
       expect(res2.error.message).toBe("Handoff has already been consumed");

@@ -1,3 +1,5 @@
+import { CHANNEL_REGISTRY_QUERY } from "./application/ports/channel-registry-query.port";
+import { PrismaChannelRegistryQuery } from "./infrastructure/prisma/prisma-channel-registry-query.adapter";
 import { CRM_ACTIVITY_COMMAND_PROVIDERS } from "./crm-activity-command.providers";
 import { CrmRecordLinksService } from "./application/services/crm-record-links.service";
 import { CrmIdentityQueryService } from "./application/services/crm-identity-query.service";
@@ -99,6 +101,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   { provide: DEAL_VIEW_REPO, useClass: PrismaDealViewRepoAdapter },
   DealBoardService,
   CrmIdentityQueryService,
+  { provide: CHANNEL_REGISTRY_QUERY, useClass: PrismaChannelRegistryQuery },
   ChannelCatalogService,
   DealPipelineService,
   DealTransitionService,

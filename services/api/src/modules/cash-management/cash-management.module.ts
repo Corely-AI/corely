@@ -1,3 +1,6 @@
+import { CopilotConversationStore, PrismaCopilotConversationStore } from "../ai-copilot/public";
+import { CashMovementResolutionStore } from "./application/ports/cash-movement-resolution.store";
+import { PrismaCashMovementResolutionStore } from "./infrastructure/adapters/prisma-cash-movement-resolution.store";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { IdentityModule } from "../identity";
@@ -63,6 +66,8 @@ import { ConfirmHandoffUseCase } from "./application/use-cases/confirm-handoff.u
   imports: [DataModule, KernelModule, IdentityModule, DocumentsModule, BillingModule, TaxModule],
   controllers: [CashManagementController, CashAssistantWorkspaceController],
   providers: [
+    { provide: CashMovementResolutionStore, useClass: PrismaCashMovementResolutionStore },
+    { provide: CopilotConversationStore, useClass: PrismaCopilotConversationStore },
     PrismaCashRepository,
     PrismaCashWorkspaceRepository,
     { provide: CASH_REGISTER_REPO, useExisting: PrismaCashRepository },

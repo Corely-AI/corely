@@ -17,9 +17,8 @@ import type {
   CashDayCloseRevisionEntity,
   CashExportArtifactEntity,
   CashRegisterEntity,
-  CashAssistantWorkspaceEntity,
-  CashAssistantWorkspaceType,
 } from "../../domain/entities";
+export type { CashWorkspaceRepoPort, CreateWorkspaceRecord } from "./cash-workspace.port";
 export type {
   CashWorkspaceHandoffRepoPort,
   CreateCashWorkspaceHandoffRecord,
@@ -416,49 +415,6 @@ export interface CashConfirmationRepoPort {
     id: string,
     tx?: TransactionContext
   ): Promise<void>;
-}
-
-export type CreateWorkspaceRecord = {
-  tenantId: string;
-  workspaceId: string;
-  registerId: string | null;
-  locationId: string | null;
-  type: CashAssistantWorkspaceType;
-  businessDate: Date | null;
-  businessMonth: Date | null;
-  conversationId: string;
-  cashDayId: string | null;
-  createdByUserId: string;
-};
-
-export interface CashWorkspaceRepoPort {
-  createWorkspace(
-    data: CreateWorkspaceRecord,
-    tx?: TransactionContext
-  ): Promise<CashAssistantWorkspaceEntity>;
-
-  findCanonicalWorkspace(
-    tenantId: string,
-    workspaceId: string,
-    registerId: string | null,
-    type: CashAssistantWorkspaceType,
-    businessDate: Date | null,
-    businessMonth: Date | null,
-    tx?: TransactionContext
-  ): Promise<CashAssistantWorkspaceEntity | null>;
-
-  findWorkspaceByConversationId(
-    tenantId: string,
-    workspaceId: string,
-    conversationId: string,
-    tx?: TransactionContext
-  ): Promise<CashAssistantWorkspaceEntity | null>;
-
-  listWorkspaces(
-    tenantId: string,
-    workspaceId: string,
-    tx?: TransactionContext
-  ): Promise<CashAssistantWorkspaceEntity[]>;
 }
 
 export type CashExportPayload = {

@@ -1,3 +1,5 @@
+import { TENANT_FEATURE_OVERRIDES } from "@/modules/platform-entitlements/application/tenant-feature-overrides.port";
+import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -70,10 +72,17 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     });
     catalog = new FeatureCatalogService(registry);
     catalog.compileCatalog();
-    service = new TenantEntitlementsService(f.prisma, catalog, enable, audit, undefined, installs);
+    service = new TenantEntitlementsService(
+      new PrismaTenantFeatureOverrides(f.prisma),
+      catalog,
+      enable,
+      audit,
+      undefined,
+      installs
+    );
     // A second process-equivalent instance must see changes without invalidation calls.
     const second = new TenantEntitlementsService(
-      f.prisma,
+      new PrismaTenantFeatureOverrides(f.prisma),
       catalog,
       enable,
       audit,
@@ -127,6 +136,7 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
           ),
         },
         { provide: GetEffectivePermissionsUseCase, useValue: permissions },
+        { provide: TENANT_FEATURE_OVERRIDES, useClass: PrismaTenantFeatureOverrides },
         TenantEntitlementsService,
         GetAppManagementLinkUseCase,
         { provide: PrismaService, useValue: f.prisma },

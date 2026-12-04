@@ -1,3 +1,4 @@
+import { publicWorkspaceLookupProvider } from "@/modules/workspaces/public";
 import { Module, NestModule, MiddlewareConsumer, RequestMethod } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { EnvModule } from "@corely/config";
@@ -71,6 +72,7 @@ import { SignModule } from "./modules/sign/sign.module";
   controllers: [AppController],
   providers: [
     TraceIdService,
+    publicWorkspaceLookupProvider,
     PublicWorkspaceResolver,
     {
       provide: APP_INTERCEPTOR,

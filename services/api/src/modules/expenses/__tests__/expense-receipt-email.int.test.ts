@@ -1,3 +1,4 @@
+import { PrismaSourceTaxSnapshotWriter } from "@/modules/tax/public";
 import { randomUUID, createHmac } from "node:crypto";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
@@ -79,7 +80,7 @@ describe.skipIf(!database)("emailed expenses in disposable PostgreSQL", () => {
       new CustomFieldIndexRepository(prisma),
       { setEntityAssignments: unexpected, deleteEntityAssignments: unexpected },
       { setEntityValues: unexpected, deleteEntityValues: unexpected },
-      prisma,
+      new PrismaSourceTaxSnapshotWriter(prisma),
       { sumGiftsByRecipientForYear: async () => 0 }
     );
     const transition = new TransitionExpenseUseCase(repo, audit, outbox);

@@ -1,6 +1,10 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Inject } from "@nestjs/common";
 import type { ChannelDefinition, SystemChannelTemplateDto } from "@corely/contracts";
-import { PrismaService } from "@corely/data";
+import {
+  CHANNEL_REGISTRY_QUERY,
+  type ChannelRegistryQuery,
+  type ChannelRegistryRow,
+} from "./ports/channel-registry-query.port";
 
 const PLACEHOLDER_WHITELIST = [
   "firstName",
@@ -372,23 +376,13 @@ function validateUrlTemplate(url: string) {
 
 @Injectable()
 export class ChannelCatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(@Inject(CHANNEL_REGISTRY_QUERY) private readonly registry: ChannelRegistryQuery) {}
 
   async getChannels(): Promise<ChannelDefinition[]> {
-    let rows: Array<{
-      key: string;
-      displayName: string;
-      category: "EMAIL" | "MESSAGING" | "SOCIAL" | "INTERNAL";
-      capabilities: unknown;
-      defaultProviderKey: string | null;
-      enabled: boolean;
-    }> | null = null;
+    let rows: ChannelRegistryRow[] | null = null;
 
     try {
-      rows = await this.prisma.channelRegistry.findMany({
-        where: { enabled: true },
-        orderBy: { key: "asc" },
-      });
+      rows = await this.registry.listEnabled();
     } catch {
       rows = null;
     }

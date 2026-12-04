@@ -5,7 +5,10 @@ import {
   TENANT_APP_INSTALL_REPOSITORY_TOKEN,
   type TenantAppInstallRepositoryPort,
 } from "../../platform/public";
-import { PrismaService, getPrismaClient } from "@corely/data";
+import {
+  TENANT_FEATURE_OVERRIDES,
+  type TenantFeatureOverrides,
+} from "./tenant-feature-overrides.port";
 import { FeatureCatalogService } from "./feature-catalog.service";
 import {
   type FeatureSource,
@@ -26,7 +29,7 @@ export class TenantEntitlementsService
   implements SignupAppProvisioner, NewTenantSalesAppProvisioner
 {
   constructor(
-    private readonly prisma: PrismaService,
+    @Inject(TENANT_FEATURE_OVERRIDES) private readonly overrides: TenantFeatureOverrides,
     private readonly featureCatalog: FeatureCatalogService,
     private readonly enableApp: EnableAppUseCase,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
@@ -50,9 +53,7 @@ export class TenantEntitlementsService
   ): Promise<TenantEntitlements> {
     // 1. Fetch overrides
 
-    const overrides = await getPrismaClient(this.prisma, tx).tenantFeatureOverride.findMany({
-      where: { tenantId },
-    });
+    const overrides = await this.overrides.list(tenantId, tx);
     const overrideMap = new Map<string, unknown>(
       overrides.map((o) => [o.featureKey, JSON.parse(o.valueJson)])
     );
@@ -205,19 +206,13 @@ export class TenantEntitlementsService
     userId: string,
     tx: TransactionContext
   ): Promise<void> {
-    const prisma = getPrismaClient(this.prisma, tx);
-    const value = { valueJson: JSON.stringify(enabled), updatedBy: userId };
     for (const appId of appIds) {
       const definition = this.featureCatalog.getAppEntitlementDefinition(appId);
       if (!definition) {
         throw new NotFoundException(`App ${appId} not found`);
       }
       const featureKey = definition.enabledFeatureKey;
-      await prisma.tenantFeatureOverride.upsert({
-        where: { tenantId_featureKey: { tenantId, featureKey } },
-        create: { tenantId, featureKey, ...value },
-        update: value,
-      });
+      await this.overrides.set(tenantId, featureKey, enabled, userId, tx);
     }
   }
 
@@ -237,7 +232,6 @@ export class TenantEntitlementsService
     }
 
     await this.withAppAccessLock(tenantId, async (context) => {
-      const tx = getPrismaClient(this.prisma, context);
       const customersKey =
         this.featureCatalog.getAppEntitlementDefinition("parties")?.enabledFeatureKey;
       if (updates.some(({ key, value }) => key === customersKey && value !== true)) {
@@ -250,25 +244,14 @@ export class TenantEntitlementsService
         }
       }
       for (const update of updates) {
-        await tx.tenantFeatureOverride.upsert({
-          where: { tenantId_featureKey: { tenantId, featureKey: update.key } },
-          create: {
-            tenantId,
-            featureKey: update.key,
-            valueJson: JSON.stringify(update.value),
-            updatedBy: userId,
-          },
-          update: { valueJson: JSON.stringify(update.value), updatedBy: userId },
-        });
+        await this.overrides.set(tenantId, update.key, update.value, userId, context);
       }
     });
   }
 
   async resetFeature(tenantId: string, featureKey: string): Promise<void> {
     await this.withAppAccessLock(tenantId, async (tx) => {
-      await getPrismaClient(this.prisma, tx).tenantFeatureOverride.deleteMany({
-        where: { tenantId, featureKey },
-      });
+      await this.overrides.remove(tenantId, featureKey, tx);
     });
   }
 
@@ -278,9 +261,7 @@ export class TenantEntitlementsService
   ): Promise<T> {
     return this.installs
       ? this.installs.withTenantLock(tenantId, action)
-      : this.prisma.$transaction((tx) => action(tx as unknown as TransactionContext), {
-          isolationLevel: "Serializable",
-        });
+      : this.overrides.withinSerializableTransaction(action);
   }
 
   private resolveDependencies(appId: string, visited = new Set<string>()): string[] {

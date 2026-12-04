@@ -1,3 +1,4 @@
+import { PrismaSourceTaxSnapshotWriter } from "@/modules/tax/public";
 import { randomUUID } from "node:crypto";
 import { EMAILED_EXPENSE_PREFIX, type ExpenseMcpDraftCommand } from "@corely/contracts";
 import {
@@ -82,14 +83,14 @@ describe.skipIf(!database)("Expenses-owned MCP operations in disposable PostgreS
         indexes,
         dims,
         customs,
-        prisma,
+        new PrismaSourceTaxSnapshotWriter(prisma),
         gifts
       ),
       new UpdateExpenseUseCase(
         repo,
         audit,
         clock,
-        prisma,
+        new PrismaSourceTaxSnapshotWriter(prisma),
         definitions,
         indexes,
         dims,

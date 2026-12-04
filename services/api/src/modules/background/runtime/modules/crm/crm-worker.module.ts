@@ -1,3 +1,4 @@
+import { SequenceScheduleQuery } from "@/modules/crm/public";
 import { Module } from "@nestjs/common";
 import { EnvModule } from "@corely/config";
 import { CrmSequenceExecutorService } from "./crm-sequence-executor.service";
@@ -7,7 +8,7 @@ import { SequencesSweeperRunnerService } from "./sequences-sweeper.runner";
 @Module({
   imports: [EnvModule],
   controllers: [CrmSequencesInternalController],
-  providers: [CrmSequenceExecutorService, SequencesSweeperRunnerService],
+  providers: [SequenceScheduleQuery, CrmSequenceExecutorService, SequencesSweeperRunnerService],
   exports: [SequencesSweeperRunnerService],
 })
 export class CrmWorkerModule {}

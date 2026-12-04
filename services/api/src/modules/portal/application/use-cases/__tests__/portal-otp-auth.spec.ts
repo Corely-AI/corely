@@ -77,7 +77,12 @@ describe("PortalRequestCodeUseCase", () => {
       mocks.otpRepo as any,
       mocks.emailSender as any,
       mocks.audit as any,
-      mocks.prisma as any,
+      {
+        findLinkedUser: mocks.prisma.user.findFirst,
+      },
+      {
+        listPortalRoles: mocks.prisma.partyRole.findMany,
+      },
       mocks.idGenerator
     );
 
@@ -105,7 +110,8 @@ describe("PortalRequestCodeUseCase", () => {
       mocks.otpRepo as any,
       mocks.emailSender as any,
       mocks.audit as any,
-      mocks.prisma as any,
+      { findLinkedUser: mocks.prisma.user.findFirst },
+      { listPortalRoles: mocks.prisma.partyRole.findMany },
       mocks.idGenerator
     );
 
@@ -140,7 +146,8 @@ describe("PortalRequestCodeUseCase", () => {
       mocks.otpRepo as any,
       mocks.emailSender as any,
       mocks.audit as any,
-      mocks.prisma as any,
+      { findLinkedUser: mocks.prisma.user.findFirst },
+      { listPortalRoles: mocks.prisma.partyRole.findMany },
       mocks.idGenerator
     );
 

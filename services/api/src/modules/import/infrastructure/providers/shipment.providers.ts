@@ -1,19 +1,20 @@
 import { type Provider } from "@nestjs/common";
-import { CreateShipmentUseCase } from "../application/use-cases/create-shipment.usecase";
-import { UpdateShipmentUseCase } from "../application/use-cases/update-shipment.usecase";
-import { ListShipmentsUseCase } from "../application/use-cases/list-shipments.usecase";
-import { GetShipmentUseCase } from "../application/use-cases/get-shipment.usecase";
-import { SubmitShipmentUseCase } from "../application/use-cases/submit-shipment.usecase";
-import { ReceiveShipmentUseCase } from "../application/use-cases/receive-shipment.usecase";
-import { AllocateLandedCostsUseCase } from "../application/use-cases/allocate-landed-costs.usecase";
-import { IMPORT_SHIPMENT_REPOSITORY } from "../application/ports/import-shipment-repository.port";
-import { NestLoggerAdapter } from "../../../shared/adapters/logger/nest-logger.adapter";
-import { ID_GENERATOR_TOKEN } from "../../../shared/ports/id-generator.port";
-import { CLOCK_PORT_TOKEN } from "../../../shared/ports/clock.port";
-import { AUDIT_PORT_TOKEN } from "../../../shared/ports/audit.port";
-import { PrismaService } from "@corely/data";
+import { CreateShipmentUseCase } from "../../application/use-cases/create-shipment.usecase";
+import { UpdateShipmentUseCase } from "../../application/use-cases/update-shipment.usecase";
+import { ListShipmentsUseCase } from "../../application/use-cases/list-shipments.usecase";
+import { GetShipmentUseCase } from "../../application/use-cases/get-shipment.usecase";
+import { SubmitShipmentUseCase } from "../../application/use-cases/submit-shipment.usecase";
+import { ReceiveShipmentUseCase } from "../../application/use-cases/receive-shipment.usecase";
+import { AllocateLandedCostsUseCase } from "../../application/use-cases/allocate-landed-costs.usecase";
+import { IMPORT_SHIPMENT_REPOSITORY } from "../../application/ports/import-shipment-repository.port";
+import { NestLoggerAdapter } from "../../../../shared/adapters/logger/nest-logger.adapter";
+import { ID_GENERATOR_TOKEN } from "../../../../shared/ports/id-generator.port";
+import { CLOCK_PORT_TOKEN } from "../../../../shared/ports/clock.port";
+import { AUDIT_PORT_TOKEN } from "../../../../shared/ports/audit.port";
+import { LandedCostLotPort, PrismaLandedCostLotAdapter } from "../../../inventory/public";
 
 export const importShipmentUseCaseProviders: Provider[] = [
+  { provide: LandedCostLotPort, useClass: PrismaLandedCostLotAdapter },
   {
     provide: CreateShipmentUseCase,
     useFactory: (logger, repo, idGenerator, clock, audit) => {
@@ -92,13 +93,13 @@ export const importShipmentUseCaseProviders: Provider[] = [
   },
   {
     provide: AllocateLandedCostsUseCase,
-    useFactory: (logger, repo, clock, audit, prisma) => {
+    useFactory: (logger, repo, clock, audit, lots) => {
       return new AllocateLandedCostsUseCase({
         logger,
         repo,
         clock,
         audit,
-        prisma,
+        lots,
       });
     },
     inject: [
@@ -106,7 +107,7 @@ export const importShipmentUseCaseProviders: Provider[] = [
       IMPORT_SHIPMENT_REPOSITORY,
       CLOCK_PORT_TOKEN,
       AUDIT_PORT_TOKEN,
-      PrismaService,
+      LandedCostLotPort,
     ],
   },
 ];

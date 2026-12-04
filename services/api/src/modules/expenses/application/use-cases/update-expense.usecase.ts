@@ -4,7 +4,7 @@ import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import type { ClockPort } from "../../../../shared/ports/clock.port";
-import { type PrismaService } from "@corely/data";
+import type { SourceTaxSnapshotWriter } from "../../../tax/public";
 import {
   ExpenseDeductibilityMetaSchema,
   type EntityDimensionAssignment,
@@ -46,7 +46,7 @@ export class UpdateExpenseUseCase {
     private readonly repo: ExpenseRepositoryPort,
     private readonly audit: AuditPort,
     private readonly clock: ClockPort,
-    private readonly prisma: PrismaService,
+    private readonly snapshots: SourceTaxSnapshotWriter,
     private readonly customFieldDefinitions: CustomFieldDefinitionPort,
     private readonly customFieldIndexes: CustomFieldIndexPort,
     private readonly dimensionsWritePort: DimensionsWritePort,
@@ -130,36 +130,15 @@ export class UpdateExpenseUseCase {
     if (expense.status === "APPROVED") {
       const tax = expense.taxAmountCents ?? 0;
       const subtotal = expense.totalCents - tax;
-      await this.prisma.taxSnapshot.upsert({
-        where: {
-          tenantId_sourceType_sourceId: {
-            tenantId: expense.tenantId,
-            sourceType: "EXPENSE",
-            sourceId: expense.id,
-          },
-        },
-        update: {
-          subtotalAmountCents: subtotal,
-          taxTotalAmountCents: tax,
-          totalAmountCents: expense.totalCents,
-          currency: expense.currency,
-          calculatedAt: expense.issuedAt,
-        },
-        create: {
-          tenantId: expense.tenantId,
-          sourceType: "EXPENSE",
-          sourceId: expense.id,
-          jurisdiction: "DE",
-          regime: "STANDARD_VAT",
-          roundingMode: "PER_DOCUMENT",
-          currency: expense.currency,
-          calculatedAt: expense.issuedAt,
-          subtotalAmountCents: subtotal,
-          taxTotalAmountCents: tax,
-          totalAmountCents: expense.totalCents,
-          breakdownJson: "{}",
-          version: 1,
-        },
+      await this.snapshots.upsert({
+        tenantId: expense.tenantId,
+        sourceType: "EXPENSE",
+        sourceId: expense.id,
+        subtotalAmountCents: subtotal,
+        taxTotalAmountCents: tax,
+        totalAmountCents: expense.totalCents,
+        currency: expense.currency,
+        calculatedAt: expense.issuedAt,
       });
     }
 

@@ -1,3 +1,4 @@
+import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { mockDeep } from "vitest-mock-extended";
 import type { AuditPort, TransactionContext } from "@corely/kernel";
 import { EnableAppUseCase } from "../application/use-cases/enable-app.usecase";
@@ -114,7 +115,7 @@ function fixture() {
   const catalog = new FeatureCatalogService(registry);
   catalog.compileCatalog();
   const entitlements = new TenantEntitlementsService(
-    prisma,
+    new PrismaTenantFeatureOverrides(prisma),
     catalog,
     mockDeep<EnableAppUseCase>(),
     mockDeep<AuditPort>(),

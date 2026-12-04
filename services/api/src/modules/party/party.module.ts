@@ -13,12 +13,7 @@ import {
   type IdGeneratorPort,
   type TransactionalIdempotencyPort,
 } from "@corely/kernel";
-import {
-  DataModule,
-  EXT_ENTITY_LINK_PORT,
-  type ExtEntityLinkPort,
-  PrismaService,
-} from "@corely/data";
+import { DataModule, EXT_ENTITY_LINK_PORT, type ExtEntityLinkPort } from "@corely/data";
 import { IdentityModule } from "../identity/identity.module";
 import { PlatformModule } from "../platform/platform.module";
 import { CustomersHttpController } from "./adapters/http/customers.controller";
@@ -283,14 +278,14 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     },
     {
       provide: UpdatePartyLifecycleStatusUseCase,
-      useFactory: (repo: PrismaPartyRepoAdapter, audit: AuditPort, prisma: PrismaService) =>
+      useFactory: (repo: PrismaPartyRepoAdapter, audit: AuditPort) =>
         new UpdatePartyLifecycleStatusUseCase({
           logger: new NestLoggerAdapter(),
           partyRepo: repo,
           audit,
-          prisma,
+          lifecycle: repo,
         }),
-      inject: [PrismaPartyRepoAdapter, AUDIT_PORT, PrismaService],
+      inject: [PrismaPartyRepoAdapter, AUDIT_PORT],
     },
     {
       provide: CreateTutoringLeadUseCase,

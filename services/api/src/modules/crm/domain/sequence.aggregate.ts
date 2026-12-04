@@ -1,10 +1,16 @@
-import { type Sequence, type SequenceStep, SequenceStepType } from "@prisma/client";
+import type { SequenceDto, SequenceStepDto } from "@corely/contracts";
+
+type StoredSequence = Omit<SequenceDto, "createdAt" | "updatedAt" | "steps"> & {
+  createdAt: Date;
+  updatedAt: Date;
+  steps: SequenceStepDto[];
+};
 
 export class SequenceAggregate {
   constructor(
     public readonly id: string,
     public readonly tenantId: string,
-    public readonly steps: SequenceStep[],
+    public readonly steps: SequenceStepDto[],
     public readonly name: string,
     public readonly description?: string | null,
     public readonly ownerUserId?: string | null,
@@ -12,7 +18,7 @@ export class SequenceAggregate {
     public readonly updatedAt?: Date
   ) {}
 
-  static from(model: Sequence & { steps: SequenceStep[] }): SequenceAggregate {
+  static from(model: StoredSequence): SequenceAggregate {
     return new SequenceAggregate(
       model.id,
       model.tenantId,
@@ -25,7 +31,7 @@ export class SequenceAggregate {
     );
   }
 
-  getStepByOrder(order: number): SequenceStep | undefined {
+  getStepByOrder(order: number): SequenceStepDto | undefined {
     return this.steps.find((s) => s.stepOrder === order);
   }
 

@@ -1,5 +1,5 @@
 import type { TransactionContext } from "@corely/kernel";
-import type { EnrollmentStatus, SequenceStepType } from "@prisma/client";
+import type { EnrollmentStatus, SequenceStepType } from "@corely/contracts";
 
 export const ENROLLMENT_REPO_PORT = Symbol("ENROLLMENT_REPO_PORT");
 

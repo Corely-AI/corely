@@ -37,6 +37,7 @@ describe("ViewKassenberichtRenderer", () => {
     render(
       <MemoryRouter>
         <ViewKassenberichtRenderer
+          toolName="view_kassenbericht"
           state="output-available"
           output={{ ok: true, result: defaultOutput } as any}
         />
@@ -70,6 +71,7 @@ describe("ViewKassenberichtRenderer", () => {
     render(
       <MemoryRouter>
         <ViewKassenberichtRenderer
+          toolName="view_kassenbericht"
           state="output-available"
           output={{ ok: true, result: defaultOutput } as any}
         />
@@ -93,6 +95,7 @@ describe("ViewKassenberichtRenderer", () => {
     render(
       <MemoryRouter>
         <ViewKassenberichtRenderer
+          toolName="view_kassenbericht"
           state="output-available"
           output={{ ok: false, error: { message: "Error generating link" } }}
         />

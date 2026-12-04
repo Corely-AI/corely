@@ -22,8 +22,6 @@ import { PrismaDocumentRepoAdapter, PrismaFileRepoAdapter } from "@corely/data";
 @Module({
   imports: [DataModule],
   providers: [
-    // Expense snapshots moved to API for immediate consistency
-    // ExpenseCreatedHandler
     PrismaTaxReportRepoAdapter,
     PrismaVatPeriodQueryAdapter,
     PrismaTaxProfileRepoAdapter,

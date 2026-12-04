@@ -1,3 +1,4 @@
+import type { PartyLifecycleWriter } from "../../application/use-cases/update-party-lifecycle-status.usecase";
 import { lockPartyWrite } from "./lock-party-write";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
@@ -201,6 +202,17 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
     } else {
       await this.prisma.$transaction(create);
     }
+  }
+
+  async updateLifecycle(
+    ...[tenantId, party, transition]: Parameters<PartyLifecycleWriter["updateLifecycle"]>
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.updateCustomer(tenantId, party, tx as unknown as TransactionContext);
+      await tx.partyLifecycleTransition.create({
+        data: { tenantId, partyId: party.id, ...transition },
+      });
+    });
   }
 
   async updateCustomer(

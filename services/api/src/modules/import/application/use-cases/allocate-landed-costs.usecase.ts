@@ -13,7 +13,7 @@ import {
   RequireTenant,
 } from "@corely/kernel";
 import type { AllocateLandedCostsInput, AllocateLandedCostsOutput } from "@corely/contracts";
-import type { PrismaService } from "@corely/data";
+import type { LandedCostLotPort } from "../../../inventory/public";
 import type { ImportShipmentRepositoryPort } from "../ports/import-shipment-repository.port";
 import { toImportShipmentDto } from "../mappers/import-shipment-dto.mapper";
 import {
@@ -26,7 +26,7 @@ type Deps = {
   repo: ImportShipmentRepositoryPort;
   clock: ClockPort;
   audit: AuditPort;
-  prisma: PrismaService;
+  lots: LandedCostLotPort;
 };
 
 @RequireTenant()
@@ -82,17 +82,7 @@ export class AllocateLandedCostsUseCase extends BaseUseCase<
     await this.shipmentDeps.repo.update(tenantId, updated);
 
     // Keep lot valuation in sync with shipment allocation for linked lots.
-    const linkedLots = await this.shipmentDeps.prisma.inventoryLot.findMany({
-      where: {
-        tenantId,
-        shipmentId: shipment.id,
-        archivedAt: null,
-      },
-      select: {
-        id: true,
-        productId: true,
-      },
-    });
+    const linkedLots = await this.shipmentDeps.lots.listLinked(tenantId, shipment.id);
 
     if (linkedLots.length > 0) {
       const lineCostByProductId = new Map<string, number>();
@@ -114,13 +104,7 @@ export class AllocateLandedCostsUseCase extends BaseUseCase<
           continue;
         }
 
-        await this.shipmentDeps.prisma.inventoryLot.update({
-          where: { id: lot.id },
-          data: {
-            unitCostCents: nextUnitCost,
-            updatedAt: now,
-          },
-        });
+        await this.shipmentDeps.lots.setUnitCost(tenantId, lot.id, nextUnitCost, now);
       }
     }
 

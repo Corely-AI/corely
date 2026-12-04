@@ -18,7 +18,6 @@ import {
 import { UpdateSequenceInput, SequenceDto } from "@corely/contracts";
 import { SEQUENCE_REPO_PORT, type SequenceRepoPort } from "../../ports/sequence-repository.port";
 import { SequenceAggregate } from "../../../domain/sequence.aggregate";
-import { SequenceStepType } from "@prisma/client";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../../shared/ports/clock.port";
 import {
   ID_GENERATOR_TOKEN,
@@ -58,7 +57,7 @@ export class UpdateSequenceUseCase extends BaseUseCase<UpdateSequenceUseCaseInpu
       tenantId: ctx.tenantId,
       sequenceId: existing.id,
       stepOrder: step.stepOrder,
-      type: step.type as SequenceStepType,
+      type: step.type,
       dayDelay: step.dayDelay,
       templateSubject: step.templateSubject ?? null,
       templateBody: step.templateBody ?? null,

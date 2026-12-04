@@ -1,3 +1,4 @@
+import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import type { INestApplication, Provider } from "@nestjs/common";
 import { StaffTasksAdapter } from "../../tasks/public";
@@ -191,7 +192,12 @@ export async function staffFixture(
   const appInstalls = new PrismaTenantAppInstallRepositoryAdapter(prisma);
   const resolver = new DependencyResolverService();
   const enableApp = new EnableAppUseCase(registry, appInstalls, resolver, audit, { newId: uid });
-  const entitlementService = new TenantEntitlementsService(prisma, catalog, enableApp, audit);
+  const entitlementService = new TenantEntitlementsService(
+    new PrismaTenantFeatureOverrides(prisma),
+    catalog,
+    enableApp,
+    audit
+  );
   const entitlements = new TenantEntitlementsReadAdapter(entitlementService);
   const disableApp = new DisableAppUseCase(registry, appInstalls, resolver, audit);
   const platformEntitlements = new TenantEntitlementService(appInstalls, registry, entitlements);

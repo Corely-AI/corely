@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { EnvService } from "@corely/config";
-import { PrismaService } from "@corely/data";
+import { SequenceScheduleQuery } from "@/modules/crm/public";
 import {
   JOB_SCHEDULER_PORT,
   type JobSchedulerPort,
@@ -21,7 +21,7 @@ export class CrmSequenceExecutorService {
 
   constructor(
     private readonly env: EnvService,
-    private readonly prisma: PrismaService,
+    private readonly schedule: SequenceScheduleQuery,
     @Inject(JOB_SCHEDULER_PORT) private readonly jobScheduler: JobSchedulerPort
   ) {}
 
@@ -103,10 +103,7 @@ export class CrmSequenceExecutorService {
   }
 
   private async resolveTenantId(enrollmentId: string): Promise<string | undefined> {
-    const enrollment = await this.prisma.sequenceEnrollment.findUnique({
-      where: { id: enrollmentId },
-      select: { tenantId: true },
-    });
+    const enrollment = await this.schedule.findTenant(enrollmentId);
     return enrollment?.tenantId;
   }
 }

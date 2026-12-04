@@ -1,3 +1,5 @@
+import { TENANT_FEATURE_OVERRIDES } from "./application/tenant-feature-overrides.port";
+import { PrismaTenantFeatureOverrides } from "./infrastructure/prisma-tenant-feature-overrides.adapter";
 import { Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { TENANT_ENTITLEMENTS_READ_PORT_TOKEN } from "@corely/kernel";
@@ -23,6 +25,7 @@ import {
   ],
   controllers: [TenantEntitlementsController],
   providers: [
+    { provide: TENANT_FEATURE_OVERRIDES, useClass: PrismaTenantFeatureOverrides },
     FeatureCatalogService,
     TenantEntitlementsService,
     PlatformEntitlementGuard,

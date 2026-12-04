@@ -8,3 +8,4 @@ export {
 } from "../application/ports/customer-query.port";
 export { PartyApplication } from "../application/party.application";
 export { PARTY_QUERY_PORT, type PartyQueryPort } from "../application/ports/party-query.port";
+export { PortalPartyQuery } from "../infrastructure/portal-party-query";

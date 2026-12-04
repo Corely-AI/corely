@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "crypto";
 import type { PortalSessionRepositoryPort } from "../ports/portal-session.port";
 import type { TokenServicePort } from "../../../identity/application/ports/token-service.port";
 import type { AuditPort } from "../../../identity/application/ports/audit.port";
-import { PrismaService } from "@corely/data";
+import { PortalIdentityQuery } from "../../../identity/public";
 import { PORTAL_REFRESH_TTL_DAYS } from "../portal-otp.utils";
 
 export interface PortalRefreshInput {
@@ -23,7 +23,7 @@ export class PortalRefreshUseCase {
     private readonly sessionRepo: PortalSessionRepositoryPort,
     private readonly tokenService: TokenServicePort,
     private readonly audit: AuditPort,
-    private readonly prisma: PrismaService,
+    private readonly identities: Pick<PortalIdentityQuery, "findUserEmail" | "findMembership">,
     private readonly idGenerator: { newId: () => string }
   ) {}
 
@@ -38,14 +38,12 @@ export class PortalRefreshUseCase {
     }
 
     // 2. Get user info for new access token
-    const user = await this.prisma.user.findUnique({ where: { id: session.userId } });
+    const user = await this.identities.findUserEmail(session.userId);
     if (!user) {
       throw new UnauthorizedPortalError("User not found");
     }
 
-    const membership = await this.prisma.membership.findFirst({
-      where: { tenantId: session.tenantId, userId: session.userId },
-    });
+    const membership = await this.identities.findMembership(session.tenantId, session.userId);
 
     // 3. Revoke old session
     await this.sessionRepo.revoke(session.id);
