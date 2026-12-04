@@ -114,6 +114,8 @@ Backend specific documentation.
 
 Frontend guidelines and specific docs.
 
+- [CRM marketing page](./tasks/656-crm-website-introduction.md) — route, product screenshots, responsive checks and implementation evidence.
+
 - [Brand](./frontend/BRAND.md)
 - [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, and routing
 - [Menu](./menu/)
