@@ -34,7 +34,7 @@ export class PrismaInvoiceEmailContextQueryAdapter implements InvoiceEmailContex
         sum +
         invoiceDocumentLineNetCents(invoice, {
           ...line,
-          unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+          unitPriceCents: moneyAmountFromStorage(line.unitPriceMinor ?? line.unitPriceCents),
         }),
       0
     );

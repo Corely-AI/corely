@@ -45,7 +45,6 @@ export class ListVatPeriodsUseCase extends BaseUseCase<ListVatPeriodsInput, List
 
     const profile = await this.taxProfileRepo.getActive(workspaceId, now);
     const method = profile?.vatAccountingMethod ?? "IST";
-    const currency = profile?.currency ?? "EUR";
 
     const reports = await this.taxReportRepo.listByPeriodRange(
       workspaceId,
@@ -95,7 +94,7 @@ export class ListVatPeriodsUseCase extends BaseUseCase<ListVatPeriodsInput, List
         periodKey: p.key,
         periodStart: p.start.toISOString(),
         periodEnd: p.end.toISOString(),
-        currency,
+        currency: "EUR",
         salesNetCents: inputs.salesNetCents,
         salesVatCents: inputs.salesVatCents,
         salesGrossCents,

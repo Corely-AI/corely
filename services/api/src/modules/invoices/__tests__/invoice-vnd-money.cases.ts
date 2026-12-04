@@ -98,8 +98,12 @@ export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFi
         where: { id: invoice.id },
         include: { lines: true, payments: true },
       });
-      expect(stored.lines[0].unitPriceCents.toString()).toBe(String(amount));
-      expect(stored.payments[0].amountCents.toString()).toBe(String(amount));
+      expect((stored.lines[0].unitPriceMinor ?? stored.lines[0].unitPriceCents).toString()).toBe(
+        String(amount)
+      );
+      expect((stored.payments[0].amountMinor ?? stored.payments[0].amountCents).toString()).toBe(
+        String(amount)
+      );
 
       const pdf = await new PrismaInvoicePdfModelAdapter(prisma).getInvoicePdfModel(
         workspaceId,
