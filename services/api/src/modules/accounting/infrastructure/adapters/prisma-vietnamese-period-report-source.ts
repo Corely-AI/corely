@@ -1,4 +1,4 @@
-import type { VietnamesePeriodReport } from "@corely/contracts";
+import { moneyAmountFromStorage, type VietnamesePeriodReport } from "@corely/contracts";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import { ValidationError, type TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
@@ -48,7 +48,7 @@ export class PrismaVietnamesePeriodReportSource implements VietnamesePeriodRepor
         accountCode: account.code,
         accountName: account.name,
         direction: line.direction,
-        amount: line.amountCents.toFixed(0),
+        amount: moneyAmountFromStorage(line.amountMinor ?? line.amountCents).toString(),
         sourceType: entry.sourceType,
         sourceId: entry.sourceId,
         sourceReference: line.reference ?? entry.sourceRef,

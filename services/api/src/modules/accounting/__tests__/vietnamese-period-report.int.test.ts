@@ -133,7 +133,8 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
           ledgerAccountId: cash.id,
           currency: "VND",
           direction: "Debit",
-          amountCents: 2_500_000_001,
+          amountCents: 0,
+          amountMinor: 2_500_000_001,
         },
         {
           tenantId,
@@ -141,9 +142,40 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
           ledgerAccountId: equity.id,
           currency: "VND",
           direction: "Credit",
-          amountCents: 2_500_000_001,
+          amountCents: 0,
+          amountMinor: 2_500_000_001,
         },
       ],
+    });
+    const contribution = await prisma.journalEntry.create({
+      data: {
+        tenantId,
+        postingDate: new Date("2026-11-13T00:00:00Z"),
+        createdBy: userId,
+        postedBy: userId,
+        entryNumber: "JE000002",
+        status: "Posted",
+        memo: "Capital contribution",
+        sourceType: "Manual",
+        lines: {
+          create: [
+            {
+              tenantId,
+              ledgerAccountId: cash.id,
+              currency: "VND",
+              direction: "Debit",
+              amountCents: 12_345,
+            },
+            {
+              tenantId,
+              ledgerAccountId: equity.id,
+              currency: "VND",
+              direction: "Credit",
+              amountCents: 12_345,
+            },
+          ],
+        },
+      },
     });
 
     await expect(
@@ -151,8 +183,15 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
     ).rejects.toThrow(/legal entity/);
     const review = await service.get(periodId, context);
     expect(
-      review.report?.trialBalance.find(({ accountCode }) => accountCode === "1121")?.closingDebit
-    ).toBe("2500000001");
+      review.report?.trialBalance.find(({ accountCode }) => accountCode === "1121")
+    ).toMatchObject({
+      openingDebit: "2500000001",
+      periodDebit: "12345",
+      closingDebit: "2500012346",
+    });
+    expect(
+      review.report?.journal.filter(({ entryId }) => entryId === contribution.id)
+    ).toMatchObject([{ amount: "12345" }, { amount: "12345" }]);
     const request = {
       accountantConfirmed: true as const,
       reviewedReportHash: review.reportHash!,
