@@ -9,16 +9,16 @@ import {
 } from "@corely/contracts";
 import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { FixedClock, NoopLogger, unwrap, type AuditPort } from "@corely/kernel";
-import { SetupAccountingUseCase } from "./setup-accounting.usecase";
+import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
 import {
   PrismaAccountingPeriodRepository,
   PrismaAccountingSettingsRepository,
   PrismaJournalEntryRepository,
   PrismaLedgerAccountRepository,
-} from "../../infrastructure/adapters/prisma-accounting-repository.adapter";
-import { PrismaAccountingSetupRepository } from "../../infrastructure/adapters/prisma-accounting-setup-repository.adapter";
-import { PrismaAccountingLedgerTransaction } from "../../infrastructure/adapters/prisma-accounting-ledger-transaction";
-import { OpeningBalancesService } from "../services/opening-balances.service";
+} from "../infrastructure/adapters/prisma-accounting-repository.adapter";
+import { PrismaAccountingSetupRepository } from "../infrastructure/adapters/prisma-accounting-setup-repository.adapter";
+import { PrismaAccountingLedgerTransaction } from "../infrastructure/adapters/prisma-accounting-ledger-transaction";
+import { OpeningBalancesService } from "../application/services/opening-balances.service";
 
 const url = process.env.ACCOUNTING_SETUP_TEST_DATABASE_URL;
 const enabled =
