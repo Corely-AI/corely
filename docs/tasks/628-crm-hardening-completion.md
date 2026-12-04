@@ -1,5 +1,6 @@
 # 628 — CRM hardening completion
 
+[Draft PR #654](https://github.com/Corely-AI/corely/pull/654).
 Related to [#628](https://github.com/Corely-AI/corely/issues/628), parent
 [#611](https://github.com/Corely-AI/corely/issues/611). Branch
 `628-crm-hardening-completion`, temporary base `614-crm-access-completion` at df12b30c
@@ -62,7 +63,11 @@ No live provider call, remote migration, release, merge or deployment was perfor
   The export control now needs authenticated scope in the isolated table fixture. After adding
   that context, all five table interactions passed (10.85s): 80 distinct unit cases are covered
   across the runs. Workspace transitions, Activity validation and sequence execution are included.
-- Final Backoffice production build passed (26.87s).
+- Final Backoffice production build passed (26.87s). Scoped lint passed with six existing
+  warnings. Changed-file formatting, 22 local documentation links and normal DCO commit hooks
+  passed. The documented push-only HUSKY override was used; commit hooks were not bypassed.
+- Refreshed remote heads: all 22 linked CRM delivery/integration PR heads are contained in this
+  stack. Epic #611 has 17 direct child tickets (#612–#628), all represented in the evidence matrix.
 - Final Chromium create-form and hardening flows: 2 passed (36.4s), including final panel
   spacing and immediate validation clearing. The two specs captured 32 images across the
   Account states and phone create forms; selected inspected images are linked below.
