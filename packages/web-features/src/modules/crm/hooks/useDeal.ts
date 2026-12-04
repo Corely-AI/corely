@@ -1,8 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  type InfiniteData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
 import {
   type DealDto,
   type TimelineItem,
+  type CrmTimelineFilter,
   type CreateActivityInput,
   type GetDealAiInsightsOutput,
   type GetDealAiRecommendationsOutput,
@@ -38,32 +45,32 @@ export const useDeal = (id: string | undefined) => {
   });
 };
 
-export type TimelineFilter =
-  | "ALL"
-  | "NOTE"
-  | "TASK"
-  | "CALL"
-  | "MEETING"
-  | "COMMUNICATION"
-  | "STAGE";
+export type TimelineFilter = CrmTimelineFilter;
 
 export const useDealTimeline = (
   id: string | undefined,
   filter: TimelineFilter = "ALL",
   enabled = true
 ) => {
-  return useQuery({
+  return useInfiniteQuery({
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    meta: { persist: false },
     queryKey: id
       ? [...dealQueryKeys.timeline(id), filter]
       : ["deal", "timeline", "missing", filter],
-    queryFn: () => {
+    queryFn: ({ pageParam }) => {
       if (!id) {
         throw new Error("Deal id is required for timeline");
       }
-      return crmApi.getTimeline("deal", id);
+      return crmApi.getTimeline("deal", id, {
+        cursor: typeof pageParam === "string" ? pageParam : undefined,
+        filter,
+      });
     },
     enabled: !!id && enabled,
-    select: (data: { items: TimelineItem[]; nextCursor?: string }) => {
+    select: (pages: InfiniteData<{ items: TimelineItem[]; nextCursor?: string }>) => {
+      const data = { items: pages.pages.flatMap((page) => page.items) };
       if (filter === "ALL") {
         return data;
       }
@@ -199,27 +206,39 @@ export const useUpdateDeal = () => {
 export const useChangeDealStage = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ dealId, stageId }: { dealId: string; stageId: string }) =>
-      crmApi.moveDealStage(dealId, stageId),
+    mutationFn: ({
+      dealId,
+      stageId,
+      expectedVersion,
+    }: {
+      dealId: string;
+      stageId: string;
+      expectedVersion?: number;
+    }) => crmApi.moveDealStage(dealId, stageId, expectedVersion),
     onSuccess: (deal) => {
       queryClient.setQueryData(dealQueryKeys.detail(deal.id), deal);
       invalidateDeal(queryClient, deal.id);
       toast.success("Stage updated");
     },
-    onError: () => toast.error("Failed to change stage"),
+    onError: (error, { dealId }) => {
+      invalidateDeal(queryClient, dealId);
+      toast.error(normalizeError(error).detail || "Failed to change stage");
+    },
   });
 };
 
 export const useMarkDealWon = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (dealId: string) => crmApi.markDealWon(dealId),
+    mutationFn: ({ dealId, expectedVersion }: { dealId: string; expectedVersion?: number }) =>
+      crmApi.markDealWon(dealId, undefined, expectedVersion),
     onSuccess: (deal) => {
       queryClient.setQueryData(dealQueryKeys.detail(deal.id), deal);
       invalidateDeal(queryClient, deal.id);
       toast.success("Deal marked won");
     },
-    onError: (error) => {
+    onError: (error, { dealId }) => {
+      invalidateDeal(queryClient, dealId);
       const normalized = normalizeError(error);
       toast.error(normalized.detail || "Failed to mark deal as won");
     },
@@ -229,14 +248,22 @@ export const useMarkDealWon = () => {
 export const useMarkDealLost = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ dealId, reason }: { dealId: string; reason?: string }) =>
-      crmApi.markDealLost(dealId, reason),
+    mutationFn: ({
+      dealId,
+      reason,
+      expectedVersion,
+    }: {
+      dealId: string;
+      reason?: string;
+      expectedVersion?: number;
+    }) => crmApi.markDealLost(dealId, reason, undefined, expectedVersion),
     onSuccess: (deal) => {
       queryClient.setQueryData(dealQueryKeys.detail(deal.id), deal);
       invalidateDeal(queryClient, deal.id);
       toast.success("Deal marked lost");
     },
-    onError: (error) => {
+    onError: (error, { dealId }) => {
+      invalidateDeal(queryClient, dealId);
       const normalized = normalizeError(error);
       toast.error(normalized.detail || "Failed to mark deal as lost");
     },
@@ -265,11 +292,11 @@ export const useAddDealActivity = () => {
   });
 };
 
-export const usePipelineStages = () => {
-  const { data } = useDealPipeline();
+export const usePipelineStages = (pipelineId?: string) => {
+  const { data } = useDealPipeline(pipelineId);
   return (data?.stages ?? []).map((stage) => ({
     id: stage.id,
     name: stage.name,
-    isClosed: stage.isClosedStage,
+    isClosed: stage.isClosedStage || !!stage.isRetired,
   }));
 };

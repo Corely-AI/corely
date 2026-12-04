@@ -1,24 +1,64 @@
-import { Body, Controller, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import {
   CreateCrmMailboxInputSchema,
+  SetCrmMailboxPolicySchema,
+  GetCrmMailDeliverySchema,
+  ShareCrmMailMessageSchema,
   SendCrmMailboxMessageInputSchema,
   SyncCrmMailboxInputSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  RbacGuard,
+  RequirePermission,
+  RequireAnyPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
+import { MailboxSharingService } from "../../application/services/mailbox-sharing.service";
+import { MailboxQueriesService } from "../../application/services/mailbox-queries.service";
+import { MailDeliveryService } from "../../application/services/mail-delivery.service";
+import { MailboxPolicyService } from "../../application/services/mailbox-policy.service";
 import { CrmMailApplication } from "../../application/crm-mail.application";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/mailboxes")
 @UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
-@RequirePermission("crm.deals.manage")
+@RequirePermission("crm.mailboxes.manage")
 export class CrmMailboxesController {
-  constructor(private readonly app: CrmMailApplication) {}
+  constructor(
+    private readonly app: CrmMailApplication,
+    private readonly policies: MailboxPolicyService,
+    private readonly deliveries: MailDeliveryService,
+    private readonly queries: MailboxQueriesService,
+    private readonly sharing: MailboxSharingService
+  ) {}
+
+  @Get()
+  list(@Req() req: Request) {
+    return this.queries.list(buildUseCaseContext(req), true);
+  }
+  @Get("accessible")
+  @RequireAnyPermission("crm.mail.read", "crm.mail.send")
+  accessible(@Req() req: Request) {
+    return this.queries.list(buildUseCaseContext(req));
+  }
+  @Get(":id/messages")
+  @RequirePermission("crm.mail.read")
+  messages(@Param("id") id: string, @Req() req: Request) {
+    return this.queries.messages(buildUseCaseContext(req), id);
+  }
+  @Get(":id/policy")
+  policy(@Param("id") id: string, @Req() req: Request) {
+    return this.policies.get(buildUseCaseContext(req), id);
+  }
+  @Put(":id/policy")
+  configurePolicy(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    return this.policies.set(buildUseCaseContext(req), id, SetCrmMailboxPolicySchema.parse(body));
+  }
 
   @Post()
   async create(@Body() body: unknown, @Req() req: Request) {
@@ -27,8 +67,41 @@ export class CrmMailboxesController {
     return mapResultToHttp(result);
   }
 
+  @Post(":id/messages/:messageId/share")
+  @RequirePermission("crm.mail.read", "crm.activities.manage")
+  share(
+    @Param("id") id: string,
+    @Param("messageId") messageId: string,
+    @Body() body: unknown,
+    @Req() req: Request
+  ) {
+    return this.sharing.share(
+      buildUseCaseContext(req),
+      id,
+      messageId,
+      ShareCrmMailMessageSchema.parse(body)
+    );
+  }
+  @Post(":id/review")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  review(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
+    return this.deliveries.prepare(
+      SendCrmMailboxMessageInputSchema.parse({ ...(body as Record<string, unknown>), mailboxId }),
+      buildUseCaseContext(req)
+    );
+  }
+  @Post(":id/delivery-status")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  deliveryStatus(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    return this.deliveries.status(
+      buildUseCaseContext(req),
+      id,
+      GetCrmMailDeliverySchema.parse(body).idempotencyKey
+    );
+  }
+
   @Post(":id/send")
-  @RequirePermission("crm.activities.manage")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
   async send(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
     const input = SendCrmMailboxMessageInputSchema.parse({
       ...(body as Record<string, unknown>),
@@ -39,6 +112,7 @@ export class CrmMailboxesController {
   }
 
   @Post(":id/sync")
+  @RequirePermission("crm.mail.read")
   async sync(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
     const input = SyncCrmMailboxInputSchema.parse({
       ...(body as Record<string, unknown>),

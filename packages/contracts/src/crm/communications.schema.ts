@@ -80,6 +80,15 @@ export const CommunicationWebhookInputSchema = z.object({
   payload: z.record(z.unknown()),
 });
 
+export const CommunicationStatusChangedFactSchema = z
+  .object({
+    activityId: z.string().min(1),
+    status: CommunicationStatusSchema,
+    providerKey: z.string().min(2),
+    eventTimestamp: utcInstantSchema,
+  })
+  .strict();
+
 export const CommunicationWebhookOutputSchema = z.object({
   ok: z.literal(true),
 });

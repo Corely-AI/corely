@@ -36,7 +36,7 @@ describe("Correcting staff link conflicts", () => {
     expect(name).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Reload profile" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Login account ID")).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Save profile", exact: true })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Save profile$/ })).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Login account ID"), {
       target: { value: "corrected-account" },
     });

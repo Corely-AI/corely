@@ -10,6 +10,8 @@ export default defineConfig({
       "src/session/**/*.spec.tsx",
       "src/layout/**/*.spec.ts",
       "src/layout/**/*.spec.tsx",
+      "src/shared/custom-attributes/**/*.spec.tsx",
+      "src/shared/workspaces/**/*.spec.tsx",
     ],
   },
   resolve: {

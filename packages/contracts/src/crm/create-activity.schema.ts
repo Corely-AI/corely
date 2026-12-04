@@ -9,6 +9,7 @@ import {
 import { utcInstantSchema } from "../shared/local-date.schema";
 
 const CreateActivityBaseSchema = z.object({
+  idempotencyKey: z.string().min(1).max(128).optional(),
   subject: z.string().min(1),
   body: z.string().optional(),
   leadId: z.string().optional(),

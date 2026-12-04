@@ -1,21 +1,14 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { ResolveCashMovementNextActionUseCase } from "./resolve-cash-movement-next-action.usecase";
-import { PrismaService } from "@corely/data";
 import { UseCaseContext } from "@corely/kernel";
 
 describe("ResolveCashMovementNextActionUseCase", () => {
   let useCase: ResolveCashMovementNextActionUseCase;
-  let mockPrisma: any;
   let ctx: UseCaseContext;
 
   beforeEach(() => {
-    mockPrisma = {
-      cashMovementResolution: {
-        create: async () => ({}),
-      },
-    };
-    useCase = new ResolveCashMovementNextActionUseCase(mockPrisma as PrismaService);
-    ctx = { tenantId: "tenant-1", workspaceId: "workspace-1", userId: "user-1" } as any;
+    useCase = new ResolveCashMovementNextActionUseCase({ create: async () => {} });
+    ctx = { tenantId: "tenant-1", workspaceId: "workspace-1", userId: "user-1" };
   });
 
   const testCases = [

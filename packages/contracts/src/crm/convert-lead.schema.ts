@@ -4,6 +4,7 @@ import { PartyDtoSchema } from "./party.types";
 
 export const ConvertLeadInputSchema = z.object({
   leadId: z.string(),
+  createDeal: z.boolean().optional(),
   dealTitle: z.string().optional(), // Defaults to Lead's name + " Deal"
   assignToUserId: z.string().optional(),
 
@@ -14,7 +15,7 @@ export const ConvertLeadInputSchema = z.object({
 });
 
 export const ConvertLeadOutputSchema = z.object({
-  deal: DealDtoSchema,
+  deal: DealDtoSchema.nullable(),
   contact: PartyDtoSchema,
   company: PartyDtoSchema.nullable(),
 });

@@ -1,5 +1,9 @@
-import { Injectable, Logger } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { Injectable, Inject, Logger } from "@nestjs/common";
+import {
+  PUBLIC_WORKSPACE_LOOKUP,
+  type PublicWorkspaceLookup,
+  type PublicWorkspaceCandidate,
+} from "@/modules/workspaces/public";
 import type { ContextAwareRequest } from "../request-context";
 import {
   publicWorkspaceNotPublishedError,
@@ -17,7 +21,9 @@ const PUBLIC_BASE_DOMAINS_ENV = "PUBLIC_WORKSPACE_BASE_DOMAINS";
 @Injectable()
 export class PublicWorkspaceResolver {
   private readonly logger = new Logger(PublicWorkspaceResolver.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PUBLIC_WORKSPACE_LOOKUP) private readonly workspaces: PublicWorkspaceLookup
+  ) {}
 
   async resolve(req: ContextAwareRequest): Promise<PublicWorkspaceContext> {
     const host = normalizeHost(pickHostHeader(req.headers ?? undefined));
@@ -40,13 +46,10 @@ export class PublicWorkspaceResolver {
     const path = input.path;
 
     if (host) {
-      const domainMatch = await this.prisma.workspaceDomain.findUnique({
-        where: { domain: host },
-        include: { workspace: true },
-      });
+      const workspace = await this.workspaces.findByDomain(host);
 
-      if (domainMatch?.workspace) {
-        return this.buildContext(domainMatch.workspace, "custom-domain");
+      if (workspace) {
+        return this.buildContext(workspace, "custom-domain");
       }
 
       const subdomainSlug = extractWorkspaceSlug(host, getBaseDomains());
@@ -85,26 +88,11 @@ export class PublicWorkspaceResolver {
     if (!normalizedSlug) {
       return null;
     }
-    return this.prisma.workspace.findFirst({
-      where: { slug: normalizedSlug },
-      select: {
-        id: true,
-        tenantId: true,
-        slug: true,
-        publicEnabled: true,
-        publicModules: true,
-      },
-    });
+    return this.workspaces.findBySlug(normalizedSlug);
   }
 
   private buildContext(
-    workspace: {
-      id: string;
-      tenantId: string;
-      slug: string | null;
-      publicEnabled: boolean | null;
-      publicModules: unknown;
-    },
+    workspace: PublicWorkspaceCandidate,
     method: PublicWorkspaceResolutionMethod
   ): PublicWorkspaceContext {
     if (!workspace.publicEnabled) {

@@ -1,9 +1,21 @@
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { ZodError } from "zod";
+import { normalizeError } from "@corely/api-client";
+import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Archive } from "lucide-react";
 import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
   LoadingSkeleton,
+  Checkbox,
   Button,
   Card,
   CardContent,
@@ -22,7 +34,7 @@ import {
 import { CrudListPageLayout, ConfirmDeleteDialog } from "@/shared/crud";
 import { customAttributesApi } from "@/lib/custom-attributes-api";
 
-const SUPPORTED_ENTITY_TYPES = ["expense", "party"] as const;
+const SUPPORTED_ENTITY_TYPES = ["expense", "party", "crm_lead", "crm_deal"] as const;
 type SupportedEntityType = (typeof SUPPORTED_ENTITY_TYPES)[number];
 
 const SUPPORTED_FIELD_TYPES = [
@@ -47,13 +59,25 @@ type FormState = {
 };
 
 export default function CustomFieldsSettingsPage() {
+  const { t } = useTranslation();
   const uiCopy = useUiCopy("ui.settings-customfieldssettingspage");
   const queryClient = useQueryClient();
-  const [entityType, setEntityType] = React.useState<SupportedEntityType>("expense");
+  const { data: access } = useEffectivePermissions();
+  const canManage = hasPermission(access?.permissions, "settings.customization.manage");
+  const [params] = useSearchParams();
+  const [entityType, setEntityType] = React.useState<SupportedEntityType>(() => {
+    const value = params.get("entityType");
+    return SUPPORTED_ENTITY_TYPES.find((type) => type === value) ?? "expense";
+  });
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [formState, setFormState] = React.useState<FormState | null>(null);
 
-  const { data: definitions = [], isLoading } = useQuery({
+  const {
+    data: definitions = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["custom-fields-settings", entityType],
     queryFn: () => customAttributesApi.listCustomFieldDefinitions(entityType),
   });
@@ -79,8 +103,8 @@ export default function CustomFieldsSettingsPage() {
       return customAttributesApi.createCustomFieldDefinition({
         tenantId: "",
         entityType,
-        key: payload.key,
-        label: payload.label,
+        key: payload.key.trim(),
+        label: payload.label.trim(),
         type: payload.type,
         required: payload.required,
         isIndexed: payload.isIndexed,
@@ -102,6 +126,7 @@ export default function CustomFieldsSettingsPage() {
   });
 
   const openCreateDialog = () => {
+    saveMutation.reset();
     setFormState({
       key: "",
       label: "",
@@ -129,9 +154,9 @@ export default function CustomFieldsSettingsPage() {
     <>
       <CrudListPageLayout
         title={uiCopy("custom-fields")}
-        subtitle="Manage custom field definitions and indexing"
+        subtitle={t("crm.fields.settingsHelp")}
         primaryAction={
-          <Button onClick={openCreateDialog}>
+          <Button data-testid="custom-field-new" disabled={!canManage} onClick={openCreateDialog}>
             <Plus className="h-4 w-4 mr-2" />
             {uiCopy("new-field")}
           </Button>
@@ -139,56 +164,92 @@ export default function CustomFieldsSettingsPage() {
       >
         <Card>
           <CardContent className="p-4 space-y-4">
-            <div className="flex items-center gap-3">
-              <Label>{uiCopy("entity-type")}</Label>
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+              <Label htmlFor="custom-definition-entity">{uiCopy("entity-type")}</Label>
               <Select value={entityType} onValueChange={onEntityTypeChange}>
-                <SelectTrigger className="w-[220px]">
+                <SelectTrigger id="custom-definition-entity" className="w-full sm:w-[260px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="expense">{uiCopy("expense")}</SelectItem>
-                  <SelectItem value="party">{uiCopy("party")}</SelectItem>
+                  <SelectItem value="party">{t("crm.fields.identities")}</SelectItem>
+                  <SelectItem value="crm_lead">{t("crm.fields.leads")}</SelectItem>
+                  <SelectItem value="crm_deal">{t("crm.fields.deals")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {isLoading ? (
+            {archiveMutation.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {normalizeError(archiveMutation.error).detail}
+              </p>
+            )}
+            {isError ? (
+              <div role="alert" className="space-y-3">
+                <p>{t("common.error")}</p>
+                <Button variant="outline" onClick={() => void refetch()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : isLoading ? (
               <LoadingSkeleton variant="list" label={uiCopy("loading-custom-fields")} />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border">
-                      <th className="py-2 text-left">{uiCopy("label")}</th>
-                      <th className="py-2 text-left">{uiCopy("key")}</th>
-                      <th className="py-2 text-left">{uiCopy("type")}</th>
-                      <th className="py-2 text-left">{uiCopy("required")}</th>
-                      <th className="py-2 text-left">{uiCopy("indexed")}</th>
-                      <th className="py-2 text-left">{uiCopy("status")}</th>
-                      <th className="py-2 text-right">{uiCopy("actions")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="w-full table-fixed">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{uiCopy("label")}</TableHead>
+                      <TableHead className="hidden md:table-cell md:w-36">
+                        {uiCopy("key")}
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell md:w-28">
+                        {uiCopy("type")}
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell md:w-24">
+                        {uiCopy("required")}
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell md:w-24">
+                        {uiCopy("indexed")}
+                      </TableHead>
+                      <TableHead className="hidden md:table-cell md:w-28">
+                        {uiCopy("status")}
+                      </TableHead>
+                      <TableHead className="w-32 md:w-48 text-right">{uiCopy("actions")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {definitions.map((definition) => (
-                      <tr key={definition.id} className="border-b border-border/60">
-                        <td className="py-2">{definition.label}</td>
-                        <td className="py-2 font-mono text-xs">{definition.key}</td>
-                        <td className="py-2">{definition.type}</td>
-                        <td className="py-2">
+                      <TableRow key={definition.id}>
+                        <TableCell className="[overflow-wrap:anywhere]">
+                          <p className="font-medium">{definition.label}</p>
+                          <p className="text-xs text-muted-foreground md:hidden">
+                            {t("crm.fields.types." + definition.type)}
+                          </p>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell font-mono text-xs break-all">
+                          {definition.key}
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {t("crm.fields.types." + definition.type)}
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
                           {definition.required ? uiCopy("yes") : uiCopy("no")}
-                        </td>
-                        <td className="py-2">
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
                           {definition.isIndexed ? uiCopy("yes") : uiCopy("no")}
-                        </td>
-                        <td className="py-2">
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
                           {definition.isActive ? uiCopy("active") : uiCopy("archived")}
-                        </td>
-                        <td className="py-2">
+                        </TableCell>
+                        <TableCell>
                           <div className="flex justify-end gap-2">
                             <Button
                               size="icon"
                               variant="ghost"
+                              disabled={!canManage}
+                              aria-label={t("common.edit") + " " + definition.label}
                               onClick={() => {
+                                saveMutation.reset();
                                 setFormState({
                                   id: definition.id,
                                   key: definition.key,
@@ -207,8 +268,17 @@ export default function CustomFieldsSettingsPage() {
                             </Button>
                             <ConfirmDeleteDialog
                               trigger={
-                                <Button size="sm" variant="destructive">
-                                  {uiCopy("archive")}
+                                <Button
+                                  size="sm"
+                                  className="size-11 md:w-auto"
+                                  variant="destructive"
+                                  disabled={!canManage}
+                                  aria-label={uiCopy("archive") + " " + definition.label}
+                                >
+                                  <Archive className="size-4 md:hidden" aria-hidden="true" />
+                                  <span className="sr-only md:not-sr-only">
+                                    {uiCopy("archive")}
+                                  </span>
                                 </Button>
                               }
                               title={uiCopy("archive-custom-field")}
@@ -217,11 +287,11 @@ export default function CustomFieldsSettingsPage() {
                               isLoading={archiveMutation.isPending}
                             />
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             )}
           </CardContent>
@@ -229,8 +299,8 @@ export default function CustomFieldsSettingsPage() {
       </CrudListPageLayout>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="max-h-[85svh] overflow-y-auto" closeLabel={t("common.close")}>
+          <DialogHeader className="pr-10">
             <DialogTitle>
               {formState?.id ? uiCopy("edit-custom-field") : uiCopy("create-custom-field")}
             </DialogTitle>
@@ -238,16 +308,20 @@ export default function CustomFieldsSettingsPage() {
           {formState ? (
             <div className="space-y-3">
               <div>
-                <Label>{uiCopy("key")}</Label>
+                <Label htmlFor="custom-definition-key">{uiCopy("key")}</Label>
                 <Input
+                  id="custom-definition-key"
+                  maxLength={80}
                   value={formState.key}
                   onChange={(event) => setFormState({ ...formState, key: event.target.value })}
                   disabled={Boolean(formState.id)}
                 />
               </div>
               <div>
-                <Label>{uiCopy("label")}</Label>
+                <Label htmlFor="custom-definition-label">{uiCopy("label")}</Label>
                 <Input
+                  id="custom-definition-label"
+                  maxLength={120}
                   value={formState.label}
                   onChange={(event) => setFormState({ ...formState, label: event.target.value })}
                 />
@@ -263,13 +337,13 @@ export default function CustomFieldsSettingsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="TEXT">TEXT</SelectItem>
+                    <SelectItem value="TEXT">{t("crm.fields.types.TEXT")}</SelectItem>
                     <SelectItem value="NUMBER">{uiCopy("number")}</SelectItem>
-                    <SelectItem value="DATE">DATE</SelectItem>
+                    <SelectItem value="DATE">{t("crm.fields.types.DATE")}</SelectItem>
                     <SelectItem value="BOOLEAN">{uiCopy("boolean")}</SelectItem>
                     <SelectItem value="SELECT">{uiCopy("select")}</SelectItem>
                     <SelectItem value="MULTI_SELECT">{uiCopy("multi-select")}</SelectItem>
-                    <SelectItem value="MONEY">MONEY</SelectItem>
+                    <SelectItem value="MONEY">{t("crm.fields.types.MONEY")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -286,37 +360,42 @@ export default function CustomFieldsSettingsPage() {
                 />
               </div>
               <div className="flex items-center gap-2">
-                <input
+                <Checkbox
                   id="required"
-                  type="checkbox"
                   checked={formState.required}
-                  onChange={(event) =>
+                  onCheckedChange={(checked) =>
                     setFormState({
                       ...formState,
-                      required: event.target.checked,
+                      required: checked === true,
                     })
                   }
                 />
                 <Label htmlFor="required">{uiCopy("required")}</Label>
               </div>
               <div className="flex items-center gap-2">
-                <input
+                <Checkbox
                   id="indexed"
-                  type="checkbox"
                   checked={formState.isIndexed}
-                  onChange={(event) =>
+                  onCheckedChange={(checked) =>
                     setFormState({
                       ...formState,
-                      isIndexed: event.target.checked,
+                      isIndexed: checked === true,
                     })
                   }
                 />
                 <Label htmlFor="indexed">{uiCopy("indexed-for-filtering")}</Label>
               </div>
+              {saveMutation.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {saveMutation.error instanceof ZodError
+                    ? t("crm.fields.definitionRequired")
+                    : normalizeError(saveMutation.error).detail}
+                </p>
+              )}
               <Button
                 className="w-full"
                 onClick={() => saveMutation.mutate(formState)}
-                disabled={saveMutation.isPending}
+                disabled={!canManage || saveMutation.isPending}
               >
                 {saveMutation.isPending ? uiCopy("saving") : uiCopy("save")}
               </Button>

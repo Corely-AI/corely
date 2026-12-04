@@ -18,7 +18,7 @@ import type { GiftThresholdQueryPort } from "../ports/gift-threshold-query.port"
 import { GIFT_THRESHOLD_QUERY_PORT } from "../ports/gift-threshold-query.port";
 import { computeDeDeductibility } from "../../domain/de-deductibility.service";
 
-import { PrismaService } from "@corely/data";
+import type { SourceTaxSnapshotWriter } from "../../../tax/public";
 import type {
   CustomFieldsWritePort,
   DimensionsWritePort,
@@ -56,7 +56,7 @@ export class CreateExpenseUseCase {
     private readonly customFieldIndexes: CustomFieldIndexPort,
     private readonly dimensionsWritePort: DimensionsWritePort,
     private readonly customFieldsWritePort: CustomFieldsWritePort,
-    private readonly prisma: PrismaService,
+    private readonly snapshots: SourceTaxSnapshotWriter,
     @Inject(GIFT_THRESHOLD_QUERY_PORT)
     private readonly giftThresholdQuery: GiftThresholdQueryPort
   ) {}
@@ -177,36 +177,15 @@ export class CreateExpenseUseCase {
     if (expense.status === "APPROVED") {
       const tax = expense.taxAmountCents ?? 0;
       const subtotal = expense.totalCents - tax;
-      await this.prisma.taxSnapshot.upsert({
-        where: {
-          tenantId_sourceType_sourceId: {
-            tenantId: expense.tenantId,
-            sourceType: "EXPENSE",
-            sourceId: expense.id,
-          },
-        },
-        update: {
-          subtotalAmountCents: subtotal,
-          taxTotalAmountCents: tax,
-          totalAmountCents: expense.totalCents,
-          currency: expense.currency,
-          calculatedAt: expense.issuedAt,
-        },
-        create: {
-          tenantId: expense.tenantId,
-          sourceType: "EXPENSE",
-          sourceId: expense.id,
-          jurisdiction: "DE",
-          regime: "STANDARD_VAT",
-          roundingMode: "PER_DOCUMENT",
-          currency: expense.currency,
-          calculatedAt: expense.issuedAt,
-          subtotalAmountCents: subtotal,
-          taxTotalAmountCents: tax,
-          totalAmountCents: expense.totalCents,
-          breakdownJson: "{}",
-          version: 1,
-        },
+      await this.snapshots.upsert({
+        tenantId: expense.tenantId,
+        sourceType: "EXPENSE",
+        sourceId: expense.id,
+        subtotalAmountCents: subtotal,
+        taxTotalAmountCents: tax,
+        totalAmountCents: expense.totalCents,
+        currency: expense.currency,
+        calculatedAt: expense.issuedAt,
       });
     }
 

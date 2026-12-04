@@ -1,3 +1,4 @@
+import { PrismaSourceTaxSnapshotWriter } from "@/modules/tax/public";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type PostgresTestDb,
@@ -56,7 +57,7 @@ describe("Expenses integration (Postgres)", () => {
         setEntityValues: async () => ({}),
         deleteEntityValues: async () => {},
       } as any,
-      prisma,
+      new PrismaSourceTaxSnapshotWriter(prisma),
       { sumGiftsByRecipientForYear: async () => 0 }
     );
   });

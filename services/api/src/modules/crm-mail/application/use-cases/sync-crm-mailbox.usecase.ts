@@ -3,17 +3,23 @@ import {
   BaseUseCase,
   NoopLogger,
   NotFoundError,
+  ConflictError,
   RequireTenant,
   type Result,
   type UseCaseContext,
   type UseCaseError,
   ok,
 } from "@corely/kernel";
-import type { SyncCrmMailboxInput, SyncCrmMailboxOutput } from "@corely/contracts";
+import {
+  SyncCrmMailboxInputSchema,
+  type SyncCrmMailboxInput,
+  type SyncCrmMailboxOutput,
+} from "@corely/contracts";
 import {
   CRM_MAILBOX_REPOSITORY_PORT,
   type CrmMailboxRepositoryPort,
 } from "../ports/crm-mailbox-repository.port";
+import { MailboxPolicyService } from "../services/mailbox-policy.service";
 import { CRM_EMAIL_INBOX_PORT, type EmailInboxPort } from "../ports/email-inbox.port";
 
 @RequireTenant()
@@ -22,38 +28,66 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
   constructor(
     @Inject(CRM_MAILBOX_REPOSITORY_PORT)
     private readonly repository: CrmMailboxRepositoryPort,
-    @Inject(CRM_EMAIL_INBOX_PORT) private readonly inbox: EmailInboxPort
+    @Inject(CRM_EMAIL_INBOX_PORT) private readonly inbox: EmailInboxPort,
+    @Inject(MailboxPolicyService) private readonly policy: Pick<MailboxPolicyService, "assert">
   ) {
     super({ logger: new NoopLogger() });
+  }
+
+  protected validate(input: SyncCrmMailboxInput) {
+    return SyncCrmMailboxInputSchema.parse(input);
   }
 
   protected async handle(
     input: SyncCrmMailboxInput,
     ctx: UseCaseContext
   ): Promise<Result<SyncCrmMailboxOutput, UseCaseError>> {
+    const policy = await this.policy.assert(ctx, input.mailboxId, "read");
     const mailbox = await this.repository.findMailboxById(ctx.tenantId!, input.mailboxId);
     if (!mailbox || mailbox.workspaceId !== ctx.workspaceId) {
       throw new NotFoundError("Mailbox not found", { mailboxId: input.mailboxId });
     }
 
+    const expectedCursor = mailbox.syncCursor ?? null;
+    const expectedSyncVersion = mailbox.syncVersion ?? 0;
     const sync = await this.inbox.syncMailbox({
       mailboxId: mailbox.id,
       connectionId: mailbox.integrationConnectionId,
       tenantId: ctx.tenantId!,
       providerKind: mailbox.providerKind,
-      cursor: mailbox.syncCursor,
+      cursor: expectedCursor,
       limit: input.limit,
       since: input.since,
+      expectedConnectionFingerprint: policy.connectionFingerprint,
     });
 
+    const currentPolicy = await this.policy.assert(ctx, input.mailboxId, "read");
+    if (currentPolicy.version !== policy.version)
+      {throw new ConflictError("Mailbox access changed; restart synchronization");}
+    const since = Math.max(
+      ...[input.since, policy.syncSince].flatMap((date) => (date ? [Date.parse(date)] : [0]))
+    );
+    const messages = since
+      ? sync.messages.filter((message) => {
+          const date = message.receivedAt ?? message.sentAt;
+          return date && Date.parse(date) >= since;
+        })
+      : sync.messages;
     const persisted = await this.repository.upsertSyncedMessages({
       tenantId: ctx.tenantId!,
       workspaceId: mailbox.workspaceId,
       mailboxId: mailbox.id,
-      messages: sync.messages,
-      cursor: sync.cursor,
+      messages,
+      expectedCursor,
+      expectedSyncVersion,
+      cursor: sync.cursor ?? null,
     });
 
-    return ok(persisted);
+    await this.policy.assert(ctx, input.mailboxId, "read");
+    return ok({
+      ...persisted,
+      mailbox: { ...persisted.mailbox, syncCursor: null },
+      messages: persisted.messages.map((message) => ({ ...message, bcc: [] })),
+    });
   }
 }

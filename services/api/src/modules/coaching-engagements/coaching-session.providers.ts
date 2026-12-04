@@ -1,0 +1,140 @@
+import type { Provider } from "@nestjs/common";
+import {
+  AUDIT_PORT,
+  CLOCK_PORT_TOKEN,
+  ID_GENERATOR_TOKEN,
+  IDEMPOTENCY_PORT,
+  OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type AuditPort,
+  type ClockPort,
+  type IdGeneratorPort,
+  type IdempotencyPort,
+  type OutboxPort,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
+import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
+import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
+import { CoachingArtifactService } from "./infrastructure/documents/coaching-artifact.service";
+import { GetCoachingPrepFormUseCase } from "./application/use-cases/get-coaching-prep-form.usecase";
+import { SubmitCoachingPrepFormUseCase } from "./application/use-cases/submit-coaching-prep-form.usecase";
+import { CompleteCoachingSessionUseCase } from "./application/use-cases/complete-coaching-session.usecase";
+import { GetCoachingDebriefFormUseCase } from "./application/use-cases/get-coaching-debrief-form.usecase";
+import { SubmitCoachingDebriefUseCase } from "./application/use-cases/submit-coaching-debrief.usecase";
+
+export const sessionProviders: Provider[] = [
+  {
+    provide: GetCoachingPrepFormUseCase,
+    useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
+      new GetCoachingPrepFormUseCase({ logger, repo }),
+    inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
+  },
+  {
+    provide: SubmitCoachingPrepFormUseCase,
+    useFactory: (
+      repo: PrismaCoachingEngagementRepositoryAdapter,
+      artifactService: CoachingArtifactService,
+      idGenerator: IdGeneratorPort,
+      clock: ClockPort,
+      audit: AuditPort,
+      outbox: OutboxPort,
+      uow: UnitOfWorkPort,
+      logger: NestLoggerAdapter
+    ) =>
+      new SubmitCoachingPrepFormUseCase({
+        logger,
+        repo,
+        artifactService,
+        idGenerator,
+        clock,
+        audit,
+        outbox,
+        uow,
+      }),
+    inject: [
+      PrismaCoachingEngagementRepositoryAdapter,
+      CoachingArtifactService,
+      ID_GENERATOR_TOKEN,
+      CLOCK_PORT_TOKEN,
+      AUDIT_PORT,
+      OUTBOX_PORT,
+      UNIT_OF_WORK,
+      NestLoggerAdapter,
+    ],
+  },
+  {
+    provide: CompleteCoachingSessionUseCase,
+    useFactory: (
+      repo: PrismaCoachingEngagementRepositoryAdapter,
+      artifactService: CoachingArtifactService,
+      idGenerator: IdGeneratorPort,
+      clock: ClockPort,
+      audit: AuditPort,
+      outbox: OutboxPort,
+      idempotency: IdempotencyPort,
+      uow: UnitOfWorkPort,
+      logger: NestLoggerAdapter
+    ) =>
+      new CompleteCoachingSessionUseCase({
+        logger,
+        repo,
+        artifactService,
+        idGenerator,
+        clock,
+        audit,
+        outbox,
+        idempotency,
+        uow,
+      }),
+    inject: [
+      PrismaCoachingEngagementRepositoryAdapter,
+      CoachingArtifactService,
+      ID_GENERATOR_TOKEN,
+      CLOCK_PORT_TOKEN,
+      AUDIT_PORT,
+      OUTBOX_PORT,
+      IDEMPOTENCY_PORT,
+      UNIT_OF_WORK,
+      NestLoggerAdapter,
+    ],
+  },
+  {
+    provide: GetCoachingDebriefFormUseCase,
+    useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
+      new GetCoachingDebriefFormUseCase({ logger, repo }),
+    inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
+  },
+  {
+    provide: SubmitCoachingDebriefUseCase,
+    useFactory: (
+      repo: PrismaCoachingEngagementRepositoryAdapter,
+      artifactService: CoachingArtifactService,
+      idGenerator: IdGeneratorPort,
+      clock: ClockPort,
+      audit: AuditPort,
+      outbox: OutboxPort,
+      uow: UnitOfWorkPort,
+      logger: NestLoggerAdapter
+    ) =>
+      new SubmitCoachingDebriefUseCase({
+        logger,
+        repo,
+        artifactService,
+        idGenerator,
+        clock,
+        audit,
+        outbox,
+        uow,
+      }),
+    inject: [
+      PrismaCoachingEngagementRepositoryAdapter,
+      CoachingArtifactService,
+      ID_GENERATOR_TOKEN,
+      CLOCK_PORT_TOKEN,
+      AUDIT_PORT,
+      OUTBOX_PORT,
+      UNIT_OF_WORK,
+      NestLoggerAdapter,
+    ],
+  },
+];

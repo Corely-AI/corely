@@ -1,79 +1,55 @@
-import { Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
-  type ClockPort,
-  type LoggerPort,
-  type Result,
-  type UseCaseContext,
-  type UseCaseError,
-  ValidationError,
-  ConflictError,
-  NotFoundError,
+  NoopLogger,
   RequireTenant,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
   ok,
-  err,
+  type TransactionalIdempotencyPort,
+  type UseCaseContext,
 } from "@corely/kernel";
 import type { MoveDealStageInput, MoveDealStageOutput } from "@corely/contracts";
-import type { DealPipelineService } from "../../deal-pipeline.service";
-import type { DealRepoPort } from "../../ports/deal-repository.port";
 import { toDealDto } from "../../mappers/deal-dto.mapper";
+import { DealTransitionService } from "../../services/deal-transition.service";
 
 @RequireTenant()
 @Injectable()
 export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDealStageOutput> {
   constructor(
-    private readonly dealRepo: DealRepoPort,
-    private readonly clock: ClockPort,
-    logger: LoggerPort,
-    private readonly pipeline: DealPipelineService
+    private readonly transitions: DealTransitionService,
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
+    private readonly commands: TransactionalIdempotencyPort
   ) {
-    super({ logger });
+    super({ logger: new NoopLogger() });
   }
 
-  protected validate(input: MoveDealStageInput): MoveDealStageInput {
-    if (!input.dealId) {
-      throw new ValidationError("dealId is required");
+  protected async handle(input: MoveDealStageInput, ctx: UseCaseContext) {
+    const { idempotencyKey, dealId, newStageId, expectedVersion } = input;
+    if (idempotencyKey && !ctx.transaction) {
+      const key = JSON.stringify(["crm.deal.move-stage", ctx.tenantId, ctx.userId, idempotencyKey]);
+      const requestHash = createHash("sha256")
+        .update(JSON.stringify([dealId, newStageId, expectedVersion]))
+        .digest("hex");
+      return ok(
+        await this.commands.runTransactional(
+          key,
+          (transaction) => this.move(input, { ...ctx, transaction }),
+          requestHash
+        )
+      );
     }
-    return input;
+    return ok(await this.move(input, ctx));
   }
 
-  protected async handle(
-    input: MoveDealStageInput,
-    ctx: UseCaseContext
-  ): Promise<Result<MoveDealStageOutput, UseCaseError>> {
-    const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId);
-    if (!deal) {
-      return err(new NotFoundError(`Deal ${input.dealId} not found`));
-    }
-    if (deal.status !== "OPEN") {
-      return err(new ValidationError("Cannot move a closed deal"));
-    }
-    if (deal.stageId === input.newStageId) {
-      return ok({ deal: toDealDto(deal) });
-    }
-    const { stages } = await this.pipeline.get(ctx.tenantId);
-    if (!stages.some((stage) => stage.id === input.newStageId && !stage.isClosedStage)) {
-      return err(new ValidationError("Choose an open stage or record the deal outcome"));
-    }
-
-    const fromStageId = deal.stageId;
-    const now = this.clock.now();
-    deal.moveToStage(input.newStageId, now);
-    const updated = await this.dealRepo.applyOpenStageTransition({
-      tenantId: ctx.tenantId,
-      dealId: deal.id,
-      fromStageId,
-      toStageId: deal.stageId,
-      transitionedByUserId: ctx.userId ?? null,
-      transitionedAt: now,
-    });
-    if (updated) {
-      return ok({ deal: toDealDto(updated) });
-    }
-    const latest = await this.dealRepo.findById(ctx.tenantId, input.dealId);
-    if (latest?.status === "OPEN" && latest.stageId === input.newStageId) {
-      return ok({ deal: toDealDto(latest) });
-    }
-    return err(new ConflictError("The deal changed while moving the stage. Reload and retry."));
+  private async move(input: MoveDealStageInput, ctx: UseCaseContext): Promise<MoveDealStageOutput> {
+    const deal = await this.transitions.apply(
+      input.dealId,
+      input.expectedVersion,
+      { kind: "move", stageId: input.newStageId },
+      ctx,
+      input.idempotencyKey
+    );
+    return { deal: toDealDto(deal) };
   }
 }

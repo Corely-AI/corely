@@ -19,7 +19,8 @@
     "turndown-plugin-gfm": "catalog:",
     "@corely/web-features": "workspace:*",
     "@corely/web-shared": "workspace:*",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

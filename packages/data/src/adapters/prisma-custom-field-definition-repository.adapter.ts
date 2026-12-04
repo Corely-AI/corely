@@ -2,6 +2,8 @@ import { Injectable } from "@nestjs/common";
 import type { CustomEntityType } from "@corely/contracts";
 import type { CustomFieldDefinition, CustomFieldDefinitionPort } from "@corely/domain";
 import { PrismaService } from "../prisma/prisma.service";
+import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
+import type { TransactionContext } from "@corely/kernel";
 
 @Injectable()
 export class CustomFieldDefinitionRepository implements CustomFieldDefinitionPort {
@@ -9,9 +11,10 @@ export class CustomFieldDefinitionRepository implements CustomFieldDefinitionPor
 
   async listActiveByEntityType(
     tenantId: string,
-    entityType: CustomEntityType
+    entityType: CustomEntityType,
+    tx?: TransactionContext
   ): Promise<CustomFieldDefinition[]> {
-    const defs = await this.prisma.customFieldDefinition.findMany({
+    const defs = await getPrismaClient(this.prisma, tx).customFieldDefinition.findMany({
       where: { tenantId, entityType, isActive: true },
       orderBy: { createdAt: "asc" },
     });

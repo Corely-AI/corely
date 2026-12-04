@@ -1,3 +1,10 @@
+import { PartyImportService } from "./application/services/party-import.service";
+import { IdentityMergeService } from "./application/services/identity-merge.service";
+import { IDENTITY_MERGE_REPO } from "./application/ports/identity-merge-repository.port";
+import { PrismaIdentityMergeAdapter } from "./infrastructure/prisma/prisma-identity-merge.adapter";
+import { PartyCompanyService } from "./application/services/party-company.service";
+import { PARTY_COMPANY_PORT } from "./application/ports/party-company.port";
+import { PrismaPartyCompanyAdapter } from "./infrastructure/prisma/prisma-party-company.adapter";
 import { customerCreationPolicies } from "./customer-extensions";
 import { Module, forwardRef } from "@nestjs/common";
 import {
@@ -6,12 +13,7 @@ import {
   type IdGeneratorPort,
   type TransactionalIdempotencyPort,
 } from "@corely/kernel";
-import {
-  DataModule,
-  EXT_ENTITY_LINK_PORT,
-  type ExtEntityLinkPort,
-  PrismaService,
-} from "@corely/data";
+import { DataModule, EXT_ENTITY_LINK_PORT, type ExtEntityLinkPort } from "@corely/data";
 import { IdentityModule } from "../identity/identity.module";
 import { PlatformModule } from "../platform/platform.module";
 import { CustomersHttpController } from "./adapters/http/customers.controller";
@@ -62,6 +64,11 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
   ],
   controllers: [CustomersHttpController, PartyInternalController],
   providers: [
+    PartyImportService,
+    IdentityMergeService,
+    { provide: IDENTITY_MERGE_REPO, useClass: PrismaIdentityMergeAdapter },
+    PartyCompanyService,
+    { provide: PARTY_COMPANY_PORT, useClass: PrismaPartyCompanyAdapter },
     PrismaPartyRepoAdapter,
     PrismaCustomerQueryAdapter,
     PrismaPartyQueryAdapter,
@@ -271,14 +278,14 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     },
     {
       provide: UpdatePartyLifecycleStatusUseCase,
-      useFactory: (repo: PrismaPartyRepoAdapter, audit: AuditPort, prisma: PrismaService) =>
+      useFactory: (repo: PrismaPartyRepoAdapter, audit: AuditPort) =>
         new UpdatePartyLifecycleStatusUseCase({
           logger: new NestLoggerAdapter(),
           partyRepo: repo,
           audit,
-          prisma,
+          lifecycle: repo,
         }),
-      inject: [PrismaPartyRepoAdapter, AUDIT_PORT, PrismaService],
+      inject: [PrismaPartyRepoAdapter, AUDIT_PORT],
     },
     {
       provide: CreateTutoringLeadUseCase,
@@ -306,6 +313,14 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
       ],
     },
   ],
-  exports: [PartyApplication, CUSTOMER_QUERY_PORT, PARTY_QUERY_PORT, PrismaPartyRepoAdapter],
+  exports: [
+    PartyImportService,
+    IdentityMergeService,
+    PartyCompanyService,
+    PartyApplication,
+    CUSTOMER_QUERY_PORT,
+    PARTY_QUERY_PORT,
+    PrismaPartyRepoAdapter,
+  ],
 })
 export class PartyModule {}

@@ -36,6 +36,7 @@ export const WorkspaceCapabilitiesSchema = z.object({
   "tax.profiles": z.boolean(),
   "crm.advanced": z.boolean(),
   "party.customers": z.boolean().optional(),
+  "knowledge.procedures": z.boolean().optional(),
   "marketing.basic": z.boolean(),
   "sign.templates": z.boolean().optional(),
   "booking.basic": z.boolean(),

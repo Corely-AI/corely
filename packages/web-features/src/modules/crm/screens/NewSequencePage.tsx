@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -205,25 +206,29 @@ export default function NewSequencePage() {
                         <Label htmlFor={`sequence-step-type-${step.id}`}>
                           {t("crm.sequences.stepType")}
                         </Label>
-                        <select
+                        <CrmSelect
                           id={`sequence-step-type-${step.id}`}
                           value={step.type}
-                          onChange={(event) =>
+                          onValueChange={(selectedValue) =>
                             updateStep(step.id, {
-                              type: event.target.value as SequenceStepType,
+                              type: selectedValue as SequenceStepType,
                             })
                           }
-                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                          className="w-full"
                         >
-                          <option value="TASK">{t("crm.sequences.stepTypes.task")}</option>
-                          <option value="CALL">{t("crm.sequences.stepTypes.call")}</option>
-                          <option value="EMAIL_MANUAL">
+                          <CrmSelectItem value="TASK">
+                            {t("crm.sequences.stepTypes.task")}
+                          </CrmSelectItem>
+                          <CrmSelectItem value="CALL">
+                            {t("crm.sequences.stepTypes.call")}
+                          </CrmSelectItem>
+                          <CrmSelectItem value="EMAIL_MANUAL">
                             {t("crm.sequences.stepTypes.emailManual")}
-                          </option>
-                          <option value="EMAIL_AUTO">
+                          </CrmSelectItem>
+                          <CrmSelectItem value="EMAIL_AUTO">
                             {t("crm.sequences.stepTypes.emailAuto")}
-                          </option>
-                        </select>
+                          </CrmSelectItem>
+                        </CrmSelect>
                       </div>
                       <div>
                         <Label htmlFor={`sequence-day-delay-${step.id}`}>

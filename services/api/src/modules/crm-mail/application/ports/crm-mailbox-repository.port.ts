@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type { CrmMailboxDto, CrmMailMessageDto, CrmMailThreadDto } from "@corely/contracts";
 import type { NormalizedEmailMessage } from "@corely/integrations-core";
 
@@ -10,6 +11,7 @@ export interface CrmMailboxRecord {
   address: string;
   displayName?: string | null;
   syncCursor?: string | null;
+  syncVersion?: number;
 }
 
 export interface CrmMailboxRepositoryPort {
@@ -22,24 +24,44 @@ export interface CrmMailboxRepositoryPort {
     displayName?: string | null;
   }): Promise<CrmMailboxDto>;
 
+  listMailboxes(tenantId: string, workspaceId: string): Promise<CrmMailboxDto[]>;
+  listMessages(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string
+  ): Promise<CrmMailMessageDto[]>;
   findMailboxById(tenantId: string, mailboxId: string): Promise<CrmMailboxRecord | null>;
 
-  createOutgoingMessage(input: {
-    tenantId: string;
-    workspaceId: string;
-    mailboxId: string;
-    externalMessageId: string;
-    subject: string;
-    to: Array<{ name?: string | null; email: string }>;
-    cc: Array<{ name?: string | null; email: string }>;
-    bcc: Array<{ name?: string | null; email: string }>;
-  }): Promise<CrmMailMessageDto>;
+  findMessageById(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string,
+    messageId: string,
+    tx?: TransactionContext
+  ): Promise<CrmMailMessageDto | null>;
+
+  createOutgoingMessage(
+    input: {
+      tenantId: string;
+      workspaceId: string;
+      mailboxId: string;
+      externalMessageId: string;
+      acceptedAt?: string;
+      subject: string;
+      to: Array<{ name?: string | null; email: string }>;
+      cc: Array<{ name?: string | null; email: string }>;
+      bcc: Array<{ name?: string | null; email: string }>;
+    },
+    tx?: TransactionContext
+  ): Promise<CrmMailMessageDto>;
 
   upsertSyncedMessages(input: {
     tenantId: string;
     workspaceId: string;
     mailboxId: string;
     messages: NormalizedEmailMessage[];
+    expectedCursor?: string | null;
+    expectedSyncVersion?: number;
     cursor?: string | null;
   }): Promise<{
     mailbox: CrmMailboxDto;

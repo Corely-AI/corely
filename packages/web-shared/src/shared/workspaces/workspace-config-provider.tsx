@@ -70,7 +70,14 @@ export const WorkspaceConfigProvider = ({ children }: { children: React.ReactNod
 
   const value: WorkspaceConfigContextValue = {
     config: config ?? null,
-    isLoading: isFetching && !config,
+    isLoading:
+      !config &&
+      !error &&
+      (isFetching ||
+        (isAuthenticated &&
+          (isWorkspacesLoading ||
+            hasValidWorkspace ||
+            (!activeWorkspaceId && workspaces.length > 0)))),
     error: error ?? null,
     surfaceId: config?.surfaceId ?? surfaceId,
     hasCapability,

@@ -38,7 +38,7 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<UpdateIntegrationConnectionOutput, UseCaseError>> {
     const connection = await this.repository.findById(ctx.tenantId!, input.id);
-    if (!connection) {
+    if (!connection || !ctx.workspaceId || connection.toObject().workspaceId !== ctx.workspaceId) {
       throw new NotFoundError("Integration connection not found", { id: input.id });
     }
 

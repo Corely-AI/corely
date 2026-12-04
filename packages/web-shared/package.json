@@ -20,10 +20,12 @@
     "@corely/offline-core": "workspace:*",
     "@corely/offline-web": "workspace:*",
     "@corely/ui": "workspace:*",
+    "@hookform/resolvers": "^3.10.0",
     "@tanstack/query-persist-client-core": "catalog:",
     "@tanstack/react-query": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "react-hook-form": "^7.61.1",
     "react-router-dom": "^6.30.1",
     "zod": "catalog:"
   },

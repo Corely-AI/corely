@@ -1,3 +1,4 @@
+import { CrmExportDialog } from "../components/crm-export-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useNavigate } from "react-router-dom";
@@ -28,18 +29,21 @@ export default function LeadsPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-leads-page">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-h1 text-foreground" data-testid="crm-leads-header">
           {uiCopy("leads")}
         </h1>
-        <Button
-          variant="accent"
-          onClick={() => navigate("/crm/leads/new")}
-          data-testid="crm-leads-create"
-        >
-          <UserPlus className="h-4 w-4" />
-          {uiCopy("new-lead")}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <CrmExportDialog source={{ object: "LEADS", filter: {} }} />
+          <Button
+            variant="accent"
+            onClick={() => navigate("/crm/leads/new")}
+            data-testid="crm-leads-create"
+          >
+            <UserPlus className="h-4 w-4" />
+            {uiCopy("new-lead")}
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (

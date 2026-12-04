@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { EnvService } from "@corely/config";
-import { PrismaService } from "@corely/data";
+import { ActiveTenantQuery } from "@/modules/identity/public";
 import { formatInTimeZone } from "date-fns-tz";
 import { Runner, RunnerReport, TickContext } from "../../application/runner.interface";
 
@@ -21,7 +21,7 @@ export class MonthlyBillingRunnerService implements Runner {
 
   constructor(
     private readonly env: EnvService,
-    private readonly prisma: PrismaService
+    private readonly tenants: ActiveTenantQuery
   ) {}
 
   async run(ctx: TickContext): Promise<RunnerReport> {
@@ -152,11 +152,7 @@ export class MonthlyBillingRunnerService implements Runner {
       return { processedCount: 0, skippedCount: 0, errorCount: 0 };
     }
 
-    const tenants = await this.prisma.tenant.findMany({
-      where: { status: "ACTIVE" },
-      select: { id: true },
-      take: Math.max(1, maxTenants),
-    });
+    const tenants = await this.tenants.list(Math.max(1, maxTenants));
 
     let processedCount = 0;
     let errorCount = 0;

@@ -8,9 +8,9 @@ interface DealStatusBadgeProps {
 }
 
 const statusColors: Record<DealStatus, string> = {
-  OPEN: "bg-blue-100 text-blue-800 hover:bg-blue-100",
-  WON: "bg-green-100 text-green-800 hover:bg-green-100",
-  LOST: "bg-gray-100 text-gray-800 hover:bg-gray-100",
+  OPEN: "border-accent/40 bg-accent/10 text-foreground hover:bg-accent/20",
+  WON: "border-success/40 bg-success/10 text-foreground hover:bg-success/20",
+  LOST: "border-border bg-muted text-foreground hover:bg-muted",
 };
 
 export const DealStatusBadge: FC<DealStatusBadgeProps> = ({ status }) => {

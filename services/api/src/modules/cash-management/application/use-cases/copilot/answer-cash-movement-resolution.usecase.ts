@@ -1,6 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   ConflictError,
   NotFoundError,
   UnauthorizedError,
@@ -12,7 +14,8 @@ import {
   Result,
   UseCaseError,
 } from "@corely/kernel";
-import { PrismaService } from "@corely/data";
+import { CashMovementResolutionStore } from "../../ports/cash-movement-resolution.store";
+import { CASH_WORKSPACE_REPO, type CashWorkspaceRepoPort } from "../../ports/cash-management.ports";
 import { ResolveCashMovementNextActionUseCase } from "./resolve-cash-movement-next-action.usecase";
 import { PrepareCashEntryConfirmationUseCase } from "../prepare-cash-entry-confirmation.usecase";
 import { AnalyzeCashMovementResult, CashMovementExtraction } from "@corely/contracts";
@@ -43,7 +46,7 @@ const paymentMethodChoices: Record<string, CashMovementExtraction["customerPayme
 export type AnswerCashMovementResolutionCommand = {
   resolutionId: string;
   expectedVersion: number;
-  answer: { [key: string]: any }; // The UI passes back `{ source: "..." }` or `{ destination: "..." }`
+  answer: Record<string, unknown>; // The UI passes back `{ source: "..." }` or `{ destination: "..." }`
 };
 
 @Injectable()
@@ -52,7 +55,9 @@ export class AnswerCashMovementResolutionUseCase extends BaseUseCase<
   { uiResult: AnalyzeCashMovementResult }
 > {
   constructor(
-    private readonly prisma: PrismaService,
+    @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWorkPort,
+    private readonly resolutions: CashMovementResolutionStore,
+    @Inject(CASH_WORKSPACE_REPO) private readonly workspaces: CashWorkspaceRepoPort,
     private readonly resolveNextAction: ResolveCashMovementNextActionUseCase,
     private readonly prepareEntryConfirmation: PrepareCashEntryConfirmationUseCase
   ) {
@@ -66,10 +71,8 @@ export class AnswerCashMovementResolutionUseCase extends BaseUseCase<
     const { resolutionId, expectedVersion, answer } = input;
 
     // We use a transaction to lock the row and update it idempotently
-    return await this.prisma.$transaction(async (tx) => {
-      const resolution = await tx.cashMovementResolution.findUnique({
-        where: { id: resolutionId },
-      });
+    return await this.unitOfWork.withinTransaction(async (tx) => {
+      const resolution = await this.resolutions.findById(resolutionId, tx);
 
       if (!resolution) {
         return err(new NotFoundError("Resolution not found", { resolutionId }));
@@ -92,26 +95,14 @@ export class AnswerCashMovementResolutionUseCase extends BaseUseCase<
       }
 
       // 1. Optimistic Concurrency Control: Ensure no other request has processed this resolution
-      const updateResult = await tx.cashMovementResolution.updateMany({
-        where: {
-          id: resolutionId,
-          version: expectedVersion,
-          status: "PENDING",
-        },
-        data: {
-          status: "CONSUMED",
-          consumedAt: new Date(),
-          answerJson: answer,
-          version: { increment: 1 },
-        },
-      });
+      const consumed = await this.resolutions.consume(resolutionId, expectedVersion, answer, tx);
 
-      if (updateResult.count === 0) {
+      if (!consumed) {
         return err(new ConflictError("Resolution was modified concurrently", { resolutionId }));
       }
 
       // Merge the answer into the original extraction
-      const originalExtraction = resolution.extractionJson as any as CashMovementExtraction;
+      const originalExtraction = resolution.extractionJson as CashMovementExtraction;
 
       const updatedExtraction = { ...originalExtraction };
 
@@ -120,17 +111,18 @@ export class AnswerCashMovementResolutionUseCase extends BaseUseCase<
       // Accept explicit facts for backwards compatibility, while mapping the server-defined
       // choice values supplied by the clarification card.
       if (answer.source) {
-        updatedExtraction.source = answer.source as any;
+        updatedExtraction.source = answer.source as CashMovementExtraction["source"];
       } else if (choiceId && sourceChoices[choiceId]) {
         updatedExtraction.source = sourceChoices[choiceId];
       }
       if (answer.destination) {
-        updatedExtraction.destination = answer.destination as any;
+        updatedExtraction.destination = answer.destination as CashMovementExtraction["destination"];
       } else if (choiceId && destinationChoices[choiceId]) {
         updatedExtraction.destination = destinationChoices[choiceId];
       }
       if (answer.paymentMethod) {
-        updatedExtraction.customerPaymentMethod = answer.paymentMethod as any;
+        updatedExtraction.customerPaymentMethod =
+          answer.paymentMethod as CashMovementExtraction["customerPaymentMethod"];
       } else if (choiceId && paymentMethodChoices[choiceId]) {
         updatedExtraction.customerPaymentMethod = paymentMethodChoices[choiceId];
       }
@@ -176,16 +168,16 @@ export class AnswerCashMovementResolutionUseCase extends BaseUseCase<
             );
           }
 
-          const cashWorkspace = await tx.cashAssistantWorkspace.findUnique({
-            where: { conversationId: resolution.conversationId },
-            select: { tenantId: true, workspaceId: true, registerId: true },
-          });
-          if (
-            !cashWorkspace ||
-            cashWorkspace.tenantId !== ctx.tenantId ||
-            cashWorkspace.workspaceId !== ctx.workspaceId ||
-            !cashWorkspace.registerId
-          ) {
+          const cashWorkspace =
+            ctx.tenantId && ctx.workspaceId
+              ? await this.workspaces.findWorkspaceByConversationId(
+                  ctx.tenantId,
+                  ctx.workspaceId,
+                  resolution.conversationId,
+                  tx
+                )
+              : null;
+          if (!cashWorkspace?.registerId) {
             return err(new ValidationError("Cash register context is required"));
           }
 

@@ -2,6 +2,8 @@ import { Injectable, OnModuleInit } from "@nestjs/common";
 import type { PermissionGroup } from "@corely/contracts";
 import { ValidationError } from "../../../shared/errors/domain-errors";
 import type { PermissionCatalogPort } from "../application/ports/permission-catalog.port";
+import { integrationsPermissions } from "../../integrations/integrations.permissions";
+import { customizationPermissions } from "../../customization/customization.permissions";
 import { identityPermissions } from "./identity.permissions";
 import { salesPermissions } from "../../sales/sales.permissions";
 import { inventoryPermissions } from "../../inventory/inventory.permissions";
@@ -19,6 +21,8 @@ const PERMISSION_KEY_REGEX = /^[a-z][a-z0-9]*(?:[.:][a-z0-9]+)*$/;
 export const buildPermissionCatalog = (): PermissionGroup[] => {
   const base: PermissionGroup[] = [
     ...identityPermissions,
+    ...customizationPermissions,
+    ...integrationsPermissions,
     ...platformPermissions,
     ...salesPermissions,
     ...inventoryPermissions,

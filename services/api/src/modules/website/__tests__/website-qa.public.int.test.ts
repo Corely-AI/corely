@@ -1,3 +1,4 @@
+import { publicWorkspaceLookupProvider } from "@/modules/workspaces/public";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { EnvModule } from "@corely/config";
@@ -41,6 +42,7 @@ describe("Website public QA API (HTTP + Postgres)", () => {
       ],
       controllers: [WebsitePublicController],
       providers: [
+        publicWorkspaceLookupProvider,
         PublicWorkspaceResolver,
         PrismaWebsiteDomainRepository,
         PrismaWebsiteSiteRepository,

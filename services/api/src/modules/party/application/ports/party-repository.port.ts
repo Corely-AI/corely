@@ -16,11 +16,17 @@ export type ListCustomersResult = {
 
 export interface PartyRepoPort {
   createCustomer(tenantId: string, party: PartyAggregate, tx?: TransactionContext): Promise<void>;
-  updateCustomer(tenantId: string, party: PartyAggregate): Promise<void>;
+  updateCustomer(
+    tenantId: string,
+    party: PartyAggregate,
+    tx?: TransactionContext,
+    expectedUpdatedAt?: Date
+  ): Promise<void>;
   findCustomerById(
     tenantId: string,
     partyId: string,
-    role?: PartyRoleType
+    role?: PartyRoleType,
+    tx?: TransactionContext
   ): Promise<PartyAggregate | null>;
   findPartyById(tenantId: string, partyId: string): Promise<PartyAggregate | null>;
   ensurePartyRole(tenantId: string, partyId: string, role: PartyRoleType): Promise<void>;

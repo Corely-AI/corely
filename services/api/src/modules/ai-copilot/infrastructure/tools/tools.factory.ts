@@ -1,5 +1,5 @@
 import { HttpException, Logger } from "@nestjs/common";
-import type { OperationalTaskCompletion } from "@corely/contracts";
+import type { OperationalReviewedProposal } from "@corely/contracts";
 import { tool, type Tool } from "ai";
 import { SpanStatusCode } from "@opentelemetry/api";
 import type {
@@ -30,7 +30,7 @@ export function buildAiTools(
     runTenantId?: string;
     workspaceId?: string;
     explicitWorkspace?: boolean;
-    operationalApprovals?: ReadonlyMap<string, OperationalTaskCompletion>;
+    operationalApprovals?: ReadonlyMap<string, OperationalReviewedProposal>;
     activeAppId?: string;
     runId: string;
     userId: string;

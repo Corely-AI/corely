@@ -27,6 +27,8 @@ export const crmNavItems: FeatureNavItem[] = [
 
 // Manifest-aligned CRM app menu entries (services/api/src/modules/crm/crm.manifest.ts)
 export const crmManifestNavItems: FeatureNavItem[] = [
+  { id: "crm-calendar", label: "Calendar", route: "/crm/calendar", icon: "Calendar" },
+  { id: "crm-mail", label: "Mailbox", route: "/crm/mail", icon: "Mail" },
   { id: "crm-dashboard", label: "Dashboard", route: "/crm", icon: "LayoutDashboard" },
   { id: "crm-deals", label: "Deals", route: "/crm/deals", icon: "FolderKanban" },
   { id: "crm-leads", label: "Leads", route: "/crm/leads", icon: "Users" },

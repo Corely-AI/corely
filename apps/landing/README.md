@@ -2,6 +2,12 @@
 
 A Vite marketing site for Corely. The homepage and Fieldnotes guides use static HTML. Other marketing and legal routes render through React Router.
 
+## CRM introduction
+
+`/crm` introduces the CRM workflows with real screenshots from a synthetic local workspace. The page uses the shared marketing shell and request-access email flow. It is English, like the existing secondary marketing pages; homepage discovery text is included in all existing homepage locale catalogs.
+
+Edit `src/modules/crm/screens/crm-page.tsx` for visible copy and `crm.html` for the metadata served before JavaScript runs. Keep their titles, descriptions, canonical URL and social image aligned. The screenshot assets live under `assets/public/crm/` and are served at `/crm/*.png`, outside the existing `/assets` proxy. See the [implementation and visual evidence](../../docs/tasks/656-crm-website-introduction.md).
+
 ## Blog
 
 Production builds read the `ha-corely` editorial workspace at `https://api.corely.one`. Override these public build settings with `VITE_LANDING_CMS_WORKSPACE_SLUG` and `VITE_LANDING_CMS_API_URL`. In development, set the workspace slug in `apps/landing/.env.local`. The development API defaults to `http://localhost:3000`.
@@ -26,7 +32,7 @@ pnpm --filter @corely/landing build
 
 ## Vercel routing note
 
-`index.html` serves `/`. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The existing Vercel proxy rewrites serve `/web`, `/vi/nails`, and `/docs` in the hosted environment.
+`index.html` serves `/`; `/crm` uses `crm.html` with dedicated link-preview metadata and the React CRM page. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The existing Vercel proxy rewrites serve `/web`, `/vi/nails`, and `/docs` in the hosted environment.
 
 ## Homepage languages
 

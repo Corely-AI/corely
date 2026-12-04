@@ -1,5 +1,9 @@
+import { publicWorkspaceLookupProvider } from "@/modules/workspaces/public";
 import { Module, forwardRef } from "@nestjs/common";
-import { DataModule, PrismaService } from "@corely/data";
+import { DataModule } from "@corely/data";
+import { PortalIdentityQuery } from "../identity/public";
+import { PortalPartyQuery } from "../party/public";
+import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
 import { EnvService } from "@corely/config";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PortalController } from "./http/portal.controller";
@@ -68,8 +72,11 @@ import { DocumentsApplication } from "../documents/application/documents.applica
   controllers: [PortalController, PortalAuthController],
   providers: [
     // Infrastructure adapters
+    PortalIdentityQuery,
+    PortalPartyQuery,
     PrismaPortalOtpRepository,
     PrismaPortalSessionRepository,
+    publicWorkspaceLookupProvider,
     PublicWorkspaceResolver,
 
     // Port bindings
@@ -104,14 +111,17 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         otpRepo: PrismaPortalOtpRepository,
         emailSender: ResendPortalEmailAdapter,
         audit: AuditPort,
-        prisma: PrismaService,
+        identities: PortalIdentityQuery,
+        parties: PortalPartyQuery,
         idGenerator: IdGeneratorPort
-      ) => new PortalRequestCodeUseCase(otpRepo, emailSender, audit, prisma, idGenerator),
+      ) =>
+        new PortalRequestCodeUseCase(otpRepo, emailSender, audit, identities, parties, idGenerator),
       inject: [
         PrismaPortalOtpRepository,
         PORTAL_EMAIL_PORT,
         AUDIT_PORT_TOKEN,
-        PrismaService,
+        PortalIdentityQuery,
+        PortalPartyQuery,
         ID_GENERATOR_TOKEN,
       ],
     },
@@ -122,16 +132,26 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         sessionRepo: PrismaPortalSessionRepository,
         tokenService: TokenServicePort,
         audit: AuditPort,
-        prisma: PrismaService,
+        identities: PortalIdentityQuery,
+        parties: PortalPartyQuery,
         idGenerator: IdGeneratorPort
       ) =>
-        new PortalVerifyCodeUseCase(otpRepo, sessionRepo, tokenService, audit, prisma, idGenerator),
+        new PortalVerifyCodeUseCase(
+          otpRepo,
+          sessionRepo,
+          tokenService,
+          audit,
+          identities,
+          parties,
+          idGenerator
+        ),
       inject: [
         PrismaPortalOtpRepository,
         PrismaPortalSessionRepository,
         TOKEN_SERVICE_TOKEN,
         AUDIT_PORT_TOKEN,
-        PrismaService,
+        PortalIdentityQuery,
+        PortalPartyQuery,
         ID_GENERATOR_TOKEN,
       ],
     },
@@ -141,14 +161,14 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         sessionRepo: PrismaPortalSessionRepository,
         tokenService: TokenServicePort,
         audit: AuditPort,
-        prisma: PrismaService,
+        identities: PortalIdentityQuery,
         idGenerator: IdGeneratorPort
-      ) => new PortalRefreshUseCase(sessionRepo, tokenService, audit, prisma, idGenerator),
+      ) => new PortalRefreshUseCase(sessionRepo, tokenService, audit, identities, idGenerator),
       inject: [
         PrismaPortalSessionRepository,
         TOKEN_SERVICE_TOKEN,
         AUDIT_PORT_TOKEN,
-        PrismaService,
+        PortalIdentityQuery,
         ID_GENERATOR_TOKEN,
       ],
     },
@@ -280,7 +300,7 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         idGenerator: IdGeneratorPort,
         passwordHasher: PasswordHasherPort,
         emailSender: PortalEmailPort,
-        prisma: PrismaService
+        workspaces: WorkspaceRepositoryPort
       ) =>
         new InvitePortalUserUseCase({
           logger: new NestLoggerAdapter(),
@@ -291,7 +311,7 @@ import { DocumentsApplication } from "../documents/application/documents.applica
           idGenerator,
           passwordHasher,
           emailSender,
-          prisma,
+          workspaces,
         }),
       inject: [
         PrismaUserRepository,
@@ -301,7 +321,7 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         ID_GENERATOR_TOKEN,
         PASSWORD_HASHER_TOKEN,
         PORTAL_EMAIL_PORT,
-        PrismaService,
+        WORKSPACE_REPOSITORY_PORT,
       ],
     },
     {

@@ -33,7 +33,7 @@ describe("Vercel workflow task redelivery", () => {
     const processor = new WorkflowTaskRunnerProcessor(
       ...([
         { getValue: () => "vercel" },
-        { $transaction: (run: (tx: object) => Promise<unknown>) => run({}) },
+        { withinTransaction: (run: (tx: object) => Promise<unknown>) => run({}) },
         tasks,
         {},
         events,

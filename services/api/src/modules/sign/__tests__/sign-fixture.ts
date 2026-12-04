@@ -1,3 +1,4 @@
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { randomUUID } from "node:crypto";
 import { PrismaAuditAdapter, PrismaOutboxAdapter, type PrismaService } from "@corely/data";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
@@ -86,7 +87,11 @@ export async function signFixture(prisma: PrismaService) {
       generateRefreshToken: () => "unused",
       getExpirationTimes: () => ({ accessTokenExpiresIn: "1h", refreshTokenExpiresInMs: 3600000 }),
     },
-    new AuthorizeRequestContextUseCase(memberships, authorizeWorkspace)
+    new AuthorizeRequestContextUseCase(
+      memberships,
+      authorizeWorkspace,
+      new PrismaUserRepository(prisma)
+    )
   );
   return {
     auth,

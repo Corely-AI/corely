@@ -4,7 +4,7 @@ import { type ObservabilitySpanRef } from "@corely/kernel";
 import { type WorkspaceKind } from "@corely/prompts";
 import { type LanguageModelUsage, type StreamTextResult } from "ai";
 import {
-  type OperationalTaskCompletion,
+  type OperationalReviewedProposal,
   type PosVerticalId,
   type SurfaceId,
 } from "@corely/contracts";
@@ -19,7 +19,7 @@ export interface LanguageModelPort {
     toolTenantId?: string;
     workspaceId?: string;
     explicitWorkspace?: boolean;
-    operationalApprovals?: ReadonlyMap<string, OperationalTaskCompletion>;
+    operationalApprovals?: ReadonlyMap<string, OperationalReviewedProposal>;
     userId: string;
     workspaceKind?: WorkspaceKind;
     environment?: string;

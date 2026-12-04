@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
-
+import { selectCrmOption } from "../utils/crm-select.ts";
 test.use({ timezoneId: "Europe/Berlin" });
 
 const API_URL = process.env.API_URL || "http://localhost:3000";
@@ -300,10 +300,15 @@ test("retries pipeline loading and keeps a custom stage name", async ({ page, te
   });
   await createDealFixture(page, uniqueSuffix());
   let pipelineAvailable = false;
-  await page.route("**/api/crm/deals/pipeline", (route) =>
+  await page.route("**/api/crm/pipelines/default", (route) =>
     pipelineAvailable
       ? route.fulfill({
           json: {
+            id: "default",
+            name: "Default pipeline",
+            description: null,
+            version: 0,
+            isArchived: false,
             stages: [{ id: "lead", name: "Discovery", orderIndex: 0, isClosedStage: false }],
           },
         })
@@ -378,14 +383,14 @@ test.describe("CRM Leads -> Deals", () => {
     await expect(page).toHaveURL(/\/crm\/leads\/.+/);
 
     await page.click(selectors.crm.leadConvert);
-    const convert = page.getByRole("dialog", { name: "Convert to Deal" });
+    const convert = page.getByRole("dialog", { name: "Convert lead" });
     const convertLeadResponsePromise = page.waitForResponse(
       (response) =>
         response.url().includes("/crm/leads/") &&
         response.url().includes("/convert") &&
         response.request().method() === "POST"
     );
-    await convert.getByRole("button", { name: "Create contact and deal" }).click();
+    await convert.getByRole("button", { name: "Create contact and convert" }).click();
     const convertLeadResponse = await convertLeadResponsePromise;
     if (!convertLeadResponse.ok()) {
       throw new Error(
@@ -731,10 +736,10 @@ test.describe("CRM Sequences", () => {
     await expect(page.locator(selectors.crm.sequenceForm)).toBeVisible();
     await page.fill(selectors.crm.sequenceName, sequenceName);
     await page.fill(selectors.crm.sequenceDescription, "E2E sequence description");
-    await page.selectOption(selectors.crm.sequenceStepType, "TASK");
-    await page.fill(selectors.crm.sequenceDayDelay, "0");
-    await page.fill(selectors.crm.sequenceStepSubject, `Task ${suffix}`);
-    await page.fill(selectors.crm.sequenceStepBody, "Follow up with the prospect");
+    await selectCrmOption(page, page.getByLabel("Step Type", { exact: true }), "Task");
+    await page.getByLabel("Day Delay", { exact: true }).fill("0");
+    await page.getByLabel("Step Subject", { exact: true }).fill(`Task ${suffix}`);
+    await page.getByLabel("Step Body", { exact: true }).fill("Follow up with the prospect");
 
     const createSequenceResponsePromise = page.waitForResponse(
       (response) =>
@@ -776,8 +781,8 @@ test.describe("CRM Accounts CRUD", () => {
     await page.fill(selectors.crm.accountPhone, accountPhone);
 
     // Fill CRM profile fields
-    await page.selectOption(selectors.crm.accountType, "CUSTOMER");
-    await page.selectOption(selectors.crm.accountStatus, "ACTIVE");
+    await selectCrmOption(page, page.locator(selectors.crm.accountType), "Customer");
+    await selectCrmOption(page, page.locator(selectors.crm.accountStatus), "Active");
 
     // Submit
     await page.click(selectors.crm.accountSave);
@@ -787,7 +792,7 @@ test.describe("CRM Accounts CRUD", () => {
     await expect(page.locator(selectors.crm.accountDetailName)).toContainText(accountName);
     await expect(page.locator(selectors.crm.accountEmail)).toContainText(accountEmail);
     await expect(page.locator(selectors.crm.accountPhone)).toContainText(accountPhone);
-    await expect(page.locator(selectors.crm.accountStatus)).toContainText("ACTIVE");
+    await expect(page.locator(selectors.crm.accountStatus)).toContainText("Active");
 
     // Edit — change the name
     const editedName = `Acme Updated ${suffix}`;

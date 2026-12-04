@@ -11,6 +11,7 @@ export interface CommandContext {
 }
 
 export interface Command {
+  persistRecent?: boolean;
   id: CommandId;
   title: string;
   subtitle?: string;

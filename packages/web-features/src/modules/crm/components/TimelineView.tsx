@@ -2,6 +2,8 @@ import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
 import type { ActivityType, TimelineItem } from "@corely/contracts";
 import { ActivityTypeIcon } from "./ActivityTypeIcon";
+import { CrmNoteControls } from "./crm-note-controls";
+import { CrmNoteBody } from "./crm-note-body";
 import { ArrowRight } from "lucide-react";
 import { MessageCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +23,12 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
   }
 
   const grouped = items.reduce<Record<string, TimelineItem[]>>((acc, item) => {
-    const dateKey = new Date(item.timestamp).toISOString().slice(0, 10);
+    const instant = new Date(item.timestamp);
+    const dateKey = [
+      instant.getFullYear(),
+      String(instant.getMonth() + 1).padStart(2, "0"),
+      String(instant.getDate()).padStart(2, "0"),
+    ].join("-");
     acc[dateKey] = acc[dateKey] ? [...acc[dateKey], item] : [item];
     return acc;
   }, {});
@@ -33,7 +40,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
       {sortedDates.map((date) => (
         <div key={date} className="space-y-3">
           <p className="text-xs font-semibold text-muted-foreground">
-            {new Date(date).toLocaleDateString(i18n.language, {
+            {new Date(`${date}T12:00:00`).toLocaleDateString(i18n.language, {
               year: "numeric",
               month: "long",
               day: "numeric",
@@ -64,7 +71,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
               const isOutbound = direction === "OUTBOUND";
               return (
                 <div
-                  key={item.id}
+                  key={`${item.type}:${item.id}`}
                   className="flex gap-4 pb-3 border-b last:border-0"
                   data-testid={`crm-timeline-item-${item.id}`}
                 >
@@ -88,7 +95,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                             : item.subject || t("crm.activity.types.communication")}
                         </h4>
                         {communicationStatus ? (
-                          <span className="inline-flex mt-1 text-[11px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          <span className="inline-flex mt-1 text-[11px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                             {t(
                               `crm.activity.communication${communicationStatus.charAt(0).toUpperCase() + communicationStatus.slice(1).toLowerCase()}`
                             )}
@@ -102,8 +109,8 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                               <div
                                 className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed break-words ${
                                   isOutbound
-                                    ? "bg-emerald-100 text-emerald-950 rounded-br-md"
-                                    : "bg-slate-100 text-slate-900 rounded-bl-md"
+                                    ? "bg-accent/15 text-foreground rounded-br-md"
+                                    : "bg-muted text-foreground rounded-bl-md"
                                 }`}
                               >
                                 {looksLikeHtml(item.body) ? (
@@ -121,17 +128,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                             </div>
                           ) : activityType === "NOTE" ? (
                             <div className="mt-1 rounded-md border bg-muted/20 px-3 py-2">
-                              {looksLikeHtml(item.body) ? (
-                                <div
-                                  className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert"
-                                  dangerouslySetInnerHTML={{ __html: item.body }}
-                                />
-                              ) : (
-                                <Markdown
-                                  content={item.body}
-                                  className="text-sm text-muted-foreground"
-                                />
-                              )}
+                              <CrmNoteBody body={item.body} />
                             </div>
                           ) : (
                             <p className="text-sm text-muted-foreground whitespace-pre-wrap">
@@ -149,7 +146,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                               </p>
                             )}
                             {item.metadata.outcome && (
-                              <span className="text-xs bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+                              <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
                                 {t(
                                   `crm.activity.outcomes.${String(item.metadata.outcome)
                                     .toLowerCase()
@@ -170,6 +167,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                             )}
                           </div>
                         )}
+                        {activityType === "NOTE" && <CrmNoteControls item={item} />}
                         {isStageChange && item.metadata?.toStageId && (
                           <p className="text-xs text-muted-foreground">
                             {t("crm.timeline.stage", {
@@ -178,7 +176,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                           </p>
                         )}
                       </div>
-                      <time className="text-xs text-muted-foreground">
+                      <time dateTime={item.timestamp} className="text-xs text-muted-foreground">
                         {new Date(item.timestamp).toLocaleTimeString(i18n.language, {
                           hour: "2-digit",
                           minute: "2-digit",

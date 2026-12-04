@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { CreateTenantInput, CreateTenantResponse } from "@corely/contracts";
 import { ValidationFailedError } from "@corely/domain";
 import {
@@ -35,7 +35,10 @@ import {
   PLATFORM_PERMISSION_KEYS,
 } from "../policies/platform-permissions.policy";
 import { TenantRoleSeederService } from "../services/tenant-role-seeder.service";
-import { TenantEntitlementService } from "../../../platform/public";
+import {
+  NEW_TENANT_SALES_APP_PROVISIONER,
+  type NewTenantSalesAppProvisioner,
+} from "../../../platform-entitlements/signup-app-provisioner.port";
 
 export type CreateTenantCommand = CreateTenantInput;
 
@@ -57,7 +60,8 @@ export class CreateTenantUseCase {
     @Inject(EXT_KV_PORT) private readonly extKv: ExtKvPort,
     private readonly roleSeeder: TenantRoleSeederService,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
-    @Optional() private readonly tenantEntitlements?: TenantEntitlementService
+    @Inject(NEW_TENANT_SALES_APP_PROVISIONER)
+    private readonly apps: NewTenantSalesAppProvisioner
   ) {}
 
   async execute(input: CreateTenantCommand, ctx: UseCaseContext): Promise<CreateTenantResponse> {
@@ -106,12 +110,7 @@ export class CreateTenantUseCase {
 
     // Seed default roles
     await this.roleSeeder.seed(tenant.getId(), ctx.userId ?? "system", tx);
-    await this.tenantEntitlements?.reconcileDefaults(
-      tenant.getId(),
-      ctx.userId ?? "system",
-      true,
-      tx
-    );
+    await this.apps.provisionNewTenantSalesApps(tenant.getId(), ctx.userId ?? "system", tx);
 
     const notes = input.notes?.trim();
     if (notes) {

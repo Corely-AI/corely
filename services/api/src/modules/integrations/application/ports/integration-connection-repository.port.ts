@@ -2,6 +2,7 @@ import type { IntegrationKind } from "@corely/contracts";
 import type { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 
 export interface IntegrationConnectionRepositoryPort {
+  findResendRecipientTenants(recipients: readonly string[]): Promise<string[]>;
   create(connection: IntegrationConnectionEntity): Promise<void>;
   update(connection: IntegrationConnectionEntity): Promise<void>;
   findById(tenantId: string, id: string): Promise<IntegrationConnectionEntity | null>;

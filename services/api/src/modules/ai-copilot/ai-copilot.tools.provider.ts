@@ -1,3 +1,8 @@
+import {
+  buildCrmOperationalTools,
+  CrmOperationalReportService,
+  CrmReviewedFollowUpService,
+} from "../crm";
 import { type Provider } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { PromptRegistry } from "@corely/prompts";
@@ -142,7 +147,9 @@ export const copilotToolsProvider: Provider = {
     promptUsageLogger: PromptUsageLogger,
     aiText: AiTextPort,
     tasks: EmployeeTasksUseCase,
-    entitlements: TenantEntitlementService
+    entitlements: TenantEntitlementService,
+    crmReports: CrmOperationalReportService,
+    crmFollowUps: CrmReviewedFollowUpService
   ) => {
     const withAppId = (appId: string, tools: DomainToolPort[]): DomainToolPort[] =>
       tools.map((tool) => ({ ...tool, appId }));
@@ -235,6 +242,9 @@ export const copilotToolsProvider: Provider = {
       ),
       ...withAppId("coaching-engagements", buildCoachingTools(coaching)),
       ...withAppId("restaurant", buildRestaurantAiTools(restaurantAi)),
+      ...buildCrmOperationalTools(crmReports, crmFollowUps, (tenantId) =>
+        entitlements.isAppEnabled(tenantId, "ai-copilot")
+      ),
       ...(proposalSigningKey
         ? buildOperationalTaskTools(tasks, proposalSigningKey, (tenantId) =>
             entitlements.isAppEnabled(tenantId, "ai-copilot")
@@ -302,5 +312,7 @@ export const copilotToolsProvider: Provider = {
     AI_TEXT_PORT,
     EmployeeTasksUseCase,
     TenantEntitlementService,
+    CrmOperationalReportService,
+    CrmReviewedFollowUpService,
   ],
 };

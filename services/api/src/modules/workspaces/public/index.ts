@@ -8,3 +8,13 @@ export {
   WORKSPACE_REPOSITORY_PORT,
   type WorkspaceRepositoryPort,
 } from "../application/ports/workspace-repository.port";
+export { ActiveWorkspaceQuery } from "../infrastructure/prisma-active-workspace.query";
+export {
+  PUBLIC_WORKSPACE_LOOKUP,
+  type PublicWorkspaceLookup,
+  type PublicWorkspaceCandidate,
+} from "../application/ports/public-workspace-lookup.port";
+export {
+  PrismaPublicWorkspaceQuery,
+  publicWorkspaceLookupProvider,
+} from "../infrastructure/adapters/prisma-public-workspace-query.adapter";

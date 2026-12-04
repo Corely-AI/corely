@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { mockDeep } from "vitest-mock-extended";
 import { isOk, type UseCaseContext } from "@corely/kernel";
 import { ExecuteSequenceStepUseCase } from "./execute-sequence-step.usecase";
 import type {
@@ -12,7 +13,7 @@ import type { IdGeneratorPort } from "../../../../../shared/ports/id-generator.p
 import { scheduleCrmSequenceStep } from "@/shared/infrastructure/worker/schedule-crm-sequence-step";
 
 vi.mock("@/shared/infrastructure/worker/schedule-crm-sequence-step", () => ({
-  scheduleCrmSequenceStep: vi.fn().mockResolvedValue(undefined),
+  scheduleCrmSequenceStep: vi.fn().mockResolvedValue(true),
 }));
 
 class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
@@ -24,19 +25,24 @@ class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
     return [];
   }
 
-  async findById(id: string): Promise<EnrollmentWithRelations | null> {
-    if (id !== this.enrollment.id) {
+  async findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null> {
+    if (tenantId !== this.enrollment.tenantId || id !== this.enrollment.id) {
       return null;
     }
     return this.enrollment;
   }
 
+  findBySequenceLeadDealContext = vi.fn();
+  cancelById = vi.fn();
+  cancelPendingByDealContext = vi.fn();
+
   async tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
   }): Promise<boolean> {
-    if (input.id !== this.enrollment.id) {
+    if (input.tenantId !== this.enrollment.tenantId || input.id !== this.enrollment.id) {
       return false;
     }
     if (this.enrollment.status !== "ACTIVE") {
@@ -54,18 +60,24 @@ class InMemoryEnrollmentRepo implements EnrollmentRepoPort {
   }
 
   async updateStatus(
+    tenantId: string,
     id: string,
     status: "ACTIVE" | "PAUSED" | "COMPLETED" | "CANCELED",
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void> {
-    if (id !== this.enrollment.id) {
-      return;
+  ): Promise<boolean> {
+    if (
+      tenantId !== this.enrollment.tenantId ||
+      id !== this.enrollment.id ||
+      this.enrollment.status !== "ACTIVE"
+    ) {
+      return false;
     }
     this.enrollment.status = status;
     this.enrollment.nextExecutionAt = nextExecutionAt;
     this.enrollment.currentStepOrder = currentStepOrder;
     this.enrollment.updatedAt = new Date(this.enrollment.updatedAt.getTime() + 1);
+    return true;
   }
 }
 
@@ -76,7 +88,8 @@ const ctx: UseCaseContext = {
 };
 
 describe("ExecuteSequenceStepUseCase", () => {
-  it("is idempotent for repeated execute-step calls", async () => {
+  const setup = (canceled = false, enabled = true) => {
+    vi.mocked(scheduleCrmSequenceStep).mockReset().mockResolvedValue(true);
     const now = new Date("2026-03-02T10:00:00.000Z");
     const enrollment: EnrollmentWithRelations = {
       id: "enr-1",
@@ -84,6 +97,7 @@ describe("ExecuteSequenceStepUseCase", () => {
       sequenceId: "seq-1",
       leadId: null,
       partyId: "party-1",
+      dealId: null,
       currentStepOrder: 1,
       status: "ACTIVE",
       nextExecutionAt: new Date("2026-03-02T09:59:00.000Z"),
@@ -111,15 +125,13 @@ describe("ExecuteSequenceStepUseCase", () => {
     };
 
     const enrollmentRepo = new InMemoryEnrollmentRepo(enrollment);
-    const activityRepo: ActivityRepoPort = {
-      findById: vi.fn(),
-      list: vi.fn(),
-      create: vi.fn().mockResolvedValue(undefined),
-      update: vi.fn(),
-      getTimeline: vi.fn(),
-      findCommunicationByExternalMessageId: vi.fn(),
-      upsertWebhookEvent: vi.fn(),
-    };
+    const activityRepo = mockDeep<ActivityRepoPort>();
+    activityRepo.create.mockImplementation(async () => {
+      if (canceled) {
+        enrollment.status = "CANCELED";
+        enrollment.nextExecutionAt = null;
+      }
+    });
     const audit: AuditPort = {
       log: vi.fn().mockResolvedValue(undefined),
     };
@@ -139,9 +151,33 @@ describe("ExecuteSequenceStepUseCase", () => {
       audit,
       outbox,
       clock,
-      idGenerator
+      idGenerator,
+      { isAppEnabled: vi.fn().mockResolvedValue(enabled) }
     );
 
+    return { enrollment, useCase, activityRepo, outbox, audit };
+  };
+
+  it("prepares automatic email steps for approval without claiming provider delivery", async () => {
+    const { enrollment, useCase, activityRepo } = setup();
+    enrollment.sequence.steps[0].type = "EMAIL_AUTO";
+    const result = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);
+    expect(isOk(result)).toBe(true);
+    expect(activityRepo.create).toHaveBeenCalledWith(
+      "tenant-1",
+      expect.objectContaining({
+        type: "COMMUNICATION",
+        communicationStatus: "DRAFT",
+        status: "OPEN",
+        metadata: { requiresMailboxApproval: true, scheduledBySequence: true },
+      })
+    );
+  });
+  it.each([
+    { scenario: "advances once on repeated calls", canceled: false },
+    { scenario: "does not schedule the next step after cancellation", canceled: true },
+  ])("$scenario", async ({ canceled }) => {
+    const { enrollment, useCase, activityRepo, outbox, audit } = setup(canceled);
     const first = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);
     const second = await useCase.execute({ enrollmentId: "enr-1", stepId: "step-1" }, ctx);
 
@@ -156,6 +192,51 @@ describe("ExecuteSequenceStepUseCase", () => {
     expect(vi.mocked(activityRepo.create)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(outbox.enqueue)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(audit.log)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(scheduleCrmSequenceStep)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(scheduleCrmSequenceStep)).toHaveBeenCalledTimes(canceled ? 0 : 1);
+    if (canceled) {
+      expect(enrollment).toMatchObject({
+        status: "CANCELED",
+        nextExecutionAt: null,
+        currentStepOrder: 1,
+      });
+    }
   });
+
+  it.each([true, false])(
+    "continues a matching future checkpoint with CRM enabled: %s",
+    async (enabled) => {
+      const { enrollment, useCase, activityRepo } = setup(false, enabled);
+      const dueAt = new Date("2026-04-02T10:00:00.000Z");
+      enrollment.nextExecutionAt = dueAt;
+
+      const checkpoint = {
+        enrollmentId: enrollment.id,
+        stepId: "step-1",
+        checkpoint: true,
+        originalRunAt: dueAt.toISOString(),
+        checkpointSequence: 2,
+      };
+      expect(await useCase.execute(checkpoint, ctx)).toMatchObject({ value: { status: "noop" } });
+      expect(scheduleCrmSequenceStep).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: ctx.tenantId, runAt: dueAt, checkpointSequence: 3 })
+      );
+      expect(activityRepo.create).not.toHaveBeenCalled();
+
+      expect(
+        await useCase.execute(
+          {
+            ...checkpoint,
+            originalRunAt: "2026-04-03T10:00:00.000Z",
+          },
+          ctx
+        )
+      ).toMatchObject({ value: { status: "noop" } });
+      expect(scheduleCrmSequenceStep).toHaveBeenCalledTimes(1);
+
+      vi.mocked(scheduleCrmSequenceStep).mockResolvedValueOnce(false);
+      expect(await useCase.execute(checkpoint, ctx)).toMatchObject({
+        error: { code: "EXTERNAL_SERVICE_ERROR" },
+      });
+    }
+  );
 });

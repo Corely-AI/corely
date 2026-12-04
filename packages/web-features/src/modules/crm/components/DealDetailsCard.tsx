@@ -188,7 +188,7 @@ export const DealDetailsCard: React.FC<DealDetailsCardProps> = ({
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <p className="text-muted-foreground">{t("crm.deals.probability")}</p>
+                <p className="text-muted-foreground">{t("crm.deals.probabilityLabel")}</p>
                 <p>
                   {deal.probability !== null
                     ? t("crm.deals.probabilityValue", { probability: deal.probability })

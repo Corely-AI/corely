@@ -142,7 +142,7 @@ function checkPrismaAccess() {
     }
 
     const source = fs.readFileSync(filePath, "utf-8");
-    if (source.includes("@prisma/client") || source.includes("PrismaService")) {
+    if (source.includes("@prisma/client") || /\bPrismaService\b/.test(source)) {
       addViolation("Prisma usage outside infrastructure/adapters", filePath);
     }
   }

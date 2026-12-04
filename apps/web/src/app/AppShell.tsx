@@ -6,7 +6,7 @@ import { useTaxCapabilitiesQuery } from "@/modules/tax/hooks/useTaxCapabilitiesQ
 import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
 import { TenantAdminSessionBanner } from "../modules/platform/screens/tenant-management/tenant-admin-session-banner";
 import { AppSidebar } from "./AppSidebar";
-import { resolveBackofficeNavigation } from "./backoffice-navigation";
+import { isCrmNavigationContext, resolveBackofficeNavigation } from "./backoffice-navigation";
 import { InvoiceTimeShortcut } from "@corely/web-features/modules/invoices";
 
 import { useBookingNavigation } from "../modules/openbuk/use-booking-navigation";
@@ -30,6 +30,7 @@ export function AppShell() {
   );
   const { data: taxCapabilities } = useTaxCapabilitiesQuery(!isLoading && hasTaxPayments);
   const showTimer =
+    !isCrmNavigationContext(pathname, surfaceId) &&
     pathname !== "/invoices/time" &&
     navigationGroups.some((group) => group.items.some((item) => item.id === "invoice-time"));
   return (

@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
   NoopLogger,
+  ForbiddenError,
   RequireTenant,
   type Result,
   type UseCaseContext,
@@ -34,8 +35,10 @@ export class ListIntegrationConnectionsUseCase extends BaseUseCase<
     input: ListIntegrationConnectionsInput,
     ctx: UseCaseContext
   ): Promise<Result<ListIntegrationConnectionsOutput, UseCaseError>> {
+    if (!ctx.workspaceId || (input.workspaceId && input.workspaceId !== ctx.workspaceId))
+      {throw new ForbiddenError("Select the current workspace before reading connections");}
     const rows = await this.repository.list(ctx.tenantId!, {
-      workspaceId: input.workspaceId,
+      workspaceId: ctx.workspaceId,
       kind: input.kind,
     });
 

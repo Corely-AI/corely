@@ -1,5 +1,27 @@
+import { CrmFollowUpTriggerService } from "./application/services/crm-follow-up-trigger.service";
+import { CRM_FOLLOW_UP_RULE_PORT } from "./application/ports/crm-follow-up-rule.port";
+import { ExtKvCrmFollowUpRuleAdapter } from "./infrastructure/prisma/ext-kv-crm-follow-up-rule.adapter";
+import { CrmOperationalReportService } from "./application/services/crm-operational-report.service";
+import { CrmReviewedFollowUpService } from "./application/services/crm-reviewed-follow-up.service";
+import { CRM_REPORT_QUERY_PORT } from "./application/ports/crm-report-query.port";
+import { PrismaCrmReportQueryAdapter } from "./infrastructure/prisma/prisma-crm-report-query.adapter";
+import { CrmCalendarService } from "./application/services/crm-calendar.service";
+import { CRM_CALENDAR_PORT } from "./application/ports/crm-calendar.port";
+import { ExtKvCrmCalendarAdapter } from "./infrastructure/prisma/ext-kv-crm-calendar.adapter";
+import { CrmSharedCommunicationService } from "./application/services/crm-shared-communication.service";
+import { CrmCustomFieldsService } from "./application/services/crm-custom-fields.service";
+import { CRM_SEARCH_PROVIDERS } from "./crm-search.providers";
+import { CrmJobAccessService } from "./application/services/crm-job-access.service";
+import { CRM_EXPORT_PROVIDERS } from "./crm-export.providers";
+import { CrmExportService } from "./application/services/crm-export.service";
+import { CrmExportRunnerService } from "./application/services/crm-export-runner.service";
+import { CRM_IMPORT_PROVIDERS } from "./crm-import.providers";
+import { CrmImportService } from "./application/services/crm-import.service";
+import { CrmImportRunnerService } from "./application/services/crm-import-runner.service";
+import { CustomizationModule } from "../customization/customization.module";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
+import { DocumentsModule } from "../documents";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { IdentityModule } from "../identity";
@@ -15,6 +37,8 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
 
 @Module({
   imports: [
+    CustomizationModule,
+    DocumentsModule,
     DataModule,
     IdentityModule,
     KernelModule,
@@ -25,7 +49,38 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     PromptModule,
   ],
   controllers: CRM_HTTP_CONTROLLERS,
-  providers: [...CRM_CORE_PROVIDERS, ...CRM_AI_PROVIDERS, CRM_APPLICATION_PROVIDER],
-  exports: [CrmApplication],
+  providers: [
+    CrmJobAccessService,
+    CrmCustomFieldsService,
+    CrmOperationalReportService,
+    CrmReviewedFollowUpService,
+    PrismaCrmReportQueryAdapter,
+    CrmFollowUpTriggerService,
+    ExtKvCrmFollowUpRuleAdapter,
+    { provide: CRM_FOLLOW_UP_RULE_PORT, useExisting: ExtKvCrmFollowUpRuleAdapter },
+    { provide: CRM_REPORT_QUERY_PORT, useExisting: PrismaCrmReportQueryAdapter },
+    CrmCalendarService,
+    ExtKvCrmCalendarAdapter,
+    { provide: CRM_CALENDAR_PORT, useExisting: ExtKvCrmCalendarAdapter },
+    CrmSharedCommunicationService,
+    ...CRM_CORE_PROVIDERS,
+    ...CRM_AI_PROVIDERS,
+    ...CRM_IMPORT_PROVIDERS,
+    ...CRM_EXPORT_PROVIDERS,
+    ...CRM_SEARCH_PROVIDERS,
+    CRM_APPLICATION_PROVIDER,
+  ],
+  exports: [
+    CrmFollowUpTriggerService,
+    CrmOperationalReportService,
+    CrmReviewedFollowUpService,
+    CrmSharedCommunicationService,
+    CrmJobAccessService,
+    CrmApplication,
+    CrmImportService,
+    CrmImportRunnerService,
+    CrmExportService,
+    CrmExportRunnerService,
+  ],
 })
 export class CrmModule {}

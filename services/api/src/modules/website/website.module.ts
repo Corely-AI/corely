@@ -1,3 +1,4 @@
+import { publicWorkspaceLookupProvider } from "@/modules/workspaces/public";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "@/shared/kernel/kernel.module";
@@ -45,6 +46,7 @@ import { WEBSITE_APPLICATION_PROVIDER } from "./website.application.provider";
     WebsiteExternalContentController,
   ],
   providers: [
+    publicWorkspaceLookupProvider,
     PublicWorkspaceResolver,
     ...WEBSITE_INFRASTRUCTURE_PROVIDERS,
     ...WEBSITE_USE_CASE_PROVIDERS,

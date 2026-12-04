@@ -23,7 +23,7 @@ import { PromptUsageLogger } from "../../../../shared/prompts/prompt-usage.logge
 import { buildPromptContext } from "../../../../shared/prompts/prompt-context";
 import { copilotMessageMetadataSchema } from "../../application/validation/copilot-message-metadata.schema";
 import {
-  type OperationalTaskCompletion,
+  type OperationalReviewedProposal,
   type PosVerticalId,
   type SurfaceId,
 } from "@corely/contracts";
@@ -103,7 +103,7 @@ export class AiSdkModelAdapter implements LanguageModelPort {
     toolTenantId?: string;
     workspaceId?: string;
     explicitWorkspace?: boolean;
-    operationalApprovals?: ReadonlyMap<string, OperationalTaskCompletion>;
+    operationalApprovals?: ReadonlyMap<string, OperationalReviewedProposal>;
     userId: string;
     workspaceKind?: WorkspaceKind;
     environment?: string;

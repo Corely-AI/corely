@@ -23,6 +23,51 @@ export class PrismaWorkspaceRepository implements WorkspaceRepositoryPort {
     this.prisma = this.prisma ?? new PrismaService();
   }
 
+  async listMembers(workspaceId: string) {
+    const memberships = await this.prisma.workspaceMembership.findMany({
+      where: { workspaceId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    return memberships.map((membership) => ({
+      membershipId: membership.id,
+      workspaceId: membership.workspaceId,
+      userId: membership.userId,
+      role: membership.role,
+      status: membership.status,
+      email: membership.user?.email ?? undefined,
+      name: membership.user?.name ?? null,
+      createdAt: membership.createdAt.toISOString(),
+    }));
+  }
+
+  async listInvites(workspaceId: string) {
+    const invites = await this.prisma.workspaceInvite.findMany({
+      where: { workspaceId },
+      orderBy: { createdAt: "desc" },
+    });
+    return invites.map((invite) => ({
+      id: invite.id,
+      workspaceId: invite.workspaceId,
+      email: invite.email,
+      role: invite.role,
+      status: invite.status,
+      token: invite.token,
+      expiresAt: invite.expiresAt.toISOString(),
+      acceptedAt: invite.acceptedAt?.toISOString() ?? null,
+      createdByUserId: invite.createdByUserId ?? undefined,
+      createdAt: invite.createdAt.toISOString(),
+    }));
+  }
+
   // === Legal Entity Operations ===
 
   async createLegalEntity(input: CreateLegalEntityInput): Promise<LegalEntity> {

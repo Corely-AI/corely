@@ -11,6 +11,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
+import type { CustomFieldDefinition } from "@corely/domain";
 import type { CustomEntityType } from "@corely/contracts";
 import {
   CustomEntityTypes,
@@ -24,12 +26,13 @@ import {
 } from "../../../identity/adapters/http/current-user.decorator";
 import { CustomizationService } from "../../customization.service";
 
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RbacGuard)
 @Controller("customization/custom-fields")
 export class CustomFieldsController {
   constructor(private readonly customization: CustomizationService) {}
 
   @Get()
+  @RequirePermission("settings.customization.read")
   async list(
     @Query("entityType") entityType: CustomEntityType,
     @CurrentTenantId() tenantId: string
@@ -45,6 +48,7 @@ export class CustomFieldsController {
   }
 
   @Post()
+  @RequirePermission("settings.customization.manage")
   async create(
     @Body() body: unknown,
     @CurrentTenantId() tenantId: string,
@@ -57,6 +61,7 @@ export class CustomFieldsController {
   }
 
   @Put(":id")
+  @RequirePermission("settings.customization.manage")
   async update(
     @Param("id") id: string,
     @Body() body: unknown,
@@ -76,6 +81,7 @@ export class CustomFieldsController {
   }
 
   @Delete(":id")
+  @RequirePermission("settings.customization.manage")
   async remove(
     @Param("id") id: string,
     @CurrentTenantId() tenantId: string,
@@ -86,7 +92,7 @@ export class CustomFieldsController {
   }
 }
 
-function serializeDefinition(def: any) {
+function serializeDefinition(def: CustomFieldDefinition) {
   return {
     ...def,
     createdAt: def.createdAt instanceof Date ? def.createdAt.toISOString() : def.createdAt,

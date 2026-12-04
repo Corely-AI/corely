@@ -1,3 +1,4 @@
+import { PrismaSourceTaxSnapshotWriter } from "@/modules/tax/public";
 import { describe, it, expect, beforeEach } from "vitest";
 import { CreateExpenseUseCase } from "../create-expense.usecase";
 import { FakeExpenseRepository } from "../../../testkit/fakes/fake-expense-repo";
@@ -67,7 +68,7 @@ beforeEach(() => {
     customIndexes,
     dimensionsWritePort,
     customFieldsWritePort,
-    prisma,
+    new PrismaSourceTaxSnapshotWriter(prisma),
     giftThresholdQuery
   );
 });

@@ -1,9 +1,7 @@
 import { Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { OutboxRepository } from "@corely/data";
-import { PrismaService } from "@corely/data";
 import { IssueTranscriptionRequestedHandler } from "./issue-transcription-requested.handler";
-import { OBJECT_STORAGE_PORT, type ObjectStoragePort } from "@corely/kernel";
 import { DocumentsPortAdapter } from "./infrastructure/documents/documents-port.adapter";
 import { GoogleSpeechToTextAdapter } from "./infrastructure/speech-to-text/google-speech-to-text.adapter";
 import { OpenAiSpeechToTextAdapter } from "./infrastructure/speech-to-text/openai-speech-to-text.adapter";
@@ -18,12 +16,7 @@ import {
 
 @Module({
   providers: [
-    {
-      provide: DOCUMENTS_PORT,
-      useFactory: (prisma: PrismaService, storage: ObjectStoragePort) =>
-        new DocumentsPortAdapter(prisma, storage),
-      inject: [PrismaService, OBJECT_STORAGE_PORT],
-    },
+    { provide: DOCUMENTS_PORT, useClass: DocumentsPortAdapter },
     {
       provide: SPEECH_TO_TEXT_PORT,
       useFactory: (env: EnvService) => {

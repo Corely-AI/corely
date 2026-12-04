@@ -113,7 +113,7 @@ export interface ExtEntityAttrPort {
   get(input: EntityAttrGetInput): Promise<EntityAttr | null>;
   set(input: EntityAttrSetInput): Promise<EntityAttr>;
   delete(input: EntityAttrDeleteInput): Promise<void>;
-  list(input: EntityAttrListInput): Promise<EntityAttr[]>;
+  list(input: EntityAttrListInput, tx?: TransactionContext): Promise<EntityAttr[]>;
 }
 
 export const EXT_ENTITY_ATTR_PORT = Symbol("EXT_ENTITY_ATTR_PORT");

@@ -7,7 +7,7 @@
 ## Verification
 
 - API typecheck passed.
-- Twenty-eight tests passed across OpenBuk transaction, OpenBuk availability and People availability suites. PostgreSQL cases cover competing writes, live and expired holds, changed-payload retries, scope, original buffers, staff availability changes and rollback when the outbox fails.
+- 28 tests passed across OpenBuk transaction, OpenBuk availability and People availability suites. PostgreSQL cases cover competing writes, live and expired holds, changed-payload retries, scope, original buffers, staff availability changes and rollback when the outbox fails.
 - The API changes preserve the existing routes and public checkout. No interface or database schema changes.
 
 ## Availability edits and hold replay follow-up

@@ -77,6 +77,17 @@ export class GcsObjectStorageAdapter implements ObjectStoragePort {
     return { sizeBytes: args.bytes.length };
   }
 
+  async deleteObjectsByPrefix(args: { tenantId: string; prefix: string }): Promise<void> {
+    if (
+      !args.tenantId ||
+      !args.prefix.endsWith("/") ||
+      !args.prefix.includes("tenant/" + args.tenantId + "/workspaces/")
+    ) {
+      throw new Error("A scoped artifact prefix is required");
+    }
+    await this.client.bucket(this.bucketName).deleteFiles({ prefix: args.prefix, force: true });
+  }
+
   async getObject(args: Parameters<ObjectStoragePort["getObject"]>[0]): Promise<Buffer> {
     const file = this.client.bucket(this.bucketName).file(args.objectKey);
     if (args.maxBytes !== undefined) {

@@ -12,6 +12,7 @@ export const siteConfig = {
 export const primaryNav = [
   { label: "Freelancer", href: "/freelancer" },
   { label: "Company", href: "/company" },
+  { label: "CRM", href: "/crm" },
   { label: "Developers", href: "/developers" },
   { label: "Blog", href: "/blog" },
 ];
@@ -20,6 +21,7 @@ export const footerNav = {
   product: [
     { label: "Freelancer", href: "/freelancer" },
     { label: "Company", href: "/company" },
+    { label: "CRM", href: "/crm" },
   ],
   platform: [
     { label: "Developers", href: "/developers" },

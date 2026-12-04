@@ -1,3 +1,7 @@
+import { FilingExpenseQuery } from "../expenses/public";
+import { FilingInvoiceQuery } from "../invoices/public";
+import { SourceTaxSnapshotWriter } from "./application/ports/source-tax-snapshot-writer.port";
+import { PrismaSourceTaxSnapshotWriter } from "./infrastructure/prisma/prisma-source-tax-snapshot-writer.adapter";
 import { Inject, Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { IdentityModule } from "../identity";
@@ -191,6 +195,9 @@ import { HttpTaxElsterGatewayAdapter } from "./infrastructure/eric/http-tax-elst
     AttachTaxFilingPaymentProofUseCase,
     RemoveTaxFilingAttachmentUseCase,
     ListTaxFilingActivityUseCase,
+    FilingExpenseQuery,
+    FilingInvoiceQuery,
+    { provide: SourceTaxSnapshotWriter, useClass: PrismaSourceTaxSnapshotWriter },
     RecalculateTaxFilingUseCase,
     SubmitTaxFilingUseCase,
     MarkTaxFilingPaidUseCase,

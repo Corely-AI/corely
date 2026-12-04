@@ -1,3 +1,4 @@
+import { PrismaPublicWorkspaceQuery } from "@/modules/workspaces/public";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PublicWorkspaceResolver } from "../public-workspace.resolver";
 
@@ -27,7 +28,7 @@ describe("PublicWorkspaceResolver", () => {
         findFirst: vi.fn(),
       },
     };
-    resolver = new PublicWorkspaceResolver(prisma);
+    resolver = new PublicWorkspaceResolver(new PrismaPublicWorkspaceQuery(prisma));
   });
 
   afterEach(() => {

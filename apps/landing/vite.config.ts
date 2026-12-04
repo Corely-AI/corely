@@ -7,6 +7,7 @@ import { createBaseViteConfig } from "@corely/vite-config";
 const pages = [
   "index.html",
   "secondary-pages.html",
+  "crm.html",
   "guides/from-spreadsheets-to-connected-workflows.html",
   "guides/self-hosting-business-apps-checklist.html",
   "guides/customer-details-to-invoice-draft.html",
@@ -53,7 +54,12 @@ function secondaryPagesFallback(): Plugin {
           (pathname.startsWith("/blog/") || !path.posix.extname(pathname))
         ) {
           const guide = `${pathname.slice(1)}.html`;
-          request.url = guidePages.has(guide) ? `/${guide}` : "/secondary-pages.html";
+          request.url =
+            pathname === "/crm"
+              ? "/crm.html"
+              : guidePages.has(guide)
+                ? `/${guide}`
+                : "/secondary-pages.html";
         }
         next();
       });

@@ -25,6 +25,8 @@ const NAV_ITEM_KEY_BY_ID: Record<string, string> = {
   "crm-leads": "nav.crmLeads",
   "crm-activities": "nav.crmActivities",
   "crm-sequences": "nav.crmSequences",
+  "crm-calendar": "crm.calendar.title",
+  "crm-mail": "crm.mail.title",
   "crm-email-settings": "nav.crmEmailSettings",
   "crm-templates-settings": "nav.crmTemplates",
   assistant: "nav.assistant",

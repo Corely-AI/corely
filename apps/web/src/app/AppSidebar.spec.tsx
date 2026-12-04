@@ -1,6 +1,7 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render as testingRender, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar } from "./AppSidebar";
 import { AppShell } from "./AppShell";
@@ -97,9 +98,22 @@ vi.mock("@/shared/lib/permissions", () => ({
   }),
 }));
 
+vi.mock("@corely/web-features/modules/invoices", () => ({
+  InvoiceTimeShortcut: () => <a href="/invoices/time">Invoice timer</a>,
+}));
+
 vi.mock("@corely/web-shared/shared/surface", () => ({
   useSurfaceId: () => surfaceIdState,
 }));
+
+const render = (ui: React.ReactElement) =>
+  testingRender(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      {ui}
+    </QueryClientProvider>
+  );
 
 describe("AppSidebar", () => {
   const originalScrollIntoView = Element.prototype.scrollIntoView;
@@ -234,6 +248,30 @@ describe("AppSidebar", () => {
       }
     }
   );
+
+  it.each([
+    ["platform", "/crm/accounts/account", false],
+    ["platform", "/settings/engagement/templates", false],
+    ["crm", "/customers/customer", false],
+    ["platform", "/invoices", true],
+    ["platform", "/dashboard", true],
+  ] as const)("scopes the Invoice timer on %s at %s", (surface, path, visible) => {
+    surfaceIdState = surface;
+    navigationGroupsState = [
+      { id: "crm", defaultLabel: "CRM", items: [] },
+      {
+        id: "invoices",
+        defaultLabel: "Invoices",
+        items: [{ id: "invoice-time", label: "Time", route: "/invoices/time", icon: "Clock" }],
+      },
+    ];
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+    expect(screen.queryAllByRole("link", { name: "Invoice timer" })).toHaveLength(visible ? 1 : 0);
+  });
 
   it("hides platform admin links outside the platform surface", () => {
     surfaceIdState = "crm";

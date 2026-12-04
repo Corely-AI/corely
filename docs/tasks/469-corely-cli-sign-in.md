@@ -37,7 +37,7 @@ The existing production ledger records `0_init` as applied and all five SSO
 tables are present. Activation uses the existing database and email provider.
 
 - Five ingress tests and 29 Identity security and transport tests passed.
-- Twenty Identity integration tests passed against a disposable PostgreSQL database.
+- 20 Identity integration tests passed against a disposable PostgreSQL database.
 - Local Chromium exercised the production web build and middleware against the
   real Identity handlers with a synthetic account. The password handoff, code
   exchange, workspace lookup, and logout passed. Ordinary `/login` still showed

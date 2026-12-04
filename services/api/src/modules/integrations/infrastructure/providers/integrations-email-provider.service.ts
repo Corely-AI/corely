@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { ValidationError } from "@corely/kernel";
+import { ValidationError, ForbiddenError } from "@corely/kernel";
 import { GoogleGmailClient } from "@corely/integrations-google-gmail";
 import { MicrosoftGraphMailClient } from "@corely/integrations-microsoft-graph-mail";
 import { ResendMailClient } from "@corely/integrations-resend";
@@ -24,9 +24,20 @@ export class IntegrationsEmailProviderService {
     text?: string;
     from?: string;
     replyTo?: string;
+    idempotencyKey?: string;
+    expectedConnectionFingerprint?: string;
   }): Promise<{ providerMessageId?: string }> {
     const resolved = await this.resolver.resolveById(input.tenantId, input.connectionId);
     const kind = resolved.connection.toObject().kind;
+    if (!["resend", "google_gmail", "microsoft_graph_mail"].includes(kind))
+      {throw new ValidationError("A mail connection is required");}
+    if (resolved.connection.toObject().status !== "active")
+      {throw new ForbiddenError("The mail connection is inactive");}
+    if (
+      input.expectedConnectionFingerprint &&
+      this.resolver.fingerprint(resolved.connection) !== input.expectedConnectionFingerprint
+    )
+      {throw new ForbiddenError("The mail connection changed before the operation");}
 
     if (kind === "resend") {
       const client = this.providers.getMailClient(resolved.connection) as ResendMailClient;
@@ -55,6 +66,7 @@ export class IntegrationsEmailProviderService {
         html: input.html,
         text: input.text,
         replyTo,
+        idempotencyKey: input.idempotencyKey,
       });
     }
 
@@ -90,9 +102,19 @@ export class IntegrationsEmailProviderService {
     connectionId: string;
     cursor?: string | null;
     limit?: number;
+    expectedConnectionFingerprint?: string;
   }) {
     const resolved = await this.resolver.resolveById(input.tenantId, input.connectionId);
     const kind = resolved.connection.toObject().kind;
+    if (!["resend", "google_gmail", "microsoft_graph_mail"].includes(kind))
+      {throw new ValidationError("A mail connection is required");}
+    if (resolved.connection.toObject().status !== "active")
+      {throw new ForbiddenError("The mail connection is inactive");}
+    if (
+      input.expectedConnectionFingerprint &&
+      this.resolver.fingerprint(resolved.connection) !== input.expectedConnectionFingerprint
+    )
+      {throw new ForbiddenError("The mail connection changed before the operation");}
 
     if (kind === "resend") {
       throw new ValidationError("Resend does not support mailbox sync in this integration");

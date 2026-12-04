@@ -1,3 +1,5 @@
+import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { TaskContextController } from "../adapters/http/task-context.controller";
 import { TaskContextUseCase } from "../application/task-context.usecase";
 import type { TaskSourceReaders } from "../application/ports/task-context.port";
@@ -173,7 +175,8 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
   const permissions = new GetEffectivePermissionsUseCase(
     new PrismaRolePermissionGrantRepository(prisma),
     memberships,
-    authorizeWorkspace
+    authorizeWorkspace,
+    new PrismaUserRepository(prisma)
   );
   const repo = new ExtStaffRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
   const accountLookup = new StaffAccountLookupAdapter(prisma, authorizeWorkspace);
@@ -192,7 +195,12 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
   const appInstalls = new PrismaTenantAppInstallRepositoryAdapter(prisma);
   const resolver = new DependencyResolverService();
   const enableApp = new EnableAppUseCase(registry, appInstalls, resolver, audit, { newId: uid });
-  const entitlementService = new TenantEntitlementsService(prisma, catalog, enableApp, audit);
+  const entitlementService = new TenantEntitlementsService(
+    new PrismaTenantFeatureOverrides(prisma),
+    catalog,
+    enableApp,
+    audit
+  );
   const entitlements = new TenantEntitlementsReadAdapter(entitlementService);
   const disableApp = new DisableAppUseCase(registry, appInstalls, resolver, audit);
   const platformEntitlements = new TenantEntitlementService(appInstalls, registry, entitlements);
@@ -361,7 +369,11 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
       generateRefreshToken: () => "unused",
       getExpirationTimes: () => ({ accessTokenExpiresIn: "1h", refreshTokenExpiresInMs: 3600000 }),
     },
-    new AuthorizeRequestContextUseCase(memberships, authorizeWorkspace)
+    new AuthorizeRequestContextUseCase(
+      memberships,
+      authorizeWorkspace,
+      new PrismaUserRepository(prisma)
+    )
   );
   const module = await Test.createTestingModule({
     controllers: [

@@ -4,7 +4,8 @@ import type { PortalOtpRepositoryPort } from "../ports/portal-otp.port";
 import type { PortalSessionRepositoryPort } from "../ports/portal-session.port";
 import type { TokenServicePort } from "../../../identity/application/ports/token-service.port";
 import type { AuditPort } from "../../../identity/application/ports/audit.port";
-import { PrismaService } from "@corely/data";
+import { PortalIdentityQuery } from "../../../identity/public";
+import { PortalPartyQuery } from "../../../party/public";
 import { normalizeEmail, verifyOtpCode, PORTAL_REFRESH_TTL_DAYS } from "../portal-otp.utils";
 
 export interface PortalVerifyCodeInput {
@@ -36,7 +37,8 @@ export class PortalVerifyCodeUseCase {
     private readonly sessionRepo: PortalSessionRepositoryPort,
     private readonly tokenService: TokenServicePort,
     private readonly audit: AuditPort,
-    private readonly prisma: PrismaService,
+    private readonly identities: Pick<PortalIdentityQuery, "findLinkedUser" | "findMembership">,
+    private readonly parties: Pick<PortalPartyQuery, "findDisplayName" | "listPortalRoles">,
     private readonly idGenerator: { newId: () => string }
   ) {}
 
@@ -79,9 +81,7 @@ export class PortalVerifyCodeUseCase {
     }
 
     // 6. Create session + tokens
-    const membership = await this.prisma.membership.findFirst({
-      where: { tenantId, userId: portalIdentity.userId },
-    });
+    const membership = await this.identities.findMembership(tenantId, portalIdentity.userId);
 
     const accessToken = this.tokenService.generateAccessToken({
       userId: portalIdentity.userId,
@@ -147,33 +147,19 @@ export class PortalVerifyCodeUseCase {
     displayName: string;
     role: "GUARDIAN" | "STUDENT";
   } | null> {
-    const user = await this.prisma.user.findFirst({
-      where: {
-        email: emailNormalized,
-        partyId: { not: null },
-        memberships: { some: { tenantId } },
-      },
-    });
+    const user = await this.identities.findLinkedUser(tenantId, emailNormalized);
 
     if (!user || !user.partyId) {
       return null;
     }
 
-    const party = await this.prisma.party.findFirst({
-      where: { id: user.partyId, tenantId },
-    });
+    const party = await this.parties.findDisplayName(tenantId, user.partyId);
 
     if (!party) {
       return null;
     }
 
-    const partyRoles = await this.prisma.partyRole.findMany({
-      where: {
-        tenantId,
-        partyId: user.partyId,
-        role: { in: ["GUARDIAN", "STUDENT"] },
-      },
-    });
+    const partyRoles = await this.parties.listPortalRoles(tenantId, user.partyId);
 
     const roleNames = partyRoles.map((r) => r.role);
 

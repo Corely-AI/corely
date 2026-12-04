@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { EnvService } from "@corely/config";
-import { PrismaService } from "@corely/data";
+import { ActiveWorkspaceQuery } from "@/modules/workspaces/public";
 import { Runner, RunnerReport, TickContext } from "../../application/runner.interface";
 import * as crypto from "crypto";
 import { NotificationEmitterService } from "../notifications/services/notification-emitter.service";
@@ -15,7 +15,7 @@ export class InvoiceReminderRunnerService implements Runner {
 
   constructor(
     private readonly env: EnvService,
-    private readonly prisma: PrismaService,
+    private readonly workspaces: ActiveWorkspaceQuery,
     private readonly notifications: NotificationEmitterService
   ) {}
 
@@ -59,10 +59,7 @@ export class InvoiceReminderRunnerService implements Runner {
     }
 
     // Fetch all workspaces - potential optimization: paginate or select only needed fields
-    const workspaces = await this.prisma.workspace.findMany({
-      where: { deletedAt: null },
-      select: { id: true, tenantId: true },
-    });
+    const workspaces = await this.workspaces.list();
 
     // TODO: Use this.notifications.emitIntent(...) to send InvoiceDueSoon notifications
     // Logic: find invoices due soon, iterate, and emit intent.

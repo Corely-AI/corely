@@ -12,6 +12,8 @@ export interface EmailSendPort {
     text?: string;
     from?: string;
     replyTo?: string;
+    idempotencyKey?: string;
+    expectedConnectionFingerprint?: string;
   }): Promise<{ providerMessageId?: string }>;
 }
 

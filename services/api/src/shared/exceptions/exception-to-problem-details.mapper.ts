@@ -27,7 +27,7 @@ import {
   UnauthorizedError as KernelUnauthorizedError,
   ForbiddenError as KernelForbiddenError,
 } from "@corely/kernel";
-import { type Prisma } from "@prisma/client";
+type DatabaseRequestError = Error & { code: string; meta?: unknown };
 import { ZodError } from "zod";
 
 /**
@@ -201,7 +201,7 @@ export class ExceptionToProblemDetailsMapper {
   /**
    * Map Prisma errors to ProblemDetails
    */
-  private mapPrismaError(error: Prisma.PrismaClientKnownRequestError): ProblemDetails {
+  private mapPrismaError(error: DatabaseRequestError): ProblemDetails {
     // Map Prisma error codes to business errors
     switch (error.code) {
       case "P2002": // Unique constraint violation
@@ -317,11 +317,12 @@ export class ExceptionToProblemDetailsMapper {
   /**
    * Check if error is a Prisma error
    */
-  private isPrismaError(error: unknown): error is Prisma.PrismaClientKnownRequestError {
+  private isPrismaError(error: unknown): error is DatabaseRequestError {
     return (
       error instanceof Error &&
       error.constructor.name === "PrismaClientKnownRequestError" &&
-      "code" in error
+      "code" in error &&
+      typeof error.code === "string"
     );
   }
 

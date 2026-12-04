@@ -37,7 +37,11 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI agent grants", () => {
       fixture.clock,
       memberships,
       new PrismaTenantRepository(fixture.prisma),
-      new AuthorizeRequestContextUseCase(memberships, workspaceAuth),
+      new AuthorizeRequestContextUseCase(
+        memberships,
+        workspaceAuth,
+        new PrismaUserRepository(fixture.prisma)
+      ),
       new PrismaUserRepository(fixture.prisma)
     );
     const grants = new CliAgentGrantsService(

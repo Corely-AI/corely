@@ -7,6 +7,7 @@ import {
   MEMBERSHIP_REPOSITORY_TOKEN,
   type MembershipRepositoryPort,
 } from "../ports/membership-repository.port";
+import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../ports/user-repository.port";
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
 import { PLATFORM_HOST_PERMISSION_KEYS } from "../policies/platform-permissions.policy";
 import { computeEffectivePermissionSet } from "../../../../shared/permissions/effective-permissions";
@@ -17,7 +18,8 @@ export class GetEffectivePermissionsUseCase {
     @Inject(ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN)
     private readonly grantRepo: RolePermissionGrantRepositoryPort,
     @Inject(MEMBERSHIP_REPOSITORY_TOKEN) private readonly memberships: MembershipRepositoryPort,
-    private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase
+    private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase,
+    @Inject(USER_REPOSITORY_TOKEN) private readonly users: Pick<UserRepositoryPort, "findById">
   ) {}
 
   async execute(
@@ -34,6 +36,9 @@ export class GetEffectivePermissionsUseCase {
       };
     }
 
+    if (!(await this.users.findById(ctx.userId, tx))?.isActive()) {
+      return { permissions: { allowAll: false, allowed: [], denied: [] } };
+    }
     const txArgs: [] | [TransactionContext] = tx ? [tx] : [];
     // Role IDs carried by a token or caller are not current membership authority.
     const roleId =

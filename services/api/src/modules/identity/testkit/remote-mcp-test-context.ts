@@ -89,7 +89,11 @@ export async function createRemoteMcpTestContext({
     members,
     workspaces
   );
-  const authorize = new AuthorizeRequestContextUseCase(members, workspaces);
+  const authorize = new AuthorizeRequestContextUseCase(
+    members,
+    workspaces,
+    new PrismaUserRepository(prisma)
+  );
   const sessions = new SsoSessionService(
     fixture.registrations,
     fixture.store,

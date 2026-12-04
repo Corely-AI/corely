@@ -1,6 +1,8 @@
+import type { PartyLifecycleWriter } from "../../application/use-cases/update-party-lifecycle-status.usecase";
+import { lockPartyWrite } from "./lock-party-write";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
-import type { TransactionContext } from "@corely/kernel";
+import { ConflictError, type TransactionContext } from "@corely/kernel";
 import { PartyAggregate } from "../../domain/party.aggregate";
 import {
   PartyRepoPort,
@@ -202,20 +204,48 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
     }
   }
 
-  async updateCustomer(tenantId: string, party: PartyAggregate): Promise<void> {
+  async updateLifecycle(
+    ...[tenantId, party, transition]: Parameters<PartyLifecycleWriter["updateLifecycle"]>
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.updateCustomer(tenantId, party, tx as unknown as TransactionContext);
+      await tx.partyLifecycleTransition.create({
+        data: { tenantId, partyId: party.id, ...transition },
+      });
+    });
+  }
+
+  async updateCustomer(
+    tenantId: string,
+    party: PartyAggregate,
+    transaction?: TransactionContext,
+    expectedUpdatedAt?: Date
+  ): Promise<void> {
     if (tenantId !== party.tenantId) {
       throw new Error("Tenant mismatch when updating customer");
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.party.update({
-        where: { id: party.id },
+    const update = async (tx: PrismaTransactionClient) => {
+      await lockPartyWrite(tx, tenantId, party.id, party.persistedUpdatedAt);
+      const updated = await tx.party.updateMany({
+        where: {
+          id: party.id,
+          tenantId,
+          ...(expectedUpdatedAt
+            ? {
+                updatedAt: {
+                  gte: expectedUpdatedAt,
+                  lt: new Date(expectedUpdatedAt.getTime() + 1),
+                },
+              }
+            : {}),
+        },
         data: {
           displayName: party.displayName,
           vatId: party.vatId,
           notes: party.notes,
           tags: party.tags,
-          lifecycleStatus: party.lifecycleStatus as any,
+          lifecycleStatus: party.lifecycleStatus,
           archivedAt: party.archivedAt,
           updatedAt: party.updatedAt,
           kind: party.kind,
@@ -228,8 +258,12 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
           website: party.website,
           birthday: party.birthday,
           size: party.size,
-        } as any,
+        },
       });
+
+      if (updated.count !== 1) {
+        throw new ConflictError("This customer changed. Reload and retry.");
+      }
 
       for (const role of party.roles) {
         await tx.partyRole.upsert({
@@ -299,16 +333,22 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
           where: { tenantId, partyId: party.id, type: "BILLING" },
         });
       }
-    });
+    };
+    if (transaction) {
+      await update(getPrismaClient(this.prisma, transaction));
+    } else {
+      await this.prisma.$transaction(update);
+    }
   }
 
   async findCustomerById(
     tenantId: string,
     partyId: string,
-    role?: PartyRoleType
+    role?: PartyRoleType,
+    transaction?: TransactionContext
   ): Promise<PartyAggregate | null> {
     const requestedRole = role ?? "CUSTOMER";
-    const row = (await this.prisma.party.findFirst({
+    const row = (await getPrismaClient(this.prisma, transaction).party.findFirst({
       where: { id: partyId, tenantId, roles: { some: { role: requestedRole as any } } },
       include: { contactPoints: true, addresses: true, roles: true },
     })) as any;
@@ -338,20 +378,23 @@ export class PrismaPartyRepoAdapter implements PartyRepoPort {
   }
 
   async ensurePartyRole(tenantId: string, partyId: string, role: PartyRoleType): Promise<void> {
-    await this.prisma.partyRole.upsert({
-      where: {
-        tenantId_partyId_role: {
+    await this.prisma.$transaction(async (tx) => {
+      await lockPartyWrite(tx, tenantId, partyId);
+      await tx.partyRole.upsert({
+        where: {
+          tenantId_partyId_role: {
+            tenantId,
+            partyId,
+            role: role as any,
+          },
+        },
+        update: {},
+        create: {
           tenantId,
           partyId,
           role: role as any,
         },
-      },
-      update: {},
-      create: {
-        tenantId,
-        partyId,
-        role: role as any,
-      },
+      });
     });
   }
 

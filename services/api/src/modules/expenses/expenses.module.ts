@@ -1,3 +1,4 @@
+import { SourceTaxSnapshotWriter, PrismaSourceTaxSnapshotWriter } from "../tax/public";
 import { expenseSubmissionPolicies } from "./expense-extensions";
 import { Module } from "@nestjs/common";
 import { WorkspacesModule } from "../workspaces";
@@ -9,7 +10,6 @@ import {
   DataModule,
   CustomFieldDefinitionRepository,
   CustomFieldIndexRepository,
-  PrismaService,
 } from "@corely/data";
 import { ExpenseReceiptAccessGuard } from "./http/expense-receipt-access.guard";
 import { ExpensesController } from "./http/expenses.controller";
@@ -55,6 +55,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
   ],
   controllers: [ExpensesController],
   providers: [
+    { provide: SourceTaxSnapshotWriter, useClass: PrismaSourceTaxSnapshotWriter },
     ExpenseReceiptAccessGuard,
     ExpenseMcpUseCase,
     // Repository
@@ -79,7 +80,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
         customIndexes: CustomFieldIndexRepository,
         dimensionsWritePort: DimensionsWritePort,
         customFieldsWritePort: CustomFieldsWritePort,
-        prisma: PrismaService,
+        snapshots: SourceTaxSnapshotWriter,
         giftThresholdQuery: GiftThresholdQueryPort
       ) =>
         new CreateExpenseUseCase(
@@ -93,7 +94,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
           customIndexes,
           dimensionsWritePort,
           customFieldsWritePort,
-          prisma,
+          snapshots,
           giftThresholdQuery
         ),
 
@@ -108,7 +109,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
         CustomFieldIndexRepository,
         DIMENSIONS_WRITE_PORT,
         CUSTOM_FIELDS_WRITE_PORT,
-        PrismaService,
+        SourceTaxSnapshotWriter,
         GIFT_THRESHOLD_QUERY_PORT,
       ],
     },
@@ -167,7 +168,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
         repo: PrismaExpenseRepository,
         audit: AuditPort,
         clock: ClockPort,
-        prisma: PrismaService,
+        snapshots: SourceTaxSnapshotWriter,
         customDefs: CustomFieldDefinitionRepository,
         customIndexes: CustomFieldIndexRepository,
         dims: DimensionsWritePort,
@@ -178,7 +179,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
           repo,
           audit,
           clock,
-          prisma,
+          snapshots,
           customDefs,
           customIndexes,
           dims,
@@ -189,7 +190,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
         EXPENSE_REPOSITORY,
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
-        PrismaService,
+        SourceTaxSnapshotWriter,
         CustomFieldDefinitionRepository,
         CustomFieldIndexRepository,
         DIMENSIONS_WRITE_PORT,
