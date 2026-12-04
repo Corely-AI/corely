@@ -40,9 +40,7 @@ export class IntegrationProviderRegistryService {
     }
 
     if (kind === "resend") {
-      const config = connection.toObject().config;
-      const baseUrl = this.readOptionalString(config, "baseUrl");
-      return new ResendMailClient({ baseUrl });
+      return new ResendMailClient();
     }
 
     throw new ValidationError("Connection does not support mail capabilities", { kind });

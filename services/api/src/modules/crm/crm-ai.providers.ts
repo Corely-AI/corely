@@ -18,6 +18,7 @@ import {
 } from "./application/ports/crm-ai-snapshot-repository.port";
 import { DEAL_REPO_PORT } from "./application/ports/deal-repository.port";
 import { CrmAiFeatureGateService } from "./application/services/crm-ai-feature-gate.service";
+import { CrmRecordLinksService } from "./application/services/crm-record-links.service";
 import { DealAiAnalyticsService } from "./application/services/deal-ai-analytics.service";
 import { DraftDealAiMessageUseCase } from "./application/use-cases/ai/draft-deal-ai-message.usecase";
 import { ExtractActivityAiUseCase } from "./application/use-cases/ai/extract-activity-ai.usecase";
@@ -222,7 +223,8 @@ export const CRM_AI_PROVIDERS: Provider[] = [
       featureGate: CrmAiFeatureGateService,
       promptRegistry: PromptRegistry,
       promptUsageLogger: PromptUsageLogger,
-      env: EnvService
+      env: EnvService,
+      links: CrmRecordLinksService
     ) =>
       new SummarizeCommunicationAiUseCase(
         aiText,
@@ -230,8 +232,16 @@ export const CRM_AI_PROVIDERS: Provider[] = [
         promptRegistry,
         promptUsageLogger,
         env,
+        links,
         new NestLoggerAdapter()
       ),
-    inject: [AI_TEXT_PORT, CrmAiFeatureGateService, PromptRegistry, PromptUsageLogger, EnvService],
+    inject: [
+      AI_TEXT_PORT,
+      CrmAiFeatureGateService,
+      PromptRegistry,
+      PromptUsageLogger,
+      EnvService,
+      CrmRecordLinksService,
+    ],
   },
 ];

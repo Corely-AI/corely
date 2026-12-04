@@ -1,4 +1,13 @@
+import { MailboxSharingService } from "./application/services/mailbox-sharing.service";
+import { MailboxQueriesService } from "./application/services/mailbox-queries.service";
 import { Module } from "@nestjs/common";
+import { MailDeliveryService } from "./application/services/mail-delivery.service";
+import { ExtKvMailDeliveryReceiptAdapter } from "./infrastructure/prisma/ext-kv-mail-delivery-receipt.adapter";
+import { MAIL_DELIVERY_RECEIPT_PORT } from "./application/ports/mail-delivery-receipt.port";
+import { CrmModule } from "../crm";
+import { MailboxPolicyService } from "./application/services/mailbox-policy.service";
+import { ExtKvMailboxPolicyAdapter } from "./infrastructure/prisma/ext-kv-mailbox-policy.adapter";
+import { MAILBOX_POLICY_PORT } from "./application/ports/mailbox-policy.port";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { IdentityModule } from "../identity";
@@ -16,9 +25,24 @@ import { PrismaCrmMailboxRepositoryAdapter } from "./infrastructure/prisma/prism
 import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations-email.adapter";
 
 @Module({
-  imports: [DataModule, KernelModule, IdentityModule, IntegrationsModule, PlatformModule],
+  imports: [
+    DataModule,
+    KernelModule,
+    IdentityModule,
+    IntegrationsModule,
+    PlatformModule,
+    CrmModule,
+  ],
   controllers: [CrmMailboxesController],
   providers: [
+    MailboxPolicyService,
+    MailboxQueriesService,
+    MailboxSharingService,
+    MailDeliveryService,
+    ExtKvMailDeliveryReceiptAdapter,
+    { provide: MAIL_DELIVERY_RECEIPT_PORT, useExisting: ExtKvMailDeliveryReceiptAdapter },
+    ExtKvMailboxPolicyAdapter,
+    { provide: MAILBOX_POLICY_PORT, useExisting: ExtKvMailboxPolicyAdapter },
     PrismaCrmMailboxRepositoryAdapter,
     IntegrationsEmailAdapter,
     {

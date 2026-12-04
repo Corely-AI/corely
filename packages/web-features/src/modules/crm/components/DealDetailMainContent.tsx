@@ -1,3 +1,4 @@
+import { CrmCustomFields } from "./crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -25,6 +26,8 @@ import { DealMetaSidebar } from "./DealMetaSidebar";
 import { DealQuickActions } from "./DealQuickActions";
 import { ActivityComposer } from "./ActivityComposer";
 import { TimelineView } from "./TimelineView";
+import { CrmPinnedNotes } from "./crm-pinned-notes";
+import { SequenceEnrollmentCard } from "./SequenceEnrollmentCard";
 
 interface DealDetailMainContentProps {
   deal: DealDto;
@@ -56,6 +59,11 @@ interface DealDetailMainContentProps {
   timelineChannels: string[];
   onToggleTimelineChannel: (channelKey: string) => void;
   timelineLoading: boolean;
+  timelineError: boolean;
+  onRetryTimeline: () => void;
+  timelineHasMore: boolean;
+  timelineMorePending: boolean;
+  onLoadMoreTimeline: () => void;
   timelineItems: TimelineItem[];
   aiEnabled: boolean;
   offline: boolean;
@@ -107,6 +115,11 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
   timelineChannels,
   onToggleTimelineChannel,
   timelineLoading,
+  timelineError,
+  onRetryTimeline,
+  timelineHasMore,
+  timelineMorePending,
+  onLoadMoreTimeline,
   timelineItems,
   aiEnabled,
   offline,
@@ -158,16 +171,20 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             onEditingChange={onDetailsEditingChange}
           />
 
+          {canReadActivities && <CrmPinnedNotes entityType="deal" entityId={deal.id} />}
           {canReadActivities && (
             <Card>
               <CardContent className="p-0">
                 <Tabs value={timelineFilter} onValueChange={onTimelineFilterChange}>
-                  <div className="flex items-center justify-between px-6 pt-6">
+                  <div className="flex flex-col gap-3 px-6 pt-6">
                     <div>
                       <p className="text-lg font-semibold">{t("crm.timeline.title")}</p>
                       <p className="text-sm text-muted-foreground">{t("crm.timeline.subtitle")}</p>
                     </div>
-                    <TabsList>
+                    <TabsList
+                      className="max-w-full justify-start overflow-x-auto"
+                      aria-label={t("crm.timeline.title")}
+                    >
                       <TabsTrigger value="ALL">{t("crm.timeline.filters.all")}</TabsTrigger>
                       <TabsTrigger value="NOTE">{t("crm.timeline.filters.notes")}</TabsTrigger>
                       <TabsTrigger value="CALL">{t("crm.timeline.filters.calls")}</TabsTrigger>
@@ -205,7 +222,23 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
                       {timelineLoading ? (
                         <Skeleton className="h-24" />
                       ) : (
-                        <TimelineView items={timelineItems} />
+                        <div className="space-y-3">
+                          {timelineError && (
+                            <Button variant="outline" onClick={onRetryTimeline}>
+                              {t("common.retry")}
+                            </Button>
+                          )}
+                          <TimelineView items={timelineItems} />
+                          {timelineHasMore && (
+                            <Button
+                              variant="outline"
+                              disabled={timelineMorePending}
+                              onClick={onLoadMoreTimeline}
+                            >
+                              {t("crm.notes.loadMore")}
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </TabsContent>
@@ -240,6 +273,7 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             />
           )}
 
+          <CrmCustomFields target={{ type: "DEALS", id: deal.id }} />
           <DealAiInsightsCard
             enabled={aiEnabled}
             offline={offline}
@@ -340,6 +374,7 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             </Card>
           ) : null}
 
+          <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
           <DealMetaSidebar deal={deal} customerLink={customerLink} />
         </div>
       </div>

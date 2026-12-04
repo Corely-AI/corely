@@ -63,6 +63,7 @@ export class MicrosoftGraphMailClient {
     await this.client.request<void>({
       path: "/v1.0/me/sendMail",
       method: "POST",
+      responseType: "none",
       headers: {
         Authorization: `Bearer ${input.accessToken}`,
       },

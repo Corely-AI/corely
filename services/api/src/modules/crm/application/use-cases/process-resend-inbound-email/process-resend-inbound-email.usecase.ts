@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
@@ -6,6 +7,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  type TransactionalIdempotencyPort,
   ValidationError,
   RequireTenant,
   ok,
@@ -13,10 +15,7 @@ import {
 import { ACTIVITY_REPO_PORT, type ActivityRepoPort } from "../../ports/activity-repository.port";
 import { DEAL_REPO_PORT, type DealRepoPort } from "../../ports/deal-repository.port";
 import { LEAD_REPO_PORT, type LeadRepoPort } from "../../ports/lead-repository.port";
-import {
-  ENROLLMENT_REPO_PORT,
-  type EnrollmentRepoPort,
-} from "../../ports/enrollment-repository.port";
+import type { DealTransitionService } from "../../services/deal-transition.service";
 import { ActivityEntity } from "../../../domain/activity.entity";
 import { PrismaPartyRepoAdapter } from "../../../../party/infrastructure/prisma/prisma-party-repo.adapter";
 import { CLOCK_PORT_TOKEN } from "../../../../../shared/ports/clock.port";
@@ -24,8 +23,6 @@ import {
   ID_GENERATOR_TOKEN,
   type IdGeneratorPort,
 } from "../../../../../shared/ports/id-generator.port";
-
-const REPLIED_STAGE_ID = "qualified";
 
 type ProcessResendInboundEmailInput = {
   tenantId: string;
@@ -58,7 +55,8 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
     @Inject(ACTIVITY_REPO_PORT) private readonly activityRepo: ActivityRepoPort,
     @Inject(DEAL_REPO_PORT) private readonly dealRepo: DealRepoPort,
     @Inject(LEAD_REPO_PORT) private readonly leadRepo: LeadRepoPort,
-    @Inject(ENROLLMENT_REPO_PORT) private readonly enrollmentRepo: EnrollmentRepoPort,
+    private readonly transitions: Pick<DealTransitionService, "recordReply">,
+    private readonly commands: TransactionalIdempotencyPort,
     private readonly partyRepo: PrismaPartyRepoAdapter,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
@@ -79,22 +77,17 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
 
   protected async handle(
     input: ProcessResendInboundEmailInput,
-    _ctx: UseCaseContext
+    ctx: UseCaseContext
   ): Promise<Result<ProcessResendInboundEmailOutput, UseCaseError>> {
     const now = this.clock.now();
-    const normalized = this.normalizeInbound(input.payload, now);
+    const normalized = this.normalizeInbound(input.payload);
 
-    const inserted = await this.activityRepo.upsertWebhookEvent({
-      tenantId: input.tenantId,
-      providerKey: "resend",
-      channelKey: "email",
-      externalMessageId: normalized.externalMessageId,
-      eventType: normalized.eventType,
-      eventTimestamp: normalized.eventTimestamp,
-      payload: input.payload,
-    });
-
-    if (!inserted) {
+    const previousActivity = await this.activityRepo.findCommunicationByExternalMessageId(
+      input.tenantId,
+      "resend",
+      normalized.externalMessageId
+    );
+    if (previousActivity?.direction === "INBOUND") {
       return ok({ ok: true });
     }
 
@@ -129,69 +122,74 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
       partyId = lead?.convertedPartyId ?? null;
     }
 
-    if (leadId || partyId || dealId) {
-      const activity = ActivityEntity.create({
-        id: this.idGenerator.newId(),
-        tenantId: input.tenantId,
-        type: "COMMUNICATION",
-        channelKey: "email",
-        direction: "INBOUND",
-        communicationStatus: "LOGGED",
-        subject: normalized.subject,
-        body: normalized.body,
-        leadId,
-        partyId,
-        dealId,
-        toRecipients: normalized.toEmails.length ? normalized.toEmails : null,
-        participants: normalized.fromEmail ? [normalized.fromEmail] : null,
-        providerKey: "resend",
-        externalMessageId: normalized.externalMessageId,
-        externalThreadId: normalized.externalThreadId ?? linkedActivity?.externalThreadId ?? null,
-        threadKey: normalized.externalThreadId ?? linkedActivity?.externalThreadId ?? null,
-        recordSource: "INTEGRATION",
-        rawProviderPayload: input.payload,
-        metadata: {
-          eventType: normalized.eventType,
-          inReplyToMessageIds: normalized.inReplyToMessageIds,
-          referenceMessageIds: normalized.referenceMessageIds,
-          linkedActivityId: linkedActivity?.id ?? null,
-          dealIdFromAlias: normalized.dealIdFromAlias,
-        },
-        createdAt: now,
-        createdByUserId: null,
-      });
-
-      await this.activityRepo.create(input.tenantId, activity);
-    }
-
-    if (leadId) {
-      await this.leadRepo.touchLastRepliedAt(input.tenantId, leadId, now);
-    }
-
-    if (dealId && relatedDeal && relatedDeal.status === "OPEN") {
-      if (relatedDeal.stageId === "lead") {
-        const previousStageId = relatedDeal.stageId;
-        relatedDeal.moveToStage(REPLIED_STAGE_ID, now);
-        await this.dealRepo.update(input.tenantId, relatedDeal);
-        await this.dealRepo.recordStageTransition({
+    const key = JSON.stringify([
+      "crm.resend.inbound.reply",
+      input.tenantId,
+      normalized.externalMessageId,
+      normalized.eventType,
+    ]);
+    await this.commands.runTransactional(key, async (tx) => {
+      await this.activityRepo.upsertWebhookEvent(
+        {
           tenantId: input.tenantId,
+          providerKey: "resend",
+          channelKey: "email",
+          externalMessageId: normalized.externalMessageId,
+          eventType: normalized.eventType,
+          eventTimestamp: normalized.eventTimestamp,
+          payload: input.payload,
+        },
+        tx
+      );
+
+      if (leadId || partyId || dealId) {
+        const activity = ActivityEntity.create({
+          id: this.idGenerator.newId(),
+          tenantId: input.tenantId,
+          type: "COMMUNICATION",
+          channelKey: "email",
+          direction: "INBOUND",
+          communicationStatus: "LOGGED",
+          subject: normalized.subject,
+          body: normalized.body,
+          leadId,
+          partyId,
           dealId,
-          fromStageId: previousStageId,
-          toStageId: REPLIED_STAGE_ID,
-          transitionedByUserId: null,
-          transitionedAt: now,
+          toRecipients: normalized.toEmails.length ? normalized.toEmails : null,
+          participants: normalized.fromEmail ? [normalized.fromEmail] : null,
+          providerKey: "resend",
+          externalMessageId: normalized.externalMessageId,
+          externalThreadId: normalized.externalThreadId ?? linkedActivity?.externalThreadId ?? null,
+          threadKey: normalized.externalThreadId ?? linkedActivity?.externalThreadId ?? null,
+          recordSource: "INTEGRATION",
+          rawProviderPayload: input.payload,
+          metadata: {
+            eventType: normalized.eventType,
+            inReplyToMessageIds: normalized.inReplyToMessageIds,
+            referenceMessageIds: normalized.referenceMessageIds,
+            linkedActivityId: linkedActivity?.id ?? null,
+            dealIdFromAlias: normalized.dealIdFromAlias,
+          },
+          createdAt: now,
+          createdByUserId: null,
         });
+
+        await this.activityRepo.create(input.tenantId, activity, tx);
       }
 
-      const enrollmentId = this.resolveEnrollmentIdFromMetadata(linkedActivity);
-      let canceled = false;
-      if (enrollmentId) {
-        canceled = await this.enrollmentRepo.cancelById(enrollmentId);
+      if (leadId) {
+        await this.leadRepo.touchLastRepliedAt(input.tenantId, leadId, now, tx);
       }
-      if (!canceled) {
-        await this.enrollmentRepo.cancelPendingByDealContext(input.tenantId, dealId);
+      if (relatedDeal?.status === "OPEN") {
+        await this.transitions.recordReply(
+          relatedDeal,
+          this.resolveEnrollmentIdFromMetadata(linkedActivity),
+          { ...ctx, tenantId: input.tenantId, userId: undefined, transaction: tx },
+          tx
+        );
       }
-    }
+      return true;
+    });
 
     return ok({ ok: true });
   }
@@ -236,7 +234,7 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
     return null;
   }
 
-  private normalizeInbound(payload: Record<string, unknown>, now: Date): NormalizedInboundEmail {
+  private normalizeInbound(payload: Record<string, unknown>): NormalizedInboundEmail {
     const headers = this.normalizeHeaders(payload);
     const subject =
       this.pickString(payload, ["data", "subject"]) ??
@@ -271,7 +269,7 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
       this.stripMessageId(this.pickString(payload, ["email_id"])) ??
       this.stripMessageId(this.pickString(payload, ["id"])) ??
       this.stripMessageId(headers.get("message-id") ?? null) ??
-      this.idGenerator.newId();
+      createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 
     const externalThreadId =
       this.pickString(payload, ["data", "thread_id"]) ??
@@ -302,7 +300,9 @@ export class ProcessResendInboundEmailUseCase extends BaseUseCase<
       body,
       eventType: this.pickString(payload, ["type"]) ?? "email.received",
       eventTimestamp:
-        parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? parsedTimestamp : now,
+        // The receipt's unique key includes its event time. Missing provider time must replay
+        // consistently, while the database records the actual receipt time separately.
+        parsedTimestamp && !Number.isNaN(parsedTimestamp.getTime()) ? parsedTimestamp : new Date(0),
     };
   }
 

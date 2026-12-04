@@ -9,6 +9,9 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
+- [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, durable send receipts, atomic sync and private meetings.
+- [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
+
 ## Engineering workflow
 
 - [Corely Engineering Guide](./engineering-guide.md) — ticket delivery, verification, PRs and UI/UX review
@@ -67,7 +70,15 @@ Design and implementation of the AI features.
 
 Backend specific documentation.
 
-- [Customers and CRM](./backend/customers-and-crm.md) — shared identity, default access, permissions, and self-hosted reconciliation
+- [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, lead conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
+- [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
+- [CRM CSV exports](./backend/crm-exports.md) — authorized bounded queries, private downloads, retries and retention.
+- [CRM export delivery](./tasks/623-crm-csv-export.md) — implementation checks and responsive brand evidence.
+- [Typed CRM fields](./backend/crm-custom-fields.md) — current record access, versioned editing and metadata limits.
+- [Configurable CRM record design](./architecture/crm-configurable-records.md) — proposed object, relation and layout boundaries for review.
+- [CRM search and favorites](./backend/crm-search-favorites.md) — authorized record queries, current navigation and scoped preferences.
+- [CRM search/favorites UI evidence](./tasks/624-crm-search-favorites.md) — responsive themes, locales and keyboard checks.
+- [CRM brand alignment review](./tasks/628-crm-ui-brand-review.md) — shared controls, theme borders, responsive layouts and browser evidence.
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
 - [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup
@@ -160,6 +171,7 @@ Specific feature implementation details.
 - [Accounting Frontend Progress](./features/ACCOUNTING_FRONTEND_PROGRESS.md)
 - [CRM Implementation Summary](./features/CRM_IMPLEMENTATION_SUMMARY.md)
 - [CRM AI](./features/crm-ai.md)
+- [CRM feature audit and delivery plan](./features/crm/crm-implementation-plan.md) — source evidence, data ownership, licensing, and verification
 - [Implementation Progress](./features/IMPLEMENTATION_PROGRESS.md)
 - [CMS Module](./features/CMS.md)
 - [Website Module](./features/website.md)
@@ -231,3 +243,7 @@ General developer guides and references.
 - [Multi-origin session and authorization regressions](testing/multi-origin-regressions.md) — disposable real-session browser journeys and sanitized evidence.
 - [Pilot accessibility and locales](tasks/332-pilot-accessibility-locales.md) — keyboard, responsive and locale evidence for the focused package.
 - [Native signing ownership](decisions/ADR-0005-native-sign.md)
+- [CRM delivery evidence](features/crm/crm-delivery-evidence.md) — ticket outcomes, dependent PRs, verification and remaining release gates.
+- [CRM installation and recovery](backend/crm-recovery.md) — checked-in migrations, backup/restore and callback retry limits.
+- [CRM access verification](backend/crm-access-verification.md) — current account/grants, canonical identities, service callbacks and verified recipient routing.
+- [CRM operational report and reviewed follow-ups](backend/crm-operational-report.md) — metric definitions, exact approval, opt-in rules and verification limits.

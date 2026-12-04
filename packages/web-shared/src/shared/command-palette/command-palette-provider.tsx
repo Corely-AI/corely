@@ -4,6 +4,7 @@ import { buildCommandSections, getRecentCommandIds, rankCommands } from "./match
 import { CommandPaletteDialog, type CommandPaletteLabels } from "./command-palette-dialog";
 import { loadRecents, recordUse } from "./recents-storage";
 import type { Command, CommandContext } from "./types";
+import { useAsyncCommands, type CommandLoader } from "./use-async-commands";
 
 interface CommandPaletteProviderProps {
   labels?: CommandPaletteLabels;
@@ -11,6 +12,7 @@ interface CommandPaletteProviderProps {
   commandContext: Omit<CommandContext, "closePalette">;
   initialCommands?: Command[];
   initialNamespace?: string;
+  loadCommands?: CommandLoader;
 }
 
 export interface CommandPaletteContextValue {
@@ -43,6 +45,7 @@ export const CommandPaletteProvider = ({
   commandContext,
   initialCommands = [],
   initialNamespace = DEFAULT_NAMESPACE,
+  loadCommands,
 }: CommandPaletteProviderProps) => {
   const registryRef = useRef(new CommandRegistry(initialCommands));
   const [commands, setInternalCommands] = useState<Command[]>(() =>
@@ -57,6 +60,14 @@ export const CommandPaletteProvider = ({
     loadRecents(resolveNamespace(initialNamespace))
   );
   const previouslyFocusedElementRef = useRef<HTMLElement | null>(null);
+  const execution = useRef(0);
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(false);
+  const authority = JSON.stringify([initialNamespace, namespace]);
+  const currentAuthority = useRef(authority);
+  currentAuthority.current = authority;
+  const dynamic = useAsyncCommands(isOpen, query, authority, loadCommands);
 
   const captureFocusedElement = useCallback(() => {
     if (typeof document === "undefined") {
@@ -73,19 +84,29 @@ export const CommandPaletteProvider = ({
     setIsOpen(true);
   }, [captureFocusedElement]);
 
+  useEffect(
+    () => () => {
+      execution.current++;
+      running.current = false;
+    },
+    []
+  );
   const close = useCallback(() => {
+    dynamic.reset();
+    execution.current++;
+    running.current = false;
+    setBusy(false);
     setIsOpen(false);
-  }, []);
+  }, [dynamic.reset]);
 
   const toggle = useCallback(() => {
-    setIsOpen((current) => {
-      if (!current) {
-        captureFocusedElement();
-      }
-
-      return !current;
-    });
-  }, [captureFocusedElement]);
+    if (isOpen) {
+      close();
+      return;
+    }
+    captureFocusedElement();
+    setIsOpen(true);
+  }, [isOpen, close, captureFocusedElement]);
 
   const setCommands = useCallback((nextCommands: Command[]) => {
     registryRef.current.setCommands(nextCommands);
@@ -189,28 +210,62 @@ export const CommandPaletteProvider = ({
     [rankedCommands, query, recentCommandIds]
   );
 
-  const dialogSections = useMemo(
-    () =>
-      commandSections.map((section) => ({
-        group: section.group,
-        commands: section.commands.map((entry) => entry.command),
-      })),
-    [commandSections]
-  );
+  const dialogSections = useMemo(() => {
+    const sections = commandSections.map((section) => ({
+      group: section.group,
+      commands: section.commands.map((entry) => entry.command),
+    }));
+    if (dynamic.commands.length) {sections.push({ group: "CrmRecords", commands: dynamic.commands });}
+    return sections;
+  }, [commandSections, dynamic.commands]);
+  useEffect(() => {
+    setActionError(false);
+    execution.current++;
+    running.current = false;
+    setBusy(false);
+  }, [authority, query]);
 
   const onCommandSelect = useCallback(
     async (command: Command) => {
-      recordUse(namespace, command.id);
-      setRecentsState(loadRecents(namespace));
-      close();
-
+      if (running.current) {return;}
+      const token = ++execution.current;
+      const scope = currentAuthority.current;
+      const active = () => execution.current === token && currentAuthority.current === scope;
+      running.current = true;
+      setBusy(true);
+      setActionError(false);
       try {
-        await command.run(resolvedCommandContext);
-      } catch (error) {
-        console.error("[CommandPalette] Failed to run command", command.id, error);
+        await command.run({
+          ...resolvedCommandContext,
+          navigate: (to) => {
+            if (active()) {resolvedCommandContext.navigate(to);}
+          },
+          openExternal: (url) => {
+            if (active()) {resolvedCommandContext.openExternal(url);}
+          },
+          closePalette: () => {
+            if (active()) {setIsOpen(false);}
+          },
+        });
+        if (!active()) {return;}
+        if (command.persistRecent !== false) {
+          recordUse(namespace, command.id);
+          setRecentsState(loadRecents(namespace));
+        }
+        close();
+      } catch {
+        if (active()) {
+          setActionError(true);
+          dynamic.fail();
+        }
+      } finally {
+        if (active()) {
+          running.current = false;
+          setBusy(false);
+        }
       }
     },
-    [namespace, close, resolvedCommandContext]
+    [namespace, close, resolvedCommandContext, dynamic]
   );
 
   const contextValue = useMemo<CommandPaletteContextValue>(
@@ -231,6 +286,13 @@ export const CommandPaletteProvider = ({
       <CommandPaletteDialog
         {...(labels ? { labels } : {})}
         isOpen={isOpen}
+        loading={dynamic.loading}
+        failed={dynamic.error || actionError}
+        busy={busy}
+        onRetry={() => {
+          setActionError(false);
+          dynamic.refresh();
+        }}
         query={query}
         sections={dialogSections}
         onOpenChange={(openState) => {

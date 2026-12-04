@@ -3,6 +3,7 @@ import { DealDtoSchema } from "./deal.types";
 
 export const MarkDealLostInputSchema = z.object({
   dealId: z.string(),
+  expectedVersion: z.number().int().nonnegative().optional(),
   reason: z.string().optional(),
 });
 

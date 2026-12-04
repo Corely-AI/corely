@@ -15,6 +15,8 @@ export default {
       },
     },
     extend: {
+      // Preflight must use the theme border even when token CSS is imported before it.
+      borderColor: { DEFAULT: "hsl(var(--border))" },
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "Menlo", "monospace"],

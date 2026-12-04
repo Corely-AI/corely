@@ -1,3 +1,4 @@
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Test } from "@nestjs/testing";
@@ -69,22 +70,13 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     });
     catalog = new FeatureCatalogService(registry);
     catalog.compileCatalog();
-    service = new TenantEntitlementsService(
-      f.prisma,
-      catalog,
-      enable,
-      audit,
-      undefined,
-      undefined,
-      installs
-    );
+    service = new TenantEntitlementsService(f.prisma, catalog, enable, audit, undefined, installs);
     // A second process-equivalent instance must see changes without invalidation calls.
     const second = new TenantEntitlementsService(
       f.prisma,
       catalog,
       enable,
       audit,
-      undefined,
       undefined,
       installs
     );
@@ -96,7 +88,12 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     const members = new PrismaMembershipRepository(f.prisma);
     const workspaces = new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(f.prisma));
     grants = new PrismaRolePermissionGrantRepository(f.prisma);
-    const permissions = new GetEffectivePermissionsUseCase(grants, members, workspaces);
+    const permissions = new GetEffectivePermissionsUseCase(
+      grants,
+      members,
+      workspaces,
+      new PrismaUserRepository(f.prisma)
+    );
     discover = new GetAppManagementLinkUseCase(permissions);
     const role = await f.prisma.role.create({ data: { tenantId: null, name: `Host-${f.userId}` } });
     roleId = role.id;
@@ -123,7 +120,11 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
         { provide: TOKEN_SERVICE_TOKEN, useValue: tokens },
         {
           provide: AuthorizeRequestContextUseCase,
-          useValue: new AuthorizeRequestContextUseCase(members, workspaces),
+          useValue: new AuthorizeRequestContextUseCase(
+            members,
+            workspaces,
+            new PrismaUserRepository(f.prisma)
+          ),
         },
         { provide: GetEffectivePermissionsUseCase, useValue: permissions },
         TenantEntitlementsService,

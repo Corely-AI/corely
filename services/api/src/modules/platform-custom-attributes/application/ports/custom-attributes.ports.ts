@@ -65,7 +65,8 @@ export interface CustomFieldsReadPort {
   getEntityValues(
     tenantId: string,
     entityType: string,
-    entityId: string
+    entityId: string,
+    tx?: TransactionContext
   ): Promise<Record<string, unknown>>;
   resolveEntityIdsByCustomFieldFilters(
     tenantId: string,
@@ -81,7 +82,8 @@ export interface CustomFieldsWritePort {
     entityType: string,
     entityId: string,
     values: Record<string, unknown>,
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    preserveInactive?: boolean
   ): Promise<Record<string, unknown>>;
   deleteEntityValues(tenantId: string, entityType: string, entityId: string): Promise<void>;
 }

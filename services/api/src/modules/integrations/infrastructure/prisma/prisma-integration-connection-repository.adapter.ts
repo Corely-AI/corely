@@ -13,6 +13,19 @@ import type { IntegrationConnectionRepositoryPort } from "../../application/port
 export class PrismaIntegrationConnectionRepositoryAdapter implements IntegrationConnectionRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findResendRecipientTenants(recipients: readonly string[]): Promise<string[]> {
+    if (!recipients.length) {return [];}
+    const rows = await this.prisma.$queryRaw<Array<{ tenantId: string }>>`
+      SELECT DISTINCT tenant_id AS "tenantId" FROM platform.integration_connections
+      WHERE kind='RESEND' AND status='ACTIVE' AND secret_encrypted IS NOT NULL
+        AND EXISTS (SELECT 1 FROM unnest(ARRAY[
+          lower(trim(config_json->>'fromAddress')), lower(trim(config_json->>'from')),
+          lower(trim(config_json->>'replyTo')), lower(trim(config_json->>'reply_to'))
+        ]) AS address WHERE address IN (${Prisma.join(recipients)}))
+      ORDER BY tenant_id LIMIT 2
+    `;
+    return rows.map((row) => row.tenantId);
+  }
   async create(connection: IntegrationConnectionEntity): Promise<void> {
     const row = connection.toObject();
     await this.prisma.integrationConnection.create({

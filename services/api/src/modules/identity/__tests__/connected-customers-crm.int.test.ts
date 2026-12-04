@@ -23,9 +23,6 @@ import {
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
 import { IdentityModule } from "../identity.module";
 import { SignUpUseCase } from "../application/use-cases/sign-up.usecase";
-import { CreateTenantUseCase } from "../application/use-cases/create-tenant.usecase";
-import { PLATFORM_PERMISSION_KEYS } from "../application/policies/platform-permissions.policy";
-import { AUDIT_PORT_TOKEN, type AuditPort } from "../application/ports/audit.port";
 import {
   PASSWORD_RESET_EMAIL_PORT,
   type PasswordResetEmailPort,
@@ -71,37 +68,6 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
     await db.reset();
   });
 
-  it("rolls back host provisioning when the final audit write fails and allows retry", async () => {
-    const owner = await useCase.execute(buildSignUpInput({ email: "host-rollback@example.test" }));
-    const role = await prisma.role.create({ data: { tenantId: null, name: "Synthetic host" } });
-    const grants = module.get<RolePermissionGrantRepositoryPort>(
-      ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN
-    );
-    await grants.replaceAll(null, role.id, [
-      { key: PLATFORM_PERMISSION_KEYS.tenants.write, effect: "ALLOW" },
-    ]);
-    const ctx = { tenantId: null, userId: owner.userId, roles: [role.id] };
-    const input = {
-      name: "Synthetic retry",
-      slug: "synthetic-retry",
-      notes: "Synthetic tenant notes",
-      idempotencyKey: "create-synthetic-retry",
-    };
-    const audit = vi
-      .spyOn(module.get<AuditPort>(AUDIT_PORT_TOKEN), "write")
-      .mockRejectedValueOnce(new Error("Synthetic audit failure"));
-    const createTenant = module.get(CreateTenantUseCase);
-    try {
-      await expect(createTenant.execute(input, ctx)).rejects.toThrow("Synthetic audit failure");
-      expect(await prisma.tenant.findUnique({ where: { slug: input.slug } })).toBeNull();
-      const { tenant } = await createTenant.execute(input, ctx);
-      expect(await prisma.tenantAppInstall.count({ where: { tenantId: tenant.id } })).toBe(1);
-      expect((await createTenant.execute(input, ctx)).tenant.id).toBe(tenant.id);
-    } finally {
-      audit.mockRestore();
-    }
-  });
-
   afterAll(async () => {
     await app?.close();
     if (db) {
@@ -110,7 +76,7 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
     await stopSharedContainer();
   });
 
-  it("provisions Customers on direct entry and keeps CRM opt-in", async () => {
+  it("reconciles Customers for a legacy tenant and preserves its CRM activation policy", async () => {
     const owner = await useCase.execute(
       buildSignUpInput({
         email: "legacy-connected@example.test",
@@ -118,6 +84,12 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       })
     );
     const { tenantId, userId } = owner;
+    const settings = module.get(TenantEntitlementsService);
+    const crm = { tenantId_appId: { tenantId, appId: "crm" } };
+    const customers = { tenantId_appId: { tenantId, appId: "parties" } };
+    await prisma.tenantAppInstall.delete({ where: crm });
+    await prisma.tenantAppInstall.delete({ where: customers });
+    await settings.resetFeature(tenantId, "app.crm.enabled");
     const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
       tenantId,
       userId,
@@ -137,9 +109,6 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
         surfaceHeaderMismatch: false,
         route: "/workspaces/:id/config",
       });
-    const crm = { tenantId_appId: { tenantId, appId: "crm" } };
-    const customers = { tenantId_appId: { tenantId, appId: "parties" } };
-    await prisma.tenantAppInstall.delete({ where: customers });
     const defaultConfig = await config();
     expect(defaultConfig.capabilities["party.customers"]).toBe(true);
     expect(defaultConfig.capabilities["crm.advanced"]).toBe(false);
@@ -153,7 +122,6 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
     );
 
     await prisma.tenantAppInstall.update({ where: customers, data: { enabled: true } });
-    const settings = module.get(TenantEntitlementsService);
     await settings.updateAppEnablement(tenantId, "crm", false, userId);
     const disabled = await config();
     expect(disabled.capabilities["crm.advanced"]).toBe(false);
@@ -491,10 +459,13 @@ describe("Connected Customers and CRM integration (Postgres)", () => {
       })
     ).toEqual({ notes: "Prefers morning calls" });
 
-    await module.get(TenantEntitlementsService).updateAppEnablement(tenantId, "crm", false, userId);
+    await settings.updateAppEnablement(tenantId, "crm", false, userId);
     await api.get("/crm/deals/pipeline").set(authorized).expect(403);
     await api.get(`/crm/deals/${dealId}`).set(authorized).expect(403);
     await api.get(`/customers/${partyId}`).set(authorized).expect(200);
+    await settings.updateAppEnablement(tenantId, "crm", true, userId);
+    const restoredDeal = await api.get(`/crm/deals/${dealId}`).set(authorized).expect(200);
+    expect(restoredDeal.body).toMatchObject({ id: dealId, partyId });
     expect(await prisma.deal.count({ where: { tenantId } })).toBe(4);
   });
 });

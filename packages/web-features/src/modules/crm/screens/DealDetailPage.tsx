@@ -11,7 +11,6 @@ import { LoadingSkeleton, Button } from "@corely/ui";
 import { Skeleton } from "@corely/web-shared/shared/components/Skeleton";
 import { DealDetailMainContent } from "../components/DealDetailMainContent";
 import { DealDetailOverlays } from "../components/DealDetailOverlays";
-import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 import {
   dealQueryKeys,
   type TimelineFilter,
@@ -102,13 +101,20 @@ export default function DealDetailPage() {
     };
   }, []);
 
-  const stages = usePipelineStages();
   const { data: deal, isLoading, isError, refetch } = useDeal(id);
-  const { data: timelineData, isLoading: timelineLoading } = useDealTimeline(
-    id,
-    timelineFilter,
-    canReadActivities
-  );
+  const stages = usePipelineStages(deal?.pipelineId);
+  const dealsPath = deal?.pipelineId
+    ? `/crm/deals?pipeline=${encodeURIComponent(deal.pipelineId)}`
+    : "/crm/deals";
+  const {
+    data: timelineData,
+    isLoading: timelineLoading,
+    isError: timelineError,
+    refetch: retryTimeline,
+    hasNextPage: timelineHasMore,
+    isFetchingNextPage: timelineMorePending,
+    fetchNextPage: loadMoreTimeline,
+  } = useDealTimeline(id, timelineFilter, canReadActivities);
   const { data: channels, isLoading: channelsLoading } = useCrmChannels();
   const { data: aiSettings } = useCrmAiSettings();
   const updateAiSettings = useUpdateCrmAiSettings();
@@ -367,10 +373,14 @@ export default function DealDetailPage() {
       return;
     }
     markLost.mutate(
-      { dealId: deal.id, reason: lostReason || t("crm.deals.deletedReason") },
+      {
+        dealId: deal.id,
+        reason: lostReason || t("crm.deals.deletedReason"),
+        expectedVersion: deal.version,
+      },
       {
         onSuccess: () => {
-          navigate("/crm/deals");
+          navigate(dealsPath);
         },
       }
     );
@@ -381,7 +391,7 @@ export default function DealDetailPage() {
       toast.error(t("crm.deals.alreadyClosed"));
       return;
     }
-    markWon.mutate(deal.id);
+    markWon.mutate({ dealId: deal.id, expectedVersion: deal.version });
   };
 
   const handleMarkLost = () => {
@@ -400,7 +410,7 @@ export default function DealDetailPage() {
       toast.error(t("crm.deals.alreadyClosed"));
       return;
     }
-    changeStage.mutate({ dealId: deal.id, stageId });
+    changeStage.mutate({ dealId: deal.id, stageId, expectedVersion: deal.version });
   };
 
   const timelineItems = useMemo(() => {
@@ -508,7 +518,12 @@ export default function DealDetailPage() {
       } else if (recommendation.type === "stageMove") {
         const stageId = recommendation.toolCard.payload.stageId;
         if (stageId) {
-          await crmApi.moveDealStage(deal.id, stageId);
+          await crmApi.moveDealStage(
+            deal.id,
+            stageId,
+            deal.version,
+            recommendation.toolCard.idempotencyKey
+          );
           toast.success(uiCopy("deal-stage-updated"));
         }
       } else if (recommendation.type === "closeDateUpdate") {
@@ -521,6 +536,9 @@ export default function DealDetailPage() {
       invalidateDealData(deal.id);
       setPendingRecommendation(null);
     } catch (error) {
+      if (recommendation.type === "stageMove") {
+        await queryClient.invalidateQueries({ queryKey: dealQueryKeys.detail(deal.id) });
+      }
       toast.error(getErrorMessage(error, "Failed to apply AI recommendation"));
     }
   };
@@ -581,7 +599,7 @@ export default function DealDetailPage() {
               <Button variant="accent" onClick={() => refetch()}>
                 {t("common.retry")}
               </Button>
-              <Button variant="outline" onClick={() => navigate("/crm/deals")}>
+              <Button variant="outline" onClick={() => navigate(dealsPath)}>
                 {t("crm.deals.backToDeals")}
               </Button>
             </div>
@@ -592,10 +610,10 @@ export default function DealDetailPage() {
   }
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-deal-detail-page">
-      <div className="max-w-md">
-        <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
-      </div>
+    <div
+      className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
+      data-testid="crm-deal-detail-page"
+    >
       <DealDetailMainContent
         canReadCustomers={canReadCustomers}
         deal={deal}
@@ -637,6 +655,11 @@ export default function DealDetailPage() {
           )
         }
         timelineLoading={timelineLoading}
+        timelineError={timelineError}
+        onRetryTimeline={() => void retryTimeline()}
+        timelineHasMore={!!timelineHasMore}
+        timelineMorePending={timelineMorePending}
+        onLoadMoreTimeline={() => void loadMoreTimeline()}
         timelineItems={timelineItems}
         aiEnabled={aiEnabled}
         offline={offline}
@@ -741,7 +764,7 @@ export default function DealDetailPage() {
         lostReason={lostReason}
         onLostReasonChange={setLostReason}
         onConfirmMarkLost={() => {
-          markLost.mutate({ dealId: deal.id, reason: lostReason });
+          markLost.mutate({ dealId: deal.id, reason: lostReason, expectedVersion: deal.version });
           setLostDialogOpen(false);
           setLostReason("");
         }}

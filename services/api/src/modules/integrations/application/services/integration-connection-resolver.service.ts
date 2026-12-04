@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { stableDigest } from "../../../../shared/utils/stable-digest";
 import { ConflictError, NotFoundError } from "@corely/kernel";
 import type { IntegrationKind } from "@corely/contracts";
 import {
@@ -21,14 +22,37 @@ export class IntegrationConnectionResolverService {
     private readonly secrets: IntegrationSecretsService
   ) {}
 
-  async resolveById(
-    tenantId: string,
-    connectionId: string
-  ): Promise<ResolvedIntegrationConnection> {
+  async resolveResendWebhookTenant(recipients: readonly string[]): Promise<string | null> {
+    if (!recipients.length || recipients.length > 100) {return null;}
+    const matches = await this.repository.findResendRecipientTenants([
+      ...new Set(recipients.map((value) => value.trim().toLowerCase())),
+    ]);
+    return matches.length === 1 ? matches[0] : null;
+  }
+  fingerprint(entity: IntegrationConnectionEntity) {
+    const value = entity.toObject();
+    return stableDigest({
+      id: value.id,
+      workspaceId: value.workspaceId,
+      kind: value.kind,
+      status: value.status,
+      secretEncrypted: value.secretEncrypted,
+      config: value.config,
+    });
+  }
+  async describeById(tenantId: string, connectionId: string): Promise<IntegrationConnectionEntity> {
     const connection = await this.repository.findById(tenantId, connectionId);
     if (!connection) {
       throw new NotFoundError("Integration connection not found", { connectionId });
     }
+    return connection;
+  }
+
+  async resolveById(
+    tenantId: string,
+    connectionId: string
+  ): Promise<ResolvedIntegrationConnection> {
+    const connection = await this.describeById(tenantId, connectionId);
 
     return {
       connection,

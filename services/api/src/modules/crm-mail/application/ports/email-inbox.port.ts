@@ -9,6 +9,7 @@ export interface EmailInboxPort {
     cursor?: string | null;
     limit?: number;
     since?: string;
+    expectedConnectionFingerprint?: string;
   }): Promise<EmailSyncResult>;
 }
 

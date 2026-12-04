@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CrmFollowUpProposalSchema } from "../crm/operational-report.schema";
 
 export const OperationalTaskTools = {
   list: "operations_listTasks",
@@ -61,3 +62,8 @@ export const OperationalTaskApplyResultSchema = z
   .strict();
 
 export type OperationalTaskCompletion = z.infer<typeof OperationalTaskCompletionSchema>;
+export const OperationalReviewedProposalSchema = z.union([
+  OperationalTaskCompletionSchema,
+  CrmFollowUpProposalSchema,
+]);
+export type OperationalReviewedProposal = z.infer<typeof OperationalReviewedProposalSchema>;

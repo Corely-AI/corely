@@ -6,10 +6,11 @@ import { DealStatusBadge } from "./DealStatusBadge";
 
 interface DealCardProps {
   deal: DealDto;
+  stageLabel?: string;
   onClick?: () => void;
 }
 
-export const DealCard: FC<DealCardProps> = ({ deal, onClick }) => {
+export const DealCard: FC<DealCardProps> = ({ deal, stageLabel, onClick }) => {
   const { t, i18n } = useTranslation();
   const amount =
     deal.amountCents !== null
@@ -31,7 +32,7 @@ export const DealCard: FC<DealCardProps> = ({ deal, onClick }) => {
           <DealStatusBadge status={deal.status} />
         </div>
         <CardDescription>
-          {amount} • {t("crm.deals.stage")}: {deal.stageId}
+          {amount} • {t("crm.deals.stage")}: {stageLabel ?? deal.stageId}
         </CardDescription>
       </CardHeader>
       {deal.notes && (

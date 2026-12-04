@@ -8,6 +8,8 @@ import {
   UseGuards,
   BadRequestException,
 } from "@nestjs/common";
+import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
+import type { EntityLayout } from "@corely/domain";
 import type { CustomEntityType } from "@corely/contracts";
 import { CustomEntityTypes, EntityLayoutSchema } from "@corely/contracts";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
@@ -17,12 +19,13 @@ import {
 } from "../../../identity/adapters/http/current-user.decorator";
 import { CustomizationService } from "../../customization.service";
 
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RbacGuard)
 @Controller("customization/layouts")
 export class EntityLayoutController {
   constructor(private readonly customization: CustomizationService) {}
 
   @Get(":entityType")
+  @RequirePermission("settings.customization.read")
   async getLayout(
     @Param("entityType") entityType: CustomEntityType,
     @CurrentTenantId() tenantId: string
@@ -38,6 +41,7 @@ export class EntityLayoutController {
   }
 
   @Put(":entityType")
+  @RequirePermission("settings.customization.manage")
   async upsertLayout(
     @Param("entityType") entityType: CustomEntityType,
     @Body() body: unknown,
@@ -65,7 +69,7 @@ export class EntityLayoutController {
   }
 }
 
-function serializeLayout(layout: any) {
+function serializeLayout(layout: EntityLayout) {
   return {
     id: layout.id,
     tenantId: layout.tenantId,

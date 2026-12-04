@@ -7,13 +7,24 @@ export type ListLeadsFilters = {
 };
 
 export interface LeadRepoPort {
-  create(tenantId: string, lead: LeadAggregate): Promise<void>;
+  create(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void>;
   update(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void>;
   findById(tenantId: string, id: string, tx?: TransactionContext): Promise<LeadAggregate | null>;
   findByConvertedDealId(tenantId: string, dealId: string): Promise<LeadAggregate | null>;
   findLatestByEmail(tenantId: string, email: string): Promise<LeadAggregate | null>;
-  touchLastRepliedAt(tenantId: string, id: string, repliedAt: Date): Promise<void>;
+  touchLastRepliedAt(
+    tenantId: string,
+    id: string,
+    repliedAt: Date,
+    tx?: TransactionContext
+  ): Promise<void>;
   list(tenantId: string, filters?: ListLeadsFilters): Promise<LeadAggregate[]>;
+  listPage(
+    tenantId: string,
+    filters: Pick<ListLeadsFilters, "status">,
+    pageSize: number,
+    cursor?: string
+  ): Promise<{ items: LeadAggregate[]; nextCursor: string | null }>;
 }
 
 export const LEAD_REPO_PORT = Symbol("LEAD_REPO_PORT");

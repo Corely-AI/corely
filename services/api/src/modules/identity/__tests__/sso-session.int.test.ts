@@ -27,7 +27,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host session persistence", 
       new PrismaTenantRepository(fixture.prisma),
       new AuthorizeRequestContextUseCase(
         new PrismaMembershipRepository(fixture.prisma),
-        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma))
+        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma)),
+        new PrismaUserRepository(fixture.prisma)
       ),
       new PrismaUserRepository(fixture.prisma)
     );

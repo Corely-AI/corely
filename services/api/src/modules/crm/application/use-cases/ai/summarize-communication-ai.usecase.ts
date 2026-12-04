@@ -24,6 +24,7 @@ import { buildPromptContext } from "../../../../../shared/prompts/prompt-context
 import { EnvService } from "@corely/config";
 import { AI_TEXT_PORT, type AiTextPort } from "../../../../../shared/ai/ai-text.port";
 import { CrmAiFeatureGateService } from "../../services/crm-ai-feature-gate.service";
+import { CrmRecordLinksService } from "../../services/crm-record-links.service";
 import { normalizeLanguage, parseAiJson, resolveWorkspaceId } from "./crm-ai.shared";
 
 @RequireTenant()
@@ -38,6 +39,7 @@ export class SummarizeCommunicationAiUseCase extends BaseUseCase<
     private readonly promptRegistry: PromptRegistry,
     private readonly promptUsageLogger: PromptUsageLogger,
     private readonly env: EnvService,
+    private readonly links: CrmRecordLinksService,
     logger: LoggerPort
   ) {
     super({ logger });
@@ -51,6 +53,7 @@ export class SummarizeCommunicationAiUseCase extends BaseUseCase<
     input: CommunicationAiSummarizeInput,
     ctx: UseCaseContext
   ): Promise<Result<CommunicationAiSummarizeOutput, UseCaseError>> {
+    await this.links.assertValid(ctx.tenantId, { dealId: input.dealId });
     const workspaceId = resolveWorkspaceId(ctx.tenantId, ctx.workspaceId);
     const featureState = await this.featureGate.getState(ctx.tenantId, workspaceId);
     if (!featureState.aiEnabled) {

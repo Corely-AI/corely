@@ -32,7 +32,11 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI sign-in with isolated P
       { now: () => new Date() },
       memberships,
       new PrismaTenantRepository(fixture.prisma),
-      new AuthorizeRequestContextUseCase(memberships, new AuthorizeWorkspaceUseCase(workspaces)),
+      new AuthorizeRequestContextUseCase(
+        memberships,
+        new AuthorizeWorkspaceUseCase(workspaces),
+        new PrismaUserRepository(fixture.prisma)
+      ),
       new PrismaUserRepository(fixture.prisma)
     );
     const module = await Test.createTestingModule({

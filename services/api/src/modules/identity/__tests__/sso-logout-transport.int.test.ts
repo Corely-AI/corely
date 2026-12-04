@@ -34,7 +34,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("global logout HTTP contract
       new PrismaTenantRepository(fixture.prisma),
       new AuthorizeRequestContextUseCase(
         members,
-        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma))
+        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma)),
+        new PrismaUserRepository(fixture.prisma)
       ),
       new PrismaUserRepository(fixture.prisma)
     );

@@ -1,9 +1,10 @@
+import { CrmCreatePageHeader } from "../components/crm-create-page-header";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Calendar as CalendarIcon, Plus } from "lucide-react";
+import { Calendar as CalendarIcon, Plus } from "lucide-react";
 import { z } from "zod";
 import {
   DEFAULT_PIPELINE_STAGES,
@@ -86,12 +87,17 @@ export default function NewDealPage() {
   const { data: access } = useEffectivePermissions();
   const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
   const canCreateCustomer = hasPermission(access?.permissions, "party.customers.manage");
-  const pipeline = useDealPipeline();
-  const stages = pipeline.data?.stages ?? [];
+  const pipelineId = params.get("pipeline") ?? undefined;
+  const dealsPath = pipelineId
+    ? `/crm/deals?pipeline=${encodeURIComponent(pipelineId)}`
+    : "/crm/deals";
+  const pipeline = useDealPipeline(pipelineId);
+  const stages = pipeline.data?.stages.filter((stage) => !stage.isRetired) ?? [];
   const initialStageId = params.get("stageId");
-  const defaultStage =
-    stages.find((stage) => stage.id === initialStageId && !stage.isClosedStage) ??
-    stages.find((stage) => !stage.isClosedStage);
+  const defaultStage = pipeline.data?.isArchived
+    ? undefined
+    : (stages.find((stage) => stage.id === initialStageId && !stage.isClosedStage) ??
+      stages.find((stage) => !stage.isClosedStage));
   const dealKeys = useRef(new Map<string, string>());
   const customerKeys = useRef(new Map<string, string>());
   const quickCreateTrigger = useRef<HTMLButtonElement>(null);
@@ -135,6 +141,7 @@ export default function NewDealPage() {
         title: values.title,
         partyId: values.partyId,
         stageId: values.stageId,
+        pipelineId,
         amountCents,
         currency: values.currency,
         expectedCloseDate: values.expectedCloseDate || undefined,
@@ -157,7 +164,7 @@ export default function NewDealPage() {
       if (deal?.id) {
         navigate(`/crm/deals/${deal.id}`);
       } else {
-        navigate("/crm/deals");
+        navigate(dealsPath);
       }
     },
     onError: (error) => {
@@ -233,35 +240,17 @@ export default function NewDealPage() {
     parsedCloseDate && !Number.isNaN(parsedCloseDate.getTime()) ? parsedCloseDate : undefined;
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/crm/deals")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-h1 text-foreground">{t("crm.deals.newTitle")}</h1>
-            <p className="text-muted-foreground">{t("crm.deals.newSubtitle")}</p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => navigate("/crm/deals")}
-            disabled={createDealMutation.isPending}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="accent"
-            onClick={form.handleSubmit(onSubmit)}
-            disabled={!canReadCustomers || !defaultStage || createDealMutation.isPending}
-            data-testid="submit-deal-button"
-          >
-            {createDealMutation.isPending ? t("common.saving") : t("crm.deals.create")}
-          </Button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none">
+      <CrmCreatePageHeader
+        title={t("crm.deals.newTitle")}
+        subtitle={t("crm.deals.newSubtitle")}
+        onBack={() => navigate(dealsPath)}
+        onSubmit={form.handleSubmit(onSubmit)}
+        submitLabel={t("crm.deals.create")}
+        submitTestId="submit-deal-button"
+        isPending={createDealMutation.isPending}
+        disabled={!canReadCustomers || !defaultStage}
+      />
 
       <Form {...form}>
         <form
@@ -536,7 +525,7 @@ export default function NewDealPage() {
           <div className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle>{t("crm.deals.pipelineTitle")}</CardTitle>
+                <CardTitle>{pipeline.data?.name ?? t("crm.deals.pipelineTitle")}</CardTitle>
                 <CardDescription>{t("crm.deals.pipelineDescription")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -544,7 +533,6 @@ export default function NewDealPage() {
                   <div key={stage.id} className="flex items-center justify-between text-sm">
                     <div>
                       <div className="font-medium">{stageName(stage)}</div>
-                      <div className="text-muted-foreground">{stage.id}</div>
                     </div>
                     <Badge variant={stage.isClosedStage ? "outline" : "secondary"}>
                       {stage.isClosedStage ? t("common.closed") : t("common.open")}

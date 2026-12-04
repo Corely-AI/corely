@@ -6,12 +6,18 @@ import {
   TestIntegrationConnectionInputSchema,
   UpdateIntegrationConnectionInputSchema,
 } from "@corely/contracts";
+import {
+  RbacGuard,
+  RequirePermission,
+  RequireAnyPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { IntegrationsApplication } from "../../application/integrations.application";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 
 @Controller("integrations/connections")
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RbacGuard)
+@RequirePermission("settings.integrations.manage")
 export class IntegrationsConnectionsController {
   constructor(private readonly app: IntegrationsApplication) {}
 
@@ -23,6 +29,7 @@ export class IntegrationsConnectionsController {
   }
 
   @Get()
+  @RequireAnyPermission("settings.integrations.read", "settings.integrations.manage")
   async list(@Query() query: Record<string, unknown>, @Req() req: Request) {
     const input = ListIntegrationConnectionsInputSchema.parse(query);
     const result = await this.app.listConnections.execute(input, buildUseCaseContext(req));

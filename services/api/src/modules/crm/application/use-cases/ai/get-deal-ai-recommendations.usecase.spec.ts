@@ -17,6 +17,7 @@ describe("GetDealAiRecommendationsUseCase", () => {
       partyId: "party",
       title: "Synthetic sale",
       stageId: "discovery",
+      pipelineId: "partner-sales",
       createdAt: now,
     });
     const analytics = {
@@ -39,7 +40,12 @@ describe("GetDealAiRecommendationsUseCase", () => {
       })),
     };
     const pipeline = {
-      get: vi.fn<DealPipelineService["get"]>().mockResolvedValue({
+      getById: vi.fn<DealPipelineService["getById"]>().mockResolvedValue({
+        id: "partner-sales",
+        name: "Partner sales",
+        description: null,
+        isArchived: false,
+        version: 1,
         stages: [
           { id: "discovery", name: "Discovery", isClosedStage: false, orderIndex: 0 },
           { id: "proposal", name: "Proposal", isClosedStage: false, orderIndex: 1 },
@@ -70,6 +76,30 @@ describe("GetDealAiRecommendationsUseCase", () => {
       }
       return result.value.recommendations.map((recommendation) => recommendation.type);
     };
+    expect(await list()).toContain("stageMove");
+    expect(pipeline.getById).toHaveBeenCalledWith(ctx.tenantId, "partner-sales");
+    pipeline.getById.mockResolvedValue({
+      id: "partner-sales",
+      name: "Partner sales",
+      description: null,
+      isArchived: false,
+      version: 2,
+      stages: [
+        { id: "discovery", name: "Discovery", isClosedStage: false, orderIndex: 0 },
+        { id: "proposal", name: "Proposal", isClosedStage: false, isRetired: true, orderIndex: 1 },
+      ],
+    });
+    expect(await list()).not.toContain("stageMove");
+    pipeline.getById.mockResolvedValue({
+      ...(await pipeline.getById(ctx.tenantId, deal.pipelineId)),
+      stages: [
+        { id: "discovery", name: "Discovery", isClosedStage: false, orderIndex: 0 },
+        { id: "review", name: "Review", isClosedStage: false, orderIndex: 1 },
+        { id: "proposal", name: "Proposal", isClosedStage: false, orderIndex: 2 },
+      ],
+    });
+    expect(await list()).not.toContain("stageMove");
+    deal.moveToStage("review", now);
     expect(await list()).toContain("stageMove");
     deal.markWon(now, now);
     expect(await list()).not.toContain("stageMove");

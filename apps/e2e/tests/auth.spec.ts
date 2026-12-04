@@ -52,36 +52,38 @@ test.describe("Authentication", () => {
     await expect(page).toHaveURL(/\/auth\/login/);
   });
 
-  test("should signup and create workspace", async ({ page }) => {
-    // Clear any existing session
-    await page.context().clearCookies();
-    await page.goto("/");
-    await page.evaluate(() => localStorage.clear());
-
-    // Navigate to signup page
+  test("opens Customers and CRM from Apps after signup", async ({ page }) => {
     await page.goto("/auth/signup");
-
-    // Generate unique test credentials
-    const timestamp = Date.now();
-    const testEmail = `e2e-signup-${timestamp}@corely.local`;
-    const testPassword = "SignupTest123!";
-    const testName = "E2E Test User";
-    const testWorkspace = `E2E Test Workspace ${timestamp}`;
-
-    // Fill signup form
-    await page.fill(selectors.auth.signupEmailInput, testEmail);
-    await page.fill(selectors.auth.signupPasswordInput, testPassword);
-    await page.fill(selectors.auth.signupNameInput, testName);
-    await page.fill(selectors.auth.signupWorkspaceInput, testWorkspace);
-
-    // Submit signup form
+    await page.fill(
+      selectors.auth.signupEmailInput,
+      `e2e-signup-${crypto.randomUUID()}@example.test`
+    );
+    await page.fill(selectors.auth.signupPasswordInput, "SignupTest123!");
+    await page.getByLabel("Full name", { exact: true }).fill("CRM Test Owner");
     await page.click(selectors.auth.signupSubmitButton);
 
-    // Wait for redirect to onboarding or dashboard
-    await page.waitForURL(/\/(onboarding|dashboard)/, { timeout: 10_000 });
+    await expect(page).toHaveURL(/\/onboarding(?:\?|$)/);
+    await page.fill(selectors.workspace.onboardingName, "Sample Sales Team");
+    await page.click(selectors.workspace.onboardingNext);
+    await page.fill(selectors.workspace.onboardingLegalName, "Sample Sales Team LLC");
+    await page.fill(selectors.workspace.onboardingAddress, "123 Main St");
+    await page.fill(selectors.workspace.onboardingCity, "Berlin");
+    await page.fill(selectors.workspace.onboardingPostal, "10115");
+    await page.click(selectors.workspace.onboardingNext);
+    await page.click(selectors.workspace.onboardingSubmit);
+    await expect(page).toHaveURL(/\/dashboard(?:\?|$)/);
 
-    // Verify user is authenticated by checking for user menu
-    const userMenuButton = page.locator(selectors.auth.userMenuButton).first();
-    await expect(userMenuButton).toBeVisible({ timeout: 10_000 });
+    await page.goto("/apps");
+    const customers = page.getByRole("button", { name: "Open: Customers" });
+    const crm = page.getByRole("button", { name: "Open: CRM" });
+    await expect(customers).toBeVisible();
+    await expect(crm).toBeVisible();
+    await crm.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/crm\/deals(?:\?|$)/);
+    await expect(page.getByRole("heading", { name: "Deals", exact: true })).toBeVisible();
+    await page.goto("/apps");
+    await customers.click();
+    await expect(page).toHaveURL(/\/customers(?:\?|$)/);
   });
 });

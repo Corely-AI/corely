@@ -1,16 +1,20 @@
+import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React from "react";
+import { useState } from "react";
+import { DEFAULT_DEAL_PIPELINE_ID, type DealPipeline } from "@corely/contracts";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Briefcase, KanbanSquare, LayoutList, Plus } from "lucide-react";
+import { Briefcase, KanbanSquare, LayoutList, Plus, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { Button } from "@corely/ui";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
-import { DealCard } from "../components/DealCard";
+import { DealsTable } from "../components/deals-table";
+import { DealTableToolbar } from "../components/deal-table-toolbar";
+import { useDealTableState } from "../hooks/use-deal-table-state";
 import { DealsBoardView } from "../components/deals-board-view";
-import { useDealsList, dealsListQueryKey } from "../hooks/use-deals-list";
-import { useDealPipeline } from "../hooks/use-deal-pipeline";
-import { useQueryClient } from "@tanstack/react-query";
+import { useDealsList } from "../hooks/use-deals-list";
+import { useDealPipelines } from "../hooks/use-deal-pipeline";
+import { DealPipelineDialog } from "../components/deal-pipeline-dialog";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 
 type ViewMode = "list" | "board";
@@ -19,10 +23,21 @@ export default function DealsPage() {
   const uiCopy = useUiCopy("ui.crm-dealspage");
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const [dialog, setDialog] = useState<{
+    pipeline?: DealPipeline;
+    trigger: HTMLButtonElement;
+  } | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: access } = useEffectivePermissions();
-  const canManage = hasPermission(access?.permissions, "crm.deals.manage");
+  const pipelines = useDealPipelines();
+  const requestedPipeline = searchParams.get("pipeline") ?? DEFAULT_DEAL_PIPELINE_ID;
+  const pipeline =
+    pipelines.data?.find(({ id }) => id === requestedPipeline) ??
+    pipelines.data?.find(({ id }) => id === DEFAULT_DEAL_PIPELINE_ID);
+  const pipelineId = pipeline?.id ?? requestedPipeline;
+  const canManage =
+    !!pipeline && !pipeline.isArchived && hasPermission(access?.permissions, "crm.deals.manage");
+  const canConfigure = hasPermission(access?.permissions, "crm.pipelines.manage");
 
   const view: ViewMode = searchParams.get("view") === "board" ? "board" : "list";
 
@@ -37,16 +52,43 @@ export default function DealsPage() {
     );
   }
 
-  // Collect any filters from URL (extensible)
-  const listParams = {
-    pageSize: 100, // API limit is max(100)
-  } as const;
+  function selectPipeline(id: string) {
+    setSearchParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (id === DEFAULT_DEAL_PIPELINE_ID) {
+          updated.delete("pipeline");
+        } else {
+          updated.set("pipeline", id);
+        }
+        updated.delete("cursor");
+        updated.delete("stage");
+        updated.delete("savedView");
+        return updated;
+      },
+      { replace: true }
+    );
+  }
 
+  const table = useDealTableState(pipelineId);
+  const listParams =
+    view === "list"
+      ? {
+          pageSize: 25,
+          pipelineId,
+          ...table.state.filters,
+          sortBy: table.state.sortBy,
+          sortDirection: table.state.sortDirection,
+          cursor: table.cursor,
+        }
+      : { pageSize: 100, pipelineId };
   const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
-
   const deals = dealsData?.deals ?? [];
-  const pipeline = useDealPipeline();
-  const stages = pipeline.data?.stages ?? [];
+  const stages = pipeline?.stages ?? [];
+  const newDealPath =
+    pipelineId === DEFAULT_DEAL_PIPELINE_ID
+      ? "/crm/deals/new"
+      : `/crm/deals/new?pipeline=${encodeURIComponent(pipelineId)}`;
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-deals-page">
@@ -56,7 +98,7 @@ export default function DealsPage() {
           {t("crm.deals.title")}
         </h1>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           {/* View toggle */}
           <div
             className="flex items-center gap-1 p-1 bg-muted rounded-lg border border-border"
@@ -97,7 +139,7 @@ export default function DealsPage() {
           {canManage && (
             <Button
               variant="accent"
-              onClick={() => navigate("/crm/deals/new")}
+              onClick={() => navigate(newDealPath)}
               data-testid="crm-deals-create"
             >
               <Plus className="h-4 w-4" />
@@ -108,32 +150,84 @@ export default function DealsPage() {
       </div>
 
       {/* ── Content ──────────────────────────────────────────────────────── */}
+      {pipelines.isError ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-muted-foreground">
+            {t("crm.pipelineManagement.loadFailed")}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => void pipelines.refetch()}>
+            {uiCopy("try-again")}
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 max-w-full space-y-1">
+            <label htmlFor="crm-pipeline" className="block text-sm font-medium">
+              {t("crm.pipelineManagement.pipeline")}
+            </label>
+            <CrmSelect
+              id="crm-pipeline"
+              value={pipeline?.id ?? ""}
+              onValueChange={(selectedValue) => selectPipeline(selectedValue)}
+              disabled={pipelines.isPending}
+              className="w-full"
+            >
+              {!pipeline && <CrmSelectItem value="">{t("common.loading")}</CrmSelectItem>}
+              {pipelines.data?.map((item) => (
+                <CrmSelectItem key={item.id} value={item.id}>
+                  {item.isArchived
+                    ? t("crm.pipelineManagement.archivedOption", { name: item.name })
+                    : item.name}
+                </CrmSelectItem>
+              ))}
+            </CrmSelect>
+          </div>
+          {canConfigure && (
+            <>
+              <Button
+                variant="outline"
+                disabled={!pipeline}
+                onClick={(event) =>
+                  pipeline && setDialog({ pipeline, trigger: event.currentTarget })
+                }
+              >
+                <Settings2 className="h-4 w-4" />
+                {t("crm.pipelineManagement.manage")}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={(event) => setDialog({ trigger: event.currentTarget })}
+              >
+                <Plus className="h-4 w-4" />
+                {t("crm.pipelineManagement.create")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
+      {view === "list" && (
+        <DealTableToolbar
+          state={table.state}
+          onChange={table.update}
+          selectedId={table.savedViewId}
+          stages={stages}
+        />
+      )}
       {view === "board" ? (
         <DealsBoardView
           deals={deals}
           stages={stages}
           canManage={canManage}
-          isLoading={isLoading || pipeline.isPending}
-          isError={isError || pipeline.isError}
+          isLoading={isLoading || pipelines.isPending}
+          isError={isError || pipelines.isError}
           onRetry={() => {
-            void pipeline.refetch();
-            void queryClient.invalidateQueries({
-              queryKey: dealsListQueryKey(listParams),
-            });
+            void pipelines.refetch();
             void refetch();
           }}
           listParams={listParams}
+          newDealPath={newDealPath}
         />
-      ) : isLoading ? (
-        /* List loading skeleton */
-        <div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-          data-testid="crm-deals-list-skeleton"
-        >
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-32 bg-muted/50 rounded-xl animate-pulse" />
-          ))}
-        </div>
       ) : isError ? (
         <Card data-testid="crm-deals-error">
           <CardContent className="p-6 text-center space-y-3">
@@ -141,9 +235,14 @@ export default function DealsPage() {
             <Button variant="outline" size="sm" onClick={() => void refetch()}>
               {uiCopy("try-again")}
             </Button>
+            {table.cursor && (
+              <Button variant="outline" onClick={() => table.page()}>
+                {t("crm.table.firstPage")}
+              </Button>
+            )}
           </CardContent>
         </Card>
-      ) : deals.length === 0 ? (
+      ) : !isLoading && deals.length === 0 ? (
         <Card data-testid="crm-deals-empty">
           <CardContent className="p-0">
             <EmptyState
@@ -154,14 +253,28 @@ export default function DealsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-          data-testid="crm-deals-list"
-        >
-          {deals.map((deal) => (
-            <DealCard key={deal.id} deal={deal} onClick={() => navigate(`/crm/deals/${deal.id}`)} />
-          ))}
-        </div>
+        <DealsTable
+          key={JSON.stringify(listParams)}
+          deals={deals}
+          isLoading={isLoading}
+          columns={table.state.columns}
+          stages={stages}
+          canManage={canManage}
+          cursor={table.cursor}
+          nextCursor={dealsData?.nextCursor}
+          onPage={table.page}
+        />
+      )}
+      {dialog && (
+        <DealPipelineDialog
+          pipeline={dialog.pipeline}
+          trigger={dialog.trigger}
+          onClose={() => setDialog(null)}
+          onSaved={(saved) => {
+            selectPipeline(saved.id);
+            setDialog(null);
+          }}
+        />
       )}
     </div>
   );

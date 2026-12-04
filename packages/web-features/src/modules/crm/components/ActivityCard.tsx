@@ -30,10 +30,10 @@ export const ActivityCard: FC<ActivityCardProps> = ({
   const bodyPreview = activity.body ? stripHtml(activity.body) : "";
   const statusColor =
     activity.status === "COMPLETED"
-      ? "bg-green-100 text-green-800"
+      ? "bg-success/10 text-foreground"
       : activity.status === "CANCELED"
-        ? "bg-gray-100 text-gray-800"
-        : "bg-blue-100 text-blue-800";
+        ? "bg-muted text-foreground"
+        : "bg-accent/10 text-foreground";
 
   return (
     <Card
@@ -80,7 +80,7 @@ export const ActivityCard: FC<ActivityCardProps> = ({
 
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
             {activity.outcome && (
-              <span className="bg-slate-100 px-2 py-1 rounded-md font-medium text-slate-700">
+              <span className="bg-muted px-2 py-1 rounded-md font-medium text-muted-foreground">
                 {uiCopy("outcome") + " "}
                 {activity.outcome}
               </span>

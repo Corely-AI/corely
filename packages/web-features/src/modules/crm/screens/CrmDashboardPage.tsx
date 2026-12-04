@@ -3,7 +3,9 @@ import React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useDealPipeline } from "../hooks/use-deal-pipeline";
+import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
+import { useDealPipeline, useDealPipelines } from "../hooks/use-deal-pipeline";
+import { useDealsList } from "../hooks/use-deals-list";
 import { useCompleteCrmActivity } from "../hooks/useDeal";
 import {
   Alert,
@@ -156,14 +158,15 @@ export default function CrmDashboardPage() {
   const canReadActivities = hasPermission(access?.permissions, "crm.activities.read");
   const canManageActivities = hasPermission(access?.permissions, "crm.activities.manage");
   const completeActivity = useCompleteCrmActivity();
-  const pipelineQuery = useDealPipeline();
-  const pipeline = pipelineQuery.data;
   const locale = i18n.language === "en" ? "en-DE" : t("common.locale");
 
   const [searchTerm, setSearchTerm] = React.useState("");
   const [dateRange, setDateRange] = React.useState<DateRangeKey>("30d");
   const [ownerFilter, setOwnerFilter] = React.useState("ALL");
-  const [pipelineFilter, setPipelineFilter] = React.useState("DEFAULT");
+  const [pipelineFilter, setPipelineFilter] = React.useState(DEFAULT_DEAL_PIPELINE_ID);
+  const pipelineQuery = useDealPipeline(pipelineFilter);
+  const pipelines = useDealPipelines();
+  const pipeline = pipelineQuery.data;
   const [stageFilter, setStageFilter] = React.useState("ALL");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
   const [tagFilter, setTagFilter] = React.useState("ALL");
@@ -176,10 +179,7 @@ export default function CrmDashboardPage() {
     document.title = t("crm.dashboard.pageTitle");
   }, [t]);
 
-  const dealsQuery = useQuery({
-    queryKey: ["crm", "dashboard", "deals"],
-    queryFn: () => crmApi.listDeals({ pageSize: 100 }),
-  });
+  const dealsQuery = useDealsList({ pageSize: 100, pipelineId: pipelineFilter });
 
   const leadsQuery = useQuery({
     queryKey: ["crm", "dashboard", "leads"],
@@ -271,13 +271,7 @@ export default function CrmDashboardPage() {
       const matchesRange = isInRange(parseDate(deal.updatedAt), range.start, range.end);
 
       return (
-        matchesSearch &&
-        matchesOwner &&
-        matchesStage &&
-        matchesStatus &&
-        matchesTag &&
-        matchesRange &&
-        pipelineFilter === "DEFAULT"
+        matchesSearch && matchesOwner && matchesStage && matchesStatus && matchesTag && matchesRange
       );
     });
   }, [
@@ -289,7 +283,6 @@ export default function CrmDashboardPage() {
     tagFilter,
     range.start,
     range.end,
-    pipelineFilter,
   ]);
 
   const filteredLeads = React.useMemo(() => {
@@ -877,13 +870,31 @@ export default function CrmDashboardPage() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Select value={pipelineFilter} onValueChange={setPipelineFilter}>
+            <Select
+              value={pipelineFilter}
+              onValueChange={(id) => {
+                setPipelineFilter(id);
+                setStageFilter("ALL");
+              }}
+            >
               <SelectTrigger>
                 <Filter className="h-4 w-4" />
                 <SelectValue placeholder={uiCopy("pipeline")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="DEFAULT">{uiCopy("pipeline-default")}</SelectItem>
+                {pipelines.data ? (
+                  pipelines.data.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.isArchived
+                        ? t("crm.pipelineManagement.archivedOption", { name: item.name })
+                        : item.name}
+                    </SelectItem>
+                  ))
+                ) : (
+                  <SelectItem value={DEFAULT_DEAL_PIPELINE_ID}>
+                    {uiCopy("pipeline-default")}
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
 

@@ -1,3 +1,19 @@
+import { CrmFollowUpTriggerService } from "../../../../crm";
+import { createCrmOperationalHandlers } from "../crm/crm-operational.handlers";
+import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
+import { CrmMailDeliveryRecordedHandler } from "../crm/crm-mail-delivery.handlers";
+import { CrmMailboxPolicyRecordedHandler } from "../crm/crm-mailbox-policy.handlers";
+import { CrmFieldsChangedRecordedHandler } from "../crm/crm-fields.handlers";
+import { createCrmFavoriteRecordedHandlers } from "../crm/crm-favorite.handlers";
+import {
+  CrmExportRequestedHandler,
+  CrmExportExpirationHandler,
+  CrmExportCleanupHandler,
+  createCrmExportRecordedHandlers,
+} from "../crm/crm-export.handlers";
+import { CrmModule } from "../../../../crm/crm.module";
+import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
+import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
 import { SupplierInvoiceRequestModule } from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule } from "../../../../issues";
@@ -9,6 +25,7 @@ import {
 } from "../identity/sso-email-code-requested.handler";
 import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-recorded.handler";
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
+import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
 import { createEmployeeTaskEventHandlers } from "../tasks/employee-task-recorded.handler";
 import { createProcedurePublicationHandlers } from "../knowledge/procedure-publication.handler";
 import { SignModule } from "../../../../sign/public";
@@ -81,6 +98,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
 
 @Module({
   imports: [
+    CrmModule,
     IdentityModule,
     KernelModule,
     AccountingWorkerModule,
@@ -103,6 +121,11 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     SupplierInvoiceRequestModule,
   ],
   providers: [
+    CrmImportBatchHandler,
+    CrmImportExpirationHandler,
+    CrmExportRequestedHandler,
+    CrmExportExpirationHandler,
+    CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
@@ -188,7 +211,13 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         ssoEmailHandler: SsoEmailCodeRequestedHandler,
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
-        supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler
+        supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        crmImportBatch: CrmImportBatchHandler,
+        crmImportExpiration: CrmImportExpirationHandler,
+        crmExportRequested: CrmExportRequestedHandler,
+        crmExportExpiration: CrmExportExpirationHandler,
+        crmExportCleanup: CrmExportCleanupHandler,
+        crmFollowUps: CrmFollowUpTriggerService
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -198,6 +227,20 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           supplierInvoiceRequestedHandler,
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
+          ...createIdentityMergeHandlers(),
+          ...createCrmImportRecordedHandlers(),
+          crmImportBatch,
+          crmImportExpiration,
+          crmExportRequested,
+          crmExportExpiration,
+          crmExportCleanup,
+          ...createCrmExportRecordedHandlers(),
+          ...createCrmOperationalHandlers(crmFollowUps),
+          ...createCrmFavoriteRecordedHandlers(),
+          new CrmFieldsChangedRecordedHandler(),
+          new CrmMailboxPolicyRecordedHandler(),
+          new CrmMailDeliveryRecordedHandler(),
+          new CrmMeetingChangedHandler(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),
@@ -258,6 +301,12 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        CrmImportBatchHandler,
+        CrmImportExpirationHandler,
+        CrmExportRequestedHandler,
+        CrmExportExpirationHandler,
+        CrmExportCleanupHandler,
+        CrmFollowUpTriggerService,
       ],
     },
   ],

@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type { EnrollmentStatus, SequenceStepType } from "@prisma/client";
 
 export const ENROLLMENT_REPO_PORT = Symbol("ENROLLMENT_REPO_PORT");
@@ -38,9 +39,9 @@ export interface EnrollmentRepoPort {
     nextExecutionAt: Date;
   }): Promise<void>;
 
-  findDueEnrollments(limit: number): Promise<EnrollmentWithRelations[]>;
+  findDueEnrollments(tenantId: string, limit: number): Promise<EnrollmentWithRelations[]>;
 
-  findById(id: string): Promise<EnrollmentWithRelations | null>;
+  findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null>;
 
   findBySequenceLeadDealContext(
     tenantId: string,
@@ -49,20 +50,32 @@ export interface EnrollmentRepoPort {
     dealId: string
   ): Promise<EnrollmentWithRelations | null>;
 
-  cancelById(id: string): Promise<boolean>;
+  cancelById(
+    tenantId: string,
+    dealId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<boolean>;
 
-  cancelPendingByDealContext(tenantId: string, dealId: string): Promise<number>;
+  cancelPendingByDealContext(
+    tenantId: string,
+    dealId: string,
+    tx?: TransactionContext
+  ): Promise<number>;
 
   tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
   }): Promise<boolean>;
 
+  /** Returns false if the enrollment is missing or no longer active in this tenant. */
   updateStatus(
+    tenantId: string,
     id: string,
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void>;
+  ): Promise<boolean>;
 }

@@ -1,4 +1,5 @@
 import type { LocalDate } from "@corely/kernel";
+import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
 
 export type DealStatus = "OPEN" | "WON" | "LOST";
 
@@ -7,7 +8,11 @@ type DealProps = {
   tenantId: string;
   title: string;
   partyId: string;
+  companyId?: string | null;
   stageId: string;
+  pipelineId?: string;
+  version?: number;
+  lastTransitionCommand?: string | null;
   amountCents: number | null;
   currency: string;
   expectedCloseDate: LocalDate | null;
@@ -28,7 +33,11 @@ export class DealAggregate {
   tenantId: string;
   title: string;
   partyId: string;
+  readonly companyId: string | null;
   stageId: string;
+  readonly pipelineId: string;
+  version: number;
+  lastTransitionCommand: string | null;
   amountCents: number | null;
   currency: string;
   expectedCloseDate: LocalDate | null;
@@ -64,7 +73,11 @@ export class DealAggregate {
     this.tenantId = props.tenantId;
     this.title = props.title;
     this.partyId = props.partyId;
+    this.companyId = props.companyId ?? null;
     this.stageId = props.stageId;
+    this.pipelineId = props.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
+    this.lastTransitionCommand = props.lastTransitionCommand ?? null;
+    this.version = props.version ?? 0;
     this.amountCents = props.amountCents;
     this.currency = props.currency;
     this.expectedCloseDate = props.expectedCloseDate;
@@ -85,7 +98,9 @@ export class DealAggregate {
     tenantId: string;
     title: string;
     partyId: string;
+    companyId?: string | null;
     stageId: string;
+    pipelineId?: string;
     amountCents?: number | null;
     currency?: string;
     expectedCloseDate?: LocalDate | null;
@@ -182,6 +197,7 @@ export class DealAggregate {
     if (this.status !== "OPEN") {
       throw new Error("Deal is already closed");
     }
+    this.stageId = "won";
     this.status = "WON";
     this.wonAt = wonAt;
     this.touch(now);
@@ -191,6 +207,7 @@ export class DealAggregate {
     if (this.status !== "OPEN") {
       throw new Error("Deal is already closed");
     }
+    this.stageId = "lost";
     this.status = "LOST";
     this.lostAt = lostAt;
     this.lostReason = reason;

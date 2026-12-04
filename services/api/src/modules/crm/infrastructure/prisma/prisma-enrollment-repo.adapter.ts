@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { EnrollmentStatus, SequenceEnrollment } from "@prisma/client";
 import type { EnrollmentRepoPort } from "../../application/ports/enrollment-repository.port";
 
@@ -44,9 +45,11 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     });
   }
 
-  async findDueEnrollments(limit = 10): Promise<EnrollmentWithRelations[]> {
+  async findDueEnrollments(tenantId: string, limit: number): Promise<EnrollmentWithRelations[]> {
     return this.prisma.sequenceEnrollment.findMany({
       where: {
+        tenantId,
+        sequence: { tenantId },
         status: "ACTIVE",
         nextExecutionAt: { lte: new Date() },
       },
@@ -54,6 +57,7 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
         sequence: {
           include: {
             steps: {
+              where: { tenantId },
               orderBy: { stepOrder: "asc" },
             },
           },
@@ -64,13 +68,14 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     });
   }
 
-  async findById(id: string): Promise<EnrollmentWithRelations | null> {
-    const row = await this.prisma.sequenceEnrollment.findUnique({
-      where: { id },
+  async findById(tenantId: string, id: string): Promise<EnrollmentWithRelations | null> {
+    const row = await this.prisma.sequenceEnrollment.findFirst({
+      where: { id, tenantId, sequence: { tenantId } },
       include: {
         sequence: {
           include: {
             steps: {
+              where: { tenantId },
               orderBy: { stepOrder: "asc" },
             },
           },
@@ -109,10 +114,17 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     return row as EnrollmentWithRelations | null;
   }
 
-  async cancelById(id: string): Promise<boolean> {
-    const result = await this.prisma.sequenceEnrollment.updateMany({
+  async cancelById(
+    tenantId: string,
+    dealId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const result = await getPrismaClient(this.prisma, tx).sequenceEnrollment.updateMany({
       where: {
         id,
+        tenantId,
+        dealId,
         status: { in: ["ACTIVE", "PAUSED"] },
       },
       data: {
@@ -123,8 +135,12 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     return result.count > 0;
   }
 
-  async cancelPendingByDealContext(tenantId: string, dealId: string): Promise<number> {
-    const result = await this.prisma.sequenceEnrollment.updateMany({
+  async cancelPendingByDealContext(
+    tenantId: string,
+    dealId: string,
+    tx?: TransactionContext
+  ): Promise<number> {
+    const result = await getPrismaClient(this.prisma, tx).sequenceEnrollment.updateMany({
       where: {
         tenantId,
         dealId,
@@ -139,6 +155,7 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
   }
 
   async tryClaimForStepExecution(input: {
+    tenantId: string;
     id: string;
     currentStepOrder: number;
     expectedUpdatedAt: Date;
@@ -146,6 +163,7 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
     const result = await this.prisma.sequenceEnrollment.updateMany({
       where: {
         id: input.id,
+        tenantId: input.tenantId,
         status: "ACTIVE",
         currentStepOrder: input.currentStepOrder,
         updatedAt: input.expectedUpdatedAt,
@@ -158,18 +176,20 @@ export class PrismaEnrollmentRepoAdapter implements EnrollmentRepoPort {
   }
 
   async updateStatus(
+    tenantId: string,
     id: string,
     status: EnrollmentStatus,
     nextExecutionAt: Date | null,
     currentStepOrder: number
-  ): Promise<void> {
-    await this.prisma.sequenceEnrollment.update({
-      where: { id },
+  ): Promise<boolean> {
+    const result = await this.prisma.sequenceEnrollment.updateMany({
+      where: { id, tenantId, status: "ACTIVE" },
       data: {
         status,
         nextExecutionAt,
         currentStepOrder,
       },
     });
+    return result.count === 1;
   }
 }
