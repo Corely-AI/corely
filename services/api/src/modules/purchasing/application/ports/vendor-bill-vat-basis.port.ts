@@ -4,6 +4,7 @@ export type BillVatScope = { tenantId: string; workspaceId: string; billId: stri
 
 export type BillVatBasis = {
   currency: string | null;
+  amountScale: number | null;
   supplierPartyId: string | null;
   billNumber: string | null;
   billDate: Date | null;
@@ -13,7 +14,7 @@ export type BillVatBasis = {
 };
 
 export interface VendorBillVatBasisPort {
-  read(scope: BillVatScope): Promise<BillVatBasis | null>;
+  read(scope: BillVatScope, tx?: TransactionContext): Promise<BillVatBasis | null>;
   withBill<T>(
     scope: BillVatScope,
     work: (basis: BillVatBasis | null, tx: TransactionContext) => Promise<T>

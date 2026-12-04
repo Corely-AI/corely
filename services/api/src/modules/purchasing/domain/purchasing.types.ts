@@ -72,6 +72,7 @@ export type VendorBillProps = {
   id: string;
   tenantId: string;
   workspaceId?: string | null;
+  amountScale?: 0 | null;
   sourceFilename?: string | null;
   billNumber: string | null;
   internalBillRef?: string | null;

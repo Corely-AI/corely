@@ -1,8 +1,9 @@
+import { moneyAmountFromStorage } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
 import type { BillPaymentRepositoryPort } from "../../application/ports/bill-payment-repository.port";
 import type { BillPayment } from "../../domain/purchasing.types";
-import type { LocalDate } from "@corely/kernel";
+import type { LocalDate, TransactionContext } from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate): Date => new Date(`${localDate}T00:00:00.000Z`);
 const fromPrismaDate = (value: Date): LocalDate => value.toISOString().slice(0, 10) as LocalDate;
@@ -19,10 +20,10 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
     return {
       id: data.id,
       vendorBillId: data.vendorBillId,
-      amountCents: data.amountCents,
+      amountCents: moneyAmountFromStorage(data.amountCents),
       currency: data.currency,
       paymentDate: fromPrismaDate(data.paymentDate),
-      method: data.method as any,
+      method: data.method,
       reference: data.reference ?? null,
       notes: data.notes ?? null,
       recordedAt: data.recordedAt,
@@ -39,10 +40,10 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
     return data.map((payment) => ({
       id: payment.id,
       vendorBillId: payment.vendorBillId,
-      amountCents: payment.amountCents,
+      amountCents: moneyAmountFromStorage(payment.amountCents),
       currency: payment.currency,
       paymentDate: fromPrismaDate(payment.paymentDate),
-      method: payment.method as any,
+      method: payment.method,
       reference: payment.reference ?? null,
       notes: payment.notes ?? null,
       recordedAt: payment.recordedAt,
@@ -51,8 +52,8 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
     }));
   }
 
-  async create(tenantId: string, payment: BillPayment): Promise<void> {
-    await this.prisma.billPayment.create({
+  async create(tenantId: string, payment: BillPayment, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).billPayment.create({
       data: {
         id: payment.id,
         tenantId,
@@ -60,7 +61,7 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
         amountCents: payment.amountCents,
         currency: payment.currency,
         paymentDate: toPrismaDate(payment.paymentDate),
-        method: payment.method as any,
+        method: payment.method,
         reference: payment.reference ?? undefined,
         notes: payment.notes ?? undefined,
         recordedAt: payment.recordedAt,

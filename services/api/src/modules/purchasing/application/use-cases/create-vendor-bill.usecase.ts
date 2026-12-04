@@ -44,10 +44,15 @@ export class CreateVendorBillUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<CreateVendorBillOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
+    const pilot =
+      input.currency === "VND" ? await this.services.vietnamesePosting?.resolveScope(ctx) : null;
+    const actionKey = pilot
+      ? `purchasing.create-bill:${pilot.workspaceId}`
+      : "purchasing.create-bill";
 
     const cached = await getIdempotentResult<CreateVendorBillOutput>({
       idempotency: this.services.idempotency,
-      actionKey: "purchasing.create-bill",
+      actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
     });
@@ -95,6 +100,8 @@ export class CreateVendorBillUseCase extends BaseUseCase<
     const vendorBill = VendorBillAggregate.createDraft({
       id: this.services.idGenerator.newId(),
       tenantId,
+      workspaceId: pilot?.workspaceId,
+      amountScale: pilot ? 0 : undefined,
       supplierPartyId: input.supplierPartyId,
       supplierContactPartyId: input.supplierContactPartyId ?? null,
       billNumber: input.billNumber ?? null,
@@ -114,7 +121,7 @@ export class CreateVendorBillUseCase extends BaseUseCase<
     const result = { vendorBill: toVendorBillDto(vendorBill) };
     await storeIdempotentResult({
       idempotency: this.services.idempotency,
-      actionKey: "purchasing.create-bill",
+      actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
       body: result,

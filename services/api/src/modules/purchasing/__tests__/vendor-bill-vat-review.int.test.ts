@@ -104,6 +104,7 @@ describe.skipIf(!database)("Vietnamese supplier VAT review with PostgreSQL", () 
         billNumber: "VN-TEST-01",
         billDate: at,
         currency: "VND",
+        amountScale: 0,
         subtotalCents: 5_500_000,
         taxCents: 0,
         totalCents: 5_500_000,

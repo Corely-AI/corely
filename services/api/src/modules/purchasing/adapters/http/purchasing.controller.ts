@@ -26,6 +26,7 @@ import {
   ListSuppliersInputSchema,
 } from "@corely/contracts";
 import { PurchasingApplication } from "../../application/purchasing.application";
+import { VietnameseVendorBillPosting } from "../../application/vietnamese-vendor-bill-posting";
 import { buildUseCaseContext, mapResultToHttp } from "./http-mappers";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
@@ -35,7 +36,17 @@ import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../p
 @UseGuards(AuthGuard, WorkspaceCapabilityGuard, RbacGuard)
 @RequireWorkspaceCapability("purchasing.purchaseOrders")
 export class PurchasingController {
-  constructor(private readonly app: PurchasingApplication) {}
+  constructor(
+    private readonly app: PurchasingApplication,
+    private readonly vietnamesePosting: VietnameseVendorBillPosting
+  ) {}
+
+  @Get("vendor-bill-money-basis")
+  @RequirePermission("purchasing.read")
+  async getVendorBillMoneyBasis(@Req() req: Request) {
+    const pilot = await this.vietnamesePosting.resolveScope(buildUseCaseContext(req), false);
+    return { wholeDongForVnd: pilot !== null };
+  }
 
   // ===== Suppliers =====
   @Get("suppliers")
