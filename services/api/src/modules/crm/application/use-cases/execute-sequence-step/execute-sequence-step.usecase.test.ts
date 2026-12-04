@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { mockDeep } from "vitest-mock-extended";
 import { isOk, type UseCaseContext } from "@corely/kernel";
 import { ExecuteSequenceStepUseCase } from "./execute-sequence-step.usecase";
 import type {
@@ -124,20 +125,13 @@ describe("ExecuteSequenceStepUseCase", () => {
     };
 
     const enrollmentRepo = new InMemoryEnrollmentRepo(enrollment);
-    const activityRepo: ActivityRepoPort = {
-      findById: vi.fn(),
-      list: vi.fn(),
-      create: vi.fn().mockImplementation(async () => {
-        if (canceled) {
-          enrollment.status = "CANCELED";
-          enrollment.nextExecutionAt = null;
-        }
-      }),
-      update: vi.fn(),
-      getTimeline: vi.fn(),
-      findCommunicationByExternalMessageId: vi.fn(),
-      upsertWebhookEvent: vi.fn(),
-    };
+    const activityRepo = mockDeep<ActivityRepoPort>();
+    activityRepo.create.mockImplementation(async () => {
+      if (canceled) {
+        enrollment.status = "CANCELED";
+        enrollment.nextExecutionAt = null;
+      }
+    });
     const audit: AuditPort = {
       log: vi.fn().mockResolvedValue(undefined),
     };

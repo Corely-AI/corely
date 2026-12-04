@@ -3273,7 +3273,9 @@
         "busy": "Busy",
         "wrongnumber": "Wrong Number"
       },
-      "timeLabel": "Time"
+      "timeLabel": "Time",
+      "relatedRequired": "Select an existing deal or contact for this activity.",
+      "missingDueDate": "Add a due date to plan the follow-up."
     },
     "timeline": {
       "title": "Timeline",

@@ -86,11 +86,11 @@ The task record contains actual commands, results and environment details.
 This is not a universal audit of every cross-module adapter or historical write. Legacy Account
 persistence still contains a Party join; this slice corrects its permission boundary without a
 repository-wide persistence rewrite. Credential CRUD and older communication/sequence writes
-retain pre-existing audit/transaction/recovery differences. In particular, generic callback
-event/status writes need recovery verification in the hardening slice; awaiting their command
-does not by itself prove atomic retries. Private mailbox delivery has its own tested receipt
-and transactional recording policy.
+retain pre-existing audit/transaction/recovery differences. Generic callbacks now use the
+existing transactional command, audit and outbox with rollback/retry and ordering checks;
+see [recovery behavior and historical limits](./crm-recovery.md).
+Private mailbox delivery has its own tested receipt and transactional recording policy.
 
-Frontend permission messaging and the final accessibility/upgrade/backup review remain part of
-#628. Do not equate this evidence, a draft PR, or an app manifest with production acceptance,
+The targeted frontend permission, accessibility, upgrade and backup evidence is recorded in
+[#628](../tasks/628-crm-hardening-completion.md). Do not equate this evidence, a draft PR, or an app manifest with production acceptance,
 deployed protection, a comprehensive accessibility audit or a release authorization.

@@ -87,10 +87,17 @@ export interface ActivityRepoPort {
     filter?: CrmTimelineFilter,
     partyIds?: string[]
   ): Promise<TimelineResult>;
+  lastCommunicationWebhookAt(
+    tenantId: string,
+    providerKey: string,
+    externalMessageId: string,
+    tx: TransactionContext
+  ): Promise<Date | null>;
   findCommunicationByExternalMessageId(
     tenantId: string,
     providerKey: string,
-    externalMessageId: string
+    externalMessageId: string,
+    tx?: TransactionContext
   ): Promise<ActivityEntity | null>;
   findCommunicationByExternalThreadId(
     tenantId: string,

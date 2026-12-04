@@ -372,9 +372,28 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   },
   {
     provide: ProcessCommunicationWebhookUseCase,
-    useFactory: (activityRepo: PrismaActivityRepoAdapter, clock: ClockPort) =>
-      new ProcessCommunicationWebhookUseCase(activityRepo, clock, new NestLoggerAdapter()),
-    inject: [ACTIVITY_REPO_PORT, CLOCK_PORT_TOKEN],
+    useFactory: (
+      activityRepo: PrismaActivityRepoAdapter,
+      clock: ClockPort,
+      commands: TransactionalIdempotencyPort,
+      audit: AuditPort,
+      outbox: OutboxPort
+    ) =>
+      new ProcessCommunicationWebhookUseCase(
+        activityRepo,
+        clock,
+        new NestLoggerAdapter(),
+        commands,
+        audit,
+        outbox
+      ),
+    inject: [
+      ACTIVITY_REPO_PORT,
+      CLOCK_PORT_TOKEN,
+      TRANSACTIONAL_IDEMPOTENCY_PORT,
+      AUDIT_PORT,
+      OUTBOX_PORT,
+    ],
   },
   {
     provide: ProcessResendInboundEmailUseCase,

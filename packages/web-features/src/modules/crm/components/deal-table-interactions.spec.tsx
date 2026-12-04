@@ -17,6 +17,11 @@ vi.mock("@corely/web-shared/lib/crm-api", () => ({
 vi.mock("@corely/web-shared/lib/crm-deal-views-api", () => ({
   crmDealViewsApi: { list, save },
 }));
+vi.mock("@corely/web-shared/lib/auth-provider", () => ({
+  useAuth: () => ({
+    user: { userId: "table-user", activeTenantId: "tenant", activeWorkspaceId: "test" },
+  }),
+}));
 vi.mock("@corely/web-shared/shared/workspaces/workspace-provider", () => ({
   useWorkspace: () => ({ activeWorkspaceId: "test" }),
 }));

@@ -45,6 +45,9 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
   }
 
   protected validate(input: CreateActivityInput): CreateActivityInput {
+    if (![input.leadId, input.partyId, input.dealId].some((id) => id?.trim())) {
+      throw new ValidationError("Select an existing lead, customer, or deal for the activity");
+    }
     if (
       input.metadata &&
       Object.keys(input.metadata).some((key) => key.startsWith("crmCalendar"))

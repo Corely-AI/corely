@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Building2, Edit, Mail, Phone, Globe } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
+import { Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
 import { Button } from "@corely/ui";
+import { ImportError } from "../components/crm-import-ui";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { CustomAttributesSection } from "@corely/web-shared/shared/custom-attributes";
 
@@ -14,8 +16,18 @@ export default function AccountDetailPage() {
   const uiCopy = useUiCopy("ui.crm-accountdetailpage");
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { data: access } = useEffectivePermissions();
+  const canManage =
+    hasPermission(access?.permissions, "crm.deals.manage") &&
+    hasPermission(access?.permissions, "party.customers.manage");
 
-  const { data: account, isLoading } = useQuery({
+  const {
+    data: account,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["account", id],
     queryFn: () => crmApi.getAccount(id!),
     enabled: !!id,
@@ -28,11 +40,16 @@ export default function AccountDetailPage() {
 
   if (isLoading) {
     return (
-      <div
-        className="p-4 sm:p-6 lg:p-8 animate-pulse motion-reduce:animate-none"
-        data-testid="crm-account-detail-loading"
-      >
-        <div className="h-8 w-64 bg-muted rounded" />
+      <div className="p-4 sm:p-6 lg:p-8" data-testid="crm-account-detail-loading">
+        <LoadingSkeleton variant="detail" label={t("common.loading")} />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="p-4 sm:p-6 lg:p-8">
+        <ImportError error={error} detail={t("common.error")} retry={() => void refetch()} />
       </div>
     );
   }
@@ -50,7 +67,7 @@ export default function AccountDetailPage() {
       className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
       data-testid="crm-account-detail"
     >
-      <div className="flex items-center gap-3">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <Button
           variant="ghost"
           size="icon"
@@ -68,14 +85,17 @@ export default function AccountDetailPage() {
             {t(`crm.accounts.type.${account.accountType.toLowerCase()}`)}
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => navigate(`/crm/accounts/${id}/edit`)}
-          data-testid="crm-account-edit"
-        >
-          <Edit className="h-4 w-4" />
-          {uiCopy("edit")}
-        </Button>
+        {canManage && (
+          <Button
+            variant="outline"
+            className="col-start-2 justify-self-start sm:col-start-3 sm:row-start-1"
+            onClick={() => navigate(`/crm/accounts/${id}/edit`)}
+            data-testid="crm-account-edit"
+          >
+            <Edit className="h-4 w-4" />
+            {uiCopy("edit")}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -91,7 +111,9 @@ export default function AccountDetailPage() {
             {account.email && (
               <div className="flex items-center gap-2 text-sm">
                 <Mail className="h-4 w-4 text-muted-foreground" />
-                <span data-testid="crm-account-email">{account.email}</span>
+                <span className="min-w-0 break-all" data-testid="crm-account-email">
+                  {account.email}
+                </span>
               </div>
             )}
             {account.phone && (
@@ -107,7 +129,7 @@ export default function AccountDetailPage() {
                   href={account.website}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary hover:underline"
+                  className="min-w-0 break-all text-primary hover:underline"
                 >
                   {account.website}
                 </a>
@@ -149,7 +171,7 @@ export default function AccountDetailPage() {
             {account.industry && (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{uiCopy("industry")}</span>
-                <span>{account.industry}</span>
+                <span className="min-w-0 break-words text-right">{account.industry}</span>
               </div>
             )}
             {account.notes && (

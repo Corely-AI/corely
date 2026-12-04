@@ -3248,7 +3248,9 @@
         "busy": "Bận",
         "wrongnumber": "Sai số"
       },
-      "timeLabel": "Giờ"
+      "timeLabel": "Giờ",
+      "relatedRequired": "Chọn một cơ hội hoặc liên hệ hiện có cho hoạt động này.",
+      "missingDueDate": "Thêm hạn chót để lên kế hoạch theo dõi."
     },
     "timeline": {
       "title": "Dòng thời gian",

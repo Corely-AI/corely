@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { Button } from "@corely/ui";
 import { LoadingSkeleton, Input } from "@corely/ui";
+import { ImportError } from "../components/crm-import-ui";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import type { AccountDto } from "@corely/contracts";
@@ -14,8 +16,12 @@ export default function AccountsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const { data: access } = useEffectivePermissions();
+  const canManage =
+    hasPermission(access?.permissions, "crm.deals.manage") &&
+    hasPermission(access?.permissions, "party.customers.manage");
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["accounts", search],
     queryFn: () => crmApi.listAccounts({ q: search || undefined }),
   });
@@ -29,14 +35,16 @@ export default function AccountsPage() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 text-foreground">{t("crm.accounts.title")}</h1>
-        <Button
-          variant="accent"
-          onClick={() => navigate("/crm/accounts/new")}
-          data-testid="crm-accounts-create"
-        >
-          <Plus className="h-4 w-4" />
-          {t("crm.accounts.new")}
-        </Button>
+        {canManage && (
+          <Button
+            variant="accent"
+            onClick={() => navigate("/crm/accounts/new")}
+            data-testid="crm-accounts-create"
+          >
+            <Plus className="h-4 w-4" />
+            {t("crm.accounts.new")}
+          </Button>
+        )}
       </div>
 
       <div className="flex gap-3">
@@ -56,9 +64,7 @@ export default function AccountsPage() {
       {isLoading ? (
         <LoadingSkeleton variant="cards" label={t("common.loading")} />
       ) : isError && !data ? (
-        <p className="p-4 text-sm text-destructive" role="alert">
-          {t("common.error")}
-        </p>
+        <ImportError error={error} detail={t("common.error")} retry={() => void refetch()} />
       ) : accounts.length === 0 ? (
         <Card data-testid="crm-accounts-empty">
           <CardContent className="p-0">

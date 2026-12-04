@@ -13,7 +13,11 @@ import {
   MessageCircle,
   Sparkles,
 } from "lucide-react";
-import { z } from "zod";
+import {
+  ACTIVITY_TYPES,
+  activityFormSchema,
+  type ActivityFormValues,
+} from "./crm-activity-form-schema";
 import { useTranslation } from "react-i18next";
 
 import { Alert, AlertDescription, AlertTitle } from "@corely/ui";
@@ -67,8 +71,6 @@ import type {
   CreateActivityToolCard,
 } from "@corely/contracts";
 
-const ACTIVITY_TYPES = ["NOTE", "TASK", "CALL", "MEETING", "COMMUNICATION"] as const;
-
 const getErrorMessage = (error: unknown, fallback: string) =>
   error instanceof Error ? error.message : fallback;
 
@@ -98,22 +100,7 @@ export default function NewActivityPage() {
   const [selectedFollowUps, setSelectedFollowUps] = useState<Record<string, boolean>>({});
   const [confirmCreateFollowUpsOpen, setConfirmCreateFollowUpsOpen] = useState(false);
   const [dealComboboxOpen, setDealComboboxOpen] = useState(false);
-  const activityFormSchema = useMemo(
-    () =>
-      z.object({
-        type: z.enum(ACTIVITY_TYPES),
-        subject: z.string().min(1, t("crm.activity.subjectRequired")),
-        body: z.string().optional(),
-        partyId: z.string().optional(),
-        dealId: z.string().optional(),
-        dueAt: z.string().optional(),
-        channelKey: z.string().optional(),
-        direction: z.enum(["INBOUND", "OUTBOUND"]).optional(),
-        communicationStatus: z.enum(["LOGGED", "DRAFT"]).optional(),
-      }),
-    [t]
-  );
-  type ActivityFormValues = z.infer<typeof activityFormSchema>;
+  const schema = useMemo(() => activityFormSchema(t), [t]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -129,7 +116,7 @@ export default function NewActivityPage() {
   }, []);
 
   const form = useForm<ActivityFormValues>({
-    resolver: zodResolver(activityFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       type: "TASK",
       subject: "",
@@ -315,6 +302,7 @@ export default function NewActivityPage() {
       form.setValue("partyId", "", { shouldDirty: true });
     }
     form.setValue("dealId", dealId, { shouldDirty: true });
+    void form.trigger("partyId");
   };
 
   const selectActivityParty = (partyId: string) => {
@@ -323,7 +311,7 @@ export default function NewActivityPage() {
     if (partyId && dealId && partyId !== deal?.partyId) {
       form.setValue("dealId", "", { shouldDirty: true });
     }
-    form.setValue("partyId", partyId, { shouldDirty: true });
+    form.setValue("partyId", partyId, { shouldDirty: true, shouldValidate: true });
   };
 
   const { data: selectedDealContact } = useQuery({
@@ -352,16 +340,16 @@ export default function NewActivityPage() {
   const qualityNudges = useMemo(() => {
     const nudges: string[] = [];
     if (!dueAtRaw) {
-      nudges.push("Due date is missing.");
+      nudges.push(t("crm.activity.missingDueDate"));
     }
     if (!partyIdValue && !dealIdValue) {
-      nudges.push("No linked deal or contact.");
+      nudges.push(t("crm.activity.relatedRequired"));
     }
     if (!subjectValue.trim()) {
-      nudges.push("Subject is empty. Use Generate subject.");
+      nudges.push(t("crm.activity.subjectRequired"));
     }
     return nudges;
-  }, [dueAtRaw, partyIdValue, dealIdValue, subjectValue]);
+  }, [dueAtRaw, partyIdValue, dealIdValue, subjectValue, t]);
 
   const selectedFollowUpCards = useMemo(() => {
     const cards = extractResult?.followUpToolCards ?? [];
@@ -459,6 +447,17 @@ export default function NewActivityPage() {
         submitTestId="submit-activity-button"
         isPending={createMutation.isPending}
       />
+
+      <p className="text-sm text-muted-foreground">{t("crm.activity.relatedRequired")}</p>
+      {form.formState.errors.partyId?.message && (
+        <Alert
+          className="border-danger/40 bg-danger-muted text-foreground"
+          role="alert"
+          data-testid="crm-activity-link-error"
+        >
+          <AlertDescription>{form.formState.errors.partyId.message}</AlertDescription>
+        </Alert>
+      )}
 
       {aiEnabled ? (
         <Card data-testid="crm-activity-describe-card">

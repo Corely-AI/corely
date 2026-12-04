@@ -169,6 +169,7 @@ export const crmRoutes = [
   {
     path: "/crm/accounts",
     permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
     element: <AccountsPage />,
   },
   {
@@ -180,6 +181,7 @@ export const crmRoutes = [
   {
     path: "/crm/accounts/:id",
     permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
     element: <AccountDetailPage />,
   },
   {

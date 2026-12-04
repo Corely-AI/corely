@@ -3237,7 +3237,9 @@
         "busy": "Besetzt",
         "wrongnumber": "Falsche Nummer"
       },
-      "timeLabel": "Uhrzeit"
+      "timeLabel": "Uhrzeit",
+      "relatedRequired": "Wähle einen bestehenden Deal oder Kontakt für diese Aktivität aus.",
+      "missingDueDate": "Ergänze ein Fälligkeitsdatum für die Nachverfolgung."
     },
     "timeline": {
       "title": "Zeitplan",

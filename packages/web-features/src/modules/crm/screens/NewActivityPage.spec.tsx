@@ -170,6 +170,17 @@ describe("NewActivityPage AI parse/apply", () => {
     vi.unstubAllGlobals();
   });
 
+  it("keeps an unlinked activity in the form and explains the required association", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByTestId("crm-new-activity-subject"), "Follow up");
+    await user.click(screen.getByTestId("submit-activity-button"));
+    expect(await screen.findByTestId("crm-activity-link-error")).toHaveTextContent(
+      "crm.activity.relatedRequired"
+    );
+    expect(createActivityMock).not.toHaveBeenCalled();
+  });
+
   it("parses natural language input and applies parsed fields", async () => {
     const user = userEvent.setup();
     renderPage();
