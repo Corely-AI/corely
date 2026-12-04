@@ -124,6 +124,8 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
           : {}),
       ...(filters.dealId ? { dealId: filters.dealId } : {}),
       ...(filters.leadId ? { leadId: filters.leadId } : {}),
+      ...(filters.recordAccess?.deals === false ? { dealId: null, leadId: null } : {}),
+      ...(filters.recordAccess?.parties === false ? { partyId: null } : {}),
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.status ? { status: filters.status } : {}),
       ...(filters.channelKey ? { channelKey: filters.channelKey } : {}),

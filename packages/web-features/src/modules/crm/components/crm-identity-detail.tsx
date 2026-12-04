@@ -1,7 +1,7 @@
 import { CrmCustomFields } from "./crm-custom-fields";
 import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
@@ -64,6 +64,13 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
     );
   }
   const identity = query.data;
+  if (
+    kind === "INDIVIDUAL" &&
+    identity?.kind === "ORGANIZATION" &&
+    identity.roles.includes("CONTACT")
+  ) {
+    return <Navigate to={`/crm/companies/${encodeURIComponent(identity.id)}`} replace />;
+  }
   if (!identity || identity.kind !== kind) {
     return <p className="p-6">{t("crm.directory.notFound")}</p>;
   }

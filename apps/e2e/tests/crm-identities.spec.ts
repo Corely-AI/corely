@@ -32,6 +32,17 @@ test("edits and restores a person with a linked company", async ({
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Canal Books", exact: true })).toBeVisible();
   const companyId = new URL(page.url()).pathname.split("/").at(-1)!;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/crm/contacts/${companyId}`);
+  await expect(page).toHaveURL(new RegExp(`/crm/companies/${companyId}$`));
+  await expect(page.getByRole("heading", { name: "Canal Books", exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("legacy-company-detail-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/crm/contacts/${companyId}/edit`);
+  await expect(page).toHaveURL(new RegExp(`/crm/companies/${companyId}/edit$`));
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Canal Books");
+  await page.screenshot({ path: testInfo.outputPath("legacy-company-edit-phone.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/crm/contacts");
   await page.getByRole("link", { name: "New person", exact: true }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Mira Chen");

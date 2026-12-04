@@ -245,6 +245,11 @@ describe("CRM table views and edits (PostgreSQL)", () => {
     }
     const defaultOrder = await list({ q: "al-", pageSize: 1 }).expect(200);
     expect(defaultOrder.body.items[0].title).toBe("Al-01");
+    const legacyCursor = String(defaultOrder.body.items[0].id);
+    const legacyPage = await list({ q: "al-", pageSize: 1, cursor: legacyCursor }).expect(200);
+    expect(legacyPage.body.items.map((deal: { title: string }) => deal.title)).toEqual(["Al-02"]);
+    await list({ q: "Beta", pageSize: 1, cursor: legacyCursor }).expect(400);
+    await list({ ...query, cursor: legacyCursor }).expect(400);
     for (const q of ["%", "_", "\\"]) {
       const literal = await list({ q }).expect(200);
       expect(literal.body.items.map((deal: { title: string }) => deal.title)).toEqual([

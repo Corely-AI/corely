@@ -59,8 +59,10 @@ export class CrmNotesService {
     tx?: TransactionContext
   ): Promise<CrmNoteDetail> {
     const note = await this.assertActivityAccess(id, access, ctx, tx);
-    if (note.type !== "NOTE") {throw new NotFoundError("Note not found");}
-    const attachments = (Array.isArray(note.metadata?.attachments) ? note.metadata.attachments : [])
+    if (note.type !== "NOTE") {
+      throw new NotFoundError("Note not found");
+    }
+    const attachments = (note.attachments ?? [])
       .flatMap((raw) => {
         const parsed = CrmNoteAttachmentSchema.safeParse(raw);
         return parsed.success ? [parsed.data] : [];

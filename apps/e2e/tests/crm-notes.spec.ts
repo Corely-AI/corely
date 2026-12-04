@@ -98,14 +98,25 @@ test("pins a company note, downloads its private file and pages a deal timeline"
   const mobile = testInfo.outputPath("notes-mobile.png");
   await page.screenshot({ path: mobile });
   await testInfo.attach("notes-mobile", { path: mobile, contentType: "image/png" });
-  await pinned.getByRole("button", { name: "Remove context.txt", exact: true }).click();
+  await page.goto(`/crm/notes/${note.id}`);
+  const noteFile = page.getByRole("button", { name: "context.txt", exact: true });
+  const removeFile = page.getByRole("button", { name: "Remove context.txt", exact: true });
+  await expect(noteFile).toBeVisible();
+  await expect(removeFile).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("standalone-note-phone.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await expect(noteFile).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("standalone-note-desktop.png") });
+  await removeFile.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(
-    pinned.getByRole("button", { name: "Remove context.txt", exact: true })
-  ).toBeFocused();
-  await expect(pinned.getByRole("button", { name: "context.txt", exact: true })).toBeVisible();
-  await pinned.getByRole("button", { name: "Remove context.txt", exact: true }).click();
+  await expect(removeFile).toBeFocused();
+  await expect(noteFile).toBeVisible();
+  await removeFile.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(noteFile).toHaveCount(0);
+  await page.goto(`/crm/companies/${buyer.id}`);
+  await expect(pinned.getByRole("heading", { name: "Project context", exact: true })).toBeVisible();
   await expect(pinned.getByRole("button", { name: "context.txt", exact: true })).toHaveCount(0);
   await pinned.getByRole("button", { name: "Unpin note", exact: true }).click();
   await expect(pinned).toHaveCount(0);

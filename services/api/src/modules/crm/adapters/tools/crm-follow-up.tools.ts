@@ -17,6 +17,7 @@ export const buildCrmFollowUpTools = (deps: CrmAiToolsContext): DomainToolPort[]
       "Generate suggested follow-up activities (tasks, calls, emails) based on deal context and conversation history.",
     kind: "server",
     appId: "crm",
+    requiredPermissions: ["crm.deals.read", "crm.activities.read"],
     inputSchema: z.object({
       dealId: z.string().describe("The deal ID to generate follow-ups for"),
       context: z

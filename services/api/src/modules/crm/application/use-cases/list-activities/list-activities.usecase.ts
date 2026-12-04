@@ -6,14 +6,15 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
-  ValidationError,
+  ForbiddenError,
   RequireTenant,
   ok,
-  err,
 } from "@corely/kernel";
 import type { ListActivitiesInput, ListActivitiesOutput } from "@corely/contracts";
 import type { ActivityRepoPort } from "../../ports/activity-repository.port";
 import { toActivityDto } from "../../mappers/activity-dto.mapper";
+import { GetEffectivePermissionsUseCase } from "../../../../identity/public";
+import { hasPermission } from "../../../../../shared/permissions/effective-permissions";
 
 @RequireTenant()
 @Injectable()
@@ -21,7 +22,8 @@ export class ListActivitiesUseCase extends BaseUseCase<ListActivitiesInput, List
   constructor(
     private readonly activityRepo: ActivityRepoPort,
     logger: LoggerPort,
-    private readonly links: CrmRecordLinksService
+    private readonly links: CrmRecordLinksService,
+    private readonly access: GetEffectivePermissionsUseCase
   ) {
     super({ logger });
   }
@@ -34,8 +36,28 @@ export class ListActivitiesUseCase extends BaseUseCase<ListActivitiesInput, List
     input: ListActivitiesInput,
     ctx: UseCaseContext
   ): Promise<Result<ListActivitiesOutput, UseCaseError>> {
+    const { permissions } = await this.access.execute(ctx);
+    const grants = {
+      allowAll: permissions.allowAll,
+      allowed: new Set(permissions.allowed),
+      denied: new Set(permissions.denied),
+    };
+    const recordAccess = {
+      deals: hasPermission(grants, "crm.deals.read"),
+      parties: hasPermission(grants, "party.customers.read"),
+    };
+    if (!hasPermission(grants, "crm.activities.read")) {
+      throw new ForbiddenError("Reading activities requires crm.activities.read");
+    }
+    if ((input.dealId || input.leadId) && !recordAccess.deals) {
+      throw new ForbiddenError("Selecting a deal or lead requires crm.deals.read");
+    }
+    if (input.partyId && !recordAccess.parties) {
+      throw new ForbiddenError("Selecting a customer requires party.customers.read");
+    }
     await this.links.assertValid(ctx.tenantId, input);
     const filters = {
+      recordAccess,
       leadId: input.leadId,
       partyId: input.partyId,
       partyIds: input.partyId ? await this.links.groupIds(ctx.tenantId, input.partyId) : undefined,

@@ -9,6 +9,7 @@ import {
 } from "../../domain/activity.entity";
 
 export type ListActivitiesFilters = {
+  recordAccess?: { deals: boolean; parties: boolean };
   pinned?: boolean;
   leadId?: string;
   partyId?: string;

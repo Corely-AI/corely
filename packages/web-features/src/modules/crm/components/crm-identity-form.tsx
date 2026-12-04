@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
@@ -28,6 +28,13 @@ export function CrmIdentityForm({ kind }: { kind: PartyKind }) {
         <Button onClick={() => void query.refetch()}>{t("common.retry")}</Button>
       </div>
     );
+  }
+  if (
+    kind === "INDIVIDUAL" &&
+    query.data?.kind === "ORGANIZATION" &&
+    query.data.roles.includes("CONTACT")
+  ) {
+    return <Navigate to={`/crm/companies/${encodeURIComponent(query.data.id)}/edit`} replace />;
   }
   if (query.data && query.data.kind !== kind) {
     return <p className="p-6">{t("crm.directory.notFound")}</p>;

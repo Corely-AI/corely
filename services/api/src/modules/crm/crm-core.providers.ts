@@ -29,6 +29,7 @@ import type { IdGeneratorPort } from "../../shared/ports/id-generator.port";
 import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { COPILOT_TOOLS } from "../ai-copilot/application/ports/tool-registry.port";
+import { GetEffectivePermissionsUseCase } from "../identity/public";
 import { PartyApplication, PARTY_QUERY_PORT, type PartyQueryPort } from "../party/public";
 import { PrismaPartyRepoAdapter } from "../party/infrastructure/prisma/prisma-party-repo.adapter";
 import { ChannelCatalogService } from "./application/channel-catalog.service";
@@ -437,9 +438,12 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   },
   {
     provide: ListActivitiesUseCase,
-    useFactory: (activityRepo: PrismaActivityRepoAdapter, links: CrmRecordLinksService) =>
-      new ListActivitiesUseCase(activityRepo, new NestLoggerAdapter(), links),
-    inject: [ACTIVITY_REPO_PORT, CrmRecordLinksService],
+    useFactory: (
+      activityRepo: PrismaActivityRepoAdapter,
+      links: CrmRecordLinksService,
+      access: GetEffectivePermissionsUseCase
+    ) => new ListActivitiesUseCase(activityRepo, new NestLoggerAdapter(), links, access),
+    inject: [ACTIVITY_REPO_PORT, CrmRecordLinksService, GetEffectivePermissionsUseCase],
   },
   {
     provide: GetTimelineUseCase,

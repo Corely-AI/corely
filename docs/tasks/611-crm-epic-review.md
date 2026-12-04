@@ -127,3 +127,49 @@ Inspected current screenshots:
 
 This follow-up updates the existing epic review branch and PR #655. It does not merge into
 development or perform a deployment.
+
+## Combined review corrections
+
+- Activity lists apply current Deal, Lead and Party read permissions to the rows and cursor
+  before pagination. Copilot follow-up retrieval uses the same Activity list policy.
+- Standalone notes show the same stored attachments as the timeline, including after reload.
+- Existing company Contacts bookmarks resolve to the matching Companies detail or edit page
+  after the canonical Party lookup. The default chronological Deal list accepts scoped row-ID
+  cursors from the original list and continues issuing the current cursor format.
+- The identity fixture isolates the custom-fields panel. New Activity failures included
+  timeouts and a partial description after a timed-out typing sequence. The fixture now
+  sets text values in a single change event and retains the user interactions and assertions
+  for validation, searching, parsing, applying and submitting.
+
+The scoped Vitest unit run passed all 87 cases across 27 files, including all four New Activity
+cases and all seven identity cases. All nine PostgreSQL cases passed in disposable Docker
+databases, including access-aware pagination, note attachment readback and legacy Deal cursors.
+The API and Backoffice production builds, API typecheck and changed-file formatting passed.
+Scoped ESLint reported six existing warnings and zero errors. Web Features typecheck reported the
+five existing Cash/People fixture errors. Backoffice typecheck reported the two existing
+Operational Requests capability errors and stopped before the node-config check. The architecture
+check reported the 53 previously recorded findings.
+
+Run the unit and PostgreSQL checks from the repository root.
+
+```powershell
+pnpm exec vitest run --workspace ./vitest.workspace.ts --minWorkers 1 --maxWorkers 3 --silent services/api/src/modules/crm services/api/src/modules/crm-mail packages/web-features/src/modules/crm packages/web-shared/src/shared/workspaces/workspace-config-provider.spec.tsx apps/web/src/modules/crm/crm-identities.spec.tsx
+pnpm exec vitest run --workspace ./vitest.workspace.int.ts --minWorkers 1 --maxWorkers 1 --silent notes-timeline.int.test.ts related-record-access.int.test.ts deal-table-views.int.test.ts
+```
+
+Three Chromium scenarios passed against the rebuilt API and Backoffice in the local Docker
+harness. They covered existing company bookmarks, editing and restoring a Person, uploaded files
+on the standalone Note before and after reload, download and removal, keyboard focus after
+canceling removal, and the neighboring CRM navigation and linked Activity flow. The captures use
+synthetic records in dark mode and English at 1440 × 900 and 390 × 844.
+
+- [Company detail via legacy link](./611-review-assets/legacy-company-detail-desktop.png)
+- [Company edit via legacy link](./611-review-assets/legacy-company-edit-phone.png)
+- [Standalone note on desktop](./611-review-assets/standalone-note-desktop.png)
+- [Standalone note on phone](./611-review-assets/standalone-note-phone.png)
+
+Use the local harness URLs and test secret described above to repeat the browser run.
+
+```powershell
+pnpm --filter @corely/e2e exec playwright test tests/crm-identities.spec.ts tests/crm-notes.spec.ts tests/crm-hardening.spec.ts --project chromium --workers 1 --reporter=list
+```

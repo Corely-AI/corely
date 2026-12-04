@@ -171,6 +171,18 @@ describe("CRM notes and mixed timelines (PostgreSQL)", () => {
       .set(owner.auth)
       .expect(200);
     expect(limited.body.items.map((row: { id: string }) => row.id)).toEqual([ids[2]]);
+    const listed = await api
+      .get("/crm/activities")
+      .set(owner.auth)
+      .query({ pageSize: 1 })
+      .expect(200);
+    expect(listed.body.items.map((row: { id: string }) => row.id)).toEqual([ids[2]]);
+    const next = await api
+      .get("/crm/activities")
+      .set(owner.auth)
+      .query({ pageSize: 1, cursor: listed.body.nextCursor })
+      .expect(200);
+    expect(next.body.items).toEqual([]);
     await api.get(`/crm/timeline/deal/${owner.dealId}`).set(owner.auth).expect(403);
   });
   it("pins and uploads private note files atomically, rejects generic access and rechecks revoked rights", async () => {
@@ -223,6 +235,8 @@ describe("CRM notes and mixed timelines (PostgreSQL)", () => {
     const [saved, replay] = await Promise.all([upload().expect(201), upload().expect(201)]);
     expect(replay.body.attachments).toEqual(saved.body.attachments);
     const documentId = String(saved.body.attachments[0].id);
+    const detail = await api.get(`/crm/notes/${id}`).set(owner.auth).expect(200);
+    expect(detail.body.attachments).toMatchObject([{ id: documentId, fileName: "context.txt" }]);
     expect(await db.client.document.count({ where: { tenantId: owner.tenantId } })).toBe(1);
     expect(
       await db.client.file.findFirst({ where: { tenantId: owner.tenantId, documentId } })
@@ -277,6 +291,8 @@ describe("CRM notes and mixed timelines (PostgreSQL)", () => {
     });
     await Promise.all([remove().expect(200), remove().expect(200)]);
     await api.get(path).set(owner.auth).expect(404);
+    const reopened = await api.get(`/crm/notes/${id}`).set(owner.auth).expect(200);
+    expect(reopened.body.attachments).toEqual([]);
     expect(
       (await db.client.document.findUniqueOrThrow({ where: { id: documentId } })).archivedAt
     ).not.toBeNull();

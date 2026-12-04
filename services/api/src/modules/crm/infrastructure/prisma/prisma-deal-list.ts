@@ -41,16 +41,21 @@ export async function readDealRows(
 
   let rows: Deal[];
   if (cursor) {
+    if (cursor.length > 512) {
+      throw new ValidationError("Invalid deal cursor. Restart from the first page.");
+    }
     let id: unknown = cursor;
+    let legacyCursor = false;
     if (!filters.boardOrder) {
       try {
-        if (cursor.length > 512) {
-          throw new Error("Cursor is too long");
-        }
         const decoded: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
         id = Array.isArray(decoded) ? decoded[0] : undefined;
       } catch {
-        throw new ValidationError("Invalid deal cursor. Restart from the first page.");
+        if (sortBy !== "createdAt" || direction !== "desc") {
+          throw new ValidationError("Invalid deal cursor. Restart from the first page.");
+        }
+        // The original list returned a deal ID for its createdAt-descending order.
+        legacyCursor = true;
       }
     }
     if (typeof id !== "string" || !id) {
@@ -60,7 +65,7 @@ export async function readDealRows(
     rows = await prisma.$transaction(
       async (tx) => {
         const boundary = await tx.deal.findFirst({ where: { ...where, id: cursorId } });
-        if (!boundary || encodeCursor(boundary) !== cursor) {
+        if (!boundary || (!legacyCursor && encodeCursor(boundary) !== cursor)) {
           throw new ValidationError("Stale deal cursor. Restart from the first page.");
         }
 

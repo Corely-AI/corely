@@ -122,12 +122,6 @@ export class ActivitiesHttpController {
       cursor: query.cursor,
       limit: query.pageSize ? Number(query.pageSize) : undefined,
     });
-    if ((input.dealId || input.leadId) && !hasAuthorizedPermission(req, "crm.deals.read")) {
-      throw new ForbiddenException("Selecting a deal or lead requires crm.deals.read");
-    }
-    if (input.partyId && !hasAuthorizedPermission(req, "party.customers.read")) {
-      throw new ForbiddenException("Selecting a customer requires party.customers.read");
-    }
     const ctx = buildUseCaseContext(req);
     const result = await this.app.listActivities.execute(input, ctx);
     return mapResultToHttp(result);
