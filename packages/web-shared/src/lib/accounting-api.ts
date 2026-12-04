@@ -48,10 +48,11 @@ export class AccountingApi {
     periodId: string,
     workspaceId: string
   ): Promise<VietnamesePeriodReportView> {
-    return apiClient.get(`/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}`, {
-      headers: { "X-Workspace-Id": workspaceId },
-      workspaceScope: "none",
-    });
+    return apiClient.request(
+      `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}`,
+      { method: "GET", headers: { "X-Workspace-Id": workspaceId } },
+      { workspaceScope: "none" }
+    );
   }
 
   createVietnamesePeriodExport(
@@ -74,9 +75,10 @@ export class AccountingApi {
     exportId: string,
     workspaceId: string
   ): Promise<VietnamesePeriodExport> {
-    return apiClient.get(
+    return apiClient.request(
       `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}/exports/${encodeURIComponent(exportId)}`,
-      { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" }
+      { method: "GET", headers: { "X-Workspace-Id": workspaceId } },
+      { workspaceScope: "none" }
     );
   }
 
@@ -306,12 +308,14 @@ export class AccountingApi {
   }
 
   async listPeriods(workspaceId?: string): Promise<AccountingPeriodDto[]> {
-    const result = await apiClient.get<{ periods: AccountingPeriodDto[] }>("/accounting/periods", {
-      correlationId: apiClient.generateCorrelationId(),
-      ...(workspaceId
-        ? { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" as const }
-        : {}),
-    });
+    const result = await apiClient.request<{ periods: AccountingPeriodDto[] }>(
+      "/accounting/periods",
+      { method: "GET", headers: workspaceId ? { "X-Workspace-Id": workspaceId } : undefined },
+      {
+        workspaceScope: workspaceId ? "none" : "active",
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
     return result.periods;
   }
 

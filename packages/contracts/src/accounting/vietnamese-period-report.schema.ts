@@ -41,7 +41,7 @@ const journalLineSchema = z.object({
   accountName: z.string(),
   direction: LineDirectionSchema,
   amount,
-  sourceType: SourceTypeSchema.nullable(),
+  sourceType: SourceTypeSchema.or(z.literal("CashEntry")).nullable(),
   sourceId: z.string().nullable(),
   sourceReference: z.string().nullable(),
   partyId: z.string().nullable(),
