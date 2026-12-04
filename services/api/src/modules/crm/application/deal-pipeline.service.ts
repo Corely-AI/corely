@@ -222,6 +222,8 @@ export class DealPipelineService {
       stageId: deal.stageId,
       status: deal.status,
       version: deal.version,
+      workspaceId: ctx.workspaceId,
+      occurredAt: deal.updatedAt.toISOString(),
     };
     const eventType =
       deal.status === "OPEN"

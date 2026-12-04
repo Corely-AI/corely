@@ -243,3 +243,4 @@ General developer guides and references.
 - [Multi-origin session and authorization regressions](testing/multi-origin-regressions.md) — disposable real-session browser journeys and sanitized evidence.
 - [Pilot accessibility and locales](tasks/332-pilot-accessibility-locales.md) — keyboard, responsive and locale evidence for the focused package.
 - [Native signing ownership](decisions/ADR-0005-native-sign.md)
+- [CRM operational report and reviewed follow-ups](backend/crm-operational-report.md) — metric definitions, exact approval, opt-in rules and verification limits.

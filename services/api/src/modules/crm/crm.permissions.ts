@@ -5,6 +5,13 @@ export const crmPermissions: PermissionGroup[] = [
     id: "crm",
     label: "CRM",
     permissions: [
+      { key: "crm.reports.read", group: "crm", label: "Read CRM operational reports" },
+      {
+        key: "crm.automations.manage",
+        group: "crm",
+        label: "Manage CRM event follow-ups",
+        danger: true,
+      },
       { key: "crm.mailboxes.manage", group: "crm", label: "Manage mailbox access", danger: true },
       { key: "crm.mail.read", group: "crm", label: "Read approved mailboxes", danger: true },
       { key: "crm.mail.send", group: "crm", label: "Send approved mailbox messages", danger: true },

@@ -1,3 +1,5 @@
+import { CrmFollowUpTriggerService } from "../../../../crm";
+import { createCrmOperationalHandlers } from "../crm/crm-operational.handlers";
 import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
 import { CrmMailDeliveryRecordedHandler } from "../crm/crm-mail-delivery.handlers";
 import { CrmMailboxPolicyRecordedHandler } from "../crm/crm-mailbox-policy.handlers";
@@ -214,7 +216,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         crmImportExpiration: CrmImportExpirationHandler,
         crmExportRequested: CrmExportRequestedHandler,
         crmExportExpiration: CrmExportExpirationHandler,
-        crmExportCleanup: CrmExportCleanupHandler
+        crmExportCleanup: CrmExportCleanupHandler,
+        crmFollowUps: CrmFollowUpTriggerService
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -232,6 +235,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           crmExportExpiration,
           crmExportCleanup,
           ...createCrmExportRecordedHandlers(),
+          ...createCrmOperationalHandlers(crmFollowUps),
           ...createCrmFavoriteRecordedHandlers(),
           new CrmFieldsChangedRecordedHandler(),
           new CrmMailboxPolicyRecordedHandler(),
@@ -302,6 +306,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         CrmExportRequestedHandler,
         CrmExportExpirationHandler,
         CrmExportCleanupHandler,
+        CrmFollowUpTriggerService,
       ],
     },
   ],

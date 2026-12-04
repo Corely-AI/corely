@@ -27,6 +27,8 @@ export const crmAppManifest: AppManifest = {
   entitlement: { defaultEnabled: false },
   capabilities: ["crm.deals", "crm.activities"],
   permissions: [
+    "crm.reports.read",
+    "crm.automations.manage",
     "crm.mailboxes.manage",
     "crm.mail.read",
     "crm.mail.send",
@@ -42,6 +44,17 @@ export const crmAppManifest: AppManifest = {
     "crm.activities.manage",
   ],
   menu: [
+    {
+      id: "crm-reports",
+      scope: "web",
+      section: "crm",
+      labelKey: "crm.reports.title",
+      defaultLabel: "Operational report",
+      route: "/crm/reports",
+      icon: "FileText",
+      order: 39,
+      requiresPermissions: ["crm.reports.read", "crm.deals.read", "crm.activities.read"],
+    },
     {
       id: "crm-calendar",
       scope: "web",

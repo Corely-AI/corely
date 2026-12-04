@@ -1,3 +1,10 @@
+import { CrmFollowUpTriggerService } from "./application/services/crm-follow-up-trigger.service";
+import { CRM_FOLLOW_UP_RULE_PORT } from "./application/ports/crm-follow-up-rule.port";
+import { ExtKvCrmFollowUpRuleAdapter } from "./infrastructure/prisma/ext-kv-crm-follow-up-rule.adapter";
+import { CrmOperationalReportService } from "./application/services/crm-operational-report.service";
+import { CrmReviewedFollowUpService } from "./application/services/crm-reviewed-follow-up.service";
+import { CRM_REPORT_QUERY_PORT } from "./application/ports/crm-report-query.port";
+import { PrismaCrmReportQueryAdapter } from "./infrastructure/prisma/prisma-crm-report-query.adapter";
 import { CrmCalendarService } from "./application/services/crm-calendar.service";
 import { CRM_CALENDAR_PORT } from "./application/ports/crm-calendar.port";
 import { ExtKvCrmCalendarAdapter } from "./infrastructure/prisma/ext-kv-crm-calendar.adapter";
@@ -45,6 +52,13 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
   providers: [
     CrmJobAccessService,
     CrmCustomFieldsService,
+    CrmOperationalReportService,
+    CrmReviewedFollowUpService,
+    PrismaCrmReportQueryAdapter,
+    CrmFollowUpTriggerService,
+    ExtKvCrmFollowUpRuleAdapter,
+    { provide: CRM_FOLLOW_UP_RULE_PORT, useExisting: ExtKvCrmFollowUpRuleAdapter },
+    { provide: CRM_REPORT_QUERY_PORT, useExisting: PrismaCrmReportQueryAdapter },
     CrmCalendarService,
     ExtKvCrmCalendarAdapter,
     { provide: CRM_CALENDAR_PORT, useExisting: ExtKvCrmCalendarAdapter },
@@ -57,6 +71,9 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [
+    CrmFollowUpTriggerService,
+    CrmOperationalReportService,
+    CrmReviewedFollowUpService,
     CrmSharedCommunicationService,
     CrmJobAccessService,
     CrmApplication,

@@ -55,11 +55,21 @@ export function ImportGuard({ children }: { children: ReactNode }) {
   }
   return <>{children}</>;
 }
-export function ImportError({ error, retry }: { error: unknown; retry?: () => void }) {
+export function ImportError({
+  error,
+  retry,
+  detail,
+}: {
+  error: unknown;
+  retry?: () => void;
+  detail?: string;
+}) {
   const { t } = useTranslation();
   return (
     <div role="alert" className="rounded-lg border border-danger/40 bg-danger-muted p-4 space-y-3">
-      <p className="break-words text-sm">{normalizeError(error).detail || t("common.error")}</p>
+      <p className="break-words text-sm">
+        {detail || normalizeError(error).detail || t("common.error")}
+      </p>
       {retry && (
         <Button variant="outline" onClick={retry}>
           {t("common.retry")}

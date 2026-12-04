@@ -13,6 +13,7 @@ const SequencesPage = React.lazy(() => import("./screens/SequencesPage"));
 const NewSequencePage = React.lazy(() => import("./screens/NewSequencePage"));
 const SequenceDetailPage = React.lazy(() => import("./screens/SequenceDetailPage"));
 const CrmEmailSettingsPage = React.lazy(() => import("./screens/CrmEmailSettingsPage"));
+const CrmReportsPage = React.lazy(() => import("./screens/crm-reports-page"));
 const CrmCalendarPage = React.lazy(() => import("./screens/crm-calendar-page"));
 const CrmMailPage = React.lazy(() => import("./screens/crm-mail-page"));
 const CrmSearchPage = React.lazy(() => import("./screens/crm-search-page"));
@@ -34,6 +35,7 @@ const AccountDetailPage = React.lazy(() => import("./screens/AccountDetailPage")
 const AccountFormPage = React.lazy(() => import("./screens/AccountFormPage"));
 
 export const crmRoutes = [
+  { path: "/crm/reports", permission: "crm.reports.read", element: <CrmReportsPage /> },
   { path: "/crm/calendar", permission: "crm.calendar.read", element: <CrmCalendarPage /> },
   { path: "/crm/mail", permission: "crm.deals.read", element: <CrmMailPage /> },
   { path: "/crm/search", permission: "crm.deals.read", element: <CrmSearchPage /> },

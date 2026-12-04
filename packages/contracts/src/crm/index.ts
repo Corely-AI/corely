@@ -43,6 +43,8 @@ export * from "./mailboxes.schema";
 export * from "./mailbox-policy.schema";
 export * from "./mail-delivery.schema";
 export * from "./calendar.schema";
+export * from "./operational-report.schema";
+export * from "./follow-up-rule.schema";
 export * from "./channel-templates.schema";
 export * from "./ai-crm.schema";
 

@@ -1,3 +1,7 @@
 export * from "./crm.module";
+export { buildCrmOperationalTools } from "./copilot/tools/crm-operational.tools";
+export { CrmFollowUpTriggerService } from "./application/services/crm-follow-up-trigger.service";
+export { CrmOperationalReportService } from "./application/services/crm-operational-report.service";
+export { CrmReviewedFollowUpService } from "./application/services/crm-reviewed-follow-up.service";
 export { CrmSharedCommunicationService } from "./application/services/crm-shared-communication.service";
 export { CrmJobAccessService } from "./application/services/crm-job-access.service";
