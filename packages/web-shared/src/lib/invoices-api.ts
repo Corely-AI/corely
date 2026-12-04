@@ -28,6 +28,7 @@ import type {
   InvoiceAppointmentSources,
   InvoiceAppointmentSuggestion,
   InvoiceAppointmentSuggestionInput,
+  VietnameseVatProfile,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
@@ -39,6 +40,15 @@ export type InvoicePdfResponse = RequestInvoicePdfOutput & {
 
 export class InvoicesApi {
   constructor(private readonly http: FeatureHttpClient = apiClient) {}
+
+  async getVietnameseVatProfile(taxDate: string, signal?: AbortSignal) {
+    const output = await this.http.request<{ profile: VietnameseVatProfile | null }>(
+      `/invoices/vietnam-vat/profile?at=${encodeURIComponent(taxDate)}`,
+      { method: "GET" },
+      { signal }
+    );
+    return output.profile;
+  }
 
   getAppointmentSources(day: string) {
     return this.http.get<InvoiceAppointmentSources>(

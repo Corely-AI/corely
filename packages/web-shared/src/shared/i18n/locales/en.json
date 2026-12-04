@@ -2378,6 +2378,19 @@
     "clearRatesToChangeCurrency": "Set the line rates to zero to change the currency.",
     "saveDraft": "Save draft",
     "invalidWholeDongRate": "Enter a whole amount in đồng within the supported range.",
+    "vietnameseVat": {
+      "classification": "Vietnamese VAT classification",
+      "choose": "Choose reviewed classification",
+      "loading": "Loading reviewed VAT classifications…",
+      "noProfile": "Ask your accounting administrator to approve VAT classifications for this workspace.",
+      "unavailable": "Could not load VAT classifications. Check that the Vietnamese accounting pilot is active for this workspace.",
+      "outsidePilot": "Vietnamese VAT is available for invoice dates in November and December 2026.",
+      "serviceDate": "To issue under the pilot, select the single service completion date. It must match the invoice date.",
+      "saveBeforeIssuing": "Save the draft before issuing the invoice.",
+      "STANDARD": "10% standard",
+      "TEMPORARY_REDUCED": "8% temporary reduction",
+      "EXEMPT": "VAT exempt"
+    },
     "invalidWholeDongPayment": "Enter a positive whole amount in đồng within the supported range.",
     "subtotal": "Subtotal",
     "vatAmount": "VAT",
@@ -2674,6 +2687,24 @@
     "returnHome": "Return home"
   },
   "accounting": {
+    "vietnameseVat": {
+      "title": "Vietnamese output VAT",
+      "scope": "Approve classifications for domestic VND service invoices for {{companyName}} under the deduction method. This approval covers November and December 2026 and is saved as a fixed record.",
+      "row": "Classification {{number}}",
+      "id": "Classification code",
+      "label": "Service classification name",
+      "rate": "VAT treatment",
+      "chooseRate": "Choose reviewed treatment",
+      "legalBasis": "Legal basis and eligibility reference",
+      "add": "Add classification",
+      "remove": "Remove classification",
+      "confirm": "I confirm the accountant reviewed the classification, VAT treatment and legal basis for each service.",
+      "invalid": "Complete each classification and use a unique code with letters, digits, dots, underscores or hyphens.",
+      "approve": "Approve classifications",
+      "approving": "Approving…",
+      "approved": "Approved {{date}} · Rule {{version}}",
+      "saveFailed": "The approval could not be saved. Check the classifications and try again."
+    },
     "pilot": {
       "title": "Vietnamese SME ledger (Circular 133)",
       "description": "Use the Vietnamese VND chart of accounts for fiscal year {{year}}.",
@@ -4337,6 +4368,25 @@
     }
   },
   "purchasing": {
+    "vnVatReview": {
+      "title": "Vietnamese input VAT review",
+      "loading": "Loading VAT evidence…",
+      "unavailable": "VAT review is unavailable for this bill.",
+      "stale": "Bill amounts or supplier details changed. Review the evidence again.",
+      "invoiceEvidence": "Supplier invoice reference",
+      "invoiceGross": "Invoice gross amount (VND)",
+      "inputVat": "Input VAT",
+      "supplierDayGross": "Supplier gross for the same day (VND)",
+      "deductibleVat": "Deductible VAT",
+      "paymentEvidence": "Non-cash payment evidence reference",
+      "nonDeductibleVat": "Non-deductible VAT",
+      "pending": "Decision pending",
+      "review": "Review VAT",
+      "reason": "Review reason",
+      "invalid": "Enter whole-đồng amounts and a review reason.",
+      "saveFailed": "The review could not be saved. Check the bill and evidence, then try again.",
+      "save": "Save review"
+    },
     "supplierInvoice": {
       "buyerTitle": "Supplier invoice request",
       "supplierTitle": "Submit an invoice",

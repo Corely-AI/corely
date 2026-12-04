@@ -15,7 +15,7 @@ export const purchasingAppManifest: AppManifest = {
   dependencies: [],
   allowedSurfaces: ["platform"],
   capabilities: ["purchasing.purchaseOrders"],
-  permissions: ["purchasing.read", "purchasing.write"],
+  permissions: ["purchasing.read", "purchasing.write", "purchasing.vat.review"],
   menu: [
     {
       id: "purchase-orders",

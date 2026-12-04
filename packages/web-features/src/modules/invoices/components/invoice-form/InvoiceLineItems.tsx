@@ -14,15 +14,24 @@ import {
   invoiceLineNetCents,
   type InvoiceDto,
 } from "@corely/contracts";
+import {
+  useVietnameseVatClassifications,
+  VietnameseVatClassificationField,
+} from "./vietnamese-vat-classification";
 
 const UNITS = ["h", "day", "piece", "service"];
 
 interface InvoiceLineItemsProps {
   locale: string;
   sourceInvoice?: InvoiceDto;
+  readOnlyInvoice?: InvoiceDto;
 }
 
-export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProps) {
+export function InvoiceLineItems({
+  locale,
+  sourceInvoice,
+  readOnlyInvoice,
+}: InvoiceLineItemsProps) {
   const { t } = useTranslation();
   const {
     register,
@@ -32,6 +41,8 @@ export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProp
   } = useFormContext<InvoiceFormData>();
   const currency = sourceInvoice?.currency ?? (watch("currency") || "EUR");
   const digits = currencyMinorUnitDigits(currency);
+  const isVietnamese = currency === "VND";
+  const vat = useVietnameseVatClassifications(isVietnamese, readOnlyInvoice ?? sourceInvoice);
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -40,6 +51,11 @@ export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProp
 
   return (
     <div className="space-y-4">
+      {isVietnamese && vat.status && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t(`invoices.vietnameseVat.${vat.status}`)}
+        </p>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
@@ -88,6 +104,13 @@ export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProp
                       />
                       {lineItemError?.message && (
                         <p className="text-xs text-destructive">{lineItemError.message}</p>
+                      )}
+                      {isVietnamese && (
+                        <VietnameseVatClassificationField
+                          index={index}
+                          classifications={vat.classifications}
+                          readOnly={Boolean(readOnlyInvoice || sourceInvoice)}
+                        />
                       )}
                     </div>
                   </td>

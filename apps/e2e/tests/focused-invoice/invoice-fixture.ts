@@ -7,6 +7,7 @@ import {
   RequestInvoicePdfOutputSchema,
   type InvoiceAction,
   type InvoiceDto,
+  type VietnameseVatProfile,
 } from "@corely/contracts";
 import {
   workspaceFixtureResponse,
@@ -101,9 +102,19 @@ export async function invoiceTransport(
     copilotFail?: boolean;
     sendDenied?: boolean;
     correction?: "allowed" | "conflict";
+    vietnameseVat?: { profile: VietnameseVatProfile; invoiceDate?: string };
   } = {}
 ) {
   let invoice = invoiceFixture();
+  if (options.vietnameseVat) {
+    invoice = {
+      ...invoice,
+      currency: "VND",
+      invoiceDate: options.vietnameseVat.invoiceDate ?? "2026-11-28",
+      legalEntityId: options.vietnameseVat.profile.legalEntityId,
+      lineItems: [{ ...invoice.lineItems[0], unitPriceCents: 2_500_000 }],
+    };
+  }
   if (options.issued || options.accountantExport) {
     invoice = { ...invoice, status: "ISSUED", issuedAt: date };
   }
@@ -142,6 +153,10 @@ export async function invoiceTransport(
       }
       if (options.loading && path === "/api/bff/invoices") {
         await heldList;
+      }
+      if (path === "/api/bff/invoices/vietnam-vat/profile") {
+        await route.fulfill({ json: { profile: options.vietnameseVat?.profile ?? null } });
+        return;
       }
       if (options.fail) {
         await route.fulfill({ status: 400, json: {} });
@@ -207,6 +222,15 @@ export async function invoiceTransport(
           });
           if (input.headerPatch?.servicePeriod !== undefined) {
             invoice = { ...invoice, servicePeriod: input.headerPatch.servicePeriod };
+          }
+          if (options.vietnameseVat && input.lineItems) {
+            invoice = {
+              ...invoice,
+              lineItems: input.lineItems.map((line, index) => ({
+                ...line,
+                id: `line-${index + 1}`,
+              })),
+            };
           }
         }
         await route.fulfill({ json: { invoice } });

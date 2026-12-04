@@ -24,6 +24,7 @@ import type { VendorBillLineItemDto } from "@corely/contracts";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import { purchasingApi } from "@/lib/purchasing-api";
 import { formatMoney } from "@/shared/lib/formatters";
+import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-card";
 
 export default function VendorBillDetailPage() {
   const { t, i18n } = useTranslation();
@@ -420,6 +421,13 @@ export default function VendorBillDetailPage() {
         </Card>
 
         <div className="contents lg:flex lg:flex-col lg:gap-4">
+          {data.currency === "VND" && activeWorkspaceId && (
+            <VietnameseVatReviewCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              workspaceId={activeWorkspaceId}
+              bill={data}
+            />
+          )}
           {data.sourceFilename && (
             <Card className="order-1 lg:order-none">
               <CardContent className="space-y-3 p-6">

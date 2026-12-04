@@ -268,6 +268,9 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
           description: line.description,
           qty: line.qty,
           unitPriceCents: line.unitPriceCents,
+          ...(currency === "VND" && line.vietnamVatClassificationId
+            ? { vietnamVatClassificationId: line.vietnamVatClassificationId }
+            : {}),
         }));
         invoice.replaceLineItems(newLines, now);
       }

@@ -144,6 +144,9 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       description: line.description,
       qty: line.qty,
       unitPriceCents: line.unitPriceCents,
+      ...(input.currency === "VND" && line.vietnamVatClassificationId
+        ? { vietnamVatClassificationId: line.vietnamVatClassificationId }
+        : {}),
     }));
 
     const aggregate = InvoiceAggregate.createDraft({

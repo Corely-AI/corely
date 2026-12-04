@@ -1,5 +1,5 @@
 import { useInvoicesApi, useInvoiceKeys, useInvoiceNavigate } from "../invoice-runtime";
-import { useInvoiceRuntime, useInvoiceDraftGuard } from "../invoice-runtime";
+import { useInvoiceRuntime, useInvoiceDraftGuard, useInvoiceWorkspace } from "../invoice-runtime";
 import { flushSync } from "react-dom";
 import React, { useState } from "react";
 
@@ -41,6 +41,7 @@ import { generateInvoiceNumber } from "../utils/invoice-generators";
 
 export default function NewInvoicePage() {
   const runtime = useInvoiceRuntime();
+  const { activeWorkspace } = useInvoiceWorkspace();
   const invoicesApi = useInvoicesApi();
   const invoiceQueryKeys = useInvoiceKeys();
   const { t, i18n } = useTranslation();
@@ -70,7 +71,10 @@ export default function NewInvoicePage() {
   // Submit mutation
   const createInvoiceMutation = useMutation({
     mutationFn: async (data: InvoiceFormData) => {
-      const input = toCreateInvoiceInput(data);
+      const input = toCreateInvoiceInput({
+        ...data,
+        legalEntityId: activeWorkspace?.legalEntityId,
+      });
       return invoicesApi.createInvoice(input);
     },
     onError: (error) => {

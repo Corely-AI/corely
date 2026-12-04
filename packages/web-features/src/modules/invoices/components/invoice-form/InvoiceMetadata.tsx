@@ -170,6 +170,9 @@ export function InvoiceMetadata({
             )}
           </PopoverContent>
         </Popover>
+        {watch("currency") === "VND" && (
+          <p className="text-xs text-muted-foreground">{t("invoices.vietnameseVat.serviceDate")}</p>
+        )}
       </div>
 
       {/* Invoice number */}

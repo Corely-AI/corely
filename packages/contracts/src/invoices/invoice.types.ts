@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VietnameseVatClassificationIdSchema } from "../tax/vietnamese-vat.schema";
 import { InvoiceEmailDeliveryStatusSchema } from "./send-invoice.schema";
 import { CurrencyCodeSchema } from "../money/currency.schema";
 
@@ -27,6 +28,7 @@ export const InvoiceLineSchema = z.object({
   description: z.string(),
   qty: z.number().positive(),
   unitPriceCents: z.number().int().nonnegative(),
+  vietnamVatClassificationId: VietnameseVatClassificationIdSchema.optional().nullable(),
 });
 export type InvoiceLineDto = z.infer<typeof InvoiceLineSchema>;
 

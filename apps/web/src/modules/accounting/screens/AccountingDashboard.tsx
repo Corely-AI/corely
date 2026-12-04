@@ -6,7 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@core
 import { Button } from "@corely/ui";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
+import { VietnameseOutputVatCard } from "../components/vietnamese-output-vat-card";
 
 /**
  * Main accounting dashboard/home screen
@@ -14,6 +16,7 @@ import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
 export const AccountingDashboard: FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const { activeWorkspace } = useWorkspace();
   const { data: setupStatus, isLoading: setupLoading, error: setupError } = useSetupStatus();
   const permissions = useEffectivePermissions();
   const { data: entriesData } = useJournalEntries({ limit: 5 });
@@ -36,6 +39,7 @@ export const AccountingDashboard: FC = () => {
   const recentEntries = entriesData?.entries || [];
   const accountCount = accountsData?.total || 0;
   const profile = setupStatus.settings?.reportingProfile;
+  const canManageSetup = hasPermission(permissions.data?.permissions, "accounting.setup.manage");
 
   return (
     <div className="container py-6 space-y-6">
@@ -58,7 +62,7 @@ export const AccountingDashboard: FC = () => {
               })}
             </CardDescription>
           </CardHeader>
-          {hasPermission(permissions.data?.permissions, "accounting.setup.manage") && (
+          {canManageSetup && (
             <CardContent>
               <Button asChild variant="outline">
                 <Link to="/accounting/opening-balances">{t("accounting.pilot.openingTitle")}</Link>
@@ -67,6 +71,17 @@ export const AccountingDashboard: FC = () => {
           )}
         </Card>
       )}
+
+      {canManageSetup &&
+        activeWorkspace?.legalEntityId &&
+        profile?.legalEntityId === activeWorkspace.legalEntityId && (
+          <VietnameseOutputVatCard
+            key={activeWorkspace.id}
+            workspaceId={activeWorkspace.id}
+            legalEntityId={activeWorkspace.legalEntityId}
+            companyName={activeWorkspace.legalName ?? activeWorkspace.name}
+          />
+        )}
 
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">

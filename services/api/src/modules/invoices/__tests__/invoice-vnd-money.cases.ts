@@ -35,6 +35,8 @@ export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFi
       const input = CreateInvoiceInputSchema.parse({
         ...invoiceInput,
         currency: "VND",
+        invoiceDate: "2026-11-28",
+        servicePeriod: { startDate: "2026-11-28", endDate: "2026-11-28" },
         lineItems: [{ description: "Service", qty: 1, unitPriceCents: amount }],
       });
       const invoice = await draft(input);

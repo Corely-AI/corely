@@ -26,6 +26,9 @@ export function mapPrismaInvoiceToAggregate(data: InvoiceWithAmounts): InvoiceAg
     description: line.description,
     qty: line.draftQuantity ?? line.qty,
     unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+    ...(line.vietnamVatClassificationId && {
+      vietnamVatClassificationId: line.vietnamVatClassificationId,
+    }),
   }));
   const payments: InvoicePayment[] = data.payments.map((payment) => ({
     id: payment.id,

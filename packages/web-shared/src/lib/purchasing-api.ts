@@ -14,6 +14,9 @@ import type {
   CreateVendorBillInput,
   CreateVendorBillOutput,
   VendorBillDto,
+  GetVendorBillVatReviewOutput,
+  RecordVendorBillVatReviewInput,
+  VendorBillVatReview,
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
@@ -40,6 +43,22 @@ import type {
 import { apiClient } from "./api-client";
 
 export class PurchasingApi {
+  getVietnameseVatReview(billId: string): Promise<GetVendorBillVatReviewOutput> {
+    return apiClient.get(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/vietnam-vat-review`
+    );
+  }
+
+  recordVietnameseVatReview(
+    billId: string,
+    input: RecordVendorBillVatReviewInput
+  ): Promise<VendorBillVatReview> {
+    return apiClient.post(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/vietnam-vat-review`,
+      input
+    );
+  }
+
   getSupplierInvoiceRequest(
     orderId: string,
     workspaceId: string,

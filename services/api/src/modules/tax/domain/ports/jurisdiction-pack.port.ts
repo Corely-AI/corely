@@ -5,6 +5,7 @@ import type {
   TaxBreakdownDto,
   TaxRegime,
   TaxEurStatementDto,
+  VietnameseVatProfile,
 } from "@corely/contracts";
 
 /**
@@ -17,6 +18,7 @@ export interface ApplyRulesParams {
   customer: CustomerTaxInfo | null | undefined;
   lines: TaxLineInput[];
   tenantId: string;
+  vietnamVat?: { id: string; taxDate: string; profile: VietnameseVatProfile };
 }
 
 export interface BuildEurStatementParams {

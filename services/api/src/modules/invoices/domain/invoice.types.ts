@@ -17,6 +17,7 @@ export type InvoiceLine = {
   description: string;
   qty: number;
   unitPriceCents: number;
+  vietnamVatClassificationId?: string;
 };
 
 export type InvoicePayment = {

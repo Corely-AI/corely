@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
 import { registerInvoiceVndMoneyTests } from "./invoice-vnd-money.cases";
+import { registerInvoiceVietnameseVatTests } from "./invoice-vietnamese-vat.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
@@ -275,6 +276,16 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     prisma,
     repo,
     taxEngine,
+  }));
+
+  registerInvoiceVietnameseVatTests(() => ({
+    ctx,
+    customerPartyId,
+    draft,
+    prisma,
+    repo,
+    numbering,
+    cancel,
   }));
 
   it("retries a database-identified numbering collision", async () => {
