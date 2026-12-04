@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { getPrismaClient, PrismaService } from "@corely/data";
+import { expandedMoneyColumns, getPrismaClient, PrismaService } from "@corely/data";
 import { Prisma } from "@prisma/client";
 import {
   InvoiceChangedError,
@@ -20,13 +20,23 @@ import { ConflictError, type LocalDate, type TransactionContext } from "@corely/
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
   localDate ? new Date(`${localDate}T00:00:00.000Z`) : null;
 
-const toPrismaLine = ({ qty, ...line }: InvoiceLine) => ({
-  ...line,
-  qty: Math.ceil(qty),
-  vietnamVatClassificationId: line.vietnamVatClassificationId ?? null,
-  // Legacy column name. Used for the exact quantity on drafts and issued invoices.
-  draftQuantity: Number.isInteger(qty) ? null : qty,
-});
+const toPrismaLine = ({ qty, unitPriceCents, ...line }: InvoiceLine) => {
+  const { legacy, expanded } = expandedMoneyColumns(unitPriceCents);
+  return {
+    ...line,
+    qty: Math.ceil(qty),
+    vietnamVatClassificationId: line.vietnamVatClassificationId ?? null,
+    // Legacy column name. Used for the exact quantity on drafts and issued invoices.
+    draftQuantity: Number.isInteger(qty) ? null : qty,
+    unitPriceCents: legacy,
+    unitPriceMinor: expanded,
+  };
+};
+
+function settlementAmount(amount: number) {
+  const { legacy, expanded } = expandedMoneyColumns(amount);
+  return { amountCents: legacy, amountMinor: expanded };
+}
 
 @Injectable()
 export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
@@ -66,11 +76,16 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         }
       }
       await this.syncPayments(client, invoice.id, invoice.payments);
-      for (const credit of invoice.credits) {
+      for (const { amountCents, ...credit } of invoice.credits) {
         await client.invoiceCreditAdjustment.upsert({
           where: { id: credit.id, invoiceId: invoice.id, workspaceId },
           update: {},
-          create: { ...credit, invoiceId: invoice.id, workspaceId },
+          create: {
+            ...credit,
+            ...settlementAmount(amountCents),
+            invoiceId: invoice.id,
+            workspaceId,
+          },
         });
       }
     };
@@ -388,11 +403,12 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
     });
 
     for (const payment of payments) {
+      const amount = settlementAmount(payment.amountCents);
       await client.invoicePayment.upsert({
         where: { id: payment.id, invoiceId },
         update: {
           invoiceId,
-          amountCents: payment.amountCents,
+          ...amount,
           paidAt: payment.paidAt,
           note: payment.note ?? null,
           idempotencyKey: payment.idempotencyKey ?? null,
@@ -401,7 +417,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         create: {
           id: payment.id,
           invoiceId,
-          amountCents: payment.amountCents,
+          ...amount,
           paidAt: payment.paidAt,
           note: payment.note ?? null,
           idempotencyKey: payment.idempotencyKey ?? null,

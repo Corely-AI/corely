@@ -32,7 +32,7 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
         ...baseWhere,
         direction: "Debit",
       },
-      _sum: { amountCents: true },
+      _sum: { amountCents: true, amountMinor: true },
     });
 
     const credits = await this.prisma.journalLine.aggregate({
@@ -40,12 +40,12 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
         ...baseWhere,
         direction: "Credit",
       },
-      _sum: { amountCents: true },
+      _sum: { amountCents: true, amountMinor: true },
     });
 
     return {
-      debitsCents: moneyAmountFromStorage(debits._sum.amountCents ?? 0),
-      creditsCents: moneyAmountFromStorage(credits._sum.amountCents ?? 0),
+      debitsCents: sumAmountColumns(debits._sum),
+      creditsCents: sumAmountColumns(credits._sum),
     };
   }
 
@@ -75,11 +75,20 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
       orderBy: [{ journalEntry: { postingDate: "asc" } }, { journalEntryId: "asc" }, { id: "asc" }],
     });
 
-    return lines.map((line) => ({
+    return lines.map(({ amountMinor, ...line }) => ({
       ...line,
-      amountCents: moneyAmountFromStorage(line.amountCents),
+      amountCents: moneyAmountFromStorage(amountMinor ?? line.amountCents),
     }));
   }
+}
+
+function sumAmountColumns(amounts: {
+  amountCents: number | null;
+  amountMinor: { toString(): string } | null;
+}) {
+  const legacy = moneyAmountFromStorage(amounts.amountCents ?? 0);
+  const expanded = moneyAmountFromStorage(amounts.amountMinor ?? 0);
+  return moneyAmountFromStorage(legacy + expanded);
 }
 
 function buildPostingDateFilter(query: AccountActivityQuery) {

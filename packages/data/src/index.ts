@@ -3,6 +3,7 @@ export * from "./data.module";
 
 // Prisma service and utilities
 export * from "./prisma/prisma.service";
+export * from "./prisma/expanded-money-columns";
 export * from "./prisma/reset-prisma";
 export * from "./uow/prisma-unit-of-work.adapter";
 
