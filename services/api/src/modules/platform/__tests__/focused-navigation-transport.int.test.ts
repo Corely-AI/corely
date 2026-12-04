@@ -40,7 +40,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host-bound navigation conte
       new PrismaTenantRepository(f.prisma),
       new AuthorizeRequestContextUseCase(
         members,
-        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(f.prisma))
+        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(f.prisma)),
+        new PrismaUserRepository(f.prisma)
       ),
       new PrismaUserRepository(f.prisma)
     );

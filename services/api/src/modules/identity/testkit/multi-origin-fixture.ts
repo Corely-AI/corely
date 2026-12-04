@@ -52,9 +52,18 @@ export async function createMultiOriginFixture() {
   const members = new PrismaMembershipRepository(prisma);
   const workspaceRepo = new PrismaWorkspaceRepository(prisma);
   const workspaceAccess = new AuthorizeWorkspaceUseCase(workspaceRepo);
-  const authorize = new AuthorizeRequestContextUseCase(members, workspaceAccess);
+  const authorize = new AuthorizeRequestContextUseCase(
+    members,
+    workspaceAccess,
+    new PrismaUserRepository(prisma)
+  );
   const grants = new PrismaRolePermissionGrantRepository(prisma);
-  const permissions = new GetEffectivePermissionsUseCase(grants, members, workspaceAccess);
+  const permissions = new GetEffectivePermissionsUseCase(
+    grants,
+    members,
+    workspaceAccess,
+    new PrismaUserRepository(prisma)
+  );
   const installs = new PrismaTenantAppInstallRepositoryAdapter(prisma);
   const registry = new AppRegistry();
   registry.loadManifests();

@@ -1,3 +1,4 @@
+import { createActiveTestUserLookup } from "../testkit/active-test-user-lookup";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Controller, Get, Post, UseGuards, type INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
@@ -112,7 +113,11 @@ beforeAll(async () => {
     .useValue(
       new AuthGuard(
         tokens,
-        new AuthorizeRequestContextUseCase(members, new AuthorizeWorkspaceUseCase(repo))
+        new AuthorizeRequestContextUseCase(
+          members,
+          new AuthorizeWorkspaceUseCase(repo),
+          createActiveTestUserLookup()
+        )
       )
     )
     .compile();

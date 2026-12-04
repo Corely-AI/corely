@@ -1,3 +1,4 @@
+import { createActiveTestUserLookup } from "../testkit/active-test-user-lookup";
 import { Controller, Get, Module, Req, UseGuards } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
@@ -113,7 +114,8 @@ describe("Operational authorization HTTP and tool boundaries", () => {
   const currentPermissions = new GetEffectivePermissionsUseCase(
     grantRepo,
     memberships,
-    authorizeWorkspace
+    authorizeWorkspace,
+    createActiveTestUserLookup()
   );
   const signedFile = vi.fn(async () =>
     ok({ url: "https://storage.invalid/synthetic", expiresAt: new Date().toISOString() })
@@ -142,7 +144,11 @@ describe("Operational authorization HTTP and tool boundaries", () => {
                   }
                 : null,
           },
-          new AuthorizeRequestContextUseCase(memberships, authorizeWorkspace)
+          new AuthorizeRequestContextUseCase(
+            memberships,
+            authorizeWorkspace,
+            createActiveTestUserLookup()
+          )
         )
       )
       .overrideGuard(RbacGuard)
@@ -269,7 +275,8 @@ describe("Operational authorization HTTP and tool boundaries", () => {
           Membership.create("host-membership", null, "host-user", "host-role")
         ),
       },
-      authorizeWorkspace
+      authorizeWorkspace,
+      createActiveTestUserLookup()
     );
     const ctx = { userId: "host-user", tenantId: null, roles: ["stale-host-owner"] };
     expect((await hostPermissions.execute(ctx)).permissions).toEqual({

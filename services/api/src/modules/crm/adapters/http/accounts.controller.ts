@@ -86,7 +86,7 @@ export class AccountsHttpController {
   }
 
   @Get(":id/custom-attributes")
-  @RequirePermission("crm.deals.read")
+  @RequirePermission("crm.deals.read", "party.customers.read")
   async getAccountCustomAttributes(@Req() req: Request, @Param("id") id: string) {
     const ctx = buildUseCaseContext(req);
     const result = await this.getCustomAttributes.execute({ id }, ctx);
@@ -94,7 +94,7 @@ export class AccountsHttpController {
   }
 
   @Get(":id")
-  @RequirePermission("crm.deals.read")
+  @RequirePermission("crm.deals.read", "party.customers.read")
   async get(@Req() req: Request, @Param("id") id: string) {
     const ctx = buildUseCaseContext(req);
     const result = await this.getAccount.execute({ id }, ctx);
@@ -102,7 +102,7 @@ export class AccountsHttpController {
   }
 
   @Get()
-  @RequirePermission("crm.deals.read")
+  @RequirePermission("crm.deals.read", "party.customers.read")
   async list(@Req() req: Request, @Query() query: unknown) {
     const input = ListAccountsQuerySchema.parse(query);
     const ctx = buildUseCaseContext(req);

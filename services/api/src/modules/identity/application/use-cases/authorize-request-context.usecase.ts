@@ -1,4 +1,5 @@
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../ports/user-repository.port";
 import type { UseCaseContext } from "@corely/kernel";
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
 import {
@@ -11,12 +12,16 @@ import {
 export class AuthorizeRequestContextUseCase {
   constructor(
     @Inject(MEMBERSHIP_REPOSITORY_TOKEN) private readonly memberships: MembershipRepositoryPort,
-    private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase
+    private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase,
+    @Inject(USER_REPOSITORY_TOKEN) private readonly users: Pick<UserRepositoryPort, "findById">
   ) {}
 
   async execute(ctx: UseCaseContext): Promise<{ roleIds: string[] }> {
     if (!ctx.userId || ctx.tenantId === undefined) {
       throw new ForbiddenException("Authenticated tenant or host context required");
+    }
+    if (!(await this.users.findById(ctx.userId))?.isActive()) {
+      throw new ForbiddenException("An active account is required");
     }
     const roleId =
       ctx.tenantAdminRoleId ??

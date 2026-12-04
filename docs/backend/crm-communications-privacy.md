@@ -99,7 +99,10 @@ Provider-backed sequence expansion is deferred until its deterministic consent p
 delivery integration are reviewed.
 
 The separately configured, signed legacy Resend inbound webhook remains an explicitly configured
-server integration that can associate incoming messages with records. It is not the private
+server integration that can associate incoming messages with records. It rejects missing secrets,
+requires a verified original raw body, and derives tenant authority from one active recipient
+configuration through Integrations. Generic communication callbacks require the configured service
+token and consistent tenant context. See [access verification](./crm-access-verification.md). It is not the private
 mailbox sync path and has not been migrated into mailbox policies. The generic OAuth callback
 is a placeholder, not a completed mailbox or calendar onboarding flow. No additional provider,
 live-authentication, recurrence, invitation delivery or external calendar synchronization is

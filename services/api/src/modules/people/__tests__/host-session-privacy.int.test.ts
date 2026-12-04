@@ -38,7 +38,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)(
         new PrismaTenantRepository(sso.prisma),
         new AuthorizeRequestContextUseCase(
           members,
-          new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(sso.prisma))
+          new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(sso.prisma)),
+          new PrismaUserRepository(sso.prisma)
         ),
         new PrismaUserRepository(sso.prisma)
       );

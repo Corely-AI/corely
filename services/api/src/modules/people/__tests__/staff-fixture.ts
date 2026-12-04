@@ -1,3 +1,4 @@
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import type { INestApplication, Provider } from "@nestjs/common";
 import { StaffTasksAdapter } from "../../tasks/public";
 import { tasksAppManifest } from "../../tasks/tasks.manifest";
@@ -169,7 +170,8 @@ export async function staffFixture(
   const permissions = new GetEffectivePermissionsUseCase(
     new PrismaRolePermissionGrantRepository(prisma),
     memberships,
-    authorizeWorkspace
+    authorizeWorkspace,
+    new PrismaUserRepository(prisma)
   );
   const repo = new ExtStaffRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
   const accountLookup = new StaffAccountLookupAdapter(prisma, authorizeWorkspace);
@@ -303,7 +305,11 @@ export async function staffFixture(
       generateRefreshToken: () => "unused",
       getExpirationTimes: () => ({ accessTokenExpiresIn: "1h", refreshTokenExpiresInMs: 3600000 }),
     },
-    new AuthorizeRequestContextUseCase(memberships, authorizeWorkspace)
+    new AuthorizeRequestContextUseCase(
+      memberships,
+      authorizeWorkspace,
+      new PrismaUserRepository(prisma)
+    )
   );
   const module = await Test.createTestingModule({
     controllers: [

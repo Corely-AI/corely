@@ -1,3 +1,4 @@
+import { createActiveTestUserLookup } from "../testkit/active-test-user-lookup";
 import { describe, expect, it } from "vitest";
 import { mockDeep } from "vitest-mock-extended";
 import { SsoSessionService } from "../application/services/sso-session.service";
@@ -61,7 +62,11 @@ function fixture() {
     { now: () => new Date() },
     memberships,
     tenants,
-    new AuthorizeRequestContextUseCase(memberships, new AuthorizeWorkspaceUseCase(workspaces)),
+    new AuthorizeRequestContextUseCase(
+      memberships,
+      new AuthorizeWorkspaceUseCase(workspaces),
+      createActiveTestUserLookup()
+    ),
     mockDeep<UserRepositoryPort>()
   );
   return { service, workspaces };

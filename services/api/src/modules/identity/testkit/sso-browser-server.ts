@@ -45,7 +45,8 @@ const sessions = new SsoSessionService(
   new PrismaTenantRepository(fixture.prisma),
   new AuthorizeRequestContextUseCase(
     members,
-    new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma))
+    new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma)),
+    new PrismaUserRepository(fixture.prisma)
   ),
   new PrismaUserRepository(fixture.prisma)
 );

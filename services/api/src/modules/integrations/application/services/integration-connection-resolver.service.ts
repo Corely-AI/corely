@@ -22,6 +22,13 @@ export class IntegrationConnectionResolverService {
     private readonly secrets: IntegrationSecretsService
   ) {}
 
+  async resolveResendWebhookTenant(recipients: readonly string[]): Promise<string | null> {
+    if (!recipients.length || recipients.length > 100) {return null;}
+    const matches = await this.repository.findResendRecipientTenants([
+      ...new Set(recipients.map((value) => value.trim().toLowerCase())),
+    ]);
+    return matches.length === 1 ? matches[0] : null;
+  }
   fingerprint(entity: IntegrationConnectionEntity) {
     const value = entity.toObject();
     return stableDigest({
@@ -35,7 +42,9 @@ export class IntegrationConnectionResolverService {
   }
   async describeById(tenantId: string, connectionId: string): Promise<IntegrationConnectionEntity> {
     const connection = await this.repository.findById(tenantId, connectionId);
-    if (!connection) {throw new NotFoundError("Integration connection not found", { connectionId });}
+    if (!connection) {
+      throw new NotFoundError("Integration connection not found", { connectionId });
+    }
     return connection;
   }
 

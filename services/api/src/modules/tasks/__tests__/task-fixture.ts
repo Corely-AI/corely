@@ -1,3 +1,4 @@
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { TaskContextController } from "../adapters/http/task-context.controller";
 import { TaskContextUseCase } from "../application/task-context.usecase";
 import type { TaskSourceReaders } from "../application/ports/task-context.port";
@@ -173,7 +174,8 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
   const permissions = new GetEffectivePermissionsUseCase(
     new PrismaRolePermissionGrantRepository(prisma),
     memberships,
-    authorizeWorkspace
+    authorizeWorkspace,
+    new PrismaUserRepository(prisma)
   );
   const repo = new ExtStaffRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
   const accountLookup = new StaffAccountLookupAdapter(prisma, authorizeWorkspace);
@@ -361,7 +363,11 @@ export async function tasksFixture(prisma: PrismaService, externalSources: TaskS
       generateRefreshToken: () => "unused",
       getExpirationTimes: () => ({ accessTokenExpiresIn: "1h", refreshTokenExpiresInMs: 3600000 }),
     },
-    new AuthorizeRequestContextUseCase(memberships, authorizeWorkspace)
+    new AuthorizeRequestContextUseCase(
+      memberships,
+      authorizeWorkspace,
+      new PrismaUserRepository(prisma)
+    )
   );
   const module = await Test.createTestingModule({
     controllers: [
