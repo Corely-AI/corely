@@ -3226,7 +3226,8 @@
         "noanswer": "Không nhấc máy",
         "busy": "Bận",
         "wrongnumber": "Sai số"
-      }
+      },
+      "timeLabel": "Giờ"
     },
     "timeline": {
       "title": "Dòng thời gian",
@@ -3712,7 +3713,8 @@
     },
     "board": {
       "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
-      "weighted": "Giá trị theo xác suất {{amount}}"
+      "weighted": "Giá trị theo xác suất {{amount}}",
+      "addDealIn": "Thêm cơ hội vào {{stage}}"
     },
     "pipelineManagement": {
       "conflicts": {

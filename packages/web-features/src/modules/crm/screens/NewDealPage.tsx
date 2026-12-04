@@ -1,9 +1,10 @@
+import { CrmCreatePageHeader } from "../components/crm-create-page-header";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Calendar as CalendarIcon, Plus } from "lucide-react";
+import { Calendar as CalendarIcon, Plus } from "lucide-react";
 import { z } from "zod";
 import {
   DEFAULT_PIPELINE_STAGES,
@@ -239,35 +240,17 @@ export default function NewDealPage() {
     parsedCloseDate && !Number.isNaN(parsedCloseDate.getTime()) ? parsedCloseDate : undefined;
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate(dealsPath)}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-h1 text-foreground">{t("crm.deals.newTitle")}</h1>
-            <p className="text-muted-foreground">{t("crm.deals.newSubtitle")}</p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => navigate(dealsPath)}
-            disabled={createDealMutation.isPending}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="accent"
-            onClick={form.handleSubmit(onSubmit)}
-            disabled={!canReadCustomers || !defaultStage || createDealMutation.isPending}
-            data-testid="submit-deal-button"
-          >
-            {createDealMutation.isPending ? t("common.saving") : t("crm.deals.create")}
-          </Button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none">
+      <CrmCreatePageHeader
+        title={t("crm.deals.newTitle")}
+        subtitle={t("crm.deals.newSubtitle")}
+        onBack={() => navigate(dealsPath)}
+        onSubmit={form.handleSubmit(onSubmit)}
+        submitLabel={t("crm.deals.create")}
+        submitTestId="submit-deal-button"
+        isPending={createDealMutation.isPending}
+        disabled={!canReadCustomers || !defaultStage}
+      />
 
       <Form {...form}>
         <form

@@ -95,7 +95,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                             : item.subject || t("crm.activity.types.communication")}
                         </h4>
                         {communicationStatus ? (
-                          <span className="inline-flex mt-1 text-[11px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          <span className="inline-flex mt-1 text-[11px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                             {t(
                               `crm.activity.communication${communicationStatus.charAt(0).toUpperCase() + communicationStatus.slice(1).toLowerCase()}`
                             )}
@@ -109,8 +109,8 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                               <div
                                 className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed break-words ${
                                   isOutbound
-                                    ? "bg-emerald-100 text-emerald-950 rounded-br-md"
-                                    : "bg-slate-100 text-slate-900 rounded-bl-md"
+                                    ? "bg-accent/15 text-foreground rounded-br-md"
+                                    : "bg-muted text-foreground rounded-bl-md"
                                 }`}
                               >
                                 {looksLikeHtml(item.body) ? (
@@ -146,7 +146,7 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                               </p>
                             )}
                             {item.metadata.outcome && (
-                              <span className="text-xs bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+                              <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">
                                 {t(
                                   `crm.activity.outcomes.${String(item.metadata.outcome)
                                     .toLowerCase()

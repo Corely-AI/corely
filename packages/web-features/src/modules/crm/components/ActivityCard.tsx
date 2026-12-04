@@ -80,7 +80,7 @@ export const ActivityCard: FC<ActivityCardProps> = ({
 
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
             {activity.outcome && (
-              <span className="bg-slate-100 px-2 py-1 rounded-md font-medium text-slate-700">
+              <span className="bg-muted px-2 py-1 rounded-md font-medium text-muted-foreground">
                 {uiCopy("outcome") + " "}
                 {activity.outcome}
               </span>

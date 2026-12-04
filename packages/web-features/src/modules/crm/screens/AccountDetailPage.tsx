@@ -1,5 +1,6 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Building2, Edit, Mail, Phone, Globe } from "lucide-react";
@@ -9,6 +10,7 @@ import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { CustomAttributesSection } from "@corely/web-shared/shared/custom-attributes";
 
 export default function AccountDetailPage() {
+  const { t } = useTranslation();
   const uiCopy = useUiCopy("ui.crm-accountdetailpage");
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -26,7 +28,10 @@ export default function AccountDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 lg:p-8 animate-pulse" data-testid="crm-account-detail-loading">
+      <div
+        className="p-4 sm:p-6 lg:p-8 animate-pulse motion-reduce:animate-none"
+        data-testid="crm-account-detail-loading"
+      >
         <div className="h-8 w-64 bg-muted rounded" />
       </div>
     );
@@ -41,18 +46,26 @@ export default function AccountDetailPage() {
   }
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-account-detail">
+    <div
+      className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
+      data-testid="crm-account-detail"
+    >
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/crm/accounts")}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("common.back")}
+          onClick={() => navigate("/crm/accounts")}
+        >
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div className="flex-1">
-          <h1 className="text-h1 text-foreground" data-testid="crm-account-detail-name">
+        <div className="flex-1 min-w-0">
+          <h1 className="text-h1 text-foreground break-words" data-testid="crm-account-detail-name">
             {account.name}
           </h1>
           <p className="text-sm text-muted-foreground">
             {uiCopy("account") + " "}
-            {account.accountType}
+            {t(`crm.accounts.type.${account.accountType.toLowerCase()}`)}
           </p>
         </div>
         <Button
@@ -117,19 +130,21 @@ export default function AccountDetailPage() {
               <span
                 className={`px-2 py-0.5 rounded-full text-xs font-medium ${
                   account.status === "ACTIVE"
-                    ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                    ? "bg-success/15 text-foreground"
                     : account.status === "PROSPECT"
-                      ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                      : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                      ? "bg-accent/15 text-foreground"
+                      : "bg-muted text-muted-foreground"
                 }`}
                 data-testid="crm-account-status"
               >
-                {account.status}
+                {t(`crm.accounts.status.${account.status.toLowerCase()}`)}
               </span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{uiCopy("type")}</span>
-              <span data-testid="crm-account-type">{account.accountType}</span>
+              <span data-testid="crm-account-type">
+                {t(`crm.accounts.type.${account.accountType.toLowerCase()}`)}
+              </span>
             </div>
             {account.industry && (
               <div className="flex justify-between text-sm">

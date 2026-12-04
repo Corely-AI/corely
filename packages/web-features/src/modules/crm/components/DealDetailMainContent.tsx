@@ -26,6 +26,7 @@ import { DealQuickActions } from "./DealQuickActions";
 import { ActivityComposer } from "./ActivityComposer";
 import { TimelineView } from "./TimelineView";
 import { CrmPinnedNotes } from "./crm-pinned-notes";
+import { SequenceEnrollmentCard } from "./SequenceEnrollmentCard";
 
 interface DealDetailMainContentProps {
   deal: DealDto;
@@ -174,12 +175,15 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             <Card>
               <CardContent className="p-0">
                 <Tabs value={timelineFilter} onValueChange={onTimelineFilterChange}>
-                  <div className="flex items-center justify-between px-6 pt-6">
+                  <div className="flex flex-col gap-3 px-6 pt-6">
                     <div>
                       <p className="text-lg font-semibold">{t("crm.timeline.title")}</p>
                       <p className="text-sm text-muted-foreground">{t("crm.timeline.subtitle")}</p>
                     </div>
-                    <TabsList>
+                    <TabsList
+                      className="max-w-full justify-start overflow-x-auto"
+                      aria-label={t("crm.timeline.title")}
+                    >
                       <TabsTrigger value="ALL">{t("crm.timeline.filters.all")}</TabsTrigger>
                       <TabsTrigger value="NOTE">{t("crm.timeline.filters.notes")}</TabsTrigger>
                       <TabsTrigger value="CALL">{t("crm.timeline.filters.calls")}</TabsTrigger>
@@ -368,6 +372,7 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             </Card>
           ) : null}
 
+          <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
           <DealMetaSidebar deal={deal} customerLink={customerLink} />
         </div>
       </div>

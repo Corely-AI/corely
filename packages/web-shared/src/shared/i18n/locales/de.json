@@ -3215,7 +3215,8 @@
         "noanswer": "Keine Antwort",
         "busy": "Besetzt",
         "wrongnumber": "Falsche Nummer"
-      }
+      },
+      "timeLabel": "Uhrzeit"
     },
     "timeline": {
       "title": "Zeitplan",
@@ -3701,7 +3702,8 @@
     },
     "board": {
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
-      "weighted": "Gewichtet {{amount}}"
+      "weighted": "Gewichtet {{amount}}",
+      "addDealIn": "Deal in {{stage}} hinzufügen"
     },
     "pipelineManagement": {
       "conflicts": {

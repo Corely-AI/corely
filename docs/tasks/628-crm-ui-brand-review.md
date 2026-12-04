@@ -135,3 +135,72 @@ The reviewed captures show shared token/control/layout alignment. This does not 
 WCAG conformance, all color combinations, every legacy card interaction, scale, multi-instance
 background execution, or future epic screens. No sequence enrollment or external message was sent.
 Keep Draft while prerequisite PRs and the wider #628 acceptance work remain incomplete.
+
+## Integrated follow-up (2026-12-04)
+
+Reconciled the brand branch with #646 at 3b33dfa8, preserving reviewed company selection/retry
+snapshots, saved-view guards, loading rows, drag cancellation and access checks. The account help
+text now describes shared contact information in English/German/Vietnamese.
+
+The wider rendered review found additional legacy palette values in account badges, Activity
+outcomes, timeline bubbles, board headers and the email-settings warning. These now use shared
+semantic tokens. Native time/date editors follow the active color scheme, and the time field has
+an explicit localized label. Configured stage-color markers remain available. Account rows are native links
+with a visible keyboard focus ring, and status/type labels are localized in account details.
+Board add actions use the shared Button and localized accessible names.
+
+The phone create pages exposed a squeezed Deal heading and clipped Activity submit action.
+A shared CRM create-page header now stacks heading and actions on narrow screens while
+preserving both submission flows. The Deal detail header precedes its automation card, wraps
+actions/metadata without stray separators, and uses the correct probability label. Timeline
+filters sit below their description in a horizontal scroll area.
+
+Verification is recorded across targeted runs:
+
+- Eight integrated Chromium journeys passed together (4.4m): brand, conversion, CSV import,
+  identity CRUD, merge, notes/files, pipeline ordering and table/views.
+- Four legacy checks passed after the palette changes: notes, pipelines, account CRUD and sequence
+  creation. Deal won/lost passed; a stage selector visibility timeout passed unchanged on its
+  isolated rerun. Deal quick-create also passed after the shared-header extraction.
+- The new create-page regression covers both forms, two themes, desktop/phone and EN/DE/VI:
+  24 layout cases, checking fully visible headings/actions and document overflow.
+- Table/board/identity units passed 15 cases. Activity parser/picker units passed three, including
+  submission through the shared header. Updated their fixtures for current permissions, picker
+  labels and single-related-record selection behavior.
+- Backoffice production build passed. Web Features typecheck still reports the five recorded
+  Cash/People test errors outside CRM. Normal commit hooks remain required.
+- The supporting API integration passed 53 distinct PostgreSQL cases across the recorded runs,
+  plus API build/type checks; seven separately gated app-management cases were skipped.
+  See [integration validation](./611-crm-integration.md). This UI follow-up adds no migration.
+
+The broader rendered sweep covers dashboard, default board, Deal details, new Deal/Activity,
+Activities, empty Leads, new Lead, Accounts/detail/edit, Sequences/new Sequence and email settings,
+at 1440 × 900 and 390 × 844 in both themes: 56 page states passed, with Inter and no document
+overflow in each. Four extra captures show the scrolled timelines. Font/overflow checks accompany screenshots; finite
+animations are disabled for stable captures. This is a layout/theme review, not a latency benchmark
+or a complete interaction audit of those routes.
+
+Additional evidence:
+
+- Before: [clipped Activity action](./628-assets/before-create-activity-phone.png),
+  [squeezed Deal heading](./628-assets/before-create-deal-phone.png).
+- After: [Activity phone](./628-assets/create-activity-light-en-phone.png),
+  [Vietnamese dark Activity](./628-assets/create-activity-dark-vi-phone.png),
+  [German Deal](./628-assets/create-deal-light-de-phone.png),
+  [dark Deal](./628-assets/create-deal-dark-en-phone.png).
+- [Deal desktop](./628-assets/deal-detail-light-desktop.png),
+  [Deal phone](./628-assets/deal-detail-dark-phone.png),
+  [timeline desktop](./628-assets/timeline-light-desktop.png),
+  [timeline phone](./628-assets/timeline-dark-phone.png).
+- [Default board](./628-assets/legacy-board-dark-desktop.png),
+  [focused account link](./628-assets/legacy-account-list-dark-desktop.png),
+  [account phone](./628-assets/legacy-account-dark-phone.png),
+  [Activities phone](./628-assets/legacy-activities-dark-phone.png).
+- [Dashboard phone](./628-assets/legacy-dashboard-light-phone.png),
+  [new Lead](./628-assets/legacy-new-lead-dark-phone.png),
+  [Sequences](./628-assets/legacy-sequences-dark-phone.png),
+  [email settings](./628-assets/legacy-email-dark-phone.png).
+
+Synthetic local data only. No provider message, sequence enrollment, deployment or remote database
+change was performed. Keep Draft for prerequisites, required checks and the remaining #628
+hardening. Review new epic screens as they are implemented.

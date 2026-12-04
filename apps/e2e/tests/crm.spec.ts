@@ -792,7 +792,7 @@ test.describe("CRM Accounts CRUD", () => {
     await expect(page.locator(selectors.crm.accountDetailName)).toContainText(accountName);
     await expect(page.locator(selectors.crm.accountEmail)).toContainText(accountEmail);
     await expect(page.locator(selectors.crm.accountPhone)).toContainText(accountPhone);
-    await expect(page.locator(selectors.crm.accountStatus)).toContainText("ACTIVE");
+    await expect(page.locator(selectors.crm.accountStatus)).toContainText("Active");
 
     // Edit — change the name
     const editedName = `Acme Updated ${suffix}`;

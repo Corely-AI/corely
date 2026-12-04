@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, Plus, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -23,8 +23,11 @@ export default function AccountsPage() {
   const accounts = data?.items ?? [];
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-accounts-list">
-      <div className="flex items-center justify-between">
+    <div
+      className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
+      data-testid="crm-accounts-list"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 text-foreground">{t("crm.accounts.title")}</h1>
         <Button
           variant="accent"
@@ -40,6 +43,7 @@ export default function AccountsPage() {
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label={t("crm.accounts.searchPlaceholder")}
             placeholder={t("crm.accounts.searchPlaceholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -68,11 +72,7 @@ export default function AccountsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-3" data-testid="crm-accounts-grid">
           {accounts.map((account) => (
-            <AccountRow
-              key={account.id}
-              account={account}
-              onClick={() => navigate(`/crm/accounts/${account.id}`)}
-            />
+            <AccountRow key={account.id} account={account} />
           ))}
         </div>
       )}
@@ -80,7 +80,7 @@ export default function AccountsPage() {
   );
 }
 
-function AccountRow({ account, onClick }: { account: AccountDto; onClick: () => void }) {
+function AccountRow({ account }: { account: AccountDto }) {
   const { t } = useTranslation();
   const statusKey =
     account.status === "ACTIVE"
@@ -90,45 +90,49 @@ function AccountRow({ account, onClick }: { account: AccountDto; onClick: () => 
         : "prospect";
 
   return (
-    <Card
-      className="cursor-pointer hover:bg-accent/5 transition-colors"
-      onClick={onClick}
-      data-testid={`crm-account-row-${account.id}`}
+    <Link
+      to={`/crm/accounts/${account.id}`}
+      className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
-      <CardContent className="flex items-center gap-4 py-4">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Building2 className="h-5 w-5" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-medium text-foreground truncate" data-testid="crm-account-name">
-            {account.name}
-          </p>
-          <p className="text-sm text-muted-foreground truncate">
-            {[account.email, account.phone].filter(Boolean).join(" · ") ||
-              t("crm.accounts.noContactInfo")}
-          </p>
-        </div>
-        <div className="hidden sm:flex items-center gap-3 text-sm">
-          <span
-            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-              account.status === "ACTIVE"
-                ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                : account.status === "PROSPECT"
-                  ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                  : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400"
-            }`}
-            data-testid="crm-account-status"
-          >
-            {t(`crm.accounts.status.${statusKey}`)}
-          </span>
-          <span
-            className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
-            data-testid="crm-account-type"
-          >
-            {t(`crm.accounts.type.${account.accountType.toLowerCase()}`)}
-          </span>
-        </div>
-      </CardContent>
-    </Card>
+      <Card
+        className="hover:bg-accent/5 transition-colors"
+        data-testid={`crm-account-row-${account.id}`}
+      >
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Building2 className="h-5 w-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-foreground truncate" data-testid="crm-account-name">
+              {account.name}
+            </p>
+            <p className="text-sm text-muted-foreground truncate">
+              {[account.email, account.phone].filter(Boolean).join(" · ") ||
+                t("crm.accounts.noContactInfo")}
+            </p>
+          </div>
+          <div className="hidden sm:flex items-center gap-3 text-sm">
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                account.status === "ACTIVE"
+                  ? "bg-success/15 text-foreground"
+                  : account.status === "PROSPECT"
+                    ? "bg-accent/15 text-foreground"
+                    : "bg-muted text-muted-foreground"
+              }`}
+              data-testid="crm-account-status"
+            >
+              {t(`crm.accounts.status.${statusKey}`)}
+            </span>
+            <span
+              className="px-2 py-0.5 rounded-full text-xs font-medium bg-muted text-foreground"
+              data-testid="crm-account-type"
+            >
+              {t(`crm.accounts.type.${account.accountType.toLowerCase()}`)}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </Link>
   );
 }

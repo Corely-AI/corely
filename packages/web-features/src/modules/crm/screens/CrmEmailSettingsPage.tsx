@@ -265,7 +265,9 @@ export default function CrmEmailSettingsPage() {
           </div>
 
           {!activeWorkspaceId && (
-            <p className="text-sm text-amber-600">{t("crm.emailSettings.noWorkspace")}</p>
+            <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+              {t("crm.emailSettings.noWorkspace")}
+            </p>
           )}
         </CardContent>
       </Card>

@@ -55,47 +55,40 @@ export const DealHeader: React.FC<DealHeaderProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <div className="space-y-2">
-        <div className="flex items-center gap-3">
+    <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+      <div className="min-w-0 space-y-2 lg:flex-1">
+        <div className="flex flex-wrap items-center gap-3">
           <DealEditableCell key={deal.id} deal={deal} field="title" enabled={!!onEdit}>
-            <h1 className="text-h1 text-foreground">{deal.title}</h1>
+            <h1 className="text-h1 text-foreground break-words min-w-0">{deal.title}</h1>
           </DealEditableCell>
           <DealStatusBadge status={deal.status} />
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <span>{amount}</span>
-          <span>•</span>
-          <DealStageSelect
-            value={deal.stageId}
-            stages={stages}
-            onChange={(value) => onChangeStage?.(value)}
-            disabled={!onChangeStage}
-            showBadge
-          />
-          {healthBadge ? (
-            <>
-              <span>•</span>
-              {healthBadge}
-            </>
-          ) : null}
+          <div className="w-full min-w-0 sm:w-48">
+            <DealStageSelect
+              value={deal.stageId}
+              stages={stages}
+              onChange={(value) => onChangeStage?.(value)}
+              disabled={!onChangeStage}
+              showBadge
+            />
+          </div>
+          {healthBadge}
           {deal.probability !== null && (
-            <span>• {t("crm.deals.probability", { probability: deal.probability })}</span>
+            <span>{t("crm.deals.probability", { probability: deal.probability })}</span>
           )}
           {deal.expectedCloseDate && (
-            <>
-              <span>•</span>
-              <span>
-                {t("crm.deals.expectedClose", {
-                  date: formatDate(deal.expectedCloseDate, i18n.t("common.locale")),
-                })}
-              </span>
-            </>
+            <span>
+              {t("crm.deals.expectedClose", {
+                date: formatDate(deal.expectedCloseDate, i18n.t("common.locale")),
+              })}
+            </span>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={copyLink} size="sm">
           <Copy className="h-4 w-4 mr-1" />
           {t("common.copyLink")}
@@ -109,7 +102,7 @@ export const DealHeader: React.FC<DealHeaderProps> = ({
         {(onEdit || onMarkLost || onDelete) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon">
+              <Button variant="outline" size="icon" aria-label={t("common.actions")}>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>

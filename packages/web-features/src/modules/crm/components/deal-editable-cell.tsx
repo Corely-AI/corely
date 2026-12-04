@@ -132,6 +132,7 @@ export function DealEditableCell({
         <p className="text-sm font-medium">{label}</p>
         <Input
           autoFocus
+          className="[color-scheme:light] dark:[color-scheme:dark]"
           aria-label={label}
           value={value}
           disabled={mutation.isPending}
@@ -173,7 +174,7 @@ export function DealEditableCell({
     );
   }
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       {children}
       {enabled && deal.status === "OPEN" && (
         <Button

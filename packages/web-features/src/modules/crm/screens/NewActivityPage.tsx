@@ -1,3 +1,4 @@
+import { CrmCreatePageHeader } from "../components/crm-create-page-header";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -5,7 +6,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   Calendar as CalendarIcon,
   Check,
   ChevronDown,
@@ -449,35 +449,16 @@ export default function NewActivityPage() {
   const canUseAi = aiEnabled && !offline;
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/crm/activities")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-h1 text-foreground">{t("crm.activity.newTitle")}</h1>
-            <p className="text-muted-foreground">{t("crm.activity.newSubtitle")}</p>
-          </div>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => navigate("/crm/activities")}
-            disabled={createMutation.isPending}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="accent"
-            onClick={form.handleSubmit(onSubmit)}
-            disabled={createMutation.isPending}
-            data-testid="submit-activity-button"
-          >
-            {createMutation.isPending ? t("common.saving") : t("crm.activity.create")}
-          </Button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none">
+      <CrmCreatePageHeader
+        title={t("crm.activity.newTitle")}
+        subtitle={t("crm.activity.newSubtitle")}
+        onBack={() => navigate("/crm/activities")}
+        onSubmit={form.handleSubmit(onSubmit)}
+        submitLabel={t("crm.activity.create")}
+        submitTestId="submit-activity-button"
+        isPending={createMutation.isPending}
+      />
 
       {aiEnabled ? (
         <Card data-testid="crm-activity-describe-card">
@@ -690,6 +671,8 @@ export default function NewActivityPage() {
                             <Clock3 className="h-4 w-4 text-muted-foreground" />
                             <Input
                               type="time"
+                              className="[color-scheme:light] dark:[color-scheme:dark]"
+                              aria-label={t("crm.activity.timeLabel")}
                               value={dueTime}
                               onChange={(event) =>
                                 updateDueAt(dueAt ?? new Date(), event.target.value)

@@ -3251,7 +3251,8 @@
         "noanswer": "No Answer",
         "busy": "Busy",
         "wrongnumber": "Wrong Number"
-      }
+      },
+      "timeLabel": "Time"
     },
     "timeline": {
       "title": "Timeline",
@@ -3737,7 +3738,8 @@
     },
     "board": {
       "totalsUnavailable": "Board totals are unavailable.",
-      "weighted": "Weighted {{amount}}"
+      "weighted": "Weighted {{amount}}",
+      "addDealIn": "Add deal in {{stage}}"
     },
     "pipelineManagement": {
       "conflicts": {
