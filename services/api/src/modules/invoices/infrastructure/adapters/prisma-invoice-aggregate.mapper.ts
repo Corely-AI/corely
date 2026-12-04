@@ -5,6 +5,7 @@ import { InvoiceAggregate } from "../../domain/invoice.aggregate";
 import type {
   InvoiceLine,
   InvoicePayment,
+  InvoiceSourceType,
   IssuerSnapshot,
   PaymentDetailsSnapshot,
   TaxSnapshot,
@@ -75,7 +76,7 @@ export function mapPrismaInvoiceToAggregate(data: InvoiceWithAmounts): InvoiceAg
     pdfSourceVersion: data.pdfSourceVersion ?? null,
     pdfStatus: data.pdfStatus ?? "NONE",
     pdfFailureReason: data.pdfFailureReason ?? null,
-    sourceType: data.sourceType ?? null,
+    sourceType: (data.sourceType as InvoiceSourceType | null) ?? null,
     sourceId: data.sourceId ?? null,
     paymentDetails: (data.paymentDetails as PaymentDetailsSnapshot) ?? null,
     taxSnapshot: (data.taxSnapshot as TaxSnapshot | null) ?? null,
