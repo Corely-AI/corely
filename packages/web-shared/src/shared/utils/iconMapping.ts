@@ -43,6 +43,8 @@ import {
   ChefHat,
   UtensilsCrossed,
   ListFilter,
+  Search,
+  Star,
 } from "lucide-react";
 
 /**
@@ -93,6 +95,8 @@ export const iconMap: Record<string, LucideIcon> = {
   ChefHat,
   UtensilsCrossed,
   ListFilter,
+  Search,
+  Star,
 };
 
 /**

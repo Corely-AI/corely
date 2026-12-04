@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
   CrmNoteAttachmentSchema,
+  type CrmNoteDetail,
   type PinCrmNote,
   type UploadCrmNoteAttachment,
 } from "@corely/contracts";
@@ -35,16 +36,49 @@ export class CrmNotesService {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
-  async assertActivityAccess(id: string, access: CrmRecordAccess, ctx: UseCaseContext) {
+  async assertActivityAccess(
+    id: string,
+    access: CrmRecordAccess,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ) {
     if (!ctx.tenantId || !ctx.userId) {
       throw new ForbiddenError("Authenticated tenant scope required");
     }
-    const activity = await this.activities.findById(ctx.tenantId, id);
+    const activity = await this.activities.findById(ctx.tenantId, id, tx);
     if (!activity) {
       throw new NotFoundError("Activity not found");
     }
-    await this.authorize(activity, access);
+    await this.authorize(activity, access, tx);
     return activity;
+  }
+  async getNote(
+    id: string,
+    access: CrmRecordAccess,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<CrmNoteDetail> {
+    const note = await this.assertActivityAccess(id, access, ctx, tx);
+    if (note.type !== "NOTE") {throw new NotFoundError("Note not found");}
+    const attachments = (Array.isArray(note.metadata?.attachments) ? note.metadata.attachments : [])
+      .flatMap((raw) => {
+        const parsed = CrmNoteAttachmentSchema.safeParse(raw);
+        return parsed.success ? [parsed.data] : [];
+      })
+      .slice(0, 10);
+    return {
+      id: note.id,
+      subject: note.subject,
+      body: note.body,
+      partyId: note.partyId,
+      dealId: note.dealId,
+      leadId: note.leadId,
+      createdAt: note.createdAt.toISOString(),
+      updatedAt: note.updatedAt.toISOString(),
+      createdByUserId: note.createdByUserId,
+      pinned: note.metadata?.crmPinned === true,
+      attachments,
+    };
   }
   private async authorize(
     activity: ActivityEntity,

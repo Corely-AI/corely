@@ -12,6 +12,9 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { ForbiddenError } from "@corely/kernel";
+import { CrmJobAccessService } from "../../application/services/crm-job-access.service";
+import { hasPermission } from "../../../../shared/permissions/effective-permissions";
 import {
   PinCrmNoteSchema,
   RemoveCrmNoteAttachmentSchema,
@@ -37,7 +40,32 @@ const access = (req: Request) => ({
 @UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class CrmNotesController {
-  constructor(private readonly notes: CrmNotesService) {}
+  constructor(
+    private readonly notes: CrmNotesService,
+    private readonly currentAccess: CrmJobAccessService
+  ) {}
+  @Get(":id")
+  @RequirePermission("crm.activities.read")
+  async get(@Param("id") id: string, @Req() req: Request) {
+    const ctx = buildUseCaseContext(req);
+    const { permissions } = await this.currentAccess.current(ctx);
+    if (!hasPermission(permissions, "crm.activities.read"))
+      {throw new ForbiddenError("Current note read access is required");}
+    const note = await this.notes.getNote(
+      id,
+      {
+        deals: hasPermission(permissions, "crm.deals.read"),
+        parties: hasPermission(permissions, "party.customers.read"),
+      },
+      ctx
+    );
+    await this.currentAccess.assert(ctx, [
+      "crm.activities.read",
+      ...(note.dealId || note.leadId ? ["crm.deals.read"] : []),
+      ...(note.partyId ? ["party.customers.read"] : []),
+    ]);
+    return note;
+  }
   @Get("pinned/:entityType/:entityId")
   @RequirePermission("crm.activities.read")
   pinned(

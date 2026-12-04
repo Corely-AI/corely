@@ -38,6 +38,28 @@ export const crmAppManifest: AppManifest = {
   ],
   menu: [
     {
+      id: "crm-search",
+      scope: "web",
+      section: "crm",
+      labelKey: "crm.search.title",
+      defaultLabel: "Search CRM",
+      route: "/crm/search",
+      icon: "Search",
+      order: 28,
+      requiresPermissions: ["crm.deals.read"],
+    },
+    {
+      id: "crm-favorites",
+      scope: "web",
+      section: "crm",
+      labelKey: "crm.search.favorites",
+      defaultLabel: "Favorites",
+      route: "/crm/favorites",
+      icon: "Star",
+      order: 29,
+      requiresPermissions: ["crm.deals.read"],
+    },
+    {
       id: "crm-exports",
       scope: "web",
       section: "crm",

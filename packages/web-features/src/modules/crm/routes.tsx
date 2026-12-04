@@ -13,6 +13,9 @@ const SequencesPage = React.lazy(() => import("./screens/SequencesPage"));
 const NewSequencePage = React.lazy(() => import("./screens/NewSequencePage"));
 const SequenceDetailPage = React.lazy(() => import("./screens/SequenceDetailPage"));
 const CrmEmailSettingsPage = React.lazy(() => import("./screens/CrmEmailSettingsPage"));
+const CrmSearchPage = React.lazy(() => import("./screens/crm-search-page"));
+const CrmFavoritesPage = React.lazy(() => import("./screens/crm-favorites-page"));
+const CrmNotePage = React.lazy(() => import("./screens/crm-note-page"));
 const CrmExportsPage = React.lazy(() => import("./screens/crm-exports-page"));
 const CrmExportDetailPage = React.lazy(() => import("./screens/crm-export-detail-page"));
 const CrmImportsPage = React.lazy(() => import("./screens/crm-imports-page"));
@@ -29,6 +32,9 @@ const AccountDetailPage = React.lazy(() => import("./screens/AccountDetailPage")
 const AccountFormPage = React.lazy(() => import("./screens/AccountFormPage"));
 
 export const crmRoutes = [
+  { path: "/crm/search", permission: "crm.deals.read", element: <CrmSearchPage /> },
+  { path: "/crm/favorites", permission: "crm.deals.read", element: <CrmFavoritesPage /> },
+  { path: "/crm/notes/:id", permission: "crm.activities.read", element: <CrmNotePage /> },
   { path: "/crm/exports", permission: "crm.exports.manage", element: <CrmExportsPage /> },
   { path: "/crm/exports/:id", permission: "crm.exports.manage", element: <CrmExportDetailPage /> },
   { path: "/crm/imports", permission: "crm.imports.manage", element: <CrmImportsPage /> },

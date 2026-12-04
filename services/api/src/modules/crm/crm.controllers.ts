@@ -1,3 +1,4 @@
+import { CrmSearchController, CrmFavoritesController } from "./adapters/http/crm-search.controller";
 import { CrmExportsController } from "./adapters/http/crm-exports.controller";
 import { CrmImportsController } from "./adapters/http/crm-imports.controller";
 import { CrmIdentitiesController } from "./adapters/http/crm-identities.controller";
@@ -25,6 +26,8 @@ import { ChannelTemplatesHttpController } from "./adapters/http/channel-template
 export const CRM_HTTP_CONTROLLERS: Type<unknown>[] = [
   CrmImportsController,
   CrmExportsController,
+  CrmSearchController,
+  CrmFavoritesController,
   CrmNotesController,
   CrmIdentitiesController,
   DealViewsController,

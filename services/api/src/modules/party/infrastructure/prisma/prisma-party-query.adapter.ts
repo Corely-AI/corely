@@ -1,3 +1,5 @@
+import { searchSalesIdentityIds } from "./prisma-sales-identity-search";
+import type { PartyKind } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import type { Prisma } from "@prisma/client";
@@ -12,6 +14,10 @@ import {
 @Injectable()
 export class PrismaPartyQueryAdapter implements PartyQueryPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  searchSalesIdentityIds(tenantId: string, kind: PartyKind, query: string, limit: number) {
+    return searchSalesIdentityIds(this.prisma, tenantId, kind, query, limit);
+  }
 
   async identityGroupIds(tenantId: string, id: string, tx?: TransactionContext) {
     const client = getPrismaClient(this.prisma, tx);

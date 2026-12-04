@@ -1,3 +1,4 @@
+import { createCrmFavoriteRecordedHandlers } from "../crm/crm-favorite.handlers";
 import {
   CrmExportRequestedHandler,
   CrmExportExpirationHandler,
@@ -227,6 +228,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           crmExportExpiration,
           crmExportCleanup,
           ...createCrmExportRecordedHandlers(),
+          ...createCrmFavoriteRecordedHandlers(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),

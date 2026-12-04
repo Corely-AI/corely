@@ -1,3 +1,4 @@
+import { CRM_SEARCH_PROVIDERS } from "./crm-search.providers";
 import { CrmJobAccessService } from "./application/services/crm-job-access.service";
 import { CRM_EXPORT_PROVIDERS } from "./crm-export.providers";
 import { CrmExportService } from "./application/services/crm-export.service";
@@ -42,6 +43,7 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     ...CRM_AI_PROVIDERS,
     ...CRM_IMPORT_PROVIDERS,
     ...CRM_EXPORT_PROVIDERS,
+    ...CRM_SEARCH_PROVIDERS,
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [

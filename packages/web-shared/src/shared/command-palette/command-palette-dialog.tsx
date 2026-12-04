@@ -5,6 +5,8 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  Button,
+  Skeleton,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -16,6 +18,10 @@ export interface CommandPaletteLabels {
   search: string;
   empty: string;
   groups: Record<string, string>;
+  loading?: string;
+  failed?: string;
+  retry?: string;
+  close?: string;
 }
 const defaultLabels: CommandPaletteLabels = {
   title: "Command palette",
@@ -32,6 +38,10 @@ interface CommandPaletteDialogProps {
   onOpenChange: (open: boolean) => void;
   onQueryChange: (query: string) => void;
   onCommandSelect: (command: CommandEntry) => void;
+  loading?: boolean;
+  failed?: boolean;
+  busy?: boolean;
+  onRetry?: () => void;
 }
 
 const buildCommandValue = (command: CommandEntry): string =>
@@ -45,6 +55,10 @@ export const CommandPaletteDialog = ({
   onOpenChange,
   onQueryChange,
   onCommandSelect,
+  loading = false,
+  failed = false,
+  busy = false,
+  onRetry,
 }: CommandPaletteDialogProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -75,17 +89,33 @@ export const CommandPaletteDialog = ({
         aria-modal="true"
         aria-label={labels.title}
         aria-describedby={undefined}
+        closeLabel={labels.close ?? "Close"}
       >
         <DialogTitle className="sr-only">{labels.title}</DialogTitle>
         <Command label={labels.title} loop shouldFilter={false}>
           <CommandInput
             ref={inputRef}
+            disabled={busy}
+            className="pr-14"
             value={query}
             onValueChange={onQueryChange}
             placeholder={labels.search}
             aria-label={labels.search}
             data-command-palette-input="true"
           />
+          {failed && (
+            <div role="alert" className="border-b p-4 text-sm space-y-3">
+              <p>{labels.failed ?? "Unable to open or search records."}</p>
+              <Button variant="outline" onClick={onRetry}>
+                {labels.retry ?? "Try again"}
+              </Button>
+            </div>
+          )}
+          {busy && (
+            <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+              {labels.loading ?? "Loading…"}
+            </p>
+          )}
           <CommandList className="max-h-[420px]">
             {hasResults ? (
               sections.map((section) => (
@@ -97,6 +127,7 @@ export const CommandPaletteDialog = ({
                     <CommandItem
                       key={`${section.group}:${command.id}`}
                       value={buildCommandValue(command)}
+                      disabled={busy}
                       onSelect={() => onCommandSelect(command)}
                     >
                       <div className="flex w-full items-center gap-3 overflow-hidden">
@@ -118,9 +149,21 @@ export const CommandPaletteDialog = ({
                   ))}
                 </CommandGroup>
               ))
-            ) : (
+            ) : !loading && !failed ? (
               <div className="px-4 py-8 text-center text-sm text-muted-foreground">
                 {labels.empty}
+              </div>
+            ) : null}
+            {loading && (
+              <div
+                role="status"
+                aria-label={labels.loading ?? "Loading…"}
+                className="p-3 space-y-2"
+              >
+                <span className="sr-only">{labels.loading ?? "Loading…"}</span>
+                {[0, 1, 2].map((index) => (
+                  <Skeleton key={index} className="h-11 w-full" />
+                ))}
               </div>
             )}
           </CommandList>
