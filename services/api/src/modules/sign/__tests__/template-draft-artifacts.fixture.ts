@@ -210,7 +210,9 @@ export async function verifyFixtureArtifacts(
     ).fingerprint256;
     const change = artifactRepo.change.bind(artifactRepo);
     const fault = vi.spyOn(artifactRepo, "change").mockImplementation((ref, patch, tx) => {
-      if (patch.status === "COMPLETED") {throw Error("Simulated failure after storage");}
+      if (patch.status === "COMPLETED") {
+        throw Error("Simulated failure after storage");
+      }
       return change(ref, patch, tx);
     });
     const render = vi.spyOn(engine, "generate");
@@ -285,8 +287,9 @@ export async function verifyFixtureArtifacts(
       "SIGN_TRUSTED_FINGERPRINTS",
       "SIGN_PUBLIC_ORIGIN",
       "SIGN_DELIVERY_KEY",
-    ])
-      {delete process.env[name];}
+    ]) {
+      delete process.env[name];
+    }
   }
 
   await expect(

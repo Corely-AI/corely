@@ -69,8 +69,9 @@ export async function publishFixtureTemplate({
   const body = templateDraftBody;
   const objects = new Map<string, Buffer>();
   const host = process.env.SIGN_FIXTURE_STORAGE_URL;
-  if (host && !/^http:\/\/127\.0\.0\.1:\d+$/.test(host))
-    {throw Error("Use a loopback storage emulator");}
+  if (host && !/^http:\/\/127\.0\.0\.1:\d+$/.test(host)) {
+    throw Error("Use a loopback storage emulator");
+  }
   const actual = host
     ? new GcsObjectStorageAdapter(
         createGcsClient({
@@ -84,20 +85,25 @@ export async function publishFixtureTemplate({
   storage.provider.mockReturnValue("gcs");
   storage.bucket.mockReturnValue("test");
   storage.putObject.mockImplementation(async ({ objectKey, bytes }) => {
-    if (actual)
-      {await actual.putObject({
+    if (actual) {
+      await actual.putObject({
         tenantId: f.tenantA,
         objectKey,
         contentType: "application/pdf",
         bytes,
-      });}
+      });
+    }
     objects.set(objectKey, bytes);
     return { sizeBytes: bytes.length };
   });
   storage.getObject.mockImplementation(async ({ objectKey }) => {
-    if (actual) {return actual.getObject({ tenantId: f.tenantA, objectKey });}
+    if (actual) {
+      return actual.getObject({ tenantId: f.tenantA, objectKey });
+    }
     const bytes = objects.get(objectKey);
-    if (!bytes) {throw Error("missing");}
+    if (!bytes) {
+      throw Error("missing");
+    }
     return bytes;
   });
   const adapter = new PrismaTemplateDocuments(db, storage, { STORAGE_KEY_PREFIX: "test" });
