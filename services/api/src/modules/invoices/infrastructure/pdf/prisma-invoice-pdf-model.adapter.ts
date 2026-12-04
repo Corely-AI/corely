@@ -183,7 +183,7 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
 
     const invoiceLines = invoice.lines.map((line) => ({
       ...line,
-      unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+      unitPriceCents: moneyAmountFromStorage(line.unitPriceMinor ?? line.unitPriceCents),
     }));
 
     // Calculate totals
