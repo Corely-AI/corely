@@ -1,0 +1,157 @@
+import { test, expect } from "./fixtures.ts";
+import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
+const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+
+test("pages deal tables, retains saved views and edits a cell with failure recovery", async ({
+  page,
+  request,
+  testData,
+  hostAdminData,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const hostLogin = await request.post(`${apiUrl}/auth/login`, {
+    data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
+  });
+  expect(hostLogin.ok()).toBe(true);
+  const host = (await hostLogin.json()) as { accessToken: string };
+  expect(
+    (
+      await request.patch(`${apiUrl}/platform/tenants/${testData.tenant.id}/apps/crm`, {
+        headers: { Authorization: `Bearer ${host.accessToken}` },
+        data: { enabled: true },
+      })
+    ).ok()
+  ).toBe(true);
+  await page.goto(`/auth/login?tenant=${encodeURIComponent(testData.tenant.id)}`);
+  await page.locator(selectors.auth.loginEmailInput).fill(testData.user.email);
+  await page.locator(selectors.auth.loginPasswordInput).fill(testData.user.password);
+  await page.locator(selectors.auth.loginSubmitButton).click();
+  await page.waitForURL("**/dashboard");
+  const headers = await page.evaluate(() => ({
+    Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+    "X-Workspace-Id": localStorage.getItem("corely-active-workspace") ?? "",
+  }));
+  const buyerResponse = await request.post(`${apiUrl}/customers`, {
+    headers,
+    data: { displayName: "Canal Books" },
+  });
+  expect(buyerResponse.ok()).toBe(true);
+  const buyer = (await buyerResponse.json()) as { id: string };
+  await Promise.all(
+    Array.from({ length: 27 }, async (_, index) => {
+      const created = await request.post(`${apiUrl}/crm/deals`, {
+        headers,
+        data: {
+          title: `Prospect ${String(index).padStart(2, "0")}`,
+          partyId: buyer.id,
+          amountCents: 50000,
+          probability: 20,
+        },
+      });
+      expect(created.ok()).toBe(true);
+    })
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/crm/deals?view=list");
+  await expect(page.getByRole("table", { name: "Deals", exact: true })).toBeVisible();
+  await page.getByLabel("Search", { exact: true }).fill("Prospect");
+  await selectCrmOption(page, page.getByLabel("Sort by", { exact: true }), "Title");
+  await page.getByRole("button", { name: "Descending", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Prospect 00", exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select this page", exact: true }).check();
+  await expect(page.getByText("25 selected on this page", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Prospect 26", exact: true })).toBeVisible();
+  await expect(page.getByText("0 selected on this page", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next page", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "First page", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Prospect 00", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Customize view", exact: true }).click();
+  await page.getByText("Visible columns", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Currency", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Currency", exact: true })).not.toBeChecked();
+  await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toHaveCount(0);
+  await page.getByLabel("View name", { exact: true }).fill("My queue");
+  await page.getByRole("button", { name: "Save as new view", exact: true }).click();
+  const viewSelector = page.getByLabel("Saved view", { exact: true });
+  await expect(viewSelector).toContainText("My queue");
+  await page.reload();
+  await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Prospect");
+  await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toHaveCount(0);
+  await selectCrmOption(page, viewSelector, "Current table");
+  await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toBeVisible();
+  await selectCrmOption(page, viewSelector, "My queue · Personal");
+  await expect(page.getByRole("columnheader", { name: "Currency", exact: true })).toHaveCount(0);
+  const edit = page.getByRole("button", { name: "Edit Title for Prospect 00", exact: true });
+  await edit.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Prospect reviewed");
+  await page.route(
+    "**/crm/deals/*/edit-cell",
+    async (route) => {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          type: "urn:corely:conflict",
+          code: "Common:Conflict",
+          traceId: "synthetic-crm-table",
+          title: "Conflict",
+          detail: "Synthetic stale edit. Cancel and reopen.",
+          status: 409,
+        }),
+      });
+    },
+    { times: 1 }
+  );
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Synthetic stale edit" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Prospect 00", exact: true })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Title", exact: true }).press("Escape");
+  await expect(edit).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Prospect reviewed");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // Renamed record sorts onto the next page; the old title is gone and the new record is durable.
+  await expect(
+    page.getByRole("button", { name: "Edit Title for Prospect 00", exact: true })
+  ).toHaveCount(0);
+  await page.getByLabel("Search", { exact: true }).fill("Prospect reviewed");
+  await expect(page.getByRole("link", { name: "Prospect reviewed", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Customize view", exact: true }).click();
+  await page.getByLabel("View name", { exact: true }).fill("Team review");
+  await page.getByRole("checkbox", { name: "Share with this organization", exact: true }).check();
+  await page.getByRole("button", { name: "Save as new view", exact: true }).click();
+  await expect(viewSelector).toContainText("Team review");
+  await page.getByLabel("Search", { exact: true }).fill("Prospect");
+  await page.getByRole("button", { name: "Update view", exact: true }).click();
+  await page.reload();
+  await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Prospect");
+  await expect(page.getByRole("link", { name: "Prospect 01", exact: true })).toBeVisible();
+  const desktop = testInfo.outputPath("table-desktop.png");
+  await page.screenshot({ path: desktop });
+  await testInfo.attach("table-desktop", { path: desktop, contentType: "image/png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath("table-mobile-toolbar.png") });
+  await page
+    .getByTestId("crm-deals-list")
+    .evaluate((element) => element.scrollIntoView({ block: "start" }));
+  const mobile = testInfo.outputPath("table-mobile.png");
+  await page.screenshot({ path: mobile });
+  await testInfo.attach("table-mobile", { path: mobile, contentType: "image/png" });
+  await page.reload();
+  await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Team review");
+  await page.getByRole("button", { name: "Customize view", exact: true }).click();
+  const removeView = page.getByRole("button", { name: "Delete view", exact: true });
+  await removeView.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(removeView).toBeFocused();
+  await expect(viewSelector).toContainText("Team review");
+  await removeView.click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(viewSelector).toContainText("Current table");
+  await page.reload();
+  await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Current table");
+});

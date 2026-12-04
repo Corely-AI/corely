@@ -125,7 +125,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)(
       const members = new PrismaMembershipRepository(fixture.prisma);
       const authorize = new AuthorizeRequestContextUseCase(
         members,
-        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma))
+        new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(fixture.prisma)),
+        new PrismaUserRepository(fixture.prisma)
       );
       const sessions = new SsoSessionService(
         fixture.registrations,

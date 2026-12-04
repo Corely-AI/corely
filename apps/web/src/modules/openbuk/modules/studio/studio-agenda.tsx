@@ -1,4 +1,6 @@
-import { useState, useRef } from "react";
+import { Plus } from "lucide-react";
+import { Button, Input } from "@corely/ui";
+import { useState, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { OpenBukAgendaQuery, OpenBukAppointment, OpenBukStudio } from "@corely/contracts";
 import { useLanguage } from "../../shared/i18n";
@@ -11,11 +13,13 @@ export function StudioAgenda({
   workspaceId,
   studio,
   showWeek,
+  publicBooking,
   reviewsEnabled = false,
 }: {
   workspaceId: string;
   studio: OpenBukStudio;
   showWeek: boolean;
+  publicBooking: ReactNode;
   reviewsEnabled?: boolean;
 }) {
   const { t, locale } = useLanguage();
@@ -64,7 +68,8 @@ export function StudioAgenda({
       refresh();
     }
     requestAnimationFrame(() => {
-      const target = opener.current?.isConnected ? opener.current : toolbar.current;
+      const origin = opener.current;
+      const target = origin?.isConnected && !origin.disabled ? origin : toolbar.current;
       target?.focus();
     });
   }
@@ -106,12 +111,14 @@ export function StudioAgenda({
         {ready && !action && (cancellable || movable) && (
           <div className="actions agenda-row-actions">
             {movable && (
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 className="button secondary small"
                 onClick={(e) => open({ kind: "move", appointment }, e.currentTarget)}
               >
                 {t("agendaMove")}
-              </button>
+              </Button>
             )}
             {movable && reviewsEnabled && (
               <Link
@@ -136,12 +143,14 @@ export function StudioAgenda({
               </Link>
             )}
             {cancellable && (
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 className="button secondary small"
                 onClick={(e) => open({ kind: "cancel", appointment }, e.currentTarget)}
               >
                 {t("agendaCancel")}
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -151,59 +160,26 @@ export function StudioAgenda({
 
   const step = query.span === "week" ? 7 : 1;
   return (
-    <section className="studio-agenda" aria-label={t("calendar")}>
-      {reviewsEnabled ? (
-        <Link
-          className="button secondary small"
-          to={"/openbuk/app/reviews/new?" + new URLSearchParams({ workspaceId })}
-        >
-          {reviewLabel}
-        </Link>
-      ) : null}
-      <div className="agenda-toolbar">
-        <div className="agenda-range">
-          <button
-            type="button"
-            className="button secondary small"
-            onClick={() => setQuery({ ...query, day: offsetAgendaDay(query.day, -step) })}
-            aria-label={t("agendaPrevious")}
-          >
-            ‹
-          </button>
-          <Field label={t("date")}>
-            <input
-              type="date"
-              value={query.day}
-              onChange={(e) => e.target.value && setQuery({ ...query, day: e.target.value })}
-            />
-          </Field>
-          <button
-            type="button"
-            className="button secondary small"
-            onClick={() => setQuery({ ...query, day: offsetAgendaDay(query.day, step) })}
-            aria-label={t("agendaNext")}
-          >
-            ›
-          </button>
+    <section className="studio-agenda" aria-labelledby="studio-agenda-heading">
+      <div className="page-heading">
+        <div>
+          <h1 id="studio-agenda-heading" className="text-h1 text-foreground">
+            {t("calendar")}
+          </h1>
+          <p className="muted">{t("scheduleIntro")}</p>
         </div>
-        <div className="actions" aria-label={t("calendar")}>
-          <button
-            ref={toolbar}
-            className={`button small${query.span === "day" ? "" : " secondary"}`}
-            aria-pressed={query.span === "day"}
-            onClick={() => setQuery({ ...query, span: "day" })}
-          >
-            {t("agendaDay")}
-          </button>
-          <button
-            className={`button small${query.span === "week" ? "" : " secondary"}`}
-            aria-pressed={query.span === "week"}
-            onClick={() => setQuery({ ...query, span: "week" })}
-          >
-            {t("agendaWeek")}
-          </button>
-          <button
-            className="button small"
+        <div className="actions">
+          {reviewsEnabled ? (
+            <Link
+              className="button secondary small"
+              to={"/openbuk/app/reviews/new?" + new URLSearchParams({ workspaceId })}
+            >
+              {reviewLabel}
+            </Link>
+          ) : null}
+          <Button
+            variant="accent"
+            className="button"
             disabled={!ready || !selection || !!action}
             onClick={(e) => {
               if (selection?.serviceId && selection.staffId) {
@@ -218,8 +194,63 @@ export function StudioAgenda({
               }
             }}
           >
+            <Plus aria-hidden="true" />
             {t("agendaCreate")}
-          </button>
+          </Button>
+        </div>
+      </div>
+      {publicBooking}
+
+      <div className="agenda-toolbar">
+        <div className="agenda-range">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="button secondary small"
+            onClick={() => setQuery({ ...query, day: offsetAgendaDay(query.day, -step) })}
+            aria-label={t("agendaPrevious")}
+          >
+            ‹
+          </Button>
+          <Field label={t("date")}>
+            <Input
+              type="date"
+              value={query.day}
+              onChange={(e) => e.target.value && setQuery({ ...query, day: e.target.value })}
+            />
+          </Field>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="button secondary small"
+            onClick={() => setQuery({ ...query, day: offsetAgendaDay(query.day, step) })}
+            aria-label={t("agendaNext")}
+          >
+            ›
+          </Button>
+        </div>
+        <div className="actions" aria-label={t("calendar")}>
+          <Button
+            size="sm"
+            ref={toolbar}
+            variant={query.span === "day" ? "default" : "outline"}
+            className={`button small${query.span === "day" ? "" : " secondary"}`}
+            aria-pressed={query.span === "day"}
+            onClick={() => setQuery({ ...query, span: "day" })}
+          >
+            {t("agendaDay")}
+          </Button>
+          <Button
+            size="sm"
+            variant={query.span === "week" ? "default" : "outline"}
+            className={`button small${query.span === "week" ? "" : " secondary"}`}
+            aria-pressed={query.span === "week"}
+            onClick={() => setQuery({ ...query, span: "week" })}
+          >
+            {t("agendaWeek")}
+          </Button>
         </div>
       </div>
       {service && selection && data && (
@@ -279,9 +310,14 @@ export function StudioAgenda({
               <p className="error" role="alert">
                 {t(visibleDays.length ? "agendaStale" : "requestFailed")}
               </p>
-              <button className="button secondary small" onClick={refresh}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="button secondary small"
+                onClick={refresh}
+              >
                 {t("retry")}
-              </button>
+              </Button>
             </div>
           )}
           {phase !== "loading" &&

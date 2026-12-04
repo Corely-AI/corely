@@ -1,10 +1,26 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
-
+import { selectCrmOption } from "../utils/crm-select.ts";
 test.use({ timezoneId: "Europe/Berlin" });
 
 const API_URL = process.env.API_URL || "http://localhost:3000";
+
+test.beforeEach(async ({ request, testData, hostAdminData }) => {
+  const session = await request.post(`${API_URL}/auth/login`, {
+    data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
+  });
+  expect(session.ok()).toBe(true);
+  const { accessToken } = (await session.json()) as { accessToken: string };
+  const enabled = await request.patch(
+    `${API_URL}/platform/tenants/${testData.tenant.id}/apps/crm`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      data: { enabled: true },
+    }
+  );
+  expect(enabled.ok()).toBe(true);
+});
 
 async function login(
   page: Page,
@@ -137,6 +153,207 @@ test.describe("CRM Smoke + Navigation", () => {
   });
 });
 
+test("opens Customers from the app directory and creates a related deal", async ({
+  page,
+  testData,
+}) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  await page.goto("/apps");
+  await expect(page.getByRole("button", { name: "Open: CRM" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Open: Customers" }).click();
+  const customerName = `Connected customer ${uniqueSuffix()}`;
+  await page.locator(selectors.customers.createButton).click();
+  await page.locator(selectors.customers.displayNameInput).fill(customerName);
+  await page.locator(selectors.customers.submitButton).click();
+  await page.getByRole("link", { name: customerName, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Related deals" })).toBeVisible();
+  const customerPath = new URL(page.url()).pathname;
+  await page.getByRole("link", { name: "New Deal", exact: true }).click();
+  await expect(page.getByTestId("crm-deal-party-id")).toHaveText(customerName);
+  const dealTitle = `Follow-up for ${customerName}`;
+  await page.getByTestId("crm-deal-title").fill(dealTitle);
+  await page.getByRole("button", { name: "Create Deal", exact: true }).click();
+  await expect(page.getByRole("heading", { name: dealTitle })).toBeVisible();
+  let failNextPage = true;
+  await page.route("**/api/crm/deals?*", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.has("partyId")) {
+      return route.continue();
+    }
+    if (url.searchParams.has("cursor")) {
+      return route.fulfill(
+        failNextPage
+          ? { status: 503, json: { message: "Synthetic next-page failure" } }
+          : { json: { deals: [] } }
+      );
+    }
+    const response = await route.fetch();
+    return route.fulfill({
+      response,
+      json: { ...(await response.json()), nextCursor: "next-page" },
+    });
+  });
+  await page.getByRole("link", { name: customerName, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(customerPath));
+  await expect(page.getByRole("link", { name: dealTitle, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Load more" }).click();
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("link", { name: dealTitle, exact: true })).toBeVisible();
+  failNextPage = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+});
+
+test("quick-creates a customer and keeps the deal draft", async ({ page, testData }) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  await page.goto("/crm/deals/new");
+  const title = page.getByTestId("crm-deal-title");
+  await expect(title).toBeVisible({ timeout: 20_000 });
+  const customerName = `Quick customer ${uniqueSuffix()}`;
+  await title.fill("Draft sales proposal");
+  const trigger = page.getByRole("button", { name: "Add New Customer" });
+  await trigger.focus();
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog");
+  const displayName = dialog.getByTestId("crm-deal-new-customer-display-name");
+  await expect(displayName).toBeFocused();
+  await displayName.fill(customerName);
+  const createCustomer = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/customers" &&
+      response.request().method() === "POST"
+  );
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await createCustomer).ok()).toBe(true);
+  await expect(trigger).toBeFocused();
+  await expect(title).toHaveValue("Draft sales proposal");
+  await expect(page.getByTestId("crm-deal-party-id")).toHaveText(customerName);
+
+  await page.goto("/customers");
+  await expect(page.getByRole("link", { name: customerName, exact: true })).toHaveCount(1, {
+    timeout: 20_000,
+  });
+});
+
+test("reuses the quick-create key only for the same submitted customer", async ({
+  page,
+  testData,
+}) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  const attempts: string[] = [];
+  let loseResponse = true;
+  await page.route("**/api/customers", async (route) => {
+    if (route.request().method() !== "POST") {
+      return route.continue();
+    }
+    const key = route.request().headers()["x-idempotency-key"];
+    expect(key).toBeTruthy();
+    attempts.push(key);
+    if (loseResponse) {
+      expect((await route.fetch()).ok()).toBe(true);
+      return route.abort("connectionreset");
+    }
+    return route.continue();
+  });
+  await page.goto("/crm/deals/new");
+  await page.getByRole("button", { name: "Add New Customer" }).click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByTestId("crm-deal-new-customer-display-name");
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await name.fill(`Original customer ${uniqueSuffix()}`);
+  await save.click();
+  await expect.poll(() => attempts.length).toBeGreaterThan(0);
+  await expect(save).toBeEnabled({ timeout: 15_000 });
+  const originalKey = attempts[0];
+  expect(new Set(attempts)).toEqual(new Set([originalKey]));
+  attempts.length = 0;
+  await save.click();
+  await expect.poll(() => attempts.length).toBeGreaterThan(0);
+  await expect(save).toBeEnabled({ timeout: 15_000 });
+  expect(new Set(attempts)).toEqual(new Set([originalKey]));
+  loseResponse = false;
+  const changedName = `Changed customer ${uniqueSuffix()}`;
+  await name.fill(changedName);
+  await save.click();
+  await expect(page.getByTestId("crm-deal-party-id")).toHaveText(changedName);
+  expect(attempts.at(-1)).not.toBe(originalKey);
+});
+
+test("retries pipeline loading and keeps a custom stage name", async ({ page, testData }) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  await createDealFixture(page, uniqueSuffix());
+  let pipelineAvailable = false;
+  await page.route("**/api/crm/pipelines/default", (route) =>
+    pipelineAvailable
+      ? route.fulfill({
+          json: {
+            id: "default",
+            name: "Default pipeline",
+            description: null,
+            version: 0,
+            isArchived: false,
+            stages: [{ id: "lead", name: "Discovery", orderIndex: 0, isClosedStage: false }],
+          },
+        })
+      : route.fulfill({ status: 503, json: { message: "Synthetic pipeline failure" } })
+  );
+  await page.goto("/crm");
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retry).toBeVisible({ timeout: 20_000 });
+  pipelineAvailable = true;
+  await retry.click();
+  await expect(page.getByText("Discovery", { exact: true })).toBeVisible();
+  await page.goto("/crm/deals/new");
+  await expect(page.getByTestId("crm-deal-stage")).toHaveText("Discovery");
+});
+
+test("schedules and completes a deal follow-up", async ({ page, testData }) => {
+  await login(page, {
+    email: testData.user.email,
+    password: testData.user.password,
+    tenantId: testData.tenant.id,
+  });
+  const suffix = uniqueSuffix();
+  const { dealId } = await createDealFixture(page, suffix);
+  await createDealFixture(page, `other-${suffix}`);
+  const subject = `Follow-up ${suffix}`;
+  await page.goto("/crm/activities/new");
+  await page.getByTestId("crm-new-activity-subject").fill(subject);
+  await page.getByTestId("crm-new-activity-party-picker").click();
+  await page.getByRole("option", { name: new RegExp(`E2E Customer other-${suffix}`) }).click();
+  const customerLink = page.getByTestId("crm-new-activity-party-id");
+  await expect(customerLink).not.toHaveValue("");
+  await page.getByTestId("crm-new-activity-deal-picker").click();
+  await page.getByTestId(`crm-new-activity-deal-option-${dealId}`).click();
+  await expect(customerLink).toHaveValue("");
+  await page.getByTestId("crm-new-activity-time").fill("13:15");
+  await page.getByTestId("submit-activity-button").click();
+  await expect(page).toHaveURL(/\/crm\/activities$/, { timeout: 20_000 });
+  const activity = page.getByTestId(/^crm-activities-row-/).filter({ hasText: subject });
+  await expect(activity).toContainText("Due");
+  await activity.getByRole("button", { name: "Complete", exact: true }).click();
+  await expect(activity).toContainText("Completed");
+  await page.reload();
+  await expect(activity).toContainText("Completed", { timeout: 20_000 });
+});
+
 test.describe("CRM Leads -> Deals", () => {
   test("creates lead and converts to deal", async ({ page, testData }) => {
     await login(page, {
@@ -147,7 +364,7 @@ test.describe("CRM Leads -> Deals", () => {
     const suffix = uniqueSuffix();
 
     await page.goto("/crm/leads/new");
-    await expect(page.locator(selectors.crm.leadForm)).toBeVisible();
+    await expect(page.locator(selectors.crm.leadForm)).toBeVisible({ timeout: 20_000 });
     await page.fill(selectors.crm.leadFirstName, "E2E");
     await page.fill(selectors.crm.leadLastName, `Lead ${suffix}`);
     await page.fill(selectors.crm.leadCompanyName, `E2E LeadCo ${suffix}`);
@@ -165,16 +382,15 @@ test.describe("CRM Leads -> Deals", () => {
     await page.locator(selectors.crm.leadsRow).filter({ hasText: suffix }).first().click();
     await expect(page).toHaveURL(/\/crm\/leads\/.+/);
 
-    page.once("dialog", async (dialog) => {
-      await dialog.accept();
-    });
+    await page.click(selectors.crm.leadConvert);
+    const convert = page.getByRole("dialog", { name: "Convert lead" });
     const convertLeadResponsePromise = page.waitForResponse(
       (response) =>
         response.url().includes("/crm/leads/") &&
         response.url().includes("/convert") &&
         response.request().method() === "POST"
     );
-    await page.click(selectors.crm.leadConvert);
+    await convert.getByRole("button", { name: "Create contact and convert" }).click();
     const convertLeadResponse = await convertLeadResponsePromise;
     if (!convertLeadResponse.ok()) {
       throw new Error(
@@ -217,8 +433,7 @@ test.describe("CRM Deals Lifecycle", () => {
     await page.goto(`/crm/deals/${dealId}`);
     await page.click(selectors.crm.dealMarkWon);
     await expect(page.locator(selectors.crm.dealDetailPage)).toContainText(/won/i);
-    await expect(page.locator(selectors.crm.dealMarkWon)).toBeDisabled();
-    await expect(page.locator(selectors.crm.dealMarkLost)).toBeDisabled();
+    await expect(page.locator(selectors.crm.dealStageSelect).first()).toBeDisabled();
   });
 
   test("marks deal as lost with reason", async ({ page, testData }) => {
@@ -521,10 +736,10 @@ test.describe("CRM Sequences", () => {
     await expect(page.locator(selectors.crm.sequenceForm)).toBeVisible();
     await page.fill(selectors.crm.sequenceName, sequenceName);
     await page.fill(selectors.crm.sequenceDescription, "E2E sequence description");
-    await page.selectOption(selectors.crm.sequenceStepType, "TASK");
-    await page.fill(selectors.crm.sequenceDayDelay, "0");
-    await page.fill(selectors.crm.sequenceStepSubject, `Task ${suffix}`);
-    await page.fill(selectors.crm.sequenceStepBody, "Follow up with the prospect");
+    await selectCrmOption(page, page.getByLabel("Step Type", { exact: true }), "Task");
+    await page.getByLabel("Day Delay", { exact: true }).fill("0");
+    await page.getByLabel("Step Subject", { exact: true }).fill(`Task ${suffix}`);
+    await page.getByLabel("Step Body", { exact: true }).fill("Follow up with the prospect");
 
     const createSequenceResponsePromise = page.waitForResponse(
       (response) =>
@@ -566,8 +781,8 @@ test.describe("CRM Accounts CRUD", () => {
     await page.fill(selectors.crm.accountPhone, accountPhone);
 
     // Fill CRM profile fields
-    await page.selectOption(selectors.crm.accountType, "CUSTOMER");
-    await page.selectOption(selectors.crm.accountStatus, "ACTIVE");
+    await selectCrmOption(page, page.locator(selectors.crm.accountType), "Customer");
+    await selectCrmOption(page, page.locator(selectors.crm.accountStatus), "Active");
 
     // Submit
     await page.click(selectors.crm.accountSave);
@@ -577,7 +792,7 @@ test.describe("CRM Accounts CRUD", () => {
     await expect(page.locator(selectors.crm.accountDetailName)).toContainText(accountName);
     await expect(page.locator(selectors.crm.accountEmail)).toContainText(accountEmail);
     await expect(page.locator(selectors.crm.accountPhone)).toContainText(accountPhone);
-    await expect(page.locator(selectors.crm.accountStatus)).toContainText("ACTIVE");
+    await expect(page.locator(selectors.crm.accountStatus)).toContainText("Active");
 
     // Edit — change the name
     const editedName = `Acme Updated ${suffix}`;

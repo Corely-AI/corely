@@ -1,3 +1,4 @@
+import type { ListWorkspaceMembersOutput } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   Workspace,
@@ -69,6 +70,9 @@ export interface CreateMembershipInput {
 }
 
 export interface WorkspaceRepositoryPort {
+  listMembers(workspaceId: string): Promise<ListWorkspaceMembersOutput["members"]>;
+  listInvites(workspaceId: string): Promise<NonNullable<ListWorkspaceMembersOutput["invites"]>>;
+
   // Legal Entity operations
   createLegalEntity(input: CreateLegalEntityInput): Promise<LegalEntity>;
   getLegalEntityById(tenantId: string, id: string): Promise<LegalEntity | null>;

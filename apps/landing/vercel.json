@@ -11,6 +11,7 @@
   ],
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
+    { "source": "/crm", "destination": "/crm.html" },
     { "source": "/web", "destination": "https://corely-web-builder.vercel.app/" },
     { "source": "/web/:match*", "destination": "https://corely-web-builder.vercel.app/" },
     { "source": "/assets/(.*)", "destination": "https://nails.corely.one/assets/$1" },

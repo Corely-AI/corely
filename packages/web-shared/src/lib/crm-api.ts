@@ -1,14 +1,5 @@
 import type {
-  CreateDealInput,
-  UpdateDealInput,
-  ListDealsOutput,
-  DealDto,
-  CreateActivityInput,
-  UpdateActivityInput,
-  ListActivitiesOutput,
-  GetTimelineOutput,
   ActivityDto,
-  TimelineItem,
   ChannelDefinition,
   CreateLeadInput,
   ConvertLeadInput,
@@ -46,8 +37,6 @@ import type {
   GenerateChannelTemplateAiOutput,
   UpdateCrmAiSettingsInput,
   UpdateCrmAiSettingsOutput,
-} from "@corely/contracts";
-import type {
   CreateCommunicationDraftInput,
   LogCommunicationInput,
   LogMessageInput,
@@ -55,185 +44,15 @@ import type {
   SendCommunicationInput,
   ListChannelsOutput,
 } from "@corely/contracts";
+import { PipelineConfigSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
-import { unwrapActivityResponse, unwrapDealResponse } from "./crm-api.utils";
+import { unwrapActivityResponse } from "./crm-api.utils";
+import { crmActivitiesApi } from "./crm-activities-api";
+import { crmDealsApi } from "./crm-deals-api";
 
 export const crmApi = {
-  async createDeal(input: CreateDealInput): Promise<DealDto> {
-    const response = await apiClient.post<unknown>("/crm/deals", input);
-    return unwrapDealResponse(response);
-  },
-
-  async updateDeal(id: string, patch: Partial<UpdateDealInput>): Promise<DealDto> {
-    const response = await apiClient.patch<unknown>(`/crm/deals/${id}`, patch);
-    return unwrapDealResponse(response);
-  },
-
-  async moveDealStage(id: string, newStageId: string): Promise<DealDto> {
-    const response = await apiClient.post<unknown>(`/crm/deals/${id}/move-stage`, {
-      newStageId,
-    });
-    return unwrapDealResponse(response);
-  },
-
-  async markDealWon(id: string, wonAt?: string): Promise<DealDto> {
-    const response = await apiClient.post<unknown>(`/crm/deals/${id}/mark-won`, {
-      wonAt,
-    });
-    return unwrapDealResponse(response);
-  },
-
-  async markDealLost(id: string, lostReason?: string, lostAt?: string): Promise<DealDto> {
-    const response = await apiClient.post<unknown>(`/crm/deals/${id}/mark-lost`, {
-      lostReason,
-      lostAt,
-    });
-    return unwrapDealResponse(response);
-  },
-
-  async getDeal(id: string): Promise<DealDto> {
-    const response = await apiClient.get<unknown>(`/crm/deals/${id}`);
-    return unwrapDealResponse(response);
-  },
-
-  async listDeals(params?: {
-    partyId?: string;
-    stageId?: string;
-    status?: string;
-    ownerUserId?: string;
-    cursor?: string;
-    pageSize?: number;
-  }): Promise<{ deals: DealDto[]; nextCursor?: string }> {
-    const queryParams = new URLSearchParams();
-    if (params?.partyId) {
-      queryParams.append("partyId", params.partyId);
-    }
-    if (params?.stageId) {
-      queryParams.append("stageId", params.stageId);
-    }
-    if (params?.status) {
-      queryParams.append("status", params.status);
-    }
-    if (params?.ownerUserId) {
-      queryParams.append("ownerUserId", params.ownerUserId);
-    }
-    if (params?.cursor) {
-      queryParams.append("cursor", params.cursor);
-    }
-    if (params?.pageSize) {
-      queryParams.append("pageSize", params.pageSize.toString());
-    }
-    const queryString = queryParams.toString();
-    const endpoint = queryString ? `/crm/deals?${queryString}` : "/crm/deals";
-
-    const response = await apiClient.get<ListDealsOutput>(endpoint);
-    return { deals: response.items, nextCursor: response.nextCursor ?? undefined };
-  },
-
-  async createActivity(
-    input: CreateActivityInput,
-    options?: { idempotencyKey?: string }
-  ): Promise<ActivityDto> {
-    const response = await apiClient.post<unknown>("/crm/activities", input, {
-      idempotencyKey: options?.idempotencyKey,
-    });
-    return unwrapActivityResponse(response);
-  },
-
-  async updateActivity(id: string, patch: Partial<UpdateActivityInput>): Promise<ActivityDto> {
-    const response = await apiClient.patch<unknown>(`/crm/activities/${id}`, patch);
-    return unwrapActivityResponse(response);
-  },
-
-  async completeActivity(id: string, completedAt?: string): Promise<ActivityDto> {
-    const response = await apiClient.post<unknown>(`/crm/activities/${id}/complete`, {
-      completedAt,
-    });
-    return unwrapActivityResponse(response);
-  },
-
-  async listActivities(params?: {
-    partyId?: string;
-    dealId?: string;
-    type?: string;
-    status?: string;
-    channelKey?: string;
-    direction?: string;
-    communicationStatus?: string;
-    activityDateFrom?: string;
-    activityDateTo?: string;
-    assignedToUserId?: string;
-    cursor?: string;
-    pageSize?: number;
-  }): Promise<{ activities: ActivityDto[]; nextCursor?: string }> {
-    const queryParams = new URLSearchParams();
-    if (params?.partyId) {
-      queryParams.append("partyId", params.partyId);
-    }
-    if (params?.dealId) {
-      queryParams.append("dealId", params.dealId);
-    }
-    if (params?.type) {
-      queryParams.append("type", params.type);
-    }
-    if (params?.status) {
-      queryParams.append("status", params.status);
-    }
-    if (params?.channelKey) {
-      queryParams.append("channelKey", params.channelKey);
-    }
-    if (params?.direction) {
-      queryParams.append("direction", params.direction);
-    }
-    if (params?.communicationStatus) {
-      queryParams.append("communicationStatus", params.communicationStatus);
-    }
-    if (params?.activityDateFrom) {
-      queryParams.append("activityDateFrom", params.activityDateFrom);
-    }
-    if (params?.activityDateTo) {
-      queryParams.append("activityDateTo", params.activityDateTo);
-    }
-    if (params?.assignedToUserId) {
-      queryParams.append("assignedToUserId", params.assignedToUserId);
-    }
-    if (params?.cursor) {
-      queryParams.append("cursor", params.cursor);
-    }
-    if (params?.pageSize) {
-      queryParams.append("pageSize", params.pageSize.toString());
-    }
-    const queryString = queryParams.toString();
-    const endpoint = queryString ? `/crm/activities?${queryString}` : "/crm/activities";
-
-    const response = await apiClient.get<ListActivitiesOutput>(endpoint);
-    return { activities: response.items, nextCursor: response.nextCursor ?? undefined };
-  },
-
-  async getTimeline(
-    entityType: "party" | "deal",
-    entityId: string,
-    params?: {
-      cursor?: string;
-      pageSize?: number;
-    }
-  ): Promise<{ items: TimelineItem[]; nextCursor?: string }> {
-    const queryParams = new URLSearchParams();
-    if (params?.cursor) {
-      queryParams.append("cursor", params.cursor);
-    }
-    if (params?.pageSize) {
-      queryParams.append("pageSize", params.pageSize.toString());
-    }
-    const queryString = queryParams.toString();
-    const endpoint = queryString
-      ? `/crm/timeline/${entityType}/${entityId}?${queryString}`
-      : `/crm/timeline/${entityType}/${entityId}`;
-
-    const response = await apiClient.get<GetTimelineOutput>(endpoint);
-    return { items: response.items, nextCursor: response.nextCursor };
-  },
-
+  ...crmActivitiesApi,
+  ...crmDealsApi,
   async listChannels(): Promise<ChannelDefinition[]> {
     const response = await apiClient.get<ListChannelsOutput>("/crm/channels");
     return response.channels;
@@ -410,7 +229,16 @@ export const crmApi = {
   },
 
   async convertLead(input: ConvertLeadInput): Promise<ConvertLeadOutput> {
-    return await apiClient.post<ConvertLeadOutput>(`/crm/leads/${input.leadId}/convert`, input);
+    const action =
+      input.createDeal === undefined
+        ? "convert"
+        : input.createDeal
+          ? "convert-with-deal"
+          : "convert-without-deal";
+    return await apiClient.post<ConvertLeadOutput>(
+      `/crm/leads/${encodeURIComponent(input.leadId)}/${action}`,
+      input
+    );
   },
 
   async listSequences(): Promise<SequenceDto[]> {

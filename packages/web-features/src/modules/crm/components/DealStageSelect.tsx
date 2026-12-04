@@ -28,7 +28,7 @@ export const DealStageSelect: React.FC<DealStageSelectProps> = ({
   const current = stages.find((stage) => stage.id === value);
 
   return (
-    <Select onValueChange={onChange} value={value} disabled={disabled}>
+    <Select onValueChange={onChange} value={value} disabled={disabled || stages.length === 0}>
       <SelectTrigger className="min-w-[180px]" data-testid="crm-deal-stage-select">
         {showBadge ? (
           <Badge variant={current?.isClosed ? "outline" : "secondary"}>
@@ -40,7 +40,7 @@ export const DealStageSelect: React.FC<DealStageSelectProps> = ({
       </SelectTrigger>
       <SelectContent>
         {stages.map((stage) => (
-          <SelectItem key={stage.id} value={stage.id}>
+          <SelectItem key={stage.id} value={stage.id} disabled={stage.isClosed}>
             {stage.name}
           </SelectItem>
         ))}

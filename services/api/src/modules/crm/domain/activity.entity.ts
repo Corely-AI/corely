@@ -56,6 +56,7 @@ type ActivityProps = {
 };
 
 export class ActivityEntity {
+  readonly persistedUpdatedAt: Date;
   id: string;
   tenantId: string;
   type: ActivityType;
@@ -153,6 +154,7 @@ export class ActivityEntity {
     this.createdByUserId = props.createdByUserId;
     this.createdAt = props.createdAt;
     this.updatedAt = props.updatedAt;
+    this.persistedUpdatedAt = new Date(props.updatedAt);
     this.outcome = props.outcome;
     this.durationSeconds = props.durationSeconds;
     this.location = props.location;

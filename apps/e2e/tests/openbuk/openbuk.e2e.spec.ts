@@ -13,9 +13,7 @@ test("studio signup → setup → anonymous booking → appointment in studio", 
   await page.getByLabel("Email", { exact: true }).fill(`openbuk-${suffix}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill("OpenBuk-local-test-2026!");
   await page.getByRole("button", { name: "Start free", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Let’s make room for your first booking." })
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Studio settings" })).toBeVisible();
   await page.getByLabel("Studio name", { exact: true }).fill(`OpenBuk Test ${suffix}`);
   await page.getByLabel("Time zone", { exact: true }).fill("Europe/Berlin");
   await page.getByLabel("Service name", { exact: true }).fill("Gel manicure");

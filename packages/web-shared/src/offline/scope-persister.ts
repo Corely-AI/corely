@@ -6,6 +6,7 @@ export function canPersistQuery(query: {
 }) {
   return (
     query.queryKey[0] !== "permissions" &&
+    query.queryKey[0] !== "workspace-config" &&
     query.queryKey[0] !== "knowledge" &&
     query.meta?.persist !== false
   );

@@ -4,7 +4,7 @@
 configuration view for the existing OpenBuk client, following the
 [replacement decision](../products/corely/pilot-booking-decision.md).
 [PLAT-03 / #303](https://github.com/Corely-AI/corely/issues/303) consumes that
-configuration in the OpenBuk staff shell on Backoffice.
+configuration for OpenBuk staff workflows in Backoffice.
 
 ## Request and compatibility
 
@@ -31,8 +31,10 @@ publish an authorized contribution for `/requests/inbox` and `/knowledge`,
 respectively. Those links carry the selected workspace and interface language
 through the existing Backoffice route guard.
 
-The staff shell uses the verified workspace configuration and the existing
-owning APIs. It offers a keyboard skip link, reports unavailable sections and
+The Booking app uses the verified workspace configuration and the existing
+owning APIs inside Corely's shared shell. The Booking sidebar uses approved
+contributions and links to the People and Tasks apps. Staff bookmarks retain
+access to the corresponding experiences. The studio reports unavailable sections and
 offline status, and provides a retry on failed configuration and schedule
 reads. Current OpenBuk setup and staff invitations still use their existing
 authorization. Manual operations use their existing commands and work with AI

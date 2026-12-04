@@ -46,6 +46,15 @@ export class UpdateActivityUseCase extends BaseUseCase<UpdateActivityInput, Upda
       return err(new NotFoundError(`Activity ${input.activityId} not found`));
     }
 
+    if (
+      activity.metadata?.crmCalendarManaged === true ||
+      (input.metadata && Object.keys(input.metadata).some((key) => key.startsWith("crmCalendar")))
+    ) {
+      throw new ValidationError("Use the calendar meeting command");
+    }
+    if (input.metadata?.crmPinned !== undefined) {
+      throw new ValidationError("Use the note pin command");
+    }
     const now = this.clock.now();
     activity.updateActivity(
       {
@@ -71,7 +80,14 @@ export class UpdateActivityUseCase extends BaseUseCase<UpdateActivityInput, Upda
         errorMessage: input.errorMessage ?? undefined,
         rawProviderPayload: input.rawProviderPayload ?? undefined,
         activityDate: input.activityDate ? new Date(input.activityDate) : undefined,
-        metadata: input.metadata ?? undefined,
+        metadata: input.metadata
+          ? {
+              ...input.metadata,
+              ...(activity.metadata?.crmPinned !== undefined
+                ? { crmPinned: activity.metadata.crmPinned }
+                : {}),
+            }
+          : undefined,
       },
       now
     );

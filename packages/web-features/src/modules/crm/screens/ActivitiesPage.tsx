@@ -8,10 +8,15 @@ import { LoadingSkeleton, Button } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { ActivityCard } from "../components/ActivityCard";
+import { useCompleteCrmActivity } from "../hooks/useDeal";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 
 export default function ActivitiesPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { data: access } = useEffectivePermissions();
+  const canManage = hasPermission(access?.permissions, "crm.activities.manage");
+  const completeActivity = useCompleteCrmActivity();
 
   const {
     data: activitiesData,
@@ -30,14 +35,16 @@ export default function ActivitiesPage() {
         <h1 className="text-h1 text-foreground" data-testid="crm-activities-header">
           {t("crm.activities.title")}
         </h1>
-        <Button
-          variant="accent"
-          onClick={() => navigate("/crm/activities/new")}
-          data-testid="crm-activities-create"
-        >
-          <Plus className="h-4 w-4" />
-          {t("crm.activities.new")}
-        </Button>
+        {canManage && (
+          <Button
+            variant="accent"
+            onClick={() => navigate("/crm/activities/new")}
+            data-testid="crm-activities-create"
+          >
+            <Plus className="h-4 w-4" />
+            {t("crm.activities.new")}
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -59,7 +66,16 @@ export default function ActivitiesPage() {
       ) : (
         <div className="space-y-3">
           {activities.map((activity) => (
-            <ActivityCard key={activity.id} activity={activity} />
+            <ActivityCard
+              key={activity.id}
+              activity={activity}
+              completing={completeActivity.isPending}
+              onComplete={
+                canManage && activity.status === "OPEN"
+                  ? () => completeActivity.mutate(activity.id)
+                  : undefined
+              }
+            />
           ))}
         </div>
       )}

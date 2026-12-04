@@ -16,7 +16,6 @@ import {
 import { CreateSequenceInput, SequenceDto } from "@corely/contracts";
 import { SEQUENCE_REPO_PORT, type SequenceRepoPort } from "../../ports/sequence-repository.port";
 import { SequenceAggregate } from "../../../domain/sequence.aggregate";
-import { SequenceStepType } from "@prisma/client";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../../shared/ports/clock.port";
 import {
   ID_GENERATOR_TOKEN,
@@ -49,7 +48,7 @@ export class CreateSequenceUseCase extends BaseUseCase<CreateSequenceInput, Sequ
       tenantId: ctx.tenantId,
       sequenceId,
       stepOrder: step.stepOrder,
-      type: step.type as SequenceStepType, // Cast assuming validation ensures compatibility
+      type: step.type,
       dayDelay: step.dayDelay,
       templateSubject: step.templateSubject ?? null,
       templateBody: step.templateBody ?? null,

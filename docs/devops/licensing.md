@@ -38,6 +38,12 @@ No. Forks must remove Corely branding and choose a new name, per `TRADEMARKS.md`
 **Where are Enterprise Packs and how do I get them?**
 They are distributed separately under commercial terms. Contact **<LICENSE_EMAIL>** for access or licensing.
 
+## Third-party source records
+
+The [CRM source reuse record](../features/crm/crm-source-reuse.md) tracks source research
+and any approved future adaptation. The current record introduces no third-party source,
+assets or dependencies.
+
 ## Contact
 
 If you have licensing questions, contact **<LICENSE_EMAIL>**.

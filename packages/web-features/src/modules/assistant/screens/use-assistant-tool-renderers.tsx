@@ -1,4 +1,7 @@
 import React from "react";
+import { CrmOperationalTools } from "@corely/contracts";
+import type { ToolRendererProps } from "@corely/web-shared/shared/components/chat/ChatParts";
+import { CrmOperationalToolRenderer } from "../../crm/components/crm-operational-tool-renderer";
 import { useTranslation } from "react-i18next";
 import { type CashReportPreviewDto, type MonthlyCashReportDto } from "@corely/contracts";
 import { CashReportPreview } from "../../cash-management/components/cash-report-preview";
@@ -16,6 +19,12 @@ export const useAssistantToolRenderers = (conversationId?: string) => {
   const { t } = useTranslation();
 
   return {
+    ...Object.fromEntries(
+      Object.values(CrmOperationalTools).map((name) => [
+        name,
+        (props: ToolRendererProps) => <CrmOperationalToolRenderer {...props} />,
+      ])
+    ),
     get_cash_report_preview: (props: any) => {
       if (!props.output || typeof props.output !== "object" || !("business" in props.output)) {
         return (

@@ -12,6 +12,7 @@ import type { ExtKvPort } from "@corely/data";
 import { FakeRolePermissionGrantRepository } from "../../../testkit/fakes/fake-role-permission-grant-repo";
 import { PLATFORM_PERMISSION_KEYS } from "../../policies/platform-permissions.policy";
 import { FakeTenantRoleSeeder } from "../../../testkit/fakes/fake-tenant-role-seeder";
+import type { TransactionContext } from "@corely/kernel";
 
 const buildContext = (userId?: string, roles: string[] = []) => ({
   userId,
@@ -63,7 +64,9 @@ describe("CreateTenantUseCase", () => {
       new FakeIdGenerator("tenant-id"),
       new FakeClock(new Date("2024-01-01T00:00:00.000Z")),
       extKv,
-      roleSeeder
+      roleSeeder,
+      { withinTransaction: (work) => work({} as TransactionContext) },
+      { provisionNewTenantSalesApps: async () => {} }
     );
   });
 

@@ -19,6 +19,14 @@ export class PrismaCashWorkspaceRepository implements CashWorkspaceRepoPort {
     return getPrismaClient(this.prisma, tx);
   }
 
+  bindRegister(tenantId: string, workspaceId: string, id: string, registerId: string) {
+    return this.prisma.cashAssistantWorkspace.update({
+      where: { id, tenantId, workspaceId },
+      data: { registerId },
+      select: { registerId: true, updatedAt: true },
+    });
+  }
+
   async createWorkspace(
     data: CreateWorkspaceRecord,
     tx?: TransactionContext

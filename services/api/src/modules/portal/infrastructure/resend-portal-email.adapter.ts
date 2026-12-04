@@ -13,20 +13,20 @@ import type {
 } from "../application/ports/portal-email.port";
 
 export class ResendPortalEmailAdapter implements PortalEmailPort {
-  private resend: Resend;
+  private readonly resend?: Resend;
   private fromAddress: string;
   private replyTo?: string;
 
   constructor(apiKey?: string, fromAddress?: string, replyTo?: string) {
-    if (!apiKey) {
-      throw new Error("RESEND_API_KEY is required for portal email adapter");
-    }
-    this.resend = new Resend(apiKey);
+    this.resend = apiKey ? new Resend(apiKey) : undefined;
     this.fromAddress = fromAddress ?? "Corely <no-reply@example.com>";
     this.replyTo = replyTo ?? undefined;
   }
 
   async sendOtpCode(request: PortalOtpEmailRequest): Promise<void> {
+    if (!this.resend) {
+      throw new Error("RESEND_API_KEY is required to send a portal code");
+    }
     const props = { code: request.code, expiryMinutes: request.expiryMinutes };
     const subject = buildPortalOtpEmailSubject(props);
     const { html, text } = await renderEmail(PortalOtpEmail(props));
@@ -52,6 +52,9 @@ export class ResendPortalEmailAdapter implements PortalEmailPort {
   }
 
   async sendInvite(request: PortalInviteEmailRequest): Promise<void> {
+    if (!this.resend) {
+      throw new Error("RESEND_API_KEY is required to send a portal invite");
+    }
     const props = {
       portalUrl: request.portalUrl,
       studentName: request.studentName,

@@ -13,6 +13,13 @@ import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/c
 import { PilotSetupUseCase } from "../../workspaces/application/use-cases/pilot-setup.usecase";
 import { IdentityModule } from "../identity.module";
 import { SignUpUseCase } from "../application/use-cases/sign-up.usecase";
+import { CreateTenantUseCase } from "../application/use-cases/create-tenant.usecase";
+import { PLATFORM_PERMISSION_KEYS } from "../application/policies/platform-permissions.policy";
+import { AUDIT_PORT_TOKEN, type AuditPort } from "../application/ports/audit.port";
+import {
+  ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN,
+  type RolePermissionGrantRepositoryPort,
+} from "../application/ports/role-permission-grant-repository.port";
 import {
   PASSWORD_RESET_EMAIL_PORT,
   type PasswordResetEmailPort,
@@ -26,9 +33,11 @@ const appPaths = {
   expenses: "/expenses",
   booking: "/booking/bookings",
   sign: "/sign",
+  parties: "/customers",
+  crm: "/crm/deals",
 };
 
-describe("Sign Up integration (Postgres)", () => {
+describe("Organization provisioning integration (Postgres)", () => {
   let db: PostgresTestDb;
   let prisma: PrismaService;
   let useCase: SignUpUseCase;
@@ -143,7 +152,7 @@ describe("Sign Up integration (Postgres)", () => {
   });
 
   it.each(["PERSONAL", "COMPANY"] as const)(
-    "provides all four App Center destinations after %s workspace setup",
+    "provides the included App Center destinations after %s workspace setup",
     async (kind) => {
       const owner = await useCase.execute(
         buildSignUpInput({
@@ -157,7 +166,7 @@ describe("Sign Up integration (Postgres)", () => {
         where: { tenantId, enabled: true },
       });
       expect(installs.map(({ appId }) => appId)).toEqual(
-        expect.arrayContaining([...Object.keys(appPaths), "parties"])
+        expect.arrayContaining(Object.keys(appPaths))
       );
       const { workspace } = await module.get(CreateWorkspaceUseCase).execute({
         tenantId,
@@ -207,7 +216,7 @@ describe("Sign Up integration (Postgres)", () => {
       kind: "COMPANY",
     });
     const entitlements = module.get(TenantEntitlementsService);
-    await entitlements.updateAppEnablement(tenantId, "sign", false, userId);
+    await entitlements.updateAppEnablement(tenantId, "crm", false, userId);
 
     const email = "workspace-invitee@example.test";
     const invitations = module.get(PilotSetupUseCase);
@@ -222,11 +231,67 @@ describe("Sign Up integration (Postgres)", () => {
 
     expect(joined).toMatchObject({ tenantId, workspaceId: workspace.id });
     expect((await entitlements.getEntitlements(tenantId)).apps).toContainEqual(
-      expect.objectContaining({ appId: "sign", enabled: false })
+      expect.objectContaining({ appId: "crm", enabled: false })
     );
     expect((await entitlements.getEntitlements(invitee.tenantId)).apps).toContainEqual(
-      expect.objectContaining({ appId: "sign", enabled: true })
+      expect.objectContaining({ appId: "crm", enabled: true })
     );
+  });
+
+  it("rolls back host provisioning when the final audit write fails and allows retry", async () => {
+    const owner = await useCase.execute(buildSignUpInput({ email: "host-rollback@example.test" }));
+    const role = await prisma.role.create({ data: { tenantId: null, name: "Synthetic host" } });
+    const grants = module.get<RolePermissionGrantRepositoryPort>(
+      ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN
+    );
+    await grants.replaceAll(null, role.id, [
+      { key: PLATFORM_PERMISSION_KEYS.tenants.write, effect: "ALLOW" },
+    ]);
+    const ctx = { tenantId: null, userId: owner.userId, roles: [role.id] };
+    const input = {
+      name: "Synthetic retry",
+      slug: "synthetic-retry",
+      notes: "Synthetic tenant notes",
+      idempotencyKey: "create-synthetic-retry",
+    };
+    const snapshotProvisioning = () =>
+      prisma.$transaction([
+        prisma.tenantAppInstall.findMany({ orderBy: { id: "asc" } }),
+        prisma.tenantFeatureOverride.findMany({ orderBy: { id: "asc" } }),
+        prisma.role.findMany({ orderBy: { id: "asc" } }),
+        prisma.rolePermissionGrant.findMany({ orderBy: { id: "asc" } }),
+        prisma.extKv.findMany({ orderBy: { id: "asc" } }),
+        prisma.auditLog.findMany({ orderBy: { id: "asc" } }),
+        prisma.outboxEvent.findMany({ orderBy: { id: "asc" } }),
+        prisma.idempotencyKey.findMany({ orderBy: { id: "asc" } }),
+      ]);
+    const beforeFailure = await snapshotProvisioning();
+    const audit = vi
+      .spyOn(module.get<AuditPort>(AUDIT_PORT_TOKEN), "write")
+      .mockRejectedValueOnce(new Error("Synthetic audit failure"));
+    const createTenant = module.get(CreateTenantUseCase);
+    try {
+      await expect(createTenant.execute(input, ctx)).rejects.toThrow("Synthetic audit failure");
+      expect(await prisma.tenant.findUnique({ where: { slug: input.slug } })).toBeNull();
+      expect(await snapshotProvisioning()).toEqual(beforeFailure);
+      const { tenant } = await createTenant.execute(input, ctx);
+      expect(
+        await prisma.tenantAppInstall.findMany({
+          where: { tenantId: tenant.id },
+          orderBy: { appId: "asc" },
+          select: { appId: true, enabled: true },
+        })
+      ).toEqual([
+        { appId: "crm", enabled: true },
+        { appId: "parties", enabled: true },
+      ]);
+      expect(
+        (await module.get(TenantEntitlementsService).getEntitlements(tenant.id)).apps
+      ).toContainEqual(expect.objectContaining({ appId: "crm", enabled: true }));
+      expect((await createTenant.execute(input, ctx)).tenant.id).toBe(tenant.id);
+    } finally {
+      audit.mockRestore();
+    }
   });
 
   it("rolls back signup and partial app installs when provisioning fails", async () => {
@@ -238,7 +303,8 @@ describe("Sign Up integration (Postgres)", () => {
     const enable = module.get(EnableAppUseCase);
     const execute = enable.execute.bind(enable);
     const fail = vi.spyOn(enable, "execute").mockImplementation(async (command, tx) => {
-      if (command.appId === "sign") {
+      if (command.appId === "crm") {
+        await execute(command, tx);
         throw new Error("App provisioning unavailable");
       }
       return execute(command, tx);
@@ -252,7 +318,11 @@ describe("Sign Up integration (Postgres)", () => {
     expect(await prisma.tenant.findUnique({ where: { slug: "rollbacksignup" } })).toBeNull();
     expect(await prisma.user.findUnique({ where: { email: input.email } })).toBeNull();
     const retry = await useCase.execute(input);
-    expect(await prisma.tenantAppInstall.count({ where: { tenantId: retry.tenantId } })).toBe(5);
+    const installed = await prisma.tenantAppInstall.findMany({
+      where: { tenantId: retry.tenantId },
+      select: { appId: true },
+    });
+    expect(installed.map(({ appId }) => appId).sort()).toEqual(Object.keys(appPaths).sort());
   });
 
   it("is idempotent - returns same result for duplicate idempotency key", async () => {

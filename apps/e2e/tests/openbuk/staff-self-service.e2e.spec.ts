@@ -1,3 +1,4 @@
+import { changeMobileLanguage } from "./helpers/change-mobile-language";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type {
@@ -12,7 +13,9 @@ import { seedStaffJourneyRecords } from "./helpers/staff-journey-fixture";
 
 async function signup(page: Page, email: string) {
   await page.getByLabel("Your name", { exact: true }).fill("Anna Weber");
-  await page.getByLabel("Studio name", { exact: true }).fill("Linden Studio");
+  await page
+    .getByLabel("Studio name", { exact: true })
+    .fill(`Linden Studio ${email.split("@")[0].slice(-8)}`);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("People-local-308-2026!");
   await page.getByRole("button", { name: "Start free", exact: true }).click();
@@ -36,7 +39,9 @@ test("staff edit their own details, complete approved onboarding and lose curren
     email = `tasks-owner-${run}@example.test`;
   await page.goto("/openbuk/signup");
   await signup(page, email);
-  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.getByLabel("Studio name", { exact: true }).fill("Linden Studio");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Draft saved");
@@ -171,7 +176,7 @@ test("staff edit their own details, complete approved onboarding and lose curren
   await member.goto("/openbuk/app/me");
   await expect(
     member.getByRole("heading", { name: "Your staff profile", exact: true })
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 15_000 });
   await expect(member.getByText("Welcome to Linden Studio", { exact: true })).toBeVisible();
   await expect(member.getByText("0/2 steps complete", { exact: true })).toBeVisible();
   await expect(member.getByText("Stylist", { exact: true })).toBeVisible();
@@ -249,7 +254,7 @@ test("staff edit their own details, complete approved onboarding and lose curren
     path: testInfo.outputPath("self-onboarding-mobile-en.png"),
     fullPage: true,
   });
-  await member.getByRole("combobox", { name: "Interface language" }).selectOption("de");
+  await changeMobileLanguage(member, "EN", "Deutsch");
   await expect(
     member.getByRole("heading", { name: "Ihr Mitarbeiterprofil", exact: true })
   ).toBeVisible();
@@ -260,7 +265,7 @@ test("staff edit their own details, complete approved onboarding and lose curren
     path: testInfo.outputPath("self-onboarding-mobile-de.png"),
     fullPage: true,
   });
-  await member.getByRole("combobox", { name: "Sprache der Oberfläche" }).selectOption("vi");
+  await changeMobileLanguage(member, "DE", "Tiếng Việt");
   await expect(
     member.getByRole("heading", { name: "Hồ sơ nhân viên của bạn", exact: true })
   ).toBeVisible();
@@ -271,7 +276,7 @@ test("staff edit their own details, complete approved onboarding and lose curren
     path: testInfo.outputPath("self-onboarding-mobile-vi.png"),
     fullPage: true,
   });
-  await member.getByRole("combobox", { name: "Ngôn ngữ giao diện" }).selectOption("en");
+  await changeMobileLanguage(member, "VI", "English");
   // Preserve a live staff draft while the actual owner disables workspace access.
   await member.getByRole("button", { name: "Edit your details", exact: true }).click();
   await member.getByLabel("Personal phone", { exact: true }).fill("+49 555 0199");

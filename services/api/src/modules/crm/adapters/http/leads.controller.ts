@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import { CreateLeadUseCase } from "../../application/use-cases/create-lead/create-lead.usecase";
 import { ConvertLeadUseCase } from "../../application/use-cases/convert-lead/convert-lead.usecase";
@@ -7,12 +17,19 @@ import { GetLeadUseCase } from "../../application/use-cases/get-lead/get-lead.us
 import { CreateLeadInputSchema, ConvertLeadInputSchema } from "@corely/contracts";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  RbacGuard,
+  RequirePermission,
+  hasAuthorizedPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
+
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/leads")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class LeadsController {
   constructor(
     private readonly createLead: CreateLeadUseCase,
@@ -30,14 +47,35 @@ export class LeadsController {
     return mapResultToHttp(result);
   }
 
-  @Post(":id/convert")
-  @RequirePermission("crm.deals.manage")
+  @Post([":id/convert", ":id/convert-with-deal"])
+  @RequirePermission("crm.deals.manage", "party.customers.read")
   async convert(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
-    // Merge id into input
-    const rawInput = { ...(body as any), leadId: id };
-    const input = ConvertLeadInputSchema.parse(rawInput);
+    return this.runConversion(req, id, body, true);
+  }
+
+  @Post(":id/convert-without-deal")
+  @RequirePermission("crm.deals.manage", "party.customers.read")
+  async convertWithoutDeal(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
+    return this.runConversion(req, id, body, false);
+  }
+
+  private async runConversion(req: Request, id: string, body: unknown, createDeal: boolean) {
+    const input = ConvertLeadInputSchema.parse({
+      ...(body as Record<string, unknown>),
+      leadId: id,
+    });
+    if (input.createDeal !== undefined && input.createDeal !== createDeal) {
+      throw new BadRequestException("The selected conversion route does not match createDeal");
+    }
     const ctx = buildUseCaseContext(req);
-    const result = await this.convertLead.execute(input, ctx);
+    const result = await this.convertLead.execute(
+      {
+        ...input,
+        createDeal,
+        canCreateContact: hasAuthorizedPermission(req, "party.customers.manage"),
+      },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 

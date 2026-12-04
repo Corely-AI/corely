@@ -43,7 +43,7 @@ import { TaxProfileRepoPort } from "../../../tax/domain/ports/tax-profile-repo.p
 import { TaxRateRepoPort } from "../../../tax/domain/ports/tax-rate-repo.port";
 import { resolveCashEntryTax, type CashEntryTaxSnapshot } from "../../domain/cash-entry-tax";
 import type { NormalizedCashEntryCommand } from "../../domain/cash-entry-rules";
-import { Prisma } from "@prisma/client";
+import { isDatabaseUniqueConstraintError } from "../../../../shared/infrastructure/database-errors";
 
 const ACTION_KEY = "cash-management.entry.create";
 
@@ -367,11 +367,7 @@ export class CreateCashEntryUseCase extends BaseUseCase<
         return created;
       });
     } catch (error) {
-      if (
-        input.idempotencyKey &&
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
+      if (input.idempotencyKey && isDatabaseUniqueConstraintError(error)) {
         const existing = await this.entryRepo.findEntryByIdempotencyKey(
           tenantId,
           workspaceId,

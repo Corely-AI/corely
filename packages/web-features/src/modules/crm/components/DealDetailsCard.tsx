@@ -15,6 +15,7 @@ interface DealDetailsCardProps {
   deal: DealDto;
   onSave: (patch: { notes?: string; probability?: number; expectedCloseDate?: string }) => void;
   isSaving?: boolean;
+  readOnly?: boolean;
   editing?: boolean;
   onEditingChange?: (editing: boolean) => void;
 }
@@ -23,6 +24,7 @@ export const DealDetailsCard: React.FC<DealDetailsCardProps> = ({
   deal,
   onSave,
   isSaving,
+  readOnly = false,
   editing,
   onEditingChange,
 }) => {
@@ -88,35 +90,37 @@ export const DealDetailsCard: React.FC<DealDetailsCardProps> = ({
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-4">
         <CardTitle>{t("common.details")}</CardTitle>
-        <div className="flex gap-2">
-          {isEditing ? (
-            <>
+        {!readOnly && (
+          <div className="flex gap-2">
+            {isEditing ? (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => (onEditingChange ? onEditingChange(false) : setIsEditing(false))}
+                >
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={form.handleSubmit(onSubmit)}
+                  disabled={isSaving}
+                  data-testid="save-deal-details"
+                >
+                  {isSaving ? t("common.saving") : t("common.save")}
+                </Button>
+              </>
+            ) : (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                onClick={() => (onEditingChange ? onEditingChange(false) : setIsEditing(false))}
+                onClick={() => (onEditingChange ? onEditingChange(true) : setIsEditing(true))}
               >
-                {t("common.cancel")}
+                {t("common.edit")}
               </Button>
-              <Button
-                size="sm"
-                onClick={form.handleSubmit(onSubmit)}
-                disabled={isSaving}
-                data-testid="save-deal-details"
-              >
-                {isSaving ? t("common.saving") : t("common.save")}
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => (onEditingChange ? onEditingChange(true) : setIsEditing(true))}
-            >
-              {t("common.edit")}
-            </Button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
         {isEditing ? (
@@ -184,7 +188,7 @@ export const DealDetailsCard: React.FC<DealDetailsCardProps> = ({
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
-                <p className="text-muted-foreground">{t("crm.deals.probability")}</p>
+                <p className="text-muted-foreground">{t("crm.deals.probabilityLabel")}</p>
                 <p>
                   {deal.probability !== null
                     ? t("crm.deals.probabilityValue", { probability: deal.probability })

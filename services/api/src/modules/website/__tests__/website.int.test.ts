@@ -1,3 +1,4 @@
+import { PrismaPublicWorkspaceQuery } from "@/modules/workspaces/public";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb, stopSharedContainer, createTenant } from "@corely/testkit";
 import type { PrismaService } from "@corely/data";
@@ -232,7 +233,7 @@ describe("Website integration (Postgres)", () => {
         },
         async deleteAttributes() {},
       },
-      publicWorkspaceResolver: new PublicWorkspaceResolver(prisma),
+      publicWorkspaceResolver: new PublicWorkspaceResolver(new PrismaPublicWorkspaceQuery(prisma)),
     });
 
     const result = await useCase.execute({ host: "example.com", path: "/home", mode: "live" }, {});

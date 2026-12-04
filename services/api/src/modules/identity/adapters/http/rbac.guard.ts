@@ -10,6 +10,7 @@ import { GetEffectivePermissionsUseCase } from "../../application/use-cases/get-
 import {
   computeEffectivePermissionSet,
   hasPermission,
+  type EffectivePermissionSet,
 } from "../../../../shared/permissions/effective-permissions";
 import {
   resolveRequestContext,
@@ -18,6 +19,14 @@ import {
 import { isPlatformHostPermissionKey } from "../../application/policies/platform-permissions.policy";
 
 export const REQUIRE_PERMISSION = "require_permission";
+type PermissionRequirement = string | string[] | { anyOf: string[] };
+const requestPermissionSet = Symbol("requestPermissionSet");
+type RbacRequest = ContextAwareRequest & { [requestPermissionSet]?: EffectivePermissionSet };
+
+export function hasAuthorizedPermission(request: ContextAwareRequest, permission: string) {
+  const permissions = (request as RbacRequest)[requestPermissionSet];
+  return permissions !== undefined && hasPermission(permissions, permission);
+}
 
 @Injectable()
 export class RbacGuard implements CanActivate {
@@ -27,20 +36,22 @@ export class RbacGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const required = this.reflector.getAllAndOverride<string>(REQUIRE_PERMISSION, [
+    const required = this.reflector.getAllAndOverride<PermissionRequirement>(REQUIRE_PERMISSION, [
       context.getHandler(),
       context.getClass(),
     ]);
     if (!required) {
       return true;
     }
-    const request = context.switchToHttp().getRequest<ContextAwareRequest>();
+    const request = context.switchToHttp().getRequest<RbacRequest>();
     if (!request.user?.userId) {
       throw new ForbiddenException("User not authenticated");
     }
     // Discard a context resolved before authentication; selectors are not identity.
     const ctx = resolveRequestContext(request);
-    if (isPlatformHostPermissionKey(required) && ctx.tenantId !== null) {
+    const anyOf = typeof required === "object" && !Array.isArray(required);
+    const keys = anyOf ? required.anyOf : Array.isArray(required) ? required : [required];
+    if (keys.some(isPlatformHostPermissionKey) && ctx.tenantId !== null) {
       throw new ForbiddenException("Host scope required for platform permissions");
     }
     const { permissions } = await this.permissions.execute({
@@ -52,12 +63,24 @@ export class RbacGuard implements CanActivate {
       ...permissions.denied.map((key) => ({ key, effect: "DENY" as const })),
       ...(permissions.allowAll ? [{ key: "*", effect: "ALLOW" as const }] : []),
     ];
-    if (!hasPermission(computeEffectivePermissionSet(grants), required)) {
-      throw new ForbiddenException(`User does not have permission: ${required}`);
+    const effective = computeEffectivePermissionSet(grants);
+    request[requestPermissionSet] = effective;
+    if (anyOf) {
+      if (!keys.some((key) => hasPermission(effective, key))) {
+        throw new ForbiddenException(`User requires one of: ${keys.join(", ")}`);
+      }
+      return true;
+    }
+    const missing = keys.find((key) => !hasPermission(effective, key));
+    if (missing) {
+      throw new ForbiddenException(`User does not have permission: ${missing}`);
     }
     return true;
   }
 }
 
-export const RequirePermission = (permission: string) =>
-  SetMetadata(REQUIRE_PERMISSION, permission);
+export const RequirePermission = (permission: string, ...additional: string[]) =>
+  SetMetadata(REQUIRE_PERMISSION, additional.length ? [permission, ...additional] : permission);
+
+export const RequireAnyPermission = (permission: string, ...additional: string[]) =>
+  SetMetadata(REQUIRE_PERMISSION, { anyOf: [permission, ...additional] });

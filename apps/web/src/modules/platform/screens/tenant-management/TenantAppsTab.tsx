@@ -89,7 +89,13 @@ export function TenantAppsTab({ tenantId, catalog, entitlements, onRefresh }: Te
       const conflict = AppDependencyConflictSchema.safeParse(
         typeof cause === "object" && cause !== null && "body" in cause ? cause.body : undefined
       );
-      if (!enabled && status === 409 && conflict.success && conflict.data.dependents.length) {
+      if (
+        !enabled &&
+        app.appId !== "parties" &&
+        status === 409 &&
+        conflict.success &&
+        conflict.data.dependents.length
+      ) {
         setDisableConfirmation({ app, dependents: conflict.data.dependents });
       }
       setError(

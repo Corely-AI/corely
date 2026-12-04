@@ -1,3 +1,4 @@
+import { changeMobileLanguage } from "./helpers/change-mobile-language";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { provisionTaskApps } from "./helpers/tasks-app-fixture";
@@ -19,7 +20,9 @@ test.beforeAll(() => {
 });
 async function signup(page: Page, email: string) {
   await page.getByLabel("Your name", { exact: true }).fill("Anna Weber");
-  await page.getByLabel("Studio name", { exact: true }).fill("Linden Studio");
+  await page
+    .getByLabel("Studio name", { exact: true })
+    .fill(`Linden Studio ${email.split("@")[0].slice(-8)}`);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill("Checklist-local-314-2026!");
   await page.getByRole("button", { name: "Start free", exact: true }).click();
@@ -162,7 +165,7 @@ test("a manager publishes one recurring task, an assignee checks its steps and c
   await templateCard.getByRole("button", { name: "Resume tomorrow", exact: true }).click();
   await expect(templateCard.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("combobox", { name: "Interface language" }).selectOption("de");
+  await changeMobileLanguage(page, "EN", "Deutsch");
   await expect(
     page.getByRole("heading", { name: "Wiederkehrende Checklisten", exact: true })
   ).toBeVisible();
@@ -170,7 +173,7 @@ test("a manager publishes one recurring task, an assignee checks its steps and c
     true
   );
   await page.screenshot({ path: testInfo.outputPath("checklists-mobile-de.png"), fullPage: true });
-  await page.getByRole("combobox", { name: "Sprache der Oberfläche" }).selectOption("vi");
+  await changeMobileLanguage(page, "DE", "Tiếng Việt");
   await expect(
     page.getByRole("heading", { name: "Danh sách kiểm tra định kỳ", exact: true })
   ).toBeVisible();

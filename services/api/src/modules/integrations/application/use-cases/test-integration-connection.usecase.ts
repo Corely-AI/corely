@@ -8,6 +8,7 @@ import {
   type UseCaseError,
   ok,
   ValidationError,
+  NotFoundError,
 } from "@corely/kernel";
 import type {
   TestIntegrationConnectionInput,
@@ -33,6 +34,9 @@ export class TestIntegrationConnectionUseCase extends BaseUseCase<
     input: TestIntegrationConnectionInput,
     ctx: UseCaseContext
   ): Promise<Result<TestIntegrationConnectionOutput, UseCaseError>> {
+    const descriptor = await this.resolver.describeById(ctx.tenantId!, input.id);
+    if (!ctx.workspaceId || descriptor.toObject().workspaceId !== ctx.workspaceId)
+      {throw new NotFoundError("Integration connection not found");}
     const resolved = await this.resolver.resolveById(ctx.tenantId!, input.id);
     const { connection, secret } = resolved;
     const kind = connection.toObject().kind;

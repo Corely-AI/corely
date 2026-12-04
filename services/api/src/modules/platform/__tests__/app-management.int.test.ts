@@ -1,3 +1,6 @@
+import { TENANT_FEATURE_OVERRIDES } from "@/modules/platform-entitlements/application/tenant-feature-overrides.port";
+import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Test } from "@nestjs/testing";
@@ -69,9 +72,23 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     });
     catalog = new FeatureCatalogService(registry);
     catalog.compileCatalog();
-    service = new TenantEntitlementsService(f.prisma, catalog, enable, audit);
+    service = new TenantEntitlementsService(
+      new PrismaTenantFeatureOverrides(f.prisma),
+      catalog,
+      enable,
+      audit,
+      undefined,
+      installs
+    );
     // A second process-equivalent instance must see changes without invalidation calls.
-    const second = new TenantEntitlementsService(f.prisma, catalog, enable, audit);
+    const second = new TenantEntitlementsService(
+      new PrismaTenantFeatureOverrides(f.prisma),
+      catalog,
+      enable,
+      audit,
+      undefined,
+      installs
+    );
     observer = new TenantEntitlementService(
       installs,
       registry,
@@ -80,7 +97,12 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
     const members = new PrismaMembershipRepository(f.prisma);
     const workspaces = new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(f.prisma));
     grants = new PrismaRolePermissionGrantRepository(f.prisma);
-    const permissions = new GetEffectivePermissionsUseCase(grants, members, workspaces);
+    const permissions = new GetEffectivePermissionsUseCase(
+      grants,
+      members,
+      workspaces,
+      new PrismaUserRepository(f.prisma)
+    );
     discover = new GetAppManagementLinkUseCase(permissions);
     const role = await f.prisma.role.create({ data: { tenantId: null, name: `Host-${f.userId}` } });
     roleId = role.id;
@@ -107,9 +129,14 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
         { provide: TOKEN_SERVICE_TOKEN, useValue: tokens },
         {
           provide: AuthorizeRequestContextUseCase,
-          useValue: new AuthorizeRequestContextUseCase(members, workspaces),
+          useValue: new AuthorizeRequestContextUseCase(
+            members,
+            workspaces,
+            new PrismaUserRepository(f.prisma)
+          ),
         },
         { provide: GetEffectivePermissionsUseCase, useValue: permissions },
+        { provide: TENANT_FEATURE_OVERRIDES, useClass: PrismaTenantFeatureOverrides },
         TenantEntitlementsService,
         GetAppManagementLinkUseCase,
         { provide: PrismaService, useValue: f.prisma },
@@ -250,13 +277,13 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("host app configuration", ()
       enabled: false,
       cascade: true,
       expectedDependents: stale.body.dependents,
-    }).expect(200);
-    expect(await observer.isAppEnabled(f.tenantId, "invoices")).toBe(false);
-    expect(await observer.isAppEnabled(f.tenantId, "synthetic-dependent")).toBe(false);
-    // Existing callers may still explicitly cascade without a preview snapshot.
-    await patch(hostToken, f.tenantId, "invoices", { enabled: true }).expect(200);
-    await patch(hostToken, f.tenantId, "parties", { enabled: false, cascade: true }).expect(200);
-    expect(await observer.isAppEnabled(f.tenantId, "invoices")).toBe(false);
+    }).expect(409);
+    expect(await observer.isAppEnabled(f.tenantId, "invoices")).toBe(true);
+    expect(await observer.isAppEnabled(f.tenantId, "synthetic-dependent")).toBe(true);
+    await patch(hostToken, f.tenantId, "invoices", { enabled: false }).expect(200);
+    await patch(hostToken, f.tenantId, "synthetic-dependent", { enabled: false }).expect(200);
+    await patch(hostToken, f.tenantId, "parties", { enabled: false }).expect(200);
+    expect(await observer.isAppEnabled(f.tenantId, "parties")).toBe(false);
   });
   it("can disable a default-entitled app without creating installation records", async () => {
     await patch(hostToken, f.tenantId, "invoices", { enabled: false }).expect(200);

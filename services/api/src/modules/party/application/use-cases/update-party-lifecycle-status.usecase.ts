@@ -12,7 +12,20 @@ import {
 import type { PartyRepoPort } from "../ports/party-repository.port";
 import type { PartyLifecycleStatus } from "../../domain/party.aggregate";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
-import { type PrismaService } from "@corely/data"; // For tracking transition
+import type { PartyAggregate } from "../../domain/party.aggregate";
+
+export interface PartyLifecycleWriter {
+  updateLifecycle(
+    tenantId: string,
+    party: PartyAggregate,
+    transition: {
+      fromStatus: PartyLifecycleStatus;
+      toStatus: PartyLifecycleStatus;
+      reason?: string;
+      changedByUserId: string;
+    }
+  ): Promise<void>;
+}
 
 export interface UpdateLifecycleStatusInput {
   partyId: string;
@@ -29,7 +42,7 @@ export class UpdatePartyLifecycleStatusUseCase extends BaseUseCase<
       logger: LoggerPort;
       partyRepo: PartyRepoPort;
       audit: AuditPort;
-      prisma: PrismaService;
+      lifecycle: PartyLifecycleWriter;
     }
   ) {
     super({ logger: useCaseDeps.logger });
@@ -59,21 +72,11 @@ export class UpdatePartyLifecycleStatusUseCase extends BaseUseCase<
     party.lifecycleStatus = input.status;
 
     // Persist status update and history in a transaction
-    await this.useCaseDeps.prisma.$transaction(async (tx) => {
-      // 1. Update party record
-      await (this.useCaseDeps.partyRepo as any).updateCustomer(tenantId, party, tx);
-
-      // 2. record history transition
-      await (tx as any).partyLifecycleTransition.create({
-        data: {
-          tenantId,
-          partyId: party.id,
-          fromStatus: fromStatus as any,
-          toStatus: input.status as any,
-          reason: input.reason,
-          changedByUserId: userId || "system",
-        },
-      });
+    await this.useCaseDeps.lifecycle.updateLifecycle(tenantId, party, {
+      fromStatus,
+      toStatus: input.status,
+      reason: input.reason,
+      changedByUserId: userId || "system",
     });
 
     await this.useCaseDeps.audit.log({

@@ -3,12 +3,14 @@ import type { FC } from "react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@corely/ui";
 import type { ActivityDto } from "@corely/contracts";
 import { ActivityTypeIcon } from "./ActivityTypeIcon";
-import { Badge } from "@corely/ui";
+import { Badge, Button } from "@corely/ui";
 import { useTranslation } from "react-i18next";
 
 interface ActivityCardProps {
   activity: ActivityDto;
   onClick?: () => void;
+  onComplete?: () => void;
+  completing?: boolean;
 }
 
 const stripHtml = (value: string) =>
@@ -17,16 +19,21 @@ const stripHtml = (value: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-export const ActivityCard: FC<ActivityCardProps> = ({ activity, onClick }) => {
+export const ActivityCard: FC<ActivityCardProps> = ({
+  activity,
+  onClick,
+  onComplete,
+  completing,
+}) => {
   const uiCopy = useUiCopy("ui.crm-activitycard");
   const { t, i18n } = useTranslation();
   const bodyPreview = activity.body ? stripHtml(activity.body) : "";
   const statusColor =
     activity.status === "COMPLETED"
-      ? "bg-green-100 text-green-800"
+      ? "bg-success/10 text-foreground"
       : activity.status === "CANCELED"
-        ? "bg-gray-100 text-gray-800"
-        : "bg-blue-100 text-blue-800";
+        ? "bg-muted text-foreground"
+        : "bg-accent/10 text-foreground";
 
   return (
     <Card
@@ -52,6 +59,19 @@ export const ActivityCard: FC<ActivityCardProps> = ({ activity, onClick }) => {
               )}
             </CardDescription>
           </div>
+          {onComplete && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={completing}
+              onClick={(event) => {
+                event.stopPropagation();
+                onComplete();
+              }}
+            >
+              {t("crm.activity.complete")}
+            </Button>
+          )}
         </div>
       </CardHeader>
       {activity.body && (
@@ -60,7 +80,7 @@ export const ActivityCard: FC<ActivityCardProps> = ({ activity, onClick }) => {
 
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
             {activity.outcome && (
-              <span className="bg-slate-100 px-2 py-1 rounded-md font-medium text-slate-700">
+              <span className="bg-muted px-2 py-1 rounded-md font-medium text-muted-foreground">
                 {uiCopy("outcome") + " "}
                 {activity.outcome}
               </span>

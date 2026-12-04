@@ -1,13 +1,15 @@
 import { isPersonnelDocumentId } from "../../../../../../documents/public";
 import { NotFoundError } from "@corely/domain";
-import { type PrismaService } from "@corely/data";
+import { PrismaService } from "@corely/data";
+import { Injectable, Inject } from "@nestjs/common";
 import type { DocumentsPort } from "../../ports/documents.port";
-import { type ObjectStoragePort } from "@corely/kernel";
+import { OBJECT_STORAGE_PORT, type ObjectStoragePort } from "@corely/kernel";
 
+@Injectable()
 export class DocumentsPortAdapter implements DocumentsPort {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: ObjectStoragePort
+    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort
   ) {}
 
   async getAudioBuffer(params: {

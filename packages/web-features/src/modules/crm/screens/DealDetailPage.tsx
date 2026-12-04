@@ -1,3 +1,6 @@
+import { normalizeError } from "@corely/api-client";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -8,7 +11,6 @@ import { LoadingSkeleton, Button } from "@corely/ui";
 import { Skeleton } from "@corely/web-shared/shared/components/Skeleton";
 import { DealDetailMainContent } from "../components/DealDetailMainContent";
 import { DealDetailOverlays } from "../components/DealDetailOverlays";
-import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 import {
   dealQueryKeys,
   type TimelineFilter,
@@ -82,6 +84,11 @@ export default function DealDetailPage() {
     useState<CreateActivityToolCard | null>(null);
   const queryClient = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
+  const { data: access } = useEffectivePermissions();
+  const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
+  const canReadActivities = hasPermission(access?.permissions, "crm.activities.read");
+  const canManageActivities = hasPermission(access?.permissions, "crm.activities.manage");
+  const canManageDeal = hasPermission(access?.permissions, "crm.deals.manage");
 
   useEffect(() => {
     const markOnline = () => setIsOnline(true);
@@ -94,9 +101,20 @@ export default function DealDetailPage() {
     };
   }, []);
 
-  const stages = usePipelineStages();
   const { data: deal, isLoading, isError, refetch } = useDeal(id);
-  const { data: timelineData, isLoading: timelineLoading } = useDealTimeline(id, timelineFilter);
+  const stages = usePipelineStages(deal?.pipelineId);
+  const dealsPath = deal?.pipelineId
+    ? `/crm/deals?pipeline=${encodeURIComponent(deal.pipelineId)}`
+    : "/crm/deals";
+  const {
+    data: timelineData,
+    isLoading: timelineLoading,
+    isError: timelineError,
+    refetch: retryTimeline,
+    hasNextPage: timelineHasMore,
+    isFetchingNextPage: timelineMorePending,
+    fetchNextPage: loadMoreTimeline,
+  } = useDealTimeline(id, timelineFilter, canReadActivities);
   const { data: channels, isLoading: channelsLoading } = useCrmChannels();
   const { data: aiSettings } = useCrmAiSettings();
   const updateAiSettings = useUpdateCrmAiSettings();
@@ -106,11 +124,26 @@ export default function DealDetailPage() {
   const insightsQuery = useDealAiInsights(deal?.id, Boolean(deal?.id && aiEnabled));
   const recommendationsQuery = useDealAiRecommendations(deal?.id, Boolean(deal?.id && aiEnabled));
 
-  const { data: party } = useQuery({
-    queryKey: ["deal-party", deal?.partyId],
-    queryFn: () => customersApi.getCustomer(deal?.partyId as string),
-    enabled: Boolean(deal?.partyId),
+  const partyQuery = useQuery({
+    queryKey: [...workspaceQueryKeys.customers.all(activeWorkspaceId), "deal-party", deal?.partyId],
+    queryFn: async () => {
+      const partyId = deal?.partyId;
+      if (!partyId) {
+        return null;
+      }
+      try {
+        return { record: await customersApi.getCustomer(partyId, "CUSTOMER"), isCustomer: true };
+      } catch (error) {
+        if (!normalizeError(error).isNotFound()) {
+          throw error;
+        }
+        return { record: await customersApi.getCustomer(partyId, "CONTACT"), isCustomer: false };
+      }
+    },
+    enabled: canReadCustomers && Boolean(deal?.partyId),
+    retry: false,
   });
+  const party = canReadCustomers ? partyQuery.data?.record : undefined;
 
   const refreshInsights = useMutation({
     mutationFn: async () => {
@@ -320,7 +353,7 @@ export default function DealDetailPage() {
           type: "NOTE",
           subject,
           body,
-          partyId: deal.partyId ?? undefined,
+          partyId: canReadCustomers ? deal.partyId : undefined,
         },
       },
       {
@@ -340,10 +373,14 @@ export default function DealDetailPage() {
       return;
     }
     markLost.mutate(
-      { dealId: deal.id, reason: lostReason || t("crm.deals.deletedReason") },
+      {
+        dealId: deal.id,
+        reason: lostReason || t("crm.deals.deletedReason"),
+        expectedVersion: deal.version,
+      },
       {
         onSuccess: () => {
-          navigate("/crm/deals");
+          navigate(dealsPath);
         },
       }
     );
@@ -354,7 +391,7 @@ export default function DealDetailPage() {
       toast.error(t("crm.deals.alreadyClosed"));
       return;
     }
-    markWon.mutate(deal.id);
+    markWon.mutate({ dealId: deal.id, expectedVersion: deal.version });
   };
 
   const handleMarkLost = () => {
@@ -373,7 +410,7 @@ export default function DealDetailPage() {
       toast.error(t("crm.deals.alreadyClosed"));
       return;
     }
-    changeStage.mutate({ dealId: deal.id, stageId });
+    changeStage.mutate({ dealId: deal.id, stageId, expectedVersion: deal.version });
   };
 
   const timelineItems = useMemo(() => {
@@ -465,7 +502,10 @@ export default function DealDetailPage() {
     try {
       if (recommendation.type === "scheduleTask") {
         const card = recommendation.toolCard;
-        await crmApi.createActivity(card.payload, { idempotencyKey: card.idempotencyKey });
+        await crmApi.createActivity(
+          { ...card.payload, partyId: canReadCustomers ? card.payload.partyId : undefined },
+          { idempotencyKey: card.idempotencyKey }
+        );
         toast.success(card.title);
       } else if (recommendation.type === "draftMessage") {
         const channel = channels?.find((item) => item.key === recommendation.channel) ?? null;
@@ -478,7 +518,12 @@ export default function DealDetailPage() {
       } else if (recommendation.type === "stageMove") {
         const stageId = recommendation.toolCard.payload.stageId;
         if (stageId) {
-          await crmApi.moveDealStage(deal.id, stageId);
+          await crmApi.moveDealStage(
+            deal.id,
+            stageId,
+            deal.version,
+            recommendation.toolCard.idempotencyKey
+          );
           toast.success(uiCopy("deal-stage-updated"));
         }
       } else if (recommendation.type === "closeDateUpdate") {
@@ -491,6 +536,9 @@ export default function DealDetailPage() {
       invalidateDealData(deal.id);
       setPendingRecommendation(null);
     } catch (error) {
+      if (recommendation.type === "stageMove") {
+        await queryClient.invalidateQueries({ queryKey: dealQueryKeys.detail(deal.id) });
+      }
       toast.error(getErrorMessage(error, "Failed to apply AI recommendation"));
     }
   };
@@ -500,9 +548,13 @@ export default function DealDetailPage() {
       return;
     }
     try {
-      await crmApi.createActivity(pendingFollowUpToolCard.payload, {
-        idempotencyKey: pendingFollowUpToolCard.idempotencyKey,
-      });
+      await crmApi.createActivity(
+        {
+          ...pendingFollowUpToolCard.payload,
+          partyId: canReadCustomers ? pendingFollowUpToolCard.payload.partyId : undefined,
+        },
+        { idempotencyKey: pendingFollowUpToolCard.idempotencyKey }
+      );
       if (deal?.id) {
         invalidateDealData(deal.id);
       }
@@ -547,7 +599,7 @@ export default function DealDetailPage() {
               <Button variant="accent" onClick={() => refetch()}>
                 {t("common.retry")}
               </Button>
-              <Button variant="outline" onClick={() => navigate("/crm/deals")}>
+              <Button variant="outline" onClick={() => navigate(dealsPath)}>
                 {t("crm.deals.backToDeals")}
               </Button>
             </div>
@@ -558,12 +610,26 @@ export default function DealDetailPage() {
   }
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-deal-detail-page">
-      <div className="max-w-md">
-        <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
-      </div>
+    <div
+      className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
+      data-testid="crm-deal-detail-page"
+    >
       <DealDetailMainContent
+        canReadCustomers={canReadCustomers}
         deal={deal}
+        customerLink={
+          party
+            ? {
+                label: party.displayName,
+                href: partyQuery.data?.isCustomer
+                  ? `/customers/${party.id}`
+                  : `/crm/contacts/${party.id}`,
+              }
+            : undefined
+        }
+        canManageDeal={canManageDeal && isOpen}
+        canReadActivities={canReadActivities}
+        canManageActivities={canManageActivities}
         stages={stages}
         isOpen={isOpen}
         detailsEditing={detailsEditing}
@@ -589,6 +655,11 @@ export default function DealDetailPage() {
           )
         }
         timelineLoading={timelineLoading}
+        timelineError={timelineError}
+        onRetryTimeline={() => void retryTimeline()}
+        timelineHasMore={!!timelineHasMore}
+        timelineMorePending={timelineMorePending}
+        onLoadMoreTimeline={() => void loadMoreTimeline()}
         timelineItems={timelineItems}
         aiEnabled={aiEnabled}
         offline={offline}
@@ -683,7 +754,7 @@ export default function DealDetailPage() {
               subject,
               body,
               dealId: deal.id,
-              partyId: deal.partyId ?? undefined,
+              partyId: canReadCustomers ? deal.partyId : undefined,
               dueAt: dueAt.toISOString(),
             },
           });
@@ -693,7 +764,7 @@ export default function DealDetailPage() {
         lostReason={lostReason}
         onLostReasonChange={setLostReason}
         onConfirmMarkLost={() => {
-          markLost.mutate({ dealId: deal.id, reason: lostReason });
+          markLost.mutate({ dealId: deal.id, reason: lostReason, expectedVersion: deal.version });
           setLostDialogOpen(false);
           setLostReason("");
         }}

@@ -1,3 +1,5 @@
+import type { TransactionContext } from "@corely/kernel";
+import type { CrmTimelineFilter } from "@corely/contracts";
 import {
   type ActivityEntity,
   type ActivityStatus,
@@ -7,8 +9,11 @@ import {
 } from "../../domain/activity.entity";
 
 export type ListActivitiesFilters = {
+  recordAccess?: { deals: boolean; parties: boolean };
+  pinned?: boolean;
   leadId?: string;
   partyId?: string;
+  partyIds?: string[];
   dealId?: string;
   assignedToUserId?: string;
   status?: ActivityStatus;
@@ -58,26 +63,42 @@ export type TimelineResult = {
 };
 
 export interface ActivityRepoPort {
-  findById(tenantId: string, activityId: string): Promise<ActivityEntity | null>;
+  lock(tenantId: string, activityId: string, tx: TransactionContext): Promise<void>;
+  findById(
+    tenantId: string,
+    activityId: string,
+    tx?: TransactionContext
+  ): Promise<ActivityEntity | null>;
   list(
     tenantId: string,
     filters: ListActivitiesFilters,
     pageSize?: number,
     cursor?: string
   ): Promise<ListActivitiesResult>;
-  create(tenantId: string, activity: ActivityEntity): Promise<void>;
-  update(tenantId: string, activity: ActivityEntity): Promise<void>;
+  create(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void>;
+  update(tenantId: string, activity: ActivityEntity, tx?: TransactionContext): Promise<void>;
   getTimeline(
     tenantId: string,
     entityType: "lead" | "party" | "deal",
     entityId: string,
     pageSize?: number,
-    cursor?: string
+    cursor?: string,
+    includeRelatedDeals?: boolean,
+    includePartyRecords?: boolean,
+    filter?: CrmTimelineFilter,
+    partyIds?: string[]
   ): Promise<TimelineResult>;
+  lastCommunicationWebhookAt(
+    tenantId: string,
+    providerKey: string,
+    externalMessageId: string,
+    tx: TransactionContext
+  ): Promise<Date | null>;
   findCommunicationByExternalMessageId(
     tenantId: string,
     providerKey: string,
-    externalMessageId: string
+    externalMessageId: string,
+    tx?: TransactionContext
   ): Promise<ActivityEntity | null>;
   findCommunicationByExternalThreadId(
     tenantId: string,
@@ -89,7 +110,7 @@ export interface ActivityRepoPort {
     providerKey: string,
     recipientEmail: string
   ): Promise<ActivityEntity | null>;
-  upsertWebhookEvent(input: UpsertWebhookEventInput): Promise<boolean>;
+  upsertWebhookEvent(input: UpsertWebhookEventInput, tx?: TransactionContext): Promise<boolean>;
 }
 
 export const ACTIVITY_REPO_PORT = "crm/activity-repository";

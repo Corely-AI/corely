@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { CoachingPrepQueueQuery } from "@/modules/coaching-engagements/public";
 import { Runner, RunnerReport, TickContext } from "../../application/runner.interface";
 import { PrepFormDispatchService } from "./services/prep-form-dispatch.service";
 
@@ -11,7 +11,7 @@ export class CoachingPrepReminderRunnerService implements Runner {
   public readonly singletonLockKey = "worker:scheduler:coachingPrep";
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly sessions: CoachingPrepQueueQuery,
     private readonly prepDispatch: PrepFormDispatchService
   ) {}
 
@@ -22,26 +22,7 @@ export class CoachingPrepReminderRunnerService implements Runner {
     let skippedCount = 0;
     let errorCount = 0;
 
-    const dueSessions = await this.prisma.coachingSession.findMany({
-      where: {
-        status: "scheduled",
-        prepRequestedAt: null,
-        prepSubmittedAt: null,
-        engagement: {
-          archivedAt: null,
-          offer: {
-            prepFormTemplateJson: { not: null },
-          },
-        },
-      },
-      orderBy: { startAt: "asc" },
-      take: ctx.budgets.perRunnerMaxItems,
-      select: {
-        id: true,
-        tenantId: true,
-        workspaceId: true,
-      },
-    });
+    const dueSessions = await this.sessions.list(ctx.budgets.perRunnerMaxItems);
 
     for (const session of dueSessions) {
       if (Date.now() - startTime > ctx.budgets.perRunnerMaxMs) {

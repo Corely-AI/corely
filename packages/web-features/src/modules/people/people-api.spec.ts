@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { apiClient } from "@corely/web-shared/lib/api-client";
 const deps = vi.hoisted(() => ({
   workspace: "workspace-a" as string | null,
   request: vi.fn(async () => ({})),
@@ -35,7 +36,7 @@ describe("People request scope", () => {
 describe("Focused People request adapter", () => {
   it("leaves identity headers to the scoped session and preserves the retry key", async () => {
     deps.request.mockClear();
-    const focused = createPeopleApi({ request: deps.request }, () => "workspace-a", true);
+    const focused = createPeopleApi(apiClient, () => "workspace-a", true);
     await focused.command("/staff-id", "PATCH", { displayName: "Updated" }, "same-retry-key");
     expect(deps.request).toHaveBeenCalledWith(
       "/people/staff/staff-id",

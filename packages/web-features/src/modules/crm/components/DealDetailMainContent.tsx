@@ -1,3 +1,4 @@
+import { CrmCustomFields } from "./crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -25,9 +26,16 @@ import { DealMetaSidebar } from "./DealMetaSidebar";
 import { DealQuickActions } from "./DealQuickActions";
 import { ActivityComposer } from "./ActivityComposer";
 import { TimelineView } from "./TimelineView";
+import { CrmPinnedNotes } from "./crm-pinned-notes";
+import { SequenceEnrollmentCard } from "./SequenceEnrollmentCard";
 
 interface DealDetailMainContentProps {
   deal: DealDto;
+  customerLink?: { label: string; href: string };
+  canReadCustomers: boolean;
+  canManageDeal: boolean;
+  canReadActivities: boolean;
+  canManageActivities: boolean;
   stages: { id: string; name: string; isClosed?: boolean }[];
   isOpen: boolean;
   detailsEditing: boolean;
@@ -51,6 +59,11 @@ interface DealDetailMainContentProps {
   timelineChannels: string[];
   onToggleTimelineChannel: (channelKey: string) => void;
   timelineLoading: boolean;
+  timelineError: boolean;
+  onRetryTimeline: () => void;
+  timelineHasMore: boolean;
+  timelineMorePending: boolean;
+  onLoadMoreTimeline: () => void;
   timelineItems: TimelineItem[];
   aiEnabled: boolean;
   offline: boolean;
@@ -78,6 +91,11 @@ interface DealDetailMainContentProps {
 
 export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
   deal,
+  customerLink,
+  canReadCustomers,
+  canManageDeal,
+  canReadActivities,
+  canManageActivities,
   stages,
   isOpen,
   detailsEditing,
@@ -97,6 +115,11 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
   timelineChannels,
   onToggleTimelineChannel,
   timelineLoading,
+  timelineError,
+  onRetryTimeline,
+  timelineHasMore,
+  timelineMorePending,
+  onLoadMoreTimeline,
   timelineItems,
   aiEnabled,
   offline,
@@ -130,11 +153,11 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
         deal={deal}
         stages={stages}
         healthBadge={<DealAiHealthBadge visible={aiEnabled} health={health} />}
-        onEdit={onEditHeader}
-        onChangeStage={onChangeStage}
-        onMarkWon={onMarkWon}
-        onMarkLost={onMarkLost}
-        onDelete={onDelete}
+        onEdit={canManageDeal ? onEditHeader : undefined}
+        onChangeStage={canManageDeal ? onChangeStage : undefined}
+        onMarkWon={canManageDeal ? onMarkWon : undefined}
+        onMarkLost={canManageDeal ? onMarkLost : undefined}
+        onDelete={canManageDeal ? onDelete : undefined}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -143,81 +166,114 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             deal={deal}
             onSave={onUpdateDetails}
             isSaving={updateDealPending}
-            editing={detailsEditing}
+            editing={canManageDeal && detailsEditing}
+            readOnly={!canManageDeal}
             onEditingChange={onDetailsEditingChange}
           />
 
-          <Card>
-            <CardContent className="p-0">
-              <Tabs value={timelineFilter} onValueChange={onTimelineFilterChange}>
-                <div className="flex items-center justify-between px-6 pt-6">
-                  <div>
-                    <p className="text-lg font-semibold">{t("crm.timeline.title")}</p>
-                    <p className="text-sm text-muted-foreground">{t("crm.timeline.subtitle")}</p>
+          {canReadActivities && <CrmPinnedNotes entityType="deal" entityId={deal.id} />}
+          {canReadActivities && (
+            <Card>
+              <CardContent className="p-0">
+                <Tabs value={timelineFilter} onValueChange={onTimelineFilterChange}>
+                  <div className="flex flex-col gap-3 px-6 pt-6">
+                    <div>
+                      <p className="text-lg font-semibold">{t("crm.timeline.title")}</p>
+                      <p className="text-sm text-muted-foreground">{t("crm.timeline.subtitle")}</p>
+                    </div>
+                    <TabsList
+                      className="max-w-full justify-start overflow-x-auto"
+                      aria-label={t("crm.timeline.title")}
+                    >
+                      <TabsTrigger value="ALL">{t("crm.timeline.filters.all")}</TabsTrigger>
+                      <TabsTrigger value="NOTE">{t("crm.timeline.filters.notes")}</TabsTrigger>
+                      <TabsTrigger value="CALL">{t("crm.timeline.filters.calls")}</TabsTrigger>
+                      <TabsTrigger value="MEETING">
+                        {t("crm.timeline.filters.meetings")}
+                      </TabsTrigger>
+                      <TabsTrigger value="TASK">{t("crm.timeline.filters.tasks")}</TabsTrigger>
+                      <TabsTrigger value="COMMUNICATION">
+                        {t("crm.timeline.filters.communications")}
+                      </TabsTrigger>
+                      <TabsTrigger value="STAGE">{t("crm.timeline.filters.stage")}</TabsTrigger>
+                    </TabsList>
                   </div>
-                  <TabsList>
-                    <TabsTrigger value="ALL">{t("crm.timeline.filters.all")}</TabsTrigger>
-                    <TabsTrigger value="NOTE">{t("crm.timeline.filters.notes")}</TabsTrigger>
-                    <TabsTrigger value="CALL">{t("crm.timeline.filters.calls")}</TabsTrigger>
-                    <TabsTrigger value="MEETING">{t("crm.timeline.filters.meetings")}</TabsTrigger>
-                    <TabsTrigger value="TASK">{t("crm.timeline.filters.tasks")}</TabsTrigger>
-                    <TabsTrigger value="COMMUNICATION">
-                      {t("crm.timeline.filters.communications")}
-                    </TabsTrigger>
-                    <TabsTrigger value="STAGE">{t("crm.timeline.filters.stage")}</TabsTrigger>
-                  </TabsList>
-                </div>
-                {channels.length ? (
-                  <div className="px-6 pt-3 flex flex-wrap items-center gap-2">
-                    {channels.map((channel) => {
-                      const active = timelineChannels.includes(channel.key);
-                      return (
-                        <Button
-                          key={channel.key}
-                          type="button"
-                          variant={active ? "secondary" : "outline"}
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => onToggleTimelineChannel(channel.key)}
-                        >
-                          {channel.label}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-                <TabsContent value={timelineFilter}>
-                  <div className="p-6">
-                    {timelineLoading ? (
-                      <Skeleton className="h-24" />
-                    ) : (
-                      <TimelineView items={timelineItems} />
-                    )}
-                  </div>
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
+                  {channels.length ? (
+                    <div className="px-6 pt-3 flex flex-wrap items-center gap-2">
+                      {channels.map((channel) => {
+                        const active = timelineChannels.includes(channel.key);
+                        return (
+                          <Button
+                            key={channel.key}
+                            type="button"
+                            variant={active ? "secondary" : "outline"}
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => onToggleTimelineChannel(channel.key)}
+                          >
+                            {channel.label}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <TabsContent value={timelineFilter}>
+                    <div className="p-6">
+                      {timelineLoading ? (
+                        <Skeleton className="h-24" />
+                      ) : (
+                        <div className="space-y-3">
+                          {timelineError && (
+                            <Button variant="outline" onClick={onRetryTimeline}>
+                              {t("common.retry")}
+                            </Button>
+                          )}
+                          <TimelineView items={timelineItems} />
+                          {timelineHasMore && (
+                            <Button
+                              variant="outline"
+                              disabled={timelineMorePending}
+                              onClick={onLoadMoreTimeline}
+                            >
+                              {t("crm.notes.loadMore")}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </TabsContent>
+                </Tabs>
+              </CardContent>
+            </Card>
+          )}
 
-          <ActivityComposer dealId={deal.id} partyId={deal.partyId} />
+          {canManageActivities && (
+            <ActivityComposer
+              dealId={deal.id}
+              partyId={canReadCustomers ? deal.partyId : undefined}
+            />
+          )}
         </div>
 
         <div className="space-y-6">
-          <DealQuickActions
-            deal={deal}
-            stages={stages}
-            onChangeStage={onChangeStage}
-            onMarkWon={onMarkWon}
-            onMarkLost={onMarkLost}
-            onQuickNote={onQuickNote}
-            onDelete={onDelete}
-            disabled={quickActionsDisabled || !isOpen}
-            channels={channels}
-            channelsLoading={channelsLoading}
-            onSelectChannel={onSelectChannel}
-            contactContext={contactContext}
-          />
+          {canManageDeal && canManageActivities && (
+            <DealQuickActions
+              deal={deal}
+              stages={stages}
+              onChangeStage={onChangeStage}
+              onMarkWon={onMarkWon}
+              onMarkLost={onMarkLost}
+              onQuickNote={onQuickNote}
+              onDelete={onDelete}
+              disabled={quickActionsDisabled || !isOpen}
+              channels={channels}
+              channelsLoading={channelsLoading}
+              onSelectChannel={onSelectChannel}
+              contactContext={contactContext}
+            />
+          )}
 
+          <CrmCustomFields target={{ type: "DEALS", id: deal.id }} />
           <DealAiInsightsCard
             enabled={aiEnabled}
             offline={offline}
@@ -318,7 +374,8 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             </Card>
           ) : null}
 
-          <DealMetaSidebar deal={deal} />
+          <SequenceEnrollmentCard entityType="deal" entityId={deal.id} />
+          <DealMetaSidebar deal={deal} customerLink={customerLink} />
         </div>
       </div>
     </>

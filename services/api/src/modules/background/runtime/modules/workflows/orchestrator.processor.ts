@@ -11,13 +11,18 @@ import {
 } from "@corely/contracts";
 import { applyWorkflowEvents, restoreSnapshot, serializeSnapshot } from "@corely/core";
 import {
-  PrismaService,
   WorkflowDefinitionRepository,
   WorkflowEventRepository,
   WorkflowInstanceRepository,
   WorkflowTaskRepository,
 } from "@corely/data";
-import type { QueueJob, QueuePort, QueueSubscription } from "@corely/kernel";
+import {
+  UNIT_OF_WORK,
+  type QueueJob,
+  type QueuePort,
+  type QueueSubscription,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import { WorkflowMetricsService } from "./workflow-metrics.service";
 
 @Injectable()
@@ -27,7 +32,7 @@ export class WorkflowOrchestratorProcessor implements OnModuleInit, OnModuleDest
 
   constructor(
     @Inject(EnvService) private readonly env: EnvService,
-    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(WorkflowDefinitionRepository)
     private readonly definitions: WorkflowDefinitionRepository,
     @Inject(WorkflowInstanceRepository) private readonly instances: WorkflowInstanceRepository,
@@ -162,7 +167,7 @@ export class WorkflowOrchestratorProcessor implements OnModuleInit, OnModuleDest
       this.toTaskCreateInput(tenantId, instanceId, task, job.id)
     );
 
-    const updateResult = await this.prisma.$transaction(async (tx) => {
+    const updateResult = await this.uow.withinTransaction(async (tx) => {
       const updated = await this.instances.updateSnapshotIfCurrent(
         tenantId,
         instanceId,
@@ -175,14 +180,14 @@ export class WorkflowOrchestratorProcessor implements OnModuleInit, OnModuleDest
           completedAt: hasFinal ? now : null,
           lastError: nextStatus === "FAILED" ? JSON.stringify({ reason: "Task failed" }) : null,
         },
-        tx as any
+        tx
       );
 
       if (updated.count === 0) {
         throw new Error("Workflow instance updated concurrently");
       }
 
-      const createdTasks = await this.tasks.createTasks(taskInputs, tx as any);
+      const createdTasks = await this.tasks.createTasks(taskInputs, tx);
 
       await this.events.appendMany(
         [
@@ -195,7 +200,7 @@ export class WorkflowOrchestratorProcessor implements OnModuleInit, OnModuleDest
             payload: JSON.stringify({ taskId: task.id }),
           })),
         ],
-        tx as any
+        tx
       );
 
       return createdTasks;

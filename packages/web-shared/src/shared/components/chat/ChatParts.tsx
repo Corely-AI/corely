@@ -7,6 +7,8 @@ import { Markdown } from "@corely/web-shared/shared/components/Markdown";
 
 export type ToolRendererProps = {
   toolName: string;
+  approval?: { id: string; approved?: boolean };
+  addToolApprovalResponse?: (params: { id: string; approved: boolean }) => unknown;
   state:
     | "input-streaming"
     | "input-available"
@@ -108,7 +110,6 @@ export const renderPart = (
   }
 
   if (isToolPart(part)) {
-    console.log("ChatParts received tool part:", part);
     const inv = part.toolInvocation;
     const toolName =
       part.toolName ??
@@ -140,6 +141,8 @@ export const renderPart = (
 
       const rendered = Renderer({
         toolName,
+        approval: part.approval,
+        addToolApprovalResponse: helpers.addToolApprovalResponse,
         state: safeState,
         input,
         output,

@@ -1,5 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import { ValidationError, type TransactionContext } from "@corely/kernel";
+import { LeadStatusSchema } from "@corely/contracts";
+import type { Lead, Prisma } from "@prisma/client";
 import { LeadAggregate, LeadStatus, LeadSource } from "../../domain/lead.aggregate";
 import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-repository.port";
 
@@ -7,8 +10,8 @@ import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-rep
 export class PrismaLeadRepoAdapter implements LeadRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(tenantId: string, lead: LeadAggregate): Promise<void> {
-    await (this.prisma as any).lead.create({
+  async create(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).lead.create({
       data: {
         id: lead.id,
         tenantId,
@@ -26,13 +29,14 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
-      } as any,
+        convertedCompanyId: lead.convertedCompanyId ?? null,
+      },
     });
   }
 
-  async update(tenantId: string, lead: LeadAggregate): Promise<void> {
-    await (this.prisma as any).lead.update({
-      where: { id: lead.id },
+  async update(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).lead.update({
+      where: { id: lead.id, tenantId },
       data: {
         status: lead.status,
         ownerUserId: lead.ownerUserId,
@@ -40,12 +44,17 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
-      } as any,
+        convertedCompanyId: lead.convertedCompanyId ?? null,
+      },
     });
   }
 
-  async findById(tenantId: string, id: string): Promise<LeadAggregate | null> {
-    const row = await (this.prisma as any).lead.findFirst({
+  async findById(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<LeadAggregate | null> {
+    const row = await getPrismaClient(this.prisma, tx).lead.findFirst({
       where: { id, tenantId },
     });
     if (!row) {
@@ -55,7 +64,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
   }
 
   async findByConvertedDealId(tenantId: string, dealId: string): Promise<LeadAggregate | null> {
-    const row = await (this.prisma as any).lead.findFirst({
+    const row = await this.prisma.lead.findFirst({
       where: { tenantId, convertedDealId: dealId },
       orderBy: { updatedAt: "desc" },
     });
@@ -64,7 +73,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
 
   async findLatestByEmail(tenantId: string, email: string): Promise<LeadAggregate | null> {
     const normalizedEmail = email.trim().toLowerCase();
-    const row = await (this.prisma as any).lead.findFirst({
+    const row = await this.prisma.lead.findFirst({
       where: {
         tenantId,
         email: {
@@ -77,8 +86,13 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     return row ? this.toAggregate(row) : null;
   }
 
-  async touchLastRepliedAt(tenantId: string, id: string, repliedAt: Date): Promise<void> {
-    await (this.prisma as any).lead.updateMany({
+  async touchLastRepliedAt(
+    tenantId: string,
+    id: string,
+    repliedAt: Date,
+    tx?: TransactionContext
+  ): Promise<void> {
+    await getPrismaClient(this.prisma, tx).lead.updateMany({
       where: { id, tenantId },
       data: {
         lastRepliedAt: repliedAt,
@@ -88,18 +102,60 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
   }
 
   async list(tenantId: string, filters?: ListLeadsFilters): Promise<LeadAggregate[]> {
-    const where: any = { tenantId };
-    if (filters?.status) {
-      where.status = filters.status;
-    }
-    const rows = await (this.prisma as any).lead.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
+    const rows = await this.prisma.lead.findMany({
+      where: this.filters(tenantId, filters),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    return rows.map((r: any) => this.toAggregate(r));
+    return rows.map((row) => this.toAggregate(row));
   }
 
-  private toAggregate(row: any): LeadAggregate {
+  private filters(tenantId: string, filters?: ListLeadsFilters): Prisma.LeadWhereInput {
+    return {
+      tenantId,
+      ...(filters?.status ? { status: LeadStatusSchema.parse(filters.status) } : {}),
+    };
+  }
+
+  async listPage(
+    tenantId: string,
+    filters: Pick<ListLeadsFilters, "status">,
+    pageSize: number,
+    cursor?: string
+  ) {
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new ValidationError("Use a page size between 1 and 100");
+    }
+    const where = this.filters(tenantId, filters);
+    if (cursor) {
+      if (cursor.length > 200) {
+        throw new ValidationError("Invalid Lead cursor");
+      }
+      const boundary = await this.prisma.lead.findFirst({ where: { ...where, id: cursor } });
+      if (!boundary) {
+        throw new ValidationError("Stale Lead cursor; restart the query");
+      }
+      where.AND = [
+        {
+          OR: [
+            { createdAt: { lt: boundary.createdAt } },
+            { createdAt: boundary.createdAt, id: { lt: boundary.id } },
+          ],
+        },
+      ];
+    }
+    const rows = await this.prisma.lead.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: pageSize + 1,
+    });
+    const page = rows.slice(0, pageSize);
+    return {
+      items: page.map((row) => this.toAggregate(row)),
+      nextCursor: rows.length > pageSize ? (page.at(-1)?.id ?? null) : null,
+    };
+  }
+
+  private toAggregate(row: Lead): LeadAggregate {
     return new LeadAggregate({
       id: row.id,
       tenantId: row.tenantId,
@@ -113,6 +169,7 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
       ownerUserId: row.ownerUserId,
       convertedDealId: row.convertedDealId,
       convertedPartyId: row.convertedPartyId,
+      convertedCompanyId: row.convertedCompanyId ?? null,
       lastRepliedAt: row.lastRepliedAt,
       notes: row.notes,
       createdAt: row.createdAt,

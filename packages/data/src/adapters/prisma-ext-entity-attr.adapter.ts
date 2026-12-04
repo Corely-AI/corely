@@ -1,3 +1,5 @@
+import type { TransactionContext } from "@corely/kernel";
+import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
 import { Injectable } from "@nestjs/common";
 import type { ExtEntityAttr as PrismaExtEntityAttrRecord } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -89,8 +91,8 @@ export class PrismaExtEntityAttrAdapter implements ExtEntityAttrPort {
     });
   }
 
-  async list(input: EntityAttrListInput): Promise<EntityAttr[]> {
-    const records = await this.prisma.extEntityAttr.findMany({
+  async list(input: EntityAttrListInput, tx?: TransactionContext): Promise<EntityAttr[]> {
+    const records = await getPrismaClient(this.prisma, tx).extEntityAttr.findMany({
       where: {
         tenantId: input.tenantId,
         entityType: input.entityType,

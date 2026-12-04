@@ -14,6 +14,12 @@ import type {
 import { SyncCrmMailboxUseCase } from "./sync-crm-mailbox.usecase";
 
 class InMemoryCrmMailboxRepository implements CrmMailboxRepositoryPort {
+  async listMailboxes(): Promise<CrmMailboxDto[]> {
+    return [];
+  }
+  async listMessages(): Promise<CrmMailMessageDto[]> {
+    return [];
+  }
   public syncedMessages: NormalizedEmailMessage[] = [];
   public syncedCursor: string | null = null;
 
@@ -44,6 +50,10 @@ class InMemoryCrmMailboxRepository implements CrmMailboxRepositoryPort {
       return null;
     }
     return this.mailbox;
+  }
+
+  async findMessageById(): Promise<CrmMailMessageDto | null> {
+    return null;
   }
 
   async createOutgoingMessage(_input: {
@@ -192,7 +202,20 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
     const providerRegistry = new IntegrationProviderRegistryService();
     const providerService = new IntegrationsEmailProviderService(resolver, providerRegistry);
     const inboxPort = new IntegrationsEmailAdapter(providerService);
-    const useCase = new SyncCrmMailboxUseCase(repository, inboxPort);
+    const useCase = new SyncCrmMailboxUseCase(repository, inboxPort, {
+      assert: async () => ({
+        mailboxId: "mailbox-1",
+        version: 1,
+        ownerUserId: "user-1",
+        consentedAt: "2026-01-01T00:00:00.000Z",
+        enabled: true,
+        readerUserIds: ["user-1"],
+        senderUserIds: ["user-1"],
+        blockedRecipients: [],
+        allowRecordSharing: false,
+        syncSince: null,
+      }),
+    });
 
     const result = await useCase.execute(
       {

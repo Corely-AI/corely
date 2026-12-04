@@ -1,72 +1,55 @@
-import { Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
-  type ClockPort,
-  type LoggerPort,
-  type Result,
-  type UseCaseContext,
-  type UseCaseError,
-  ValidationError,
-  NotFoundError,
+  NoopLogger,
   RequireTenant,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
   ok,
-  err,
+  type TransactionalIdempotencyPort,
+  type UseCaseContext,
 } from "@corely/kernel";
 import type { MoveDealStageInput, MoveDealStageOutput } from "@corely/contracts";
-import type { DealRepoPort } from "../../ports/deal-repository.port";
-import type { EnrollmentRepoPort } from "../../ports/enrollment-repository.port";
 import { toDealDto } from "../../mappers/deal-dto.mapper";
+import { DealTransitionService } from "../../services/deal-transition.service";
 
 @RequireTenant()
 @Injectable()
 export class MoveDealStageUseCase extends BaseUseCase<MoveDealStageInput, MoveDealStageOutput> {
   constructor(
-    private readonly dealRepo: DealRepoPort,
-    private readonly enrollmentRepo: EnrollmentRepoPort,
-    private readonly clock: ClockPort,
-    logger: LoggerPort
+    private readonly transitions: DealTransitionService,
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
+    private readonly commands: TransactionalIdempotencyPort
   ) {
-    super({ logger });
+    super({ logger: new NoopLogger() });
   }
 
-  protected validate(input: MoveDealStageInput): MoveDealStageInput {
-    if (!input.dealId) {
-      throw new ValidationError("dealId is required");
+  protected async handle(input: MoveDealStageInput, ctx: UseCaseContext) {
+    const { idempotencyKey, dealId, newStageId, expectedVersion } = input;
+    if (idempotencyKey && !ctx.transaction) {
+      const key = JSON.stringify(["crm.deal.move-stage", ctx.tenantId, ctx.userId, idempotencyKey]);
+      const requestHash = createHash("sha256")
+        .update(JSON.stringify([dealId, newStageId, expectedVersion]))
+        .digest("hex");
+      return ok(
+        await this.commands.runTransactional(
+          key,
+          (transaction) => this.move(input, { ...ctx, transaction }),
+          requestHash
+        )
+      );
     }
-    if (!input.newStageId) {
-      throw new ValidationError("newStageId is required");
-    }
-    return input;
+    return ok(await this.move(input, ctx));
   }
 
-  protected async handle(
-    input: MoveDealStageInput,
-    ctx: UseCaseContext
-  ): Promise<Result<MoveDealStageOutput, UseCaseError>> {
-    const deal = await this.dealRepo.findById(ctx.tenantId, input.dealId);
-    if (!deal) {
-      return err(new NotFoundError(`Deal ${input.dealId} not found`));
-    }
-
-    const now = this.clock.now();
-    const previousStageId = deal.stageId;
-
-    deal.moveToStage(input.newStageId, now);
-
-    await this.dealRepo.update(ctx.tenantId, deal);
-    await this.dealRepo.recordStageTransition({
-      tenantId: ctx.tenantId,
-      dealId: deal.id,
-      fromStageId: previousStageId,
-      toStageId: input.newStageId,
-      transitionedByUserId: ctx.userId ?? null,
-      transitionedAt: now,
-    });
-
-    if (input.newStageId === "won" || input.newStageId === "lost") {
-      await this.enrollmentRepo.cancelPendingByDealContext(ctx.tenantId, deal.id);
-    }
-
-    return ok({ deal: toDealDto(deal) });
+  private async move(input: MoveDealStageInput, ctx: UseCaseContext): Promise<MoveDealStageOutput> {
+    const deal = await this.transitions.apply(
+      input.dealId,
+      input.expectedVersion,
+      { kind: "move", stageId: input.newStageId },
+      ctx,
+      input.idempotencyKey
+    );
+    return { deal: toDealDto(deal) };
   }
 }

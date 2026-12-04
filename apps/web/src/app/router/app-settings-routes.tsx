@@ -48,9 +48,11 @@ export const appSettingsRoutes = (
     <Route
       path="/settings/engagement/templates"
       element={
-        <RequirePermission permission="crm.deals.manage">
-          <EngagementTemplatesSettingsPage />
-        </RequirePermission>
+        <RequireCapability capability="crm.advanced">
+          <RequirePermission permission="crm.deals.manage">
+            <EngagementTemplatesSettingsPage />
+          </RequirePermission>
+        </RequireCapability>
       }
     />
     <Route path="/settings/classes" element={<ClassesSettingsPage />} />

@@ -78,6 +78,9 @@ export class MenuBuilderService {
     const contributionsByApp: ManifestContributionGroup[] = [];
 
     for (const appId of entitlement.getEnabledApps()) {
+      if (input.surfaceId === "crm" && appId !== "crm" && appId !== "parties") {
+        continue;
+      }
       const manifest = this.appRegistry.get(appId);
       if (
         input.launchId &&

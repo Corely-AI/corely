@@ -1,3 +1,4 @@
+import { createActiveTestUserLookup } from "../../identity/testkit/active-test-user-lookup";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
@@ -106,7 +107,11 @@ beforeAll(async () => {
     .useValue(
       new AuthGuard(
         tokens,
-        new AuthorizeRequestContextUseCase(members, new AuthorizeWorkspaceUseCase(workspaces))
+        new AuthorizeRequestContextUseCase(
+          members,
+          new AuthorizeWorkspaceUseCase(workspaces),
+          createActiveTestUserLookup()
+        )
       )
     )
     .compile();

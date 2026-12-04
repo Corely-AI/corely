@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type {
   CreateDimensionTypeInput,
   CreateDimensionValueInput,
@@ -47,7 +48,8 @@ export interface DimensionsWritePort {
     tenantId: string,
     entityType: string,
     entityId: string,
-    assignments: EntityDimensionAssignment[]
+    assignments: EntityDimensionAssignment[],
+    tx?: TransactionContext
   ): Promise<EntityDimensionsDto>;
   deleteEntityAssignments(tenantId: string, entityType: string, entityId: string): Promise<void>;
 }
@@ -63,7 +65,8 @@ export interface CustomFieldsReadPort {
   getEntityValues(
     tenantId: string,
     entityType: string,
-    entityId: string
+    entityId: string,
+    tx?: TransactionContext
   ): Promise<Record<string, unknown>>;
   resolveEntityIdsByCustomFieldFilters(
     tenantId: string,
@@ -78,7 +81,9 @@ export interface CustomFieldsWritePort {
     tenantId: string,
     entityType: string,
     entityId: string,
-    values: Record<string, unknown>
+    values: Record<string, unknown>,
+    tx?: TransactionContext,
+    preserveInactive?: boolean
   ): Promise<Record<string, unknown>>;
   deleteEntityValues(tenantId: string, entityType: string, entityId: string): Promise<void>;
 }

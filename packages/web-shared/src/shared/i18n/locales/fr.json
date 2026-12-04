@@ -1,4 +1,26 @@
 {
+  "customerWorkspace": {
+    "description": "Organisez les informations clients dans vos applications professionnelles.",
+    "allTypes": "Tous les types",
+    "INDIVIDUAL": "Personne",
+    "ORGANIZATION": "Organisation",
+    "sort": "Trier",
+    "newest": "Plus récents d’abord",
+    "includeArchived": "Inclure les archives",
+    "archive": "Archiver",
+    "loadFailed": "Impossible de charger ce client.",
+    "relatedDeals": "Opportunités associées",
+    "dealsFailed": "Impossible de charger les opportunités associées.",
+    "noDeals": "Aucune opportunité n’est encore associée à ce client.",
+    "readRequired": "Vous devez avoir accès en lecture aux clients pour en sélectionner un.",
+    "openCustomer": "Ouvrir le client",
+    "created": "Client créé.",
+    "createFailed": "Impossible de créer le client.",
+    "convertDescription": "Choisissez un client ou un contact existant, ou créez un contact à partir du prospect.",
+    "contacts": "Contacts",
+    "newContact": "Créer un contact et une opportunité",
+    "useSelected": "Utiliser la fiche sélectionnée"
+  },
   "sign": {
     "recipient": {
       "openingInvitation": "Ouverture de l’invitation…",
@@ -3092,6 +3114,7 @@
       "emptyDescription": "Gardez une trace de vos interactions et de vos tâches ici."
     },
     "activity": {
+      "complete": "Terminé",
       "newTitle": "Nouvelle activité",
       "newSubtitle": "Enregistrez une tâche, un appel ou une réunion pour maintenir votre CRM à jour.",
       "create": "Créer une activité",

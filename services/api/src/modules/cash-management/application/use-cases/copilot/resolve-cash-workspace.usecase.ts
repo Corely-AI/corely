@@ -13,13 +13,17 @@ import {
   ConflictError,
   NotFoundError,
 } from "@corely/kernel";
-import { CASH_WORKSPACE_REPO, type CashWorkspaceRepoPort } from "../../ports/cash-management.ports";
+import {
+  CASH_REGISTER_REPO,
+  CASH_WORKSPACE_REPO,
+  type CashRegisterRepoPort,
+  type CashWorkspaceRepoPort,
+} from "../../ports/cash-management.ports";
 import type {
   CashAssistantWorkspaceType,
   CashAssistantWorkspaceEntity,
 } from "../../../domain/entities";
-import { PrismaService } from "@corely/data";
-import type { Prisma } from "@prisma/client";
+import { CopilotConversationStore } from "../../../../ai-copilot/public";
 import { nanoid } from "nanoid";
 import { parseISO, startOfMonth } from "date-fns";
 
@@ -43,7 +47,9 @@ export class ResolveCashWorkspaceUseCase extends BaseUseCase<
     private readonly workspaceRepo: CashWorkspaceRepoPort,
     @Inject(UNIT_OF_WORK)
     private readonly unitOfWork: UnitOfWorkPort,
-    private readonly prisma: PrismaService
+    @Inject(CASH_REGISTER_REPO)
+    private readonly registers: Pick<CashRegisterRepoPort, "findRegisterById">,
+    private readonly conversations: CopilotConversationStore
   ) {
     super({ logger: undefined });
   }
@@ -82,9 +88,7 @@ export class ResolveCashWorkspaceUseCase extends BaseUseCase<
     }
 
     if (registerId) {
-      const reg = await this.prisma.cashRegister.findFirst({
-        where: { id: registerId, tenantId, workspaceId },
-      });
+      const reg = await this.registers.findRegisterById(tenantId, workspaceId, registerId);
       if (!reg) {
         return err(new NotFoundError("Cash register not found"));
       }
@@ -93,14 +97,11 @@ export class ResolveCashWorkspaceUseCase extends BaseUseCase<
     // 1. A supplied conversation must be an existing Copilot thread owned by this user.
     // Copilot scopes AgentRun.tenantId to workspaceId, whereas cash records use the business tenantId.
     if (conversationId) {
-      const conversation = await this.prisma.agentRun.findFirst({
-        where: {
-          id: conversationId,
-          tenantId: conversationTenantId,
-          createdByUserId: conversationUserId,
-        },
-        select: { id: true },
-      });
+      const conversation = await this.conversations.isOwned(
+        conversationId,
+        conversationTenantId,
+        conversationUserId
+      );
       if (!conversation) {
         return err(new NotFoundError("Conversation not found"));
       }
@@ -119,10 +120,12 @@ export class ResolveCashWorkspaceUseCase extends BaseUseCase<
           return ok({ workspace: existing });
         } else if (registerId) {
           // Bind legacy unbound conversation to the provided registerId
-          const updated = await this.prisma.cashAssistantWorkspace.update({
-            where: { id: existing.id },
-            data: { registerId },
-          });
+          const updated = await this.workspaceRepo.bindRegister(
+            tenantId,
+            workspaceId,
+            existing.id,
+            registerId
+          );
           return ok({
             workspace: {
               ...existing,
@@ -154,18 +157,16 @@ export class ResolveCashWorkspaceUseCase extends BaseUseCase<
     const targetConversationId = conversationId ?? nanoid();
     try {
       return await this.unitOfWork.withinTransaction(async (tx) => {
-        const pTx = tx as unknown as Prisma.TransactionClient;
-
         if (!conversationId) {
-          await pTx.agentRun.create({
-            data: {
+          await this.conversations.create(
+            {
               id: targetConversationId,
-              tenantId: conversationTenantId,
-              createdByUserId: conversationUserId,
-              status: "running",
+              workspaceId: conversationTenantId,
+              userId: conversationUserId,
               title: this.getGeneratedTitle(type, businessDate, businessMonth),
             },
-          });
+            tx
+          );
         }
 
         const created = await this.workspaceRepo.createWorkspace(

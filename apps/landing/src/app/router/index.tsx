@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/app/AppShell";
 import { FreelancerPage } from "@/modules/freelancer";
 import { CompanyPage } from "@/modules/company";
+import { CrmPage } from "@/modules/crm";
 import { DevelopersPage } from "@/modules/developers";
 import { PrivacyPage, TermsPage } from "@/modules/legal";
 import { BlogPage, BlogPostPage } from "@/modules/blog";
@@ -16,6 +17,7 @@ export const Router = () => (
       <Route element={<AppShell />}>
         <Route path="/freelancer" element={<FreelancerPage />} />
         <Route path="/company" element={<CompanyPage />} />
+        <Route path="/crm" element={<CrmPage />} />
         <Route path="/developers" element={<DevelopersPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

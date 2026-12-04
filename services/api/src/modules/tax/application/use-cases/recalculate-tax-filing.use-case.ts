@@ -14,7 +14,9 @@ import {
 } from "@corely/kernel";
 import { TaxReportRepoPort } from "../../domain/ports";
 import { GetTaxFilingDetailUseCase } from "./get-tax-filing-detail.use-case";
-import { PrismaService } from "@corely/data";
+import { FilingExpenseQuery } from "../../../expenses/public";
+import { FilingInvoiceQuery } from "../../../invoices/public";
+import { SourceTaxSnapshotWriter } from "../ports/source-tax-snapshot-writer.port";
 import type { TaxFilingActivityEvent } from "@corely/contracts";
 
 /**
@@ -22,9 +24,7 @@ import type { TaxFilingActivityEvent } from "@corely/contracts";
  *
  * Backfills tax snapshots for all source documents in the filing period,
  * emits a TaxFilingRecalculated domain event, and refreshes the detail view.
- *
- * Note: Direct PrismaService usage here is a known violation of module-boundary rules.
- * Task: move these to dedicated repo port methods in a follow-up PR.
+
  */
 @RequireTenant()
 @Injectable()
@@ -32,7 +32,9 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
   constructor(
     private readonly reportRepo: TaxReportRepoPort,
     private readonly detailUseCase: GetTaxFilingDetailUseCase,
-    private readonly prisma: PrismaService,
+    private readonly expenses: FilingExpenseQuery,
+    private readonly invoices: FilingInvoiceQuery,
+    private readonly snapshots: SourceTaxSnapshotWriter,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {
     super({ logger: null as any });
@@ -49,49 +51,25 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     }
 
     // 1. Backfill snapshots for Expenses in the period
-    const expenses = await this.prisma.expense.findMany({
-      where: {
-        tenantId: workspaceId,
-        expenseDate: { gte: report.periodStart, lte: report.periodEnd },
-        status: "APPROVED",
-      },
-    });
+    const expenses = await this.expenses.listApproved(
+      workspaceId,
+      report.periodStart,
+      report.periodEnd
+    );
 
     for (const expense of expenses) {
       const tax = expense.taxAmountCents ?? 0;
       const subtotal = expense.totalAmountCents - tax;
 
-      await this.prisma.taxSnapshot.upsert({
-        where: {
-          tenantId_sourceType_sourceId: {
-            tenantId: workspaceId,
-            sourceType: "EXPENSE",
-            sourceId: expense.id,
-          },
-        },
-        update: {
-          subtotalAmountCents: subtotal,
-          taxTotalAmountCents: tax,
-          totalAmountCents: expense.totalAmountCents,
-          currency: expense.currency,
-          calculatedAt: expense.expenseDate,
-          // packId not set here — expenses don't run through the jurisdiction pack
-        },
-        create: {
-          tenantId: workspaceId,
-          sourceType: "EXPENSE",
-          sourceId: expense.id,
-          jurisdiction: "DE",
-          regime: "STANDARD_VAT",
-          roundingMode: "PER_DOCUMENT",
-          currency: expense.currency,
-          calculatedAt: expense.expenseDate,
-          subtotalAmountCents: subtotal,
-          taxTotalAmountCents: tax,
-          totalAmountCents: expense.totalAmountCents,
-          breakdownJson: "{}",
-          version: 1,
-        },
+      await this.snapshots.upsert({
+        tenantId: workspaceId,
+        sourceType: "EXPENSE",
+        sourceId: expense.id,
+        subtotalAmountCents: subtotal,
+        taxTotalAmountCents: tax,
+        totalAmountCents: expense.totalAmountCents,
+        currency: expense.currency,
+        calculatedAt: expense.expenseDate,
       });
     }
 
@@ -209,36 +187,16 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
       ? JSON.stringify(params.invoice.taxSnapshot)
       : "{}";
 
-    await this.prisma.taxSnapshot.upsert({
-      where: {
-        tenantId_sourceType_sourceId: {
-          tenantId: params.workspaceId,
-          sourceType: "INVOICE",
-          sourceId: params.invoice.id,
-        },
-      },
-      update: {
-        subtotalAmountCents: subtotalCents,
-        taxTotalAmountCents: taxCents,
-        totalAmountCents: totalCents,
-        currency: params.invoice.currency,
-        calculatedAt: params.calculatedAt,
-      },
-      create: {
-        tenantId: params.workspaceId,
-        sourceType: "INVOICE",
-        sourceId: params.invoice.id,
-        jurisdiction: "DE",
-        regime: "STANDARD_VAT",
-        roundingMode: "PER_DOCUMENT",
-        currency: params.invoice.currency,
-        calculatedAt: params.calculatedAt,
-        subtotalAmountCents: subtotalCents,
-        taxTotalAmountCents: taxCents,
-        totalAmountCents: totalCents,
-        breakdownJson: invoiceBreakdown,
-        version: 1,
-      },
+    await this.snapshots.upsert({
+      tenantId: params.workspaceId,
+      sourceType: "INVOICE",
+      sourceId: params.invoice.id,
+      subtotalAmountCents: subtotalCents,
+      taxTotalAmountCents: taxCents,
+      totalAmountCents: totalCents,
+      currency: params.invoice.currency,
+      calculatedAt: params.calculatedAt,
+      breakdownJson: invoiceBreakdown,
     });
   }
 
@@ -247,27 +205,7 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     periodStart: Date,
     periodEnd: Date
   ): Promise<void> {
-    const invoices = await this.prisma.invoice.findMany({
-      where: {
-        tenantId: workspaceId,
-        OR: [
-          {
-            invoiceDate: { gte: periodStart, lte: periodEnd },
-          },
-          {
-            invoiceDate: null,
-            issuedAt: { gte: periodStart, lte: periodEnd },
-          },
-          {
-            invoiceDate: null,
-            issuedAt: null,
-            createdAt: { gte: periodStart, lte: periodEnd },
-          },
-        ],
-        status: { in: ["ISSUED", "SENT", "PAID"] as any[] },
-      },
-      include: { lines: true },
-    });
+    const invoices = await this.invoices.listForVat(workspaceId, periodStart, periodEnd);
 
     for (const invoice of invoices) {
       await this.upsertInvoiceSnapshot({
@@ -283,23 +221,7 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     periodStart: Date,
     periodEnd: Date
   ): Promise<void> {
-    const invoices = await this.prisma.invoice.findMany({
-      where: {
-        tenantId: workspaceId,
-        status: "PAID",
-        payments: {
-          some: {},
-        },
-      },
-      include: {
-        lines: true,
-        payments: {
-          select: {
-            paidAt: true,
-          },
-        },
-      },
-    });
+    const invoices = await this.invoices.listPaid(workspaceId);
 
     for (const invoice of invoices) {
       const finalPaymentDate = this.resolveFinalPaymentDate(invoice.payments);

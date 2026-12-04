@@ -1,3 +1,5 @@
+import { trackStudioSetupWrite, type StudioSetupAction } from "./studio-setup-writes";
+import { Button, Input } from "@corely/ui";
 import { useRef, useState, type FormEvent } from "react";
 import {
   OpenBukSetupSchema,
@@ -15,6 +17,7 @@ import { useLanguage, languageNames } from "../../shared/i18n";
 import { TeamBookingSettings } from "./team-booking-settings";
 export function SetupForm({
   workspace,
+  embedded = false,
   studio,
   draft,
   onDraftSaved,
@@ -22,11 +25,12 @@ export function SetupForm({
   onWorkspace,
 }: {
   workspace: WorkspaceDto | null;
+  embedded?: boolean;
   studio: OpenBukStudio | null;
   draft: OpenBukSetupDraft | null;
   onDraftSaved: (draft: OpenBukSetupDraft) => void;
   onSaved: (studio: OpenBukStudio) => void;
-  onWorkspace: (workspace: WorkspaceDto) => Promise<void>;
+  onWorkspace: (workspace: WorkspaceDto, action: StudioSetupAction) => Promise<boolean>;
 }) {
   const { t, locale } = useLanguage();
   const settings = draft ?? studio;
@@ -92,37 +96,44 @@ export function SetupForm({
       }
       const options = { workspaceScope: "none" } as const;
       const workspaceId = active.id;
+      const headers = { "Content-Type": "application/json", "X-Workspace-Id": workspaceId };
       if (!publish) {
-        const result = await api.request<OpenBukSetupDraftResponse>(
-          "/openbuk/setup",
-          {
-            ...json("PUT", input),
-            headers: { "Content-Type": "application/json", "X-Workspace-Id": workspaceId },
-          },
-          options
+        const result = await trackStudioSetupWrite(
+          workspaceId,
+          api.request<OpenBukSetupDraftResponse>(
+            "/openbuk/setup",
+            { ...json("PUT", input), headers },
+            options
+          )
         );
         if (!result.draft) {
           throw new Error("Draft was not saved");
         }
-        onDraftSaved(result.draft);
-        setSaved(true);
-        await onWorkspace(active);
+        if (await onWorkspace(active, "draft")) {
+          onDraftSaved(result.draft);
+          setSaved(true);
+        }
         return;
       }
-      const result = await api.request<{ studio: OpenBukStudio }>(
-        "/openbuk/studio/publish",
-        {
-          ...json("POST", input),
-          headers: { "Content-Type": "application/json", "X-Workspace-Id": workspaceId },
-        },
-        options
+      const result = await trackStudioSetupWrite(
+        workspaceId,
+        api.request<{ studio: OpenBukStudio }>(
+          "/openbuk/studio/publish",
+          { ...json("POST", input), headers },
+          options
+        )
       );
-      await onWorkspace({
-        ...active,
-        publicEnabled: true,
-        publicModules: { ...active.publicModules, booking: true },
-      });
-      onSaved(result.studio);
+      const showPublishedStudio = await onWorkspace(
+        {
+          ...active,
+          publicEnabled: true,
+          publicModules: { ...active.publicModules, booking: true },
+        },
+        "publish"
+      );
+      if (showPublishedStudio) {
+        onSaved(result.studio);
+      }
     } catch {
       const invalidZone = OpenBukSetupDraftSchema.shape.timezone.safeParse(string("timezone"));
       setError(invalidZone.success ? "setupError" : "invalidTimezone");
@@ -144,7 +155,7 @@ export function SetupForm({
     max: number
   ) => (
     <Field label={label}>
-      <input
+      <Input
         type="number"
         name={key}
         min={min}
@@ -157,8 +168,7 @@ export function SetupForm({
   );
   return (
     <section>
-      <p className="eyebrow">{t("studio")}</p>
-      <h1>{t("setup")}</h1>
+      <h1 className="text-h1 text-foreground">{t(embedded ? "settings" : "setup")}</h1>
       <p className="muted">{t("setupIntro")}</p>
       <p className="muted">{t("draftHelp")}</p>
       <form className="setup-form" onSubmit={(e) => void save(e)}>
@@ -166,7 +176,7 @@ export function SetupForm({
           <legend>{t("location")}</legend>
           <div className="form-grid">
             <Field label={t("studioName")}>
-              <input
+              <Input
                 name="studioName"
                 defaultValue={settings?.studioName ?? workspace?.name}
                 required
@@ -175,11 +185,11 @@ export function SetupForm({
             </Field>
             {!workspace ? (
               <Field label={t("country")}>
-                <input name="country" defaultValue="DE" pattern="[A-Z]{2}" required />
+                <Input name="country" defaultValue="DE" pattern="[A-Z]{2}" required />
               </Field>
             ) : null}
             <Field label={t("timezone")}>
-              <input
+              <Input
                 name="timezone"
                 defaultValue={
                   settings?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -200,7 +210,7 @@ export function SetupForm({
               </datalist>
             </Field>
             <Field label={t("currency")}>
-              <input
+              <Input
                 name="currency"
                 defaultValue={settings?.currency ?? "EUR"}
                 pattern="[A-Z]{3}"
@@ -222,7 +232,7 @@ export function SetupForm({
           <legend>{t("service")}</legend>
           <div className="form-grid">
             <Field label={t("serviceName")}>
-              <input
+              <Input
                 name="serviceName"
                 defaultValue={settings?.serviceName}
                 required
@@ -231,7 +241,7 @@ export function SetupForm({
             </Field>
             {numeric("durationMinutes", t("duration"), 45, 5, 480)}
             <Field label={t("price")}>
-              <input
+              <Input
                 name="price"
                 inputMode="decimal"
                 pattern="[0-9]+([.,][0-9]{1,2})?"
@@ -246,7 +256,7 @@ export function SetupForm({
         <fieldset>
           <legend>{t("staff")}</legend>
           <Field label={t("staffName")}>
-            <input name="staffName" defaultValue={settings?.staffName} required maxLength={120} />
+            <Input name="staffName" defaultValue={settings?.staffName} required maxLength={120} />
           </Field>
         </fieldset>
         <fieldset>
@@ -276,7 +286,7 @@ export function SetupForm({
                 </label>
                 {slot ? (
                   <>
-                    <input
+                    <Input
                       aria-label={`${dayName}: ${t("opens")}`}
                       type="time"
                       value={slot.startTime}
@@ -290,7 +300,7 @@ export function SetupForm({
                       }
                     />
                     <span>—</span>
-                    <input
+                    <Input
                       aria-label={`${dayName}: ${t("closes")}`}
                       type="time"
                       value={slot.endTime}
@@ -316,14 +326,16 @@ export function SetupForm({
           </p>
           <div className="form-grid">
             <Field label={t("blockStart")}>
-              <input type="datetime-local" ref={startRef} />
+              <Input type="datetime-local" ref={startRef} />
             </Field>
             <Field label={t("blockEnd")}>
-              <input type="datetime-local" ref={endRef} />
+              <Input type="datetime-local" ref={endRef} />
             </Field>
           </div>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             className="button secondary small"
             onClick={() => {
               const a = startRef.current?.value;
@@ -337,20 +349,22 @@ export function SetupForm({
             }}
           >
             {t("addBlock")}
-          </button>
+          </Button>
           {blocks.map((b, i) => (
             <div className="block-row" key={`${b.startAt}-${i}`}>
               <span>
                 {new Date(b.startAt).toLocaleString(locale)} —{" "}
                 {new Date(b.endAt).toLocaleString(locale)}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 className="text-button"
                 onClick={() => setBlocks(blocks.filter((_, n) => n !== i))}
               >
                 {t("remove")}
-              </button>
+              </Button>
             </div>
           ))}
         </fieldset>
@@ -363,7 +377,8 @@ export function SetupForm({
         {error ? <ErrorMessage message={error} /> : null}
         {saved ? <p role="status">{t("draftSaved")}</p> : null}
         <div className="actions">
-          <button
+          <Button
+            variant="outline"
             className="button secondary"
             type="submit"
             value="draft"
@@ -371,10 +386,16 @@ export function SetupForm({
             disabled={pending}
           >
             {pending ? t("saving") : t("saveDraft")}
-          </button>
-          <button className="button" type="submit" value="publish" disabled={pending}>
+          </Button>
+          <Button
+            variant="accent"
+            className="button"
+            type="submit"
+            value="publish"
+            disabled={pending}
+          >
             {pending ? t("saving") : t("publish")} ↗
-          </button>
+          </Button>
         </div>
       </form>
       {workspace?.publicEnabled && workspace.publicModules?.booking && studio ? (

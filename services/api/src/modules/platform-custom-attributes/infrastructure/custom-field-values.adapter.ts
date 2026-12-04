@@ -1,5 +1,12 @@
+import type { TransactionContext } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
-import { PrismaService, EXT_ENTITY_ATTR_PORT, type ExtEntityAttrPort } from "@corely/data";
+import {
+  PrismaService,
+  getPrismaClient,
+  type PrismaTransactionClient,
+  EXT_ENTITY_ATTR_PORT,
+  type ExtEntityAttrPort,
+} from "@corely/data";
 import {
   ValidationFailedError,
   buildCustomFieldIndexes,
@@ -25,14 +32,22 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
   async getEntityValues(
     tenantId: string,
     entityType: string,
-    entityId: string
+    entityId: string,
+    transaction?: TransactionContext
   ): Promise<Record<string, unknown>> {
-    const attrs = await this.extEntityAttr.list({
-      tenantId,
-      moduleId: MODULE_ID,
-      entityType,
-      entityId,
-    });
+    if (transaction) {
+      await getPrismaClient(this.prisma, transaction)
+        .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["customization.values", tenantId, entityType, entityId])},0))::text`;
+    }
+    const attrs = await this.extEntityAttr.list(
+      {
+        tenantId,
+        moduleId: MODULE_ID,
+        entityType,
+        entityId,
+      },
+      ...(transaction ? ([transaction] as const) : ([] as const))
+    );
 
     const values: Record<string, unknown> = {};
     for (const attr of attrs) {
@@ -45,10 +60,13 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
     tenantId: string,
     entityType: string,
     entityId: string,
-    values: Record<string, unknown>
+    values: Record<string, unknown>,
+    transaction?: TransactionContext,
+    preserveInactive = false
   ): Promise<Record<string, unknown>> {
+    const client = getPrismaClient(this.prisma, transaction);
     const typedEntityType = entityType as CustomEntityType;
-    const definitions = await this.prisma.customFieldDefinition.findMany({
+    const definitions = await client.customFieldDefinition.findMany({
       where: {
         tenantId,
         entityType: typedEntityType,
@@ -68,13 +86,17 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
 
     const normalizedByKey = validateAndNormalizeCustomValues(definitions as any, valuesByKey);
 
-    await this.prisma.$transaction(async (tx) => {
+    const write = async (tx: PrismaTransactionClient) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["customization.values", tenantId, entityType, entityId])},0))::text`;
       await tx.extEntityAttr.deleteMany({
         where: {
           tenantId,
           moduleId: MODULE_ID,
           entityType,
           entityId,
+          ...(preserveInactive
+            ? { attrKey: { in: definitions.flatMap((field) => [field.id, field.key]) } }
+            : {}),
         },
       });
 
@@ -119,7 +141,12 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
           skipDuplicates: true,
         });
       }
-    });
+    };
+    if (transaction) {
+      await write(client);
+    } else {
+      await this.prisma.$transaction(write);
+    }
 
     const responseValues: Record<string, unknown> = {};
     for (const def of definitions) {

@@ -8,7 +8,8 @@ describe("ResolveCashWorkspaceUseCase", () => {
   let workspaceRepo: any;
   let unitOfWork: any;
   let agentRunCreate: any;
-  let prisma: any;
+  let registers: { findRegisterById: ReturnType<typeof vi.fn> };
+  let conversations: { isOwned: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -17,34 +18,24 @@ describe("ResolveCashWorkspaceUseCase", () => {
       createWorkspace: vi.fn(),
       findCanonicalWorkspace: vi.fn(),
       findWorkspaceByConversationId: vi.fn(),
+      bindRegister: vi.fn(),
     };
 
-    agentRunCreate = vi.fn();
+    agentRunCreate = vi.fn().mockResolvedValue(undefined);
     unitOfWork = {
       withinTransaction: vi
         .fn()
-        .mockImplementation(async (fn: any) =>
-          fn({ agentRun: { create: agentRunCreate.mockResolvedValue({}) } })
-        ),
+        .mockImplementation(async (fn: (tx: object) => Promise<unknown>) => fn({})),
     };
 
-    prisma = {
-      agentRun: {
-        findFirst: vi.fn(),
-      },
-      cashRegister: {
-        findFirst: vi.fn(),
-      },
-      cashAssistantWorkspace: {
-        update: vi.fn(),
-      },
-    };
+    registers = { findRegisterById: vi.fn() };
+    conversations = { isOwned: vi.fn(), create: agentRunCreate };
 
-    useCase = new ResolveCashWorkspaceUseCase(workspaceRepo, unitOfWork, prisma);
+    useCase = new ResolveCashWorkspaceUseCase(workspaceRepo, unitOfWork, registers, conversations);
   });
 
   it("creates a new workspace and conversation atomically", async () => {
-    prisma.cashRegister.findFirst.mockResolvedValue({ id: "reg-1" });
+    registers.findRegisterById.mockResolvedValue({ id: "reg-1" });
     workspaceRepo.createWorkspace.mockResolvedValue({
       id: "ws-1",
       conversationId: "conv-1",
@@ -62,19 +53,15 @@ describe("ResolveCashWorkspaceUseCase", () => {
       expect(result.value.workspace.registerId).toBe("reg-1");
     }
     expect(agentRunCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          tenantId: "ws-1",
-          createdByUserId: "user-1",
-          status: "running",
-        }),
-      })
+      expect.objectContaining({ workspaceId: "ws-1", userId: "user-1" }),
+      expect.any(Object)
     );
+    expect(workspaceRepo.createWorkspace.mock.calls[0][1]).toBe(agentRunCreate.mock.calls[0][1]);
   });
 
   it("returns existing workspace idempotently for same conversationId and registerId", async () => {
-    prisma.cashRegister.findFirst.mockResolvedValue({ id: "reg-1" });
-    prisma.agentRun.findFirst.mockResolvedValue({ id: "conv-1" });
+    registers.findRegisterById.mockResolvedValue({ id: "reg-1" });
+    conversations.isOwned.mockResolvedValue(true);
     workspaceRepo.findWorkspaceByConversationId.mockResolvedValue({
       id: "ws-1",
       conversationId: "conv-1",
@@ -95,8 +82,8 @@ describe("ResolveCashWorkspaceUseCase", () => {
   });
 
   it("returns ConflictError when attempting to rebind conversation to a different register", async () => {
-    prisma.cashRegister.findFirst.mockResolvedValue({ id: "reg-2" });
-    prisma.agentRun.findFirst.mockResolvedValue({ id: "conv-1" });
+    registers.findRegisterById.mockResolvedValue({ id: "reg-2" });
+    conversations.isOwned.mockResolvedValue(true);
     workspaceRepo.findWorkspaceByConversationId.mockResolvedValue({
       id: "ws-1",
       conversationId: "conv-1",
@@ -116,8 +103,8 @@ describe("ResolveCashWorkspaceUseCase", () => {
   });
 
   it("rejects binding a conversation that is not owned in the Copilot workspace scope", async () => {
-    prisma.cashRegister.findFirst.mockResolvedValue({ id: "reg-1" });
-    prisma.agentRun.findFirst.mockResolvedValue(null);
+    registers.findRegisterById.mockResolvedValue({ id: "reg-1" });
+    conversations.isOwned.mockResolvedValue(false);
 
     const result = await useCase.execute(
       { type: "GENERAL_HELP", conversationId: "other-users-conversation", registerId: "reg-1" },
@@ -127,18 +114,15 @@ describe("ResolveCashWorkspaceUseCase", () => {
     expect(result.ok).toBe(false);
     expect(workspaceRepo.createWorkspace).not.toHaveBeenCalled();
     expect(unitOfWork.withinTransaction).not.toHaveBeenCalled();
-    expect(prisma.agentRun.findFirst).toHaveBeenCalledWith({
-      where: {
-        id: "other-users-conversation",
-        tenantId: "ws-1",
-        createdByUserId: "user-1",
-      },
-      select: { id: true },
-    });
+    expect(conversations.isOwned).toHaveBeenCalledWith(
+      "other-users-conversation",
+      "ws-1",
+      "user-1"
+    );
   });
 
   it("returns the canonical workspace after a concurrent create conflict", async () => {
-    prisma.cashRegister.findFirst.mockResolvedValue({ id: "reg-1" });
+    registers.findRegisterById.mockResolvedValue({ id: "reg-1" });
     unitOfWork.withinTransaction.mockRejectedValue({ code: "P2002" });
     workspaceRepo.findCanonicalWorkspace.mockResolvedValue({
       id: "ws-existing",

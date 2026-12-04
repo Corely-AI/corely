@@ -229,6 +229,8 @@ catalogs:
       specifier: ^3.25.76
       version: 3.25.76
 
+packageExtensionsChecksum: sha256-qCWJ2PjFvqsZvEUXZQYi6RQR9KhEinsVZ/q6BZHvR64=
+
 patchedDependencies:
   mdast-util-from-markdown@2.0.2:
     hash: ec7155da65e703fe382625dfee1f7f854f8638d85a920e6949b1485342c7f309
@@ -681,6 +683,9 @@ importers:
       turndown-plugin-gfm:
         specifier: 'catalog:'
         version: 1.0.2
+      zod:
+        specifier: 'catalog:'
+        version: 3.25.76
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -2008,6 +2013,9 @@ importers:
       '@corely/web-shared':
         specifier: workspace:*
         version: link:../web-shared
+      '@hookform/resolvers':
+        specifier: ^3.10.0
+        version: 3.10.0(react-hook-form@7.68.0(react@18.3.1))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.90.12(react@18.3.1)
@@ -2026,6 +2034,9 @@ importers:
       react-i18next:
         specifier: ^14.1.3
         version: 14.1.3(i18next@23.16.8)(react-dom@18.3.1(react@18.3.1))(react-native@0.76.5(@babel/core@7.28.5)(@babel/preset-env@7.28.5(@babel/core@7.28.5))(@types/react@18.3.27)(react@18.3.1))(react@18.3.1)
+      react-hook-form:
+        specifier: ^7.61.1
+        version: 7.68.0(react@18.3.1)
       react-router-dom:
         specifier: ^6.30.1
         version: 6.30.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -2053,6 +2064,9 @@ importers:
       '@corely/ui':
         specifier: workspace:*
         version: link:../ui
+      '@hookform/resolvers':
+        specifier: ^3.10.0
+        version: 3.10.0(react-hook-form@7.68.0(react@18.3.1))
       '@tanstack/query-persist-client-core':
         specifier: 'catalog:'
         version: 5.91.11
@@ -2065,6 +2079,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 18.3.1(react@18.3.1)
+      react-hook-form:
+        specifier: ^7.61.1
+        version: 7.68.0(react@18.3.1)
       react-router-dom:
         specifier: ^6.30.1
         version: 6.30.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -17315,6 +17332,7 @@ snapshots:
   '@hookform/resolvers@3.10.0(react-hook-form@7.68.0(react@18.3.1))':
     dependencies:
       react-hook-form: 7.68.0(react@18.3.1)
+      zod: 3.25.76
 
   '@humanfs/core@0.19.1': {}
 

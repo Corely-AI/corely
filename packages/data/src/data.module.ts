@@ -1,5 +1,11 @@
 import { Global, Module } from "@nestjs/common";
-import { UNIT_OF_WORK, OUTBOX_PORT, AUDIT_PORT, IDEMPOTENCY_PORT } from "@corely/kernel";
+import {
+  UNIT_OF_WORK,
+  OUTBOX_PORT,
+  AUDIT_PORT,
+  IDEMPOTENCY_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
+} from "@corely/kernel";
 import { PrismaService } from "./prisma/prisma.service";
 import { PrismaUnitOfWork } from "./uow/prisma-unit-of-work.adapter";
 import { PrismaOutboxAdapter } from "./adapters/prisma-outbox.adapter";
@@ -53,6 +59,7 @@ import { EXT_KV_PORT, EXT_ENTITY_ATTR_PORT, EXT_ENTITY_LINK_PORT } from "./ports
 
     PrismaIdempotencyAdapter,
     { provide: IDEMPOTENCY_PORT, useExisting: PrismaIdempotencyAdapter },
+    { provide: TRANSACTIONAL_IDEMPOTENCY_PORT, useExisting: PrismaIdempotencyAdapter },
 
     // Extension storage ports
     PrismaExtKvAdapter,
@@ -90,6 +97,7 @@ import { EXT_KV_PORT, EXT_ENTITY_ATTR_PORT, EXT_ENTITY_LINK_PORT } from "./ports
     OUTBOX_PORT,
     AUDIT_PORT,
     IDEMPOTENCY_PORT,
+    TRANSACTIONAL_IDEMPOTENCY_PORT,
 
     // Extension storage port tokens
     EXT_KV_PORT,

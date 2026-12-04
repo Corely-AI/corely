@@ -1,6 +1,20 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import {
+  ReorderDealSchema,
+  DealPipelineIdSchema,
+  DEFAULT_DEAL_PIPELINE_ID,
   CreateDealInputSchema,
   UpdateDealInputSchema,
   MoveDealStageInputSchema,
@@ -11,21 +25,43 @@ import {
   LogMessageInputSchema,
 } from "@corely/contracts";
 import { CrmApplication } from "../../application/crm.application";
-import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
+import { DealBoardService } from "../../application/services/deal-board.service";
+import { DealPipelineService } from "../../application/deal-pipeline.service";
+import {
+  buildUseCaseContext,
+  mapResultToHttp,
+  resolveIdempotencyKey,
+} from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  RbacGuard,
+  RequireAnyPermission,
+  RequirePermission,
+  hasAuthorizedPermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
+
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/deals")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class DealsHttpController {
-  constructor(private readonly app: CrmApplication) {}
+  constructor(
+    private readonly app: CrmApplication,
+    private readonly pipeline: DealPipelineService,
+    private readonly board: DealBoardService
+  ) {}
 
   @Post()
-  @RequirePermission("crm.deals.manage")
+  @RequirePermission("crm.deals.manage", "party.customers.read")
   async create(@Body() body: unknown, @Req() req: Request) {
-    const input = CreateDealInputSchema.parse(body);
+    const parsed = CreateDealInputSchema.parse(body);
+    const input = {
+      ...parsed,
+      idempotencyKey: resolveIdempotencyKey(req) ?? parsed.idempotencyKey,
+    };
     const ctx = buildUseCaseContext(req);
     const result = await this.app.createDeal.execute(input, ctx);
     return mapResultToHttp(result).deal;
@@ -35,9 +71,12 @@ export class DealsHttpController {
   @RequirePermission("crm.deals.manage")
   async update(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = UpdateDealInputSchema.parse({
-      dealId: id,
       ...(body as Record<string, unknown>),
+      dealId: id,
     });
+    if (input.partyId !== undefined && !hasAuthorizedPermission(req, "party.customers.read")) {
+      throw new ForbiddenException("Selecting a customer requires party.customers.read");
+    }
     const ctx = buildUseCaseContext(req);
     const result = await this.app.updateDeal.execute(input, ctx);
     return mapResultToHttp(result).deal;
@@ -47,8 +86,10 @@ export class DealsHttpController {
   @RequirePermission("crm.deals.manage")
   async moveStage(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = MoveDealStageInputSchema.parse({
-      dealId: id,
       ...(body as Record<string, unknown>),
+      idempotencyKey:
+        resolveIdempotencyKey(req) ?? (body as Record<string, unknown>)?.idempotencyKey,
+      dealId: id,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.moveDealStage.execute(input, ctx);
@@ -59,8 +100,8 @@ export class DealsHttpController {
   @RequirePermission("crm.deals.manage")
   async markWon(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = MarkDealWonInputSchema.parse({
-      dealId: id,
       ...(body as Record<string, unknown>),
+      dealId: id,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.markDealWon.execute(input, ctx);
@@ -71,12 +112,37 @@ export class DealsHttpController {
   @RequirePermission("crm.deals.manage")
   async markLost(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = MarkDealLostInputSchema.parse({
-      dealId: id,
       ...(body as Record<string, unknown>),
+      dealId: id,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.markDealLost.execute(input, ctx);
     return mapResultToHttp(result).deal;
+  }
+
+  @Get("pipeline")
+  @RequireAnyPermission("crm.deals.read", "crm.deals.manage")
+  getPipeline(@Req() req: Request) {
+    const { tenantId } = buildUseCaseContext(req);
+    if (!tenantId) {
+      throw new ForbiddenException("Tenant scope required");
+    }
+    return this.pipeline.get(tenantId);
+  }
+
+  @Get("board-totals")
+  @RequirePermission("crm.deals.read")
+  getBoardTotals(@Query("pipelineId") pipelineId: string | undefined, @Req() req: Request) {
+    return this.board.totals(
+      DealPipelineIdSchema.parse(pipelineId ?? DEFAULT_DEAL_PIPELINE_ID),
+      buildUseCaseContext(req)
+    );
+  }
+
+  @Post(":id/reorder")
+  @RequirePermission("crm.deals.manage")
+  reorder(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    return this.board.reorder(id, ReorderDealSchema.parse(body), buildUseCaseContext(req));
   }
 
   @Get(":id")
@@ -90,10 +156,15 @@ export class DealsHttpController {
 
   @Get()
   @RequirePermission("crm.deals.read")
-  async list(@Query() query: any, @Req() req: Request) {
+  async list(@Query() query: Record<string, unknown>, @Req() req: Request) {
     const input = ListDealsInputSchema.parse({
       partyId: query.partyId,
       stageId: query.stageId,
+      pipelineId: query.pipelineId,
+      boardOrder: query.boardOrder === "true",
+      q: query.q,
+      sortBy: query.sortBy,
+      sortDirection: query.sortDirection,
       status: query.status,
       ownerUserId: query.ownerUserId,
       cursor: query.cursor,
@@ -105,11 +176,11 @@ export class DealsHttpController {
   }
 
   @Post(":id/messages")
-  @RequirePermission("crm.deals.manage")
+  @RequirePermission("crm.deals.manage", "crm.activities.manage", "crm.deals.read")
   async logMessage(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = LogMessageInputSchema.parse({
-      dealId: id,
       ...(body as Record<string, unknown>),
+      dealId: id,
     });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.logMessage.execute(input, ctx);

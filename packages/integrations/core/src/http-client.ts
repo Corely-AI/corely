@@ -13,6 +13,7 @@ export interface HttpRequestOptions {
   headers?: Record<string, string>;
   query?: Record<string, string | number | undefined | null>;
   body?: unknown;
+  responseType?: "json" | "none";
 }
 
 export class IntegrationsHttpClient {
@@ -60,7 +61,7 @@ export class IntegrationsHttpClient {
         );
       }
 
-      if (response.status === 204) {
+      if (response.status === 204 || options.responseType === "none") {
         return undefined as T;
       }
 

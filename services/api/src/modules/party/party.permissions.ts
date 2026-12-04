@@ -6,6 +6,12 @@ export const partyPermissions: PermissionGroup[] = [
     label: "Party",
     permissions: [
       {
+        key: "party.identities.merge",
+        group: "party",
+        label: "Merge identities",
+        description: "Review and merge customer or contact identities.",
+      },
+      {
         key: "party.customers.read",
         group: "party",
         label: "Read customers",

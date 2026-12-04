@@ -1,3 +1,4 @@
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Test } from "@nestjs/testing";
 import type { INestApplication } from "@nestjs/common";
@@ -131,8 +132,17 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("focused API access boundari
     const members = new PrismaMembershipRepository(prisma);
     const workspaceAccess = new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(prisma));
     grants = new PrismaRolePermissionGrantRepository(prisma);
-    const permissions = new GetEffectivePermissionsUseCase(grants, members, workspaceAccess);
-    const authorize = new AuthorizeRequestContextUseCase(members, workspaceAccess);
+    const permissions = new GetEffectivePermissionsUseCase(
+      grants,
+      members,
+      workspaceAccess,
+      new PrismaUserRepository(prisma)
+    );
+    const authorize = new AuthorizeRequestContextUseCase(
+      members,
+      workspaceAccess,
+      new PrismaUserRepository(prisma)
+    );
     const tokens = new JwtTokenService();
     token = tokens.generateAccessToken({
       userId,

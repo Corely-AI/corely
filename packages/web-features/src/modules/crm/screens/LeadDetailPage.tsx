@@ -1,8 +1,9 @@
+import { CrmCustomFields } from "../components/crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React, { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, User, Building, Mail, Phone, Calendar } from "lucide-react";
+import React from "react";
+import { useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { User, Building, Mail, Phone, Calendar } from "lucide-react";
 import {
   LoadingSkeleton,
   Button,
@@ -15,40 +16,16 @@ import {
   Separator,
 } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
-import { toast } from "sonner";
+import { LeadConversionDialog, ConvertedLeadLinks } from "../components/lead-conversion-dialog";
 import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 
 export default function LeadDetailPage() {
   const uiCopy = useUiCopy("ui.crm-leaddetailpage");
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [isConverting, setIsConverting] = useState(false);
-
   const { data: lead, isLoading } = useQuery({
     queryKey: ["lead", id],
     queryFn: () => crmApi.getLead(id!),
     enabled: !!id,
-  });
-
-  const convertMutation = useMutation({
-    mutationFn: () =>
-      crmApi.convertLead({
-        leadId: id!,
-        dealTitle: lead?.companyName ? `${lead.companyName} Deal` : undefined,
-      }),
-    onSuccess: (data) => {
-      toast.success(uiCopy("lead-converted-successfully"));
-      void queryClient.invalidateQueries({ queryKey: ["leads"] });
-      // Redirect to the new deal
-      if (data.deal) {
-        navigate(`/crm/deals/${data.deal.id}`);
-      }
-    },
-    onError: (error) => {
-      toast.error(uiCopy("failed-to-convert-lead"));
-      console.error(error);
-    },
   });
 
   if (isLoading) {
@@ -64,16 +41,6 @@ export default function LeadDetailPage() {
   if (!lead) {
     return <div>{uiCopy("lead-not-found")}</div>;
   }
-
-  const handleConvert = () => {
-    if (
-      confirm(
-        "Are you sure you want to convert this lead? This will create a Contact, Company (if applicable), and Deal."
-      )
-    ) {
-      convertMutation.mutate();
-    }
-  };
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-lead-detail-page">
@@ -93,18 +60,11 @@ export default function LeadDetailPage() {
           </div>
         </div>
 
-        {lead.status !== "CONVERTED" && (
-          <Button
-            onClick={handleConvert}
-            disabled={convertMutation.isPending}
-            data-testid="crm-lead-convert"
-          >
-            {convertMutation.isPending ? uiCopy("converting") : uiCopy("convert-to-deal")}
-            <ArrowRight className="ml-2 h-4 w-4" />
-          </Button>
-        )}
+        <LeadConversionDialog key={lead.id} lead={lead} />
       </div>
 
+      <ConvertedLeadLinks lead={lead} />
+      <CrmCustomFields target={{ type: "LEADS", id: lead.id }} />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-2 space-y-6">
           <Card>
@@ -142,14 +102,14 @@ export default function LeadDetailPage() {
         <div className="space-y-6">
           {lead.convertedDealId ? (
             <SequenceEnrollmentCard entityType="deal" entityId={lead.convertedDealId} />
-          ) : (
+          ) : lead.status !== "CONVERTED" ? (
             <Card>
               <CardHeader>
                 <CardTitle>{uiCopy("automation")}</CardTitle>
                 <CardDescription>{uiCopy("convert-this-lead-to")}</CardDescription>
               </CardHeader>
             </Card>
-          )}
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle>{uiCopy("contact-info")}</CardTitle>

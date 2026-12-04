@@ -64,10 +64,10 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
           size="sm"
           data-testid="workspace-switcher-trigger"
         >
-          <div className="flex items-center gap-2 text-left">
+          <div className="flex min-w-0 items-center gap-2 text-left">
             <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
             {!collapsed && (
-              <div className="flex flex-col overflow-hidden">
+              <div className="flex min-w-0 flex-col overflow-hidden">
                 <span className="text-sm font-medium leading-tight truncate">{active.name}</span>
                 <span className="text-xs text-muted-foreground truncate">
                   {active.currency ?? "—"} · {active.countryCode ?? "—"}

@@ -1,3 +1,4 @@
+import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { ArrowLeft, Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { Button } from "@corely/ui";
-import { Input } from "@corely/ui";
+import { Input, Textarea } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import type { CreateAccountInput, CrmAccountType, AccountStatus } from "@corely/contracts";
@@ -249,41 +250,41 @@ export default function AccountFormPage() {
           <CardContent className="space-y-4">
             <div>
               <Label htmlFor="accountType">{t("crm.accountForm.accountType")}</Label>
-              <select
+              <CrmSelect
                 id="accountType"
                 value={form.accountType}
-                onChange={(e) => setField("accountType", e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                onValueChange={(selectedValue) => setField("accountType", selectedValue)}
+                className="w-full"
                 data-testid="crm-account-type"
               >
-                <option value="CUSTOMER">{t("crm.accounts.type.customer")}</option>
-                <option value="VENDOR">{t("crm.accounts.type.vendor")}</option>
-                <option value="PARTNER">{t("crm.accounts.type.partner")}</option>
-                <option value="OTHER">{t("crm.accounts.type.other")}</option>
-              </select>
+                <CrmSelectItem value="CUSTOMER">{t("crm.accounts.type.customer")}</CrmSelectItem>
+                <CrmSelectItem value="VENDOR">{t("crm.accounts.type.vendor")}</CrmSelectItem>
+                <CrmSelectItem value="PARTNER">{t("crm.accounts.type.partner")}</CrmSelectItem>
+                <CrmSelectItem value="OTHER">{t("crm.accounts.type.other")}</CrmSelectItem>
+              </CrmSelect>
             </div>
             <div>
               <Label htmlFor="status">{t("common.status")}</Label>
-              <select
+              <CrmSelect
                 id="status"
                 value={form.status}
-                onChange={(e) => setField("status", e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                onValueChange={(selectedValue) => setField("status", selectedValue)}
+                className="w-full"
                 data-testid="crm-account-status"
               >
-                <option value="ACTIVE">{t("crm.accounts.status.active")}</option>
-                <option value="INACTIVE">{t("crm.accounts.status.inactive")}</option>
-                <option value="PROSPECT">{t("crm.accounts.status.prospect")}</option>
-              </select>
+                <CrmSelectItem value="ACTIVE">{t("crm.accounts.status.active")}</CrmSelectItem>
+                <CrmSelectItem value="INACTIVE">{t("crm.accounts.status.inactive")}</CrmSelectItem>
+                <CrmSelectItem value="PROSPECT">{t("crm.accounts.status.prospect")}</CrmSelectItem>
+              </CrmSelect>
             </div>
             <div>
               <Label htmlFor="notes">{t("common.notes")}</Label>
-              <textarea
+              <Textarea
                 id="notes"
                 value={form.notes}
                 onChange={(e) => setField("notes", e.target.value)}
                 rows={4}
-                className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                className="w-full"
               />
             </div>
           </CardContent>

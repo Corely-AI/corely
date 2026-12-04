@@ -16,6 +16,7 @@ export class RecommendNextStepTool implements DomainToolPort {
   inputSchema = InputSchema;
   kind: ToolKind = "server";
   appId = "crm";
+  requiredPermissions = ["crm.deals.read", "crm.activities.read"];
   needsApproval = false;
 
   constructor(
@@ -23,21 +24,29 @@ export class RecommendNextStepTool implements DomainToolPort {
     private readonly getTimeline: GetTimelineUseCase
   ) {}
 
-  execute = async (params: { tenantId: string; userId: string; input: unknown }) => {
+  execute = async (params: {
+    tenantId: string;
+    workspaceId?: string;
+    userId: string;
+    input: unknown;
+  }) => {
     const { dealId } = InputSchema.parse(params.input);
 
-    const dealResult = await this.getDeal.execute({ dealId } as any, { tenantId: params.tenantId });
-    if (!dealResult.ok) {
-      throw (dealResult as any).error;
+    const dealResult = await this.getDeal.execute(
+      { dealId },
+      { tenantId: params.tenantId, workspaceId: params.workspaceId, userId: params.userId }
+    );
+    if ("error" in dealResult) {
+      throw dealResult.error;
     }
     const deal = dealResult.value.deal;
 
     const timelineResult = await this.getTimeline.execute(
       { entityType: "deal", entityId: dealId, limit: 10 },
-      { tenantId: params.tenantId }
+      { tenantId: params.tenantId, workspaceId: params.workspaceId, userId: params.userId }
     );
-    if (!timelineResult.ok) {
-      throw (timelineResult as any).error;
+    if ("error" in timelineResult) {
+      throw timelineResult.error;
     }
     const activities = timelineResult.value.items.filter((i) => i.type === "ACTIVITY");
 

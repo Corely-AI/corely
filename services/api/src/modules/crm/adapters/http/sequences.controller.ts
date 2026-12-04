@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import { EnrollEntityInputSchema } from "@corely/contracts";
 import { EnrollEntityUseCase } from "../../application/use-cases/enroll-entity/enroll-entity.usecase";
@@ -9,12 +19,19 @@ import { ListSequencesUseCase } from "../../application/use-cases/list-sequences
 import { UpdateSequenceUseCase } from "../../application/use-cases/update-sequence/update-sequence.usecase";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  hasAuthorizedPermission,
+  RbacGuard,
+  RequirePermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AllowSurfaces } from "@/shared/surface";
+
+import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/sequences")
-@UseGuards(AuthGuard, RbacGuard)
+@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("crm")
 export class SequencesHttpController {
   constructor(
     private readonly listSequences: ListSequencesUseCase,
@@ -58,6 +75,9 @@ export class SequencesHttpController {
   @RequirePermission("crm.deals.manage")
   async enroll(@Body() body: unknown, @Req() req: Request) {
     const input = EnrollEntityInputSchema.parse(body);
+    if (input.entityType === "party" && !hasAuthorizedPermission(req, "party.customers.read")) {
+      throw new ForbiddenException("Selecting a customer requires party.customers.read");
+    }
     const result = await this.enrollEntity.execute(input, buildUseCaseContext(req));
     return mapResultToHttp(result);
   }

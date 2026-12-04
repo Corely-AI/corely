@@ -1,3 +1,7 @@
+import { paymentProviders } from "./coaching-payment.providers";
+import { sessionProviders } from "./coaching-session.providers";
+import { PublicCoachingScopeQuery } from "./application/ports/public-coaching-scope-query.port";
+import { PrismaPublicCoachingScopeQuery } from "./infrastructure/persist/prisma-public-coaching-scope.query";
 import { Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { GcsObjectStorageAdapter } from "@corely/storage";
@@ -20,7 +24,6 @@ import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adap
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { IdentityModule } from "../identity/identity.module";
 import { PartyModule } from "../party/party.module";
-import { PartyApplication } from "../party/application/party.application";
 import {
   CUSTOMER_QUERY_PORT,
   type CustomerQueryPort,
@@ -28,7 +31,6 @@ import {
 import { DocumentsModule } from "../documents/documents.module";
 import { DocumentsApplication } from "../documents/application/documents.application";
 import { InvoicesModule } from "../invoices/invoices.module";
-import { InvoicesApplication } from "../invoices/application/invoices.application";
 import { PlatformModule } from "../platform/platform.module";
 import { CoachingEngagementsApplication } from "./application/coaching-engagements.application";
 import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
@@ -86,6 +88,7 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
     CoachingEngagementsWebhookController,
   ],
   providers: [
+    { provide: PublicCoachingScopeQuery, useClass: PrismaPublicCoachingScopeQuery },
     NativeCoachingAgreements,
     NestLoggerAdapter,
     PrismaCoachingEngagementRepositoryAdapter,
@@ -250,121 +253,7 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
         NestLoggerAdapter,
       ],
     },
-    {
-      provide: CreateCoachingCheckoutSessionUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        paymentProviders: CoachingPaymentProviderRegistryService,
-        customerQuery: CustomerQueryPort,
-        idGenerator: IdGeneratorPort,
-        clock: ClockPort,
-        audit: AuditPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new CreateCoachingCheckoutSessionUseCase({
-          logger,
-          repo,
-          paymentProviders,
-          customerQuery,
-          idGenerator,
-          clock,
-          audit,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        CoachingPaymentProviderRegistryService,
-        CUSTOMER_QUERY_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        NestLoggerAdapter,
-      ],
-    },
-    {
-      provide: StartCoachingPublicBookingUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        party: PartyApplication,
-        bookEngagement: BookCoachingEngagementUseCase,
-        paymentProviders: CoachingPaymentProviderRegistryService,
-        idGenerator: IdGeneratorPort,
-        clock: ClockPort,
-        audit: AuditPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new StartCoachingPublicBookingUseCase({
-          logger,
-          repo,
-          party,
-          bookEngagement,
-          paymentProviders,
-          idGenerator,
-          clock,
-          audit,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        PartyApplication,
-        BookCoachingEngagementUseCase,
-        CoachingPaymentProviderRegistryService,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        NestLoggerAdapter,
-      ],
-    },
-    ProcessCoachingPaymentWebhookUseCase,
-    {
-      provide: RefundCoachingPaymentUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        paymentProviders: CoachingPaymentProviderRegistryService,
-        idGenerator: IdGeneratorPort,
-        clock: ClockPort,
-        audit: AuditPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new RefundCoachingPaymentUseCase({
-          logger,
-          repo,
-          paymentProviders,
-          idGenerator,
-          clock,
-          audit,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        CoachingPaymentProviderRegistryService,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        NestLoggerAdapter,
-      ],
-    },
-    {
-      provide: ResendCoachingInvoiceUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        invoices: InvoicesApplication,
-        clock: ClockPort,
-        audit: AuditPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new ResendCoachingInvoiceUseCase({
-          logger,
-          repo,
-          invoices,
-          clock,
-          audit,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        InvoicesApplication,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        NestLoggerAdapter,
-      ],
-    },
+    ...paymentProviders,
     {
       provide: GetCoachingContractViewUseCase,
       useFactory: (
@@ -412,120 +301,7 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
         NestLoggerAdapter,
       ],
     },
-    {
-      provide: GetCoachingPrepFormUseCase,
-      useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
-        new GetCoachingPrepFormUseCase({ logger, repo }),
-      inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
-    },
-    {
-      provide: SubmitCoachingPrepFormUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        artifactService: CoachingArtifactService,
-        idGenerator: IdGeneratorPort,
-        clock: ClockPort,
-        audit: AuditPort,
-        outbox: OutboxPort,
-        uow: UnitOfWorkPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new SubmitCoachingPrepFormUseCase({
-          logger,
-          repo,
-          artifactService,
-          idGenerator,
-          clock,
-          audit,
-          outbox,
-          uow,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        CoachingArtifactService,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        OUTBOX_PORT,
-        UNIT_OF_WORK,
-        NestLoggerAdapter,
-      ],
-    },
-    {
-      provide: CompleteCoachingSessionUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        artifactService: CoachingArtifactService,
-        idGenerator: IdGeneratorPort,
-        clock: ClockPort,
-        audit: AuditPort,
-        outbox: OutboxPort,
-        idempotency: IdempotencyPort,
-        uow: UnitOfWorkPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new CompleteCoachingSessionUseCase({
-          logger,
-          repo,
-          artifactService,
-          idGenerator,
-          clock,
-          audit,
-          outbox,
-          idempotency,
-          uow,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        CoachingArtifactService,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        OUTBOX_PORT,
-        IDEMPOTENCY_PORT,
-        UNIT_OF_WORK,
-        NestLoggerAdapter,
-      ],
-    },
-    {
-      provide: GetCoachingDebriefFormUseCase,
-      useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
-        new GetCoachingDebriefFormUseCase({ logger, repo }),
-      inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
-    },
-    {
-      provide: SubmitCoachingDebriefUseCase,
-      useFactory: (
-        repo: PrismaCoachingEngagementRepositoryAdapter,
-        artifactService: CoachingArtifactService,
-        idGenerator: IdGeneratorPort,
-        clock: ClockPort,
-        audit: AuditPort,
-        outbox: OutboxPort,
-        uow: UnitOfWorkPort,
-        logger: NestLoggerAdapter
-      ) =>
-        new SubmitCoachingDebriefUseCase({
-          logger,
-          repo,
-          artifactService,
-          idGenerator,
-          clock,
-          audit,
-          outbox,
-          uow,
-        }),
-      inject: [
-        PrismaCoachingEngagementRepositoryAdapter,
-        CoachingArtifactService,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AUDIT_PORT,
-        OUTBOX_PORT,
-        UNIT_OF_WORK,
-        NestLoggerAdapter,
-      ],
-    },
+    ...sessionProviders,
     {
       provide: GenerateCoachingExportBundleUseCase,
       useFactory: (

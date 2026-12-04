@@ -2,7 +2,8 @@ import { Injectable, Logger } from "@nestjs/common";
 import type { PortalOtpRepositoryPort } from "../ports/portal-otp.port";
 import type { PortalEmailPort } from "../ports/portal-email.port";
 import type { AuditPort } from "../../../identity/application/ports/audit.port";
-import { PrismaService } from "@corely/data";
+import { PortalIdentityQuery } from "../../../identity/public";
+import { PortalPartyQuery } from "../../../party/public";
 import {
   generateOtpCode,
   normalizeEmail,
@@ -26,7 +27,8 @@ export class PortalRequestCodeUseCase {
     private readonly otpRepo: PortalOtpRepositoryPort,
     private readonly emailSender: PortalEmailPort,
     private readonly audit: AuditPort,
-    private readonly prisma: PrismaService,
+    private readonly identities: Pick<PortalIdentityQuery, "findLinkedUser">,
+    private readonly parties: Pick<PortalPartyQuery, "listPortalRoles">,
     private readonly idGenerator: { newId: () => string }
   ) {}
 
@@ -125,25 +127,13 @@ export class PortalRequestCodeUseCase {
     _workspaceId: string,
     emailNormalized: string
   ): Promise<{ userId: string; partyId: string; roles: string[] } | null> {
-    const user = await this.prisma.user.findFirst({
-      where: {
-        email: emailNormalized,
-        partyId: { not: null },
-        memberships: { some: { tenantId } },
-      },
-    });
+    const user = await this.identities.findLinkedUser(tenantId, emailNormalized);
 
     if (!user || !user.partyId) {
       return null;
     }
 
-    const partyRoles = await this.prisma.partyRole.findMany({
-      where: {
-        tenantId,
-        partyId: user.partyId,
-        role: { in: ["GUARDIAN", "STUDENT"] },
-      },
-    });
+    const partyRoles = await this.parties.listPortalRoles(tenantId, user.partyId);
 
     if (partyRoles.length === 0) {
       return null;

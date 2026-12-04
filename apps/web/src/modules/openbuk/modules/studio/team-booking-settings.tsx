@@ -1,3 +1,4 @@
+import { Button, Input } from "@corely/ui";
 import {
   OpenBukTeamSchema,
   OpenBukTeamUpdateSchema,
@@ -59,9 +60,9 @@ export function TeamBookingSettings() {
       ) : failed ? (
         <>
           <ErrorMessage />
-          <button className="button secondary" type="button" onClick={reload}>
+          <Button variant="outline" className="button secondary" type="button" onClick={reload}>
             {t("retry")}
-          </button>
+          </Button>
         </>
       ) : team ? (
         <TeamEditor
@@ -170,7 +171,7 @@ function TeamEditor({
         <fieldset key={member.id} disabled={pending}>
           <legend>{member.staffName.trim() || t("staffName")}</legend>
           <Field label={t("staffName")}>
-            <input
+            <Input
               value={member.staffName}
               maxLength={120}
               required
@@ -179,7 +180,7 @@ function TeamEditor({
             />
           </Field>
           <label className="check-label">
-            <input
+            <Input
               type="checkbox"
               checked={member.active}
               onChange={(event) => updateStaff(member.id, { active: event.target.checked })}
@@ -190,7 +191,9 @@ function TeamEditor({
             team.staff.find((existing) => existing.id === member.id)?.futureCommitments ?? 0
           )}
           {member.create ? (
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               className="text-button"
               type="button"
               onClick={() => {
@@ -204,11 +207,12 @@ function TeamEditor({
               }}
             >
               {t("remove")}
-            </button>
+            </Button>
           ) : null}
         </fieldset>
       ))}
-      <button
+      <Button
+        variant="outline"
         className="button secondary"
         type="button"
         disabled={pending || staff.length >= 30}
@@ -220,7 +224,7 @@ function TeamEditor({
         }
       >
         {t("addBookingStaff")}
-      </button>
+      </Button>
       <h3>{t("bookableServices")}</h3>
       {services.map((service) => {
         const primary = service.id === team.primaryServiceId;
@@ -229,7 +233,7 @@ function TeamEditor({
             <legend>{service.serviceName.trim() || t("serviceName")}</legend>
             <div className="form-grid">
               <Field label={t("serviceName")}>
-                <input
+                <Input
                   required
                   value={service.serviceName}
                   maxLength={120}
@@ -240,7 +244,7 @@ function TeamEditor({
                 />
               </Field>
               <Field label={t("duration")}>
-                <input
+                <Input
                   name={`${service.id}-duration`}
                   type="number"
                   required
@@ -251,7 +255,7 @@ function TeamEditor({
                 />
               </Field>
               <Field label={t("price")}>
-                <input
+                <Input
                   name={`${service.id}-price`}
                   type="number"
                   required
@@ -263,7 +267,7 @@ function TeamEditor({
                 />
               </Field>
               <Field label={t("bufferBefore")}>
-                <input
+                <Input
                   name={`${service.id}-before`}
                   type="number"
                   required
@@ -274,7 +278,7 @@ function TeamEditor({
                 />
               </Field>
               <Field label={t("bufferAfter")}>
-                <input
+                <Input
                   name={`${service.id}-after`}
                   type="number"
                   required
@@ -305,7 +309,7 @@ function TeamEditor({
               ))}
             </div>
             <label className="check-label">
-              <input
+              <Input
                 type="checkbox"
                 checked={service.active}
                 onChange={(event) => updateService(service.id, { active: event.target.checked })}
@@ -316,7 +320,9 @@ function TeamEditor({
               team.services.find((existing) => existing.id === service.id)?.futureCommitments ?? 0
             )}
             {service.create ? (
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 className="text-button"
                 type="button"
                 onClick={() =>
@@ -324,7 +330,7 @@ function TeamEditor({
                 }
               >
                 {t("remove")}
-              </button>
+              </Button>
             ) : null}
           </fieldset>
         );
@@ -335,7 +341,8 @@ function TeamEditor({
         </p>
       ) : null}
       <div className="actions">
-        <button
+        <Button
+          variant="outline"
           className="button secondary"
           type="button"
           disabled={pending || services.length >= 60}
@@ -357,14 +364,14 @@ function TeamEditor({
           }
         >
           {t("addBookingService")}
-        </button>
-        <button className="button" type="submit" disabled={pending}>
+        </Button>
+        <Button className="button" type="submit" disabled={pending}>
           {t(pending ? "saving" : "saveTeam")}
-        </button>
+        </Button>
         {error === "teamChanged" ? (
-          <button className="text-button" type="button" onClick={reload}>
+          <Button variant="ghost" size="sm" className="text-button" type="button" onClick={reload}>
             {t("retry")}
-          </button>
+          </Button>
         ) : null}
       </div>
     </form>

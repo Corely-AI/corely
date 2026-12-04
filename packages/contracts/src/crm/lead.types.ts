@@ -19,7 +19,8 @@ export const LeadDtoSchema = z.object({
   phone: z.string().nullable(),
   ownerUserId: z.string().nullable(),
   convertedDealId: z.string().nullable(),
-  convertedPartyId: z.string().nullable(), // The primary contact created
+  convertedPartyId: z.string().nullable(), // The primary linked Party
+  convertedCompanyId: z.string().nullable().optional(),
   lastRepliedAt: utcInstantSchema.nullable(),
   notes: z.string().nullable(),
   createdAt: utcInstantSchema,

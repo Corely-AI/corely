@@ -3,7 +3,10 @@ import React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_PIPELINE_STAGES } from "@corely/contracts";
+import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
+import { useDealPipeline, useDealPipelines } from "../hooks/use-deal-pipeline";
+import { useDealsList } from "../hooks/use-deals-list";
+import { useCompleteCrmActivity } from "../hooks/useDeal";
 import {
   Alert,
   AlertDescription,
@@ -26,6 +29,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Input,
+  LoadingSkeleton,
   Select,
   SelectContent,
   SelectItem,
@@ -51,6 +55,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { formatDate, formatDateTime, formatMoney } from "@corely/web-shared/shared/lib/formatters";
 
@@ -149,12 +154,19 @@ export default function CrmDashboardPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: access } = useEffectivePermissions();
+  const canReadActivities = hasPermission(access?.permissions, "crm.activities.read");
+  const canManageActivities = hasPermission(access?.permissions, "crm.activities.manage");
+  const completeActivity = useCompleteCrmActivity();
   const locale = i18n.language === "en" ? "en-DE" : t("common.locale");
 
   const [searchTerm, setSearchTerm] = React.useState("");
   const [dateRange, setDateRange] = React.useState<DateRangeKey>("30d");
   const [ownerFilter, setOwnerFilter] = React.useState("ALL");
-  const [pipelineFilter, setPipelineFilter] = React.useState("DEFAULT");
+  const [pipelineFilter, setPipelineFilter] = React.useState(DEFAULT_DEAL_PIPELINE_ID);
+  const pipelineQuery = useDealPipeline(pipelineFilter);
+  const pipelines = useDealPipelines();
+  const pipeline = pipelineQuery.data;
   const [stageFilter, setStageFilter] = React.useState("ALL");
   const [statusFilter, setStatusFilter] = React.useState("ALL");
   const [tagFilter, setTagFilter] = React.useState("ALL");
@@ -162,18 +174,12 @@ export default function CrmDashboardPage() {
   const [dismissedRecommendationIds, setDismissedRecommendationIds] = React.useState<Set<string>>(
     new Set()
   );
-  const [locallyCompletedActivityIds, setLocallyCompletedActivityIds] = React.useState<Set<string>>(
-    new Set()
-  );
 
   React.useEffect(() => {
     document.title = t("crm.dashboard.pageTitle");
   }, [t]);
 
-  const dealsQuery = useQuery({
-    queryKey: ["crm", "dashboard", "deals"],
-    queryFn: () => crmApi.listDeals({ pageSize: 100 }),
-  });
+  const dealsQuery = useDealsList({ pageSize: 100, pipelineId: pipelineFilter });
 
   const leadsQuery = useQuery({
     queryKey: ["crm", "dashboard", "leads"],
@@ -183,6 +189,7 @@ export default function CrmDashboardPage() {
   const activitiesQuery = useQuery({
     queryKey: ["crm", "dashboard", "activities"],
     queryFn: () => crmApi.listActivities({ pageSize: 100 }),
+    enabled: canReadActivities,
   });
 
   const sequencesQuery = useQuery({
@@ -201,7 +208,8 @@ export default function CrmDashboardPage() {
 
   const deals = dealsQuery.data?.deals ?? [];
   const leads = leadsQuery.data ?? [];
-  const activities = activitiesQuery.data?.activities ?? [];
+  const activities = canReadActivities ? (activitiesQuery.data?.activities ?? []) : [];
+  const hasActivityHistory = canReadActivities && activitiesQuery.data !== undefined;
   const sequences = sequencesQuery.data ?? [];
 
   const ownerOptions = React.useMemo(() => {
@@ -263,13 +271,7 @@ export default function CrmDashboardPage() {
       const matchesRange = isInRange(parseDate(deal.updatedAt), range.start, range.end);
 
       return (
-        matchesSearch &&
-        matchesOwner &&
-        matchesStage &&
-        matchesStatus &&
-        matchesTag &&
-        matchesRange &&
-        pipelineFilter === "DEFAULT"
+        matchesSearch && matchesOwner && matchesStage && matchesStatus && matchesTag && matchesRange
       );
     });
   }, [
@@ -281,7 +283,6 @@ export default function CrmDashboardPage() {
     tagFilter,
     range.start,
     range.end,
-    pipelineFilter,
   ]);
 
   const filteredLeads = React.useMemo(() => {
@@ -300,11 +301,10 @@ export default function CrmDashboardPage() {
     });
   }, [leads, normalizedSearch, ownerFilter, range.start, range.end]);
 
-  const openActivities = React.useMemo(() => {
-    return activities.filter(
-      (activity) => activity.status === "OPEN" && !locallyCompletedActivityIds.has(activity.id)
-    );
-  }, [activities, locallyCompletedActivityIds]);
+  const openActivities = React.useMemo(
+    () => activities.filter((activity) => activity.status === "OPEN"),
+    [activities]
+  );
 
   const activitiesWithDueDate = React.useMemo(() => {
     return openActivities
@@ -367,14 +367,14 @@ export default function CrmDashboardPage() {
 
   const stageNameById = React.useMemo(() => {
     const map = new Map<string, string>();
-    for (const stage of DEFAULT_PIPELINE_STAGES) {
+    for (const stage of pipeline?.stages ?? []) {
       map.set(stage.id, stage.name);
     }
     return map;
-  }, []);
+  }, [pipeline]);
 
   const pipelineByStage = React.useMemo(() => {
-    const stageBuckets = DEFAULT_PIPELINE_STAGES.map((stage) => ({
+    const stageBuckets = (pipeline?.stages ?? []).map((stage) => ({
       stageId: stage.id,
       stageName: stage.name,
       count: 0,
@@ -391,7 +391,7 @@ export default function CrmDashboardPage() {
     }
 
     return stageBuckets;
-  }, [filteredDeals]);
+  }, [filteredDeals, pipeline]);
 
   const atRiskDeals = React.useMemo(() => {
     return filteredDeals
@@ -404,7 +404,10 @@ export default function CrmDashboardPage() {
         }
 
         const lastActivity = latestActivityByDeal.get(deal.id);
-        if (!lastActivity || now.getTime() - lastActivity.getTime() > AT_RISK_IDLE_DAYS * DAY_MS) {
+        if (
+          hasActivityHistory &&
+          (!lastActivity || now.getTime() - lastActivity.getTime() > AT_RISK_IDLE_DAYS * DAY_MS)
+        ) {
           reasons.push("no_recent_activity");
         }
 
@@ -422,7 +425,7 @@ export default function CrmDashboardPage() {
       .filter((item) => item.reasons.length > 0)
       .sort((a, b) => b.reasons.length - a.reasons.length)
       .slice(0, 5);
-  }, [filteredDeals, latestActivityByDeal, now]);
+  }, [filteredDeals, hasActivityHistory, latestActivityByDeal, now]);
 
   const dealsClosingSoon = React.useMemo(() => {
     const in30Days = new Date(now.getTime() + 30 * DAY_MS);
@@ -696,19 +699,12 @@ export default function CrmDashboardPage() {
   const isEmailHealthWarning =
     sequenceCommunications7d.outboundMessages > 0 && sequenceCommunications7d.replyRate < 10;
 
-  const handleCompleteActivity = (activityId: string) => {
-    setLocallyCompletedActivityIds((prev) => {
-      const next = new Set(prev);
-      next.add(activityId);
-      return next;
-    });
-  };
-
   const currentWorkItems =
     workTab === "today" ? todayWork : workTab === "overdue" ? overdueWork : upcomingWork;
 
   const retryAll = () => {
     void Promise.all([
+      pipelineQuery.refetch(),
       queryClient.invalidateQueries({ queryKey: ["crm", "dashboard", "deals"] }),
       queryClient.invalidateQueries({ queryKey: ["crm", "dashboard", "leads"] }),
       queryClient.invalidateQueries({ queryKey: ["crm", "dashboard", "activities"] }),
@@ -832,13 +828,13 @@ export default function CrmDashboardPage() {
                 </SelectContent>
               </Select>
 
-              <Select value={stageFilter} onValueChange={setStageFilter}>
+              <Select value={stageFilter} onValueChange={setStageFilter} disabled={!pipeline}>
                 <SelectTrigger>
                   <SelectValue placeholder={uiCopy("stage")} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">{uiCopy("stage-all")}</SelectItem>
-                  {DEFAULT_PIPELINE_STAGES.map((stage) => (
+                  {pipeline?.stages.map((stage) => (
                     <SelectItem key={stage.id} value={stage.id}>
                       {stage.name}
                     </SelectItem>
@@ -874,13 +870,31 @@ export default function CrmDashboardPage() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Select value={pipelineFilter} onValueChange={setPipelineFilter}>
+            <Select
+              value={pipelineFilter}
+              onValueChange={(id) => {
+                setPipelineFilter(id);
+                setStageFilter("ALL");
+              }}
+            >
               <SelectTrigger>
                 <Filter className="h-4 w-4" />
                 <SelectValue placeholder={uiCopy("pipeline")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="DEFAULT">{uiCopy("pipeline-default")}</SelectItem>
+                {pipelines.data ? (
+                  pipelines.data.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.isArchived
+                        ? t("crm.pipelineManagement.archivedOption", { name: item.name })
+                        : item.name}
+                    </SelectItem>
+                  ))
+                ) : (
+                  <SelectItem value={DEFAULT_DEAL_PIPELINE_ID}>
+                    {uiCopy("pipeline-default")}
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
 
@@ -1119,14 +1133,17 @@ export default function CrmDashboardPage() {
                                   : uiCopy("unlinked")}
                             </p>
                             <div className="flex flex-wrap gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleCompleteActivity(activity.id)}
-                              >
-                                <Check className="h-3.5 w-3.5" />
-                                {uiCopy("complete")}
-                              </Button>
+                              {canManageActivities && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={completeActivity.isPending}
+                                  onClick={() => completeActivity.mutate(activity.id)}
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  {t("crm.activity.complete")}
+                                </Button>
+                              )}
                               <Button size="sm" variant="ghost" asChild>
                                 <Link to="/crm/activities/new">{uiCopy("snooze")}</Link>
                               </Button>
@@ -1187,20 +1204,38 @@ export default function CrmDashboardPage() {
                 </Alert>
               ) : (
                 <>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {pipelineByStage.map((stage) => (
-                      <div key={stage.stageId} className={dashboardInsetClass}>
-                        <p className="text-xs text-muted-foreground">{stage.stageName}</p>
-                        <p className="text-base font-semibold">
-                          {stage.count}
-                          {" " + uiCopy("deals")}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatMoney(stage.valueCents, locale)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
+                  {pipelineQuery.isError && !pipeline ? (
+                    <Alert>
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertTitle>{t("common.error")}</AlertTitle>
+                      <AlertDescription>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void pipelineQuery.refetch()}
+                        >
+                          {t("common.retry")}
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  ) : pipelineQuery.isPending ? (
+                    <LoadingSkeleton variant="list" label={t("common.loading")} />
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {pipelineByStage.map((stage) => (
+                        <div key={stage.stageId} className={dashboardInsetClass}>
+                          <p className="text-xs text-muted-foreground">{stage.stageName}</p>
+                          <p className="text-base font-semibold">
+                            {stage.count}
+                            {" " + uiCopy("deals")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatMoney(stage.valueCents, locale)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -1232,12 +1267,14 @@ export default function CrmDashboardPage() {
                                   uiCopy("close-date-passed")}
                                 {reasons.includes("stalled") && uiCopy("stalled")}
                               </p>
-                              <p className="text-xs text-muted-foreground">
-                                {uiCopy("last-touch")}{" "}
-                                {lastActivity
-                                  ? formatDate(lastActivity.toISOString(), locale)
-                                  : uiCopy("never")}
-                              </p>
+                              {hasActivityHistory && (
+                                <p className="text-xs text-muted-foreground">
+                                  {uiCopy("last-touch")}{" "}
+                                  {lastActivity
+                                    ? formatDate(lastActivity.toISOString(), locale)
+                                    : uiCopy("never")}
+                                </p>
+                              )}
                             </div>
                             <Button variant="outline" size="sm" asChild>
                               <Link to={`/crm/deals/${deal.id}`}>

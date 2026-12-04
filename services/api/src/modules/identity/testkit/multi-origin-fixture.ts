@@ -52,9 +52,18 @@ export async function createMultiOriginFixture() {
   const members = new PrismaMembershipRepository(prisma);
   const workspaceRepo = new PrismaWorkspaceRepository(prisma);
   const workspaceAccess = new AuthorizeWorkspaceUseCase(workspaceRepo);
-  const authorize = new AuthorizeRequestContextUseCase(members, workspaceAccess);
+  const authorize = new AuthorizeRequestContextUseCase(
+    members,
+    workspaceAccess,
+    new PrismaUserRepository(prisma)
+  );
   const grants = new PrismaRolePermissionGrantRepository(prisma);
-  const permissions = new GetEffectivePermissionsUseCase(grants, members, workspaceAccess);
+  const permissions = new GetEffectivePermissionsUseCase(
+    grants,
+    members,
+    workspaceAccess,
+    new PrismaUserRepository(prisma)
+  );
   const installs = new PrismaTenantAppInstallRepositoryAdapter(prisma);
   const registry = new AppRegistry();
   registry.loadManifests();
@@ -185,7 +194,7 @@ export async function createMultiOriginFixture() {
       new PrismaTenantMenuOverrideRepositoryAdapter(prisma)
     )
   );
-  const menus = new ComposeMenuUseCase(composer, experience, template, installs, registry);
+  const menus = new ComposeMenuUseCase(composer, experience, template);
   // Operational-package composition is outside this focused-app fixture; fail if it is accidentally requested.
   const operational = {
     compose: async () => {
@@ -197,8 +206,6 @@ export async function createMultiOriginFixture() {
     experience,
     template,
     workspaceRepo,
-    installs,
-    registry,
     operational
   );
   const launches = new ListAppLaunchesUseCase(

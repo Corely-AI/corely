@@ -135,8 +135,13 @@ export function AppDirectory({
                       <h3 className="break-words text-xl font-semibold">
                         {localizedValue(metadata.displayName, locale, app.appId)}
                       </h3>
+                      {app.directory?.description && (
+                        <p className="text-sm text-muted-foreground">
+                          {localizedValue(app.directory.description, locale, app.description)}
+                        </p>
+                      )}
                       <Button
-                        className="min-h-11 w-full"
+                        className="mt-auto min-h-11 w-full"
                         disabled={launching}
                         aria-label={`${text.open}: ${localizedValue(metadata.displayName, locale, app.appId)}`}
                         onClick={() => onLaunch(app.appId)}

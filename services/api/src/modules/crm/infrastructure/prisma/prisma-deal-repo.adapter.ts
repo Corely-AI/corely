@@ -1,171 +1,412 @@
+import { readDealRows } from "./prisma-deal-list";
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import { Prisma, type Deal } from "@prisma/client";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  parseLocalDate,
+  type TransactionContext,
+} from "@corely/kernel";
+import {
+  DealPipelineSchema,
+  PipelineConfigSchema,
+  PipelineStageSchema,
+  type DealPipeline,
+} from "@corely/contracts";
 import { DealAggregate } from "../../domain/deal.aggregate";
-import { parseLocalDate } from "@corely/kernel";
 import type {
+  DealBoardPlacement,
   DealRepoPort,
   DealStageTransition,
   ListDealsFilters,
-  ListDealsResult,
+  RelocationDeal,
 } from "../../application/ports/deal-repository.port";
 
-type DealRow = {
-  id: string;
-  tenantId: string;
-  title: string;
-  partyId: string;
-  stageId: string;
-  amountCents: number | null;
-  currency: string;
-  expectedCloseDate: Date | null;
-  probability: number | null;
-  status: "OPEN" | "WON" | "LOST";
-  ownerUserId: string | null;
-  notes: string | null;
-  tags: string[];
-  wonAt: Date | null;
-  lostAt: Date | null;
-  lostReason: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
+const legacyPipelineSchema = PipelineConfigSchema.extend({
+  stages: PipelineStageSchema.pick({
+    id: true,
+    name: true,
+    orderIndex: true,
+    isClosedStage: true,
+  }).array(),
+});
 
-const toAggregate = (row: DealRow): DealAggregate => {
-  return new DealAggregate({
-    id: row.id,
-    tenantId: row.tenantId,
-    title: row.title,
-    partyId: row.partyId,
-    stageId: row.stageId,
-    amountCents: row.amountCents,
-    currency: row.currency,
+const toAggregate = (row: Deal): DealAggregate =>
+  new DealAggregate({
+    ...row,
     expectedCloseDate: row.expectedCloseDate
       ? parseLocalDate(row.expectedCloseDate.toISOString().split("T")[0])
       : null,
-    probability: row.probability,
-    status: row.status,
-    ownerUserId: row.ownerUserId,
-    notes: row.notes,
     tags: row.tags ?? [],
-    wonAt: row.wonAt,
-    lostAt: row.lostAt,
-    lostReason: row.lostReason,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
   });
-};
+
+const dealFields = (deal: DealAggregate) => ({
+  title: deal.title,
+  partyId: deal.partyId,
+  companyId: deal.companyId ?? null,
+  stageId: deal.stageId,
+  lastTransitionCommand: deal.lastTransitionCommand,
+  amountCents: deal.amountCents,
+  currency: deal.currency,
+  expectedCloseDate: deal.expectedCloseDate ? new Date(deal.expectedCloseDate) : null,
+  probability: deal.probability,
+  status: deal.status,
+  ownerUserId: deal.ownerUserId,
+  notes: deal.notes,
+  tags: deal.tags,
+  wonAt: deal.wonAt,
+  lostAt: deal.lostAt,
+  lostReason: deal.lostReason,
+  updatedAt: deal.updatedAt,
+});
 
 @Injectable()
 export class PrismaDealRepoAdapter implements DealRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(tenantId: string, dealId: string): Promise<DealAggregate | null> {
-    const row = await this.prisma.deal.findFirst({
-      where: { id: dealId, tenantId },
+  async findPipeline(tenantId: string, tx?: TransactionContext) {
+    const record = await getPrismaClient(this.prisma, tx).pipelineConfig.findUnique({
+      where: { tenantId },
+      select: { stagesJson: true },
     });
-
-    if (!row) {
+    if (!record) {
       return null;
     }
-
-    return toAggregate(row as DealRow);
+    const stored: unknown = JSON.parse(record.stagesJson);
+    return legacyPipelineSchema.parse(Array.isArray(stored) ? { stages: stored } : stored);
   }
 
-  async list(
-    tenantId: string,
-    filters: ListDealsFilters,
-    pageSize = 20,
-    cursor?: string
-  ): Promise<ListDealsResult> {
-    const where = {
-      tenantId,
-      ...(filters.partyId ? { partyId: filters.partyId } : {}),
-      ...(filters.stageId ? { stageId: filters.stageId } : {}),
-      ...(filters.status ? { status: filters.status } : {}),
-      ...(filters.ownerUserId ? { ownerUserId: filters.ownerUserId } : {}),
-    };
-
-    const results = await this.prisma.deal.findMany({
-      where,
-      take: pageSize,
-      skip: cursor ? 1 : 0,
-      ...(cursor ? { cursor: { id: cursor } } : {}),
-      orderBy: { createdAt: "desc" },
+  async listPipelines(tenantId: string) {
+    const rows = await this.prisma.dealPipeline.findMany({
+      where: { tenantId },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
     });
-
-    const items = results.map((row) => toAggregate(row as DealRow));
-    const nextCursor = items.length === pageSize ? (items.at(-1)?.id ?? null) : null;
-
-    return { items, nextCursor };
+    return rows.map((row) => DealPipelineSchema.parse(row));
   }
 
-  async create(tenantId: string, deal: DealAggregate): Promise<void> {
+  async findNamedPipeline(tenantId: string, id: string, tx?: TransactionContext) {
+    const row = await getPrismaClient(this.prisma, tx).dealPipeline.findUnique({
+      where: { tenantId_id: { tenantId, id } },
+    });
+    return row ? DealPipelineSchema.parse(row) : null;
+  }
+
+  async putPipeline(tenantId: string, pipeline: DealPipeline, tx: TransactionContext) {
+    const { id, name, stages, ...details } = pipeline;
+    if (name === undefined || stages === undefined) {
+      throw new Error("Pipeline persistence requires a name and stages.");
+    }
+    const data = { name, stages, ...details };
+    await getPrismaClient(this.prisma, tx).dealPipeline.upsert({
+      where: { tenantId_id: { tenantId, id } },
+      create: { tenantId, id, ...data },
+      update: data,
+    });
+  }
+
+  async lockPipeline(tenantId: string, pipelineId: string, tx: TransactionContext) {
+    const key = JSON.stringify(["crm.dealPipeline", tenantId, pipelineId]);
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  }
+
+  async findOpenPipelineDeals(
+    tenantId: string,
+    pipelineId: string,
+    stages: readonly string[] | null,
+    limit: number | undefined,
+    tx: TransactionContext
+  ) {
+    const rows = await getPrismaClient(this.prisma, tx).deal.findMany({
+      where: {
+        tenantId,
+        pipelineId,
+        status: "OPEN",
+        ...(stages ? { stageId: { in: [...stages] } } : {}),
+      },
+      orderBy: { id: "asc" },
+      take: limit,
+      select: { id: true, stageId: true, pipelineId: true, version: true },
+    });
+    return rows;
+  }
+
+  async relocateOpenDeals(
+    tenantId: string,
+    deals: readonly RelocationDeal[],
+    destination: string,
+    now: Date,
+    userId: string | undefined,
+    correlationId: string | undefined,
+    tx: TransactionContext
+  ) {
+    const client = getPrismaClient(this.prisma, tx);
+    const last = await client.deal.findFirst({
+      where: { tenantId, pipelineId: deals[0].pipelineId, stageId: destination },
+      orderBy: { boardPosition: "desc" },
+      select: { boardPosition: true },
+    });
+    const destinationPosition = Math.min((last?.boardPosition ?? -1) + 1, 2147483647);
+    const updated = await client.deal.updateMany({
+      where: { tenantId, status: "OPEN", OR: deals.map(({ id, version }) => ({ id, version })) },
+      data: {
+        stageId: destination,
+        boardPosition: destinationPosition,
+        updatedAt: now,
+        version: { increment: 1 },
+        lastTransitionCommand: null,
+      },
+    });
+    if (updated.count !== deals.length) {
+      throw new ConflictError("The deals changed. Reload and retry.");
+    }
+
+    await client.dealStageTransition.createMany({
+      data: deals.map((deal) => ({
+        tenantId,
+        dealId: deal.id,
+        fromStageId: deal.stageId,
+        toStageId: destination,
+        transitionedAt: now,
+        transitionedByUserId: userId ?? null,
+      })),
+    });
+    const eventType = "crm.deal.stage.changed";
+    const events = deals.map((deal) => ({
+      dealId: deal.id,
+      payloadJson: JSON.stringify({
+        dealId: deal.id,
+        pipelineId: deal.pipelineId,
+        fromStageId: deal.stageId,
+        stageId: destination,
+        status: "OPEN",
+        version: deal.version + 1,
+      }),
+    }));
+    await client.auditLog.createMany({
+      data: events.map(({ dealId, payloadJson }) => ({
+        tenantId,
+        actorUserId: userId ?? "system",
+        action: eventType,
+        entity: "deal",
+        entityId: dealId,
+        details: payloadJson,
+      })),
+    });
+    // The enclosing pipeline update enqueues the pipeline event and schedules dispatch.
+    await client.outboxEvent.createMany({
+      data: events.map(({ payloadJson }) => ({
+        tenantId,
+        eventType,
+        correlationId,
+        payloadJson,
+      })),
+    });
+  }
+
+  async findById(tenantId: string, dealId: string, tx?: TransactionContext) {
+    const row = await getPrismaClient(this.prisma, tx).deal.findFirst({
+      where: { id: dealId, tenantId },
+    });
+    return row ? toAggregate(row) : null;
+  }
+
+  async getPartyIdForActivityLink(
+    tenantId: string,
+    dealId: string,
+    tx: TransactionContext
+  ): Promise<string | null> {
+    const [deal] = await getPrismaClient(this.prisma, tx).$queryRaw<Array<{ partyId: string }>>`
+      SELECT "partyId" FROM "crm"."Deal"
+      WHERE "tenantId" = ${tenantId} AND "id" = ${dealId}
+      FOR SHARE
+    `;
+    return deal?.partyId ?? null;
+  }
+
+  async list(tenantId: string, filters: ListDealsFilters, pageSize = 20, cursor?: string) {
+    const { rows, nextCursor } = await readDealRows(
+      this.prisma,
+      tenantId,
+      filters,
+      pageSize,
+      cursor
+    );
+    return { items: rows.map(toAggregate), nextCursor };
+  }
+
+  async boardTotals(tenantId: string, pipelineId: string) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        stageId: string;
+        currency: string;
+        count: bigint;
+        amount: string;
+        weighted: string;
+      }[]
+    >`
+      SELECT "stageId", currency, count(*) AS count,
+        coalesce(sum("amountCents"), 0)::text AS amount,
+        coalesce(sum("amountCents"::numeric * coalesce(probability, 0) / 100), 0)::text AS weighted
+      FROM crm."Deal" WHERE "tenantId" = ${tenantId} AND "pipelineId" = ${pipelineId}
+      GROUP BY "stageId", currency ORDER BY "stageId", currency
+    `;
+    const grouped = new Map<
+      string,
+      {
+        stageId: string;
+        count: number;
+        currencies: {
+          currency: string;
+          amountCents: number;
+          weightedAmountCents: number;
+        }[];
+      }
+    >();
+    for (const row of rows) {
+      const stage = grouped.get(row.stageId) ?? { stageId: row.stageId, count: 0, currencies: [] };
+      stage.count += Number(row.count);
+      stage.currencies.push({
+        currency: row.currency,
+        amountCents: Number(row.amount),
+        weightedAmountCents: Number(row.weighted),
+      });
+      grouped.set(row.stageId, stage);
+    }
+    return { stages: [...grouped.values()] };
+  }
+
+  async reorder(
+    tenantId: string,
+    dealId: string,
+    pipelineId: string,
+    stageId: string,
+    { beforeDealId, afterDealId }: DealBoardPlacement,
+    tx: TransactionContext
+  ) {
+    const client = getPrismaClient(this.prisma, tx);
+    const stage = { tenantId, pipelineId, stageId };
+    const positionStep = 1024;
+    const minPosition = -2147483648;
+    const maxPosition = 2147483647;
+    const current = await client.deal.findFirst({
+      where: { ...stage, id: dealId },
+      select: { boardPosition: true },
+    });
+    if (!current) {
+      throw new NotFoundError("Deal not found in the selected stage");
+    }
+
+    const anchorId = afterDealId ?? beforeDealId;
+    const anchor =
+      anchorId === null
+        ? null
+        : await client.deal.findFirst({
+            where: { ...stage, id: anchorId },
+            select: { id: true, boardPosition: true },
+          });
+    if ((anchorId !== null && !anchor) || anchor?.id === dealId) {
+      throw new ValidationError("Choose a destination deal in the selected stage");
+    }
+
+    const descending = !anchor || !afterDealId;
+    const comparison = descending ? "lt" : "gt";
+    const direction = descending ? "desc" : "asc";
+    const neighbor = await client.deal.findFirst({
+      where: {
+        ...stage,
+        id: { not: dealId },
+        ...(anchor
+          ? {
+              OR: [
+                { boardPosition: { [comparison]: anchor.boardPosition } },
+                { boardPosition: anchor.boardPosition, id: { [comparison]: anchor.id } },
+              ],
+            }
+          : {}),
+      },
+      select: { boardPosition: true },
+      orderBy: [{ boardPosition: direction }, { id: direction }],
+    });
+    const previousPosition = (descending ? neighbor : anchor)?.boardPosition;
+    const nextPosition = (descending ? anchor : neighbor)?.boardPosition;
+
+    let position: number | undefined;
+    if (previousPosition === undefined) {
+      position = nextPosition === undefined ? 0 : nextPosition - positionStep;
+    } else if (nextPosition === undefined) {
+      position = previousPosition + positionStep;
+    } else if (nextPosition - previousPosition > 1) {
+      position = Math.floor((previousPosition + nextPosition) / 2);
+    }
+
+    if (position !== undefined && position >= minPosition && position <= maxPosition) {
+      if (current.boardPosition !== position) {
+        await client.$executeRaw`
+          UPDATE crm."Deal" SET "boardPosition" = ${position}
+          WHERE id = ${dealId} AND "tenantId" = ${tenantId}
+            AND "pipelineId" = ${pipelineId} AND "stageId" = ${stageId}
+        `;
+      }
+      return;
+    }
+
+    // Existing dense or tied positions occasionally need rebalancing. Leave gaps so subsequent
+    // moves can use the indexed neighbors and update just the moved deal.
+    const rows = await client.deal.findMany({
+      where: { ...stage, id: { not: dealId } },
+      select: { id: true },
+      orderBy: [{ boardPosition: "asc" }, { id: "asc" }],
+    });
+    const ids = rows.map(({ id }) => id);
+    const index = anchorId === null ? ids.length : ids.indexOf(anchorId);
+    ids.splice(index + (afterDealId ? 1 : 0), 0, dealId);
+    const spacing = Math.max(1, Math.min(positionStep, Math.floor(maxPosition / ids.length)));
+    await client.$executeRaw`
+      UPDATE crm."Deal" AS deal SET "boardPosition" = (positions.ordinality - 1) * ${spacing}
+      FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) WITH ORDINALITY AS positions(id, ordinality)
+      WHERE deal.id = positions.id AND deal."tenantId" = ${tenantId}
+        AND deal."pipelineId" = ${pipelineId} AND deal."stageId" = ${stageId}
+        AND deal."boardPosition" IS DISTINCT FROM (positions.ordinality - 1) * ${spacing}
+    `;
+  }
+
+  async create(tenantId: string, deal: DealAggregate, tx?: TransactionContext) {
     if (tenantId !== deal.tenantId) {
       throw new Error("Tenant mismatch when creating deal");
     }
-
-    await this.prisma.deal.create({
+    await getPrismaClient(this.prisma, tx).deal.create({
       data: {
+        ...dealFields(deal),
         id: deal.id,
-        tenantId: deal.tenantId,
-        title: deal.title,
-        partyId: deal.partyId,
-        stageId: deal.stageId,
-        amountCents: deal.amountCents,
-        currency: deal.currency,
-        expectedCloseDate: deal.expectedCloseDate ? new Date(deal.expectedCloseDate) : null,
-        probability: deal.probability,
-        status: deal.status,
-        ownerUserId: deal.ownerUserId,
-        notes: deal.notes,
-        tags: deal.tags,
-        wonAt: deal.wonAt,
-        lostAt: deal.lostAt,
-        lostReason: deal.lostReason,
+        tenantId,
+        pipelineId: deal.pipelineId,
         createdAt: deal.createdAt,
-        updatedAt: deal.updatedAt,
       },
     });
   }
 
-  async update(tenantId: string, deal: DealAggregate): Promise<void> {
+  async update(tenantId: string, deal: DealAggregate, tx?: TransactionContext) {
     if (tenantId !== deal.tenantId) {
       throw new Error("Tenant mismatch when updating deal");
     }
-
-    await this.prisma.deal.update({
-      where: { id: deal.id },
-      data: {
-        title: deal.title,
-        partyId: deal.partyId,
-        stageId: deal.stageId,
-        amountCents: deal.amountCents,
-        currency: deal.currency,
-        expectedCloseDate: deal.expectedCloseDate ? new Date(deal.expectedCloseDate) : null,
-        probability: deal.probability,
-        status: deal.status,
-        ownerUserId: deal.ownerUserId,
-        notes: deal.notes,
-        tags: deal.tags,
-        wonAt: deal.wonAt,
-        lostAt: deal.lostAt,
-        lostReason: deal.lostReason,
-        updatedAt: deal.updatedAt,
-      },
+    const updated = await getPrismaClient(this.prisma, tx).deal.updateMany({
+      where: { id: deal.id, tenantId, version: deal.version },
+      data: { ...dealFields(deal), version: { increment: 1 } },
     });
+    if (updated.count !== 1) {
+      throw new ConflictError("The deal changed. Reload and retry.");
+    }
+    deal.version += 1;
   }
 
-  async recordStageTransition(transition: DealStageTransition): Promise<void> {
-    await this.prisma.dealStageTransition.create({
-      data: {
-        tenantId: transition.tenantId,
-        dealId: transition.dealId,
-        fromStageId: transition.fromStageId,
-        toStageId: transition.toStageId,
-        transitionedByUserId: transition.transitionedByUserId,
-        transitionedAt: transition.transitionedAt,
-      },
-    });
+  async recordStageTransition(
+    transition: DealStageTransition,
+    tx?: TransactionContext
+  ): Promise<void> {
+    await getPrismaClient(this.prisma, tx).dealStageTransition.create({ data: transition });
   }
 
   async getStageTransitions(
@@ -173,19 +414,18 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     dealId: string,
     limit = 100
   ): Promise<DealStageTransition[]> {
-    const rows = await this.prisma.dealStageTransition.findMany({
+    return this.prisma.dealStageTransition.findMany({
       where: { tenantId, dealId },
       orderBy: { transitionedAt: "desc" },
       take: limit,
+      select: {
+        tenantId: true,
+        dealId: true,
+        fromStageId: true,
+        toStageId: true,
+        transitionedByUserId: true,
+        transitionedAt: true,
+      },
     });
-
-    return rows.map((row) => ({
-      tenantId: row.tenantId,
-      dealId: row.dealId,
-      fromStageId: row.fromStageId,
-      toStageId: row.toStageId,
-      transitionedByUserId: row.transitionedByUserId,
-      transitionedAt: row.transitionedAt,
-    }));
   }
 }

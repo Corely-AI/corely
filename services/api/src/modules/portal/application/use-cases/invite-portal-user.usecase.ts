@@ -10,7 +10,7 @@ import { RoleRepositoryPort } from "../../../identity/application/ports/role-rep
 import { MembershipRepositoryPort } from "../../../identity/application/ports/membership-repository.port";
 import { Membership } from "../../../identity/domain/entities/membership.entity";
 import type { PortalEmailPort } from "../ports/portal-email.port";
-import { PrismaService } from "@corely/data";
+import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 
 export interface InvitePortalUserInput {
   email: string;
@@ -31,7 +31,7 @@ export class InvitePortalUserUseCase {
       idGenerator: IdGeneratorPort;
       passwordHasher: PasswordHasherPort;
       emailSender: PortalEmailPort;
-      prisma: PrismaService;
+      workspaces: Pick<WorkspaceRepositoryPort, "getWorkspaceById">;
     }
   ) {}
 
@@ -123,7 +123,7 @@ export class InvitePortalUserUseCase {
 
     // 4. Send invite email with workspace-scoped portal URL
     try {
-      const portalUrl = await this.buildPortalUrl(ctx.workspaceId ?? null);
+      const portalUrl = await this.buildPortalUrl(tenantId, ctx.workspaceId ?? null);
       await this.useCaseDeps.emailSender.sendInvite({
         to: email.getValue(),
         portalUrl,
@@ -138,13 +138,10 @@ export class InvitePortalUserUseCase {
     return ok(undefined);
   }
 
-  private async buildPortalUrl(workspaceId: string | null): Promise<string> {
+  private async buildPortalUrl(tenantId: string, workspaceId: string | null): Promise<string> {
     let slug: string | null = null;
     if (workspaceId) {
-      const workspace = await this.useCaseDeps.prisma.workspace.findUnique({
-        where: { id: workspaceId },
-        select: { slug: true },
-      });
+      const workspace = await this.useCaseDeps.workspaces.getWorkspaceById(tenantId, workspaceId);
       slug = workspace?.slug ?? null;
     }
 

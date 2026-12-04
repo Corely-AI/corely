@@ -1,5 +1,6 @@
+import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { mockDeep } from "vitest-mock-extended";
-import type { AuditPort } from "@corely/kernel";
+import type { AuditPort, TransactionContext } from "@corely/kernel";
 import { EnableAppUseCase } from "../application/use-cases/enable-app.usecase";
 import { describe, expect, it, vi } from "vitest";
 import { ForbiddenException } from "@nestjs/common";
@@ -65,6 +66,8 @@ function fixture() {
   };
   install("booking");
   const repo: TenantAppInstallRepositoryPort = {
+    withTenantLock: async (_tenantId, action) => action({} as TransactionContext),
+    insertIfMissing: vi.fn(),
     findByTenantAndApp: vi.fn(async (tenantId, appId) =>
       tenantId === "tenant-a" ? (installs.get(appId) ?? null) : null
     ),
@@ -112,7 +115,7 @@ function fixture() {
   const catalog = new FeatureCatalogService(registry);
   catalog.compileCatalog();
   const entitlements = new TenantEntitlementsService(
-    prisma,
+    new PrismaTenantFeatureOverrides(prisma),
     catalog,
     mockDeep<EnableAppUseCase>(),
     mockDeep<AuditPort>(),
@@ -167,15 +170,7 @@ function fixture() {
   const menu = new MenuComposerService(
     new MenuBuilderService(registry, entitlementService, menuOverrides)
   );
-  const useCase = new GetWorkspaceConfigUseCase(
-    menu,
-    resolver,
-    template,
-    workspaces,
-    repo,
-    registry,
-    packages
-  );
+  const useCase = new GetWorkspaceConfigUseCase(menu, resolver, template, workspaces, packages);
   const input: GetWorkspaceConfigInput = {
     tenantId: "tenant-a",
     workspaceId: "workspace-a",

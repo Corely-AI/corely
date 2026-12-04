@@ -1,15 +1,18 @@
 import {
   CopilotToolInvocationSchema,
-  OperationalTaskCompletionSchema,
+  OperationalReviewedProposalSchema,
+  CrmOperationalTools,
   OperationalTaskTools,
-  type OperationalTaskCompletion,
+  type OperationalReviewedProposal,
 } from "@corely/contracts";
 import type { CopilotUIMessage } from "../../domain/types/ui-message";
 
 type MessagePart = CopilotUIMessage["parts"][number];
 
 export function isOperationalToolName(name: string) {
-  return Object.values(OperationalTaskTools).some((toolName) => toolName === name);
+  return [...Object.values(OperationalTaskTools), ...Object.values(CrmOperationalTools)].some(
+    (toolName) => toolName === name
+  );
 }
 
 function operationalPart(part: MessagePart) {
@@ -23,13 +26,13 @@ function operationalPart(part: MessagePart) {
 }
 
 function sameProposal(left: unknown, right: unknown) {
-  const a = OperationalTaskCompletionSchema.safeParse(left);
-  const b = OperationalTaskCompletionSchema.safeParse(right);
+  const a = OperationalReviewedProposalSchema.safeParse(left);
+  const b = OperationalReviewedProposalSchema.safeParse(right);
   return a.success && b.success && JSON.stringify(a.data) === JSON.stringify(b.data);
 }
 
 export function matchesOperationalApproval(
-  proposal: OperationalTaskCompletion | undefined,
+  proposal: OperationalReviewedProposal | undefined,
   input: unknown
 ) {
   return proposal !== undefined && sameProposal(proposal, input);
@@ -41,7 +44,7 @@ export function prepareOperationalContinuations(
   incoming: CopilotUIMessage[]
 ) {
   const storedById = new Map(history.map((message) => [message.id, message]));
-  const approved = new Map<string, OperationalTaskCompletion>();
+  const approved = new Map<string, OperationalReviewedProposal>();
 
   const messages = incoming.map((message) => {
     const stored = storedById.get(message.id);
@@ -58,7 +61,8 @@ export function prepareOperationalContinuations(
       parts: stored.parts.map((part) => {
         const pending = operationalPart(part);
         if (
-          pending?.name !== OperationalTaskTools.apply ||
+          (pending?.name !== OperationalTaskTools.apply &&
+            pending?.name !== CrmOperationalTools.apply) ||
           !pending.approval?.id ||
           (pending.state !== "approval-requested" && pending.state !== "approval-responded")
         ) {
@@ -79,7 +83,7 @@ export function prepareOperationalContinuations(
         if (pending.state === "approval-responded" && pending.approval.approved !== decision) {
           return part;
         }
-        const input = OperationalTaskCompletionSchema.parse(pending.input);
+        const input = OperationalReviewedProposalSchema.parse(pending.input);
         if (decision) {
           approved.set(pending.toolCallId, input);
         }

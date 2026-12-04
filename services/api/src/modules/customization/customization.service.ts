@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import type { TransactionContext } from "@corely/kernel";
 import {
   CreateCustomFieldDefinition,
   ListCustomFieldDefinitions,
@@ -43,7 +44,8 @@ export class CustomizationService {
     this.upsertLayoutUseCase = new UpsertEntityLayout(this.layoutRepo);
   }
 
-  async listCustomFields(tenantId: string, entityType: CustomEntityType) {
+  async listCustomFields(tenantId: string, entityType: CustomEntityType, tx?: TransactionContext) {
+    if (tx) {return this.definitionRepo.listActiveByEntityType(tenantId, entityType, tx);}
     return this.listDefinitions.execute(tenantId, entityType);
   }
 

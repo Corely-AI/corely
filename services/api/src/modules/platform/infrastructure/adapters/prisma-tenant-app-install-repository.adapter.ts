@@ -20,6 +20,23 @@ function getPrismaClient(prisma: PrismaService, tx?: TransactionContext) {
 export class PrismaTenantAppInstallRepositoryAdapter implements TenantAppInstallRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async withTenantLock<T>(
+    tenantId: string,
+    action: (tx: TransactionContext) => Promise<T>,
+    tx?: TransactionContext
+  ): Promise<T> {
+    const locked = async (transaction: TransactionContext) => {
+      const client = getPrismaClient(this.prisma, transaction);
+      const key = `platform.app-installs:${tenantId}`;
+      await client.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+      return action(transaction);
+    };
+    if (tx) {
+      return locked(tx);
+    }
+    return this.prisma.$transaction((client) => locked(client as unknown as TransactionContext));
+  }
+
   async findByTenantAndApp(
     tenantId: string,
     appId: string,
@@ -91,6 +108,17 @@ export class PrismaTenantAppInstallRepositoryAdapter implements TenantAppInstall
         enabledAt: data.enabledAt,
         enabledByUserId: data.enabledByUserId,
       },
+    });
+  }
+
+  async insertIfMissing(
+    data: CreateTenantAppInstallDto,
+    tx?: TransactionContext
+  ): Promise<TenantAppInstallEntity> {
+    const client = getPrismaClient(this.prisma, tx);
+    await client.tenantAppInstall.createMany({ data: [data], skipDuplicates: true });
+    return client.tenantAppInstall.findUniqueOrThrow({
+      where: { tenantId_appId: { tenantId: data.tenantId, appId: data.appId } },
     });
   }
 

@@ -46,69 +46,40 @@ describe("Tax Deductible Expenses Calculation (Integration)", () => {
     await stopSharedContainer();
   });
 
-  it("calculates deductible expenses correctly from expenses", async () => {
-    // 1. Create an Expense
-    const expensePayload = {
-      merchant: "Office Supplies Co",
-      totalCents: 12000, // 120.00 EUR
-      taxAmountCents: 1900, // 19.00 EUR
+  it("includes approved expenses when recalculating an annual income filing", async () => {
+    const headers = {
+      [HEADER_TENANT_ID]: tenantId,
+      [HEADER_WORKSPACE_ID]: workspaceId,
+      "x-user-id": userId,
+    };
+    const expense = await request(server).post("/expenses").set(headers).send({
+      merchantName: "Office Supplies Co",
+      totalAmountCents: 12000,
       currency: "EUR",
       category: "OFFICE_SUPPLIES",
-      issuedAt: "2025-03-15T10:00:00Z",
+      expenseDate: "2025-03-15",
       idempotencyKey: "exp-test-1",
-    };
+    });
+    expect(expense.status).toBe(201);
 
-    const createExpenseRes = await request(server)
-      .post("/expenses")
-      .send(expensePayload)
-      .set(HEADER_TENANT_ID, tenantId)
-      .set(HEADER_WORKSPACE_ID, workspaceId)
-      .set("x-user-id", userId);
+    for (const to of ["SUBMITTED", "APPROVED"]) {
+      const transition = await request(server)
+        .post(`/expenses/${expense.body.id}/transition`)
+        .set(headers)
+        .send({ to });
+      expect(transition.status).toBe(201);
+    }
 
-    expect(createExpenseRes.status).toBe(201);
-    const expenseId = createExpenseRes.body.id;
-
-    // 2. Create Income Tax Filing for 2025
-    const filingPayload = {
-      type: "income-annual", // mapped to INCOME_TAX in backend
-      year: 2025,
-      periodKey: "2025",
-    };
-
-    const createFilingRes = await request(server)
+    const createdFiling = await request(server)
       .post("/tax/filings")
-      .send(filingPayload)
-      .set(HEADER_TENANT_ID, tenantId)
-      .set(HEADER_WORKSPACE_ID, workspaceId)
-      .set("x-user-id", userId);
+      .set(headers)
+      .send({ type: "income-annual", year: 2025 });
+    expect(createdFiling.status).toBe(201);
 
-    expect(createFilingRes.status).toBe(201);
-    const filingId = createFilingRes.body.id;
-
-    // 3. Manually trigger snapshot creation if needed?
-    // In a real scenario, this should be automatic via events.
-    // However, since we are testing "why it is 0", we suspect it IS NOT automatic.
-    // If we assume the system *should* work, we assume creating expense is enough.
-    // Let's verify the detail page immediately.
-
-    const detailRes = await request(server)
-      .get(`/tax/filings/${filingId}`)
-      .set(HEADER_TENANT_ID, tenantId)
-      .set(HEADER_WORKSPACE_ID, workspaceId)
-      .set("x-user-id", userId);
-
-    expect(detailRes.status).toBe(200);
-    const filing = detailRes.body.filing;
-
-    // 4. Assert Totals
-    // Deductible expenses should matches the expense we created.
-    // Logic in useCase: sum(snap.totalAmountCents)
-    // If no snapshot created, it will be 0.
-
-    // We expect it to be 12000 if the system was working correctly.
-    // If the bug exists, this will likely be 0.
-    expect(filing.totals).toBeDefined();
-    // This assertion will fail if the bug is present
-    expect(filing.totals.deductibleExpensesCents).toBe(12000);
+    const recalculated = await request(server)
+      .post(`/tax/filings/${createdFiling.body.id}/recalculate`)
+      .set(headers);
+    expect(recalculated.status).toBe(200);
+    expect(recalculated.body.filing.totals.deductibleExpensesCents).toBe(12000);
   });
 });

@@ -73,7 +73,14 @@ describe("PortalVerifyCodeUseCase", () => {
       mocks.sessionRepo as any,
       mocks.tokenService as any,
       mocks.audit as any,
-      mocks.prisma as any,
+      {
+        findLinkedUser: mocks.prisma.user.findFirst,
+        findMembership: mocks.prisma.membership.findFirst,
+      },
+      {
+        listPortalRoles: mocks.prisma.partyRole.findMany,
+        findDisplayName: mocks.prisma.party.findFirst,
+      },
       mocks.idGenerator
     );
 
@@ -211,7 +218,10 @@ describe("PortalRefreshUseCase", () => {
       mocks.sessionRepo as any,
       mocks.tokenService as any,
       mocks.audit as any,
-      mocks.prisma as any,
+      {
+        findUserEmail: mocks.prisma.user.findUnique,
+        findMembership: mocks.prisma.membership.findFirst,
+      },
       mocks.idGenerator
     );
 

@@ -1,6 +1,8 @@
 import {
   type LucideIcon,
   Calendar,
+  CalendarDays,
+  Mail,
   GraduationCap,
   Globe,
   LayoutDashboard,
@@ -43,6 +45,8 @@ import {
   ChefHat,
   UtensilsCrossed,
   ListFilter,
+  Search,
+  Star,
 } from "lucide-react";
 
 /**
@@ -51,6 +55,8 @@ import {
  */
 export const iconMap: Record<string, LucideIcon> = {
   Calendar,
+  CalendarDays,
+  Mail,
   GraduationCap,
   Globe,
   LayoutDashboard,
@@ -93,6 +99,8 @@ export const iconMap: Record<string, LucideIcon> = {
   ChefHat,
   UtensilsCrossed,
   ListFilter,
+  Search,
+  Star,
 };
 
 /**

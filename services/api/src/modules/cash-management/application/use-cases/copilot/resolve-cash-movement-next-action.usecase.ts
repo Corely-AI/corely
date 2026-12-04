@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { BaseUseCase, UseCaseContext, ok, err, Result, UseCaseError } from "@corely/kernel";
 import {
   CashMovementExtraction,
@@ -7,7 +7,7 @@ import {
   CashClarificationChoiceId,
   CashEntryDirection,
 } from "@corely/contracts";
-import { PrismaService } from "@corely/data";
+import { CashMovementResolutionStore } from "../../ports/cash-movement-resolution.store";
 import { createId } from "@paralleldrive/cuid2";
 
 export type ResolveCashMovementNextActionCommand = {
@@ -21,7 +21,10 @@ export class ResolveCashMovementNextActionUseCase extends BaseUseCase<
   ResolveCashMovementNextActionCommand,
   { resolution: CashMovementResolution; resolutionId?: string }
 > {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    @Inject(CashMovementResolutionStore)
+    private readonly resolutions: Pick<CashMovementResolutionStore, "create">
+  ) {
     super({ logger: undefined });
   }
 
@@ -157,17 +160,13 @@ export class ResolveCashMovementNextActionUseCase extends BaseUseCase<
     }
 
     const resolutionId = createId();
-    await this.prisma.cashMovementResolution.create({
-      data: {
-        id: resolutionId,
-        tenantId: ctx.tenantId,
-        workspaceId: ctx.workspaceId || "UNKNOWN",
-        conversationId: input.conversationId ?? ctx.workspaceId ?? "UNKNOWN",
-        intent: input.intent || "UNKNOWN",
-        extractionJson: input.extraction as any,
-        status: "PENDING",
-        version: 1,
-      },
+    await this.resolutions.create({
+      id: resolutionId,
+      tenantId: ctx.tenantId,
+      workspaceId: ctx.workspaceId || "UNKNOWN",
+      conversationId: input.conversationId ?? ctx.workspaceId ?? "UNKNOWN",
+      intent: input.intent || "UNKNOWN",
+      extraction: input.extraction,
     });
 
     return ok({ resolution, resolutionId });

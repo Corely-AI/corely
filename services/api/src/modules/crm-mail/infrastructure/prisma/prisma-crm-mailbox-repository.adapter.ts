@@ -1,7 +1,18 @@
-import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { Inject, Injectable } from "@nestjs/common";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  type TransactionContext,
+} from "@corely/kernel";
+import { getPrismaClient, PrismaService, EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import { Prisma } from "@prisma/client";
-import type { CrmMailboxDto, CrmMailMessageDto, CrmMailThreadDto } from "@corely/contracts";
+import {
+  IntegrationKindSchema,
+  type CrmMailboxDto,
+  type CrmMailMessageDto,
+  type CrmMailThreadDto,
+} from "@corely/contracts";
 import type { NormalizedEmailAddress, NormalizedEmailMessage } from "@corely/integrations-core";
 import type {
   CrmMailboxRecord,
@@ -10,7 +21,36 @@ import type {
 
 @Injectable()
 export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPort {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(EXT_KV_PORT) private readonly kv: ExtKvPort
+  ) {}
+
+  private checkpoint(tenantId: string, workspaceId: string, mailboxId: string) {
+    return {
+      tenantId,
+      moduleId: "crm-mail",
+      scope: JSON.stringify(["sync:v1", workspaceId, mailboxId]),
+      key: "version",
+    };
+  }
+  private async revision(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string,
+    tx?: TransactionContext
+  ) {
+    const stored = await this.kv.get(this.checkpoint(tenantId, workspaceId, mailboxId), tx);
+    if (!stored) {return 0;}
+    if (
+      typeof stored.value !== "number" ||
+      !Number.isSafeInteger(stored.value) ||
+      stored.value < 0 ||
+      stored.value >= Number.MAX_SAFE_INTEGER
+    )
+      {throw new ValidationError("Invalid mailbox checkpoint");}
+    return stored.value;
+  }
 
   async createMailbox(input: {
     tenantId: string;
@@ -34,6 +74,22 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     return this.toMailboxDto(row);
   }
 
+  async listMailboxes(tenantId: string, workspaceId: string) {
+    const rows = await this.prisma.crmMailbox.findMany({
+      where: { tenantId, workspaceId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 101,
+    });
+    return rows.map((row) => this.toMailboxDto(row));
+  }
+  async listMessages(tenantId: string, workspaceId: string, mailboxId: string) {
+    const rows = await this.prisma.crmMailMessage.findMany({
+      where: { tenantId, workspaceId, mailboxId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 51,
+    });
+    return rows.map((row) => this.toMessageDto(row));
+  }
   async findMailboxById(tenantId: string, mailboxId: string): Promise<CrmMailboxRecord | null> {
     const row = await this.prisma.crmMailbox.findFirst({
       where: {
@@ -55,72 +111,85 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
       address: row.address,
       displayName: row.displayName,
       syncCursor: row.syncCursor,
+      syncVersion: await this.revision(tenantId, row.workspaceId, row.id),
     };
   }
 
-  async createOutgoingMessage(input: {
-    tenantId: string;
-    workspaceId: string;
-    mailboxId: string;
-    externalMessageId: string;
-    subject: string;
-    to: Array<{ name?: string | null; email: string }>;
-    cc: Array<{ name?: string | null; email: string }>;
-    bcc: Array<{ name?: string | null; email: string }>;
-  }): Promise<CrmMailMessageDto> {
-    const thread = await this.prisma.crmMailThread.upsert({
-      where: {
-        mailboxId_externalThreadId: {
+  async findMessageById(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string,
+    messageId: string,
+    tx?: TransactionContext
+  ): Promise<CrmMailMessageDto | null> {
+    const row = await getPrismaClient(this.prisma, tx).crmMailMessage.findFirst({
+      where: { id: messageId, tenantId, workspaceId, mailboxId },
+    });
+    return row ? this.toMessageDto(row) : null;
+  }
+
+  async createOutgoingMessage(
+    input: Parameters<CrmMailboxRepositoryPort["createOutgoingMessage"]>[0],
+    transaction?: TransactionContext
+  ): Promise<CrmMailMessageDto> {
+    const write = async (client: Prisma.TransactionClient): Promise<CrmMailMessageDto> => {
+      const thread = await client.crmMailThread.upsert({
+        where: {
+          mailboxId_externalThreadId: {
+            mailboxId: input.mailboxId,
+            externalThreadId: input.externalMessageId,
+          },
+        },
+        create: {
+          tenantId: input.tenantId,
+          workspaceId: input.workspaceId,
           mailboxId: input.mailboxId,
           externalThreadId: input.externalMessageId,
+          subject: input.subject,
+          snippet: null,
+          lastMessageAt: new Date(input.acceptedAt ?? Date.now()),
         },
-      },
-      create: {
-        tenantId: input.tenantId,
-        workspaceId: input.workspaceId,
-        mailboxId: input.mailboxId,
-        externalThreadId: input.externalMessageId,
-        subject: input.subject,
-        snippet: null,
-        lastMessageAt: new Date(),
-      },
-      update: {
-        subject: input.subject,
-        lastMessageAt: new Date(),
-      },
-    });
+        update: {
+          subject: input.subject,
+          lastMessageAt: new Date(input.acceptedAt ?? Date.now()),
+        },
+      });
 
-    const row = await this.prisma.crmMailMessage.upsert({
-      where: {
-        mailboxId_externalMessageId: {
+      const row = await client.crmMailMessage.upsert({
+        where: {
+          mailboxId_externalMessageId: {
+            mailboxId: input.mailboxId,
+            externalMessageId: input.externalMessageId,
+          },
+        },
+        create: {
+          tenantId: input.tenantId,
+          workspaceId: input.workspaceId,
           mailboxId: input.mailboxId,
+          threadId: thread.id,
           externalMessageId: input.externalMessageId,
+          direction: "OUTBOUND",
+          subject: input.subject,
+          fromJson: this.toNullableJsonInput(null),
+          toJson: this.toNullableJsonInput(input.to),
+          ccJson: this.toNullableJsonInput(input.cc),
+          bccJson: this.toNullableJsonInput(input.bcc),
+          snippet: null,
+          bodyPreview: null,
         },
-      },
-      create: {
-        tenantId: input.tenantId,
-        workspaceId: input.workspaceId,
-        mailboxId: input.mailboxId,
-        threadId: thread.id,
-        externalMessageId: input.externalMessageId,
-        direction: "OUTBOUND",
-        subject: input.subject,
-        fromJson: this.toNullableJsonInput(null),
-        toJson: this.toNullableJsonInput(input.to),
-        ccJson: this.toNullableJsonInput(input.cc),
-        bccJson: this.toNullableJsonInput(input.bcc),
-        snippet: null,
-        bodyPreview: null,
-      },
-      update: {
-        subject: input.subject,
-        toJson: this.toNullableJsonInput(input.to),
-        ccJson: this.toNullableJsonInput(input.cc),
-        bccJson: this.toNullableJsonInput(input.bcc),
-      },
-    });
+        update: {
+          subject: input.subject,
+          toJson: this.toNullableJsonInput(input.to),
+          ccJson: this.toNullableJsonInput(input.cc),
+          bccJson: this.toNullableJsonInput(input.bcc),
+        },
+      });
 
-    return this.toMessageDto(row);
+      return this.toMessageDto(row);
+    };
+    return transaction
+      ? write(getPrismaClient(this.prisma, transaction))
+      : this.prisma.$transaction(write);
   }
 
   async upsertSyncedMessages(input: {
@@ -128,97 +197,124 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     workspaceId: string;
     mailboxId: string;
     messages: NormalizedEmailMessage[];
+    expectedCursor?: string | null;
+    expectedSyncVersion?: number;
     cursor?: string | null;
   }): Promise<{
     mailbox: CrmMailboxDto;
     threads: CrmMailThreadDto[];
     messages: CrmMailMessageDto[];
   }> {
-    const threadDtos: CrmMailThreadDto[] = [];
-    const messageDtos: CrmMailMessageDto[] = [];
+    return this.prisma.$transaction(async (tx) => {
+      const transaction = tx as unknown as TransactionContext;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["crm.mailbox.sync", input.tenantId, input.workspaceId, input.mailboxId])},0))::text`;
+      const current = await tx.crmMailbox.findFirst({
+        where: { id: input.mailboxId, tenantId: input.tenantId, workspaceId: input.workspaceId },
+      });
+      if (!current) {throw new NotFoundError("Mailbox not found");}
+      if (input.expectedCursor !== undefined && current.syncCursor !== input.expectedCursor)
+        {throw new ConflictError("Mailbox checkpoint changed; reload before syncing again");}
+      const version = await this.revision(
+        input.tenantId,
+        input.workspaceId,
+        input.mailboxId,
+        transaction
+      );
+      if (input.expectedSyncVersion !== undefined && version !== input.expectedSyncVersion)
+        {throw new ConflictError("Mailbox checkpoint changed; reload before syncing again");}
+      const threadDtos: CrmMailThreadDto[] = [];
+      const messageDtos: CrmMailMessageDto[] = [];
 
-    for (const message of input.messages) {
-      const externalThreadId = message.threadId ?? message.externalId;
-      const thread = await this.prisma.crmMailThread.upsert({
-        where: {
-          mailboxId_externalThreadId: {
+      for (const message of input.messages) {
+        const externalThreadId = message.threadId ?? message.externalId;
+        const thread = await tx.crmMailThread.upsert({
+          where: {
+            mailboxId_externalThreadId: {
+              mailboxId: input.mailboxId,
+              externalThreadId,
+            },
+          },
+          create: {
+            tenantId: input.tenantId,
+            workspaceId: input.workspaceId,
             mailboxId: input.mailboxId,
             externalThreadId,
+            subject: message.subject,
+            snippet: message.snippet ?? null,
+            lastMessageAt: this.asDate(message.receivedAt ?? message.sentAt),
           },
-        },
-        create: {
-          tenantId: input.tenantId,
-          workspaceId: input.workspaceId,
-          mailboxId: input.mailboxId,
-          externalThreadId,
-          subject: message.subject,
-          snippet: message.snippet ?? null,
-          lastMessageAt: this.asDate(message.receivedAt ?? message.sentAt),
-        },
-        update: {
-          subject: message.subject,
-          snippet: message.snippet ?? null,
-          lastMessageAt: this.asDate(message.receivedAt ?? message.sentAt),
-        },
-      });
+          update: {
+            subject: message.subject,
+            snippet: message.snippet ?? null,
+            lastMessageAt: this.asDate(message.receivedAt ?? message.sentAt),
+          },
+        });
 
-      const row = await this.prisma.crmMailMessage.upsert({
-        where: {
-          mailboxId_externalMessageId: {
+        const row = await tx.crmMailMessage.upsert({
+          where: {
+            mailboxId_externalMessageId: {
+              mailboxId: input.mailboxId,
+              externalMessageId: message.externalId,
+            },
+          },
+          create: {
+            tenantId: input.tenantId,
+            workspaceId: input.workspaceId,
             mailboxId: input.mailboxId,
+            threadId: thread.id,
             externalMessageId: message.externalId,
+            direction: "INBOUND",
+            subject: message.subject,
+            fromJson: this.toNullableJsonInput(message.from ?? null),
+            toJson: this.toNullableJsonInput(message.to),
+            ccJson: this.toNullableJsonInput(message.cc),
+            bccJson: this.toNullableJsonInput(message.bcc),
+            snippet: message.snippet ?? null,
+            bodyPreview: message.bodyPreview ?? null,
+            sentAt: this.asDate(message.sentAt),
+            receivedAt: this.asDate(message.receivedAt),
+            rawJson: this.toNullableJsonInput(null),
           },
+          update: {
+            threadId: thread.id,
+            subject: message.subject,
+            fromJson: this.toNullableJsonInput(message.from ?? null),
+            toJson: this.toNullableJsonInput(message.to),
+            ccJson: this.toNullableJsonInput(message.cc),
+            bccJson: this.toNullableJsonInput(message.bcc),
+            snippet: message.snippet ?? null,
+            bodyPreview: message.bodyPreview ?? null,
+            sentAt: this.asDate(message.sentAt),
+            receivedAt: this.asDate(message.receivedAt),
+          },
+        });
+
+        threadDtos.push(this.toThreadDto(thread));
+        messageDtos.push(this.toMessageDto(row));
+      }
+
+      const mailbox = await tx.crmMailbox.update({
+        where: {
+          id: input.mailboxId,
         },
-        create: {
-          tenantId: input.tenantId,
-          workspaceId: input.workspaceId,
-          mailboxId: input.mailboxId,
-          threadId: thread.id,
-          externalMessageId: message.externalId,
-          direction: "INBOUND",
-          subject: message.subject,
-          fromJson: this.toNullableJsonInput(message.from ?? null),
-          toJson: this.toNullableJsonInput(message.to),
-          ccJson: this.toNullableJsonInput(message.cc),
-          bccJson: this.toNullableJsonInput(message.bcc),
-          snippet: message.snippet ?? null,
-          bodyPreview: message.bodyPreview ?? null,
-          sentAt: this.asDate(message.sentAt),
-          receivedAt: this.asDate(message.receivedAt),
-          rawJson: this.toNullableJsonInput(null),
-        },
-        update: {
-          threadId: thread.id,
-          subject: message.subject,
-          fromJson: this.toNullableJsonInput(message.from ?? null),
-          toJson: this.toNullableJsonInput(message.to),
-          ccJson: this.toNullableJsonInput(message.cc),
-          bccJson: this.toNullableJsonInput(message.bcc),
-          snippet: message.snippet ?? null,
-          bodyPreview: message.bodyPreview ?? null,
-          sentAt: this.asDate(message.sentAt),
-          receivedAt: this.asDate(message.receivedAt),
+        data: {
+          syncCursor: input.cursor ?? null,
         },
       });
 
-      threadDtos.push(this.toThreadDto(thread));
-      messageDtos.push(this.toMessageDto(row));
-    }
-
-    const mailbox = await this.prisma.crmMailbox.update({
-      where: {
-        id: input.mailboxId,
-      },
-      data: {
-        syncCursor: input.cursor ?? undefined,
-      },
+      await this.kv.set(
+        {
+          ...this.checkpoint(input.tenantId, input.workspaceId, input.mailboxId),
+          value: version + 1,
+        },
+        transaction
+      );
+      return {
+        mailbox: { ...this.toMailboxDto(mailbox), syncVersion: version + 1 },
+        threads: threadDtos,
+        messages: messageDtos,
+      };
     });
-
-    return {
-      mailbox: this.toMailboxDto(mailbox),
-      threads: threadDtos,
-      messages: messageDtos,
-    };
   }
 
   private asDate(value?: string | null): Date | null {
@@ -254,7 +350,7 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
       tenantId: row.tenantId,
       workspaceId: row.workspaceId,
       integrationConnectionId: row.integrationConnectionId,
-      providerKind: this.toProviderKind(row.providerKind),
+      providerKind: IntegrationKindSchema.parse(row.providerKind),
       address: row.address,
       displayName: row.displayName ?? null,
       syncCursor: row.syncCursor ?? null,
@@ -346,14 +442,5 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     return value
       .map((item) => this.toAddress(item))
       .filter((item): item is { name?: string | null; email: string } => Boolean(item));
-  }
-
-  private toProviderKind(
-    value: string
-  ): "sumup" | "adyen" | "microsoft_graph_mail" | "google_gmail" {
-    if (value === "sumup" || value === "adyen" || value === "microsoft_graph_mail") {
-      return value;
-    }
-    return "google_gmail";
   }
 }

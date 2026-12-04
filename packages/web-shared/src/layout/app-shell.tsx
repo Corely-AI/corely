@@ -7,6 +7,7 @@ import { cn } from "@corely/web-shared/shared/lib/utils";
 import { WorkspaceSwitcher } from "@corely/web-shared/shared/workspaces/WorkspaceSwitcher";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { createCrmCommandLoader } from "../shared/command-palette/crm-command-loader";
 import { CommandPaletteProvider } from "@corely/web-shared/shared/command-palette/command-palette-provider";
 import { useCommandPalette } from "@corely/web-shared/shared/command-palette/use-command-palette";
 import type { Command } from "@corely/web-shared/shared/command-palette/types";
@@ -228,6 +229,36 @@ export function AppShell({
     t,
   ]);
 
+  const loadCrmCommands = useMemo(
+    () =>
+      commands.some((command) => command.id === "menu:crm-search")
+        ? createCrmCommandLoader({
+            type: (type) => t("crm.search.types." + type),
+            untitled: t("crm.search.untitled"),
+            more: t("crm.search.moreCommand"),
+          })
+        : undefined,
+    [commands, t]
+  );
+  const paletteLabels = useMemo(
+    () => ({
+      title: t("crm.search.paletteTitle"),
+      search: t("crm.search.paletteQuery"),
+      empty: t("common.noResults"),
+      groups: {
+        Navigate: t("crm.search.groupNavigate"),
+        Create: t("crm.search.groupCreate"),
+        General: t("crm.search.groupGeneral"),
+        Recent: t("crm.search.groupRecent"),
+        CrmRecords: t("crm.search.results"),
+      },
+      loading: t("common.loading"),
+      failed: t("crm.search.paletteError"),
+      retry: t("common.retry"),
+      close: t("common.close"),
+    }),
+    [t]
+  );
   const namespace = useMemo(
     () => `${user?.userId ?? "anon"}:${activeWorkspaceId ?? "default"}`,
     [user?.userId, activeWorkspaceId]
@@ -286,6 +317,8 @@ export function AppShell({
 
   return (
     <CommandPaletteProvider
+      loadCommands={loadCrmCommands}
+      labels={paletteLabels}
       commandContext={commandContext}
       initialCommands={commands}
       initialNamespace={namespace}
@@ -335,7 +368,7 @@ export function AppShell({
               <Menu className="h-5 w-5" />
             </Button>
             {showMobileSwitcher ? (
-              <div className="flex-1 px-3">
+              <div className="min-w-0 flex-1 px-3">
                 <WorkspaceSwitcher allowCreate={sidebarProps?.allowWorkspaceCreation} />
               </div>
             ) : (

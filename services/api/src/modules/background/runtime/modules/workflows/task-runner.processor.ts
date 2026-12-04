@@ -9,12 +9,17 @@ import {
   type WorkflowTaskQueuePayload,
 } from "@corely/contracts";
 import {
-  PrismaService,
   WorkflowEventRepository,
   WorkflowInstanceRepository,
   WorkflowTaskRepository,
 } from "@corely/data";
-import type { QueueJob, QueuePort, QueueSubscription, TransactionContext } from "@corely/kernel";
+import {
+  UNIT_OF_WORK,
+  type QueueJob,
+  type QueuePort,
+  type QueueSubscription,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import { WorkflowMetricsService } from "./workflow-metrics.service";
 import { TaskHandlerRegistry } from "./handlers/task-handler.registry";
 import type { WorkflowTaskPayload } from "./handlers/task-handler.interface";
@@ -45,7 +50,7 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
 
   constructor(
     @Inject(EnvService) private readonly env: EnvService,
-    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(WorkflowTaskRepository) private readonly tasks: WorkflowTaskRepository,
     @Inject(WorkflowInstanceRepository) private readonly instances: WorkflowInstanceRepository,
     @Inject(WorkflowEventRepository) private readonly events: WorkflowEventRepository,
@@ -156,7 +161,7 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
         followupEvents.push({ type: emittedEvent, payload: { taskId: task.id } });
       }
 
-      await this.prisma.$transaction(async (tx) => {
+      await this.uow.withinTransaction(async (tx) => {
         await this.tasks.markSucceeded(
           tenantId,
           task.id,
@@ -164,7 +169,7 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
             ...(result.output ?? {}),
             suggestedEvent: result.suggestedEvent ?? null,
           }),
-          tx as any
+          tx
         );
 
         await this.events.append(
@@ -174,7 +179,7 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
             type: "TASK_COMPLETED",
             payload: JSON.stringify({ taskId: task.id, output: result.output ?? {} }),
           },
-          tx as any
+          tx
         );
         if (durableDelivery) {
           await this.events.append(
@@ -184,7 +189,7 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
               type: FOLLOWUP_MARKER,
               payload: JSON.stringify({ taskId, events: followupEvents }),
             },
-            tx as unknown as TransactionContext
+            tx
           );
         }
       });
@@ -247,8 +252,8 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
     const willRetry = task.attempts < task.maxAttempts;
     const status = willRetry ? "PENDING" : "FAILED";
 
-    await this.prisma.$transaction(async (tx) => {
-      await this.tasks.markFailed(tenantId, task.id, JSON.stringify(error), status, tx as any);
+    await this.uow.withinTransaction(async (tx) => {
+      await this.tasks.markFailed(tenantId, task.id, JSON.stringify(error), status, tx);
 
       await this.events.append(
         {
@@ -257,11 +262,11 @@ export class WorkflowTaskRunnerProcessor implements OnModuleInit, OnModuleDestro
           type: "TASK_FAILED",
           payload: JSON.stringify({ taskId: task.id, error, willRetry }),
         },
-        tx as any
+        tx
       );
 
       if (!willRetry) {
-        await this.instances.updateStatus(tenantId, task.instanceId, "FAILED", tx as any);
+        await this.instances.updateStatus(tenantId, task.instanceId, "FAILED", tx);
       }
     });
 

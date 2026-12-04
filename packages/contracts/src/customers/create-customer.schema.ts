@@ -10,6 +10,7 @@ import {
 import { EntityDimensionAssignmentSchema } from "../common/customization/custom-attributes";
 
 export const CreateCustomerInputSchema = z.object({
+  idempotencyKey: z.string().min(1).max(200).optional(),
   kind: PartyKindSchema.default("INDIVIDUAL").optional(),
   displayName: z.string().min(1),
   firstName: z.string().optional(),

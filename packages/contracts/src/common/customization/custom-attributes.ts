@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { FilterOperatorSchema } from "../list.contract";
 
-export const CustomizableEntityTypes = ["party", "expense", "invoice", "bill", "client"] as const;
+export const CustomizableEntityTypes = [
+  "party",
+  "expense",
+  "invoice",
+  "bill",
+  "client",
+  "crm_lead",
+  "crm_deal",
+] as const;
 export const CustomizableEntityTypeSchema = z.enum(CustomizableEntityTypes);
 export type CustomizableEntityType = z.infer<typeof CustomizableEntityTypeSchema>;
 
