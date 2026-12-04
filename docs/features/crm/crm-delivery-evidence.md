@@ -1,9 +1,12 @@
 # CRM delivery evidence
 
 Current implementation evidence for [epic #611](https://github.com/Corely-AI/corely/issues/611).
-Each ticket remains independently reviewable. The combined source is present on the latest
-dependent hardening branch; these links do not mean the PRs are merged, CI is green, or a release
-has been accepted. Ticket records distinguish fresh commands from earlier checks.
+All 22 delivery/integration PRs are merged into `611-crm-epic-review` for combined review
+against `development`, as explicitly requested. Their original commits and review history remain
+available. This does not mean delivery to the default branch, green aggregate CI or release
+acceptance. Ticket records distinguish fresh commands from earlier checks. See the
+[consolidation record](../../tasks/611-crm-epic-review.md) and
+[combined Draft PR #655](https://github.com/Corely-AI/corely/pull/655).
 
 ## Implementation and review chain
 
@@ -30,13 +33,14 @@ has been accepted. Ticket records distinguish fresh commands from earlier checks
 | #628   | Shared brand alignment, current UI states, callback atomicity and installation/recovery evidence | [#647](https://github.com/Corely-AI/corely/pull/647), [#654](https://github.com/Corely-AI/corely/pull/654), [completion record](../../tasks/628-crm-hardening-completion.md) |
 
 A live sub-issue inventory confirms 17 direct children (#612–#628), all represented above.
-A remote-head refresh confirmed the heads of all 22 linked delivery/integration PRs are contained
-in the current hardening stack. Their review and merge states remain independent.
+A live PR inventory confirms all 22 linked delivery/integration PRs are marked merged with base
+`611-crm-epic-review`. Every original head is contained in the epic branch.
 
 The earlier [integration PR #646](https://github.com/Corely-AI/corely/pull/646) joined the
-pipeline/table and Party/import prerequisite tracks. Subsequent branches stack incrementally
-on that join. Retarget and rerun required checks as prerequisites integrate; do not merge a
-child into an intermediate branch and report the epic as delivered to the default branch.
+pipeline/table and Party/import prerequisite tracks. Subsequent branches build on that join.
+The new epic review branch consolidates the full stack without changing its application tree.
+The next review gate is the combined epic PR against development; these intermediate merges
+do not deliver the epic to the default branch.
 
 ## Current hardening verification
 
