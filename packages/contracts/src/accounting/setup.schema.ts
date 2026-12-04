@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AccountingSettingsDtoSchema } from "./accounting-settings.types";
 import { AccountingPeriodDtoSchema } from "./accounting-period.types";
 import { LedgerAccountDtoSchema } from "./ledger-account.types";
+import { VietnameseAccountingSetupSchema } from "./vietnamese-accounting-profile";
 
 // Setup Status
 export const SetupStatusOutputSchema = z.object({
@@ -18,6 +19,7 @@ export const SetupAccountingInputSchema = z.object({
   periodLockingEnabled: z.boolean().default(false),
   entryNumberPrefix: z.string().default("JE"),
   template: z.enum(["minimal", "freelancer", "smallBusiness", "standard"]).default("standard"),
+  vietnamesePilot: VietnameseAccountingSetupSchema.optional(),
   idempotencyKey: z.string().optional(),
 });
 

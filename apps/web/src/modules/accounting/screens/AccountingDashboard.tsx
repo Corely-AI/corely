@@ -1,9 +1,11 @@
 import React, { type FC } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Calculator, FileText, BarChart3, Settings, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@corely/ui";
 import { Button } from "@corely/ui";
+import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
 
 /**
@@ -12,18 +14,28 @@ import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
 export const AccountingDashboard: FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { data: setupStatus, isLoading: setupLoading } = useSetupStatus();
+  const { data: setupStatus, isLoading: setupLoading, error: setupError } = useSetupStatus();
+  const permissions = useEffectivePermissions();
   const { data: entriesData } = useJournalEntries({ limit: 5 });
   const { data: accountsData } = useAccounts({ limit: 5 });
 
-  // If not set up, redirect to setup wizard
-  if (!setupLoading && !setupStatus?.isSetup) {
-    navigate("/accounting/setup");
-    return null;
+  if (setupLoading) {
+    return <PageLoadingSkeleton />;
+  }
+  if (setupError) {
+    return (
+      <p role="alert" className="container py-8">
+        {t("accounting.pilot.setupDenied")}
+      </p>
+    );
+  }
+  if (!setupStatus?.isSetup) {
+    return <Navigate to="/accounting/setup" replace />;
   }
 
   const recentEntries = entriesData?.entries || [];
   const accountCount = accountsData?.total || 0;
+  const profile = setupStatus.settings?.reportingProfile;
 
   return (
     <div className="container py-6 space-y-6">
@@ -34,6 +46,27 @@ export const AccountingDashboard: FC = () => {
           <p className="text-muted-foreground">{t("accounting.dashboard.subtitle")}</p>
         </div>
       </div>
+
+      {profile && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("accounting.pilot.title")}</CardTitle>
+            <CardDescription>
+              {t("accounting.pilot.profileSummary", {
+                year: profile.fiscalYear,
+                version: profile.profileVersion,
+              })}
+            </CardDescription>
+          </CardHeader>
+          {hasPermission(permissions.data?.permissions, "accounting.setup.manage") && (
+            <CardContent>
+              <Button asChild variant="outline">
+                <Link to="/accounting/opening-balances">{t("accounting.pilot.openingTitle")}</Link>
+              </Button>
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">

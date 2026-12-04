@@ -1,5 +1,5 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React, { type FC } from "react";
+import React, { useState, type FC } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -20,6 +20,14 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { RadioGroup, RadioGroupItem } from "@corely/ui";
 import { Label } from "@corely/ui";
+import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { useWorkspaceConfig } from "@corely/web-shared/shared/workspaces/workspace-config-provider";
+import {
+  VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+  VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+} from "@corely/contracts";
 import { useSetupAccounting } from "../queries";
 
 const setupFormSchema = z.object({
@@ -27,7 +35,7 @@ const setupFormSchema = z.object({
   fiscalYearStartMonthDay: z.string().regex(/^\d{2}-\d{2}$/),
   periodLockingEnabled: z.boolean(),
   entryNumberPrefix: z.string().min(1),
-  template: z.enum(["minimal", "freelancer", "smallBusiness", "standard"]),
+  template: z.enum(["minimal", "freelancer", "smallBusiness", "standard", "vnTt133"]),
 });
 
 type SetupFormData = z.infer<typeof setupFormSchema>;
@@ -39,7 +47,11 @@ export const SetupWizard: FC = () => {
   const uiCopy = useUiCopy("ui.accounting-setupwizard");
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { activeWorkspace } = useWorkspace();
+  const { navigationGroups } = useWorkspaceConfig();
+  const permissions = useEffectivePermissions();
   const setupMutation = useSetupAccounting();
+  const [confirmedEntityId, setConfirmedEntityId] = useState<string>();
 
   const form = useForm<SetupFormData>({
     resolver: zodResolver(setupFormSchema),
@@ -52,14 +64,39 @@ export const SetupWizard: FC = () => {
     },
   });
 
+  const pilotSelected = form.watch("template") === "vnTt133";
+  const canUsePilot = Boolean(
+    activeWorkspace?.kind === "COMPANY" &&
+    activeWorkspace.countryCode === "VN" &&
+    activeWorkspace.currency === "VND" &&
+    navigationGroups.some((group) => group.items.some((item) => item.id === "accounting"))
+  );
+  const pilotConfirmed = Boolean(
+    activeWorkspace?.legalEntityId && activeWorkspace.legalEntityId === confirmedEntityId
+  );
+
   const onSubmit = async (data: SetupFormData) => {
-    await setupMutation.mutateAsync({
-      baseCurrency: data.baseCurrency,
-      fiscalYearStartMonthDay: data.fiscalYearStartMonthDay,
-      periodLockingEnabled: data.periodLockingEnabled,
-      entryNumberPrefix: data.entryNumberPrefix,
-      template: data.template,
-    });
+    if (data.template === "vnTt133") {
+      if (!canUsePilot || !pilotConfirmed || !activeWorkspace?.legalEntityId) {
+        return;
+      }
+      await setupMutation.mutateAsync({
+        baseCurrency: "VND",
+        fiscalYearStartMonthDay: "01-01",
+        periodLockingEnabled: true,
+        entryNumberPrefix: "JE",
+        template: "standard",
+        vietnamesePilot: {
+          legalEntityId: activeWorkspace.legalEntityId,
+          fiscalYear: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+          profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+          accountantConfirmed: true,
+        },
+      });
+      navigate("/accounting/opening-balances");
+      return;
+    }
+    await setupMutation.mutateAsync({ ...data, template: data.template });
     navigate("/accounting");
   };
 
@@ -84,7 +121,24 @@ export const SetupWizard: FC = () => {
       label: t("accounting.setup.templates.standard.label"),
       description: t("accounting.setup.templates.standard.description"),
     },
+    {
+      value: "vnTt133" as const,
+      label: t("accounting.pilot.title"),
+      description: t("accounting.pilot.description", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR }),
+      disabled: !canUsePilot,
+    },
   ];
+
+  if (permissions.isLoading) {
+    return <PageLoadingSkeleton />;
+  }
+  if (!hasPermission(permissions.data?.permissions, "accounting.setup.manage")) {
+    return (
+      <p role="alert" className="container py-8">
+        {t("accounting.pilot.setupDenied")}
+      </p>
+    );
+  }
 
   return (
     <div className="container max-w-3xl py-8">
@@ -107,97 +161,107 @@ export const SetupWizard: FC = () => {
               <CardDescription>{t("accounting.setup.basic.description")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <FormField
-                control={form.control}
-                name="baseCurrency"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("accounting.setup.baseCurrency")}</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={t("accounting.setup.selectCurrency")} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="EUR">
-                          {uiCopy("eur") + " "}
-                          {t("common.currencies.eur")}
-                        </SelectItem>
-                        <SelectItem value="USD">
-                          {uiCopy("usd") + " "}
-                          {t("common.currencies.usd")}
-                        </SelectItem>
-                        <SelectItem value="GBP">
-                          {uiCopy("gbp") + " "}
-                          {t("common.currencies.gbp")}
-                        </SelectItem>
-                        <SelectItem value="CHF">
-                          {uiCopy("chf") + " "}
-                          {t("common.currencies.chf")}
-                        </SelectItem>
-                        <SelectItem value="VND">VND (₫)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormDescription>{t("accounting.setup.baseCurrencyHelp")}</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              {pilotSelected ? (
+                <p>
+                  {t("accounting.pilot.fixedSettings", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR })}
+                </p>
+              ) : (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="baseCurrency"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t("accounting.setup.baseCurrency")}</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder={t("accounting.setup.selectCurrency")} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="EUR">
+                              {uiCopy("eur") + " "}
+                              {t("common.currencies.eur")}
+                            </SelectItem>
+                            <SelectItem value="USD">
+                              {uiCopy("usd") + " "}
+                              {t("common.currencies.usd")}
+                            </SelectItem>
+                            <SelectItem value="GBP">
+                              {uiCopy("gbp") + " "}
+                              {t("common.currencies.gbp")}
+                            </SelectItem>
+                            <SelectItem value="CHF">
+                              {uiCopy("chf") + " "}
+                              {t("common.currencies.chf")}
+                            </SelectItem>
+                            <SelectItem value="VND">VND (₫)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>{t("accounting.setup.baseCurrencyHelp")}</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-              <FormField
-                control={form.control}
-                name="fiscalYearStartMonthDay"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t("accounting.setup.fiscalYearStart")}</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={t("accounting.setup.selectFiscalStart")} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="01-01">
-                          {t("accounting.setup.fiscalStart.jan1")}
-                        </SelectItem>
-                        <SelectItem value="04-01">
-                          {t("accounting.setup.fiscalStart.apr1")}
-                        </SelectItem>
-                        <SelectItem value="07-01">
-                          {t("accounting.setup.fiscalStart.jul1")}
-                        </SelectItem>
-                        <SelectItem value="10-01">
-                          {t("accounting.setup.fiscalStart.oct1")}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormDescription>{t("accounting.setup.fiscalYearHelp")}</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  <FormField
+                    control={form.control}
+                    name="fiscalYearStartMonthDay"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t("accounting.setup.fiscalYearStart")}</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder={t("accounting.setup.selectFiscalStart")} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="01-01">
+                              {t("accounting.setup.fiscalStart.jan1")}
+                            </SelectItem>
+                            <SelectItem value="04-01">
+                              {t("accounting.setup.fiscalStart.apr1")}
+                            </SelectItem>
+                            <SelectItem value="07-01">
+                              {t("accounting.setup.fiscalStart.jul1")}
+                            </SelectItem>
+                            <SelectItem value="10-01">
+                              {t("accounting.setup.fiscalStart.oct1")}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>{t("accounting.setup.fiscalYearHelp")}</FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-              <FormField
-                control={form.control}
-                name="periodLockingEnabled"
-                render={({ field }) => (
-                  <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4">
-                    <FormControl>
-                      <input
-                        type="checkbox"
-                        checked={field.value}
-                        onChange={field.onChange}
-                        className="h-4 w-4 mt-1"
-                      />
-                    </FormControl>
-                    <div className="space-y-1 leading-none">
-                      <FormLabel>{t("accounting.setup.periodLocking")}</FormLabel>
-                      <FormDescription>{t("accounting.setup.periodLockingHelp")}</FormDescription>
-                    </div>
-                  </FormItem>
-                )}
-              />
+                  <FormField
+                    control={form.control}
+                    name="periodLockingEnabled"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4">
+                        <FormControl>
+                          <input
+                            type="checkbox"
+                            checked={field.value}
+                            onChange={field.onChange}
+                            className="h-4 w-4 mt-1"
+                          />
+                        </FormControl>
+                        <div className="space-y-1 leading-none">
+                          <FormLabel>{t("accounting.setup.periodLocking")}</FormLabel>
+                          <FormDescription>
+                            {t("accounting.setup.periodLockingHelp")}
+                          </FormDescription>
+                        </div>
+                      </FormItem>
+                    )}
+                  />
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -225,10 +289,11 @@ export const SetupWizard: FC = () => {
                               value={template.value}
                               id={template.value}
                               className="peer sr-only"
+                              disabled={template.disabled}
                             />
                             <Label
                               htmlFor={template.value}
-                              className="flex flex-col items-start justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer"
+                              className="flex flex-col items-start justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
                             >
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="font-semibold">{template.label}</span>
@@ -236,6 +301,9 @@ export const SetupWizard: FC = () => {
                               <p className="text-sm text-muted-foreground">
                                 {template.description}
                               </p>
+                              {template.disabled && (
+                                <p className="mt-1 text-sm">{t("accounting.pilot.unavailable")}</p>
+                              )}
                             </Label>
                           </div>
                         ))}
@@ -245,6 +313,30 @@ export const SetupWizard: FC = () => {
                   </FormItem>
                 )}
               />
+              {pilotSelected && canUsePilot && (
+                <div className="mt-4 space-y-3 rounded-md border p-4">
+                  <p>
+                    {t("accounting.pilot.company", {
+                      name: activeWorkspace?.legalName ?? activeWorkspace?.name,
+                      version: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+                    })}
+                  </p>
+                  <Label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={pilotConfirmed}
+                      onChange={(event) =>
+                        setConfirmedEntityId(
+                          event.target.checked ? activeWorkspace?.legalEntityId : undefined
+                        )
+                      }
+                    />
+                    {t("accounting.pilot.confirmAccountant", {
+                      year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+                    })}
+                  </Label>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -283,7 +375,12 @@ export const SetupWizard: FC = () => {
             <Button type="button" variant="outline" onClick={() => navigate("/")}>
               {t("common.cancel")}
             </Button>
-            <Button type="submit" disabled={setupMutation.isPending}>
+            <Button
+              type="submit"
+              disabled={
+                setupMutation.isPending || (pilotSelected && (!canUsePilot || !pilotConfirmed))
+              }
+            >
               {setupMutation.isPending
                 ? t("accounting.setup.settingUp")
                 : t("accounting.setup.complete")}

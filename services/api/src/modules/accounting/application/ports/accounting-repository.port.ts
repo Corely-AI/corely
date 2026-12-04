@@ -46,7 +46,11 @@ export interface LedgerAccountRepoPort {
 }
 
 export interface JournalEntryRepoPort {
-  findById(tenantId: string, entryId: string): Promise<JournalEntryAggregate | null>;
+  findById(
+    tenantId: string,
+    entryId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null>;
   hasInvoiceStockCost(
     tenantId: string,
     invoiceId: string,
@@ -73,7 +77,8 @@ export interface AccountingPeriodRepoPort {
   list(tenantId: string): Promise<AccountingPeriodAggregate[]>;
   findPeriodContainingDate(
     tenantId: string,
-    date: string
+    date: string,
+    tx?: TransactionContext
   ): Promise<AccountingPeriodAggregate | null>;
   saveMany(periods: AccountingPeriodAggregate[]): Promise<void>;
   save(period: AccountingPeriodAggregate): Promise<void>;

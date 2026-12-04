@@ -9,6 +9,7 @@ import type { AppRegistryPort } from "../../application/ports/app-registry.port"
 import { coreAppManifest } from "../../core.manifest";
 import { platformAppManifest } from "../../platform.manifest";
 import { invoicesAppManifest } from "../../../invoices/invoices.manifest";
+import { accountingAppManifest } from "../../../accounting/accounting.manifest";
 import { crmAppManifest } from "../../../crm/crm.manifest";
 import { portfolioAppManifest } from "../../../portfolio/portfolio.manifest";
 import { issuesAppManifest } from "../../../issues/issues.manifest";
@@ -97,6 +98,7 @@ export class AppRegistry implements AppRegistryPort {
 
     // Invoices App - imported from module manifest
     this.register(invoicesAppManifest);
+    this.register(accountingAppManifest);
 
     // CRM App
     this.register(crmAppManifest);

@@ -179,8 +179,12 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
     return entry !== null;
   }
 
-  async findById(tenantId: string, entryId: string): Promise<JournalEntryAggregate | null> {
-    const entry = await this.prisma.journalEntry.findFirst({
+  async findById(
+    tenantId: string,
+    entryId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null> {
+    const entry = await getPrismaClient(this.prisma, tx).journalEntry.findFirst({
       where: { id: entryId, tenantId },
       include: { lines: true },
     });
@@ -307,10 +311,11 @@ export class PrismaAccountingPeriodRepository implements AccountingPeriodRepoPor
 
   async findPeriodContainingDate(
     tenantId: string,
-    date: string
+    date: string,
+    tx?: TransactionContext
   ): Promise<AccountingPeriodAggregate | null> {
     const dateObj = new Date(date);
-    const period = await this.prisma.accountingPeriod.findFirst({
+    const period = await getPrismaClient(this.prisma, tx).accountingPeriod.findFirst({
       where: {
         tenantId,
         startDate: { lte: dateObj },

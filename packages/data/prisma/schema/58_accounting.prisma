@@ -11,6 +11,7 @@ model AccountingSettings {
   periodLockingEnabled    Boolean  @default(false)
   entryNumberPrefix       String   @default("JE")
   nextEntryNumber         Int      @default(1)
+  reportingProfile        Json?    @db.JsonB
   createdAt               DateTime @default(now()) @db.Timestamptz(6)
   updatedAt               DateTime @updatedAt @db.Timestamptz(6)
 

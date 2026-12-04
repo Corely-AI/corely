@@ -6,6 +6,7 @@ import type {
   LedgerAccount,
   JournalEntry,
   JournalLine,
+  Prisma,
 } from "@prisma/client";
 import { LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
@@ -26,6 +27,8 @@ import type {
   PeriodStatus,
   SourceType,
 } from "@corely/contracts";
+
+import { VietnameseAccountingReportingProfileSchema } from "@corely/contracts";
 
 // Helper to format dates
 function toLocalDateString(date: Date): string {
@@ -48,6 +51,10 @@ export function accountingSettingsFromPrisma(
     periodLockingEnabled: prisma.periodLockingEnabled,
     entryNumberPrefix: prisma.entryNumberPrefix,
     nextEntryNumber: prisma.nextEntryNumber,
+    reportingProfile:
+      prisma.reportingProfile == null
+        ? undefined
+        : VietnameseAccountingReportingProfileSchema.parse(prisma.reportingProfile),
     createdAt: prisma.createdAt,
     updatedAt: prisma.updatedAt,
   };
@@ -56,7 +63,7 @@ export function accountingSettingsFromPrisma(
 
 export function accountingSettingsToPrisma(
   aggregate: AccountingSettingsAggregate
-): Omit<AccountingSettings, "createdAt" | "updatedAt"> {
+): Prisma.AccountingSettingsUncheckedCreateInput {
   const props = aggregate.toProps();
   return {
     id: props.id,
@@ -66,6 +73,7 @@ export function accountingSettingsToPrisma(
     periodLockingEnabled: props.periodLockingEnabled,
     entryNumberPrefix: props.entryNumberPrefix,
     nextEntryNumber: props.nextEntryNumber,
+    reportingProfile: props.reportingProfile,
   };
 }
 

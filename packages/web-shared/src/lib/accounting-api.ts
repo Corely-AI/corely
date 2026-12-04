@@ -34,6 +34,10 @@ import type {
   JournalEntryDto,
   AccountingSettingsDto,
   AccountingPeriodDto,
+  PreviewOpeningBalancesInput,
+  PreviewOpeningBalancesOutput,
+  ApproveOpeningBalancesInput,
+  ApproveOpeningBalancesOutput,
 } from "@corely/contracts";
 
 export class AccountingApi {
@@ -52,6 +56,31 @@ export class AccountingApi {
       idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
       correlationId: apiClient.generateCorrelationId(),
     });
+  }
+
+  async previewOpeningBalances(
+    input: PreviewOpeningBalancesInput
+  ): Promise<PreviewOpeningBalancesOutput> {
+    return apiClient.post<PreviewOpeningBalancesOutput>(
+      "/accounting/opening-balances/preview",
+      input,
+      {
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
+  }
+
+  async approveOpeningBalances(
+    input: ApproveOpeningBalancesInput
+  ): Promise<ApproveOpeningBalancesOutput> {
+    return apiClient.post<ApproveOpeningBalancesOutput>(
+      "/accounting/opening-balances/approve",
+      input,
+      {
+        idempotencyKey: input.reviewFingerprint,
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
   }
 
   // ===== Ledger Accounts =====

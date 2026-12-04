@@ -1,0 +1,130 @@
+import {
+  type CanActivate,
+  type ExecutionContext,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  SetMetadata,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import type { UseCaseContext } from "@corely/kernel";
+import { TenantEntitlementService } from "../../../platform/public";
+import {
+  WORKSPACE_REPOSITORY_PORT,
+  type WorkspaceRepositoryPort,
+} from "../../../workspaces/public";
+import { toUseCaseContext, type ContextAwareRequest } from "../../../../shared/request-context";
+import { ACCOUNTING_APP_ID } from "../../accounting.manifest";
+import {
+  ACCOUNTING_SETTINGS_REPO_PORT,
+  type AccountingSettingsRepoPort,
+} from "../../application/ports/accounting-repository.port";
+
+const accountingScope = Symbol("verifiedAccountingScope");
+const pilotScope = Symbol("accountingPilotScope");
+
+type AccountingScope = UseCaseContext & {
+  tenantId: string;
+  userId: string;
+  legalEntityId?: string;
+};
+
+export type AccountingRequest = ContextAwareRequest & { [accountingScope]?: AccountingScope };
+
+export const AccountingPilotScope = (mode: "setup" | "active") => SetMetadata(pilotScope, mode);
+
+export function getAccountingContext(request: AccountingRequest): AccountingScope {
+  const scope = request[accountingScope];
+  if (!scope) {
+    throw new ForbiddenException("An authorized accounting scope is required.");
+  }
+  return scope;
+}
+
+export function getAccountingPilotContext(request: AccountingRequest) {
+  const { tenantId, userId, legalEntityId } = getAccountingContext(request);
+  if (!legalEntityId) {
+    throw new ForbiddenException("An authorized accounting legal entity is required.");
+  }
+  return { tenantId, userId, legalEntityId };
+}
+
+@Injectable()
+export class AccountingAccessGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(ACCOUNTING_SETTINGS_REPO_PORT)
+    private readonly settingsRepo: Pick<AccountingSettingsRepoPort, "findByTenant">,
+    @Inject(WORKSPACE_REPOSITORY_PORT)
+    private readonly workspaceRepo: Pick<
+      WorkspaceRepositoryPort,
+      "getWorkspaceByIdWithLegalEntity"
+    >,
+    @Inject(TenantEntitlementService)
+    private readonly entitlement: Pick<TenantEntitlementService, "isAppEnabled">
+  ) {}
+
+  async canActivate(execution: ExecutionContext): Promise<boolean> {
+    const request = execution.switchToHttp().getRequest<AccountingRequest>();
+    const principal = request.user;
+    if (!principal?.tenantId || !principal.userId || request.publicContext) {
+      throw new ForbiddenException("An authenticated tenant is required.");
+    }
+
+    // AuthGuard and RbacGuard already authorize the selected workspace. Tenant identity
+    // always comes from the authenticated principal, even if a selector is absent.
+    const context: AccountingScope = {
+      ...toUseCaseContext(request),
+      tenantId: principal.tenantId,
+      userId: principal.userId,
+    };
+    const mode = this.reflector.get<"setup" | "active" | undefined>(
+      pilotScope,
+      execution.getHandler()
+    );
+    const settings = await this.settingsRepo.findByTenant(principal.tenantId);
+    const boundEntityId = settings?.reportingProfile?.legalEntityId;
+    const body = request.body as Record<string, unknown> | undefined;
+    const pilotSetup = mode === "setup" && body?.vietnamesePilot !== undefined;
+
+    if (mode === "active" && !boundEntityId) {
+      throw new ForbiddenException("Set up the Vietnamese ledger before using opening balances.");
+    }
+    if (!boundEntityId && !pilotSetup) {
+      request[accountingScope] = context;
+      return true;
+    }
+
+    if (
+      !context.workspaceId ||
+      !(await this.entitlement.isAppEnabled(principal.tenantId, ACCOUNTING_APP_ID))
+    ) {
+      throw new ForbiddenException("Accounting is unavailable in this workspace.");
+    }
+
+    const workspace = await this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
+      principal.tenantId,
+      context.workspaceId
+    );
+    const entity = workspace?.legalEntity;
+    if (
+      !workspace ||
+      workspace.tenantId !== principal.tenantId ||
+      !entity ||
+      entity.tenantId !== principal.tenantId ||
+      workspace.legalEntityId !== entity.id ||
+      (boundEntityId && entity.id !== boundEntityId) ||
+      (pilotSetup &&
+        (entity.kind !== "COMPANY" || entity.countryCode !== "VN" || entity.currency !== "VND"))
+    ) {
+      throw new ForbiddenException("The selected legal entity cannot use this accounting ledger.");
+    }
+
+    request[accountingScope] = {
+      ...context,
+      legalEntityId: entity.id,
+      metadata: { ...context.metadata, accountingLegalEntityId: entity.id },
+    };
+    return true;
+  }
+}

@@ -49,6 +49,7 @@ import {
   ChartOfAccountsList,
   JournalEntriesList,
   ReportsHub,
+  OpeningBalancesPage,
 } from "../../modules/accounting/screens";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
@@ -460,6 +461,7 @@ export const appShellRoutes = (
       {crmRoutes}
       <Route path="/accounting" element={<AccountingDashboard />} />
       <Route path="/accounting/setup" element={<SetupWizard />} />
+      <Route path="/accounting/opening-balances" element={<OpeningBalancesPage />} />
       <Route path="/accounting/accounts" element={<ChartOfAccountsList />} />
       <Route path="/accounting/journal-entries" element={<JournalEntriesList />} />
       <Route path="/accounting/reports" element={<ReportsHub />} />
