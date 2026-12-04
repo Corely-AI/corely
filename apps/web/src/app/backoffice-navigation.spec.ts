@@ -114,9 +114,11 @@ describe("Backoffice app navigation", () => {
 
   it.each([
     ["platform", "/crm/deals"],
+    ["platform", "/crm/accounts/account"],
+    ["platform", "/crm"],
     ["crm", "/crm/deals"],
     ["crm", "/customers/customer"],
-  ] as const)("shows only sales and the customer entry on %s at %s", (surface, path) => {
+  ] as const)("shows only CRM entries on %s at %s", (surface, path) => {
     const item = (id: string, route: string) => ({
       id,
       route,
@@ -132,8 +134,8 @@ describe("Backoffice app navigation", () => {
     );
     const result = resolveBackofficeNavigation(path, focused, surface);
     expect(result.scope).toBe("app");
-    expect(result.groups.map(({ id }) => id)).toEqual(["crm", "parties"]);
-    expect(result.groups[1]?.items.map(({ id }) => id)).toEqual(["clients"]);
+    expect(result.groups.map(({ id }) => id)).toEqual(["crm"]);
+    expect(focused.find(({ id }) => id === "parties")?.items).toHaveLength(2);
   });
 
   it.each([

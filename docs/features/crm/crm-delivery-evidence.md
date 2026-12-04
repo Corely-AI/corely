@@ -6,7 +6,7 @@ against `development`, as explicitly requested. Their original commits and revie
 available. This does not mean delivery to the default branch, green aggregate CI or release
 acceptance. Ticket records distinguish fresh commands from earlier checks. See the
 [consolidation record](../../tasks/611-crm-epic-review.md) and
-[combined Draft PR #655](https://github.com/Corely-AI/corely/pull/655).
+[combined review PR #655](https://github.com/Corely-AI/corely/pull/655).
 
 ## Implementation and review chain
 
@@ -38,9 +38,10 @@ A live PR inventory confirms all 22 linked delivery/integration PRs are marked m
 
 The earlier [integration PR #646](https://github.com/Corely-AI/corely/pull/646) joined the
 pipeline/table and Party/import prerequisite tracks. Subsequent branches build on that join.
-The new epic review branch consolidates the full stack without changing its application tree.
-The next review gate is the combined epic PR against development; these intermediate merges
-do not deliver the epic to the default branch.
+The initial epic consolidation retained the validated application tree. A later navigation
+follow-up restricts the CRM sidebar and shortcuts to CRM, as requested. The next review gate
+is the combined epic PR against development; these intermediate merges do not deliver the epic
+to the default branch.
 
 ## Current hardening verification
 

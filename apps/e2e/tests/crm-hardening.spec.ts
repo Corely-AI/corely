@@ -100,6 +100,40 @@ test("keeps cold CRM links, Account recovery and linked Activity validation with
           "Harbor Operations Account"
         );
         await expect(page.getByTestId("crm-account-edit")).toBeVisible();
+        const crmMenuLinks = page.locator("aside nav a[data-testid^='nav-']");
+        expect(await crmMenuLinks.count()).toBeGreaterThan(0);
+        const crmMenuRoutes = await crmMenuLinks.evaluateAll((links) =>
+          links.map((link) => link.getAttribute("href"))
+        );
+        expect(
+          crmMenuRoutes.every(
+            (route) =>
+              route === "/crm" ||
+              route?.startsWith("/crm/") ||
+              route === "/settings/engagement/templates"
+          )
+        ).toBe(true);
+        await expect(page.getByTestId("nav-clients")).toHaveCount(0);
+        if (lang === "en") {
+          await expect(page.getByRole("button", { name: "Time", exact: true })).toHaveCount(0);
+          if (viewport.width === 390) {
+            await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+            const menu = page.locator("aside:visible nav");
+            await expect(menu.getByRole("link", { name: "Deals", exact: true })).toBeVisible();
+            await expect(menu.getByRole("link", { name: "All apps", exact: true })).toBeVisible();
+            await expect(menu.getByRole("link", { name: "Customers", exact: true })).toHaveCount(0);
+            await page.screenshot({
+              path: info.outputPath("crm-navigation-" + theme + "-390.png"),
+              animations: "disabled",
+            });
+            await page.keyboard.press("Escape");
+          } else {
+            await page.screenshot({
+              path: info.outputPath("crm-navigation-" + theme + "-1440.png"),
+              animations: "disabled",
+            });
+          }
+        }
         expect(
           await page.locator("main h1").evaluate((element) => getComputedStyle(element).fontFamily)
         ).toContain("Inter");
@@ -112,6 +146,18 @@ test("keeps cold CRM links, Account recovery and linked Activity validation with
       }
     }
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/apps?lang=en");
+  await page.getByRole("button", { name: "Open: Customers", exact: true }).click();
+  await expect(page.getByTestId("nav-clients").first()).toBeVisible();
+  await expect(page.getByTestId("nav-crm-deals")).toHaveCount(0);
+  await page
+    .locator("aside:visible nav")
+    .getByRole("link", { name: "All apps", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Open: CRM", exact: true }).click();
+  await expect(page.getByTestId("nav-crm-deals").first()).toBeVisible();
+  await expect(page.getByTestId("nav-clients")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   let failed = true;
   await page.route(accountRoute, async (route) => {

@@ -216,9 +216,11 @@ alias columns when rolling back the application; do not remove source records or
 ## Navigation and verification
 
 The Backoffice app directory shows Customers and CRM to authorized users after new-organization
-onboarding. While working in CRM, the sidebar includes Customers for users with Party read access.
-Suppliers remains in its platform experience. Invoice and Booking selectors keep using Party
-without adding CRM navigation.
+onboarding. CRM routes and the CRM surface show only the CRM menu group; dependency apps do not
+contribute their menus. The Invoice Time shortcut is hidden in CRM. The shared All apps link
+remains available to switch to Customers or another authorized app. Customer and supplier routes
+retain their own menu context on the Backoffice surface. Invoice and Booking selectors keep using
+Party without adding CRM navigation. App-specific navigation does not change backend permissions.
 
 Run these checks with synthetic organizations in an isolated environment.
 

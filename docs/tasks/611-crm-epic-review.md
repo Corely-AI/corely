@@ -1,6 +1,6 @@
 # 611 — Consolidated CRM review branch
 
-[Combined Draft PR #655](https://github.com/Corely-AI/corely/pull/655):
+[Combined review PR #655](https://github.com/Corely-AI/corely/pull/655):
 `611-crm-epic-review` → `development`.
 
 ## Outcome and authority
@@ -58,7 +58,8 @@ recorded to preserve the original review structure.
 - Live inventory: all 22 PRs are MERGED with base 611-crm-epic-review. All original source
   heads are unchanged and reachable. No source branch was deleted.
 - Merge commit 20b40c1d has exactly the same tree as d3f29bcf before these documentation
-  updates. Application paths still have no diff against that validated stack.
+  updates. Application paths matched that validated stack at consolidation; the navigation
+  follow-up below records the later UI change.
 - Fresh Docker-backed Chromium smoke: 2 passed (1.0m), using crm-hardening.spec.ts and
   crm-operational-report.spec.ts, Chromium, one worker, task-owned loopback API/Backoffice
   and synthetic fixture tenants. This verifies cold links/configuration retry, Account roles,
@@ -86,10 +87,43 @@ architecture findings remain recorded review gates; this merge does not fix or c
 
 ## UI/UX and review state
 
-This consolidation adds no UI behavior. Existing screenshots and interaction evidence remain
+The initial consolidation added no UI behavior. Existing screenshots and interaction evidence remain
 available under the owning ticket records, including light/dark, phone/desktop and EN/DE/VI.
 The fresh browser smoke uses the same task-owned Docker builds and current merged source.
 
-The combined PR stays Draft pending human review and required CI. All 17 direct epic issues
+The combined PR remains subject to human review and required CI. All 17 direct epic issues
 remain open after the intermediate merges. Development still points to 5ca14c07, and no
 production deployment, remote migration or release action was requested or performed.
+
+## CRM-only navigation follow-up
+
+The user requested app-specific menus after reviewing the Account capture. The existing CRM
+filter explicitly retained the Customers dependency menu; the shell also selected the Invoice
+Time shortcut from the workspace-wide menu. CRM routes, engagement-template settings and the
+CRM surface now use only the authorized CRM group and omit that unrelated shortcut.
+All apps remains the shared app-switching control. Customers, Invoice and other app routes retain
+their existing contexts; backend grants and canonical Party records are unchanged.
+
+Validation:
+
+- Updated navigation assertions reproduced five failures against the old Customers-inclusive
+  filter. The sidebar fixture now supplies its required QueryClient so the real shell is exercised.
+- All 92 navigation/sidebar unit cases passed, including CRM isolation, other app contexts,
+  Invoice timer visibility outside CRM, and sidebar/command-palette consistency.
+- Backoffice production build passed. Scoped source lint and changed-file formatting passed.
+- Docker-backed Chromium hardening flow passed (1 test, 34.8s): CRM-only links, no Customers
+  menu or Time shortcut, mobile open/Escape, app switching CRM to Customers and back, Account
+  states, and Activity creation. Account review covered both themes/viewports and EN/DE/VI.
+- Backoffice typecheck reports only the two existing knowledge.procedures capability errors
+  in Operational Requests; its chained node-config check was not reached. No new navigation
+  type errors were reported. Earlier aggregate baseline limits remain documented above.
+
+Inspected current screenshots:
+
+- [Light desktop](./611-navigation-assets/crm-navigation-light-1440.png)
+- [Dark desktop](./611-navigation-assets/crm-navigation-dark-1440.png)
+- [Light phone menu](./611-navigation-assets/crm-navigation-light-390.png)
+- [Dark phone menu](./611-navigation-assets/crm-navigation-dark-390.png)
+
+This follow-up updates the existing epic review branch and PR #655. It does not merge into
+development or perform a deployment.
