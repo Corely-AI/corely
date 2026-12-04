@@ -60,9 +60,9 @@ function decodeFilingInvoiceAmounts<Row extends { lines: Prisma.InvoiceLineGetPa
   const { lines, ...invoiceFields } = invoice;
   return {
     ...invoiceFields,
-    lines: lines.map((line) => ({
+    lines: lines.map(({ unitPriceMinor, ...line }) => ({
       ...line,
-      unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+      unitPriceCents: moneyAmountFromStorage(unitPriceMinor ?? line.unitPriceCents),
     })),
   };
 }

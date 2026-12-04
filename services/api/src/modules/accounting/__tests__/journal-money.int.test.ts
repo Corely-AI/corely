@@ -28,6 +28,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
 
   beforeAll(() => {
     vi.stubEnv("DATABASE_URL", url);
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     prisma = new PrismaService();
   });
 
@@ -38,7 +39,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
       await prisma.ledgerAccount.deleteMany({ where: { tenantId: { in: tenantIds } } });
       await prisma.accountingPeriod.deleteMany({ where: { tenantId: { in: tenantIds } } });
       await prisma.accountingSettings.deleteMany({ where: { tenantId: { in: tenantIds } } });
-      await prisma.$disconnect();
+      await prisma.onModuleDestroy();
     } finally {
       vi.unstubAllEnvs();
     }
