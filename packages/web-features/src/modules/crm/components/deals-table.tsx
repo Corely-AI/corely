@@ -1,3 +1,4 @@
+import { CrmFieldsDialog } from "./crm-fields-dialog";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { DealDto, DealTableColumn, PipelineStage } from "@corely/contracts";
@@ -50,13 +51,16 @@ export function DealsTable({
             : (raw ?? "—");
     const content =
       field === "title" ? (
-        <Link
-          className="block max-w-64 truncate underline underline-offset-2"
-          title={deal.title}
-          to={`/crm/deals/${deal.id}`}
-        >
-          {deal.title}
-        </Link>
+        <div>
+          <Link
+            className="block max-w-64 truncate underline underline-offset-2"
+            title={deal.title}
+            to={`/crm/deals/${deal.id}`}
+          >
+            {deal.title}
+          </Link>
+          <CrmFieldsDialog target={{ type: "DEALS", id: deal.id }} title={deal.title} />
+        </div>
       ) : field === "status" ? (
         <DealStatusBadge status={deal.status} />
       ) : (

@@ -1,3 +1,4 @@
+import { CrmCustomFieldsController } from "./adapters/http/crm-custom-fields.controller";
 import { CrmSearchController, CrmFavoritesController } from "./adapters/http/crm-search.controller";
 import { CrmExportsController } from "./adapters/http/crm-exports.controller";
 import { CrmImportsController } from "./adapters/http/crm-imports.controller";
@@ -24,6 +25,7 @@ import { CrmAiHttpController } from "./adapters/http/crm-ai.controller";
 import { ChannelTemplatesHttpController } from "./adapters/http/channel-templates.controller";
 
 export const CRM_HTTP_CONTROLLERS: Type<unknown>[] = [
+  CrmCustomFieldsController,
   CrmImportsController,
   CrmExportsController,
   CrmSearchController,

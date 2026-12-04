@@ -6,7 +6,7 @@ import { Input } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { useTranslation } from "react-i18next";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
-import type { CustomizableEntityType } from "@corely/contracts";
+import type { CustomFieldDefinition, CustomizableEntityType } from "@corely/contracts";
 import {
   useCustomFieldDefinitions,
   useCustomFieldLayout,
@@ -19,6 +19,11 @@ interface CustomFieldsSectionProps {
   mode?: "edit" | "read";
   value?: Record<string, unknown>;
   onChange?: (values: Record<string, unknown>) => void;
+  definitionSource?: Pick<
+    CustomFieldDefinition,
+    "id" | "key" | "label" | "type" | "isActive" | "options"
+  >[];
+  moneyCurrency?: string;
 }
 
 function isMoneyLikeValue(value: unknown): value is { amountCents: number } {
@@ -34,11 +39,11 @@ function toDisplayValue(value: unknown): string {
   if (value == null) {
     return "-";
   }
-  if (typeof value === "object") {
-    return JSON.stringify(value);
-  }
   if (Array.isArray(value)) {
     return value.join(", ");
+  }
+  if (typeof value === "object") {
+    return JSON.stringify(value);
   }
   return String(value);
 }
@@ -49,14 +54,19 @@ export function CustomFieldsSection({
   mode = "edit",
   value,
   onChange,
+  definitionSource,
+  moneyCurrency,
 }: CustomFieldsSectionProps) {
   const uiCopy = useUiCopy("ui.shared-custom-attributes-customfieldssection");
-  const { t } = useTranslation();
-  const { data: definitions = [], isLoading: isDefinitionsLoading } =
-    useCustomFieldDefinitions(entityType);
-  const { data: layout } = useCustomFieldLayout(entityType);
+  const { t, i18n } = useTranslation();
+  const { data: fetchedDefinitions = [], isLoading: isDefinitionsLoading } =
+    useCustomFieldDefinitions(definitionSource ? undefined : entityType);
+  const definitions = definitionSource ?? fetchedDefinitions;
+  const { data: layout } = useCustomFieldLayout(definitionSource ? undefined : entityType);
   const { data: entityValuesResponse, isLoading: isEntityValuesLoading } =
-    useEntityCustomFieldValues(entityId ? { entityType, entityId } : undefined);
+    useEntityCustomFieldValues(
+      !definitionSource && entityId ? { entityType, entityId } : undefined
+    );
 
   const [localValues, setLocalValues] = React.useState<Record<string, unknown>>({});
 
@@ -76,7 +86,7 @@ export function CustomFieldsSection({
     const next = {
       ...currentValues,
       [fieldId]: nextValue,
-      [fieldKey]: nextValue,
+      ...(!definitionSource ? { [fieldKey]: nextValue } : {}),
     };
     if (!value) {
       setLocalValues(next);
@@ -127,6 +137,11 @@ export function CustomFieldsSection({
         {orderedDefinitions.map((definition) => {
           const raw = currentValues[definition.id] ?? currentValues[definition.key];
           const key = definition.id;
+          const currency =
+            isMoneyLikeValue(raw) && "currency" in raw && typeof raw.currency === "string"
+              ? raw.currency
+              : moneyCurrency;
+          const inputId = "custom-" + entityType + "-" + (entityId ?? "new") + "-" + key;
 
           if (mode === "read") {
             return (
@@ -135,10 +150,27 @@ export function CustomFieldsSection({
                   {definition.label}
                 </Label>
                 <div
-                  className="text-sm text-muted-foreground"
+                  className="text-sm text-muted-foreground [overflow-wrap:anywhere]"
                   data-testid={`custom-field-value-${definition.key}`}
                 >
-                  {toDisplayValue(raw)}
+                  {isMoneyLikeValue(raw) &&
+                  "currency" in raw &&
+                  typeof raw.currency === "string" &&
+                  /^[A-Z]{3}$/.test(raw.currency)
+                    ? new Intl.NumberFormat(i18n.language, {
+                        style: "currency",
+                        currency: raw.currency,
+                      }).format(raw.amountCents / 100)
+                    : definition.type === "BOOLEAN" && typeof raw === "boolean"
+                      ? t(raw ? "common.yesLabel" : "common.noLabel")
+                      : definition.type === "DATE" &&
+                          typeof raw === "string" &&
+                          !Number.isNaN(Date.parse(raw))
+                        ? new Intl.DateTimeFormat(i18n.language, {
+                            timeZone: "UTC",
+                            dateStyle: "medium",
+                          }).format(new Date(raw))
+                        : toDisplayValue(raw)}
                 </div>
               </div>
             );
@@ -148,12 +180,17 @@ export function CustomFieldsSection({
             case "NUMBER":
               return (
                 <div key={key} className="space-y-1">
-                  <Label>{definition.label}</Label>
+                  <Label htmlFor={inputId}>{definition.label}</Label>
                   <Input
+                    id={inputId}
                     type="number"
                     value={raw == null ? "" : String(raw)}
                     onChange={(event) =>
-                      updateValue(definition.id, definition.key, Number(event.target.value))
+                      updateValue(
+                        definition.id,
+                        definition.key,
+                        event.target.value === "" ? null : Number(event.target.value)
+                      )
                     }
                     data-testid={`custom-field-input-${definition.key}`}
                   />
@@ -162,9 +199,11 @@ export function CustomFieldsSection({
             case "DATE":
               return (
                 <div key={key} className="space-y-1">
-                  <Label>{definition.label}</Label>
+                  <Label htmlFor={inputId}>{definition.label}</Label>
                   <Input
+                    id={inputId}
                     type="date"
+                    className="[color-scheme:light] dark:[color-scheme:dark]"
                     value={raw == null ? "" : String(raw).slice(0, 10)}
                     onChange={(event) =>
                       updateValue(definition.id, definition.key, event.target.value)
@@ -177,26 +216,37 @@ export function CustomFieldsSection({
               return (
                 <div key={key} className="flex items-center gap-2">
                   <Checkbox
+                    id={inputId}
                     checked={Boolean(raw)}
                     onCheckedChange={(checked) =>
                       updateValue(definition.id, definition.key, checked === true)
                     }
                     data-testid={`custom-field-input-${definition.key}`}
                   />
-                  <Label>{definition.label}</Label>
+                  <Label className="flex min-h-11 items-center" htmlFor={inputId}>
+                    {definition.label}
+                  </Label>
                 </div>
               );
             case "SELECT":
               return (
                 <div key={key} className="space-y-1">
-                  <Label>{definition.label}</Label>
+                  <Label htmlFor={inputId}>{definition.label}</Label>
                   <Select
                     value={raw == null ? "" : String(raw)}
                     onValueChange={(nextValue) =>
-                      updateValue(definition.id, definition.key, nextValue)
+                      updateValue(
+                        definition.id,
+                        definition.key,
+                        (definition.options ?? []).find((option) => String(option) === nextValue) ??
+                          nextValue
+                      )
                     }
                   >
-                    <SelectTrigger data-testid={`custom-field-input-${definition.key}`}>
+                    <SelectTrigger
+                      id={inputId}
+                      data-testid={`custom-field-input-${definition.key}`}
+                    >
                       <SelectValue placeholder={uiCopy("select")} />
                     </SelectTrigger>
                     <SelectContent>
@@ -212,31 +262,63 @@ export function CustomFieldsSection({
             case "MONEY":
               return (
                 <div key={key} className="space-y-1">
-                  <Label>{definition.label}</Label>
+                  <Label htmlFor={inputId}>
+                    {definition.label}
+                    {currency ? " (" + currency + ")" : ""}
+                  </Label>
                   <Input
+                    id={inputId}
+                    step={0.01}
                     type="number"
                     value={isMoneyLikeValue(raw) ? String(raw.amountCents / 100) : ""}
                     onChange={(event) => {
                       const amount = Number(event.target.value || 0);
                       updateValue(definition.id, definition.key, {
                         amountCents: Math.round(amount * 100),
+                        ...(typeof raw === "object" && raw !== null && "currency" in raw
+                          ? { currency: raw.currency }
+                          : moneyCurrency
+                            ? { currency: moneyCurrency }
+                            : {}),
                       });
                     }}
                     data-testid={`custom-field-input-${definition.key}`}
                   />
+                  {definitionSource && (
+                    <>
+                      <Label htmlFor={inputId + "-currency"}>{t("common.currencyLabel")}</Label>
+                      <Input
+                        id={inputId + "-currency"}
+                        maxLength={3}
+                        value={currency ?? ""}
+                        onChange={(event) =>
+                          updateValue(definition.id, definition.key, {
+                            amountCents: isMoneyLikeValue(raw) ? raw.amountCents : 0,
+                            currency: event.target.value.toUpperCase(),
+                          })
+                        }
+                      />
+                    </>
+                  )}
                 </div>
               );
             case "MULTI_SELECT":
               return (
                 <div key={key} className="space-y-2">
-                  <Label>{definition.label}</Label>
-                  <div className="rounded-md border border-border p-3 space-y-2">
-                    {(definition.options ?? []).map((option) => {
+                  <Label id={inputId + "-label"}>{definition.label}</Label>
+                  <div
+                    role="group"
+                    aria-labelledby={inputId + "-label"}
+                    className="rounded-md border border-border p-3 space-y-2"
+                  >
+                    {(definition.options ?? []).map((option, optionIndex) => {
                       const arrayValue = Array.isArray(raw) ? (raw as unknown[]) : [];
                       const selected = arrayValue.includes(option);
                       return (
                         <div key={String(option)} className="flex items-center gap-2">
                           <Checkbox
+                            id={inputId + "-" + optionIndex}
+                            aria-label={String(option)}
                             checked={selected}
                             onCheckedChange={(checked) => {
                               const next = new Set(arrayValue.map((item) => String(item)));
@@ -245,11 +327,22 @@ export function CustomFieldsSection({
                               } else {
                                 next.delete(String(option));
                               }
-                              updateValue(definition.id, definition.key, Array.from(next));
+                              updateValue(
+                                definition.id,
+                                definition.key,
+                                (definition.options ?? []).filter((entry) =>
+                                  next.has(String(entry))
+                                )
+                              );
                             }}
                             data-testid={`custom-field-input-${definition.key}`}
                           />
-                          <span className="text-sm">{String(option)}</span>
+                          <Label
+                            className="flex min-h-11 items-center text-sm"
+                            htmlFor={inputId + "-" + optionIndex}
+                          >
+                            {String(option)}
+                          </Label>
                         </div>
                       );
                     })}
@@ -260,8 +353,10 @@ export function CustomFieldsSection({
             default:
               return (
                 <div key={key} className="space-y-1">
-                  <Label>{definition.label}</Label>
+                  <Label htmlFor={inputId}>{definition.label}</Label>
                   <Input
+                    id={inputId}
+                    maxLength={definitionSource ? 2000 : undefined}
                     value={raw == null ? "" : String(raw)}
                     onChange={(event) =>
                       updateValue(definition.id, definition.key, event.target.value)

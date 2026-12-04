@@ -251,6 +251,7 @@
     "view": "View",
     "status": "Status",
     "unknown": "Unknown",
+    "currencyLabel": "Currency",
     "currencies": {
       "eur": "Euro",
       "usd": "US Dollar",
@@ -328,7 +329,9 @@
     "pageOf": "Page {{page}} of {{pages}}",
     "pageWithItemCount": "Page {{page}} · {{total}} total",
     "pageOfWithItemCount": "Page {{page}} of {{pages}} · {{total}} total",
-    "selectedCount": "{{count}} selected"
+    "selectedCount": "{{count}} selected",
+    "yesLabel": "Yes",
+    "noLabel": "No"
   },
   "onboarding": {
     "title": "Onboarding",
@@ -3131,6 +3134,24 @@
     }
   },
   "crm": {
+    "fields": {
+      "types": {
+        "TEXT": "Text",
+        "DATE": "Date",
+        "MONEY": "Money",
+        "NUMBER": "Number",
+        "BOOLEAN": "Yes / no",
+        "SELECT": "Single choice",
+        "MULTI_SELECT": "Multiple choices"
+      },
+      "manage": "Manage fields",
+      "identities": "People and companies",
+      "leads": "Leads",
+      "deals": "Deals",
+      "empty": "No additional fields have been configured.",
+      "definitionRequired": "Enter a key and label for the field.",
+      "settingsHelp": "Manage field definitions and query indexes."
+    },
     "notes": {
       "remove": "Remove {{name}}",
       "removeConfirm": "Remove this attachment from the note?",

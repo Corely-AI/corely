@@ -1,3 +1,4 @@
+import { CrmCustomFields } from "./crm-custom-fields";
 import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -159,6 +160,9 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
         </dl>
       )}
       {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
+      {!identity.archivedAt && !identity.mergedIntoPartyId && (
+        <CrmCustomFields target={{ type: kind === "INDIVIDUAL" ? "PEOPLE" : "COMPANIES", id }} />
+      )}
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
         <CompanyEditor

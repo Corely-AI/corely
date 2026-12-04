@@ -251,6 +251,7 @@
     "view": "Xem",
     "status": "Trạng thái",
     "unknown": "Không rõ",
+    "currencyLabel": "Tiền tệ",
     "currencies": {
       "eur": "Euro",
       "usd": "Đô la Mỹ",
@@ -326,7 +327,9 @@
     "pageOf": "Trang {{page}} trên {{pages}}",
     "pageWithItemCount": "Trang {{page}} · tổng cộng {{total}}",
     "pageOfWithItemCount": "Trang {{page}} trên {{pages}} · tổng cộng {{total}}",
-    "selectedCount": "Đã chọn {{count}}"
+    "selectedCount": "Đã chọn {{count}}",
+    "yesLabel": "Có",
+    "noLabel": "Không"
   },
   "onboarding": {
     "title": "Thiết lập",
@@ -3106,6 +3109,24 @@
     }
   },
   "crm": {
+    "fields": {
+      "types": {
+        "TEXT": "Văn bản",
+        "DATE": "Ngày",
+        "MONEY": "Tiền tệ",
+        "NUMBER": "Số",
+        "BOOLEAN": "Có / không",
+        "SELECT": "Một lựa chọn",
+        "MULTI_SELECT": "Nhiều lựa chọn"
+      },
+      "manage": "Quản lý trường",
+      "identities": "Người và công ty",
+      "leads": "Khách hàng tiềm năng",
+      "deals": "Cơ hội",
+      "empty": "Chưa cấu hình trường bổ sung.",
+      "definitionRequired": "Nhập khóa và nhãn cho trường.",
+      "settingsHelp": "Quản lý định nghĩa trường và chỉ mục truy vấn."
+    },
     "notes": {
       "remove": "Xóa {{name}}",
       "removeConfirm": "Xóa tệp đính kèm này khỏi ghi chú?",

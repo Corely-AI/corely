@@ -1,3 +1,4 @@
+import { CrmFieldsDialog } from "./crm-fields-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { type LeadDto } from "@corely/contracts";
 import { Card, CardContent } from "@corely/ui";
@@ -57,6 +58,10 @@ export function LeadCard({ lead, onClick }: LeadCardProps) {
           )}
         </div>
 
+        <CrmFieldsDialog
+          target={{ type: "LEADS", id: lead.id }}
+          title={lead.companyName || [lead.firstName, lead.lastName].filter(Boolean).join(" ")}
+        />
         <div className="text-xs text-muted-foreground pt-2 border-t">
           {uiCopy("source") + " "}
           {lead.source}

@@ -1,3 +1,4 @@
+import { CrmFieldsDialog } from "./crm-fields-dialog";
 import { CrmExportDialog } from "./crm-export-dialog";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -113,6 +114,15 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
                     >
                       {item.displayName}
                     </Link>
+                    {!item.archivedAt && (
+                      <CrmFieldsDialog
+                        target={{
+                          type: kind === "INDIVIDUAL" ? "PEOPLE" : "COMPANIES",
+                          id: item.id,
+                        }}
+                        title={item.displayName}
+                      />
+                    )}
                     {item.archivedAt && (
                       <p className="text-xs text-muted-foreground">{t("common.archived")}</p>
                     )}

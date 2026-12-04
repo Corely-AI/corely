@@ -251,6 +251,7 @@
     "view": "Ansehen",
     "status": "Status",
     "unknown": "Unbekannt",
+    "currencyLabel": "Währung",
     "currencies": {
       "eur": "Euro",
       "usd": "US-Dollar",
@@ -326,7 +327,9 @@
     "pageOf": "Seite {{page}} von {{pages}}",
     "pageWithItemCount": "Seite {{page}} · {{total}} insgesamt",
     "pageOfWithItemCount": "Seite {{page}} von {{pages}} · {{total}} insgesamt",
-    "selectedCount": "{{count}} ausgewählt"
+    "selectedCount": "{{count}} ausgewählt",
+    "yesLabel": "Ja",
+    "noLabel": "Nein"
   },
   "onboarding": {
     "title": "Onboarding",
@@ -3095,6 +3098,24 @@
     }
   },
   "crm": {
+    "fields": {
+      "types": {
+        "TEXT": "Text",
+        "DATE": "Datum",
+        "MONEY": "Geldbetrag",
+        "NUMBER": "Zahl",
+        "BOOLEAN": "Ja / Nein",
+        "SELECT": "Einzelauswahl",
+        "MULTI_SELECT": "Mehrfachauswahl"
+      },
+      "manage": "Felder verwalten",
+      "identities": "Personen und Unternehmen",
+      "leads": "Leads",
+      "deals": "Deals",
+      "empty": "Es wurden keine zusätzlichen Felder konfiguriert.",
+      "definitionRequired": "Gib einen Schlüssel und eine Bezeichnung für das Feld ein.",
+      "settingsHelp": "Felddefinitionen und Suchindizes verwalten."
+    },
     "notes": {
       "remove": "{{name}} entfernen",
       "removeConfirm": "Diesen Anhang von der Notiz entfernen?",

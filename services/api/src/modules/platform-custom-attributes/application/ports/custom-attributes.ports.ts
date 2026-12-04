@@ -82,7 +82,8 @@ export interface CustomFieldsWritePort {
     entityType: string,
     entityId: string,
     values: Record<string, unknown>,
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    preserveInactive?: boolean
   ): Promise<Record<string, unknown>>;
   deleteEntityValues(tenantId: string, entityType: string, entityId: string): Promise<void>;
 }

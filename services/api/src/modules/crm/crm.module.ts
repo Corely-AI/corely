@@ -1,3 +1,4 @@
+import { CrmCustomFieldsService } from "./application/services/crm-custom-fields.service";
 import { CRM_SEARCH_PROVIDERS } from "./crm-search.providers";
 import { CrmJobAccessService } from "./application/services/crm-job-access.service";
 import { CRM_EXPORT_PROVIDERS } from "./crm-export.providers";
@@ -39,6 +40,7 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
   controllers: CRM_HTTP_CONTROLLERS,
   providers: [
     CrmJobAccessService,
+    CrmCustomFieldsService,
     ...CRM_CORE_PROVIDERS,
     ...CRM_AI_PROVIDERS,
     ...CRM_IMPORT_PROVIDERS,

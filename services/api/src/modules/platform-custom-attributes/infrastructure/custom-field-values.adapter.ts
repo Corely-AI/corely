@@ -61,7 +61,8 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
     entityType: string,
     entityId: string,
     values: Record<string, unknown>,
-    transaction?: TransactionContext
+    transaction?: TransactionContext,
+    preserveInactive = false
   ): Promise<Record<string, unknown>> {
     const client = getPrismaClient(this.prisma, transaction);
     const typedEntityType = entityType as CustomEntityType;
@@ -93,6 +94,9 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
           moduleId: MODULE_ID,
           entityType,
           entityId,
+          ...(preserveInactive
+            ? { attrKey: { in: definitions.flatMap((field) => [field.id, field.key]) } }
+            : {}),
         },
       });
 

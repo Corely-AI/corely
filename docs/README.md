@@ -71,6 +71,8 @@ Backend specific documentation.
 - [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
 - [CRM CSV exports](./backend/crm-exports.md) — authorized bounded queries, private downloads, retries and retention.
 - [CRM export delivery](./tasks/623-crm-csv-export.md) — implementation checks and responsive brand evidence.
+- [Typed CRM fields](./backend/crm-custom-fields.md) — current record access, versioned editing and metadata limits.
+- [Configurable CRM record design](./architecture/crm-configurable-records.md) — proposed object, relation and layout boundaries for review.
 - [CRM search and favorites](./backend/crm-search-favorites.md) — authorized record queries, current navigation and scoped preferences.
 - [CRM search/favorites UI evidence](./tasks/624-crm-search-favorites.md) — responsive themes, locales and keyboard checks.
 - [CRM brand alignment review](./tasks/628-crm-ui-brand-review.md) — shared controls, theme borders, responsive layouts and browser evidence.

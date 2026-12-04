@@ -1,3 +1,4 @@
+import { CrmCustomFields } from "../components/crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useParams } from "react-router-dom";
@@ -63,6 +64,7 @@ export default function LeadDetailPage() {
       </div>
 
       <ConvertedLeadLinks lead={lead} />
+      <CrmCustomFields target={{ type: "LEADS", id: lead.id }} />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-2 space-y-6">
           <Card>

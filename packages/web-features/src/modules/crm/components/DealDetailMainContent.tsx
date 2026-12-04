@@ -1,3 +1,4 @@
+import { CrmCustomFields } from "./crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -272,6 +273,7 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
             />
           )}
 
+          <CrmCustomFields target={{ type: "DEALS", id: deal.id }} />
           <DealAiInsightsCard
             enabled={aiEnabled}
             offline={offline}
