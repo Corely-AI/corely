@@ -40,7 +40,7 @@ They are distributed separately under commercial terms. Contact **<LICENSE_EMAIL
 
 ## Third-party source records
 
-The [CRM source reuse record](../features/crm/twenty-source-reuse.md) tracks source research
+The [CRM source reuse record](../features/crm/crm-source-reuse.md) tracks source research
 and any approved future adaptation. The current record introduces no third-party source,
 assets or dependencies.
 

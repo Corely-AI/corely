@@ -2,8 +2,8 @@
 
 Track the initiative in [epic #611](https://github.com/Corely-AI/corely/issues/611) and
 [Corely Project #1](https://github.com/orgs/Corely-AI/projects/1).
-The [feature audit](./twenty-feature-audit.md), [record ownership](./crm-data-model.md) and
-[license review](./twenty-license-audit.md) are the milestone 0 artifacts.
+The [feature audit](./crm-feature-audit.md), [record ownership](./crm-data-model.md) and
+[license review](./crm-license-audit.md) are the milestone 0 artifacts.
 The first runtime slice, [#612](https://github.com/Corely-AI/corely/issues/612), provisions CRM
 alongside Customers when creating an organization. Existing accounts keep their CRM access policy.
 The app launches from Backoffice and uses shared authentication and workspace resolution.

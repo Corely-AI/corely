@@ -244,6 +244,7 @@ General developer guides and references.
 - [Pilot accessibility and locales](tasks/332-pilot-accessibility-locales.md) — keyboard, responsive and locale evidence for the focused package.
 - [Native signing ownership](decisions/ADR-0005-native-sign.md)
 - [CRM epic review branch](tasks/611-crm-epic-review.md) — consolidated PR heads, merge verification and combined review against development.
+- [CRM capability baseline](features/crm/crm-feature-audit.md), [license review](features/crm/crm-license-audit.md), and [source reuse](features/crm/crm-source-reuse.md).
 - [CRM delivery evidence](features/crm/crm-delivery-evidence.md) — ticket outcomes, consolidated PRs, verification and remaining release gates.
 - [CRM installation and recovery](backend/crm-recovery.md) — checked-in migrations, backup/restore and callback retry limits.
 - [CRM access verification](backend/crm-access-verification.md) — current account/grants, canonical identities, service callbacks and verified recipient routing.

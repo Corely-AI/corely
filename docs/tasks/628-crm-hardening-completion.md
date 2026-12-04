@@ -119,7 +119,7 @@ not a screen-reader, every-route contrast or WCAG conformance audit.
 This slice adds no third-party package, font, asset, vendored source, schema or service.
 The lockfile is unchanged. Existing Corely UI/tokens, canonical Party records, transactional
 commands, audit and API-hosted background runtime are reused. Existing
-[licensing notes](../devops/licensing.md) and the [source ledger](../features/crm/twenty-source-reuse.md)
+[licensing notes](../devops/licensing.md) and the [source ledger](../features/crm/crm-source-reuse.md)
 remain authoritative for provenance; this is not a new whole-dependency license audit.
 
 Bounded report/export checks do not prove large-tenant latency or multi-instance capacity.
