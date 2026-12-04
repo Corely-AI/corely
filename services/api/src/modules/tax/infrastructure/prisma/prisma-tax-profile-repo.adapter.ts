@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { ConflictError } from "@corely/kernel";
 import { TaxProfileRepoPort } from "../../domain/ports";
 import type { TaxProfileEntity } from "../../domain/entities";
 
@@ -38,6 +39,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
     return this.prisma.taxProfile.findFirst({
       where: {
         tenantId,
+        country: { not: "VN" },
         effectiveFrom: { lte: at },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }],
       },
@@ -56,6 +58,11 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
       },
     });
 
+    if (existing?.country === "VN") {
+      throw new ConflictError(
+        "Use the Vietnamese VAT profile workflow to manage this configuration."
+      );
+    }
     if (existing) {
       // Update existing
       const updated = await this.prisma.taxProfile.update({
@@ -109,7 +116,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
 
   async findById(id: string, tenantId: string): Promise<TaxProfileEntity | null> {
     const profile = await this.prisma.taxProfile.findUnique({
-      where: { id, tenantId },
+      where: { id, tenantId, country: { not: "VN" } },
     });
 
     return profile ? this.toDomain(profile) : null;

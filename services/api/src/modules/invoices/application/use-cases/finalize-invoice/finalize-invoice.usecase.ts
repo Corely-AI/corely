@@ -126,8 +126,21 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
     }
 
     const now = clock.now();
+    const isVietnamese = invoice.currency === "VND";
+    if (
+      isVietnamese &&
+      (!invoice.servicePeriod ||
+        invoice.servicePeriod.startDate !== invoice.invoiceDate ||
+        invoice.servicePeriod.endDate !== invoice.invoiceDate)
+    ) {
+      return err(
+        new ValidationError(
+          "This Vietnamese VAT pilot requires a single service completion date that matches the invoice date."
+        )
+      );
+    }
     const documentDate = invoice.invoiceDate
-      ? `${invoice.invoiceDate}T00:00:00.000Z`
+      ? new Date(`${invoice.invoiceDate}T00:00:00${isVietnamese ? "+07:00" : "Z"}`).toISOString()
       : now.toISOString();
     const buyerCountry = customer.billingAddress?.country;
     if (!buyerCountry && customer.vatId) {
@@ -140,6 +153,7 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
         jurisdiction: invoice.issuerSnapshot?.address?.country ?? "",
         documentDate,
         currency: invoice.currency,
+        legalEntityId: invoice.legalEntityId ?? undefined,
         customer: buyerCountry
           ? { country: buyerCountry, isBusiness: !!customer.vatId, vatId: customer.vatId }
           : undefined,
@@ -148,17 +162,24 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
           description: line.description,
           qty: line.qty,
           netAmountCents: invoiceLineNetCents(line.qty, line.unitPriceCents, invoice.sourceType),
+          vietnamVatClassificationId: line.vietnamVatClassificationId,
         })),
       };
-      const tax = await taxEngine
-        .calculate(request, tenantId, { invoiceIssuance: true })
-        .catch((error: unknown) => {
-          // Tax Settings stores profiles by workspace. Existing tenant profiles remain supported.
-          if (error instanceof TaxProfileMissingError && workspaceId !== tenantId) {
-            return taxEngine.calculate(request, workspaceId, { invoiceIssuance: true });
-          }
-          throw error;
-        });
+      const tax = isVietnamese
+        ? await taxEngine.calculate(request, workspaceId, {
+            invoiceIssuance: true,
+            tenantId,
+            vietnamVatInvoiceDate: invoice.invoiceDate ?? undefined,
+          })
+        : await taxEngine
+            .calculate(request, tenantId, { invoiceIssuance: true })
+            .catch((error: unknown) => {
+              // Tax Settings stores profiles by workspace. Existing tenant profiles remain supported.
+              if (error instanceof TaxProfileMissingError && workspaceId !== tenantId) {
+                return taxEngine.calculate(request, workspaceId, { invoiceIssuance: true });
+              }
+              throw error;
+            });
 
       if (
         tax.subtotalAmountCents !== invoice.totals.subtotalCents ||

@@ -2358,6 +2358,19 @@
     "clearRatesToChangeCurrency": "Đặt đơn giá của các dòng về 0 để đổi đơn vị tiền tệ.",
     "saveDraft": "Lưu bản nháp",
     "invalidWholeDongRate": "Nhập số tiền nguyên bằng đồng trong phạm vi cho phép.",
+    "vietnameseVat": {
+      "classification": "Phân loại thuế GTGT Việt Nam",
+      "choose": "Chọn phân loại đã được duyệt",
+      "loading": "Đang tải các phân loại thuế GTGT đã được duyệt…",
+      "noProfile": "Yêu cầu quản trị viên kế toán phê duyệt phân loại thuế GTGT cho không gian làm việc này.",
+      "unavailable": "Không tải được phân loại thuế GTGT. Hãy kiểm tra xem không gian làm việc đã kích hoạt chương trình kế toán thí điểm tại Việt Nam chưa.",
+      "outsidePilot": "Thí điểm thuế GTGT Việt Nam áp dụng cho hóa đơn lập trong tháng 11 và tháng 12 năm 2026.",
+      "serviceDate": "Để phát hành trong chương trình thí điểm, hãy chọn một ngày hoàn thành dịch vụ trùng với ngày lập hóa đơn.",
+      "saveBeforeIssuing": "Lưu bản nháp trước khi phát hành hóa đơn.",
+      "STANDARD": "Thuế suất 10%",
+      "TEMPORARY_REDUCED": "Thuế suất giảm tạm thời còn 8%",
+      "EXEMPT": "Không chịu thuế GTGT"
+    },
     "invalidWholeDongPayment": "Nhập số tiền nguyên dương bằng đồng trong phạm vi cho phép.",
     "subtotal": "Tổng phụ",
     "vatAmount": "Thuế GTGT",
@@ -2674,6 +2687,24 @@
       "reopen": "Mở lại kỳ",
       "reopenDescription": "Mở lại kỳ {{name}} sẽ cho phép ghi sổ thêm các bút toán trong kỳ này.",
       "reasonHint": "Nhập lý do dài ít nhất 10 ký tự."
+    },
+    "vietnameseVat": {
+      "title": "Thuế GTGT đầu ra tại Việt Nam",
+      "scope": "Phê duyệt phân loại cho hóa đơn dịch vụ nội địa bằng VND của {{companyName}} theo phương pháp khấu trừ. Phê duyệt áp dụng cho tháng 11 và tháng 12 năm 2026 và được lưu cố định.",
+      "row": "Phân loại {{number}}",
+      "id": "Mã phân loại",
+      "label": "Tên phân loại dịch vụ",
+      "rate": "Cách áp dụng thuế GTGT",
+      "chooseRate": "Chọn cách áp dụng đã được rà soát",
+      "legalBasis": "Căn cứ pháp lý và tài liệu xác định điều kiện",
+      "add": "Thêm phân loại",
+      "remove": "Xóa phân loại",
+      "confirm": "Tôi xác nhận kế toán đã rà soát phân loại, cách áp dụng thuế GTGT và căn cứ pháp lý cho từng dịch vụ.",
+      "invalid": "Hoàn tất từng phân loại và dùng mã riêng gồm chữ cái, chữ số, dấu chấm, gạch dưới hoặc gạch nối.",
+      "approve": "Phê duyệt phân loại",
+      "approving": "Đang phê duyệt…",
+      "approved": "Đã phê duyệt ngày {{date}} · Quy tắc {{version}}",
+      "saveFailed": "Không lưu được phê duyệt. Hãy kiểm tra các phân loại rồi thử lại."
     },
     "pilot": {
       "title": "Sổ kế toán doanh nghiệp nhỏ và vừa (Thông tư 133)",
@@ -4321,6 +4352,25 @@
     }
   },
   "purchasing": {
+    "vnVatReview": {
+      "title": "Rà soát thuế GTGT đầu vào",
+      "loading": "Đang tải chứng từ thuế GTGT…",
+      "unavailable": "Không thể rà soát thuế GTGT cho hóa đơn này.",
+      "stale": "Số tiền hoặc thông tin nhà cung cấp đã thay đổi. Hãy rà soát lại chứng từ.",
+      "invoiceEvidence": "Tham chiếu hóa đơn nhà cung cấp",
+      "invoiceGross": "Tổng tiền trên hóa đơn (VND)",
+      "inputVat": "Thuế GTGT đầu vào",
+      "supplierDayGross": "Tổng tiền mua cùng nhà cung cấp trong ngày (VND)",
+      "deductibleVat": "Thuế GTGT được khấu trừ",
+      "paymentEvidence": "Tham chiếu chứng từ thanh toán không dùng tiền mặt",
+      "nonDeductibleVat": "Thuế GTGT không được khấu trừ",
+      "pending": "Chờ quyết định",
+      "review": "Rà soát thuế GTGT",
+      "reason": "Lý do rà soát",
+      "invalid": "Nhập số tiền theo đồng Việt Nam nguyên và lý do rà soát.",
+      "saveFailed": "Không thể lưu kết quả. Hãy kiểm tra hóa đơn và chứng từ rồi thử lại.",
+      "save": "Lưu kết quả"
+    },
     "supplierInvoice": {
       "buyerTitle": "Yêu cầu hóa đơn nhà cung cấp",
       "supplierTitle": "Gửi hóa đơn",

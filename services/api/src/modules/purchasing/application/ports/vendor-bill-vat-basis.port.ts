@@ -1,0 +1,23 @@
+import type { TransactionContext } from "@corely/kernel";
+
+export type BillVatScope = { tenantId: string; workspaceId: string; billId: string };
+
+export type BillVatBasis = {
+  currency: string | null;
+  supplierPartyId: string | null;
+  billNumber: string | null;
+  billDate: Date | null;
+  grossMinor: number;
+  updatedAt: Date;
+  status: string;
+};
+
+export interface VendorBillVatBasisPort {
+  read(scope: BillVatScope): Promise<BillVatBasis | null>;
+  withBill<T>(
+    scope: BillVatScope,
+    work: (basis: BillVatBasis | null, tx: TransactionContext) => Promise<T>
+  ): Promise<T>;
+}
+
+export const VENDOR_BILL_VAT_BASIS = "purchasing/vendor-bill-vat-basis";

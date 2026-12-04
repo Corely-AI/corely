@@ -221,6 +221,7 @@ model InvoiceLine {
   qty            Int
   draftQuantity  Float?
   unitPriceCents Decimal @db.Decimal(16, 0)
+  vietnamVatClassificationId String?
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 

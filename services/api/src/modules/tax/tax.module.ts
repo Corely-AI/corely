@@ -6,7 +6,18 @@ import { Inject, Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { IdentityModule } from "../identity";
 import { WorkspacesModule } from "../workspaces/workspaces.module";
+import { AccountingModule } from "../accounting";
+import { PlatformModule } from "../platform/platform.module";
 import { TaxController } from "./tax.controller";
+import { VietnameseVatController } from "./vietnamese-vat.controller";
+import {
+  VIETNAMESE_VAT_PROFILE_READ_PORT,
+  VietnameseVatProfilePort,
+} from "./application/ports/vietnamese-vat-profile.port";
+import { VietnameseVatProfilesService } from "./application/services/vietnamese-vat-profiles.service";
+import { VietnameseVatPilotPack } from "./application/services/jurisdictions/vietnamese-vat-pilot.pack";
+import { PrismaVietnameseVatProfileAdapter } from "./infrastructure/prisma/prisma-vietnamese-vat-profile.adapter";
+import { KernelModule } from "../../shared/kernel/kernel.module";
 import { TaxFilingsController } from "./tax-filings.controller";
 import { TaxFilingReportsController } from "./tax-filing-reports.controller";
 
@@ -149,10 +160,18 @@ import { HttpTaxElsterGatewayAdapter } from "./infrastructure/eric/http-tax-elst
   imports: [
     forwardRef(() => IdentityModule),
     WorkspacesModule,
+    AccountingModule,
+    PlatformModule,
+    KernelModule,
     DataModule,
     forwardRef(() => DocumentsModule),
   ],
-  controllers: [TaxController, TaxFilingsController, TaxFilingReportsController],
+  controllers: [
+    TaxController,
+    VietnameseVatController,
+    TaxFilingsController,
+    TaxFilingReportsController,
+  ],
   providers: [
     NestLoggerAdapter,
 
@@ -248,6 +267,7 @@ import { HttpTaxElsterGatewayAdapter } from "./infrastructure/eric/http-tax-elst
       useFactory: (dePack: DEPackV1Adapter) => {
         const registry = new InMemoryJurisdictionPackRegistry();
         registry.register(dePack);
+        registry.register(new VietnameseVatPilotPack());
         return registry;
       },
       inject: [DEPackV1Adapter],
@@ -257,6 +277,9 @@ import { HttpTaxElsterGatewayAdapter } from "./infrastructure/eric/http-tax-elst
     // Tax Engine (uses registry, no longer references DEPackV1 directly)
     // --------------------------------------------------------------------------
     TaxEngineService,
+    VietnameseVatProfilesService,
+    { provide: VIETNAMESE_VAT_PROFILE_READ_PORT, useExisting: VietnameseVatProfilesService },
+    { provide: VietnameseVatProfilePort, useClass: PrismaVietnameseVatProfileAdapter },
 
     // --------------------------------------------------------------------------
     // Payment Provider (noop — manual proof upload)
@@ -308,6 +331,7 @@ import { HttpTaxElsterGatewayAdapter } from "./infrastructure/eric/http-tax-elst
     },
   ],
   exports: [
+    VIETNAMESE_VAT_PROFILE_READ_PORT,
     CalculateTaxUseCase,
     LockTaxSnapshotUseCase,
     TaxEngineService,

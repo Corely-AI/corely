@@ -23,6 +23,7 @@ const toPrismaDate = (localDate: LocalDate | null): Date | null =>
 const toPrismaLine = ({ qty, ...line }: InvoiceLine) => ({
   ...line,
   qty: Math.ceil(qty),
+  vietnamVatClassificationId: line.vietnamVatClassificationId ?? null,
   // Legacy column name. Used for the exact quantity on drafts and issued invoices.
   draftQuantity: Number.isInteger(qty) ? null : qty,
 });

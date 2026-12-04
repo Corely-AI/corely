@@ -106,6 +106,10 @@ export default function InvoiceDetailPage() {
 
   const { handleSubmit, reset, watch, setValue, getValues } = methods;
   useInvoiceDraftGuard("invoice-edit", methods.formState.isDirty);
+  const hasUnsavedVietnameseDraft =
+    invoice?.status === "DRAFT" &&
+    (invoice.currency === "VND" || watch("currency") === "VND") &&
+    methods.formState.isDirty;
   const language = i18n.resolvedLanguage ?? i18n.language;
   const defaultCopilotLanguage: InvoiceEmailDraftLanguage = language?.startsWith("de")
     ? "de"
@@ -156,6 +160,11 @@ export default function InvoiceDetailPage() {
         return;
       }
 
+      if (hasUnsavedVietnameseDraft && (to === "ISSUED" || to === "SENT")) {
+        toast.info(t("invoices.vietnameseVat.saveBeforeIssuing"));
+        return;
+      }
+
       if (to === "SENT") {
         void openSendDialog(invoice);
         return;
@@ -179,12 +188,20 @@ export default function InvoiceDetailPage() {
         setIsProcessing(false);
       }
     },
-    [id, invoice, queryClient]
+    [hasUnsavedVietnameseDraft, id, invoice, queryClient, t]
   );
   const downloadAccountantExport = useInvoiceAccountantExport();
   const handleAction = useCallback(
     async (actionKey: string) => {
       if (!id || !invoice) {
+        return;
+      }
+
+      if (
+        hasUnsavedVietnameseDraft &&
+        ["issue", "send", "download_pdf", "download-pdf", "downloadPdf"].includes(actionKey)
+      ) {
+        toast.info(t("invoices.vietnameseVat.saveBeforeIssuing"));
         return;
       }
 
@@ -261,6 +278,7 @@ export default function InvoiceDetailPage() {
     [
       downloadPdfWithWait,
       ensureInvoicePdfDefaults,
+      hasUnsavedVietnameseDraft,
       downloadAccountantExport,
       i18n.language,
       id,
@@ -291,6 +309,9 @@ export default function InvoiceDetailPage() {
       if (isDraft) {
         headerPatch.customerPartyId = sourceInvoice ? undefined : createInput.customerPartyId;
         headerPatch.currency = sourceInvoice ? undefined : createInput.currency;
+        if (createInput.currency === "VND" && !invoice.legalEntityId) {
+          headerPatch.legalEntityId = activeWorkspace?.legalEntityId;
+        }
         headerPatch.invoiceDate = createInput.invoiceDate;
         headerPatch.servicePeriod = createInput.servicePeriod;
         headerPatch.dueDate = createInput.dueDate;
@@ -415,7 +436,11 @@ export default function InvoiceDetailPage() {
                   />
                 </div>
 
-                <InvoiceLineItems locale={locale} sourceInvoice={sourceInvoice} />
+                <InvoiceLineItems
+                  locale={locale}
+                  sourceInvoice={sourceInvoice}
+                  readOnlyInvoice={isViewOnly ? invoice : undefined}
+                />
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <InvoiceNotes />

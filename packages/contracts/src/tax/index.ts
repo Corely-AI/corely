@@ -51,3 +51,4 @@ export * from "./income-tax-return-sections.schema";
 export * from "./tax-report-sections.schema";
 export * from "./tax-eric-jobs.schema";
 export * from "./eric-gateway.schema";
+export * from "./vietnamese-vat.schema";

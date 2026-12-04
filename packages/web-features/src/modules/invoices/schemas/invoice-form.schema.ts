@@ -71,6 +71,7 @@ export function toCreateInvoiceInput(form: InvoiceFormData): CreateInvoiceInput 
 
   return {
     customerPartyId: form.customerPartyId,
+    legalEntityId: form.currency === "VND" ? form.legalEntityId : undefined,
     currency: form.currency,
     notes: form.notes,
     terms: form.terms,
@@ -83,6 +84,9 @@ export function toCreateInvoiceInput(form: InvoiceFormData): CreateInvoiceInput 
       description: item.description,
       qty: item.qty,
       unitPriceCents: item.unitPriceCents,
+      ...(form.currency === "VND" && item.vietnamVatClassificationId
+        ? { vietnamVatClassificationId: item.vietnamVatClassificationId }
+        : {}),
     })),
     paymentMethodId: form.paymentMethodId,
   };
