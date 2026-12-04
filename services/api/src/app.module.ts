@@ -8,6 +8,7 @@ import { IdentityModule } from "./modules/identity";
 import { ExpensesModule } from "./modules/expenses";
 import { ExpenseReceiptEmailModule } from "./modules/expenses/expense-receipt-email.module";
 import { InvoicesModule } from "./modules/invoices";
+import { VietnameseEInvoiceModule } from "./modules/invoices/vietnamese-einvoice.module";
 import { WorkflowModule } from "./modules/workflow";
 import { AutomationModule } from "./modules/automation";
 import { ReportingModule } from "./modules/reporting";
@@ -100,6 +101,7 @@ import { SignModule } from "./modules/sign/sign.module";
     ExpensesModule,
     ExpenseReceiptEmailModule,
     InvoicesModule,
+    VietnameseEInvoiceModule,
     DocumentsModule,
     TaxModule,
     AccountingModule,

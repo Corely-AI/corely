@@ -203,6 +203,14 @@ export const envSchema = z.object({
       .optional()
   ),
   SUMUP_WEBHOOK_SECRET: z.string().optional(),
+  MISA_EINVOICE_SANDBOX_TOKEN: z.string().trim().min(1).optional(),
+  MISA_EINVOICE_SANDBOX_TENANT_ID: z.string().trim().min(1).optional(),
+  MISA_EINVOICE_SANDBOX_WORKSPACE_ID: z.string().trim().min(1).optional(),
+  MISA_EINVOICE_SANDBOX_TAX_CODE: z
+    .string()
+    .regex(/^[0-9]{10}(?:-[0-9]{3})?$/)
+    .optional(),
+  MISA_EINVOICE_SANDBOX_CALLBACK_SECRET: z.string().min(32).optional(),
   INTEGRATIONS_SECRET_KEY: z.string().optional(),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
@@ -350,6 +358,9 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "INVOICE_EMAIL_RESEND_WEBHOOK_SECRET",
   "EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET",
   "SUMUP_WEBHOOK_SECRET",
+  "MISA_EINVOICE_SANDBOX_TOKEN",
+  "MISA_EINVOICE_SANDBOX_CALLBACK_SECRET",
+  "MISA_EINVOICE_SANDBOX_TAX_CODE",
   "INTEGRATIONS_SECRET_KEY",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",

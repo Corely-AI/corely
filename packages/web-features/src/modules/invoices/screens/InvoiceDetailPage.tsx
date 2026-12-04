@@ -33,6 +33,7 @@ import { InvoiceReceivables } from "../components/invoice-receivables";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
+import { VietnameseEInvoiceCard } from "../components/vietnamese-einvoice-card";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useInvoiceSettlement } from "../hooks/use-invoice-settlement";
 import { useSendInvoice } from "../hooks/use-send-invoice";
@@ -408,6 +409,9 @@ export default function InvoiceDetailPage() {
         />
 
         <InvoiceReceivables invoice={invoice} locale={locale} />
+        {invoice.currency === "VND" && invoice.status !== "DRAFT" && (
+          <VietnameseEInvoiceCard key={invoice.id} invoice={invoice} />
+        )}
 
         <InvoiceCopilotPanel
           invoiceId={invoice.id}

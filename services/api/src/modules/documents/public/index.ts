@@ -9,6 +9,7 @@ export {
 } from "../application/ports/invoice-pdf-publication.port";
 export { ReadStoredInvoicePdfUseCase } from "../application/use-cases/read-stored-invoice-pdf.usecase";
 export { DocumentsApplication } from "../application/documents.application";
+export { VietnameseEInvoiceXmlPort } from "../application/ports/vietnamese-einvoice-xml.port";
 export {
   CRM_TABULAR_DOCUMENTS,
   type CrmTabularDocumentsPort,

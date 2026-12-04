@@ -11,6 +11,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, durable send receipts, atomic sync and private meetings.
 - [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
+- [MISA meInvoice sandbox integration](./tasks/668-vietnam-einvoice-misa.md) — Vietnamese pilot configuration and reconciliation.
 
 ## Public documentation
 

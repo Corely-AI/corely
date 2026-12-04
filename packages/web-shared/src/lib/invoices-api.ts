@@ -29,7 +29,10 @@ import type {
   InvoiceAppointmentSuggestion,
   InvoiceAppointmentSuggestionInput,
   VietnameseVatProfile,
+  VietnameseEInvoiceReviewInput,
+  VietnameseEInvoiceSettingsInput,
 } from "@corely/contracts";
+import { VietnameseEInvoiceSettingsSchema, VietnameseEInvoiceViewSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
 import { buildListQuery } from "./api-query-utils";
@@ -48,6 +51,63 @@ export class InvoicesApi {
       { signal }
     );
     return output.profile;
+  }
+
+  async getVietnameseEInvoice(id: string, signal?: AbortSignal) {
+    const data = await this.http.request(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice`,
+      { method: "GET" },
+      { signal }
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async reviewVietnameseEInvoice(id: string, input: VietnameseEInvoiceReviewInput) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/review`,
+      input
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async submitVietnameseEInvoice(id: string, idempotencyKey: string) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/submit`,
+      {},
+      { idempotencyKey }
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async reconcileVietnameseEInvoice(id: string, retryUnseen = false) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/reconcile`,
+      retryUnseen ? { retryUnseen: true } : {}
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async downloadVietnameseEInvoiceXml(id: string): Promise<Blob> {
+    const response = await this.http.request<Response>(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/xml`,
+      { method: "GET" },
+      { parseJson: false }
+    );
+    return response.blob();
+  }
+
+  async getVietnameseEInvoiceSettings(signal?: AbortSignal) {
+    const data = await this.http.request(
+      "/invoices/vietnam-einvoice/settings",
+      { method: "GET" },
+      { signal }
+    );
+    return VietnameseEInvoiceSettingsSchema.parse(data);
+  }
+
+  async updateVietnameseEInvoiceSettings(input: VietnameseEInvoiceSettingsInput) {
+    const data = await this.http.put("/invoices/vietnam-einvoice/settings", input);
+    return VietnameseEInvoiceSettingsSchema.parse(data);
   }
 
   getAppointmentSources(day: string) {
