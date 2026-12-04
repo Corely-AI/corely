@@ -34,7 +34,7 @@ export function invoiceLineNetCents(
     }
   }
 
-  // Round the decimal quantity times integer cents to the nearest cent, with ties rounded up.
+  // Round the line to the nearest currency minor unit, rounding half up.
   const [significand, exponent = "0"] = quantity.toString().split("e");
   const [integer, fraction = ""] = significand.split(".");
   const scale = fraction.length - Number(exponent);

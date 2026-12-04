@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
+import { registerInvoiceVndMoneyTests } from "./invoice-vnd-money.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
@@ -56,6 +57,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
   let repo: PrismaInvoiceRepoAdapter;
   let create: CreateInvoiceUseCase;
   let finalize: FinalizeInvoiceUseCase;
+  let taxEngine: TaxEngineService;
   let appointmentDrafts: InvoiceAppointmentDraftUseCase;
   let cancel: CancelInvoiceUseCase;
   let payment: RecordPaymentUseCase;
@@ -124,7 +126,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     packs.register(
       new DEPackV1(new PrismaTaxCodeRepoAdapter(prisma), new PrismaTaxRateRepoAdapter(prisma))
     );
-    const taxEngine = new TaxEngineService(taxProfileRepo, packs);
+    taxEngine = new TaxEngineService(taxProfileRepo, packs);
     const customerQuery = new FakeCustomerQueryPort();
     customerQuery.setSnapshot(tenantId, {
       partyId: customerPartyId,
@@ -263,6 +265,17 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     });
     expect(InvoiceDtoSchema.parse(first).totals.totalCents).toBe(8);
   });
+
+  registerInvoiceVndMoneyTests(() => ({
+    ctx,
+    draft,
+    finalize,
+    invoiceInput,
+    payment,
+    prisma,
+    repo,
+    taxEngine,
+  }));
 
   it("retries a database-identified numbering collision", async () => {
     const first = await draft();

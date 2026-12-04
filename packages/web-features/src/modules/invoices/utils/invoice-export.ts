@@ -1,4 +1,9 @@
-import { invoiceDocumentLineNetCents, type InvoiceDto } from "@corely/contracts";
+import {
+  currencyMinorUnitDigits,
+  invoiceDocumentLineNetCents,
+  type InvoiceDto,
+} from "@corely/contracts";
+import { formatMinorUnitDecimal } from "@corely/web-shared/shared/lib/money-amount";
 
 const CSV_MIME_TYPE = "text/csv;charset=utf-8;";
 
@@ -11,10 +16,6 @@ function formatDateTime(value: string | null | undefined, locale?: string): stri
     return value;
   }
   return date.toLocaleString(locale);
-}
-
-function formatMoney(cents: number): string {
-  return (cents / 100).toFixed(2);
 }
 
 function escapeCsvCell(value: string | number | null | undefined): string {
@@ -33,6 +34,8 @@ export function buildInvoiceExportCsv(invoice: InvoiceDto, locale?: string): str
   const rows: string[] = [];
   const invoiceLabel = invoice.number ?? invoice.id;
   const currency = invoice.currency;
+  const digits = currencyMinorUnitDigits(currency);
+  const formatMoney = (amount: number) => formatMinorUnitDecimal(amount, digits);
 
   rows.push(row("Section", "Field", "Value"));
   rows.push(row("Invoice", "ID", invoice.id));

@@ -12,6 +12,7 @@ import {
 import type { UpdateJournalEntryInput, UpdateJournalEntryOutput } from "@corely/contracts";
 import type { BaseDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
+import { journalMoneyError } from "../../domain/accounting-amount";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
 
 @RequireTenant()
@@ -41,6 +42,14 @@ export class UpdateJournalEntryUseCase extends BaseUseCase<
       return err(
         new ValidationError("Stock-cost journal lines are managed by Accounting automation.")
       );
+    }
+
+    if (input.lines) {
+      const settings = await this.deps.settingsRepo.findByTenant(tenantId);
+      const moneyError = journalMoneyError(input.lines, settings?.baseCurrency);
+      if (moneyError) {
+        return err(new ValidationError(moneyError));
+      }
     }
 
     const now = this.deps.clock.now();

@@ -220,7 +220,7 @@ model InvoiceLine {
   description    String
   qty            Int
   draftQuantity  Float?
-  unitPriceCents Int
+  unitPriceCents Decimal @db.Decimal(16, 0)
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
@@ -231,7 +231,7 @@ model InvoiceLine {
 model InvoicePayment {
   id             String   @id @default(cuid())
   invoiceId      String
-  amountCents    Int
+  amountCents    Decimal @db.Decimal(16, 0)
   paidAt         DateTime @db.Timestamptz(6)
   note           String?
   idempotencyKey String?
@@ -248,7 +248,7 @@ model InvoiceCreditAdjustment {
   invoiceId   String
   workspaceId String
   reference   String
-  amountCents Int
+  amountCents Decimal @db.Decimal(16, 0)
   appliedAt   DateTime @db.Timestamptz(6)
   note        String?
 

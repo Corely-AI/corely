@@ -12,6 +12,7 @@ import {
 import type { CreateJournalEntryInput, CreateJournalEntryOutput } from "@corely/contracts";
 import type { BaseDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
+import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
 
@@ -47,6 +48,12 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
     }
     if (!ctx.userId) {
       return err(new ValidationError("userId is required"));
+    }
+
+    const settings = await this.deps.settingsRepo.findByTenant(tenantId, tx);
+    const moneyError = journalMoneyError(input.lines, settings?.baseCurrency);
+    if (moneyError) {
+      return err(new ValidationError(moneyError));
     }
 
     // Validate accounts exist and are active

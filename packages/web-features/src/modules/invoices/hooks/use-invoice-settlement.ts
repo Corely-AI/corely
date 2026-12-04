@@ -1,7 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createIdempotencyKey } from "@corely/api-client";
-import type { InvoiceDto } from "@corely/contracts";
+import { currencyMinorUnitDigits, invoiceAmountLimit, type InvoiceDto } from "@corely/contracts";
 import { useOptionalAuth } from "@corely/web-shared/lib/auth-provider";
+import {
+  formatMinorUnitDecimal,
+  parseMinorUnitDecimal,
+} from "@corely/web-shared/shared/lib/money-amount";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -34,6 +38,8 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const generation = useRef(0);
   const identity = JSON.stringify([actorId, keys.detail(invoice?.id ?? "")]);
   const dueCents = invoice?.totals.dueCents ?? 0;
+  const currency = invoice?.currency ?? "EUR";
+  const digits = currencyMinorUnitDigits(currency);
   const timeZone = invoice?.receivablesTimeZone ?? "UTC";
 
   useLayoutEffect(() => {
@@ -51,7 +57,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   }, [identity]);
 
   const openDialog = useCallback(() => {
-    setPaymentAmount(dueCents > 0 ? (dueCents / 100).toFixed(2) : "");
+    setPaymentAmount(dueCents > 0 ? formatMinorUnitDecimal(dueCents, digits) : "");
     setPaymentDate(
       new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -61,7 +67,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       }).format(new Date())
     );
     setOpen(true);
-  }, [dueCents, timeZone]);
+  }, [dueCents, digits, timeZone]);
 
   const onOpenChange = (nextOpen: boolean) => {
     if (!inFlight.current) {
@@ -73,11 +79,15 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
     if (!invoice || inFlight.current) {
       return;
     }
-    const amount = paymentAmount.trim();
-    const [whole, fraction = ""] = amount.split(".");
-    const amountCents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-    if (!/^\d+(\.\d{1,2})?$/.test(amount) || amountCents <= 0 || amountCents > 2_147_483_647) {
-      toast.error(t("invoices.errors.invalidAmount"));
+    const amountCents = parseMinorUnitDecimal(paymentAmount, digits);
+    if (
+      amountCents === undefined ||
+      amountCents <= 0 ||
+      amountCents > invoiceAmountLimit(currency)
+    ) {
+      toast.error(
+        t(currency === "VND" ? "invoices.invalidWholeDongPayment" : "invoices.errors.invalidAmount")
+      );
       return;
     }
     const approvedCredit = settlementKind === "credit" ? creditReference.trim() : undefined;

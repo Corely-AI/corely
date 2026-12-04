@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { MAX_POSTED_MONEY_AMOUNT } from "../money/amount";
 import { InvoiceDtoSchema, InvoiceServicePeriodSchema } from "./invoice.types";
 import { localDateSchema } from "../shared/local-date.schema";
 
 export const InvoiceLineInputSchema = z.object({
   description: z.string(),
   qty: z.number().positive().max(2_147_483_647),
-  unitPriceCents: z.number().int().nonnegative().max(2_147_483_647),
+  // Legacy field name. The integer uses the selected currency minor unit.
+  unitPriceCents: z.number().int().nonnegative().max(MAX_POSTED_MONEY_AMOUNT),
 });
 
 export const CreateInvoiceInputSchema = z.object({

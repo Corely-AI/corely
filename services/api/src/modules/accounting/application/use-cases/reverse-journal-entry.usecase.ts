@@ -12,6 +12,7 @@ import {
 import type { ReverseJournalEntryInput, ReverseJournalEntryOutput } from "@corely/contracts";
 import type { BaseDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
+import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 
 @RequireTenant()
@@ -47,6 +48,10 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
 
     // Check period locking for reversal date
     const settings = await this.deps.settingsRepo.findByTenant(tenantId);
+    const moneyError = journalMoneyError(originalEntry.lines, settings?.baseCurrency);
+    if (moneyError) {
+      return err(new ValidationError(moneyError));
+    }
     if (settings?.periodLockingEnabled) {
       const period = await this.deps.periodRepo.findPeriodContainingDate(
         tenantId,

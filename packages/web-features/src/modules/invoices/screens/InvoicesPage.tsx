@@ -15,7 +15,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tansta
 import { Copy, Download, Edit, FileText, Mail, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { formatMoney, formatDate } from "@corely/web-shared/shared/lib/formatters";
+import { formatMinorUnitMoney, formatDate } from "@corely/web-shared/shared/lib/formatters";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { Badge } from "@corely/ui";
 import { Button } from "@corely/ui";
@@ -375,7 +375,7 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-sm text-right font-medium">
-                        {formatMoney(invoice.totals.totalCents, locale, invoice.currency)}
+                        {formatMinorUnitMoney(invoice.totals.totalCents, locale, invoice.currency)}
                       </td>
                       <td className="px-2 py-3">
                         <CrudRowActions

@@ -15,7 +15,11 @@ import {
   ok,
   RequireTenant,
 } from "@corely/kernel";
-import { type RecordPaymentInput, type RecordPaymentOutput } from "@corely/contracts";
+import {
+  invoiceAmountLimit,
+  type RecordPaymentInput,
+  type RecordPaymentOutput,
+} from "@corely/contracts";
 import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
@@ -36,11 +40,7 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
   }
 
   protected validate(input: RecordPaymentInput): RecordPaymentInput {
-    if (
-      !Number.isInteger(input.amountCents) ||
-      input.amountCents <= 0 ||
-      input.amountCents > 2_147_483_647
-    ) {
+    if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
       throw new ValidationError(
         "amountCents must be a positive integer within the supported range"
       );
@@ -71,6 +71,9 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
     const invoice = await invoiceRepo.findById(workspaceId, input.invoiceId);
     if (!invoice) {
       return err(new NotFoundError("Invoice not found"));
+    }
+    if (input.amountCents > invoiceAmountLimit(invoice.currency)) {
+      return err(new ValidationError("Payment exceeds the supported currency amount."));
     }
     const replay = this.findReplay(invoice, input);
     if (replay !== null) {

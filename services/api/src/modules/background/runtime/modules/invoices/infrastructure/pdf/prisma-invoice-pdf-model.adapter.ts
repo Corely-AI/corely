@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import { invoiceDocumentLineNetCents, moneyAmountFromStorage } from "@corely/contracts";
 import type { InvoicePdfIssuance } from "@/shared/infrastructure/invoice-pdf-object-key";
 import { InvoicePdfModelPort } from "../../application/ports/invoice-pdf-model.port";
 import { IssuerSnapshot, PaymentDetailsSnapshot } from "../../domain/invoice.types";
@@ -223,10 +223,15 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
           : `${serviceStart} - ${serviceEnd}`
         : undefined;
 
+    const invoiceLines = invoice.lines.map((line) => ({
+      ...line,
+      unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+    }));
+
     const lockedTaxSnapshot = readLockedTaxSnapshot(invoice.taxSnapshot);
     const subtotalCents =
       lockedTaxSnapshot?.subtotalAmountCents ??
-      invoice.lines.reduce((sum, line) => sum + invoiceDocumentLineNetCents(invoice, line), 0);
+      invoiceLines.reduce((sum, line) => sum + invoiceDocumentLineNetCents(invoice, line), 0);
     let vatCents = lockedTaxSnapshot?.taxTotalAmountCents ?? 0;
     let totalCents = lockedTaxSnapshot?.totalAmountCents ?? subtotalCents;
     let vatRateBps = lockedTaxSnapshot?.vatRateBps ?? 0;
@@ -260,17 +265,18 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
 
     // Format currency helper
     const formatCurrency = (cents: number): string => {
-      const amount = cents / 100;
-      const locale = issuerCountry === "DE" ? "de-DE" : "en-US";
+      const isVnd = invoice.currency === "VND";
+      const decimalPlaces = isVnd ? 0 : 2;
+      const locale = isVnd ? "vi-VN" : issuerCountry === "DE" ? "de-DE" : "en-US";
       const formatted = new Intl.NumberFormat(locale, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
+        minimumFractionDigits: decimalPlaces,
+        maximumFractionDigits: decimalPlaces,
+      }).format(cents / 10 ** decimalPlaces);
       return `${formatted} ${invoice.currency}`;
     };
 
     // Map line items
-    const items = invoice.lines.map((line) => ({
+    const items = invoiceLines.map((line) => ({
       description: line.description,
       qty: String(line.draftQuantity ?? line.qty),
       unitPrice: formatCurrency(line.unitPriceCents),

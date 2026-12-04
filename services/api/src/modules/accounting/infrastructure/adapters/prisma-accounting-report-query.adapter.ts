@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { moneyAmountFromStorage } from "@corely/contracts";
 import { EntryStatus } from "@prisma/client";
 import type {
   AccountingReportQueryPort,
@@ -43,8 +44,8 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
     });
 
     return {
-      debitsCents: debits._sum.amountCents || 0,
-      creditsCents: credits._sum.amountCents || 0,
+      debitsCents: moneyAmountFromStorage(debits._sum.amountCents ?? 0),
+      creditsCents: moneyAmountFromStorage(credits._sum.amountCents ?? 0),
     };
   }
 
@@ -54,7 +55,7 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
     fromDate: string;
     toDate: string;
   }): Promise<LedgerLineRow[]> {
-    return this.prisma.journalLine.findMany({
+    const lines = await this.prisma.journalLine.findMany({
       where: {
         tenantId: query.tenantId,
         ledgerAccountId: query.accountId,
@@ -77,6 +78,11 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
         },
       },
     });
+
+    return lines.map((line) => ({
+      ...line,
+      amountCents: moneyAmountFromStorage(line.amountCents),
+    }));
   }
 }
 

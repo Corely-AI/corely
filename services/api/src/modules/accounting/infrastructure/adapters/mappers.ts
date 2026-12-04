@@ -18,6 +18,7 @@ import type {
   AccountingSettingsProps,
   AccountingPeriodProps,
 } from "../../domain/accounting.types";
+import { moneyAmountFromStorage } from "@corely/contracts";
 import type {
   AccountType,
   EntryStatus,
@@ -148,7 +149,7 @@ export function journalEntryFromPrisma(prisma: JournalEntryWithLines): JournalEn
     id: line.id,
     ledgerAccountId: line.ledgerAccountId,
     direction: line.direction as LineDirection,
-    amountCents: line.amountCents,
+    amountCents: moneyAmountFromStorage(line.amountCents),
     currency: line.currency,
     lineMemo: line.lineMemo ?? undefined,
     reference: line.reference ?? undefined,
@@ -179,7 +180,7 @@ export function journalEntryFromPrisma(prisma: JournalEntryWithLines): JournalEn
 
 export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
   entry: Omit<JournalEntry, "createdAt" | "updatedAt" | "postingDate"> & { postingDate: Date };
-  lines: Omit<JournalLine, "tenantId">[];
+  lines: (Omit<JournalLine, "tenantId" | "amountCents"> & { amountCents: string })[];
 } {
   const props = aggregate.toProps();
   const entry = {
@@ -204,7 +205,7 @@ export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
     journalEntryId: props.id,
     ledgerAccountId: line.ledgerAccountId,
     direction: line.direction as LineDirection,
-    amountCents: line.amountCents,
+    amountCents: String(line.amountCents),
     currency: line.currency,
     lineMemo: line.lineMemo ?? null,
     reference: line.reference ?? null,

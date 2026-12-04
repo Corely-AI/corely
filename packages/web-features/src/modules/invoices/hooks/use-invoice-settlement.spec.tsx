@@ -123,6 +123,36 @@ afterEach(() => {
   recordPayment.mockReset();
 });
 
+it("keeps the VND settlement amount in whole đồng, including amounts beyond Int32", async () => {
+  const total = 2_500_000_001;
+  const client = new QueryClient();
+  recordPayment.mockResolvedValue(undefined);
+  const { result } = renderHook(
+    () =>
+      useInvoiceSettlement({
+        ...invoice,
+        currency: "VND",
+        totals: { ...invoice.totals, subtotalCents: total, totalCents: total, dueCents: total },
+      }),
+    {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    }
+  );
+
+  act(() => result.current.openDialog());
+  expect(result.current.dialogProps.paymentAmount).toBe("2500000001");
+  act(() => result.current.dialogProps.onPaymentAmountChange("12345.01"));
+  await act(() => result.current.dialogProps.onSave());
+  expect(recordPayment).not.toHaveBeenCalled();
+
+  act(() => result.current.dialogProps.onPaymentAmountChange("2500000001"));
+  await act(() => result.current.dialogProps.onSave());
+  expect(recordPayment).toHaveBeenCalledTimes(1);
+  expect(recordPayment).toHaveBeenCalledWith(expect.objectContaining({ amountCents: total }));
+});
+
 it("uses a fresh key after a confirmed settlement while an older response remains pending", async () => {
   let finishOlder!: () => void;
   let failNewReceipt!: (error: Error) => void;

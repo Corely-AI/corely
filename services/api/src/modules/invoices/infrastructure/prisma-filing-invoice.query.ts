@@ -1,12 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { moneyAmountFromStorage } from "@corely/contracts";
+import type { Prisma } from "@prisma/client";
 
 @Injectable()
 export class FilingInvoiceQuery {
   constructor(private readonly prisma: PrismaService) {}
 
-  listForVat(workspaceId: string, periodStart: Date, periodEnd: Date) {
-    return this.prisma.invoice.findMany({
+  async listForVat(workspaceId: string, periodStart: Date, periodEnd: Date) {
+    const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId: workspaceId,
         OR: [
@@ -27,10 +29,11 @@ export class FilingInvoiceQuery {
       },
       include: { lines: true },
     });
+    return invoices.map(decodeFilingInvoiceAmounts);
   }
 
-  listPaid(workspaceId: string) {
-    return this.prisma.invoice.findMany({
+  async listPaid(workspaceId: string) {
+    const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId: workspaceId,
         status: "PAID",
@@ -47,5 +50,19 @@ export class FilingInvoiceQuery {
         },
       },
     });
+    return invoices.map(decodeFilingInvoiceAmounts);
   }
+}
+
+function decodeFilingInvoiceAmounts<Row extends { lines: Prisma.InvoiceLineGetPayload<object>[] }>(
+  invoice: Row
+) {
+  const { lines, ...invoiceFields } = invoice;
+  return {
+    ...invoiceFields,
+    lines: lines.map((line) => ({
+      ...line,
+      unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+    })),
+  };
 }

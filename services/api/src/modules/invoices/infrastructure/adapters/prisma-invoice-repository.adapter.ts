@@ -11,22 +11,14 @@ import {
   ListInvoicesFilters,
   ListInvoicesResult,
 } from "../../application/ports/invoice-repository.port";
-import { InvoiceAggregate } from "../../domain/invoice.aggregate";
+import type { InvoiceAggregate } from "../../domain/invoice.aggregate";
+import { mapPrismaInvoiceToAggregate } from "./prisma-invoice-aggregate.mapper";
 import { invoiceListDeletionReasons } from "../../domain/invoice-list-visibility";
-import {
-  InvoiceLine,
-  InvoicePayment,
-  InvoiceStatus,
-  PdfStatus,
-  PaymentDetailsSnapshot,
-} from "../../domain/invoice.types";
+import type { InvoiceLine, InvoicePayment } from "../../domain/invoice.types";
 import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
   localDate ? new Date(`${localDate}T00:00:00.000Z`) : null;
-
-const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
-  value ? (value.toISOString().slice(0, 10) as LocalDate) : null;
 
 const toPrismaLine = ({ qty, ...line }: InvoiceLine) => ({
   ...line,
@@ -201,7 +193,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         },
       },
     });
-    return data ? this.toAggregate(data) : null;
+    return data ? mapPrismaInvoiceToAggregate(data) : null;
   }
 
   async findBySource(
@@ -225,7 +217,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       orderBy: { createdAt: "asc" },
     });
 
-    return data ? this.toAggregate(data) : null;
+    return data ? mapPrismaInvoiceToAggregate(data) : null;
   }
 
   async list(
@@ -335,7 +327,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       }),
     ]);
 
-    const items = results.map((row) => this.toAggregate(row));
+    const items = results.map(mapPrismaInvoiceToAggregate);
 
     const nextCursor = items.length === pageSize ? items[items.length - 1].id : null;
     return { items, nextCursor, total };
@@ -414,95 +406,5 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         },
       });
     }
-  }
-
-  private toAggregate(data: {
-    id: string;
-    tenantId: string;
-    currency: string;
-    status: InvoiceStatus;
-    issuedAt: Date | null;
-    createdAt: Date;
-    updatedAt: Date;
-    revision: number;
-    hiddenFromList: boolean | null;
-    serviceDateStart: Date | null;
-    serviceDateEnd: Date | null;
-    lines: Array<{
-      id: string;
-      description: string;
-      qty: number;
-      draftQuantity: number | null;
-      unitPriceCents: number;
-    }>;
-    payments: Prisma.InvoicePaymentGetPayload<object>[];
-    credits: Prisma.InvoiceCreditAdjustmentGetPayload<object>[];
-  }) {
-    const serviceStart = fromPrismaDate(data.serviceDateStart);
-    const serviceEnd = fromPrismaDate(data.serviceDateEnd);
-    const lineItems: InvoiceLine[] = data.lines.map((line) => ({
-      id: line.id,
-      description: line.description,
-      qty: line.draftQuantity ?? line.qty,
-      unitPriceCents: line.unitPriceCents,
-    }));
-    const payments: InvoicePayment[] = data.payments.map((payment) => ({
-      id: payment.id,
-      amountCents: payment.amountCents,
-      paidAt: payment.paidAt,
-      note: payment.note ?? undefined,
-      idempotencyKey: payment.idempotencyKey ?? undefined,
-    }));
-
-    return new InvoiceAggregate({
-      id: data.id,
-      tenantId: data.tenantId,
-      customerPartyId: (data as any).customerPartyId ?? "",
-      currency: data.currency,
-      notes: (data as any).notes ?? null,
-      terms: (data as any).terms ?? null,
-      number: (data as any).number ?? null,
-      status: data.status as any,
-      lineItems,
-      payments,
-      credits: data.credits.map(({ id, amountCents, appliedAt, reference, note }) => ({
-        id,
-        amountCents,
-        appliedAt,
-        reference,
-        note: note ?? undefined,
-      })),
-      issuedAt: data.issuedAt,
-      invoiceDate: fromPrismaDate((data as any).invoiceDate ?? null),
-      servicePeriod:
-        serviceStart && serviceEnd ? { startDate: serviceStart, endDate: serviceEnd } : null,
-      dueDate: fromPrismaDate((data as any).dueDate ?? null),
-      sentAt: (data as any).sentAt ?? null,
-      billToName: (data as any).billToName ?? null,
-      billToEmail: (data as any).billToEmail ?? null,
-      billToVatId: (data as any).billToVatId ?? null,
-      billToAddressLine1: (data as any).billToAddressLine1 ?? null,
-      billToAddressLine2: (data as any).billToAddressLine2 ?? null,
-      billToCity: (data as any).billToCity ?? null,
-      billToPostalCode: (data as any).billToPostalCode ?? null,
-      billToCountry: (data as any).billToCountry ?? null,
-      createdAt: data.createdAt,
-      updatedAt: data.updatedAt,
-      revision: data.revision,
-      hiddenFromList: data.hiddenFromList,
-      pdfStorageKey: (data as any).pdfStorageKey ?? null,
-      pdfGeneratedAt: (data as any).pdfGeneratedAt ?? null,
-      pdfSourceVersion: (data as any).pdfSourceVersion ?? null,
-      pdfStatus: ((data as any).pdfStatus as PdfStatus) ?? "NONE",
-      pdfFailureReason: (data as any).pdfFailureReason ?? null,
-      sourceType: (data as any).sourceType ?? null,
-      sourceId: (data as any).sourceId ?? null,
-      paymentDetails: ((data as any).paymentDetails as PaymentDetailsSnapshot) ?? null,
-      taxSnapshot: ((data as any).taxSnapshot as any) ?? null,
-      issuerSnapshot: ((data as any).issuerSnapshot as any) ?? null,
-      paymentSnapshot: ((data as any).paymentSnapshot as PaymentDetailsSnapshot) ?? null,
-      legalEntityId: (data as any).legalEntityId ?? null,
-      paymentMethodId: (data as any).paymentMethodId ?? null,
-    });
   }
 }

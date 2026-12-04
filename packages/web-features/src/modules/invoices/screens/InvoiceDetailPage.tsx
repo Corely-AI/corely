@@ -409,14 +409,20 @@ export default function InvoiceDetailPage() {
                   <fieldset disabled={Boolean(sourceInvoice)} className="min-w-0">
                     <CustomerSelection additionalOptions={additionalCustomerOptions} />
                   </fieldset>
-                  <InvoiceMetadata onGenerateInvoiceNumber={generateInvoiceNumber} />
+                  <InvoiceMetadata
+                    onGenerateInvoiceNumber={generateInvoiceNumber}
+                    currencyReadOnly={isViewOnly || Boolean(sourceInvoice || originalInvoiceId)}
+                  />
                 </div>
 
                 <InvoiceLineItems locale={locale} sourceInvoice={sourceInvoice} />
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <InvoiceNotes />
-                  <InvoiceTotals locale={locale} sourceInvoice={sourceInvoice} />
+                  <InvoiceTotals
+                    locale={locale}
+                    sourceInvoice={isViewOnly ? invoice : sourceInvoice}
+                  />
                 </div>
 
                 <InvoiceFooter

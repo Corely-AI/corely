@@ -7,6 +7,7 @@ import type {
   LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
 import type { AccountingReportQueryPort } from "../ports/accounting-report-query.port";
+import { sumAccountingAmounts } from "../../domain/accounting-amount";
 
 type Deps = {
   logger: LoggerPort;
@@ -67,8 +68,8 @@ export class GetTrialBalanceUseCase extends BaseUseCase<
     // Filter out zero balances
     const nonZeroLines = lines.filter((l) => l.debitsCents !== 0 || l.creditsCents !== 0);
 
-    const totalDebits = nonZeroLines.reduce((sum, l) => sum + l.debitsCents, 0);
-    const totalCredits = nonZeroLines.reduce((sum, l) => sum + l.creditsCents, 0);
+    const totalDebits = sumAccountingAmounts(nonZeroLines.map((line) => line.debitsCents));
+    const totalCredits = sumAccountingAmounts(nonZeroLines.map((line) => line.creditsCents));
 
     return ok({
       trialBalance: {

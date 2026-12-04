@@ -1,5 +1,6 @@
 import type { EntryStatus, SourceType } from "@corely/contracts";
 import type { JournalEntryProps, JournalLineProps } from "./accounting.types";
+import { isValidJournalLineAmount, sumAccountingAmounts } from "./accounting-amount";
 
 export class JournalEntryAggregate {
   private props: JournalEntryProps;
@@ -161,9 +162,15 @@ export class JournalEntryAggregate {
       throw new Error("Only draft entries can be posted");
     }
 
-    // Validate balanced
-    if (!this.isBalanced()) {
-      const imbalance = this.calculateImbalance();
+    if (this.props.lines.some((line) => !isValidJournalLineAmount(line.amountCents))) {
+      throw new Error(
+        "Journal amounts must be positive integers within the supported exact amount range."
+      );
+    }
+
+    // Reject totals that would be inexact in the existing numeric contracts.
+    const imbalance = this.calculateImbalance();
+    if (imbalance !== 0) {
       throw new Error(
         `Entry is unbalanced by ${Math.abs(imbalance)} ${this.props.lines[0]?.currency || ""}`
       );
@@ -200,27 +207,19 @@ export class JournalEntryAggregate {
   }
 
   calculateImbalance(): number {
-    const totalDebits = this.props.lines
-      .filter((l) => l.direction === "Debit")
-      .reduce((sum, l) => sum + l.amountCents, 0);
-
-    const totalCredits = this.props.lines
-      .filter((l) => l.direction === "Credit")
-      .reduce((sum, l) => sum + l.amountCents, 0);
-
-    return totalDebits - totalCredits;
+    return this.getTotalDebits() - this.getTotalCredits();
   }
 
   getTotalDebits(): number {
-    return this.props.lines
-      .filter((l) => l.direction === "Debit")
-      .reduce((sum, l) => sum + l.amountCents, 0);
+    return sumAccountingAmounts(
+      this.props.lines.filter((line) => line.direction === "Debit").map((line) => line.amountCents)
+    );
   }
 
   getTotalCredits(): number {
-    return this.props.lines
-      .filter((l) => l.direction === "Credit")
-      .reduce((sum, l) => sum + l.amountCents, 0);
+    return sumAccountingAmounts(
+      this.props.lines.filter((line) => line.direction === "Credit").map((line) => line.amountCents)
+    );
   }
 
   private touch(now: Date): void {

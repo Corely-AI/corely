@@ -58,11 +58,20 @@ export class CreateInvoiceUseCase extends BaseUseCase<CreateInvoiceCommand, Crea
       throw new ValidationError("customerPartyId is required");
     }
     validateInvoiceCurrency(input.currency);
+    if (
+      input.currency === "VND" &&
+      (input.appointmentBillingId ||
+        input.timeBillingMonth ||
+        (input.sourceType && input.sourceType !== "manual"))
+    ) {
+      throw new ValidationError("Enter VND invoice amounts manually for this workflow.");
+    }
     if (!Array.isArray(input.lineItems) || input.lineItems.length === 0) {
       throw new ValidationError("At least one line item is required");
     }
     validateInvoiceLineAmounts(
       input.lineItems,
+      input.currency,
       input.timeBillingMonth ? "time_billing" : undefined
     );
     if (input.correctsInvoiceId && (input.sourceType || input.sourceId)) {

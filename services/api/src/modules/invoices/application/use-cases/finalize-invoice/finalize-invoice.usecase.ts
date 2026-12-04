@@ -109,7 +109,7 @@ export class FinalizeInvoiceUseCase extends BaseUseCase<
     }
 
     validateInvoiceCurrency(invoice.currency);
-    validateInvoiceLineAmounts(invoice.lineItems, invoice.sourceType);
+    validateInvoiceLineAmounts(invoice.lineItems, invoice.currency, invoice.sourceType);
     const customer = await customerQuery.getCustomerBillingSnapshot(
       tenantId,
       invoice.customerPartyId

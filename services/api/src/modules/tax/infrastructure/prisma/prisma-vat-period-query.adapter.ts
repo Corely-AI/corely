@@ -5,7 +5,7 @@ import {
   type VatPeriodInputs,
   type VatPeriodDetails,
 } from "../../domain/ports/vat-period-query.port";
-import type { VatAccountingMethod } from "@corely/contracts";
+import { moneyAmountFromStorage, type VatAccountingMethod } from "@corely/contracts";
 
 @Injectable()
 export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
@@ -122,10 +122,11 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         let gross = 0;
 
         if (invTotal > 0) {
-          const ratio = p.amountCents / invTotal;
+          const paymentAmount = moneyAmountFromStorage(p.amountCents);
+          const ratio = paymentAmount / invTotal;
           net = Math.round(invNet * ratio);
           vat = Math.round(invTax * ratio);
-          gross = p.amountCents;
+          gross = paymentAmount;
         }
 
         sales.push({
@@ -267,7 +268,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         }
 
         if (invTotal > 0) {
-          const ratio = p.amountCents / invTotal;
+          const ratio = moneyAmountFromStorage(p.amountCents) / invTotal;
           // Add proportional amounts
           net += Math.round(invNet * ratio);
           vat += Math.round(invTax * ratio);

@@ -136,6 +136,7 @@ export const SetupWizard: FC = () => {
                           {uiCopy("chf") + " "}
                           {t("common.currencies.chf")}
                         </SelectItem>
+                        <SelectItem value="VND">VND (₫)</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormDescription>{t("accounting.setup.baseCurrencyHelp")}</FormDescription>

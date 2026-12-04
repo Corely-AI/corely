@@ -6,8 +6,10 @@ import { Input } from "@corely/ui";
 import { Button } from "@corely/ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { type InvoiceFormData } from "../../schemas/invoice-form.schema";
-import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
+import { MoneyAmountInput } from "@corely/web-shared/shared/components/money-amount-input";
 import {
+  currencyMinorUnitDigits,
   invoiceDocumentLineNetCents,
   invoiceLineNetCents,
   type InvoiceDto,
@@ -20,15 +22,6 @@ interface InvoiceLineItemsProps {
   sourceInvoice?: InvoiceDto;
 }
 
-const parseRateToCents = (raw: string): number => {
-  const normalized = raw.trim().replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return 0;
-  }
-  return Math.round(parsed * 100);
-};
-
 export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProps) {
   const { t } = useTranslation();
   const {
@@ -37,7 +30,8 @@ export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProp
     formState: { errors },
     watch,
   } = useFormContext<InvoiceFormData>();
-  const currency = watch("currency") || t("common.currency");
+  const currency = sourceInvoice?.currency ?? (watch("currency") || "EUR");
+  const digits = currencyMinorUnitDigits(currency);
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -73,8 +67,11 @@ export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProp
               const total =
                 sourceInvoice && sourceLine
                   ? invoiceDocumentLineNetCents(sourceInvoice, sourceLine)
-                  : invoiceLineNetCents(qty, unitPriceCents);
+                  : Number.isSafeInteger(unitPriceCents)
+                    ? invoiceLineNetCents(qty, unitPriceCents)
+                    : Number.NaN;
               const lineItemError = errors.lineItems?.[index]?.description;
+              const rateError = errors.lineItems?.[index]?.unitPriceCents;
 
               return (
                 <tr key={field.id} className="border-b border-border">
@@ -144,27 +141,48 @@ export function InvoiceLineItems({ locale, sourceInvoice }: InvoiceLineItemsProp
                       <Controller
                         control={control}
                         name={`lineItems.${index}.unitPriceCents` as const}
-                        render={({ field: { value, onChange } }) => (
-                          <Input
+                        render={({ field: { value, onChange, onBlur, name, ref } }) => (
+                          <MoneyAmountInput
+                            ref={ref}
+                            name={name}
                             aria-label={`${t("invoices.rate")} ${index + 1}`}
                             data-testid={`invoice-line-rate-${index}`}
                             readOnly={Boolean(sourceInvoice)}
-                            type="text"
-                            inputMode="decimal"
-                            value={value / 100}
-                            onChange={(e) => {
-                              onChange(parseRateToCents(e.target.value));
-                            }}
-                            className="border-0 focus-visible:ring-0 px-0"
-                            placeholder="0.00"
+                            digits={digits}
+                            amount={value}
+                            onAmountChange={onChange}
+                            onBlur={onBlur}
+                            className={
+                              digits === 0
+                                ? "border-0 font-mono tabular-nums focus-visible:ring-0 px-0"
+                                : "border-0 focus-visible:ring-0 px-0"
+                            }
+                            style={digits === 0 ? { minWidth: "17ch" } : undefined}
+                            aria-invalid={Boolean(rateError)}
+                            aria-describedby={
+                              rateError ? `invoice-line-rate-error-${index}` : undefined
+                            }
                           />
                         )}
                       />
                       <span className="ml-2 text-sm text-muted-foreground">{currency}</span>
                     </div>
+                    {rateError && (
+                      <p
+                        id={`invoice-line-rate-error-${index}`}
+                        role="alert"
+                        className="mt-1 text-xs text-destructive"
+                      >
+                        {t(
+                          currency === "VND"
+                            ? "invoices.invalidWholeDongRate"
+                            : "invoices.errors.invalidAmount"
+                        )}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right font-medium">
-                    {formatMoney(total, locale, sourceInvoice?.currency)}
+                    {formatMinorUnitMoney(total, locale, currency)}
                   </td>
                   <td className="px-4 py-3">
                     {!sourceInvoice && fields.length > 1 && (

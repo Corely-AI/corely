@@ -16,7 +16,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@corely/ui";
-import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import { currencyMinorUnitDigits, invoiceAmountLimit } from "@corely/contracts";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
+import { formatMinorUnitDecimal } from "@corely/web-shared/shared/lib/money-amount";
 
 export type SettlementKind = "payment" | "credit";
 
@@ -60,6 +62,7 @@ export function InvoicePaymentDialog({
   currency,
 }: Props) {
   const { t } = useTranslation();
+  const digits = currencyMinorUnitDigits(currency);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -103,15 +106,16 @@ export function InvoicePaymentDialog({
             <Input
               id="payment-amount"
               type="number"
-              step="0.01"
+              step={10 ** -digits}
+              inputMode={digits === 0 ? "numeric" : "decimal"}
               min="0"
-              max={Math.min(dueCents, 2_147_483_647) / 100}
+              max={formatMinorUnitDecimal(Math.min(dueCents, invoiceAmountLimit(currency)), digits)}
               value={paymentAmount}
               onChange={(e) => onPaymentAmountChange(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
               {t("invoices.payments.dueAmount", {
-                amount: formatMoney(dueCents, locale, currency),
+                amount: formatMinorUnitMoney(dueCents, locale, currency),
               })}
             </p>
           </div>

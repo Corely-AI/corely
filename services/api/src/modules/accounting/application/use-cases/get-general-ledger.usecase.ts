@@ -7,6 +7,7 @@ import type {
   LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
 import type { AccountingReportQueryPort } from "../ports/accounting-report-query.port";
+import { checkedAccountingAmount, sumAccountingAmounts } from "../../domain/accounting-amount";
 
 type Deps = {
   logger: LoggerPort;
@@ -64,7 +65,7 @@ export class GetGeneralLedgerUseCase extends BaseUseCase<
       const debitCents = line.direction === "Debit" ? line.amountCents : 0;
       const creditCents = line.direction === "Credit" ? line.amountCents : 0;
 
-      runningBalance += debitCents - creditCents;
+      runningBalance = checkedAccountingAmount(runningBalance + (debitCents - creditCents));
 
       return {
         id: line.id,
@@ -79,12 +80,12 @@ export class GetGeneralLedgerUseCase extends BaseUseCase<
       };
     });
 
-    const totalDebits = lines
-      .filter((l) => l.direction === "Debit")
-      .reduce((sum, l) => sum + l.amountCents, 0);
-    const totalCredits = lines
-      .filter((l) => l.direction === "Credit")
-      .reduce((sum, l) => sum + l.amountCents, 0);
+    const totalDebits = sumAccountingAmounts(
+      lines.filter((line) => line.direction === "Debit").map((line) => line.amountCents)
+    );
+    const totalCredits = sumAccountingAmounts(
+      lines.filter((line) => line.direction === "Credit").map((line) => line.amountCents)
+    );
 
     return ok({
       generalLedger: {

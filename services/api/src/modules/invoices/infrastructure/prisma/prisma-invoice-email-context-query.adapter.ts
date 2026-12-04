@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import { invoiceDocumentLineNetCents, moneyAmountFromStorage } from "@corely/contracts";
 import {
   InvoiceEmailContextQueryPort,
   InvoiceEmailContext,
@@ -30,7 +30,12 @@ export class PrismaInvoiceEmailContextQueryAdapter implements InvoiceEmailContex
 
     // Calculate total from lines
     const totalAmountCents = invoice.lines.reduce(
-      (sum, line) => sum + invoiceDocumentLineNetCents(invoice, line),
+      (sum, line) =>
+        sum +
+        invoiceDocumentLineNetCents(invoice, {
+          ...line,
+          unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+        }),
       0
     );
 

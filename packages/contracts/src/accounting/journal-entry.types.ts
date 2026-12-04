@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_POSTED_MONEY_AMOUNT } from "../money/amount";
 import { EntryStatusSchema, LineDirectionSchema, SourceTypeSchema } from "./enums";
 
 export const JournalLineDtoSchema = z.object({
@@ -7,7 +8,8 @@ export const JournalLineDtoSchema = z.object({
   ledgerAccountCode: z.string().optional(),
   ledgerAccountName: z.string().optional(),
   direction: LineDirectionSchema,
-  amountCents: z.number().int().positive(),
+  // Legacy field name. The integer counts minor units, including whole dong for VND.
+  amountCents: z.number().int().positive().max(MAX_POSTED_MONEY_AMOUNT),
   currency: z.string(),
   lineMemo: z.string().nullable(),
   reference: z.string().nullable(),
@@ -42,7 +44,8 @@ export type JournalEntryDto = z.infer<typeof JournalEntryDtoSchema>;
 export const JournalLineInputSchema = z.object({
   ledgerAccountId: z.string(),
   direction: LineDirectionSchema,
-  amountCents: z.number().int().positive(),
+  // Legacy field name. The integer counts minor units, including whole dong for VND.
+  amountCents: z.number().int().positive().max(MAX_POSTED_MONEY_AMOUNT),
   currency: z.string(),
   lineMemo: z.string().optional(),
   reference: z.string().optional(),

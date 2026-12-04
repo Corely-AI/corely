@@ -9,8 +9,7 @@ import { JurisdictionPackRegistryPort } from "../../domain/ports/jurisdiction-pa
 /**
  * Tax Engine Service
  *
- * Orchestrates tax calculations using the JurisdictionPackRegistry.
- * Does NOT hardcode any jurisdiction — fully decoupled from DE pack.
+ * Routes tax calculations through the jurisdiction pack registry.
  */
 @Injectable()
 export class TaxEngineService {
@@ -44,6 +43,9 @@ export class TaxEngineService {
 
     // Resolve jurisdiction pack (throws TaxJurisdictionUnsupportedError if not found)
     const jurisdiction = input.jurisdiction || profile.country;
+    if (options?.invoiceIssuance && input.currency === "VND" && jurisdiction !== "VN") {
+      throw new ValidationError("VND invoice issuance requires Vietnamese tax configuration.");
+    }
     const pack = this.packRegistry.resolvePack({ jurisdiction });
 
     if (options?.invoiceIssuance) {

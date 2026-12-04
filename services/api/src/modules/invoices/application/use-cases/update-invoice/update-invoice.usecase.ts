@@ -60,9 +60,6 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
     if (input.headerPatch?.currency !== undefined) {
       validateInvoiceCurrency(input.headerPatch.currency);
     }
-    if (input.lineItems) {
-      validateInvoiceLineAmounts(input.lineItems);
-    }
     return input;
   }
 
@@ -186,6 +183,32 @@ export class UpdateInvoiceUseCase extends BaseUseCase<UpdateInvoiceInput, Update
     }
 
     try {
+      const currency = input.headerPatch?.currency ?? invoice.currency;
+      const changesCurrency = currency !== invoice.currency;
+      if (
+        changesCurrency &&
+        (currency === "VND" || invoice.currency === "VND") &&
+        !input.lineItems?.length
+      ) {
+        return err(new ValidationError("Enter line prices again when switching to or from VND."));
+      }
+      if (
+        changesCurrency &&
+        currency === "VND" &&
+        invoice.sourceType &&
+        invoice.sourceType !== "manual" &&
+        invoice.sourceType !== "invoice_correction"
+      ) {
+        return err(new ValidationError("Enter VND invoice amounts manually for this workflow."));
+      }
+      if (changesCurrency || input.lineItems) {
+        validateInvoiceLineAmounts(
+          input.lineItems ?? invoice.lineItems,
+          currency,
+          invoice.sourceType
+        );
+      }
+
       const now = this.useCaseDeps.clock.now();
 
       if (input.headerPatch) {
