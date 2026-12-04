@@ -11,10 +11,11 @@ export class PrismaTaxSummaryQueryAdapter extends TaxSummaryQueryPort {
 
   async getTotals(workspaceId: string): Promise<TaxSummaryTotals> {
     const [incomeRow] = await this.prisma.$queryRaw<Array<{ total: string | null }>>`
-      SELECT SUM(l."qty" * l."unitPriceCents")::text AS total
+      SELECT SUM(l."qty" * COALESCE(l."unitPriceMinor", l."unitPriceCents")::numeric)::text AS total
       FROM billing."InvoiceLine" l
       INNER JOIN billing."Invoice" i ON i."id" = l."invoiceId"
-      WHERE i."tenantId" = ${workspaceId} AND i."status" IN ('ISSUED','SENT','PAID')
+      WHERE i."tenantId" = ${workspaceId} AND UPPER(i."currency") = 'EUR'
+        AND i."status" IN ('ISSUED','SENT','PAID')
     `;
 
     const incomeTotalCents = moneyAmountFromStorage(incomeRow?.total ?? 0);
@@ -24,7 +25,11 @@ export class PrismaTaxSummaryQueryAdapter extends TaxSummaryQueryPort {
     });
 
     const expenseAggregation = await this.prisma.expense.aggregate({
-      where: { tenantId: workspaceId, archivedAt: null },
+      where: {
+        tenantId: workspaceId,
+        currency: { equals: "EUR", mode: "insensitive" },
+        archivedAt: null,
+      },
       _sum: { totalAmountCents: true },
     });
 

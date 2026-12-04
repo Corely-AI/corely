@@ -6,7 +6,9 @@ import type {
   LedgerAccount,
   JournalEntry,
   JournalLine,
+  Prisma,
 } from "@prisma/client";
+import { expandedMoneyColumns } from "@corely/data";
 import { LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
@@ -149,7 +151,7 @@ export function journalEntryFromPrisma(prisma: JournalEntryWithLines): JournalEn
     id: line.id,
     ledgerAccountId: line.ledgerAccountId,
     direction: line.direction as LineDirection,
-    amountCents: moneyAmountFromStorage(line.amountCents),
+    amountCents: moneyAmountFromStorage(line.amountMinor ?? line.amountCents),
     currency: line.currency,
     lineMemo: line.lineMemo ?? undefined,
     reference: line.reference ?? undefined,
@@ -180,7 +182,7 @@ export function journalEntryFromPrisma(prisma: JournalEntryWithLines): JournalEn
 
 export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
   entry: Omit<JournalEntry, "createdAt" | "updatedAt" | "postingDate"> & { postingDate: Date };
-  lines: (Omit<JournalLine, "tenantId" | "amountCents"> & { amountCents: string })[];
+  lines: Omit<Prisma.JournalLineCreateManyInput, "tenantId">[];
 } {
   const props = aggregate.toProps();
   const entry = {
@@ -200,12 +202,12 @@ export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
     postedAt: props.postedAt ?? null,
   };
 
-  const lines = props.lines.map((line) => ({
+  const lines = props.lines.map(({ amountCents, ...line }) => ({
     id: line.id,
     journalEntryId: props.id,
     ledgerAccountId: line.ledgerAccountId,
     direction: line.direction as LineDirection,
-    amountCents: String(line.amountCents),
+    ...postedAmount(amountCents),
     currency: line.currency,
     lineMemo: line.lineMemo ?? null,
     reference: line.reference ?? null,
@@ -213,4 +215,9 @@ export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
   }));
 
   return { entry, lines };
+}
+
+function postedAmount(amount: number) {
+  const { legacy, expanded } = expandedMoneyColumns(amount);
+  return { amountCents: legacy, amountMinor: expanded };
 }
