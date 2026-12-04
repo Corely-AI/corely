@@ -176,6 +176,7 @@ Specific feature implementation details.
 - [Workspace Implementation](./features/WORKSPACE_IMPLEMENTATION_SUMMARY.md)
 - [Accounting Core Status](./features/ACCOUNTING_CORE_STATUS.md)
 - [Accounting Frontend Progress](./features/ACCOUNTING_FRONTEND_PROGRESS.md)
+- [Vietnamese period-close review and export](./tasks/671-vietnam-period-close-books.md)
 - [CRM Implementation Summary](./features/CRM_IMPLEMENTATION_SUMMARY.md)
 - [CRM AI](./features/crm-ai.md)
 - [CRM feature audit and delivery plan](./features/crm/crm-implementation-plan.md) — source evidence, data ownership, licensing, and verification

@@ -15,3 +15,15 @@ The downloaded JSON includes the exact report used for review, the effective pro
 The sample starts with a 2,500,000,001 ₫ bank opening. A 10,800,000 ₫ sale and 4,800,000 ₫ receipt leave 6,000,000 ₫ receivable. A 4,000,000 ₫ supplier bill and 1,000,000 ₫ payment leave 3,000,000 ₫ payable. November ends with 2,503,800,001 ₫ in the bank, 300,000 ₫ input VAT and 800,000 ₫ output VAT. A December sales reversal is excluded from November activity. Debits and credits agree, and the sample statement balances at 2,510,100,001 ₫.
 
 Differences can be traced through the dated journal and source references. The accountant's real comparative data, disclosure wording, filing format and reconciliation approval are pilot inputs.
+
+## Verification
+
+The two report calculation cases passed. In Docker PostgreSQL 16, concurrent export requests stored one reviewed file and one audit event. The stored JSON restored byte for byte after reopening, and a request scoped to another legal entity could not retrieve it.
+
+The Vietnamese Backoffice browser fixture used synthetic HTTP responses at 1440 × 980 and 390 × 844. It checked the source journal, exact statement totals, reviewed disclosure, JSON download and retrieval, open period and permission denial.
+
+- [Closed-period journal](./671-assets/close-journal-desktop.png)
+- [Statement samples](./671-assets/close-statements-desktop.png)
+- [Export and retrieval](./671-assets/close-export-desktop.png)
+- [Open period](./671-assets/close-open-mobile.png)
+- [Permission denial](./671-assets/close-denied-mobile.png)
