@@ -1,0 +1,280 @@
+import { randomUUID } from "node:crypto";
+import {
+  VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+  VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+  VendorBillVatReviewSchema,
+} from "@corely/contracts";
+import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
+import { FixedClock, NoopLogger, parseLocalDate, unwrap } from "@corely/kernel";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
+import { ClosePeriodUseCase } from "../../accounting/application/use-cases/close-period.usecase";
+import { CreateJournalEntryUseCase } from "../../accounting/application/use-cases/create-journal-entry.usecase";
+import { GetSetupStatusUseCase } from "../../accounting/application/use-cases/get-setup-status.usecase";
+import { ListLedgerAccountsUseCase } from "../../accounting/application/use-cases/list-ledger-accounts.usecase";
+import { PostJournalEntryUseCase } from "../../accounting/application/use-cases/post-journal-entry.usecase";
+import { SetupAccountingUseCase } from "../../accounting/application/use-cases/setup-accounting.usecase";
+import { PrismaAccountingLedgerTransaction } from "../../accounting/infrastructure/adapters/prisma-accounting-ledger-transaction";
+import { PrismaAccountingSetupRepository } from "../../accounting/infrastructure/adapters/prisma-accounting-setup-repository.adapter";
+import {
+  PrismaAccountingPeriodRepository,
+  PrismaAccountingSettingsRepository,
+  PrismaJournalEntryRepository,
+  PrismaLedgerAccountRepository,
+} from "../../accounting/infrastructure/adapters/prisma-accounting-repository.adapter";
+import { VietnameseVendorBillPosting } from "../application/vietnamese-vendor-bill-posting";
+import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import { PrismaBillPaymentRepository } from "../infrastructure/adapters/prisma-bill-payment-repository.adapter";
+import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { PrismaVendorBillVatBasisAdapter } from "../infrastructure/adapters/prisma-vendor-bill-vat-basis.adapter";
+
+const database = process.env.VENDOR_BILL_POSTING_TEST_DATABASE_URL;
+const context = { tenantId: randomUUID(), workspaceId: randomUUID(), userId: randomUUID() };
+const legalEntityId = randomUUID();
+const supplierPartyId = randomUUID();
+const now = new Date("2026-12-01T04:30:00Z");
+const clock = new FixedClock(now);
+const ids = { newId: randomUUID };
+
+describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    const target = new URL(database!);
+    if (
+      !["127.0.0.1", "localhost"].includes(target.hostname) ||
+      !/^\/corely_vendor_bill_posting_test(?:_\w+)?$/.test(target.pathname)
+    ) {
+      throw new Error(
+        "VENDOR_BILL_POSTING_TEST_DATABASE_URL must point to a dedicated local test database"
+      );
+    }
+    vi.stubEnv("DATABASE_URL", database);
+    prisma = new PrismaService();
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    const where = { tenantId: context.tenantId };
+    if (prisma) {
+      await prisma.idempotencyKey.deleteMany({ where });
+      await prisma.auditLog.deleteMany({ where });
+      await prisma.vendorBill.deleteMany({ where });
+      await prisma.journalEntry.deleteMany({ where });
+      await prisma.ledgerAccount.deleteMany({ where });
+      await prisma.accountingPeriod.deleteMany({ where });
+      await prisma.accountingSettings.deleteMany({ where });
+      await prisma.$disconnect();
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it("posts deduction once, rolls back a failed source update and reconciles exact settlements", async () => {
+    const { tenantId, workspaceId, userId } = context;
+    const uow = new PrismaUnitOfWork(prisma);
+    const billAudit = new PrismaAuditAdapter(prisma);
+    const accountingDeps = {
+      uow,
+      clock,
+      idGenerator: ids,
+      logger: new NoopLogger(),
+      ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, uow),
+      setupRepo: new PrismaAccountingSetupRepository(prisma),
+      audit: new PrismaAuditAdapter(prisma),
+      settingsRepo: new PrismaAccountingSettingsRepository(prisma),
+      entryRepo: new PrismaJournalEntryRepository(prisma),
+      accountRepo: new PrismaLedgerAccountRepository(prisma),
+      periodRepo: new PrismaAccountingPeriodRepository(prisma),
+    };
+    const accountingContext = { ...context, metadata: { accountingLegalEntityId: legalEntityId } };
+    unwrap(
+      await new SetupAccountingUseCase(accountingDeps).execute(
+        {
+          baseCurrency: "VND",
+          fiscalYearStartMonthDay: "01-01",
+          periodLockingEnabled: true,
+          entryNumberPrefix: "JE",
+          template: "minimal",
+          vietnamesePilot: {
+            legalEntityId,
+            fiscalYear: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+            profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+            accountantConfirmed: true,
+          },
+        },
+        accountingContext
+      )
+    );
+
+    const bill = VendorBillAggregate.createDraft({
+      id: randomUUID(),
+      tenantId,
+      workspaceId,
+      currency: "VND",
+      amountScale: 0,
+      billNumber: "VN-SUPPLIER-FIXTURE",
+      supplierPartyId,
+      billDate: parseLocalDate("2026-11-21"),
+      dueDate: parseLocalDate("2026-12-07"),
+      lineItems: [
+        {
+          id: randomUUID(),
+          description: "Service from supplier",
+          quantity: 1,
+          unitCostCents: 2_500_000_001,
+        },
+      ],
+      now,
+    });
+    bill.approve(now, now);
+    const review = VendorBillVatReviewSchema.parse({
+      vendorBillId: bill.id,
+      supplierPartyId,
+      taxDate: bill.billDate,
+      billRevision: bill.updatedAt.toISOString(),
+      invoiceEvidenceRef: "Supplier tax invoice VN-SUPPLIER-FIXTURE",
+      invoiceGrossMinor: 2_500_000_001,
+      inputVatMinor: 184_000_000,
+      supplierDayGrossMinor: 2_500_000_001,
+      deductibleVatMinor: 159_000_000,
+      nonDeductibleVatMinor: 25_000_000,
+      nonCashEvidenceRef: "Approved synthetic bank evidence",
+      reason: "Synthetic approved deduction scenario",
+      currency: "VND",
+      ruleVersion: "VN-input-VAT-2026-11",
+      vatProfileId: "synthetic-vat-profile",
+      version: 1,
+      reviewedBy: userId,
+      reviewedAt: now.toISOString(),
+    });
+    const billRepo = new PrismaVendorBillRepository(prisma);
+    const payments = new PrismaBillPaymentRepository(prisma);
+    await billRepo.create(tenantId, bill);
+    const posting = new VietnameseVendorBillPosting({
+      entitlements: { isAppEnabled: async () => true },
+      workspaces: {
+        getWorkspaceByIdWithLegalEntity: async (tenant, workspace) =>
+          tenant === tenantId && workspace === workspaceId
+            ? {
+                id: workspaceId,
+                tenantId,
+                legalEntityId,
+                name: "Vietnam posting fixture",
+                createdAt: now,
+                updatedAt: now,
+                onboardingStatus: "DONE",
+                legalEntity: {
+                  id: legalEntityId,
+                  tenantId,
+                  legalName: "Vietnam posting fixture",
+                  kind: "COMPANY",
+                  countryCode: "VN",
+                  currency: "VND",
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              }
+            : null,
+      },
+      basis: new PrismaVendorBillVatBasisAdapter(prisma, uow),
+      reviews: { get: async () => ({ review, stale: false }) },
+      bills: billRepo,
+      payments,
+      audit: billAudit,
+      clock,
+      ids,
+      accounting: {
+        getSetupStatus: new GetSetupStatusUseCase(accountingDeps),
+        listLedgerAccounts: new ListLedgerAccountsUseCase(accountingDeps),
+        createJournalEntry: new CreateJournalEntryUseCase(accountingDeps),
+        postJournalEntry: new PostJournalEntryUseCase(accountingDeps),
+      },
+      idempotency: new PrismaIdempotencyStorageAdapter(prisma),
+    });
+    const scope = await posting.resolveScope(context);
+    if (!scope) {
+      throw new Error("Fixture should resolve a Vietnamese company.");
+    }
+    await expect(posting.resolveScope({ ...context, workspaceId: randomUUID() })).rejects.toThrow(
+      /workspace/
+    );
+    const failAudit = vi
+      .spyOn(billAudit, "log")
+      .mockRejectedValueOnce(new Error("Fixture purchasing audit failure"));
+    await expect(posting.post(bill.id, scope, context)).rejects.toThrow(/audit failure/);
+    expect(await prisma.journalEntry.count({ where: { tenantId } })).toBe(0);
+    expect((await billRepo.findById(tenantId, bill.id, workspaceId))?.status).toBe("APPROVED");
+    failAudit.mockRestore();
+
+    const [posted, samePost] = await Promise.all([
+      posting.post(bill.id, scope, context),
+      posting.post(bill.id, scope, context),
+    ]);
+    expect(posted.vendorBill.postedJournalEntryId).toBe(samePost.vendorBill.postedJournalEntryId);
+    const journal = await prisma.journalLine.findMany({
+      where: { journalEntryId: posted.vendorBill.postedJournalEntryId! },
+      include: { ledgerAccount: true },
+    });
+    expect(
+      journal.map((line) => [line.ledgerAccount.code, line.direction, line.amountCents.toString()])
+    ).toEqual(
+      expect.arrayContaining([
+        ["6422", "Debit", "2341000001"],
+        ["1331", "Debit", "159000000"],
+        ["331", "Credit", "2500000001"],
+      ])
+    );
+
+    const first = {
+      vendorBillId: bill.id,
+      currency: "VND",
+      amountCents: 100_000_000,
+      paymentDate: "2026-11-28",
+      method: "BANK_TRANSFER" as const,
+      idempotencyKey: "test-payment-first",
+    };
+    await Promise.all([
+      posting.recordPayment(first, scope, context),
+      posting.recordPayment(first, scope, context),
+    ]);
+    await expect(
+      posting.recordPayment({ ...first, amountCents: 1 }, scope, context)
+    ).rejects.toThrow(/different details/);
+    expect((await billRepo.findById(tenantId, bill.id, workspaceId))?.totals.dueCents).toBe(
+      2_400_000_001
+    );
+
+    const november = await accountingDeps.periodRepo.findPeriodContainingDate(
+      tenantId,
+      "2026-11-28"
+    );
+    unwrap(
+      await new ClosePeriodUseCase(accountingDeps).execute(
+        {
+          periodId: november!.id,
+          reason: "Closed fixture month",
+          idempotencyKey: "close-november",
+        },
+        accountingContext
+      )
+    );
+    const final = { ...first, amountCents: 2_400_000_001, idempotencyKey: "test-payment-final" };
+    await expect(posting.recordPayment(final, scope, context)).rejects.toThrow(/closed/);
+    const settled = await posting.recordPayment(
+      { ...final, paymentDate: "2026-12-01" },
+      scope,
+      context
+    );
+    expect(settled.vendorBill).toMatchObject({
+      status: "PAID",
+      amountScale: 0,
+      totals: { dueCents: 0, paidCents: 2_500_000_001 },
+    });
+    expect(
+      (await payments.listByBill(tenantId, bill.id))
+        .map((item) => item.amountCents)
+        .sort((a, b) => a - b)
+    ).toEqual([100_000_000, 2_400_000_001]);
+    expect(await prisma.journalEntry.count({ where: { tenantId, status: "Posted" } })).toBe(3);
+  });
+});

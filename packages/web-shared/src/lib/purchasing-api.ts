@@ -17,6 +17,7 @@ import type {
   GetVendorBillVatReviewOutput,
   RecordVendorBillVatReviewInput,
   VendorBillVatReview,
+  VendorBillMoneyBasis,
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
@@ -92,6 +93,10 @@ export class PurchasingApi {
 
   getVendorBillOriginal(billId: string): Promise<VendorBillOriginal> {
     return apiClient.get(`/purchasing/invoice-email/bills/${encodeURIComponent(billId)}/original`);
+  }
+
+  getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {
+    return apiClient.get("/purchasing/vendor-bill-money-basis");
   }
 
   async listSuppliers(params?: ListSuppliersInput): Promise<ListSuppliersOutput> {
@@ -357,7 +362,7 @@ export class PurchasingApi {
       `/purchasing/vendor-bills/${input.vendorBillId}/payments`,
       input,
       {
-        idempotencyKey: apiClient.generateIdempotencyKey(),
+        idempotencyKey: input.idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),
       }
     );

@@ -15,6 +15,7 @@ import {
   NotFoundError,
   ValidationError,
   type AuditPort,
+  type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../../workspaces/public";
@@ -50,11 +51,15 @@ export class VendorBillVatReviewService {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  async get(billId: string, context: UseCaseContext): Promise<GetVendorBillVatReviewOutput> {
+  async get(
+    billId: string,
+    context: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<GetVendorBillVatReviewOutput> {
     const scope = await this.requireScope(billId, context);
-    const bill = this.requireBill(await this.bills.read(scope));
+    const bill = this.requireBill(await this.bills.read(scope, tx));
     await this.requireVatProfile(scope, bill.taxDate);
-    const stored = await this.storage.get(this.key(scope));
+    const stored = await this.storage.get(this.key(scope), tx);
     const record = stored ? StoredReviewSchema.parse(stored.value) : null;
     return {
       review: record?.review ?? null,
@@ -193,6 +198,7 @@ export class VendorBillVatReviewService {
       !bill.billNumber ||
       !bill.supplierPartyId ||
       bill.currency !== "VND" ||
+      bill.amountScale !== 0 ||
       bill.status === "VOID"
     ) {
       throw new ValidationError(

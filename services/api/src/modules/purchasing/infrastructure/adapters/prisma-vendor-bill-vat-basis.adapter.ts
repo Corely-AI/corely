@@ -1,3 +1,4 @@
+import { moneyAmountFromStorage } from "@corely/contracts";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import { UNIT_OF_WORK, type TransactionContext, type UnitOfWorkPort } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
@@ -19,6 +20,7 @@ export class PrismaVendorBillVatBasisAdapter implements VendorBillVatBasisPort {
       where: { id: scope.billId, tenantId: scope.tenantId, workspaceId: scope.workspaceId },
       select: {
         currency: true,
+        amountScale: true,
         supplierPartyId: true,
         billNumber: true,
         billDate: true,
@@ -31,7 +33,7 @@ export class PrismaVendorBillVatBasisAdapter implements VendorBillVatBasisPort {
       return null;
     }
     const { totalCents, ...basis } = row;
-    return { ...basis, grossMinor: totalCents };
+    return { ...basis, grossMinor: moneyAmountFromStorage(totalCents) };
   }
 
   withBill<T>(

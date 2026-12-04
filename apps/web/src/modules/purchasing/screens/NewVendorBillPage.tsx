@@ -1,6 +1,9 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React, { useEffect, useState } from "react";
+import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@corely/ui";
@@ -9,30 +12,49 @@ import { Input } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { purchasingApi } from "@/lib/purchasing-api";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { parseVendorBillLineAmounts, validVendorBillLineAmounts } from "../vendor-bill-money";
+
+const emptyLine = { description: "", quantity: "1", unitCost: "0" };
 
 export default function NewVendorBillPage() {
   const uiCopy = useUiCopy("ui.purchasing-newvendorbillpage");
+  const { t } = useTranslation();
+  const { activeWorkspace, activeWorkspaceId, isInitialLoading } = useWorkspace();
+  const permissions = useEffectivePermissions();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: suppliersData } = useQuery({
-    queryKey: ["suppliers"],
+    queryKey: ["suppliers", activeWorkspaceId],
     queryFn: () => purchasingApi.listSuppliers(),
+    enabled: Boolean(activeWorkspaceId),
+  });
+  const moneyBasis = useQuery({
+    queryKey: ["vendor-bill-money-basis", activeWorkspaceId],
+    queryFn: () => purchasingApi.getVendorBillMoneyBasis(),
+    enabled: Boolean(activeWorkspaceId),
   });
 
   const suppliers = suppliersData?.suppliers ?? [];
-  const [supplierPartyId, setSupplierPartyId] = useState("");
+  const [selectedSupplierId, setSelectedSupplierId] = useState("");
+  const supplierPartyId = suppliers.some((supplier) => supplier.id === selectedSupplierId)
+    ? selectedSupplierId
+    : (suppliers[0]?.id ?? "");
   const [billNumber, setBillNumber] = useState("");
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
-  const [currency, setCurrency] = useState("EUR");
+  const [currencyInput, setCurrencyInput] = useState<string>();
+  const currency = currencyInput ?? activeWorkspace?.currency ?? "EUR";
+  const currencyCode = currency.trim().toUpperCase();
+  const wholeDong = currencyCode === "VND" && moneyBasis.data?.wholeDongForVnd === true;
+  const waitingForBasis = currencyCode === "VND" && !moneyBasis.data;
   const [notes, setNotes] = useState("");
-  const [lineItems, setLineItems] = useState([{ description: "", quantity: 1, unitCostCents: 0 }]);
-
-  useEffect(() => {
-    if (!supplierPartyId && suppliers.length) {
-      setSupplierPartyId(suppliers[0].id);
-    }
-  }, [supplierPartyId, suppliers]);
+  const [lineItems, setLineItems] = useState([emptyLine]);
+  const parsedLines = lineItems.map((item) => ({
+    description: item.description,
+    ...parseVendorBillLineAmounts(item, wholeDong),
+  }));
+  const validLines = validVendorBillLineAmounts(parsedLines, wholeDong);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -41,13 +63,9 @@ export default function NewVendorBillPage() {
         billNumber: billNumber || undefined,
         billDate,
         dueDate,
-        currency,
+        currency: currencyCode,
         notes: notes || undefined,
-        lineItems: lineItems.map((item) => ({
-          description: item.description,
-          quantity: Number(item.quantity),
-          unitCostCents: Number(item.unitCostCents),
-        })),
+        lineItems: parsedLines,
       }),
     onSuccess: (bill) => {
       void queryClient.invalidateQueries({ queryKey: ["vendorBills"] });
@@ -55,14 +73,14 @@ export default function NewVendorBillPage() {
     },
   });
 
-  const updateLineItem = (index: number, field: string, value: string | number) => {
-    const next = [...lineItems];
-    next[index] = { ...next[index], [field]: value } as any;
-    setLineItems(next);
+  const updateLineItem = (index: number, field: keyof typeof emptyLine, value: string) => {
+    setLineItems((current) =>
+      current.map((item, position) => (position === index ? { ...item, [field]: value } : item))
+    );
   };
 
   const addLineItem = () => {
-    setLineItems([...lineItems, { description: "", quantity: 1, unitCostCents: 0 }]);
+    setLineItems([...lineItems, emptyLine]);
   };
 
   const removeLineItem = (index: number) => {
@@ -71,6 +89,17 @@ export default function NewVendorBillPage() {
     }
     setLineItems(lineItems.filter((_, i) => i !== index));
   };
+
+  if (isInitialLoading || permissions.isLoading) {
+    return <PageLoadingSkeleton variant="form" />;
+  }
+  if (!hasPermission(permissions.data?.permissions, "purchasing.write")) {
+    return (
+      <p role="alert" className="p-6 text-destructive">
+        {t("purchasing.vendorBills.creationDenied")}
+      </p>
+    );
+  }
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
@@ -91,11 +120,12 @@ export default function NewVendorBillPage() {
           <CardContent className="p-6 space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>{uiCopy("supplier")}</Label>
+                <Label htmlFor="new-vendor-bill-supplier">{uiCopy("supplier")}</Label>
                 <select
+                  id="new-vendor-bill-supplier"
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={supplierPartyId}
-                  onChange={(event) => setSupplierPartyId(event.target.value)}
+                  onChange={(event) => setSelectedSupplierId(event.target.value)}
                 >
                   {suppliers.map((supplier) => (
                     <option key={supplier.id} value={supplier.id}>
@@ -125,8 +155,13 @@ export default function NewVendorBillPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>{uiCopy("currency")}</Label>
-                <Input value={currency} onChange={(event) => setCurrency(event.target.value)} />
+                <Label htmlFor="new-vendor-bill-currency">{uiCopy("currency")}</Label>
+                <Input
+                  id="new-vendor-bill-currency"
+                  value={currency}
+                  onChange={(event) => setCurrencyInput(event.target.value)}
+                  maxLength={3}
+                />
               </div>
             </div>
 
@@ -144,37 +179,46 @@ export default function NewVendorBillPage() {
                 </Button>
               </div>
               {lineItems.map((item, index) => (
-                <div key={index} className="grid grid-cols-12 gap-3 items-end">
-                  <div className="col-span-6">
-                    <Label>{uiCopy("description")}</Label>
+                <div
+                  key={index}
+                  className="grid grid-cols-[1fr_1fr_auto] items-end gap-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
+                >
+                  <div className="col-span-full sm:col-span-1">
+                    <Label htmlFor={`new-vendor-bill-description-${index}`}>
+                      {uiCopy("description")}
+                    </Label>
                     <Input
+                      id={`new-vendor-bill-description-${index}`}
                       value={item.description}
                       onChange={(event) => updateLineItem(index, "description", event.target.value)}
                     />
                   </div>
-                  <div className="col-span-2">
-                    <Label>{uiCopy("qty")}</Label>
+                  <div>
+                    <Label htmlFor={`new-vendor-bill-quantity-${index}`}>{uiCopy("qty")}</Label>
                     <Input
+                      id={`new-vendor-bill-quantity-${index}`}
                       type="number"
                       min="1"
+                      step={wholeDong ? 1 : "any"}
                       value={item.quantity}
-                      onChange={(event) =>
-                        updateLineItem(index, "quantity", Number(event.target.value))
-                      }
+                      onChange={(event) => updateLineItem(index, "quantity", event.target.value)}
                     />
                   </div>
-                  <div className="col-span-3">
-                    <Label>{uiCopy("unit-cost-cents")}</Label>
+                  <div>
+                    <Label htmlFor={`new-vendor-bill-price-${index}`}>
+                      {wholeDong
+                        ? t("purchasing.vendorBills.unitCostVnd")
+                        : uiCopy("unit-cost-cents")}
+                    </Label>
                     <Input
-                      type="number"
-                      min="0"
-                      value={item.unitCostCents}
-                      onChange={(event) =>
-                        updateLineItem(index, "unitCostCents", Number(event.target.value))
-                      }
+                      id={`new-vendor-bill-price-${index}`}
+                      inputMode="numeric"
+                      value={item.unitCost}
+                      aria-invalid={Number.isNaN(parsedLines[index].unitCostCents)}
+                      onChange={(event) => updateLineItem(index, "unitCost", event.target.value)}
                     />
                   </div>
-                  <div className="col-span-1 flex justify-end">
+                  <div className="flex justify-end">
                     <Button variant="ghost" size="icon" onClick={() => removeLineItem(index)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -192,11 +236,42 @@ export default function NewVendorBillPage() {
               <p className="text-sm text-muted-foreground">
                 {uiCopy("confirm-bill-details-before")}
               </p>
+              {!validLines && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t(
+                    wholeDong
+                      ? "purchasing.vendorBills.invalidWholeDongLines"
+                      : "purchasing.vendorBills.invalidLineAmounts"
+                  )}
+                </p>
+              )}
+              {waitingForBasis && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t(
+                    moneyBasis.isError
+                      ? "purchasing.vendorBills.moneyBasisUnavailable"
+                      : "purchasing.vendorBills.checkingMoneyBasis"
+                  )}
+                </p>
+              )}
+              {createMutation.isError && (
+                <p className="text-sm text-destructive" role="alert">
+                  {createMutation.error.message}
+                </p>
+              )}
               <Button
                 variant="accent"
                 className="w-full"
                 onClick={() => createMutation.mutate()}
-                disabled={!supplierPartyId || createMutation.isPending}
+                disabled={
+                  !supplierPartyId ||
+                  !/^[A-Z]{3}$/.test(currencyCode) ||
+                  !validLines ||
+                  waitingForBasis ||
+                  !billDate ||
+                  !dueDate ||
+                  createMutation.isPending
+                }
               >
                 {createMutation.isPending ? uiCopy("creating") : uiCopy("create-bill-draft")}
               </Button>

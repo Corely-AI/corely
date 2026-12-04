@@ -48,6 +48,12 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
+    if (vendorBill.currency === "VND" && this.services.vietnamesePosting) {
+      const pilot = await this.services.vietnamesePosting.resolveScope(ctx);
+      if (pilot) {
+        return ok(await this.services.vietnamesePosting.recordPayment(input, pilot, ctx));
+      }
+    }
 
     const actionKey = vendorBill.workspaceId
       ? `purchasing.record-payment:${vendorBill.id}`

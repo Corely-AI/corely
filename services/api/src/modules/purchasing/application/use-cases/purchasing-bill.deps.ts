@@ -11,6 +11,7 @@ import type { SupplierQueryPort } from "../ports/supplier-query.port";
 import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotency-storage.port";
 import type { AccountingApplication } from "../../../accounting/application/accounting.application";
 import type { VendorBillLineItem } from "../../domain/purchasing.types";
+import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
 
 export type VendorBillDeps = {
   logger: LoggerPort;
@@ -23,6 +24,7 @@ export type VendorBillDeps = {
   supplierQuery: SupplierQueryPort;
   accounting: AccountingApplication;
   audit: AuditPort;
+  vietnamesePosting?: VietnameseVendorBillPosting;
 };
 
 export const resolveAccountForLine = async (params: {

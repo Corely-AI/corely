@@ -1,3 +1,4 @@
+import { ValidationError } from "@corely/kernel";
 import type {
   VendorBillLineItem,
   VendorBillTotals,
@@ -22,10 +23,29 @@ export const calculatePurchaseOrderTotals = (lineItems: LineItemAmount[]): Purch
 
 export const calculateVendorBillTotals = (
   lineItems: VendorBillLineItem[],
-  payments: BillPayment[]
+  payments: BillPayment[],
+  amountScale?: 0 | null
 ): VendorBillTotals => {
+  if (
+    amountScale === 0 &&
+    lineItems.some(
+      ({ quantity, unitCostCents }) =>
+        !Number.isSafeInteger(quantity) ||
+        quantity <= 0 ||
+        !Number.isSafeInteger(unitCostCents) ||
+        unitCostCents < 0
+    )
+  ) {
+    throw new ValidationError("VND supplier lines require whole quantities and whole-đồng prices.");
+  }
   const base = calculatePurchaseOrderTotals(lineItems);
   const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  if (
+    amountScale === 0 &&
+    (!Number.isSafeInteger(base.totalCents) || !Number.isSafeInteger(paidCents))
+  ) {
+    throw new ValidationError("The VND supplier total exceeds the supported whole-đồng range.");
+  }
   const dueCents = Math.max(base.totalCents - paidCents, 0);
   return { ...base, paidCents, dueCents };
 };

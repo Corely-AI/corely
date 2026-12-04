@@ -1,6 +1,7 @@
 // Accounting Core Module Exports
 export { AccountingModule } from "./accounting.module";
 export { AccountingApplication } from "./application/accounting.application";
+export { ACCOUNTING_APP_ID } from "./accounting.manifest";
 
 // Aggregates (for testing/external use)
 export { LedgerAccountAggregate } from "./domain/ledger-account.aggregate";

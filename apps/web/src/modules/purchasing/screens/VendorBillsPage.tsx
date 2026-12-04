@@ -17,14 +17,17 @@ import {
 } from "@corely/ui";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import { purchasingApi } from "@/lib/purchasing-api";
-import { formatMoney } from "@/shared/lib/formatters";
 import { EmptyState } from "@/shared/components/EmptyState";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { canRecordVendorBillPayment, formatVendorBillMoney } from "../vendor-bill-money";
 
 export default function VendorBillsPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
+  const permissions = useEffectivePermissions().data?.permissions;
+  const canWrite = hasPermission(permissions, "purchasing.write");
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["vendorBills", activeWorkspaceId],
@@ -51,21 +54,29 @@ export default function VendorBillsPage() {
   });
 
   const bills = data?.items ?? [];
+  const actionError = approve.error ?? post.error ?? voidBill.error;
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
         <h1 className="text-h1 text-foreground">{t("purchasing.vendorBills.title")}</h1>
-        <div className="flex gap-2">
-          <Button variant="accent" onClick={() => navigate("/purchasing/vendor-bills/new")}>
-            <Plus className="h-4 w-4" />
-            {t("purchasing.vendorBills.new")}
-          </Button>
-          <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
-            {t("purchasing.vendorBills.aiCreate")}
-          </Button>
-        </div>
+        {canWrite && (
+          <div className="flex gap-2">
+            <Button variant="accent" onClick={() => navigate("/purchasing/vendor-bills/new")}>
+              <Plus className="h-4 w-4" />
+              {t("purchasing.vendorBills.new")}
+            </Button>
+            <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
+              {t("purchasing.vendorBills.aiCreate")}
+            </Button>
+          </div>
+        )}
       </div>
+      {actionError && (
+        <p className="text-sm text-destructive" role="alert">
+          {actionError.message}
+        </p>
+      )}
 
       <Card>
         <CardContent className="p-0">
@@ -130,13 +141,12 @@ export default function VendorBillsPage() {
                           : "—"}
                       </td>
                       <td className="px-4 py-3 text-sm text-right font-medium">
-                        {bill.currency && /^[A-Z]{3}$/.test(bill.currency)
-                          ? formatMoney(
-                              bill.totals.totalCents,
-                              i18n.t("common.locale"),
-                              bill.currency
-                            )
-                          : "—"}
+                        {formatVendorBillMoney(
+                          bill.totals.totalCents,
+                          bill.currency,
+                          i18n.t("common.locale"),
+                          bill.amountScale
+                        )}
                       </td>
                       <td className="px-2 py-3 text-right">
                         <DropdownMenu>
@@ -153,19 +163,19 @@ export default function VendorBillsPage() {
                             >
                               {t("common.view")}
                             </DropdownMenuItem>
-                            {bill.status === "DRAFT" && !bill.sourceFilename && (
+                            {canWrite && bill.status === "DRAFT" && !bill.sourceFilename && (
                               <DropdownMenuItem onClick={() => approve.mutate(bill.id)}>
                                 <Check className="mr-2 h-4 w-4" />
                                 {t("purchasing.actions.approve")}
                               </DropdownMenuItem>
                             )}
-                            {bill.status === "APPROVED" && (
+                            {canWrite && bill.status === "APPROVED" && (
                               <DropdownMenuItem onClick={() => post.mutate(bill.id)}>
                                 <Upload className="mr-2 h-4 w-4" />
                                 {t("purchasing.actions.post")}
                               </DropdownMenuItem>
                             )}
-                            {bill.status === "POSTED" && (
+                            {canWrite && canRecordVendorBillPayment(bill) && (
                               <DropdownMenuItem
                                 onClick={() => navigate(`/purchasing/vendor-bills/${bill.id}/pay`)}
                               >
@@ -173,12 +183,13 @@ export default function VendorBillsPage() {
                                 {t("purchasing.actions.recordPayment")}
                               </DropdownMenuItem>
                             )}
-                            {bill.status !== "VOID" && (
-                              <DropdownMenuItem onClick={() => voidBill.mutate(bill.id)}>
-                                <XCircle className="mr-2 h-4 w-4" />
-                                {t("purchasing.actions.void")}
-                              </DropdownMenuItem>
-                            )}
+                            {canWrite &&
+                              (bill.status === "DRAFT" || bill.status === "APPROVED") && (
+                                <DropdownMenuItem onClick={() => voidBill.mutate(bill.id)}>
+                                  <XCircle className="mr-2 h-4 w-4" />
+                                  {t("purchasing.actions.void")}
+                                </DropdownMenuItem>
+                              )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>

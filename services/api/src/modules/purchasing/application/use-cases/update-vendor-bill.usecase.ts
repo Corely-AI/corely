@@ -43,6 +43,13 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
       return err(new ValidationError("Vendor bill is not editable unless in draft"));
     }
     const patch = input.headerPatch;
+    const pilotImport =
+      patch?.currency === "VND" &&
+      !vendorBill.currency &&
+      vendorBill.workspaceId &&
+      vendorBill.lineItems.length === 0
+        ? await this.services.vietnamesePosting?.resolveScope(ctx)
+        : null;
     if (
       !vendorBill.sourceFilename &&
       patch &&
@@ -117,6 +124,10 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
         lineItems: input.lineItems,
       });
       vendorBill.replaceLineItems(lineItems, now);
+    }
+
+    if (pilotImport && pilotImport.workspaceId === vendorBill.workspaceId) {
+      vendorBill.useWholeDong(now);
     }
 
     await this.services.repo.save(tenantId, vendorBill);

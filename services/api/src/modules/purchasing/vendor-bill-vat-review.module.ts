@@ -17,5 +17,6 @@ import { PrismaVendorBillVatBasisAdapter } from "./infrastructure/adapters/prism
     VendorBillVatReviewService,
     { provide: VENDOR_BILL_VAT_BASIS, useClass: PrismaVendorBillVatBasisAdapter },
   ],
+  exports: [VendorBillVatReviewService, VENDOR_BILL_VAT_BASIS],
 })
 export class VendorBillVatReviewModule {}
