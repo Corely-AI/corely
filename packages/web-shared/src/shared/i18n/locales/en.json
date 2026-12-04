@@ -2683,6 +2683,7 @@
       "confirmAccountant": "The company’s accountant confirmed this accounting regime for fiscal year {{year}}.",
       "setupDenied": "You need accounting setup permission to configure this ledger.",
       "profileSummary": "Fiscal year {{year}} · {{version}}",
+      "next": "Corely creates the Circular 133 chart and fiscal periods for {{year}}. Next, review and approve the opening balances.",
       "openingTitle": "Opening balances",
       "openingDescription": "Review and post the opening position for the Vietnamese ledger.",
       "openingDenied": "Opening balances are available to accountants with setup permission on the active Vietnamese ledger.",

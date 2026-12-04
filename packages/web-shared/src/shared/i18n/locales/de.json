@@ -2660,6 +2660,7 @@
       "confirmAccountant": "Die Buchhaltung des Unternehmens hat diese Rechnungslegung für das Geschäftsjahr {{year}} bestätigt.",
       "setupDenied": "Zur Einrichtung dieses Hauptbuchs benötigen Sie die Berechtigung zur Buchhaltungseinrichtung.",
       "profileSummary": "Geschäftsjahr {{year}} · {{version}}",
+      "next": "Corely legt den Kontenrahmen nach Rundschreiben 133 und die Buchungsperioden für {{year}} an. Danach können Sie die Eröffnungsbestände prüfen und freigeben.",
       "openingTitle": "Eröffnungsbestände",
       "openingDescription": "Prüfen und buchen Sie die Eröffnungsbestände des vietnamesischen Hauptbuchs.",
       "openingDenied": "Für Eröffnungsbestände benötigen Sie Einrichtungsrechte im aktiven vietnamesischen Hauptbuch.",

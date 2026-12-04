@@ -2658,6 +2658,7 @@
       "confirmAccountant": "Kế toán của doanh nghiệp đã xác nhận chế độ kế toán này cho năm tài chính {{year}}.",
       "setupDenied": "Bạn cần quyền thiết lập kế toán để cấu hình sổ kế toán này.",
       "profileSummary": "Năm tài chính {{year}} · {{version}}",
+      "next": "Corely sẽ tạo hệ thống tài khoản theo Thông tư 133 và các kỳ kế toán của năm {{year}}. Sau đó, bạn có thể kiểm tra và duyệt số dư đầu kỳ.",
       "openingTitle": "Số dư đầu kỳ",
       "openingDescription": "Kiểm tra và ghi sổ số dư đầu kỳ cho sổ kế toán Việt Nam.",
       "openingDenied": "Bạn cần quyền thiết lập trên sổ kế toán Việt Nam đang hoạt động để xem số dư đầu kỳ.",

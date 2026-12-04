@@ -349,24 +349,30 @@ export const SetupWizard: FC = () => {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <ul className="space-y-2 text-sm">
-                <li className="flex items-start gap-2">
-                  <span className="text-primary mt-0.5">•</span>
-                  <span>{t("accounting.setup.next.line1")}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-primary mt-0.5">•</span>
-                  <span>{t("accounting.setup.next.line2")}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-primary mt-0.5">•</span>
-                  <span>{t("accounting.setup.next.line3")}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-primary mt-0.5">•</span>
-                  <span>{t("accounting.setup.next.line4")}</span>
-                </li>
-              </ul>
+              {pilotSelected ? (
+                <p className="text-sm">
+                  {t("accounting.pilot.next", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR })}
+                </p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  <li className="flex items-start gap-2">
+                    <span className="text-primary mt-0.5">•</span>
+                    <span>{t("accounting.setup.next.line1")}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-primary mt-0.5">•</span>
+                    <span>{t("accounting.setup.next.line2")}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-primary mt-0.5">•</span>
+                    <span>{t("accounting.setup.next.line3")}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="text-primary mt-0.5">•</span>
+                    <span>{t("accounting.setup.next.line4")}</span>
+                  </li>
+                </ul>
+              )}
             </CardContent>
           </Card>
 

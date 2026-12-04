@@ -23,3 +23,7 @@ MISA meInvoice is the first provider to evaluate for #668. Its documentation des
 - The targeted Accounting and Identity access suites passed 27 tests. They cover authenticated scope, optional installation, a different legal entity in the same tenant, and separate opening approval permissions.
 - PostgreSQL 16 setup and approval checks passed in a disposable database. They cover concurrent setup and opening approval, scope rejection, rollback on audit failure, exact minor-unit totals, audit provenance and legacy EUR setup preservation.
 - The additive role grant migration preserved existing grants and explicit denials in a separate disposable PostgreSQL 16 database. Replaying it added no rows.
+
+## UI review
+
+The Backoffice fixture used synthetic responses. On a 1440 × 980 desktop in Vietnamese, an authorized user confirmed the TT133 profile, saw the chart, corrected an unbalanced opening submission and approved a preview containing 2,500,000,001 VND. Changing a line invalidated the prior review fingerprint. On a 390 × 844 phone viewport, setup was denied for a role without permission. [Setup](665-assets/tt133-setup-desktop.png) · [Chart](665-assets/tt133-chart-desktop.png) · [Opening review](665-assets/tt133-opening-preview-desktop.png) · [Denied setup](665-assets/tt133-setup-denied-mobile.png)
