@@ -1,14 +1,18 @@
 import { moneyAmountFromStorage } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
-import { getPrismaClient, PrismaService } from "@corely/data";
-import type { Prisma } from "@prisma/client";
+import { expandedMoneyColumns, getPrismaClient, PrismaService } from "@corely/data";
+import type { Prisma, VendorBill } from "@prisma/client";
 import type {
   VendorBillRepositoryPort,
   ListVendorBillsResult,
   ListVendorBillsFilters,
 } from "../../application/ports/vendor-bill-repository.port";
 import { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
-import type { VendorBillLineItem, BillPayment } from "../../domain/purchasing.types";
+import type {
+  VendorBillLineItem,
+  VendorBillTotals,
+  BillPayment,
+} from "../../domain/purchasing.types";
 import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
@@ -19,6 +23,41 @@ const workspaceScope = (workspaceId?: string | null): Prisma.VendorBillWhereInpu
 
 const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
   value ? (value.toISOString().slice(0, 10) as LocalDate) : null;
+
+function storedTotals(totals: VendorBillTotals) {
+  const subtotal = expandedMoneyColumns(totals.subtotalCents);
+  const tax = expandedMoneyColumns(totals.taxCents);
+  const total = expandedMoneyColumns(totals.totalCents);
+  const paid = expandedMoneyColumns(totals.paidCents);
+  const due = expandedMoneyColumns(totals.dueCents);
+  return {
+    subtotalCents: subtotal.legacy,
+    subtotalMinor: subtotal.expanded,
+    taxCents: tax.legacy,
+    taxMinor: tax.expanded,
+    totalCents: total.legacy,
+    totalMinor: total.expanded,
+    paidCents: paid.legacy,
+    paidMinor: paid.expanded,
+    dueCents: due.legacy,
+    dueMinor: due.expanded,
+  };
+}
+
+function readTotals(bill: VendorBill): VendorBillTotals {
+  return {
+    subtotalCents: moneyAmountFromStorage(bill.subtotalMinor ?? bill.subtotalCents),
+    taxCents: moneyAmountFromStorage(bill.taxMinor ?? bill.taxCents),
+    totalCents: moneyAmountFromStorage(bill.totalMinor ?? bill.totalCents),
+    paidCents: moneyAmountFromStorage(bill.paidMinor ?? bill.paidCents),
+    dueCents: moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents),
+  };
+}
+
+function storedUnitCost(amount: number) {
+  const { legacy, expanded } = expandedMoneyColumns(amount);
+  return { unitCostCents: legacy, unitCostMinor: expanded };
+}
 
 @Injectable()
 export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
@@ -61,11 +100,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       amountScale: vendorBill.amountScale,
       paymentTerms: vendorBill.paymentTerms,
       notes: vendorBill.notes,
-      subtotalCents: vendorBill.totals.subtotalCents,
-      taxCents: vendorBill.totals.taxCents,
-      totalCents: vendorBill.totals.totalCents,
-      paidCents: vendorBill.totals.paidCents,
-      dueCents: vendorBill.totals.dueCents,
+      ...storedTotals(vendorBill.totals),
       approvedAt: vendorBill.approvedAt,
       postedAt: vendorBill.postedAt,
       voidedAt: vendorBill.voidedAt,
@@ -113,7 +148,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           vendorBillId: vendorBill.id,
           description: line.description,
           quantity: line.quantity,
-          unitCostCents: line.unitCostCents,
+          ...storedUnitCost(line.unitCostCents),
           category: line.category,
           glAccountId: line.glAccountId,
           taxCode: line.taxCode,
@@ -134,7 +169,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         workspaceId: vendorBill.workspaceId,
         sourceFilename: vendorBill.sourceFilename,
         status: "DRAFT",
-        ...vendorBill.totals,
+        ...storedTotals(vendorBill.totals),
         createdAt: vendorBill.createdAt,
         updatedAt: vendorBill.updatedAt,
       },
@@ -161,7 +196,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         currency: bill.currency,
         notes: bill.notes,
         status: "DRAFT",
-        ...bill.totals,
+        ...storedTotals(bill.totals),
         createdAt: bill.createdAt,
         updatedAt: bill.updatedAt,
       },
@@ -176,7 +211,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         vendorBillId: bill.id,
         description: line.description,
         quantity: line.quantity,
-        unitCostCents: line.unitCostCents,
+        ...storedUnitCost(line.unitCostCents),
         sortOrder: line.sortOrder,
       })),
     });
@@ -201,7 +236,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       id: line.id,
       description: line.description,
       quantity: line.quantity,
-      unitCostCents: moneyAmountFromStorage(line.unitCostCents),
+      unitCostCents: moneyAmountFromStorage(line.unitCostMinor ?? line.unitCostCents),
       category: line.category ?? undefined,
       glAccountId: line.glAccountId ?? undefined,
       taxCode: line.taxCode ?? undefined,
@@ -211,7 +246,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     const payments: BillPayment[] = data.payments.map((payment) => ({
       id: payment.id,
       vendorBillId: payment.vendorBillId,
-      amountCents: moneyAmountFromStorage(payment.amountCents),
+      amountCents: moneyAmountFromStorage(payment.amountMinor ?? payment.amountCents),
       currency: payment.currency,
       paymentDate: fromPrismaDate(payment.paymentDate) as LocalDate,
       method: payment.method,
@@ -239,13 +274,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       paymentTerms: data.paymentTerms ?? null,
       notes: data.notes ?? null,
       lineItems,
-      totals: {
-        subtotalCents: moneyAmountFromStorage(data.subtotalCents),
-        taxCents: moneyAmountFromStorage(data.taxCents),
-        totalCents: moneyAmountFromStorage(data.totalCents),
-        paidCents: moneyAmountFromStorage(data.paidCents),
-        dueCents: moneyAmountFromStorage(data.dueCents),
-      },
+      totals: readTotals(data),
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
       approvedAt: data.approvedAt ?? null,
@@ -304,7 +333,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         id: line.id,
         description: line.description,
         quantity: line.quantity,
-        unitCostCents: moneyAmountFromStorage(line.unitCostCents),
+        unitCostCents: moneyAmountFromStorage(line.unitCostMinor ?? line.unitCostCents),
         category: line.category ?? undefined,
         glAccountId: line.glAccountId ?? undefined,
         taxCode: line.taxCode ?? undefined,
@@ -328,13 +357,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         paymentTerms: row.paymentTerms ?? null,
         notes: row.notes ?? null,
         lineItems,
-        totals: {
-          subtotalCents: moneyAmountFromStorage(row.subtotalCents),
-          taxCents: moneyAmountFromStorage(row.taxCents),
-          totalCents: moneyAmountFromStorage(row.totalCents),
-          paidCents: moneyAmountFromStorage(row.paidCents),
-          dueCents: moneyAmountFromStorage(row.dueCents),
-        },
+        totals: readTotals(row),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         approvedAt: row.approvedAt ?? null,
@@ -379,13 +402,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       paymentTerms: data.paymentTerms ?? null,
       notes: data.notes ?? null,
       lineItems: [],
-      totals: {
-        subtotalCents: moneyAmountFromStorage(data.subtotalCents),
-        taxCents: moneyAmountFromStorage(data.taxCents),
-        totalCents: moneyAmountFromStorage(data.totalCents),
-        paidCents: moneyAmountFromStorage(data.paidCents),
-        dueCents: moneyAmountFromStorage(data.dueCents),
-      },
+      totals: readTotals(data),
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
       approvedAt: data.approvedAt ?? null,

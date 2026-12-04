@@ -16,6 +16,7 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
 
   beforeAll(() => {
     vi.stubEnv("DATABASE_URL", databaseUrl);
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     prisma = new PrismaService();
   });
 
@@ -93,7 +94,7 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       return Object.fromEntries(
         entry.lines.map((line) => [
           line.ledgerAccount.code,
-          [line.direction, line.amountCents.toString()],
+          [line.direction, (line.amountMinor ?? line.amountCents).toString()],
         ])
       );
     }

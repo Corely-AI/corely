@@ -8,7 +8,11 @@ The verified Vietnamese VND workspace creates new pilot bills in whole đồng. 
 
 A reviewed bill credits trade payables (331) for the gross and debits management expense (6422) plus eligible input VAT (1331). Non-deductible tax stays in the expense. A later cash or bank payment debits trade payables and credits cash (1111) or bank (1121). The posting references the original bill and freezes the tax review used for the journal. Both paths use the Accounting period lock and record source, journal, payment and audit data in one database transaction.
 
-The migration widens the amount columns and leaves pre-existing VND and EUR values at their old display basis. A historical VND bill needs a separately reviewed conversion to join whole-đồng pilot posting. The migration keeps date, party, currency and stored amounts intact.
+The migration adds nullable exact-amount columns and retains the original integer columns. Existing rows preserve their value and display basis. A historical VND bill needs a separately reviewed conversion to join whole-đồng pilot posting. The migration bounds lock acquisition to two seconds and applies compatibility constraints to new writes without scanning existing rows.
+
+Deploy the additive migration and compatible readers before enabling `CORELY_ENABLE_WIDE_MONEY=true`. While the switch is off, the existing integer range remains writable. Once enabled, larger values use the exact column and zero in the legacy column. Keep compatible readers deployed for workspaces with wide amounts.
+
+On a disposable PostgreSQL database, the upgrade preserved pre-existing bill, line and payment values and all three relation file identifiers. The new compatibility checks rejected writes that combined a nonzero legacy value with an expanded value.
 
 ## Browser checks
 
