@@ -96,11 +96,16 @@ model VendorBill {
   amountScale               Int?
   paymentTerms              String?
   notes                     String?
-  subtotalCents             Decimal          @db.Decimal(16, 0)
-  taxCents                  Decimal          @db.Decimal(16, 0)
-  totalCents                Decimal          @db.Decimal(16, 0)
-  paidCents                 Decimal          @db.Decimal(16, 0)
-  dueCents                  Decimal          @db.Decimal(16, 0)
+  subtotalCents             Int
+  subtotalMinor             Decimal?         @db.Decimal(16, 0)
+  taxCents                  Int
+  taxMinor                  Decimal?         @db.Decimal(16, 0)
+  totalCents                Int
+  totalMinor                Decimal?         @db.Decimal(16, 0)
+  paidCents                 Int
+  paidMinor                 Decimal?         @db.Decimal(16, 0)
+  dueCents                  Int
+  dueMinor                  Decimal?         @db.Decimal(16, 0)
   approvedAt                DateTime?        @db.Timestamptz(6)
   postedAt                  DateTime?        @db.Timestamptz(6)
   voidedAt                  DateTime?        @db.Timestamptz(6)
@@ -126,11 +131,12 @@ model VendorBill {
 }
 
 model VendorBillLine {
-  id            String  @id @default(cuid())
+  id            String   @id @default(cuid())
   vendorBillId  String
   description   String
   quantity      Int
-  unitCostCents Decimal @db.Decimal(16, 0)
+  unitCostCents Int
+  unitCostMinor Decimal? @db.Decimal(16, 0)
   category      String?
   glAccountId   String?
   taxCode       String?
@@ -146,7 +152,8 @@ model BillPayment {
   id               String            @id @default(cuid())
   tenantId         String
   vendorBillId     String
-  amountCents      Decimal           @db.Decimal(16, 0)
+  amountCents      Int
+  amountMinor      Decimal?          @db.Decimal(16, 0)
   currency         String            @db.VarChar(3)
   paymentDate      DateTime          @db.Date
   method           BillPaymentMethod
