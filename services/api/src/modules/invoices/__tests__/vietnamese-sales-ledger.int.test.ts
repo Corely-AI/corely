@@ -1,3 +1,4 @@
+import { moneyAmountFromStorage } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
 import { unwrap } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -152,12 +153,14 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
           memo: "Synthetic attempted source override",
           sourceType: "Invoice",
           sourceId: draft.id,
-          lines: sale.lines.map(({ ledgerAccountId, direction, amountCents, currency }) => ({
-            ledgerAccountId,
-            direction,
-            amountCents: amountCents.toNumber(),
-            currency,
-          })),
+          lines: sale.lines.map(
+            ({ ledgerAccountId, direction, amountCents, amountMinor, currency }) => ({
+              ledgerAccountId,
+              direction,
+              amountCents: moneyAmountFromStorage(amountMinor ?? amountCents),
+              currency,
+            })
+          ),
         },
         f.accountingCtx
       )
