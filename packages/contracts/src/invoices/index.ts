@@ -1,4 +1,5 @@
 export * from "./invoice.types";
+export * from "./invoice-accounting.schema";
 export * from "./invoice-line-net-cents";
 export * from "./invoice-amount";
 export * from "./invoice-time.schema";

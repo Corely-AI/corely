@@ -2,7 +2,7 @@ import type { LedgerAccountAggregate } from "../../domain/ledger-account.aggrega
 import type { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import type { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
 import type { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
-import type { AccountType, EntryStatus } from "@corely/contracts";
+import type { AccountType, EntryStatus, SourceType } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 
 // Repository ports for Accounting aggregates
@@ -56,6 +56,12 @@ export interface JournalEntryRepoPort {
     invoiceId: string,
     tx?: TransactionContext
   ): Promise<boolean>;
+  findBySource(
+    tenantId: string,
+    sourceType: SourceType,
+    sourceId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null>;
   list(
     tenantId: string,
     filters: {

@@ -396,6 +396,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
           paidAt: payment.paidAt,
           note: payment.note ?? null,
           idempotencyKey: payment.idempotencyKey ?? null,
+          receiptChannel: payment.receiptChannel ?? null,
         },
         create: {
           id: payment.id,
@@ -404,6 +405,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
           paidAt: payment.paidAt,
           note: payment.note ?? null,
           idempotencyKey: payment.idempotencyKey ?? null,
+          receiptChannel: payment.receiptChannel ?? null,
         },
       });
     }

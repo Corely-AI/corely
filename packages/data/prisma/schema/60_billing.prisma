@@ -229,6 +229,13 @@ model InvoiceLine {
   @@schema("billing")
 }
 
+enum InvoiceReceiptChannel {
+  cash
+  bank
+
+  @@schema("billing")
+}
+
 model InvoicePayment {
   id             String   @id @default(cuid())
   invoiceId      String
@@ -236,6 +243,7 @@ model InvoicePayment {
   paidAt         DateTime @db.Timestamptz(6)
   note           String?
   idempotencyKey String?
+  receiptChannel InvoiceReceiptChannel?
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 

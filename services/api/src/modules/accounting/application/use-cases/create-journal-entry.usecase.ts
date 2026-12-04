@@ -7,6 +7,7 @@ import {
   ok,
   isOk,
   ForbiddenError,
+  ConflictError,
   err,
   ValidationError,
   RequireTenant,
@@ -18,6 +19,7 @@ import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { withAccountingLedger } from "./ledger-command";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
+import { assertManagedLedgerSource, managedLedgerSource } from "./managed-ledger-source";
 
 @RequireTenant()
 export class CreateJournalEntryUseCase extends BaseUseCase<
@@ -75,6 +77,15 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
       ctx.metadata?.accountingLegalEntityId !== settings.reportingProfile.legalEntityId
     ) {
       return err(new ForbiddenError("The verified accounting legal entity is required."));
+    }
+    if (settings?.reportingProfile && managedLedgerSource(input.sourceType) && input.sourceType) {
+      assertManagedLedgerSource(input.sourceType, ctx);
+      if (!input.sourceId) {
+        return err(new ValidationError("A managed journal requires a source record."));
+      }
+      if (await this.deps.entryRepo.findBySource(tenantId, input.sourceType, input.sourceId, tx)) {
+        return err(new ConflictError("This source already has a journal entry."));
+      }
     }
     const moneyError = journalMoneyError(input.lines, settings?.baseCurrency);
     if (moneyError) {

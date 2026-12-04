@@ -123,12 +123,22 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
   const canEdit =
     Boolean(currency && entry.lines.every((line) => line.currency === currency)) &&
     isDraft &&
+    !entry.managedBySource &&
     hasPermission(permissions, "accounting.ledger.manage");
-  const canPost = hasPermission(permissions, "accounting.ledger.post");
-  const sourcePath =
-    entry.sourceType && entry.sourceType in sourcePaths
+  const canPost = !entry.managedBySource && hasPermission(permissions, "accounting.ledger.post");
+  const paymentInvoiceId =
+    entry.sourceType === "Payment" && entry.managedBySource
+      ? entry.lines
+          .flatMap((line) => line.tags ?? [])
+          .find((tag) => tag.startsWith("invoice:"))
+          ?.slice("invoice:".length)
+      : undefined;
+  const sourcePath = paymentInvoiceId
+    ? sourcePaths.Invoice
+    : entry.sourceType && entry.sourceType in sourcePaths
       ? sourcePaths[entry.sourceType as keyof typeof sourcePaths]
       : undefined;
+  const sourceDocumentId = paymentInvoiceId || entry.sourceId;
   const sourceLabel = entry.sourceRef ?? entry.sourceId;
 
   return (
@@ -200,10 +210,10 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
                 <div>
                   <dt className="text-muted-foreground">{t("accounting.operations.source")}</dt>
                   <dd>
-                    {sourcePath && entry.sourceId ? (
+                    {sourcePath && sourceDocumentId ? (
                       <Link
                         className="underline"
-                        to={`${sourcePath}/${encodeURIComponent(entry.sourceId)}`}
+                        to={`${sourcePath}/${encodeURIComponent(sourceDocumentId)}`}
                       >
                         {sourceLabel}
                       </Link>
@@ -338,7 +348,9 @@ function JournalActionDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !pending) {onDismiss();}
+        if (!open && !pending) {
+          onDismiss();
+        }
       }}
     >
       <DialogContent>

@@ -311,6 +311,6 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
     // COGS Posting Service
     CogsPostingService,
   ],
-  exports: [AccountingApplication, CogsPostingService],
+  exports: [AccountingApplication, AccountingLedgerQueries, CogsPostingService],
 })
 export class AccountingModule {}

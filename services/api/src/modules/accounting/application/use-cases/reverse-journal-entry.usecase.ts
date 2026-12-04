@@ -14,6 +14,7 @@ import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 import { assertOpenPostingPeriod, withAccountingLedger } from "./ledger-command";
+import { assertManagedLedgerSource, managedLedgerSource } from "./managed-ledger-source";
 
 @RequireTenant()
 export class ReverseJournalEntryUseCase extends BaseUseCase<
@@ -33,6 +34,19 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       const originalEntry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
       if (!originalEntry) {
         throw new NotFoundError("Journal entry not found");
+      }
+      if (settings.reportingProfile) {
+        assertManagedLedgerSource(originalEntry.sourceType, ctx);
+        if (originalEntry.reversesEntryId) {
+          const sourceEntry = await this.deps.entryRepo.findById(
+            tenantId,
+            originalEntry.reversesEntryId,
+            tx
+          );
+          if (managedLedgerSource(sourceEntry?.sourceType)) {
+            throw new ValidationError("A source-generated correction cannot be reversed directly.");
+          }
+        }
       }
 
       const memo = input.reversalMemo || "Reversal of " + originalEntry.memo;

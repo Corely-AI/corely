@@ -15,6 +15,7 @@ import { mapEntryToDto } from "../mappers/accounting.mapper";
 import { journalMoneyError } from "../../domain/accounting-amount";
 import { withAccountingLedger } from "./ledger-command";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
+import { assertManagedLedgerSource } from "./managed-ledger-source";
 
 @RequireTenant()
 export class UpdateJournalEntryUseCase extends BaseUseCase<
@@ -33,6 +34,9 @@ export class UpdateJournalEntryUseCase extends BaseUseCase<
       const entry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
       if (!entry) {
         return err(new NotFoundError("Journal entry not found"));
+      }
+      if (settings.reportingProfile) {
+        assertManagedLedgerSource(entry.sourceType, ctx);
       }
 
       if (entry.status !== "Draft") {

@@ -239,16 +239,20 @@ export class InvoicesApi {
   /**
    * Cancel invoice
    */
-  async cancelInvoice(id: string, reason?: string): Promise<InvoiceDto> {
-    const result = await this.http.post<{ invoice: InvoiceDto }>(
+  async cancelInvoice(
+    id: string,
+    reason?: string,
+    accountingCorrectionDate?: string
+  ): Promise<InvoiceDto> {
+    const result = await this.http.post<InvoiceDto | { invoice: InvoiceDto }>(
       `/invoices/${id}/cancel`,
-      { reason },
+      { reason, accountingCorrectionDate },
       {
         idempotencyKey: this.http.generateIdempotencyKey(),
         correlationId: this.http.generateCorrelationId(),
       }
     );
-    return result.invoice;
+    return "invoice" in result ? result.invoice : result;
   }
 
   /**

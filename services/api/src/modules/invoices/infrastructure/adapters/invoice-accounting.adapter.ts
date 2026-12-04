@@ -18,6 +18,7 @@ import {
   type InvoiceLotAllocation,
 } from "../../../inventory/application/ports/inventory-lot-repository.port";
 import type { InvoiceAggregate } from "../../domain/invoice.aggregate";
+import { InvoiceSalesLedgerAdapter } from "./invoice-sales-ledger.adapter";
 
 const archivedProductReference = (reference: string) =>
   new ValidationError(
@@ -32,7 +33,8 @@ export class InvoiceAccountingAdapter {
     private readonly accounting: Pick<AccountingApplication, "getSetupStatus">,
     private readonly cogs: CogsPostingService,
     @Inject(CATALOG_REPOSITORY) private readonly catalog: CatalogRepositoryPort,
-    @Inject(INVENTORY_LOT_REPO) private readonly lots: InvoiceInventoryLotPort
+    @Inject(INVENTORY_LOT_REPO) private readonly lots: InvoiceInventoryLotPort,
+    private readonly sales?: InvoiceSalesLedgerAdapter
   ) {}
 
   async postForInvoice(invoice: InvoiceAggregate, ctx: UseCaseContext, tx: TransactionContext) {
@@ -46,6 +48,21 @@ export class InvoiceAccountingAdapter {
       return;
     }
     const setup = await this.accounting.getSetupStatus.getStatus(tenantId, tx);
+    if (setup.settings?.reportingProfile) {
+      if (!this.sales) {
+        throw new ConflictError("The Vietnamese sales ledger integration is unavailable.");
+      }
+      await this.sales.postSale(invoice, ctx, tx, async () => {
+        for (const line of invoice.lineItems) {
+          if (await this.resolveProductId(line.description, { tenantId, workspaceId }, tx)) {
+            throw new ValidationError(
+              "The Vietnamese sales ledger pilot supports service invoices only."
+            );
+          }
+        }
+      });
+      return;
+    }
     if (
       !setup.isSetup ||
       (await this.lots.hasInvoiceConsumption(tenantId, invoice.id, tx)) ||

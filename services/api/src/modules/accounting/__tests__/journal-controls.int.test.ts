@@ -110,7 +110,7 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
         await create.execute(
           {
             postingDate,
-            sourceType: "Invoice",
+            sourceType: "Manual",
             sourceId: "synthetic-invoice",
             sourceRef: "VN-TEST-1",
             memo: "Service sale",

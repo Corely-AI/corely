@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaService, type PrismaTransactionClient } from "@corely/data";
-import type { TransactionContext } from "@corely/kernel";
+import { ConflictError, type TransactionContext } from "@corely/kernel";
 import type {
   AccountingSettingsRepoPort,
   LedgerAccountRepoPort,
@@ -21,7 +21,7 @@ import {
   accountingPeriodFromPrisma,
   accountingPeriodToPrisma,
 } from "./mappers";
-import type { AccountType, EntryStatus } from "@corely/contracts";
+import type { AccountType, EntryStatus, SourceType } from "@corely/contracts";
 import { AUTO_COGS_TAG } from "../../domain/stock-cost-tag";
 
 @Injectable()
@@ -161,6 +161,23 @@ export class PrismaLedgerAccountRepository implements LedgerAccountRepoPort {
 @Injectable()
 export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  async findBySource(
+    tenantId: string,
+    sourceType: SourceType,
+    sourceId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null> {
+    const entries = await getPrismaClient(this.prisma, tx).journalEntry.findMany({
+      where: { tenantId, sourceType, sourceId, reversesEntryId: null },
+      include: { lines: true },
+      take: 2,
+    });
+    if (entries.length > 1) {
+      throw new ConflictError("More than one journal entry is linked to this source.");
+    }
+    return entries[0] ? journalEntryFromPrisma(entries[0]) : null;
+  }
 
   async hasInvoiceStockCost(
     tenantId: string,

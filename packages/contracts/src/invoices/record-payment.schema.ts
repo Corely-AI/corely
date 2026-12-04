@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_POSTED_MONEY_AMOUNT } from "../money/amount";
 import { InvoiceDtoSchema } from "./invoice.types";
 import { utcInstantSchema } from "../shared/local-date.schema";
+import { InvoiceReceiptChannelSchema } from "./invoice-accounting.schema";
 
 const normalizePaidAt = (value: unknown) => {
   if (value instanceof Date) {
@@ -38,6 +39,7 @@ export const RecordPaymentInputSchema = z.object({
   note: z.string().optional(),
   idempotencyKey: z.string().trim().min(1).max(200).optional(),
   creditReference: z.string().trim().min(1).max(200).optional(),
+  receiptChannel: InvoiceReceiptChannelSchema.optional(),
 });
 
 export const RecordPaymentOutputSchema = z.object({

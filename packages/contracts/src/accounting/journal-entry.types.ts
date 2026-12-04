@@ -28,6 +28,7 @@ export const JournalEntryDtoSchema = z.object({
   sourceType: SourceTypeSchema.nullable(),
   sourceId: z.string().nullable(),
   sourceRef: z.string().nullable(),
+  managedBySource: z.boolean().optional(),
   lines: z.array(JournalLineDtoSchema),
   reversesEntryId: z.string().nullable(),
   reversedByEntryId: z.string().nullable(),

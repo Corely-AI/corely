@@ -5,6 +5,10 @@ import { CurrencyCodeSchema } from "../money/currency.schema";
 
 import { CustomerDtoSchema } from "../customers/customer.types";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import {
+  InvoiceAccountingTraceSchema,
+  InvoiceReceiptChannelSchema,
+} from "./invoice-accounting.schema";
 
 export const InvoiceStatusSchema = z.enum(["DRAFT", "ISSUED", "SENT", "PAID", "CANCELED"]);
 export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
@@ -37,6 +41,7 @@ export const InvoicePaymentSchema = z.object({
   amountCents: z.number().int().positive(),
   paidAt: utcInstantSchema,
   note: z.string().optional(),
+  receiptChannel: InvoiceReceiptChannelSchema.optional(),
 });
 export type InvoicePaymentDto = z.infer<typeof InvoicePaymentSchema>;
 
@@ -95,6 +100,7 @@ export const InvoiceDtoSchema = z.object({
   updatedAt: utcInstantSchema,
   lineItems: z.array(InvoiceLineSchema),
   payments: z.array(InvoicePaymentSchema).optional(),
+  accountingTrace: InvoiceAccountingTraceSchema.optional(),
   credits: z.array(InvoiceCreditAdjustmentSchema).optional(),
   emailDeliveries: z.array(InvoiceEmailDeliverySummarySchema).optional(),
   receivablesTimeZone: z.string().optional(),

@@ -1,0 +1,257 @@
+import { PrismaService } from "@corely/data";
+import { unwrap } from "@corely/kernel";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { vietnameseSalesLedgerFixture } from "./vietnamese-sales-ledger.fixture";
+
+const databaseUrl = process.env.INVOICE_TEST_DATABASE_URL;
+const enabled = Boolean(
+  databaseUrl &&
+  /^postgres(?:ql)?:\/\/[^/]+\/corely_invoice_test_[a-z0-9_]+(?:\?.*)?$/.test(databaseUrl)
+);
+
+describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
+  let prisma: PrismaService;
+  const tenantIds: string[] = [];
+  const workspaceIds: string[] = [];
+
+  beforeAll(() => {
+    vi.stubEnv("DATABASE_URL", databaseUrl);
+    prisma = new PrismaService();
+  });
+
+  afterAll(async () => {
+    const tenantId = { in: tenantIds };
+    try {
+      await prisma.invoice.deleteMany({ where: { tenantId: { in: workspaceIds } } });
+      await prisma.journalEntry.deleteMany({ where: { tenantId } });
+      await prisma.ledgerAccount.deleteMany({ where: { tenantId } });
+      await prisma.accountingPeriod.deleteMany({ where: { tenantId } });
+      await prisma.accountingSettings.deleteMany({ where: { tenantId } });
+      await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.workspace.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    } finally {
+      await prisma.$disconnect();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  const fixture = (setup = true, accountingEnabled = true) =>
+    vietnameseSalesLedgerFixture(prisma, tenantIds, workspaceIds, setup, accountingEnabled);
+
+  it("posts the frozen VND sale, one cash receipt and one bank receipt with exact traces", async () => {
+    const f = await fixture();
+    const draft = await f.draft();
+    const [issued, reissued] = await Promise.all([f.issue(draft.id), f.issue(draft.id)]);
+    expect(issued.number).toBe(reissued.number);
+    expect(issued.totals).toMatchObject({
+      subtotalCents: 2_500_000_001,
+      taxCents: 250_000_000,
+      dueCents: 2_750_000_001,
+    });
+    const receipt = {
+      invoiceId: draft.id,
+      amountCents: 2_500_000_001,
+      paidAt: "2026-12-03T18:05:00Z",
+      receiptChannel: "cash" as const,
+      idempotencyKey: "synthetic-cash-1",
+    };
+    const [partiallyPaid, replay] = (
+      await Promise.all([f.payment.execute(receipt, f.ctx), f.payment.execute(receipt, f.ctx)])
+    ).map((result) => unwrap(result).invoice);
+    expect(partiallyPaid.totals.dueCents).toBe(250_000_000);
+    expect(replay.payments).toEqual(partiallyPaid.payments);
+    const differentChannel = await f.payment.execute({ ...receipt, receiptChannel: "bank" }, f.ctx);
+    expect(differentChannel).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("different details") },
+    });
+
+    const paid = unwrap(
+      await f.payment.execute(
+        {
+          ...receipt,
+          amountCents: 250_000_000,
+          receiptChannel: "bank",
+          idempotencyKey: "synthetic-bank-2",
+          paidAt: "2026-12-03T18:06:00Z",
+        },
+        f.ctx
+      )
+    ).invoice;
+    expect(paid).toMatchObject({
+      status: "PAID",
+      totals: { dueCents: 0, paidCents: 2_750_000_001 },
+    });
+    const [sale, cash, bank] = await f.entries();
+    expect([sale, cash, bank].map(({ sourceType, sourceId }) => [sourceType, sourceId])).toEqual([
+      ["Invoice", issued.id],
+      ["Payment", paid.payments?.[0]?.id],
+      ["Payment", paid.payments?.[1]?.id],
+    ]);
+    function lines(entry: typeof sale) {
+      return Object.fromEntries(
+        entry.lines.map((line) => [
+          line.ledgerAccount.code,
+          [line.direction, line.amountCents.toString()],
+        ])
+      );
+    }
+    expect(lines(sale)).toEqual({
+      131: ["Debit", "2750000001"],
+      5113: ["Credit", "2500000001"],
+      33311: ["Credit", "250000000"],
+    });
+    expect(lines(cash)).toEqual({ 1111: ["Debit", "2500000001"], 131: ["Credit", "2500000001"] });
+    expect(lines(bank)).toEqual({ 1121: ["Debit", "250000000"], 131: ["Credit", "250000000"] });
+    expect(sale.lines.every(({ tags }) => tags?.includes(`customer:${f.customerPartyId}`))).toBe(
+      true
+    );
+    const { invoice } = unwrap(await f.detail.execute({ invoiceId: issued.id }, f.ctx));
+    expect(invoice.accountingTrace).toMatchObject({
+      invoice: { id: sale.id, postingDate: "2026-11-28" },
+      receipts: [
+        { journal: { id: cash.id, postingDate: "2026-12-04" } },
+        { journal: { id: bank.id, postingDate: "2026-12-04" } },
+      ],
+    });
+    const other = await fixture();
+    expect(await f.detail.execute({ invoiceId: draft.id }, other.ctx)).toMatchObject({ ok: false });
+    expect(
+      await f.payment.execute({ ...receipt, idempotencyKey: "other-scope" }, other.ctx)
+    ).toMatchObject({ ok: false });
+  });
+
+  it("rolls back a failed audit and blocks a closed-period receipt and a manual source reversal", async () => {
+    const f = await fixture();
+    const draft = await f.draft();
+    const log = f.audit.log.bind(f.audit);
+    const auditFailure = vi.spyOn(f.audit, "log").mockImplementation(async (event, tx) => {
+      if (event.action === "invoice.issued") {
+        throw new Error("Synthetic invoice audit failure");
+      }
+      await log(event, tx);
+    });
+    await expect(f.issue(draft.id)).rejects.toThrow("Synthetic invoice audit failure");
+    expect((await f.invoiceRepo.findById(f.ctx.workspaceId, draft.id))?.status).toBe("DRAFT");
+    expect(await f.entries()).toHaveLength(0);
+    expect(
+      await prisma.auditLog.count({
+        where: { tenantId: f.ctx.tenantId, action: { startsWith: "accounting.journal." } },
+      })
+    ).toBe(0);
+    expect((await f.settingsRepo.findByTenant(f.ctx.tenantId))?.nextEntryNumber).toBe(1);
+    auditFailure.mockRestore();
+    await f.issue(draft.id);
+    const [sale] = await f.entries();
+    expect(
+      await f.accounting.createJournalEntry.execute(
+        {
+          postingDate: "2026-12-04",
+          memo: "Synthetic attempted source override",
+          sourceType: "Invoice",
+          sourceId: draft.id,
+          lines: sale.lines.map(({ ledgerAccountId, direction, amountCents, currency }) => ({
+            ledgerAccountId,
+            direction,
+            amountCents: amountCents.toNumber(),
+            currency,
+          })),
+        },
+        f.accountingCtx
+      )
+    ).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("managed by Invoices") },
+    });
+    expect(
+      await f.accounting.reverseJournalEntry.execute(
+        {
+          entryId: sale.id,
+          reversalDate: "2026-12-04",
+        },
+        f.accountingCtx
+      )
+    ).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("managed by Invoices") },
+    });
+    await f.closePeriod("2026-12-04");
+    const failed = await f.payment.execute(
+      {
+        invoiceId: draft.id,
+        amountCents: 100,
+        paidAt: "2026-12-04T01:00:00Z",
+        receiptChannel: "bank",
+        idempotencyKey: "closed-december",
+      },
+      f.ctx
+    );
+    expect(failed).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("period is closed") },
+    });
+    expect((await f.invoiceRepo.findById(f.ctx.workspaceId, draft.id))?.payments).toHaveLength(0);
+    expect(await f.entries()).toHaveLength(1);
+  });
+
+  it("reverses an unpaid sale on the approved open date and posts its linked replacement", async () => {
+    const f = await fixture();
+    const draft = await f.draft();
+    const issued = await f.issue(draft.id);
+    await f.closePeriod("2026-11-28");
+    const correction = { invoiceId: issued.id, reason: "Approved service amount correction" };
+    expect(
+      await f.cancel.execute(
+        {
+          ...correction,
+          accountingCorrectionDate: "2026-11-29",
+        },
+        f.ctx
+      )
+    ).toMatchObject({ ok: false, error: { message: expect.stringContaining("period is closed") } });
+    expect((await f.invoiceRepo.findById(f.ctx.workspaceId, draft.id))?.status).toBe("ISSUED");
+    const approvedCorrection = { ...correction, accountingCorrectionDate: "2026-12-04" };
+    unwrap(await f.cancel.execute(approvedCorrection, f.ctx));
+    unwrap(await f.cancel.execute(approvedCorrection, f.ctx));
+    const replacement = await f.draft({ invoiceDate: "2026-12-04", correctsInvoiceId: issued.id });
+    const replaced = await f.issue(replacement.id);
+    expect(replaced).toMatchObject({ sourceType: "invoice_correction", sourceId: issued.id });
+    const [original, reversal, newSale] = await f.entries();
+    expect(original).toMatchObject({
+      status: "Reversed",
+      sourceId: issued.id,
+      reversedByEntryId: reversal.id,
+    });
+    expect(reversal).toMatchObject({ status: "Posted", reversesEntryId: original.id });
+    expect(reversal.lines.map(({ direction }) => direction).sort()).toEqual([
+      "Credit",
+      "Debit",
+      "Debit",
+    ]);
+    expect(newSale).toMatchObject({ status: "Posted", sourceId: replaced.id });
+    const { invoice } = unwrap(await f.detail.execute({ invoiceId: issued.id }, f.ctx));
+    expect(invoice.accountingTrace).toMatchObject({
+      invoice: { id: original.id },
+      reversal: { id: reversal.id, postingDate: "2026-12-04" },
+    });
+    expect(invoice.taxSnapshot).toEqual(issued.taxSnapshot);
+  });
+
+  it.each([
+    { setup: false, accountingEnabled: true, mode: "without an Accounting ledger" },
+    { setup: true, accountingEnabled: false, mode: "when Accounting is disabled" },
+  ])(
+    "keeps Vietnamese invoicing and settlement available $mode",
+    async ({ setup, accountingEnabled }) => {
+      const f = await fixture(setup, accountingEnabled);
+      const draft = await f.draft();
+      const issued = await f.issue(draft.id);
+      const { invoice } = unwrap(
+        await f.payment.execute({ invoiceId: issued.id, amountCents: 100 }, f.ctx)
+      );
+      expect(invoice.totals.dueCents).toBe(2_749_999_901);
+      expect(await f.entries()).toEqual([]);
+    }
+  );
+});

@@ -13,6 +13,7 @@ import { journalMoneyError } from "../../domain/accounting-amount";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 import { assertOpenPostingPeriod, withAccountingLedger } from "./ledger-command";
+import { assertManagedLedgerSource } from "./managed-ledger-source";
 
 @RequireTenant()
 export class PostJournalEntryUseCase extends BaseUseCase<
@@ -32,6 +33,9 @@ export class PostJournalEntryUseCase extends BaseUseCase<
       const entry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
       if (!entry) {
         throw new NotFoundError("Journal entry not found");
+      }
+      if (settings.reportingProfile) {
+        assertManagedLedgerSource(entry.sourceType, ctx);
       }
       if (entry.status !== "Draft") {
         return ok({ entry: await mapEntryToDto(entry, this.deps.accountRepo, tenantId, tx) });

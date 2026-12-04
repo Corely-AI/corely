@@ -30,6 +30,7 @@ import type { InvoiceEmailDraftLanguage, UpdateInvoiceInput } from "@corely/cont
 import { InvoiceFooter } from "../components/InvoiceFooter";
 import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
 import { InvoiceReceivables } from "../components/invoice-receivables";
+import { InvoiceAccountingTrace } from "../components/invoice-accounting-trace";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
@@ -84,8 +85,8 @@ export default function InvoiceDetailPage() {
   const originalInvoiceId = invoice?.sourceType === "invoice_correction" ? invoice.sourceId : null;
   const capabilities = invoiceData?.capabilities;
   const isViewOnly = invoice ? invoice.status !== "DRAFT" : false;
-
   const [isProcessing, setIsProcessing] = useState(false);
+  const [correctionInvoiceId, setCorrectionInvoiceId] = useState<string>();
 
   const {
     isOpen: sendDialogOpen,
@@ -169,6 +170,10 @@ export default function InvoiceDetailPage() {
         void openSendDialog(invoice);
         return;
       }
+      if (to === "CANCELED" && invoice.accountingTrace) {
+        setCorrectionInvoiceId(invoice.id);
+        return;
+      }
 
       setIsProcessing(true);
       try {
@@ -207,6 +212,10 @@ export default function InvoiceDetailPage() {
 
       if (actionKey === "send" || actionKey === "resend") {
         void openSendDialog(invoice);
+        return;
+      }
+      if (actionKey === "cancel" && invoice.accountingTrace) {
+        setCorrectionInvoiceId(invoice.id);
         return;
       }
       logPdfDebug("Invoice header action clicked", { actionKey, invoiceId: id });
@@ -406,8 +415,14 @@ export default function InvoiceDetailPage() {
           locale={locale}
           currency={invoice.currency}
         />
-
         <InvoiceReceivables invoice={invoice} locale={locale} />
+        <InvoiceAccountingTrace
+          invoice={invoice}
+          locale={locale}
+          onCloseCorrection={
+            correctionInvoiceId === invoice.id ? () => setCorrectionInvoiceId(undefined) : undefined
+          }
+        />
 
         <InvoiceCopilotPanel
           invoiceId={invoice.id}

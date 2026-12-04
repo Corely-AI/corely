@@ -1,3 +1,5 @@
+import type { InvoiceReceiptChannel, TaxBreakdownDto } from "@corely/contracts";
+
 export type InvoiceStatus = "DRAFT" | "ISSUED" | "SENT" | "PAID" | "CANCELED";
 
 export type PdfStatus = "NONE" | "GENERATING" | "READY" | "FAILED";
@@ -26,6 +28,7 @@ export type InvoicePayment = {
   paidAt: Date;
   note?: string;
   idempotencyKey?: string;
+  receiptChannel?: InvoiceReceiptChannel;
 };
 
 export type InvoiceCreditAdjustment = {
@@ -76,8 +79,6 @@ export type IssuerSnapshot = {
     website?: string;
   };
 };
-
-import type { TaxBreakdownDto } from "@corely/contracts";
 
 // ... existing types ...
 

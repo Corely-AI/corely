@@ -36,6 +36,7 @@ export function mapPrismaInvoiceToAggregate(data: InvoiceWithAmounts): InvoiceAg
     paidAt: payment.paidAt,
     note: payment.note ?? undefined,
     idempotencyKey: payment.idempotencyKey ?? undefined,
+    receiptChannel: payment.receiptChannel ?? undefined,
   }));
 
   return new InvoiceAggregate({

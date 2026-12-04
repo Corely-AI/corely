@@ -20,6 +20,7 @@ import { toInvoiceDto } from "../shared/invoice-dto.mapper";
 import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { isInvoiceListDeletionReason } from "../../../domain/invoice-list-visibility";
+import type { InvoiceSalesLedgerPort } from "../../ports/invoice-sales-ledger.port";
 
 type Deps = {
   logger: LoggerPort;
@@ -27,6 +28,7 @@ type Deps = {
   clock: ClockPort;
   audit: AuditPort;
   unitOfWork: UnitOfWorkPort;
+  salesLedger?: Pick<InvoiceSalesLedgerPort, "reverseSale">;
   accounting?: {
     assertCorrectionAllowed(
       tenantId: string,
@@ -92,6 +94,14 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
             expectedRevision,
             tx,
           });
+          if (previousStatus !== "DRAFT" && !wasCanceled) {
+            await this.useCaseDeps.salesLedger?.reverseSale(
+              currentInvoice,
+              { date: input.accountingCorrectionDate, reason, recordedAt: changedAt },
+              ctx,
+              tx
+            );
+          }
           await this.useCaseDeps.audit.log(
             {
               tenantId,
@@ -107,6 +117,7 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                   ? { hiddenAt: changedAt.toISOString() }
                   : { canceledAt: changedAt.toISOString() }),
                 reason,
+                accountingCorrectionDate: input.accountingCorrectionDate,
                 hiddenFromList: hideFromList,
               },
             },

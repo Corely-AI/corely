@@ -39,6 +39,7 @@ export const toInvoiceDto = (invoice: InvoiceAggregate): InvoiceDto => ({
     amountCents: p.amountCents,
     paidAt: p.paidAt.toISOString(),
     note: p.note,
+    receiptChannel: p.receiptChannel,
   })),
   credits: invoice.credits.map((credit) => ({
     ...credit,
