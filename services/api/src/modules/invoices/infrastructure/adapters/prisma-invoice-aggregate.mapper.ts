@@ -25,14 +25,14 @@ export function mapPrismaInvoiceToAggregate(data: InvoiceWithAmounts): InvoiceAg
     id: line.id,
     description: line.description,
     qty: line.draftQuantity ?? line.qty,
-    unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+    unitPriceCents: moneyAmountFromStorage(line.unitPriceMinor ?? line.unitPriceCents),
     ...(line.vietnamVatClassificationId && {
       vietnamVatClassificationId: line.vietnamVatClassificationId,
     }),
   }));
   const payments: InvoicePayment[] = data.payments.map((payment) => ({
     id: payment.id,
-    amountCents: moneyAmountFromStorage(payment.amountCents),
+    amountCents: moneyAmountFromStorage(payment.amountMinor ?? payment.amountCents),
     paidAt: payment.paidAt,
     note: payment.note ?? undefined,
     idempotencyKey: payment.idempotencyKey ?? undefined,
@@ -49,9 +49,9 @@ export function mapPrismaInvoiceToAggregate(data: InvoiceWithAmounts): InvoiceAg
     status: data.status,
     lineItems,
     payments,
-    credits: data.credits.map(({ id, amountCents, appliedAt, reference, note }) => ({
+    credits: data.credits.map(({ id, amountCents, amountMinor, appliedAt, reference, note }) => ({
       id,
-      amountCents: moneyAmountFromStorage(amountCents),
+      amountCents: moneyAmountFromStorage(amountMinor ?? amountCents),
       appliedAt,
       reference,
       note: note ?? undefined,
