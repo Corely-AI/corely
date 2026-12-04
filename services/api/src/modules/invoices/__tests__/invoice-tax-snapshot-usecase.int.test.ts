@@ -96,6 +96,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
 
   beforeAll(async () => {
     vi.stubEnv("DATABASE_URL", url);
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     prisma = new PrismaService();
     repo = new PrismaInvoiceRepoAdapter(prisma);
     audit = new PrismaAuditAdapter(prisma);

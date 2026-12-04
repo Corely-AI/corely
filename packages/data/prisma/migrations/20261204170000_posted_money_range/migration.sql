@@ -1,15 +1,21 @@
 BEGIN;
 
+SET LOCAL lock_timeout = '2s';
+
 ALTER TABLE accounting."JournalLine"
-  ALTER COLUMN "amountCents" TYPE DECIMAL(16, 0);
+  ADD COLUMN "amountMinor" DECIMAL(16, 0),
+  ADD CONSTRAINT "JournalLine_expanded_amount" CHECK ("amountMinor" IS NULL OR "amountCents" = 0) NOT VALID;
 
 ALTER TABLE billing."InvoiceLine"
-  ALTER COLUMN "unitPriceCents" TYPE DECIMAL(16, 0);
+  ADD COLUMN "unitPriceMinor" DECIMAL(16, 0),
+  ADD CONSTRAINT "InvoiceLine_expanded_price" CHECK ("unitPriceMinor" IS NULL OR "unitPriceCents" = 0) NOT VALID;
 
 ALTER TABLE billing."InvoicePayment"
-  ALTER COLUMN "amountCents" TYPE DECIMAL(16, 0);
+  ADD COLUMN "amountMinor" DECIMAL(16, 0),
+  ADD CONSTRAINT "InvoicePayment_expanded_amount" CHECK ("amountMinor" IS NULL OR "amountCents" = 0) NOT VALID;
 
 ALTER TABLE billing."InvoiceCreditAdjustment"
-  ALTER COLUMN "amountCents" TYPE DECIMAL(16, 0);
+  ADD COLUMN "amountMinor" DECIMAL(16, 0),
+  ADD CONSTRAINT "InvoiceCreditAdjustment_expanded_amount" CHECK ("amountMinor" IS NULL OR "amountCents" = 0) NOT VALID;
 
 COMMIT;

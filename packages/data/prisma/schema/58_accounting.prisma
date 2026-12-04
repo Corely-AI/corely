@@ -99,7 +99,8 @@ model JournalLine {
   journalEntryId  String
   ledgerAccountId String
   direction       LineDirection
-  amountCents     Decimal    @db.Decimal(16, 0)
+  amountCents     Int
+  amountMinor     Decimal?   @db.Decimal(16, 0)
   currency        String        @db.VarChar(3)
   lineMemo        String?
   reference       String?

@@ -24,7 +24,7 @@ export class PrismaInvoiceEmailRepository {
       ...invoice,
       lines: invoice.lines.map((line) => ({
         ...line,
-        unitPriceCents: moneyAmountFromStorage(line.unitPriceCents),
+        unitPriceCents: moneyAmountFromStorage(line.unitPriceMinor ?? line.unitPriceCents),
       })),
     };
   }
