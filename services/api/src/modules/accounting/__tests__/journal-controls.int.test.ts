@@ -35,6 +35,7 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
 
   beforeAll(() => {
     vi.stubEnv("DATABASE_URL", url);
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     prisma = new PrismaService();
   });
 
