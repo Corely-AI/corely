@@ -1,0 +1,191 @@
+import { randomUUID } from "node:crypto";
+import { VIETNAMESE_ACCOUNTING_PROFILE_VERSION } from "@corely/contracts";
+import {
+  PrismaAuditAdapter,
+  PrismaExtKvAdapter,
+  PrismaService,
+  PrismaUnitOfWork,
+} from "@corely/data";
+import { FixedClock } from "@corely/kernel";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { VietnamesePeriodReportService } from "../application/services/vietnamese-period-report.service";
+import { PrismaAccountingLedgerTransaction } from "../infrastructure/adapters/prisma-accounting-ledger-transaction";
+import {
+  PrismaAccountingPeriodRepository,
+  PrismaAccountingSettingsRepository,
+} from "../infrastructure/adapters/prisma-accounting-repository.adapter";
+import { PrismaVietnamesePeriodReportSource } from "../infrastructure/adapters/prisma-vietnamese-period-report-source";
+
+const database = process.env.ACCOUNTING_PERIOD_REPORT_TEST_DATABASE_URL;
+const context = { tenantId: randomUUID(), legalEntityId: randomUUID(), userId: randomUUID() };
+const close = new Date("2026-12-01T04:30:00Z");
+const periodId = randomUUID();
+
+describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL", () => {
+  let prisma: PrismaService;
+  let service: VietnamesePeriodReportService;
+
+  beforeAll(async () => {
+    const url = new URL(database!);
+    if (
+      !["127.0.0.1", "localhost"].includes(url.hostname) ||
+      !/^\/corely_period_report_test(?:_\w+)?$/.test(url.pathname)
+    ) {
+      throw new Error(
+        "ACCOUNTING_PERIOD_REPORT_TEST_DATABASE_URL must point to a dedicated local test database"
+      );
+    }
+    vi.stubEnv("DATABASE_URL", database);
+    prisma = new PrismaService();
+    await prisma.$connect();
+    service = new VietnamesePeriodReportService(
+      new PrismaAccountingLedgerTransaction(prisma, new PrismaUnitOfWork(prisma)),
+      new PrismaAccountingSettingsRepository(prisma),
+      new PrismaAccountingPeriodRepository(prisma),
+      new PrismaVietnamesePeriodReportSource(prisma),
+      new PrismaExtKvAdapter(prisma),
+      new PrismaAuditAdapter(prisma),
+      new FixedClock(close)
+    );
+  });
+
+  afterAll(async () => {
+    const where = { tenantId: context.tenantId };
+    if (prisma) {
+      await prisma.extKv.deleteMany({ where });
+      await prisma.auditLog.deleteMany({ where });
+      await prisma.journalEntry.deleteMany({ where });
+      await prisma.ledgerAccount.deleteMany({ where });
+      await prisma.accountingPeriod.deleteMany({ where });
+      await prisma.accountingSettings.deleteMany({ where });
+      await prisma.$disconnect();
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it("preserves reviewed export bytes after reopening and denies access across legal entities", async () => {
+    const { tenantId, userId, legalEntityId } = context;
+    await prisma.accountingSettings.create({
+      data: {
+        tenantId,
+        baseCurrency: "VND",
+        periodLockingEnabled: true,
+        fiscalYearStartMonthDay: "01-01",
+        entryNumberPrefix: "JE",
+        reportingProfile: {
+          legalEntityId,
+          profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+          fiscalYear: 2026,
+          jurisdiction: "VN",
+          regime: "TT133",
+          confirmedAt: close.toISOString(),
+          confirmedBy: userId,
+        },
+      },
+    });
+    await prisma.accountingPeriod.create({
+      data: {
+        id: periodId,
+        tenantId,
+        name: "11/2026",
+        fiscalYearId: "2026",
+        startDate: new Date("2026-11-01T00:00:00Z"),
+        endDate: new Date("2026-11-30T00:00:00Z"),
+        closedAt: close,
+        closedBy: userId,
+        status: "Closed",
+      },
+    });
+    const cash = await prisma.ledgerAccount.create({
+      data: {
+        tenantId,
+        code: "1121",
+        name: "Ngân hàng",
+        type: "Asset",
+      },
+    });
+    const equity = await prisma.ledgerAccount.create({
+      data: {
+        tenantId,
+        code: "4111",
+        name: "Vốn góp",
+        type: "Equity",
+      },
+    });
+    const opening = await prisma.journalEntry.create({
+      data: {
+        tenantId,
+        postingDate: new Date("2026-01-01T00:00:00Z"),
+        createdBy: userId,
+        postedBy: userId,
+        entryNumber: "JE000001",
+        status: "Posted",
+        memo: "Opening balances",
+        sourceType: "Migration",
+        sourceId: "opening-import",
+      },
+    });
+    await prisma.journalLine.createMany({
+      data: [
+        {
+          tenantId,
+          journalEntryId: opening.id,
+          ledgerAccountId: cash.id,
+          currency: "VND",
+          direction: "Debit",
+          amountCents: 2_500_000_001,
+        },
+        {
+          tenantId,
+          journalEntryId: opening.id,
+          ledgerAccountId: equity.id,
+          currency: "VND",
+          direction: "Credit",
+          amountCents: 2_500_000_001,
+        },
+      ],
+    });
+
+    await expect(
+      service.get(periodId, { ...context, legalEntityId: randomUUID() })
+    ).rejects.toThrow(/legal entity/);
+    const review = await service.get(periodId, context);
+    expect(
+      review.report?.trialBalance.find(({ accountCode }) => accountCode === "1121")?.closingDebit
+    ).toBe("2500000001");
+    const request = {
+      accountantConfirmed: true as const,
+      reviewedReportHash: review.reportHash!,
+      reviewedCloseAt: close.toISOString(),
+      disclosures: [
+        {
+          topic: "ACCOUNTING_POLICIES" as const,
+          notes: "Reviewed opening balances for the synthetic service company.",
+        },
+      ],
+    };
+    const [exported, retried] = await Promise.all([
+      service.create(periodId, request, context),
+      service.create(periodId, request, context),
+    ]);
+    expect(exported).toEqual(retried);
+    await expect(prisma.auditLog.count({ where: { tenantId, entityId: periodId } })).resolves.toBe(
+      1
+    );
+    await prisma.accountingPeriod.update({
+      where: { id: periodId },
+      data: { status: "Open", closedAt: null, closedBy: null },
+    });
+    await expect(service.create(periodId, request, context)).rejects.toThrow(
+      /reviewed close has changed/
+    );
+    const afterReopen = await service.get(periodId, context);
+    expect(afterReopen.report).toBeNull();
+    expect(afterReopen.exports).toEqual([exported.metadata]);
+    const restored = await service.download(periodId, exported.metadata.id, context);
+    expect(JSON.stringify(restored)).toBe(JSON.stringify(exported));
+    await expect(
+      service.download(periodId, exported.metadata.id, { ...context, legalEntityId: randomUUID() })
+    ).rejects.toThrow(/not found/);
+  });
+});

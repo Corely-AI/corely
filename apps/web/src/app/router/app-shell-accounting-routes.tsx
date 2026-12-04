@@ -14,6 +14,7 @@ import {
   ReportsHub,
   SetupWizard,
 } from "../../modules/accounting/screens";
+import { VietnamesePeriodReportPage } from "../../modules/accounting/screens/vietnamese-period-report-page";
 
 function AccountingRouteAccess({
   permission,
@@ -76,5 +77,13 @@ export const accountingRoutes = (
       }
     />
     <Route path="/accounting/reports" element={<ReportsHub />} />
+    <Route
+      path="/accounting/reports/vietnamese-close"
+      element={
+        <AccountingRouteAccess permission="accounting.ledger.read">
+          <VietnamesePeriodReportPage />
+        </AccountingRouteAccess>
+      }
+    />
   </>
 );

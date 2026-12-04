@@ -58,6 +58,10 @@ import { OpeningBalancesService } from "./application/services/opening-balances.
 
 // Controllers
 import { AccountingController } from "./adapters/http/accounting.controller";
+import { VietnamesePeriodReportController } from "./adapters/http/vietnamese-period-report.controller";
+import { VIETNAMESE_PERIOD_REPORT_SOURCE } from "./application/ports/vietnamese-period-report-source.port";
+import { VietnamesePeriodReportService } from "./application/services/vietnamese-period-report.service";
+import { PrismaVietnamesePeriodReportSource } from "./infrastructure/adapters/prisma-vietnamese-period-report-source";
 import { AccountingAccessGuard } from "./adapters/http/accounting-access.guard";
 
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -73,8 +77,10 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
     WorkspacesModule,
     PartyModule,
   ],
-  controllers: [AccountingController],
+  controllers: [AccountingController, VietnamesePeriodReportController],
   providers: [
+    VietnamesePeriodReportService,
+    { provide: VIETNAMESE_PERIOD_REPORT_SOURCE, useClass: PrismaVietnamesePeriodReportSource },
     AccountingAccessGuard,
     OpeningBalancesService,
     { provide: ACCOUNTING_LEDGER_TRANSACTION, useClass: PrismaAccountingLedgerTransaction },

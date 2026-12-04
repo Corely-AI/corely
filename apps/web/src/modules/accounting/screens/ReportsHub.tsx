@@ -1,9 +1,11 @@
 import React, { type FC } from "react";
 import { useNavigate } from "react-router-dom";
-import { BarChart3, TrendingUp, Scale, PieChart } from "lucide-react";
+import { BarChart3, TrendingUp, Scale, PieChart, FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@corely/ui";
 import { Button } from "@corely/ui";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { useSetupStatus } from "../queries";
 
 interface ReportCard {
   id: string;
@@ -19,6 +21,8 @@ interface ReportCard {
 export const ReportsHub: FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { activeWorkspace } = useWorkspace();
+  const profile = useSetupStatus().data?.settings?.reportingProfile;
 
   const reports: ReportCard[] = [
     {
@@ -50,6 +54,16 @@ export const ReportsHub: FC = () => {
       path: "/accounting/reports/balance-sheet",
     },
   ];
+
+  if (profile?.legalEntityId && profile.legalEntityId === activeWorkspace?.legalEntityId) {
+    reports.push({
+      id: "vietnamese-close",
+      title: t("accounting.vnClose.title"),
+      description: t("accounting.vnClose.description"),
+      icon: FileText,
+      path: "/accounting/reports/vietnamese-close",
+    });
+  }
 
   return (
     <div className="container py-6 space-y-6">

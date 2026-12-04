@@ -38,9 +38,48 @@ import type {
   PreviewOpeningBalancesOutput,
   ApproveOpeningBalancesInput,
   ApproveOpeningBalancesOutput,
+  FinalizeVietnamesePeriodReportInput,
+  VietnamesePeriodReportView,
+  VietnamesePeriodExport,
 } from "@corely/contracts";
 
 export class AccountingApi {
+  getVietnamesePeriodReport(
+    periodId: string,
+    workspaceId: string
+  ): Promise<VietnamesePeriodReportView> {
+    return apiClient.get(`/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}`, {
+      headers: { "X-Workspace-Id": workspaceId },
+      workspaceScope: "none",
+    });
+  }
+
+  createVietnamesePeriodExport(
+    periodId: string,
+    workspaceId: string,
+    input: FinalizeVietnamesePeriodReportInput
+  ): Promise<VietnamesePeriodExport> {
+    return apiClient.post(
+      `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}/exports`,
+      input,
+      {
+        headers: { "X-Workspace-Id": workspaceId },
+        workspaceScope: "none",
+      }
+    );
+  }
+
+  downloadVietnamesePeriodExport(
+    periodId: string,
+    exportId: string,
+    workspaceId: string
+  ): Promise<VietnamesePeriodExport> {
+    return apiClient.get(
+      `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}/exports/${encodeURIComponent(exportId)}`,
+      { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" }
+    );
+  }
+
   // ===== Setup =====
   async getSetupStatus(): Promise<SetupStatusOutput> {
     return await apiClient.get<SetupStatusOutput>("/accounting/setup/status", {
@@ -266,9 +305,12 @@ export class AccountingApi {
     return result.settings;
   }
 
-  async listPeriods(): Promise<AccountingPeriodDto[]> {
+  async listPeriods(workspaceId?: string): Promise<AccountingPeriodDto[]> {
     const result = await apiClient.get<{ periods: AccountingPeriodDto[] }>("/accounting/periods", {
       correlationId: apiClient.generateCorrelationId(),
+      ...(workspaceId
+        ? { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" as const }
+        : {}),
     });
     return result.periods;
   }
