@@ -1,4 +1,5 @@
-import type { ClockPort, IdGeneratorPort, LoggerPort } from "@corely/kernel";
+import type { AccountingLedgerTransaction } from "../ports/accounting-ledger-transaction.port";
+import type { AuditPort, ClockPort, IdGeneratorPort, LoggerPort } from "@corely/kernel";
 import type {
   AccountingSettingsRepoPort,
   LedgerAccountRepoPort,
@@ -14,4 +15,9 @@ export type BaseDeps = {
   periodRepo: AccountingPeriodRepoPort;
   idGenerator: IdGeneratorPort;
   clock: ClockPort;
+};
+
+export type LedgerCommandDeps = BaseDeps & {
+  audit: AuditPort;
+  ledgerTransaction: AccountingLedgerTransaction;
 };

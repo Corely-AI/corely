@@ -17,7 +17,7 @@ import {
   PrismaLedgerAccountRepository,
 } from "../../infrastructure/adapters/prisma-accounting-repository.adapter";
 import { PrismaAccountingSetupRepository } from "../../infrastructure/adapters/prisma-accounting-setup-repository.adapter";
-import { PrismaOpeningBalanceLock } from "../../infrastructure/adapters/prisma-opening-balance-lock";
+import { PrismaAccountingLedgerTransaction } from "../../infrastructure/adapters/prisma-accounting-ledger-transaction";
 import { OpeningBalancesService } from "../services/opening-balances.service";
 
 const url = process.env.ACCOUNTING_SETUP_TEST_DATABASE_URL;
@@ -174,7 +174,7 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
       new PrismaJournalEntryRepository(prisma),
       new PrismaAccountingPeriodRepository(prisma),
       { getSalesIdentity: async () => null },
-      new PrismaOpeningBalanceLock(prisma, new PrismaUnitOfWork(prisma)),
+      new PrismaAccountingLedgerTransaction(prisma, new PrismaUnitOfWork(prisma)),
       new FixedClock(new Date(confirmationTime)),
       audit
     );

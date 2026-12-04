@@ -17,6 +17,8 @@ export const createJournalLineFormSchema = (t: TFunction) =>
       .max(MAX_POSTED_MONEY_AMOUNT),
     currency: z.string(),
     lineMemo: z.string().nullable().optional(),
+    reference: z.string().nullable().optional(),
+    tags: z.array(z.string()).nullable().optional(),
   });
 
 /**

@@ -1,10 +1,10 @@
 import { getPrismaClient, PrismaService } from "@corely/data";
 import { UNIT_OF_WORK, type TransactionContext, type UnitOfWorkPort } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
-import type { OpeningBalanceLock } from "../../application/services/opening-balances.service";
+import type { AccountingLedgerTransaction } from "../../application/ports/accounting-ledger-transaction.port";
 
 @Injectable()
-export class PrismaOpeningBalanceLock implements OpeningBalanceLock {
+export class PrismaAccountingLedgerTransaction implements AccountingLedgerTransaction {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWorkPort
@@ -12,14 +12,16 @@ export class PrismaOpeningBalanceLock implements OpeningBalanceLock {
 
   withLedger<T>(
     tenantId: string,
-    postingDate: string,
-    task: (tx: TransactionContext) => Promise<T>
-  ) {
-    return this.unitOfWork.withinTransaction(async (tx) => {
+    task: (tx: TransactionContext) => Promise<T>,
+    transaction?: TransactionContext
+  ): Promise<T> {
+    const run = async (tx: TransactionContext) => {
       const client = getPrismaClient(this.prisma, tx);
+      // The settings row is the common lock for journal, period, and sequence mutations.
       await client.$queryRaw`SELECT id FROM accounting."AccountingSettings" WHERE "tenantId" = ${tenantId} FOR UPDATE`;
-      await client.$queryRaw`SELECT id FROM accounting."AccountingPeriod" WHERE "tenantId" = ${tenantId} AND CAST(${postingDate} AS date) BETWEEN "startDate" AND "endDate" FOR UPDATE`;
       return task(tx);
-    });
+    };
+
+    return transaction ? run(transaction) : this.unitOfWork.withinTransaction(run);
   }
 }

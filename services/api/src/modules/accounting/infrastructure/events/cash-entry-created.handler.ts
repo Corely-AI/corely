@@ -19,6 +19,16 @@ export class CashEntryCreatedHandler implements EventHandler {
 
     this.logger.log(`Processing Cash Entry ${entryId} (${type} ${amountCents}) from ${sourceType}`);
 
+    // This legacy event posts EUR amounts. Pilot cash receipts use the scoped journal workflow.
+    const settings = await this.prisma.accountingSettings.findUnique({
+      where: { tenantId: event.tenantId },
+      select: { baseCurrency: true },
+    });
+    if (settings?.baseCurrency === "VND") {
+      this.logger.warn("Legacy cash journal posting is unavailable for VND ledgers.");
+      return;
+    }
+
     // Idempotency check (simple version: check if Journal Entry already exists with this sourceId)
     // NOTE: Casting to any because Prisma enum type in generated client might lag behind or differ slightly in strict checks
     // The value "CashEntry" was added to the schema.

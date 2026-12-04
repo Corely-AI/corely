@@ -1,106 +1,100 @@
 import {
   BaseUseCase,
-  type UseCaseContext,
-  type UseCaseError,
-  type Result,
-  ok,
-  err,
-  ValidationError,
   NotFoundError,
   RequireTenant,
+  ValidationError,
+  ok,
+  type Result,
+  type UseCaseContext,
+  type UseCaseError,
 } from "@corely/kernel";
 import type { ReverseJournalEntryInput, ReverseJournalEntryOutput } from "@corely/contracts";
-import type { BaseDeps } from "./accounting-use-case.deps";
-import { mapEntryToDto } from "../mappers/accounting.mapper";
 import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
+import { mapEntryToDto } from "../mappers/accounting.mapper";
+import type { LedgerCommandDeps } from "./accounting-use-case.deps";
+import { assertOpenPostingPeriod, withAccountingLedger } from "./ledger-command";
 
 @RequireTenant()
 export class ReverseJournalEntryUseCase extends BaseUseCase<
   ReverseJournalEntryInput,
   ReverseJournalEntryOutput
 > {
-  constructor(protected readonly deps: BaseDeps) {
+  constructor(protected readonly deps: LedgerCommandDeps) {
     super({ logger: deps.logger });
   }
 
-  protected async handle(
+  protected handle(
     input: ReverseJournalEntryInput,
     ctx: UseCaseContext
   ): Promise<Result<ReverseJournalEntryOutput, UseCaseError>> {
-    const tenantId = ctx.tenantId!;
-    if (!ctx.userId) {
-      return err(new ValidationError("userId is required"));
-    }
-
-    const originalEntry = await this.deps.entryRepo.findById(tenantId, input.entryId);
-    if (!originalEntry) {
-      return err(new NotFoundError("Journal entry not found"));
-    }
-
-    if (originalEntry.status !== "Posted") {
-      return err(new ValidationError("Only posted entries can be reversed"));
-    }
-
-    if (originalEntry.reversedByEntryId) {
-      return err(new ValidationError("Entry has already been reversed"));
-    }
-
-    // Check period locking for reversal date
-    const settings = await this.deps.settingsRepo.findByTenant(tenantId);
-    const moneyError = journalMoneyError(originalEntry.lines, settings?.baseCurrency);
-    if (moneyError) {
-      return err(new ValidationError(moneyError));
-    }
-    if (settings?.periodLockingEnabled) {
-      const period = await this.deps.periodRepo.findPeriodContainingDate(
-        tenantId,
-        input.reversalDate
-      );
-      if (!period) {
-        return err(new ValidationError("No period found for reversal date"));
+    return withAccountingLedger(this.deps, ctx, async (scope) => {
+      const { tenantId, userId, settings, tx } = scope;
+      const originalEntry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
+      if (!originalEntry) {
+        throw new NotFoundError("Journal entry not found");
       }
-      if (period.status === "Closed") {
-        return err(
-          new ValidationError(
-            `Reversal date ${input.reversalDate} is in closed period ${period.name}`
-          )
+
+      const memo = input.reversalMemo || "Reversal of " + originalEntry.memo;
+      const toOutput = async (reversalEntry: JournalEntryAggregate) =>
+        ok({
+          originalEntry: await mapEntryToDto(originalEntry, this.deps.accountRepo, tenantId, tx),
+          reversalEntry: await mapEntryToDto(reversalEntry, this.deps.accountRepo, tenantId, tx),
+        });
+
+      if (originalEntry.reversedByEntryId) {
+        const previous = await this.deps.entryRepo.findById(
+          tenantId,
+          originalEntry.reversedByEntryId,
+          tx
         );
+        if (!previous || previous.postingDate !== input.reversalDate || previous.memo !== memo) {
+          throw new ValidationError("This journal entry already has a different reversal.");
+        }
+        return toOutput(previous);
       }
-    }
+      if (originalEntry.status !== "Posted") {
+        throw new ValidationError("Only posted entries can be reversed");
+      }
+      if (input.reversalDate < originalEntry.postingDate) {
+        throw new ValidationError("The reversal date cannot precede the original posting date.");
+      }
 
-    const now = this.deps.clock.now();
+      await assertOpenPostingPeriod(this.deps, scope, input.reversalDate);
+      const moneyError = journalMoneyError(originalEntry.lines, settings.baseCurrency);
+      if (moneyError) {
+        throw new ValidationError(moneyError);
+      }
+      const now = this.deps.clock.now();
+      const reversalEntry = JournalEntryAggregate.createReversal({
+        id: this.deps.idGenerator.newId(),
+        tenantId,
+        originalEntry,
+        reversalDate: input.reversalDate,
+        reversalMemo: memo,
+        createdBy: userId,
+        now,
+      });
+      const entryNumber = settings.allocateEntryNumber();
+      reversalEntry.post({ entryNumber, postedBy: userId, now });
+      originalEntry.markAsReversed(reversalEntry.id, now);
 
-    // Create reversal entry
-    const reversalEntry = JournalEntryAggregate.createReversal({
-      id: this.deps.idGenerator.newId(),
-      tenantId,
-      originalEntry,
-      reversalDate: input.reversalDate,
-      reversalMemo: input.reversalMemo,
-      createdBy: ctx.userId,
-      now,
-    });
+      await this.deps.settingsRepo.save(settings, tx);
+      await this.deps.entryRepo.save(reversalEntry, tx);
+      await this.deps.entryRepo.save(originalEntry, tx);
+      await this.deps.audit.log(
+        {
+          tenantId,
+          userId,
+          action: "accounting.journal.reversed",
+          entityType: "JournalEntry",
+          entityId: originalEntry.id,
+          metadata: { reversalEntryId: reversalEntry.id, reversalDate: input.reversalDate },
+        },
+        tx
+      );
 
-    // Auto-post the reversal
-    if (!settings) {
-      return err(new ValidationError("Accounting not set up"));
-    }
-    const entryNumber = settings.allocateEntryNumber();
-    await this.deps.settingsRepo.save(settings);
-
-    reversalEntry.post({ entryNumber, postedBy: ctx.userId, now });
-
-    // Mark original as reversed
-    originalEntry.markAsReversed(reversalEntry.id, now);
-
-    // Save both
-    await this.deps.entryRepo.save(reversalEntry);
-    await this.deps.entryRepo.save(originalEntry);
-
-    return ok({
-      originalEntry: await mapEntryToDto(originalEntry, this.deps.accountRepo, tenantId),
-      reversalEntry: await mapEntryToDto(reversalEntry, this.deps.accountRepo, tenantId),
+      return toOutput(reversalEntry);
     });
   }
 }

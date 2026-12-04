@@ -2649,6 +2649,32 @@
     "returnHome": "Về trang chủ"
   },
   "accounting": {
+    "operations": {
+      "accessDenied": "Bạn không có quyền thực hiện thao tác kế toán này.",
+      "setupRequired": "Hãy thiết lập sổ kế toán trước khi tạo bút toán.",
+      "entryUnavailable": "Không thể truy cập bút toán này.",
+      "detail": "Bút toán",
+      "saveDraft": "Lưu bản nháp",
+      "invalidLines": "Kiểm tra tài khoản và số tiền trong các dòng bút toán.",
+      "source": "Chứng từ nguồn",
+      "post": "Ghi sổ bút toán",
+      "postDescription": "Ghi các dòng này vào sổ theo ngày đã chọn.",
+      "reverse": "Đảo bút toán",
+      "reverseDescription": "Tạo bút toán liên kết với bên Nợ và Có đảo ngược. Bút toán gốc vẫn được lưu trong sổ.",
+      "reverses": "Bút toán gốc",
+      "reversedBy": "Bút toán đảo",
+      "periods": "Kỳ kế toán",
+      "noPeriods": "Chưa có kỳ kế toán.",
+      "periodDates": "Khoảng thời gian",
+      "closedDetails": "Thời gian và người đóng kỳ",
+      "open": "Đang mở",
+      "closed": "Đã đóng",
+      "close": "Đóng kỳ",
+      "closeDescription": "Đóng kỳ {{name}} sẽ chặn các bút toán mới có ngày trong kỳ này.",
+      "reopen": "Mở lại kỳ",
+      "reopenDescription": "Mở lại kỳ {{name}} sẽ cho phép ghi sổ thêm các bút toán trong kỳ này.",
+      "reasonHint": "Nhập lý do dài ít nhất 10 ký tự."
+    },
     "pilot": {
       "title": "Sổ kế toán doanh nghiệp nhỏ và vừa (Thông tư 133)",
       "description": "Dùng hệ thống tài khoản bằng đồng Việt Nam cho năm tài chính {{year}}.",

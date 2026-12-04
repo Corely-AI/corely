@@ -1,82 +1,73 @@
 import {
   BaseUseCase,
-  type UseCaseContext,
-  type UseCaseError,
-  type Result,
-  ok,
-  err,
-  ValidationError,
   NotFoundError,
   RequireTenant,
+  ValidationError,
+  ok,
+  type Result,
+  type UseCaseContext,
+  type UseCaseError,
 } from "@corely/kernel";
 import type { PostJournalEntryInput, PostJournalEntryOutput } from "@corely/contracts";
-import type { BaseDeps } from "./accounting-use-case.deps";
-import { mapEntryToDto } from "../mappers/accounting.mapper";
 import { journalMoneyError } from "../../domain/accounting-amount";
+import { mapEntryToDto } from "../mappers/accounting.mapper";
+import type { LedgerCommandDeps } from "./accounting-use-case.deps";
+import { assertOpenPostingPeriod, withAccountingLedger } from "./ledger-command";
 
 @RequireTenant()
 export class PostJournalEntryUseCase extends BaseUseCase<
   PostJournalEntryInput,
   PostJournalEntryOutput
 > {
-  constructor(protected readonly deps: BaseDeps) {
+  constructor(protected readonly deps: LedgerCommandDeps) {
     super({ logger: deps.logger });
   }
 
-  protected async handle(
+  protected handle(
     input: PostJournalEntryInput,
     ctx: UseCaseContext
   ): Promise<Result<PostJournalEntryOutput, UseCaseError>> {
-    const tenantId = ctx.tenantId!;
-    if (!ctx.userId) {
-      return err(new ValidationError("userId is required"));
-    }
+    return withAccountingLedger(this.deps, ctx, async (scope) => {
+      const { tenantId, userId, settings, tx } = scope;
+      const entry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
+      if (!entry) {
+        throw new NotFoundError("Journal entry not found");
+      }
+      if (entry.status !== "Draft") {
+        return ok({ entry: await mapEntryToDto(entry, this.deps.accountRepo, tenantId, tx) });
+      }
 
-    const entry = await this.deps.entryRepo.findById(tenantId, input.entryId);
-    if (!entry) {
-      return err(new NotFoundError("Journal entry not found"));
-    }
+      const moneyError = journalMoneyError(entry.lines, settings.baseCurrency);
+      if (moneyError) {
+        throw new ValidationError(moneyError);
+      }
+      await assertOpenPostingPeriod(this.deps, scope, entry.postingDate);
 
-    // Check period locking
-    const settings = await this.deps.settingsRepo.findByTenant(tenantId);
-    const moneyError = journalMoneyError(entry.lines, settings?.baseCurrency);
-    if (moneyError) {
-      return err(new ValidationError(moneyError));
-    }
-    if (settings?.periodLockingEnabled) {
-      const period = await this.deps.periodRepo.findPeriodContainingDate(
-        tenantId,
-        entry.postingDate
+      const entryNumber = settings.allocateEntryNumber();
+      const now = this.deps.clock.now();
+      try {
+        entry.post({ entryNumber, postedBy: userId, now });
+      } catch (error) {
+        if (error instanceof Error) {
+          throw new ValidationError(error.message);
+        }
+        throw error;
+      }
+
+      await this.deps.settingsRepo.save(settings, tx);
+      await this.deps.entryRepo.save(entry, tx);
+      await this.deps.audit.log(
+        {
+          tenantId,
+          userId,
+          action: "accounting.journal.posted",
+          entityType: "JournalEntry",
+          entityId: entry.id,
+          metadata: { entryNumber, postingDate: entry.postingDate },
+        },
+        tx
       );
-      if (!period) {
-        return err(new ValidationError("No period found for posting date"));
-      }
-      if (period.status === "Closed") {
-        return err(
-          new ValidationError(
-            `Posting date ${entry.postingDate} is in closed period ${period.name}`
-          )
-        );
-      }
-    }
-
-    // Allocate entry number
-    if (!settings) {
-      return err(new ValidationError("Accounting not set up"));
-    }
-    const entryNumber = settings.allocateEntryNumber();
-    await this.deps.settingsRepo.save(settings);
-
-    const now = this.deps.clock.now();
-
-    try {
-      entry.post({ entryNumber, postedBy: ctx.userId, now });
-    } catch (error) {
-      return err(new ValidationError((error as Error).message));
-    }
-
-    await this.deps.entryRepo.save(entry);
-
-    return ok({ entry: await mapEntryToDto(entry, this.deps.accountRepo, tenantId) });
+      return ok({ entry: await mapEntryToDto(entry, this.deps.accountRepo, tenantId, tx) });
+    });
   }
 }

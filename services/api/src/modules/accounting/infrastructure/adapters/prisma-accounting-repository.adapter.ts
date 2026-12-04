@@ -38,9 +38,9 @@ export class PrismaAccountingSettingsRepository implements AccountingSettingsRep
     return settings ? accountingSettingsFromPrisma(settings) : null;
   }
 
-  async save(settings: AccountingSettingsAggregate): Promise<void> {
+  async save(settings: AccountingSettingsAggregate, tx?: TransactionContext): Promise<void> {
     const data = accountingSettingsToPrisma(settings);
-    await this.prisma.accountingSettings.upsert({
+    await getPrismaClient(this.prisma, tx).accountingSettings.upsert({
       where: { tenantId: settings.tenantId },
       create: data,
       update: data,
@@ -294,8 +294,12 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
 export class PrismaAccountingPeriodRepository implements AccountingPeriodRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(tenantId: string, periodId: string): Promise<AccountingPeriodAggregate | null> {
-    const period = await this.prisma.accountingPeriod.findFirst({
+  async findById(
+    tenantId: string,
+    periodId: string,
+    tx?: TransactionContext
+  ): Promise<AccountingPeriodAggregate | null> {
+    const period = await getPrismaClient(this.prisma, tx).accountingPeriod.findFirst({
       where: { id: periodId, tenantId },
     });
     return period ? accountingPeriodFromPrisma(period) : null;
@@ -338,9 +342,9 @@ export class PrismaAccountingPeriodRepository implements AccountingPeriodRepoPor
     );
   }
 
-  async save(period: AccountingPeriodAggregate): Promise<void> {
+  async save(period: AccountingPeriodAggregate, tx?: TransactionContext): Promise<void> {
     const data = accountingPeriodToPrisma(period);
-    await this.prisma.accountingPeriod.upsert({
+    await getPrismaClient(this.prisma, tx).accountingPeriod.upsert({
       where: { id: period.id },
       create: data,
       update: data,

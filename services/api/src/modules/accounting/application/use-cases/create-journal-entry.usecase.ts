@@ -5,15 +5,18 @@ import {
   type Result,
   type TransactionContext,
   ok,
+  isOk,
+  ForbiddenError,
   err,
   ValidationError,
   RequireTenant,
 } from "@corely/kernel";
 import type { CreateJournalEntryInput, CreateJournalEntryOutput } from "@corely/contracts";
-import type { BaseDeps } from "./accounting-use-case.deps";
+import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
+import { withAccountingLedger } from "./ledger-command";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
 
 @RequireTenant()
@@ -21,7 +24,7 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
   CreateJournalEntryInput,
   CreateJournalEntryOutput
 > {
-  constructor(protected readonly deps: BaseDeps) {
+  constructor(protected readonly deps: LedgerCommandDeps) {
     super({ logger: deps.logger });
   }
 
@@ -34,7 +37,23 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
         new ValidationError("The stock-cost journal tag is reserved for automated entries.")
       );
     }
-    return this.create(input, ctx);
+    return withAccountingLedger(this.deps, ctx, async ({ tenantId, userId, tx }) => {
+      const result = await this.create(input, ctx, tx);
+      if (isOk(result)) {
+        await this.deps.audit.log(
+          {
+            tenantId,
+            userId,
+            action: "accounting.journal.drafted",
+            entityType: "JournalEntry",
+            entityId: result.value.entry.id,
+            metadata: { postingDate: input.postingDate },
+          },
+          tx
+        );
+      }
+      return result;
+    });
   }
 
   async create(
@@ -51,6 +70,12 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
     }
 
     const settings = await this.deps.settingsRepo.findByTenant(tenantId, tx);
+    if (
+      settings?.reportingProfile &&
+      ctx.metadata?.accountingLegalEntityId !== settings.reportingProfile.legalEntityId
+    ) {
+      return err(new ForbiddenError("The verified accounting legal entity is required."));
+    }
     const moneyError = journalMoneyError(input.lines, settings?.baseCurrency);
     if (moneyError) {
       return err(new ValidationError(moneyError));

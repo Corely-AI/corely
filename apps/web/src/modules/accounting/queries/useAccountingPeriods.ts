@@ -19,8 +19,8 @@ export function useClosePeriod() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: ({ periodId, confirmation }: { periodId: string; confirmation: boolean }) =>
-      accountingApi.closePeriod(periodId, confirmation),
+    mutationFn: ({ periodId, reason }: { periodId: string; reason: string }) =>
+      accountingApi.closePeriod(periodId, reason),
     onSuccess: (period) => {
       toast.success(t("accounting.toasts.periodClosed", { name: period.name }));
       // Invalidate periods list

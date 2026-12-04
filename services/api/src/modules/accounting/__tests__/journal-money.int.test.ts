@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PrismaService } from "@corely/data";
+import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { FixedClock, NoopLogger, unwrap } from "@corely/kernel";
 import { CreateJournalEntryInputSchema } from "@corely/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,8 @@ import { GetGeneralLedgerUseCase } from "../application/use-cases/get-general-le
 import { GetTrialBalanceUseCase } from "../application/use-cases/get-trial-balance.usecase";
 import { PostJournalEntryUseCase } from "../application/use-cases/post-journal-entry.usecase";
 import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
+import { PrismaAccountingLedgerTransaction } from "../infrastructure/adapters/prisma-accounting-ledger-transaction";
+import { PrismaAccountingSetupRepository } from "../infrastructure/adapters/prisma-accounting-setup-repository.adapter";
 import { PrismaAccountingReportQueryAdapter } from "../infrastructure/adapters/prisma-accounting-report-query.adapter";
 import {
   PrismaAccountingPeriodRepository,
@@ -31,6 +33,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
 
   afterAll(async () => {
     try {
+      await prisma.auditLog.deleteMany({ where: { tenantId: { in: tenantIds } } });
       await prisma.journalEntry.deleteMany({ where: { tenantId: { in: tenantIds } } });
       await prisma.ledgerAccount.deleteMany({ where: { tenantId: { in: tenantIds } } });
       await prisma.accountingPeriod.deleteMany({ where: { tenantId: { in: tenantIds } } });
@@ -52,7 +55,14 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
     const clock = new FixedClock(new Date("2026-12-01T10:00:00.000Z"));
     const deps = {
       logger,
+      uow: new PrismaUnitOfWork(prisma),
+      setupRepo: new PrismaAccountingSetupRepository(prisma),
       clock,
+      audit: new PrismaAuditAdapter(prisma),
+      ledgerTransaction: new PrismaAccountingLedgerTransaction(
+        prisma,
+        new PrismaUnitOfWork(prisma)
+      ),
       idGenerator: { newId: randomUUID },
       settingsRepo: new PrismaAccountingSettingsRepository(prisma),
       entryRepo: new PrismaJournalEntryRepository(prisma),

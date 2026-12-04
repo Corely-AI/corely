@@ -12,7 +12,7 @@ export interface AccountingSettingsRepoPort {
     tenantId: string,
     tx?: TransactionContext
   ): Promise<AccountingSettingsAggregate | null>;
-  save(settings: AccountingSettingsAggregate): Promise<void>;
+  save(settings: AccountingSettingsAggregate, tx?: TransactionContext): Promise<void>;
 }
 
 export interface LedgerAccountRepoPort {
@@ -73,7 +73,11 @@ export interface JournalEntryRepoPort {
 }
 
 export interface AccountingPeriodRepoPort {
-  findById(tenantId: string, periodId: string): Promise<AccountingPeriodAggregate | null>;
+  findById(
+    tenantId: string,
+    periodId: string,
+    tx?: TransactionContext
+  ): Promise<AccountingPeriodAggregate | null>;
   list(tenantId: string): Promise<AccountingPeriodAggregate[]>;
   findPeriodContainingDate(
     tenantId: string,
@@ -81,7 +85,7 @@ export interface AccountingPeriodRepoPort {
     tx?: TransactionContext
   ): Promise<AccountingPeriodAggregate | null>;
   saveMany(periods: AccountingPeriodAggregate[]): Promise<void>;
-  save(period: AccountingPeriodAggregate): Promise<void>;
+  save(period: AccountingPeriodAggregate, tx?: TransactionContext): Promise<void>;
 }
 
 export const ACCOUNTING_SETTINGS_REPO_PORT = "accounting/settings-repository";

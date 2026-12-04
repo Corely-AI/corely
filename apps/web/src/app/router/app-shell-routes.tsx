@@ -43,14 +43,7 @@ import {
   SubmitRequestPage,
 } from "../../modules/issues";
 import { TeacherDashboardPage } from "../../modules/classes";
-import {
-  AccountingDashboard,
-  SetupWizard,
-  ChartOfAccountsList,
-  JournalEntriesList,
-  ReportsHub,
-  OpeningBalancesPage,
-} from "../../modules/accounting/screens";
+import { accountingRoutes } from "./app-shell-accounting-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
   RentalPropertiesPage,
@@ -459,12 +452,7 @@ export const appShellRoutes = (
       {customerRoutes}
       <Route path="/students/new" element={<NewStudentPage />} />
       {crmRoutes}
-      <Route path="/accounting" element={<AccountingDashboard />} />
-      <Route path="/accounting/setup" element={<SetupWizard />} />
-      <Route path="/accounting/opening-balances" element={<OpeningBalancesPage />} />
-      <Route path="/accounting/accounts" element={<ChartOfAccountsList />} />
-      <Route path="/accounting/journal-entries" element={<JournalEntriesList />} />
-      <Route path="/accounting/reports" element={<ReportsHub />} />
+      {accountingRoutes}
       {catalogRoutes}
       {bookingRoutes}
       <Route

@@ -38,6 +38,7 @@ import { FakePaymentMethodQuery } from "../testkit/fakes/fake-payment-method-que
 import { InvoiceAccountingAdapter } from "../infrastructure/adapters/invoice-accounting.adapter";
 import { CogsPostingService } from "../../accounting/application/services/cogs-posting.service";
 import { GetSetupStatusUseCase } from "../../accounting/application/use-cases/get-setup-status.usecase";
+import { PrismaAccountingLedgerTransaction } from "../../accounting/infrastructure/adapters/prisma-accounting-ledger-transaction";
 import { CreateJournalEntryUseCase } from "../../accounting/application/use-cases/create-journal-entry.usecase";
 import {
   PrismaAccountingPeriodRepository,
@@ -135,6 +136,8 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     });
     const idGenerator = { newId: randomUUID };
     const accountingDeps = {
+      audit,
+      ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, unitOfWork),
       logger,
       clock,
       idGenerator,

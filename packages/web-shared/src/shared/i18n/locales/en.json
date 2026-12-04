@@ -2674,6 +2674,32 @@
     "returnHome": "Return home"
   },
   "accounting": {
+    "operations": {
+      "accessDenied": "You do not have permission for this accounting action.",
+      "setupRequired": "Set up the accounting ledger before creating a journal entry.",
+      "entryUnavailable": "This journal entry is unavailable.",
+      "detail": "Journal entry",
+      "saveDraft": "Save draft",
+      "invalidLines": "Check the accounts and amounts in your journal lines.",
+      "source": "Source document",
+      "post": "Post entry",
+      "postDescription": "Post these lines to the ledger for the selected date.",
+      "reverse": "Reverse entry",
+      "reverseDescription": "Create a linked entry with opposite debits and credits. The original remains in the journal.",
+      "reverses": "Original entry",
+      "reversedBy": "Reversal entry",
+      "periods": "Accounting periods",
+      "noPeriods": "No accounting periods are available.",
+      "periodDates": "Period dates",
+      "closedDetails": "Closed at and by",
+      "open": "Open",
+      "closed": "Closed",
+      "close": "Close period",
+      "closeDescription": "Closing {{name}} prevents new postings for its dates.",
+      "reopen": "Reopen period",
+      "reopenDescription": "Reopening {{name}} allows new postings for its dates.",
+      "reasonHint": "Enter a reason of 10 characters or more."
+    },
     "pilot": {
       "title": "Vietnamese SME ledger (Circular 133)",
       "description": "Use the Vietnamese VND chart of accounts for fiscal year {{year}}.",

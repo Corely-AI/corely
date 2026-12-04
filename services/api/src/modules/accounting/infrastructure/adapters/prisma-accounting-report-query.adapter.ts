@@ -21,7 +21,7 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
       ledgerAccountId: query.accountId,
       journalEntry: {
         is: {
-          status: EntryStatus.Posted,
+          status: { in: [EntryStatus.Posted, EntryStatus.Reversed] },
           ...(postingDate ? { postingDate } : {}),
         },
       },
@@ -61,7 +61,7 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
         ledgerAccountId: query.accountId,
         journalEntry: {
           is: {
-            status: EntryStatus.Posted,
+            status: { in: [EntryStatus.Posted, EntryStatus.Reversed] },
             postingDate: {
               gte: new Date(query.fromDate),
               lte: new Date(query.toDate),
@@ -72,11 +72,7 @@ export class PrismaAccountingReportQueryAdapter implements AccountingReportQuery
       include: {
         journalEntry: true,
       },
-      orderBy: {
-        journalEntry: {
-          postingDate: "asc",
-        },
-      },
+      orderBy: [{ journalEntry: { postingDate: "asc" } }, { journalEntryId: "asc" }, { id: "asc" }],
     });
 
     return lines.map((line) => ({

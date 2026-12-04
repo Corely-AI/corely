@@ -26,17 +26,11 @@ import {
 } from "../ports/accounting-repository.port";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
+import {
+  ACCOUNTING_LEDGER_TRANSACTION,
+  type AccountingLedgerTransaction,
+} from "../ports/accounting-ledger-transaction.port";
 import { calculateOpeningBalanceTotals } from "../../domain/opening-balances";
-
-export const OPENING_BALANCE_LOCK = "accounting/opening-balance-lock";
-
-export interface OpeningBalanceLock {
-  withLedger<T>(
-    tenantId: string,
-    postingDate: string,
-    task: (tx: TransactionContext) => Promise<T>
-  ): Promise<T>;
-}
 
 export type OpeningBalanceContext = { tenantId: string; userId: string; legalEntityId: string };
 
@@ -52,7 +46,7 @@ export class OpeningBalancesService {
     @Inject(ACCOUNTING_PERIOD_REPO_PORT) private readonly periods: AccountingPeriodRepoPort,
     @Inject(PARTY_QUERY_PORT)
     private readonly parties: Pick<PartyQueryPort, "getSalesIdentity">,
-    @Inject(OPENING_BALANCE_LOCK) private readonly lock: OpeningBalanceLock,
+    @Inject(ACCOUNTING_LEDGER_TRANSACTION) private readonly lock: AccountingLedgerTransaction,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort
   ) {}
@@ -75,7 +69,7 @@ export class OpeningBalancesService {
     ctx: OpeningBalanceContext
   ): Promise<ApproveOpeningBalancesOutput> {
     const opening = input.opening;
-    return this.lock.withLedger(ctx.tenantId, opening.postingDate, async (tx) => {
+    return this.lock.withLedger(ctx.tenantId, async (tx) => {
       const profile = await this.requireProfile(ctx, tx);
       const reviewed = fingerprint([ctx.tenantId, profile, opening]);
       if (reviewed !== input.reviewFingerprint) {

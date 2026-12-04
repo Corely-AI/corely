@@ -12,6 +12,7 @@ import {
   HttpStatus,
 } from "@nestjs/common";
 import { AccountingApplication } from "../../application/accounting.application";
+import { AccountingLedgerQueries } from "../../application/use-cases/accounting-ledger-queries";
 import { OpeningBalancesService } from "../../application/services/opening-balances.service";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
@@ -53,7 +54,8 @@ import { isOk } from "@corely/kernel";
 export class AccountingController {
   constructor(
     private readonly app: AccountingApplication,
-    private readonly openingBalances: OpeningBalancesService
+    private readonly openingBalances: OpeningBalancesService,
+    private readonly ledgerQueries: AccountingLedgerQueries
   ) {}
 
   // ===== Setup =====
@@ -149,6 +151,11 @@ export class AccountingController {
     return result.value;
   }
 
+  @Get("journal-entries/:entryId")
+  async getEntry(@Param("entryId") entryId: string, @Req() req: AccountingRequest) {
+    return this.ledgerQueries.getEntry(getAccountingContext(req).tenantId, entryId);
+  }
+
   @Post("journal-entries")
   @RequirePermission(accountingPermissions.manage)
   async createEntry(@Body() body: unknown, @Req() req: AccountingRequest) {
@@ -179,7 +186,7 @@ export class AccountingController {
   }
 
   @Post("journal-entries/:entryId/post")
-  @RequirePermission(accountingPermissions.manage)
+  @RequirePermission(accountingPermissions.post)
   async postEntry(
     @Param("entryId") entryId: string,
     @Body() body: unknown,
@@ -197,7 +204,7 @@ export class AccountingController {
   }
 
   @Post("journal-entries/:entryId/reverse")
-  @RequirePermission(accountingPermissions.manage)
+  @RequirePermission(accountingPermissions.post)
   async reverseEntry(
     @Param("entryId") entryId: string,
     @Body() body: unknown,
@@ -256,8 +263,18 @@ export class AccountingController {
   }
 
   // ===== Periods & Settings =====
+  @Get("periods")
+  async listPeriods(@Req() req: AccountingRequest) {
+    return this.ledgerQueries.listPeriods(getAccountingContext(req).tenantId);
+  }
+
+  @Get("settings")
+  async getSettings(@Req() req: AccountingRequest) {
+    return this.ledgerQueries.getSettings(getAccountingContext(req).tenantId);
+  }
+
   @Post("periods/:periodId/close")
-  @RequirePermission(accountingPermissions.manage)
+  @RequirePermission(accountingPermissions.period)
   async closePeriod(
     @Param("periodId") periodId: string,
     @Body() body: unknown,
@@ -275,7 +292,7 @@ export class AccountingController {
   }
 
   @Post("periods/:periodId/reopen")
-  @RequirePermission(accountingPermissions.manage)
+  @RequirePermission(accountingPermissions.period)
   async reopenPeriod(
     @Param("periodId") periodId: string,
     @Body() body: unknown,

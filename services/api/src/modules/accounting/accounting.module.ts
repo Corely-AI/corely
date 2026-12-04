@@ -7,6 +7,9 @@ import { DataModule } from "@corely/data";
 import { AUDIT_PORT, UNIT_OF_WORK } from "@corely/kernel";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { accountingReportProviders } from "./accounting-report.providers";
+import { accountingLedgerCommandProviders } from "./accounting-ledger-command.providers";
+import { ACCOUNTING_LEDGER_TRANSACTION } from "./application/ports/accounting-ledger-transaction.port";
+import { AccountingLedgerQueries } from "./application/use-cases/accounting-ledger-queries";
 
 // Infrastructure
 import {
@@ -17,7 +20,7 @@ import {
 } from "./infrastructure/adapters/prisma-accounting-repository.adapter";
 import { PrismaAccountingSetupRepository } from "./infrastructure/adapters/prisma-accounting-setup-repository.adapter";
 import { PrismaAccountingReportQueryAdapter } from "./infrastructure/adapters/prisma-accounting-report-query.adapter";
-import { PrismaOpeningBalanceLock } from "./infrastructure/adapters/prisma-opening-balance-lock";
+import { PrismaAccountingLedgerTransaction } from "./infrastructure/adapters/prisma-accounting-ledger-transaction";
 
 // Ports
 import {
@@ -51,10 +54,7 @@ import { GetBalanceSheetUseCase } from "./application/use-cases/get-balance-shee
 // Application Service
 import { AccountingApplication } from "./application/accounting.application";
 import { CogsPostingService } from "./application/services/cogs-posting.service";
-import {
-  OPENING_BALANCE_LOCK,
-  OpeningBalancesService,
-} from "./application/services/opening-balances.service";
+import { OpeningBalancesService } from "./application/services/opening-balances.service";
 
 // Controllers
 import { AccountingController } from "./adapters/http/accounting.controller";
@@ -77,7 +77,9 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
   providers: [
     AccountingAccessGuard,
     OpeningBalancesService,
-    { provide: OPENING_BALANCE_LOCK, useClass: PrismaOpeningBalanceLock },
+    { provide: ACCOUNTING_LEDGER_TRANSACTION, useClass: PrismaAccountingLedgerTransaction },
+    AccountingLedgerQueries,
+    ...accountingLedgerCommandProviders,
     // Infrastructure - Logging
     NestLoggerAdapter,
     { provide: "LoggerPort", useExisting: NestLoggerAdapter },
@@ -220,94 +222,6 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 
     // Use Cases - Journal Entries
     {
-      provide: CreateJournalEntryUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new CreateJournalEntryUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: UpdateJournalEntryUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new UpdateJournalEntryUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: PostJournalEntryUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new PostJournalEntryUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: ReverseJournalEntryUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new ReverseJournalEntryUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
       provide: ListJournalEntriesUseCase,
       useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
         new ListJournalEntriesUseCase({
@@ -331,74 +245,6 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
     },
 
     ...accountingReportProviders,
-
-    // Use Cases - Periods & Settings
-    {
-      provide: ClosePeriodUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new ClosePeriodUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: ReopenPeriodUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new ReopenPeriodUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: UpdateAccountingSettingsUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new UpdateAccountingSettingsUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
 
     // Application Service Facade
     {

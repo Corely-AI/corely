@@ -130,6 +130,12 @@ describe("Accounting request scope", () => {
     expect(permissionFor("listEntries")).toBe(accountingPermissions.read);
     expect(permissionFor("setup")).toBe(accountingPermissions.setup);
     expect(permissionFor("approveOpeningBalances")).toBe(accountingPermissions.approveOpening);
+    expect(permissionFor("getEntry")).toBe(accountingPermissions.read);
+    expect(permissionFor("createEntry")).toBe(accountingPermissions.manage);
+    expect(permissionFor("postEntry")).toBe(accountingPermissions.post);
+    expect(permissionFor("reverseEntry")).toBe(accountingPermissions.post);
+    expect(permissionFor("closePeriod")).toBe(accountingPermissions.period);
+    expect(permissionFor("reopenPeriod")).toBe(accountingPermissions.period);
   });
 
   it("uses the authenticated tenant for legacy reads", async () => {

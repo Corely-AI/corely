@@ -70,22 +70,24 @@ export const AccountingDashboard: FC = () => {
 
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">
-        <Card
-          className="cursor-pointer hover:shadow-md transition-shadow"
-          onClick={() => navigate("/accounting/journal-entries/new")}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              {t("accounting.dashboard.newEntry")}
-            </CardTitle>
-            <Plus className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {t("accounting.dashboard.newEntryDescription")}
-            </p>
-          </CardContent>
-        </Card>
+        {hasPermission(permissions.data?.permissions, "accounting.ledger.manage") && (
+          <Card
+            className="cursor-pointer hover:shadow-md transition-shadow"
+            onClick={() => navigate("/accounting/journal-entries/new")}
+          >
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">
+                {t("accounting.dashboard.newEntry")}
+              </CardTitle>
+              <Plus className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground">
+                {t("accounting.dashboard.newEntryDescription")}
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         <Card
           className="cursor-pointer hover:shadow-md transition-shadow"
@@ -188,6 +190,9 @@ export const AccountingDashboard: FC = () => {
             <CardDescription>{t("accounting.dashboard.quickLinksDescription")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
+            <Button asChild variant="outline" className="w-full justify-start">
+              <Link to="/accounting/periods">{t("accounting.operations.periods")}</Link>
+            </Button>
             <Button
               variant="outline"
               className="w-full justify-start"

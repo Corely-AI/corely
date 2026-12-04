@@ -2651,6 +2651,32 @@
     "returnHome": "Zur Startseite"
   },
   "accounting": {
+    "operations": {
+      "accessDenied": "Sie haben keine Berechtigung für diese Buchhaltungsaktion.",
+      "setupRequired": "Richten Sie die Buchhaltung ein, bevor Sie einen Buchungssatz erstellen.",
+      "entryUnavailable": "Dieser Buchungssatz ist nicht verfügbar.",
+      "detail": "Buchungssatz",
+      "saveDraft": "Entwurf speichern",
+      "invalidLines": "Prüfen Sie die Konten und Beträge in den Buchungszeilen.",
+      "source": "Ursprungsbeleg",
+      "post": "Buchen",
+      "postDescription": "Buchen Sie diese Zeilen zum gewählten Datum im Hauptbuch.",
+      "reverse": "Buchung stornieren",
+      "reverseDescription": "Erstellen Sie eine verknüpfte Gegenbuchung. Die ursprüngliche Buchung bleibt im Journal erhalten.",
+      "reverses": "Ursprüngliche Buchung",
+      "reversedBy": "Gegenbuchung",
+      "periods": "Buchungsperioden",
+      "noPeriods": "Es sind keine Buchungsperioden verfügbar.",
+      "periodDates": "Zeitraum",
+      "closedDetails": "Geschlossen am und von",
+      "open": "Offen",
+      "closed": "Geschlossen",
+      "close": "Periode schließen",
+      "closeDescription": "Wenn Sie {{name}} schließen, können Sie keine neuen Buchungen für diesen Zeitraum vornehmen.",
+      "reopen": "Periode erneut öffnen",
+      "reopenDescription": "Wenn Sie {{name}} erneut öffnen, sind neue Buchungen für diesen Zeitraum möglich.",
+      "reasonHint": "Geben Sie einen Grund mit mindestens 10 Zeichen ein."
+    },
     "pilot": {
       "title": "Vietnamesische KMU-Buchhaltung (Rundschreiben 133)",
       "description": "Verwenden Sie den vietnamesischen VND-Kontenrahmen für das Geschäftsjahr {{year}}.",

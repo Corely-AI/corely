@@ -65,6 +65,7 @@ export function useUpdateJournalEntry() {
     }) => accountingApi.updateJournalEntryDraft(entryId, patch),
     onSuccess: (entry) => {
       toast.success(t("accounting.toasts.journalEntryDraftUpdated"));
+      queryClient.setQueryData(accountingQueryKeys.journalEntries.detail(entry.id), entry);
       // Invalidate all journal entry lists and the specific detail
       void queryClient.invalidateQueries({ queryKey: accountingQueryKeys.journalEntries.lists() });
       void queryClient.invalidateQueries({
@@ -83,9 +84,11 @@ export function usePostJournalEntry() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: (entryId: string) => accountingApi.postJournalEntry(entryId),
+    mutationFn: ({ entryId, idempotencyKey }: { entryId: string; idempotencyKey?: string }) =>
+      accountingApi.postJournalEntry(entryId, idempotencyKey),
     onSuccess: (entry) => {
       toast.success(t("accounting.toasts.journalEntryPosted", { entryNumber: entry.entryNumber }));
+      queryClient.setQueryData(accountingQueryKeys.journalEntries.detail(entry.id), entry);
       // Invalidate journal entry lists, detail, and all reports (since posting affects reports)
       void queryClient.invalidateQueries({ queryKey: accountingQueryKeys.journalEntries.lists() });
       void queryClient.invalidateQueries({
@@ -111,8 +114,16 @@ export function useReverseJournalEntry() {
     }: {
       entryId: string;
       input: Omit<ReverseJournalEntryInput, "entryId">;
-    }) => accountingApi.reverseJournalEntry(entryId, input),
+    }) => accountingApi.reverseJournalEntry(entryId, input, input.idempotencyKey),
     onSuccess: (result) => {
+      queryClient.setQueryData(
+        accountingQueryKeys.journalEntries.detail(result.originalEntry.id),
+        result.originalEntry
+      );
+      queryClient.setQueryData(
+        accountingQueryKeys.journalEntries.detail(result.reversalEntry.id),
+        result.reversalEntry
+      );
       toast.success(
         t("accounting.toasts.journalEntryReversed", {
           original: result.originalEntry.entryNumber,
