@@ -1,6 +1,6 @@
 import { moneyAmountFromStorage } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
-import { getPrismaClient, PrismaService } from "@corely/data";
+import { expandedMoneyColumns, getPrismaClient, PrismaService } from "@corely/data";
 import type { BillPaymentRepositoryPort } from "../../application/ports/bill-payment-repository.port";
 import type { BillPayment } from "../../domain/purchasing.types";
 import type { LocalDate, TransactionContext } from "@corely/kernel";
@@ -20,7 +20,7 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
     return {
       id: data.id,
       vendorBillId: data.vendorBillId,
-      amountCents: moneyAmountFromStorage(data.amountCents),
+      amountCents: moneyAmountFromStorage(data.amountMinor ?? data.amountCents),
       currency: data.currency,
       paymentDate: fromPrismaDate(data.paymentDate),
       method: data.method,
@@ -40,7 +40,7 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
     return data.map((payment) => ({
       id: payment.id,
       vendorBillId: payment.vendorBillId,
-      amountCents: moneyAmountFromStorage(payment.amountCents),
+      amountCents: moneyAmountFromStorage(payment.amountMinor ?? payment.amountCents),
       currency: payment.currency,
       paymentDate: fromPrismaDate(payment.paymentDate),
       method: payment.method,
@@ -53,12 +53,14 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
   }
 
   async create(tenantId: string, payment: BillPayment, tx?: TransactionContext): Promise<void> {
+    const amount = expandedMoneyColumns(payment.amountCents);
     await getPrismaClient(this.prisma, tx).billPayment.create({
       data: {
         id: payment.id,
         tenantId,
         vendorBillId: payment.vendorBillId,
-        amountCents: payment.amountCents,
+        amountCents: amount.legacy,
+        amountMinor: amount.expanded,
         currency: payment.currency,
         paymentDate: toPrismaDate(payment.paymentDate),
         method: payment.method,

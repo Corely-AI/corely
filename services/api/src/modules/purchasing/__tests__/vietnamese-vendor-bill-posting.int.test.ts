@@ -149,7 +149,23 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
     });
     const billRepo = new PrismaVendorBillRepository(prisma);
     const payments = new PrismaBillPaymentRepository(prisma);
+    const basis = new PrismaVendorBillVatBasisAdapter(prisma, uow);
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+    await expect(billRepo.create(tenantId, bill)).rejects.toThrow(/has not enabled amounts/);
+    expect(await billRepo.findById(tenantId, bill.id, workspaceId)).toBeNull();
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     await billRepo.create(tenantId, bill);
+    const storedBill = await prisma.vendorBill.findUniqueOrThrow({
+      where: { id: bill.id },
+      include: { lines: true },
+    });
+    expect(storedBill.totalCents).toBe(0);
+    expect(storedBill.totalMinor?.toString()).toBe("2500000001");
+    expect(storedBill.lines[0]?.unitCostCents).toBe(0);
+    expect(storedBill.lines[0]?.unitCostMinor?.toString()).toBe("2500000001");
+    expect(await basis.read({ tenantId, workspaceId, billId: bill.id })).toMatchObject({
+      grossMinor: 2_500_000_001,
+    });
     const posting = new VietnameseVendorBillPosting({
       entitlements: { isAppEnabled: async () => true },
       workspaces: {
@@ -176,7 +192,7 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
               }
             : null,
       },
-      basis: new PrismaVendorBillVatBasisAdapter(prisma, uow),
+      basis,
       reviews: { get: async () => ({ review, stale: false }) },
       bills: billRepo,
       payments,
@@ -211,12 +227,18 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
       posting.post(bill.id, scope, context),
     ]);
     expect(posted.vendorBill.postedJournalEntryId).toBe(samePost.vendorBill.postedJournalEntryId);
-    const journal = await prisma.journalLine.findMany({
-      where: { journalEntryId: posted.vendorBill.postedJournalEntryId! },
-      include: { ledgerAccount: true },
-    });
+    const journal = await accountingDeps.entryRepo.findById(
+      tenantId,
+      posted.vendorBill.postedJournalEntryId!
+    );
+    const { accounts } = await accountingDeps.accountRepo.list(tenantId, {});
+    const codesById = new Map(accounts.map((account) => [account.id, account.code]));
     expect(
-      journal.map((line) => [line.ledgerAccount.code, line.direction, line.amountCents.toString()])
+      journal?.lines.map((line) => [
+        codesById.get(line.ledgerAccountId),
+        line.direction,
+        line.amountCents.toString(),
+      ])
     ).toEqual(
       expect.arrayContaining([
         ["6422", "Debit", "2341000001"],
@@ -275,6 +297,74 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
         .map((item) => item.amountCents)
         .sort((a, b) => a - b)
     ).toEqual([100_000_000, 2_400_000_001]);
+    const storedPayments = await prisma.billPayment.findMany({ where: { vendorBillId: bill.id } });
+    expect(
+      storedPayments.map(({ amountCents, amountMinor }) => [amountCents, amountMinor?.toString()])
+    ).toEqual(
+      expect.arrayContaining([
+        [100_000_000, undefined],
+        [0, "2400000001"],
+      ])
+    );
     expect(await prisma.journalEntry.count({ where: { tenantId, status: "Posted" } })).toBe(3);
+  });
+
+  it("reads legacy bill and payment amounts through every purchasing projection", async () => {
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+    const { tenantId, workspaceId } = context;
+    const billId = randomUUID();
+    const paymentId = randomUUID();
+    await prisma.vendorBill.create({
+      data: {
+        id: billId,
+        tenantId,
+        workspaceId,
+        supplierPartyId,
+        billNumber: "VN-LEGACY-FIXTURE",
+        currency: "VND",
+        subtotalCents: 45_000,
+        taxCents: 5_000,
+        totalCents: 50_000,
+        paidCents: 12_000,
+        dueCents: 38_000,
+        lines: { create: { description: "Legacy fixture", quantity: 1, unitCostCents: 45_000 } },
+        payments: {
+          create: {
+            id: paymentId,
+            tenantId,
+            currency: "VND",
+            paymentDate: now,
+            method: "BANK_TRANSFER",
+            amountCents: 12_000,
+          },
+        },
+      },
+    });
+    const bills = new PrismaVendorBillRepository(prisma);
+    const payments = new PrismaBillPaymentRepository(prisma);
+    const basis = new PrismaVendorBillVatBasisAdapter(prisma, new PrismaUnitOfWork(prisma));
+    const totals = {
+      subtotalCents: 45_000,
+      taxCents: 5_000,
+      totalCents: 50_000,
+      paidCents: 12_000,
+      dueCents: 38_000,
+    };
+    expect(await bills.findById(tenantId, billId, workspaceId)).toMatchObject({
+      amountScale: null,
+      totals,
+      lineItems: [{ unitCostCents: 45_000 }],
+      payments: [{ amountCents: 12_000 }],
+    });
+    expect((await bills.list(tenantId, { workspaceId })).items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: billId, totals })])
+    );
+    expect(
+      await bills.findBySupplierBillNumber(tenantId, supplierPartyId, "VN-LEGACY-FIXTURE")
+    ).toMatchObject({ totals });
+    expect(await payments.findById(tenantId, paymentId)).toMatchObject({ amountCents: 12_000 });
+    expect(await basis.read({ tenantId, workspaceId, billId })).toMatchObject({
+      grossMinor: 50_000,
+    });
   });
 });
