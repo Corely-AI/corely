@@ -12,6 +12,8 @@ export * from "./convert-lead.schema";
 // Party operations
 export * from "./identity-merge.schema";
 export * from "./import.schema";
+export * from "./record-kind.schema";
+export * from "./export.schema";
 // TODO: Add party operation schemas (create-party, update-party, list-parties, etc.)
 
 // Deal operations

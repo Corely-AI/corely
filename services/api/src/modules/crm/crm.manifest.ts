@@ -28,6 +28,7 @@ export const crmAppManifest: AppManifest = {
   capabilities: ["crm.deals", "crm.activities"],
   permissions: [
     "crm.imports.manage",
+    "crm.exports.manage",
     "crm.deals.read",
     "crm.deals.manage",
     "crm.pipelines.manage",
@@ -36,6 +37,17 @@ export const crmAppManifest: AppManifest = {
     "crm.activities.manage",
   ],
   menu: [
+    {
+      id: "crm-exports",
+      scope: "web",
+      section: "crm",
+      labelKey: "crm.exports.title",
+      defaultLabel: "Exports",
+      route: "/crm/exports",
+      icon: "FileText",
+      order: 38,
+      requiresPermissions: ["crm.exports.manage", "crm.deals.read"],
+    },
     {
       id: "crm-imports",
       scope: "web",

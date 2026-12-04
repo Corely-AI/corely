@@ -1,3 +1,4 @@
+import { CrmExportDialog } from "./crm-export-dialog";
 import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -183,6 +184,19 @@ export function DealTableToolbar({
       className="space-y-4 rounded-lg border p-4 bg-card"
       aria-label={t("crm.table.controls")}
     >
+      <CrmExportDialog
+        source={{ object: "DEALS", source: { mode: "CURRENT", state } }}
+        savedSource={
+          selected
+            ? {
+                mode: "SAVED_VIEW",
+                id: selected.id,
+                visibility: selected.visibility,
+                expectedVersion: selected.version,
+              }
+            : undefined
+        }
+      />
       <div className="grid grid-cols-2 items-end gap-3 lg:flex lg:flex-wrap">
         <div className="col-span-2 min-w-0 space-y-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-view">

@@ -1,3 +1,4 @@
+import { CrmExportDialog } from "./crm-export-dialog";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -52,6 +53,12 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
       primaryAction={action}
       toolbar={
         <>
+          <CrmExportDialog
+            source={{
+              object: kind === "INDIVIDUAL" ? "PEOPLE" : "COMPANIES",
+              filter: { q, includeArchived },
+            }}
+          />
           <Input
             aria-label={t("crm.directory.search")}
             placeholder={t("crm.directory.search")}

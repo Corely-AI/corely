@@ -6,6 +6,12 @@ export const crmPermissions: PermissionGroup[] = [
     label: "CRM",
     permissions: [
       {
+        key: "crm.exports.manage",
+        group: "crm",
+        label: "Export CRM records",
+        description: "Create and download authorized CRM data exports.",
+      },
+      {
         key: "crm.imports.manage",
         group: "crm",
         label: "Import CRM records",

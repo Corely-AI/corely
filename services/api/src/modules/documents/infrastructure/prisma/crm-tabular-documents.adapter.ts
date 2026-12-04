@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EnvService } from "@corely/config";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { CRM_TABULAR_DOCUMENT_PREFIX } from "@corely/domain";
@@ -45,7 +45,9 @@ export class CrmTabularDocumentsAdapter implements CrmTabularDocumentsPort {
       throw new ValidationError("Tabular artifacts must be nonempty and at most 2 MB");
     }
     const checksum = createHash("sha256").update(input.bytes).digest("hex");
-    const id = CRM_TABULAR_DOCUMENT_PREFIX + scope.jobId + "-" + kind + "-" + checksum;
+    // Export retries may reproduce identical bytes after an older document was archived.
+    const revision = kind === "export" ? "-" + randomUUID() : "";
+    const id = CRM_TABULAR_DOCUMENT_PREFIX + scope.jobId + "-" + kind + "-" + checksum + revision;
     const client = getPrismaClient(this.prisma, tx);
     const existing = await client.file.findFirst({
       where: {

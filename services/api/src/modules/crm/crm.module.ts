@@ -1,3 +1,7 @@
+import { CrmJobAccessService } from "./application/services/crm-job-access.service";
+import { CRM_EXPORT_PROVIDERS } from "./crm-export.providers";
+import { CrmExportService } from "./application/services/crm-export.service";
+import { CrmExportRunnerService } from "./application/services/crm-export-runner.service";
 import { CRM_IMPORT_PROVIDERS } from "./crm-import.providers";
 import { CrmImportService } from "./application/services/crm-import.service";
 import { CrmImportRunnerService } from "./application/services/crm-import-runner.service";
@@ -33,11 +37,19 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
   ],
   controllers: CRM_HTTP_CONTROLLERS,
   providers: [
+    CrmJobAccessService,
     ...CRM_CORE_PROVIDERS,
     ...CRM_AI_PROVIDERS,
     ...CRM_IMPORT_PROVIDERS,
+    ...CRM_EXPORT_PROVIDERS,
     CRM_APPLICATION_PROVIDER,
   ],
-  exports: [CrmApplication, CrmImportService, CrmImportRunnerService],
+  exports: [
+    CrmApplication,
+    CrmImportService,
+    CrmImportRunnerService,
+    CrmExportService,
+    CrmExportRunnerService,
+  ],
 })
 export class CrmModule {}

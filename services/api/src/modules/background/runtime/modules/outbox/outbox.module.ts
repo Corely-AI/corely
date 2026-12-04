@@ -1,3 +1,9 @@
+import {
+  CrmExportRequestedHandler,
+  CrmExportExpirationHandler,
+  CrmExportCleanupHandler,
+  createCrmExportRecordedHandlers,
+} from "../crm/crm-export.handlers";
 import { CrmModule } from "../../../../crm/crm.module";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
@@ -110,6 +116,9 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
   providers: [
     CrmImportBatchHandler,
     CrmImportExpirationHandler,
+    CrmExportRequestedHandler,
+    CrmExportExpirationHandler,
+    CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
@@ -197,7 +206,10 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
         crmImportBatch: CrmImportBatchHandler,
-        crmImportExpiration: CrmImportExpirationHandler
+        crmImportExpiration: CrmImportExpirationHandler,
+        crmExportRequested: CrmExportRequestedHandler,
+        crmExportExpiration: CrmExportExpirationHandler,
+        crmExportCleanup: CrmExportCleanupHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -211,6 +223,10 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           ...createCrmImportRecordedHandlers(),
           crmImportBatch,
           crmImportExpiration,
+          crmExportRequested,
+          crmExportExpiration,
+          crmExportCleanup,
+          ...createCrmExportRecordedHandlers(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),
@@ -273,6 +289,9 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         SupplierInvoiceRequestedHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,
+        CrmExportRequestedHandler,
+        CrmExportExpirationHandler,
+        CrmExportCleanupHandler,
       ],
     },
   ],

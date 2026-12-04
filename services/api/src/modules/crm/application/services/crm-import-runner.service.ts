@@ -30,7 +30,7 @@ import { CrmImportAccessService } from "./crm-import-access.service";
 import { CrmImportRowsService } from "./crm-import-rows.service";
 import { parseCrmCsv, type CsvTable } from "../../domain/crm-csv";
 import { importDuplicateIndexes } from "../../domain/crm-import-duplicates";
-import { serializeSafeCsv } from "../../../shared/infrastructure/csv/safe-csv";
+import { serializeSafeCsv } from "../../../../shared/utils/safe-csv";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
 
 const BATCH_SIZE = 25;

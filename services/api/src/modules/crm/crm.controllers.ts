@@ -1,3 +1,4 @@
+import { CrmExportsController } from "./adapters/http/crm-exports.controller";
 import { CrmImportsController } from "./adapters/http/crm-imports.controller";
 import { CrmIdentitiesController } from "./adapters/http/crm-identities.controller";
 import { type Type } from "@nestjs/common";
@@ -23,6 +24,7 @@ import { ChannelTemplatesHttpController } from "./adapters/http/channel-template
 
 export const CRM_HTTP_CONTROLLERS: Type<unknown>[] = [
   CrmImportsController,
+  CrmExportsController,
   CrmNotesController,
   CrmIdentitiesController,
   DealViewsController,

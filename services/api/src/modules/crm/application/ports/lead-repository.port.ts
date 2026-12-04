@@ -19,6 +19,12 @@ export interface LeadRepoPort {
     tx?: TransactionContext
   ): Promise<void>;
   list(tenantId: string, filters?: ListLeadsFilters): Promise<LeadAggregate[]>;
+  listPage(
+    tenantId: string,
+    filters: Pick<ListLeadsFilters, "status">,
+    pageSize: number,
+    cursor?: string
+  ): Promise<{ items: LeadAggregate[]; nextCursor: string | null }>;
 }
 
 export const LEAD_REPO_PORT = Symbol("LEAD_REPO_PORT");

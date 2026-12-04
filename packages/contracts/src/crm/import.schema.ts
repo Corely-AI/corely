@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { CustomFieldDefinitionSchema } from "../common/customization/custom-field";
+import { CrmRecordKindSchema } from "./record-kind.schema";
 
-export const CrmImportDestinationSchema = z.enum(["PEOPLE", "COMPANIES", "LEADS", "DEALS"]);
+export const CrmImportDestinationSchema = CrmRecordKindSchema;
 export type CrmImportDestination = z.infer<typeof CrmImportDestinationSchema>;
 export const CrmImportFieldSchema = z.enum([
   "recordId",
