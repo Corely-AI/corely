@@ -1,4 +1,5 @@
 import type { AccountingSettingsDto } from "@corely/contracts";
+import { parseLocalDate } from "@corely/kernel";
 import { expect, it } from "vitest";
 import { mock, mockDeep } from "vitest-mock-extended";
 import type { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
@@ -12,7 +13,7 @@ it("keeps activated pilot bills out of the legacy journal workflow", async () =>
     workspaceId: "pilot-workspace",
     status: "APPROVED",
     supplierPartyId: "supplier",
-    billDate: "2026-11-18",
+    billDate: parseLocalDate("2026-11-18"),
     currency: "VND",
   });
   dependencies.repo.findById.mockResolvedValue(bill);

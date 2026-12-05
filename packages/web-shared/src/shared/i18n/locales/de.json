@@ -4332,6 +4332,7 @@
       "reason": "Begründung",
       "invalid": "Geben Sie Beträge in ganzen Đồng und eine Begründung ein.",
       "saveFailed": "Die Prüfung konnte nicht gespeichert werden. Prüfen Sie Rechnung und Belege und versuchen Sie es erneut.",
+      "saveConflict": "Die Rechnung oder die Vorsteuerprüfung wurde geändert. Schließen und öffnen Sie das Formular erneut, um die aktuelle Entscheidung zu prüfen.",
       "save": "Prüfung speichern"
     },
     "supplierInvoice": {

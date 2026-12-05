@@ -4385,6 +4385,7 @@
       "reason": "Review reason",
       "invalid": "Enter whole-đồng amounts and a review reason.",
       "saveFailed": "The review could not be saved. Check the bill and evidence, then try again.",
+      "saveConflict": "The bill or VAT review changed. Close this form and open it again to review the latest decision.",
       "save": "Save review"
     },
     "supplierInvoice": {

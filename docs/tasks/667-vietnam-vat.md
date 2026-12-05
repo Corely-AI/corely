@@ -22,16 +22,20 @@ The November supplier fixture applies the inclusive 5,000,000 ₫ same-supplier 
 - The supplier rules passed three unit cases. A separate PostgreSQL test checks workspace scope, gross mismatch, concurrent retry with one audit row, 350,000 ₫ deductible and 150,000 ₫ non-deductible, same-gross line edits that require a fresh approval, and a frozen assessment after posting.
 - The database migration applied in a fresh local PostgreSQL 16 database. The test case names are `invoice-tax-snapshot-usecase.int.test.ts`, `vietnamese-vat-pilot.pack.spec.ts`, `vendor-bill-vat-review.spec.ts` and `vendor-bill-vat-review.int.test.ts`. The latter runs through the integration workspace with `VENDOR_BILL_VAT_TEST_DATABASE_URL` set to a dedicated local `corely_vendor_bill_vat_test` database.
 - Chrome Backoffice used intercepted fixture APIs to exercise a Vietnamese buyer with and without the review permission. Invoice testing used the actual invoice form and synthetic local service responses. No bill or invoice used a live taxpayer or provider.
+- The supplier review conflict scenario passed in Chrome on English desktop and Vietnamese phone. The open form retained its edits and original review version during a refetch. A conflicting save preserved the newer decision, and reopening the form allowed a fresh approval.
 
 ## Purchasing review
 
 - [Awaiting review, Backoffice 1440 × 980](./667-assets/vn-vat-awaiting-review-desktop.png)
 - [Partial deduction with payment evidence, Backoffice 1440 × 980](./667-assets/vn-vat-partial-deduction-desktop.png)
 - [Read-only bill review, Backoffice 390 × 844](./667-assets/vn-vat-read-only-mobile.png)
+- [Stale review conflict, Backoffice 1440 × 980](./667-assets/vn-vat-stale-approval-desktop.png)
+- [Stale review conflict, Backoffice 390 × 844](./667-assets/vn-vat-stale-approval-mobile.png)
 
 ## Invoice review
 
 - [VND invoice draft with line classification, desktop](./667-assets/invoice-vat-desktop.png)
 - [Vietnamese classification selection, mobile](./667-assets/invoice-vat-mobile.png)
+- [Invoice inputs locked during PDF-triggered finalization, Backoffice desktop](./667-assets/invoice-vat-pdf-pending-desktop.png). The editor reopened after a synthetic refusal. The focused Invoice draft sent its workspace's legal entity in a separate browser check.
 - [Accountant approval, Backoffice desktop](./667-assets/vn-output-vat-approval-desktop.png)
 - [Approved classifications, Backoffice mobile](./667-assets/vn-output-vat-approved-mobile.png)
