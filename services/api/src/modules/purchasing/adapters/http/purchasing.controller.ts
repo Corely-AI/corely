@@ -37,6 +37,12 @@ import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../p
 export class PurchasingController {
   constructor(private readonly app: PurchasingApplication) {}
 
+  @Get("vendor-bill-money-basis")
+  @RequirePermission("purchasing.read")
+  async getVendorBillMoneyBasis(@Req() req: Request) {
+    return this.app.getVendorBillMoneyBasis(buildUseCaseContext(req));
+  }
+
   // ===== Suppliers =====
   @Get("suppliers")
   @RequirePermission("purchasing.read")

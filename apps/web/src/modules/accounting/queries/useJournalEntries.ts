@@ -35,7 +35,13 @@ export function useCreateJournalEntry() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: (input: CreateJournalEntryInput) => accountingApi.createJournalEntryDraft(input),
+    mutationFn: ({
+      input,
+      idempotencyKey,
+    }: {
+      input: CreateJournalEntryInput;
+      idempotencyKey: string;
+    }) => accountingApi.createJournalEntryDraft(input, idempotencyKey),
     onSuccess: (entry) => {
       toast.success(t("accounting.toasts.journalEntryDraftCreated"));
       // Invalidate all journal entry lists and the detail
@@ -83,7 +89,8 @@ export function usePostJournalEntry() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: (entryId: string) => accountingApi.postJournalEntry(entryId),
+    mutationFn: ({ entryId, idempotencyKey }: { entryId: string; idempotencyKey?: string }) =>
+      accountingApi.postJournalEntry(entryId, idempotencyKey),
     onSuccess: (entry) => {
       toast.success(t("accounting.toasts.journalEntryPosted", { entryNumber: entry.entryNumber }));
       // Invalidate journal entry lists, detail, and all reports (since posting affects reports)
@@ -111,7 +118,7 @@ export function useReverseJournalEntry() {
     }: {
       entryId: string;
       input: Omit<ReverseJournalEntryInput, "entryId">;
-    }) => accountingApi.reverseJournalEntry(entryId, input),
+    }) => accountingApi.reverseJournalEntry(entryId, input, input.idempotencyKey),
     onSuccess: (result) => {
       toast.success(
         t("accounting.toasts.journalEntryReversed", {

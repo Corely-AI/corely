@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   NotFoundError,
   ValidationError,
   err,
@@ -43,6 +44,22 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
       return err(new ValidationError("Vendor bill is not editable unless in draft"));
     }
     const patch = input.headerPatch;
+    const pendingCurrencySelection =
+      vendorBill.sourceFilename &&
+      !vendorBill.currency &&
+      vendorBill.workspaceId &&
+      (vendorBill.lineItems.length === 0 || vendorBill.pendingWholeDongBasis);
+    const pilotImport =
+      pendingCurrencySelection &&
+      (patch?.currency === "VND" || (!patch?.currency && input.lineItems?.length))
+        ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
+        : null;
+    const canApplyWholeDong = pilotImport?.workspaceId === vendorBill.workspaceId;
+    if (vendorBill.pendingWholeDongBasis && patch?.currency === "VND" && !canApplyWholeDong) {
+      return err(
+        new ConflictError("Restore the verified pilot before assigning VND to this imported draft.")
+      );
+    }
     if (
       !vendorBill.sourceFilename &&
       patch &&
@@ -117,6 +134,18 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
         lineItems: input.lineItems,
       });
       vendorBill.replaceLineItems(lineItems, now);
+    }
+
+    if (canApplyWholeDong) {
+      if (vendorBill.currency === "VND") {
+        vendorBill.useWholeDong(now);
+      } else if (
+        !vendorBill.currency &&
+        vendorBill.lineItems.length &&
+        !vendorBill.pendingWholeDongBasis
+      ) {
+        vendorBill.retainPendingWholeDongBasis(now);
+      }
     }
 
     await this.services.repo.save(tenantId, vendorBill);

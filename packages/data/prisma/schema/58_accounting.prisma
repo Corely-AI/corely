@@ -11,6 +11,7 @@ model AccountingSettings {
   periodLockingEnabled    Boolean  @default(false)
   entryNumberPrefix       String   @default("JE")
   nextEntryNumber         Int      @default(1)
+  reportingProfile        Json?    @db.JsonB
   createdAt               DateTime @default(now()) @db.Timestamptz(6)
   updatedAt               DateTime @updatedAt @db.Timestamptz(6)
 
@@ -65,7 +66,7 @@ model LedgerAccount {
 model JournalEntry {
   id                String      @id @default(cuid())
   tenantId          String
-  entryNumber       String?     @unique // Allocated on post
+  entryNumber       String? // Allocated on post within the tenant ledger
   status            EntryStatus @default(Draft)
   postingDate       DateTime    @db.Date
   memo              String
@@ -82,6 +83,7 @@ model JournalEntry {
 
   lines JournalLine[]
 
+  @@unique([tenantId, entryNumber])
   @@index([tenantId, status])
   @@index([tenantId, postingDate])
   @@index([tenantId, createdBy])
@@ -99,6 +101,7 @@ model JournalLine {
   ledgerAccountId String
   direction       LineDirection
   amountCents     Int
+  amountMinor     Decimal?   @db.Decimal(16, 0)
   currency        String        @db.VarChar(3)
   lineMemo        String?
   reference       String?

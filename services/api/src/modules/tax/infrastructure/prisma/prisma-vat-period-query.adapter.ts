@@ -5,7 +5,9 @@ import {
   type VatPeriodInputs,
   type VatPeriodDetails,
 } from "../../domain/ports/vat-period-query.port";
-import type { VatAccountingMethod } from "@corely/contracts";
+import { moneyAmountFromStorage, type VatAccountingMethod } from "@corely/contracts";
+
+const eurCurrency = { equals: "EUR", mode: "insensitive" } as const;
 
 @Injectable()
 export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
@@ -42,6 +44,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
       const invoices = await this.prisma.invoice.findMany({
         where: {
           tenantId: workspaceId,
+          currency: eurCurrency,
           status: { in: ["ISSUED", "SENT", "PAID"] },
           issuedAt: { gte: start, lt: end },
         },
@@ -87,6 +90,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         where: {
           invoice: {
             tenantId: workspaceId,
+            currency: eurCurrency,
             status: { in: ["ISSUED", "SENT", "PAID"] },
           },
           paidAt: { gte: start, lt: end },
@@ -122,10 +126,11 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         let gross = 0;
 
         if (invTotal > 0) {
-          const ratio = p.amountCents / invTotal;
+          const paymentAmount = moneyAmountFromStorage(p.amountMinor ?? p.amountCents);
+          const ratio = paymentAmount / invTotal;
           net = Math.round(invNet * ratio);
           vat = Math.round(invTax * ratio);
-          gross = p.amountCents;
+          gross = paymentAmount;
         }
 
         sales.push({
@@ -147,6 +152,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
     const expenses = await this.prisma.expense.findMany({
       where: {
         tenantId: workspaceId,
+        currency: eurCurrency,
         status: { not: "DRAFT" },
         expenseDate: { gte: start, lt: end },
         archivedAt: null,
@@ -190,6 +196,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
       const invoices = await this.prisma.invoice.findMany({
         where: {
           tenantId: workspaceId,
+          currency: eurCurrency,
           status: { in: ["ISSUED", "SENT", "PAID"] },
           issuedAt: {
             gte: start,
@@ -198,13 +205,6 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         },
         select: {
           taxSnapshot: true,
-          // Fallback if no snapshot (but should have snapshot if issued)
-          lines: {
-            select: {
-              qty: true,
-              unitPriceCents: true,
-            },
-          },
         },
       });
 
@@ -231,6 +231,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         where: {
           invoice: {
             tenantId: workspaceId,
+            currency: eurCurrency,
             status: { in: ["ISSUED", "SENT", "PAID"] }, // Just to be safe
           },
           paidAt: {
@@ -241,10 +242,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         include: {
           invoice: {
             select: {
-              id: true,
               taxSnapshot: true,
-              lines: true, // needed if we want to recalc total?
-              // We need total amount to calculate ratio
             },
           },
         },
@@ -267,7 +265,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
         }
 
         if (invTotal > 0) {
-          const ratio = p.amountCents / invTotal;
+          const ratio = moneyAmountFromStorage(p.amountMinor ?? p.amountCents) / invTotal;
           // Add proportional amounts
           net += Math.round(invNet * ratio);
           vat += Math.round(invTax * ratio);
@@ -287,6 +285,7 @@ export class PrismaVatPeriodQueryAdapter extends VatPeriodQueryPort {
     const expenses = await this.prisma.expense.findMany({
       where: {
         tenantId: workspaceId,
+        currency: eurCurrency,
         status: { not: "DRAFT" }, // Assumed submitted/paid/etc
         expenseDate: {
           gte: start,

@@ -1,4 +1,6 @@
 import type { FC } from "react";
+import { useTranslation } from "react-i18next";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 
 interface MoneyProps {
   amountCents: number;
@@ -16,17 +18,15 @@ export const Money: FC<MoneyProps> = ({
   className = "",
   showSign = false,
 }) => {
+  const { t } = useTranslation();
   const isNegative = amountCents < 0;
-  const absAmount = Math.abs(amountCents) / 100;
-
-  // Use the formatting logic, but we can also use formatMoney from kernel if we export it to web
-  // For now, let's keep it embedded but aligned
-  const formatted = new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: currency.toUpperCase(),
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(absAmount);
+  const code = currency.toUpperCase();
+  const formatted = formatMinorUnitMoney(
+    Math.abs(amountCents),
+    t("common.locale"),
+    code,
+    code === "VND" ? 0 : 2
+  );
 
   const sign = isNegative ? "-" : showSign && amountCents > 0 ? "+" : "";
 

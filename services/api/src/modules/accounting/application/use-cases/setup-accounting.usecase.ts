@@ -1,29 +1,47 @@
 import {
+  VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+  VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+  type SetupAccountingInput,
+  type SetupAccountingOutput,
+  type VietnameseAccountingReportingProfile,
+} from "@corely/contracts";
+import {
   BaseUseCase,
+  ConflictError,
+  ForbiddenError,
+  RequireTenant,
+  ValidationError,
+  ok,
+  type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
   type LoggerPort,
-  ValidationError,
-  RequireTenant,
+  type Result,
+  type UnitOfWorkPort,
+  type UseCaseContext,
+  type UseCaseError,
 } from "@corely/kernel";
-import type { SetupAccountingInput, SetupAccountingOutput } from "@corely/contracts";
-import type { Result, UseCaseContext, UseCaseError } from "@corely/kernel";
-import { ok, err } from "@corely/kernel";
 import type {
+  AccountingPeriodRepoPort,
   AccountingSettingsRepoPort,
   LedgerAccountRepoPort,
-  AccountingPeriodRepoPort,
 } from "../ports/accounting-repository.port";
+import type { AccountingSetupRepoPort } from "../ports/accounting-setup-repository.port";
+import { mapAccountToDto, mapPeriodToDto, mapSettingsToDto } from "../mappers/accounting.mapper";
 import { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
 import { LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
 import { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
 import { getCoaTemplate } from "../../domain/coa-templates";
+import { VIETNAMESE_TT133_SERVICE_CHART } from "../../domain/vietnamese-tt133-chart";
 
 type Deps = {
   logger: LoggerPort;
   settingsRepo: AccountingSettingsRepoPort;
   accountRepo: LedgerAccountRepoPort;
   periodRepo: AccountingPeriodRepoPort;
+  setupRepo: AccountingSetupRepoPort;
+  uow: UnitOfWorkPort;
+  audit: AuditPort;
   idGenerator: IdGeneratorPort;
   clock: ClockPort;
 };
@@ -42,24 +60,14 @@ export class SetupAccountingUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<SetupAccountingOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
+    const now = this.deps.clock.now();
+    const reportingProfile = this.buildReportingProfile(input, ctx, now);
 
-    // Check if already setup
     const existing = await this.deps.settingsRepo.findByTenant(tenantId);
     if (existing) {
-      // Idempotent: return existing setup
-      const accounts = await this.deps.accountRepo.list(tenantId, { limit: 1000 });
-      const periods = await this.deps.periodRepo.list(tenantId);
-
-      return ok({
-        settings: this.mapSettingsToDto(existing),
-        periods: periods.map(this.mapPeriodToDto),
-        accounts: accounts.accounts.map(this.mapAccountToDto),
-      });
+      return ok(await this.existingSetup(existing, reportingProfile, ctx));
     }
 
-    const now = this.deps.clock.now();
-
-    // Create settings
     const settings = AccountingSettingsAggregate.create({
       id: this.deps.idGenerator.newId(),
       tenantId,
@@ -67,42 +75,149 @@ export class SetupAccountingUseCase extends BaseUseCase<
       fiscalYearStartMonthDay: input.fiscalYearStartMonthDay,
       periodLockingEnabled: input.periodLockingEnabled,
       entryNumberPrefix: input.entryNumberPrefix,
+      reportingProfile,
       now,
     });
 
-    // Create chart of accounts from template
-    const template = getCoaTemplate(input.template || "standard");
-    const accounts = template.map((tpl) =>
+    const template = reportingProfile
+      ? VIETNAMESE_TT133_SERVICE_CHART
+      : getCoaTemplate(input.template || "standard");
+    const accounts = template.map((account) =>
       LedgerAccountAggregate.create({
         id: this.deps.idGenerator.newId(),
         tenantId,
-        code: tpl.code,
-        name: tpl.name,
-        type: tpl.type,
-        description: tpl.description,
-        systemAccountKey: tpl.systemAccountKey,
+        ...account,
         isActive: true,
         now,
       })
     );
+    const periods = reportingProfile
+      ? this.generateVietnamesePeriods(tenantId, reportingProfile.fiscalYear, now)
+      : this.generatePeriodsForCurrentYear(tenantId, input.fiscalYearStartMonthDay, now);
 
-    // Generate periods for current fiscal year
-    const periods = this.generatePeriodsForCurrentYear(
-      tenantId,
-      input.fiscalYearStartMonthDay,
-      now
-    );
+    const created = await this.deps.uow.withinTransaction(async (tx) => {
+      const inserted = await this.deps.setupRepo.create(settings, accounts, periods, tx);
+      if (inserted && reportingProfile) {
+        await this.deps.audit.log(
+          {
+            tenantId,
+            userId: reportingProfile.confirmedBy,
+            action: "accounting.vietnamese-pilot.activated",
+            entityType: "AccountingSettings",
+            entityId: settings.id,
+            metadata: { ...reportingProfile, workspaceId: ctx.workspaceId },
+          },
+          tx
+        );
+      }
+      return inserted;
+    });
 
-    // Save all
-    await this.deps.settingsRepo.save(settings);
-    await this.deps.accountRepo.saveMany(accounts);
-    await this.deps.periodRepo.saveMany(periods);
+    if (!created) {
+      const configured = await this.deps.settingsRepo.findByTenant(tenantId);
+      if (!configured) {
+        throw new ConflictError("Accounting setup changed during activation. Retry setup.");
+      }
+      return ok(await this.existingSetup(configured, reportingProfile, ctx));
+    }
 
     return ok({
-      settings: this.mapSettingsToDto(settings),
-      periods: periods.map(this.mapPeriodToDto),
-      accounts: accounts.map(this.mapAccountToDto),
+      settings: mapSettingsToDto(settings),
+      periods: periods.map(mapPeriodToDto),
+      accounts: accounts.map(mapAccountToDto),
     });
+  }
+
+  private buildReportingProfile(
+    input: SetupAccountingInput,
+    ctx: UseCaseContext,
+    now: Date
+  ): VietnameseAccountingReportingProfile | undefined {
+    const pilot = input.vietnamesePilot;
+    if (!pilot) {
+      return undefined;
+    }
+    const actor = ctx.userId;
+    if (
+      !actor ||
+      !ctx.workspaceId ||
+      ctx.metadata?.accountingLegalEntityId !== pilot.legalEntityId
+    ) {
+      throw new ForbiddenError("The verified Vietnamese legal entity is required for pilot setup.");
+    }
+    if (
+      input.baseCurrency !== "VND" ||
+      input.fiscalYearStartMonthDay !== "01-01" ||
+      !input.periodLockingEnabled ||
+      pilot.profileVersion !== VIETNAMESE_ACCOUNTING_PROFILE_VERSION ||
+      pilot.fiscalYear !== VIETNAMESE_ACCOUNTING_FISCAL_YEAR ||
+      pilot.accountantConfirmed !== true
+    ) {
+      throw new ValidationError(
+        "Confirm the Vietnamese pilot profile for fiscal year 2026 in VND with period locking enabled."
+      );
+    }
+    return {
+      jurisdiction: "VN",
+      regime: "TT133",
+      legalEntityId: pilot.legalEntityId,
+      fiscalYear: pilot.fiscalYear,
+      profileVersion: pilot.profileVersion,
+      confirmedBy: actor,
+      confirmedAt: now.toISOString(),
+    };
+  }
+
+  private async existingSetup(
+    settings: AccountingSettingsAggregate,
+    requested: VietnameseAccountingReportingProfile | undefined,
+    ctx: UseCaseContext
+  ): Promise<SetupAccountingOutput> {
+    const configured = settings.reportingProfile;
+    if (
+      configured &&
+      (!ctx.userId ||
+        !ctx.workspaceId ||
+        ctx.metadata?.accountingLegalEntityId !== configured.legalEntityId)
+    ) {
+      throw new ForbiddenError("The verified Vietnamese legal entity is required for pilot setup.");
+    }
+    if (
+      requested &&
+      (!configured ||
+        configured.fiscalYear !== requested.fiscalYear ||
+        configured.profileVersion !== requested.profileVersion)
+    ) {
+      throw new ConflictError("The accounting ledger already has a different configuration.");
+    }
+    const tenantId = settings.tenantId;
+    const [accounts, periods] = await Promise.all([
+      this.deps.accountRepo.list(tenantId, { limit: 1000 }),
+      this.deps.periodRepo.list(tenantId),
+    ]);
+    return {
+      settings: mapSettingsToDto(settings),
+      periods: periods.map(mapPeriodToDto),
+      accounts: accounts.accounts.map(mapAccountToDto),
+    };
+  }
+
+  private generateVietnamesePeriods(
+    tenantId: string,
+    year: number,
+    now: Date
+  ): AccountingPeriodAggregate[] {
+    return Array.from({ length: 12 }, (_, month) =>
+      AccountingPeriodAggregate.create({
+        id: this.deps.idGenerator.newId(),
+        tenantId,
+        fiscalYearId: `FY${year}`,
+        name: `Tháng ${month + 1}/${year}`,
+        startDate: new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10),
+        endDate: new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10),
+        now,
+      })
+    );
   }
 
   private generatePeriodsForCurrentYear(
@@ -150,52 +265,5 @@ export class SetupAccountingUseCase extends BaseUseCase<
     }
 
     return periods;
-  }
-
-  private mapSettingsToDto(settings: AccountingSettingsAggregate) {
-    return {
-      id: settings.id,
-      tenantId: settings.tenantId,
-      baseCurrency: settings.baseCurrency,
-      fiscalYearStartMonthDay: settings.fiscalYearStartMonthDay,
-      periodLockingEnabled: settings.periodLockingEnabled,
-      entryNumberPrefix: settings.entryNumberPrefix,
-      nextEntryNumber: settings.nextEntryNumber,
-      createdAt: settings.toProps().createdAt.toISOString(),
-      updatedAt: settings.toProps().updatedAt.toISOString(),
-    };
-  }
-
-  private mapPeriodToDto(period: AccountingPeriodAggregate) {
-    const props = period.toProps();
-    return {
-      id: period.id,
-      tenantId: period.tenantId,
-      fiscalYearId: period.fiscalYearId,
-      name: period.name,
-      startDate: period.startDate,
-      endDate: period.endDate,
-      status: period.status,
-      closedAt: props.closedAt?.toISOString() || null,
-      closedBy: period.closedBy || null,
-      createdAt: props.createdAt.toISOString(),
-      updatedAt: props.updatedAt.toISOString(),
-    };
-  }
-
-  private mapAccountToDto(account: LedgerAccountAggregate) {
-    const props = account.toProps();
-    return {
-      id: account.id,
-      tenantId: account.tenantId,
-      code: account.code,
-      name: account.name,
-      type: account.type,
-      isActive: account.isActive,
-      description: account.description || null,
-      systemAccountKey: account.systemAccountKey || null,
-      createdAt: props.createdAt.toISOString(),
-      updatedAt: props.updatedAt.toISOString(),
-    };
   }
 }

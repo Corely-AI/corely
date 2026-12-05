@@ -34,9 +34,54 @@ import type {
   JournalEntryDto,
   AccountingSettingsDto,
   AccountingPeriodDto,
+  PreviewOpeningBalancesInput,
+  PreviewOpeningBalancesOutput,
+  ApproveOpeningBalancesInput,
+  ApproveOpeningBalancesOutput,
+  FinalizeVietnamesePeriodReportInput,
+  VietnamesePeriodReportView,
+  VietnamesePeriodExport,
 } from "@corely/contracts";
 
 export class AccountingApi {
+  getVietnamesePeriodReport(
+    periodId: string,
+    workspaceId: string
+  ): Promise<VietnamesePeriodReportView> {
+    return apiClient.request(
+      `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}`,
+      { method: "GET", headers: { "X-Workspace-Id": workspaceId } },
+      { workspaceScope: "none" }
+    );
+  }
+
+  createVietnamesePeriodExport(
+    periodId: string,
+    workspaceId: string,
+    input: FinalizeVietnamesePeriodReportInput
+  ): Promise<VietnamesePeriodExport> {
+    return apiClient.post(
+      `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}/exports`,
+      input,
+      {
+        headers: { "X-Workspace-Id": workspaceId },
+        workspaceScope: "none",
+      }
+    );
+  }
+
+  downloadVietnamesePeriodExport(
+    periodId: string,
+    exportId: string,
+    workspaceId: string
+  ): Promise<VietnamesePeriodExport> {
+    return apiClient.request(
+      `/accounting/vietnam-period-reports/${encodeURIComponent(periodId)}/exports/${encodeURIComponent(exportId)}`,
+      { method: "GET", headers: { "X-Workspace-Id": workspaceId } },
+      { workspaceScope: "none" }
+    );
+  }
+
   // ===== Setup =====
   async getSetupStatus(): Promise<SetupStatusOutput> {
     return await apiClient.get<SetupStatusOutput>("/accounting/setup/status", {
@@ -52,6 +97,31 @@ export class AccountingApi {
       idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
       correlationId: apiClient.generateCorrelationId(),
     });
+  }
+
+  async previewOpeningBalances(
+    input: PreviewOpeningBalancesInput
+  ): Promise<PreviewOpeningBalancesOutput> {
+    return apiClient.post<PreviewOpeningBalancesOutput>(
+      "/accounting/opening-balances/preview",
+      input,
+      {
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
+  }
+
+  async approveOpeningBalances(
+    input: ApproveOpeningBalancesInput
+  ): Promise<ApproveOpeningBalancesOutput> {
+    return apiClient.post<ApproveOpeningBalancesOutput>(
+      "/accounting/opening-balances/approve",
+      input,
+      {
+        idempotencyKey: input.reviewFingerprint,
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
   }
 
   // ===== Ledger Accounts =====
@@ -189,7 +259,7 @@ export class AccountingApi {
   async postJournalEntry(entryId: string, idempotencyKey?: string): Promise<JournalEntryDto> {
     const result = await apiClient.post<PostJournalEntryOutput>(
       `/accounting/journal-entries/${entryId}/post`,
-      { entryId },
+      { entryId, idempotencyKey },
       {
         idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),
@@ -237,21 +307,26 @@ export class AccountingApi {
     return result.settings;
   }
 
-  async listPeriods(): Promise<AccountingPeriodDto[]> {
-    const result = await apiClient.get<{ periods: AccountingPeriodDto[] }>("/accounting/periods", {
-      correlationId: apiClient.generateCorrelationId(),
-    });
+  async listPeriods(workspaceId?: string): Promise<AccountingPeriodDto[]> {
+    const result = await apiClient.request<{ periods: AccountingPeriodDto[] }>(
+      "/accounting/periods",
+      { method: "GET", headers: workspaceId ? { "X-Workspace-Id": workspaceId } : undefined },
+      {
+        workspaceScope: workspaceId ? "none" : "active",
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
     return result.periods;
   }
 
   async closePeriod(
     periodId: string,
-    confirmation: boolean,
+    reason: string,
     idempotencyKey?: string
   ): Promise<AccountingPeriodDto> {
     const result = await apiClient.post<ClosePeriodOutput>(
       `/accounting/periods/${periodId}/close`,
-      { periodId, confirmation },
+      { periodId, confirmation: true, reason },
       {
         idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),

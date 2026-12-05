@@ -48,14 +48,16 @@ export class InMemoryTaxSnapshotRepo extends TaxSnapshotRepoPort {
     start: Date,
     end: Date,
     sourceType?: TaxSourceType,
-    _options?: TaxSnapshotPeriodOptions
+    options?: TaxSnapshotPeriodOptions
   ): Promise<TaxSnapshotEntity[]> {
+    const currency = options?.currency?.toUpperCase();
     return this.snapshots.filter(
       (s) =>
         s.tenantId === tenantId &&
         s.calculatedAt >= start &&
         s.calculatedAt <= end &&
-        (!sourceType || s.sourceType === sourceType)
+        (!sourceType || s.sourceType === sourceType) &&
+        (!currency || s.currency.toUpperCase() === currency)
     );
   }
 

@@ -1,5 +1,5 @@
 import { useInvoicesApi, useInvoiceKeys, useInvoiceNavigate } from "../invoice-runtime";
-import { useInvoiceRuntime, useInvoiceDraftGuard } from "../invoice-runtime";
+import { useInvoiceRuntime, useInvoiceDraftGuard, useInvoiceWorkspace } from "../invoice-runtime";
 import { flushSync } from "react-dom";
 import React, { useState } from "react";
 
@@ -41,6 +41,7 @@ import { generateInvoiceNumber } from "../utils/invoice-generators";
 
 export default function NewInvoicePage() {
   const runtime = useInvoiceRuntime();
+  const { activeWorkspace } = useInvoiceWorkspace();
   const invoicesApi = useInvoicesApi();
   const invoiceQueryKeys = useInvoiceKeys();
   const { t, i18n } = useTranslation();
@@ -48,7 +49,6 @@ export default function NewInvoicePage() {
   const navigate = useInvoiceNavigate();
   const queryClient = useQueryClient();
 
-  const [targetStatus] = useState<InvoiceStatus>("ISSUED");
   const [appointmentOpen, setAppointmentOpen] = useState(false);
 
   const methods = useForm<InvoiceFormData>({
@@ -65,12 +65,17 @@ export default function NewInvoicePage() {
     setValue,
     watch,
   } = methods;
+  const savesDraft = watch("currency") === "VND";
   useInvoiceDraftGuard("invoice-new", methods.formState.isDirty);
 
   // Submit mutation
   const createInvoiceMutation = useMutation({
     mutationFn: async (data: InvoiceFormData) => {
-      const input = toCreateInvoiceInput(data);
+      const input = toCreateInvoiceInput({
+        ...data,
+        legalEntityId:
+          data.currency === "VND" ? activeWorkspace?.legalEntityId : data.legalEntityId,
+      });
       return invoicesApi.createInvoice(input);
     },
     onError: (error) => {
@@ -119,6 +124,7 @@ export default function NewInvoicePage() {
   const onSubmit = async (data: InvoiceFormData) => {
     try {
       const invoice = await createInvoiceMutation.mutateAsync(data);
+      const targetStatus = data.currency === "VND" ? "DRAFT" : "ISSUED";
       const finalStatus = await runStatusFlow(
         invoice.id,
         invoice.status ?? "DRAFT",
@@ -127,7 +133,11 @@ export default function NewInvoicePage() {
       );
       void queryClient.invalidateQueries({ queryKey: invoiceQueryKeys.all() });
       const successMessage =
-        finalStatus === targetStatus ? "invoices.created" : "invoices.savedUnchanged";
+        targetStatus === "DRAFT"
+          ? "common.success"
+          : finalStatus === targetStatus
+            ? "invoices.created"
+            : "invoices.savedUnchanged";
       toast.success(t(successMessage));
       flushSync(() => {
         methods.reset(data);
@@ -172,7 +182,7 @@ export default function NewInvoicePage() {
             >
               {isSubmitting || createInvoiceMutation.isPending
                 ? t("invoices.creating")
-                : t("invoices.createInvoice")}
+                : t(savesDraft ? "invoices.saveDraft" : "invoices.createInvoice")}
             </Button>
           </div>
         </div>

@@ -30,6 +30,7 @@ import type { InvoiceEmailDraftLanguage, UpdateInvoiceInput } from "@corely/cont
 import { InvoiceFooter } from "../components/InvoiceFooter";
 import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
 import { InvoiceReceivables } from "../components/invoice-receivables";
+import { InvoiceAccountingTrace } from "../components/invoice-accounting-trace";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
@@ -84,8 +85,8 @@ export default function InvoiceDetailPage() {
   const originalInvoiceId = invoice?.sourceType === "invoice_correction" ? invoice.sourceId : null;
   const capabilities = invoiceData?.capabilities;
   const isViewOnly = invoice ? invoice.status !== "DRAFT" : false;
-
   const [isProcessing, setIsProcessing] = useState(false);
+  const [correctionInvoiceId, setCorrectionInvoiceId] = useState<string>();
 
   const {
     isOpen: sendDialogOpen,
@@ -106,6 +107,10 @@ export default function InvoiceDetailPage() {
 
   const { handleSubmit, reset, watch, setValue, getValues } = methods;
   useInvoiceDraftGuard("invoice-edit", methods.formState.isDirty);
+  const hasUnsavedVietnameseDraft =
+    invoice?.status === "DRAFT" &&
+    (invoice.currency === "VND" || watch("currency") === "VND") &&
+    methods.formState.isDirty;
   const language = i18n.resolvedLanguage ?? i18n.language;
   const defaultCopilotLanguage: InvoiceEmailDraftLanguage = language?.startsWith("de")
     ? "de"
@@ -156,8 +161,17 @@ export default function InvoiceDetailPage() {
         return;
       }
 
+      if (hasUnsavedVietnameseDraft && (to === "ISSUED" || to === "SENT")) {
+        toast.info(t("invoices.vietnameseVat.saveBeforeIssuing"));
+        return;
+      }
+
       if (to === "SENT") {
         void openSendDialog(invoice);
+        return;
+      }
+      if (to === "CANCELED" && invoice.accountingTrace) {
+        setCorrectionInvoiceId(invoice.id);
         return;
       }
 
@@ -179,7 +193,7 @@ export default function InvoiceDetailPage() {
         setIsProcessing(false);
       }
     },
-    [id, invoice, queryClient]
+    [hasUnsavedVietnameseDraft, id, invoice, queryClient, t]
   );
   const downloadAccountantExport = useInvoiceAccountantExport();
   const handleAction = useCallback(
@@ -188,8 +202,20 @@ export default function InvoiceDetailPage() {
         return;
       }
 
+      if (
+        hasUnsavedVietnameseDraft &&
+        ["issue", "send", "download_pdf", "download-pdf", "downloadPdf"].includes(actionKey)
+      ) {
+        toast.info(t("invoices.vietnameseVat.saveBeforeIssuing"));
+        return;
+      }
+
       if (actionKey === "send" || actionKey === "resend") {
         void openSendDialog(invoice);
+        return;
+      }
+      if (actionKey === "cancel" && invoice.accountingTrace) {
+        setCorrectionInvoiceId(invoice.id);
         return;
       }
       logPdfDebug("Invoice header action clicked", { actionKey, invoiceId: id });
@@ -261,6 +287,7 @@ export default function InvoiceDetailPage() {
     [
       downloadPdfWithWait,
       ensureInvoicePdfDefaults,
+      hasUnsavedVietnameseDraft,
       downloadAccountantExport,
       i18n.language,
       id,
@@ -277,6 +304,9 @@ export default function InvoiceDetailPage() {
     if (!id || !invoice) {
       return;
     }
+    if (invoice.currency === "VND" && invoice.status === "DRAFT" && isProcessing) {
+      return;
+    }
     if (isViewOnly) {
       toast.info(uiCopy("this-invoice-is-view"));
       return;
@@ -291,6 +321,9 @@ export default function InvoiceDetailPage() {
       if (isDraft) {
         headerPatch.customerPartyId = sourceInvoice ? undefined : createInput.customerPartyId;
         headerPatch.currency = sourceInvoice ? undefined : createInput.currency;
+        if (createInput.currency === "VND" && !invoice.legalEntityId) {
+          headerPatch.legalEntityId = activeWorkspace?.legalEntityId;
+        }
         headerPatch.invoiceDate = createInput.invoiceDate;
         headerPatch.servicePeriod = createInput.servicePeriod;
         headerPatch.dueDate = createInput.dueDate;
@@ -385,8 +418,14 @@ export default function InvoiceDetailPage() {
           locale={locale}
           currency={invoice.currency}
         />
-
         <InvoiceReceivables invoice={invoice} locale={locale} />
+        <InvoiceAccountingTrace
+          invoice={invoice}
+          locale={locale}
+          onCloseCorrection={
+            correctionInvoiceId === invoice.id ? () => setCorrectionInvoiceId(undefined) : undefined
+          }
+        />
 
         <InvoiceCopilotPanel
           invoiceId={invoice.id}
@@ -404,19 +443,32 @@ export default function InvoiceDetailPage() {
           {sourceInvoice && <invoiceSource.InvoiceSourceNotice invoice={sourceInvoice} />}
           <Card>
             <CardContent className="p-4 sm:p-8 space-y-8">
-              <fieldset disabled={isViewOnly} className="min-w-0 space-y-8">
+              <fieldset
+                disabled={isViewOnly || (invoice.currency === "VND" && isProcessing)}
+                className="min-w-0 space-y-8"
+              >
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <fieldset disabled={Boolean(sourceInvoice)} className="min-w-0">
                     <CustomerSelection additionalOptions={additionalCustomerOptions} />
                   </fieldset>
-                  <InvoiceMetadata onGenerateInvoiceNumber={generateInvoiceNumber} />
+                  <InvoiceMetadata
+                    onGenerateInvoiceNumber={generateInvoiceNumber}
+                    currencyReadOnly={isViewOnly || Boolean(sourceInvoice || originalInvoiceId)}
+                  />
                 </div>
 
-                <InvoiceLineItems locale={locale} sourceInvoice={sourceInvoice} />
+                <InvoiceLineItems
+                  locale={locale}
+                  sourceInvoice={sourceInvoice}
+                  readOnlyInvoice={isViewOnly ? invoice : undefined}
+                />
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <InvoiceNotes />
-                  <InvoiceTotals locale={locale} sourceInvoice={sourceInvoice} />
+                  <InvoiceTotals
+                    locale={locale}
+                    sourceInvoice={isViewOnly ? invoice : sourceInvoice}
+                  />
                 </div>
 
                 <InvoiceFooter

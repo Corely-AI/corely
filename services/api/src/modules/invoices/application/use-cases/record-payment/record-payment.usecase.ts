@@ -15,10 +15,16 @@ import {
   ok,
   RequireTenant,
 } from "@corely/kernel";
-import { type RecordPaymentInput, type RecordPaymentOutput } from "@corely/contracts";
+import {
+  invoiceAmountLimit,
+  InvoiceReceiptChannelSchema,
+  type RecordPaymentInput,
+  type RecordPaymentOutput,
+} from "@corely/contracts";
 import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
+import type { InvoiceSalesLedgerPort } from "../../ports/invoice-sales-ledger.port";
 
 type Deps = {
   logger: LoggerPort;
@@ -27,6 +33,7 @@ type Deps = {
   clock: ClockPort;
   audit: AuditPort;
   unitOfWork: UnitOfWorkPort;
+  salesLedger?: Pick<InvoiceSalesLedgerPort, "postSettlement">;
 };
 
 @RequireTenant()
@@ -36,11 +43,7 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
   }
 
   protected validate(input: RecordPaymentInput): RecordPaymentInput {
-    if (
-      !Number.isInteger(input.amountCents) ||
-      input.amountCents <= 0 ||
-      input.amountCents > 2_147_483_647
-    ) {
+    if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
       throw new ValidationError(
         "amountCents must be a positive integer within the supported range"
       );
@@ -51,6 +54,12 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
     const creditReference = input.creditReference?.trim();
     if (input.creditReference !== undefined && (!creditReference || creditReference.length > 200)) {
       throw new ValidationError("A credit adjustment requires an approved credit reference");
+    }
+    if (
+      input.receiptChannel !== undefined &&
+      (creditReference || !InvoiceReceiptChannelSchema.safeParse(input.receiptChannel).success)
+    ) {
+      throw new ValidationError("Select a valid receipt channel for cash or bank payments.");
     }
     return { ...input, creditReference };
   }
@@ -67,10 +76,13 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
       return err(new ValidationError("An authorized user must record a credit adjustment"));
     }
 
-    const { invoiceRepo, unitOfWork, clock, idGenerator, audit } = this.useCaseDeps;
+    const { invoiceRepo, unitOfWork, clock, idGenerator, audit, salesLedger } = this.useCaseDeps;
     const invoice = await invoiceRepo.findById(workspaceId, input.invoiceId);
     if (!invoice) {
       return err(new NotFoundError("Invoice not found"));
+    }
+    if (input.amountCents > invoiceAmountLimit(invoice.currency)) {
+      return err(new ValidationError("Payment exceeds the supported currency amount."));
     }
     const replay = this.findReplay(invoice, input);
     if (replay !== null) {
@@ -81,6 +93,14 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
     const effectiveAt = input.paidAt ? new Date(input.paidAt) : now;
     const id = idGenerator.newId();
     const expectedRevision = invoice.revision;
+    const payment = {
+      id,
+      amountCents: input.amountCents,
+      paidAt: effectiveAt,
+      note: input.note,
+      idempotencyKey: input.idempotencyKey,
+      receiptChannel: input.receiptChannel,
+    };
     try {
       if (input.creditReference) {
         invoice.recordCreditAdjustment(
@@ -94,16 +114,7 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
           now
         );
       } else {
-        invoice.recordPayment(
-          {
-            id,
-            amountCents: input.amountCents,
-            paidAt: effectiveAt,
-            note: input.note,
-            idempotencyKey: input.idempotencyKey,
-          },
-          now
-        );
+        invoice.recordPayment(payment, now);
       }
     } catch (error) {
       return err(
@@ -114,6 +125,7 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
     try {
       await unitOfWork.withinTransaction(async (tx) => {
         await invoiceRepo.save(workspaceId, invoice, { expectedRevision, tx });
+        await salesLedger?.postSettlement(invoice, payment, input.creditReference, now, ctx, tx);
         await audit.log(
           {
             tenantId,
@@ -128,6 +140,7 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
               currency: invoice.currency,
               effectiveAt: effectiveAt.toISOString(),
               creditReference: input.creditReference,
+              receiptChannel: input.receiptChannel,
             },
           },
           tx
@@ -161,8 +174,14 @@ export class RecordPaymentUseCase extends BaseUseCase<RecordPaymentInput, Record
     }
 
     const previousDate = "paidAt" in previous ? previous.paidAt : previous.appliedAt;
+    const sameChannel = !("paidAt" in previous) || previous.receiptChannel === input.receiptChannel;
     const sameDate = !input.paidAt || new Date(input.paidAt).getTime() === previousDate.getTime();
-    if (previous.amountCents !== input.amountCents || previous.note !== input.note || !sameDate) {
+    if (
+      previous.amountCents !== input.amountCents ||
+      previous.note !== input.note ||
+      !sameDate ||
+      !sameChannel
+    ) {
       return err(
         new ConflictError("This settlement reference was already used with different details.")
       );

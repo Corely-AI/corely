@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useFormContext, Controller } from "react-hook-form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { type InvoiceFormData } from "../../schemas/invoice-form.schema";
-import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 import { invoiceLineNetCents, type InvoiceDto } from "@corely/contracts";
 
 const AVAILABLE_VAT_RATES = [0, 7, 19];
@@ -19,24 +19,38 @@ export function InvoiceTotals({ locale, sourceInvoice }: InvoiceTotalsProps) {
 
   const lineItems = watch("lineItems") || [];
   const vatRate = watch("vatRate") || 0;
+  const currency = sourceInvoice?.currency ?? (watch("currency") || "EUR");
+  const subtotalCents =
+    sourceInvoice?.totals.subtotalCents ??
+    lineItems.reduce(
+      (sum, item) =>
+        Number.isSafeInteger(item.unitPriceCents)
+          ? sum + invoiceLineNetCents(item.qty, item.unitPriceCents)
+          : Number.NaN,
+      0
+    );
+  const money = (amount: number) => formatMinorUnitMoney(amount, locale, currency);
 
-  if (sourceInvoice?.sourceType === "appointment") {
-    const { currency, issuedAt, totals } = sourceInvoice;
+  if (
+    sourceInvoice?.issuedAt ||
+    sourceInvoice?.sourceType === "appointment" ||
+    currency === "VND"
+  ) {
     return (
       <dl className="space-y-3 border-t border-border pt-6 text-sm">
         <div className="flex justify-between gap-4">
           <dt>{t("invoices.totalAmountNet")}</dt>
-          <dd className="font-semibold">{formatMoney(totals.subtotalCents, locale, currency)}</dd>
+          <dd className="font-semibold">{money(subtotalCents)}</dd>
         </div>
-        {issuedAt ? (
+        {sourceInvoice?.issuedAt ? (
           <>
             <div className="flex justify-between gap-4">
               <dt>{t("invoices.vatAmount")}</dt>
-              <dd>{formatMoney(totals.taxCents, locale, currency)}</dd>
+              <dd>{money(sourceInvoice.totals.taxCents)}</dd>
             </div>
             <div className="flex justify-between gap-4 border-t border-border pt-3 font-semibold">
               <dt>{t("invoices.totalAmountGross")}</dt>
-              <dd>{formatMoney(totals.totalCents, locale, currency)}</dd>
+              <dd>{money(sourceInvoice.totals.totalCents)}</dd>
             </div>
           </>
         ) : (
@@ -46,19 +60,14 @@ export function InvoiceTotals({ locale, sourceInvoice }: InvoiceTotalsProps) {
     );
   }
 
-  const subtotalCents =
-    sourceInvoice?.totals.subtotalCents ??
-    lineItems.reduce((sum, item) => sum + invoiceLineNetCents(item.qty, item.unitPriceCents), 0);
-  const vatCents = sourceInvoice?.issuedAt
-    ? sourceInvoice.totals.taxCents
-    : Math.round(subtotalCents * (vatRate / 100));
+  const vatCents = Math.round(subtotalCents * (vatRate / 100));
   const totalCents = subtotalCents + vatCents;
 
   return (
     <div className="space-y-3 pt-6 border-t border-border">
       <div className="flex justify-between items-center pb-3">
         <span className="text-sm font-medium">{t("invoices.totalAmountNet")}</span>
-        <span className="text-lg font-semibold">{formatMoney(subtotalCents, locale)}</span>
+        <span className="text-lg font-semibold">{money(subtotalCents)}</span>
       </div>
 
       <div className="flex justify-between items-center pb-3">
@@ -83,12 +92,12 @@ export function InvoiceTotals({ locale, sourceInvoice }: InvoiceTotalsProps) {
             )}
           />
         </div>
-        <span className="text-lg font-semibold">{formatMoney(vatCents, locale)}</span>
+        <span className="text-lg font-semibold">{money(vatCents)}</span>
       </div>
 
       <div className="flex justify-between items-center pt-3 border-t border-border">
         <span className="text-base font-semibold">{t("invoices.totalAmountGross")}</span>
-        <span className="text-xl font-bold">{formatMoney(totalCents, locale)}</span>
+        <span className="text-xl font-bold">{money(totalCents)}</span>
       </div>
     </div>
   );

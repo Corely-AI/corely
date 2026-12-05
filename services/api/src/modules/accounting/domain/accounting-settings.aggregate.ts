@@ -15,6 +15,7 @@ export class AccountingSettingsAggregate {
     fiscalYearStartMonthDay: string;
     periodLockingEnabled: boolean;
     entryNumberPrefix: string;
+    reportingProfile?: AccountingSettingsProps["reportingProfile"];
     now: Date;
   }): AccountingSettingsAggregate {
     return new AccountingSettingsAggregate({
@@ -24,6 +25,7 @@ export class AccountingSettingsAggregate {
       fiscalYearStartMonthDay: params.fiscalYearStartMonthDay,
       periodLockingEnabled: params.periodLockingEnabled,
       entryNumberPrefix: params.entryNumberPrefix,
+      reportingProfile: params.reportingProfile,
       nextEntryNumber: 1,
       createdAt: params.now,
       updatedAt: params.now,
@@ -57,6 +59,10 @@ export class AccountingSettingsAggregate {
 
   get nextEntryNumber(): number {
     return this.props.nextEntryNumber;
+  }
+
+  get reportingProfile(): AccountingSettingsProps["reportingProfile"] {
+    return this.props.reportingProfile;
   }
 
   // Business methods

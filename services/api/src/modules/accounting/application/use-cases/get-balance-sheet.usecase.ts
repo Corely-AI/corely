@@ -7,6 +7,7 @@ import type {
   LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
 import type { AccountingReportQueryPort } from "../ports/accounting-report-query.port";
+import { checkedAccountingAmount, sumAccountingAmounts } from "../../domain/accounting-amount";
 
 type Deps = {
   logger: LoggerPort;
@@ -96,9 +97,9 @@ export class GetBalanceSheetUseCase extends BaseUseCase<
       })
     );
 
-    const totalAssets = assetLines.reduce((sum, l) => sum + l.balanceCents, 0);
-    const totalLiabilities = liabilityLines.reduce((sum, l) => sum + l.balanceCents, 0);
-    const totalEquity = equityLines.reduce((sum, l) => sum + l.balanceCents, 0);
+    const totalAssets = sumAccountingAmounts(assetLines.map((line) => line.balanceCents));
+    const totalLiabilities = sumAccountingAmounts(liabilityLines.map((line) => line.balanceCents));
+    const totalEquity = sumAccountingAmounts(equityLines.map((line) => line.balanceCents));
 
     return ok({
       balanceSheet: {
@@ -132,9 +133,9 @@ export class GetBalanceSheetUseCase extends BaseUseCase<
     // Assets have normal debit balance
     // Liabilities and Equity have normal credit balance
     if (accountType === "Asset") {
-      return debitSum - creditSum;
+      return checkedAccountingAmount(debitSum - creditSum);
     } else {
-      return creditSum - debitSum;
+      return checkedAccountingAmount(creditSum - debitSum);
     }
   }
 }

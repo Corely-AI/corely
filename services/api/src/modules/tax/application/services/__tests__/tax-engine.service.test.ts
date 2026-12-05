@@ -64,6 +64,20 @@ describe("TaxEngineService", () => {
   });
 
   describe("calculate", () => {
+    it("requires Vietnamese tax configuration to issue a VND invoice", async () => {
+      const input: CalculateTaxInput = {
+        jurisdiction: "DE",
+        documentDate: "2025-01-15T00:00:00Z",
+        currency: "VND",
+        customer: null,
+        lines: [{ id: "line-1", qty: 1, netAmountCents: 12_345 }],
+      };
+
+      await expect(taxEngine.calculate(input, tenantId, { invoiceIssuance: true })).rejects.toThrow(
+        "VND invoice issuance requires Vietnamese tax configuration."
+      );
+    });
+
     it("calculates tax using active profile", async () => {
       const input: CalculateTaxInput = {
         jurisdiction: "DE",

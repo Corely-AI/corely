@@ -6,6 +6,7 @@ export interface SessionWorkspaceChoice {
   name: string;
   tenantId: string;
   tenantName: string;
+  legalEntityId?: string;
 }
 /** Reuse the workspace owner's membership-filtered list. Tenant IDs come from server profile data. */
 export async function discoverSessionWorkspaces(
@@ -32,7 +33,13 @@ export async function discoverSessionWorkspaces(
       }
       const result = await client.json("/workspaces", ListWorkspacesOutputSchema, { signal });
       for (const workspace of result.workspaces) {
-        choices.push({ id: workspace.id, name: workspace.name, tenantId, tenantName });
+        choices.push({
+          id: workspace.id,
+          name: workspace.name,
+          tenantId,
+          tenantName,
+          legalEntityId: workspace.legalEntityId,
+        });
       }
     } finally {
       signal.removeEventListener("abort", abort);

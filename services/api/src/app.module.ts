@@ -15,6 +15,7 @@ import { TestHarnessModule } from "./modules/test-harness";
 import { PartyModule } from "./modules/party";
 import { CrmModule } from "./modules/crm";
 import { DocumentsModule } from "./modules/documents";
+import { VendorBillVatReviewModule } from "./modules/purchasing/vendor-bill-vat-review.module";
 import { TaxModule } from "./modules/tax/tax.module";
 import { WorkspacesModule } from "./modules/workspaces";
 import { AccountingModule } from "./modules/accounting";
@@ -105,6 +106,7 @@ import { SignModule } from "./modules/sign/sign.module";
     SalesModule,
     PaymentMethodsModule,
     PurchasingModule,
+    VendorBillVatReviewModule,
     InvoiceEmailModule,
     SupplierInvoiceRequestModule,
     CatalogModule,

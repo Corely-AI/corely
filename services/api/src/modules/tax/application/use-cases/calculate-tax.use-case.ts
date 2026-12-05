@@ -8,6 +8,7 @@ import {
   type UseCaseError,
   ok,
   RequireTenant,
+  ValidationError,
 } from "@corely/kernel";
 
 /**
@@ -25,7 +26,12 @@ export class CalculateTaxUseCase extends BaseUseCase<CalculateTaxInput, TaxBreak
     input: CalculateTaxInput,
     ctx: UseCaseContext
   ): Promise<Result<TaxBreakdownDto, UseCaseError>> {
-    const result = await this.taxEngine.calculate(input, ctx.workspaceId || ctx.tenantId);
+    if (input.currency === "VND" && (!ctx.workspaceId || !ctx.tenantId)) {
+      throw new ValidationError("Vietnamese VAT requires an authorized workspace.");
+    }
+    const result = await this.taxEngine.calculate(input, ctx.workspaceId || ctx.tenantId, {
+      tenantId: ctx.tenantId,
+    });
     return ok(result);
   }
 }

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { ConflictError } from "@corely/kernel";
 import { TaxProfileRepoPort } from "../../domain/ports";
 import type { TaxProfileEntity } from "../../domain/entities";
 
@@ -12,7 +13,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
   async getActive(tenantId: string, at: Date): Promise<TaxProfileEntity | null> {
     const profile = await this.findActiveByScope(tenantId, at);
     if (profile) {
-      return this.toDomain(profile);
+      return profile.country === "VN" ? null : this.toDomain(profile);
     }
 
     // Backward-compatibility fallback:
@@ -27,7 +28,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
     }
 
     const legacyProfile = await this.findActiveByScope(workspace.tenantId, at);
-    if (!legacyProfile) {
+    if (!legacyProfile || legacyProfile.country === "VN") {
       return null;
     }
 
@@ -35,7 +36,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
   }
 
   private async findActiveByScope(tenantId: string, at: Date) {
-    return this.prisma.taxProfile.findFirst({
+    const profiles = await this.prisma.taxProfile.findMany({
       where: {
         tenantId,
         effectiveFrom: { lte: at },
@@ -43,6 +44,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
       },
       orderBy: { effectiveFrom: "desc" },
     });
+    return profiles.find(({ country }) => country === "VN") ?? profiles[0];
   }
 
   async upsert(
@@ -56,6 +58,11 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
       },
     });
 
+    if (existing?.country === "VN") {
+      throw new ConflictError(
+        "Use the Vietnamese VAT profile workflow to manage this configuration."
+      );
+    }
     if (existing) {
       // Update existing
       const updated = await this.prisma.taxProfile.update({
@@ -109,7 +116,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
 
   async findById(id: string, tenantId: string): Promise<TaxProfileEntity | null> {
     const profile = await this.prisma.taxProfile.findUnique({
-      where: { id, tenantId },
+      where: { id, tenantId, country: { not: "VN" } },
     });
 
     return profile ? this.toDomain(profile) : null;

@@ -36,15 +36,25 @@ export function InvoiceDetailHeader({
           ...badge,
           label: t(`invoices.badges.${badge.key}`, { defaultValue: badge.label }),
         })),
-        transitions: capabilities.transitions?.map((tr) => ({
-          ...tr,
-          label: t(`invoices.transitions.${tr.to}`, { defaultValue: tr.label }),
-        })),
+        transitions: capabilities.transitions?.map((tr) =>
+          tr.to === "CANCELED" && invoice.accountingTrace
+            ? {
+                ...tr,
+                label: t("invoices.accounting.correctSale"),
+                dangerous: false,
+                requiresInput: undefined,
+              }
+            : { ...tr, label: t(`invoices.transitions.${tr.to}`, { defaultValue: tr.label }) }
+        ),
         actions: capabilities.actions?.map((ac) => ({
           ...ac,
           label:
             ac.key === "record_payment"
-              ? t("invoices.receivables.recordSettlement")
+              ? t(
+                  invoice.accountingTrace
+                    ? "invoices.accounting.recordReceipt"
+                    : "invoices.receivables.recordSettlement"
+                )
               : t(`invoices.actions.${ac.key}`, { defaultValue: ac.label }),
         })),
       }

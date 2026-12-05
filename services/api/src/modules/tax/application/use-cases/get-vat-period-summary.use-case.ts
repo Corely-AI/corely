@@ -67,7 +67,7 @@ export class GetVatPeriodSummaryUseCase extends BaseUseCase<
         periodKey: period.key,
         periodStart: start.toISOString(),
         periodEnd: end.toISOString(),
-        currency: profile?.currency ?? "EUR",
+        currency: "EUR",
         salesNetCents: inputs.salesNetCents,
         salesVatCents: inputs.salesVatCents,
         salesGrossCents,

@@ -9,6 +9,7 @@ import type { BillPaymentRepositoryPort } from "../ports/bill-payment-repository
 import type { PurchasingSettingsRepositoryPort } from "../ports/settings-repository.port";
 import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotency-storage.port";
 import type { AccountingApplication } from "../../../accounting/application/accounting.application";
+import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
 
 export type PaymentDeps = {
   logger: LoggerPort;
@@ -20,4 +21,5 @@ export type PaymentDeps = {
   idempotency: IdempotencyStoragePort;
   accounting: AccountingApplication;
   audit: AuditPort;
+  vietnamesePosting?: VietnameseVendorBillPosting;
 };

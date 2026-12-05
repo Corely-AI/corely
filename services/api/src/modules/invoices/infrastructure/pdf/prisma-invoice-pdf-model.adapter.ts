@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import { invoiceDocumentLineNetCents, moneyAmountFromStorage } from "@corely/contracts";
 import { InvoicePdfModelPort } from "../../application/ports/invoice-pdf-model.port";
 import { IssuerSnapshot, PaymentDetailsSnapshot } from "../../domain/invoice.types";
 import type { Prisma } from "@prisma/client";
@@ -181,8 +181,13 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
       vatRateBps = 1900;
     }
 
+    const invoiceLines = invoice.lines.map((line) => ({
+      ...line,
+      unitPriceCents: moneyAmountFromStorage(line.unitPriceMinor ?? line.unitPriceCents),
+    }));
+
     // Calculate totals
-    const subtotalCents = invoice.lines.reduce(
+    const subtotalCents = invoiceLines.reduce(
       (sum, line) => sum + invoiceDocumentLineNetCents(invoice, line),
       0
     );
@@ -191,17 +196,18 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
 
     // Format currency helper
     const formatCurrency = (cents: number): string => {
-      const amount = cents / 100;
-      const locale = legalEntity?.countryCode === "DE" ? "de-DE" : "en-US";
+      const isVnd = invoice.currency === "VND";
+      const decimalPlaces = isVnd ? 0 : 2;
+      const locale = isVnd ? "vi-VN" : legalEntity?.countryCode === "DE" ? "de-DE" : "en-US";
       const formatted = new Intl.NumberFormat(locale, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }).format(amount);
+        minimumFractionDigits: decimalPlaces,
+        maximumFractionDigits: decimalPlaces,
+      }).format(cents / 10 ** decimalPlaces);
       return `${formatted} ${invoice.currency}`;
     };
 
     // Map line items
-    const items = invoice.lines.map((line) => ({
+    const items = invoiceLines.map((line) => ({
       description: line.description,
       qty: String(line.draftQuantity ?? line.qty),
       unitPrice: formatCurrency(line.unitPriceCents),

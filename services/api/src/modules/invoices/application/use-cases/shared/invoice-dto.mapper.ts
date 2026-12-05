@@ -30,12 +30,16 @@ export const toInvoiceDto = (invoice: InvoiceAggregate): InvoiceDto => ({
     description: line.description,
     qty: line.qty,
     unitPriceCents: line.unitPriceCents,
+    ...(line.vietnamVatClassificationId && {
+      vietnamVatClassificationId: line.vietnamVatClassificationId,
+    }),
   })),
   payments: invoice.payments.map((p) => ({
     id: p.id,
     amountCents: p.amountCents,
     paidAt: p.paidAt.toISOString(),
     note: p.note,
+    receiptChannel: p.receiptChannel,
   })),
   credits: invoice.credits.map((credit) => ({
     ...credit,

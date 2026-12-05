@@ -56,6 +56,7 @@ import { DocumentsModule } from "../documents/documents.module";
 import { TaxModule } from "../tax/tax.module";
 import { PlatformModule } from "../platform/platform.module";
 import { AccountingModule } from "../accounting/accounting.module";
+import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { CatalogModule } from "../catalog/catalog.module";
 import { InventoryModule } from "../inventory/inventory.module";
 import { TaxEngineService } from "../tax/application/services/tax-engine.service";
@@ -100,6 +101,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
     forwardRef(() => TaxModule),
     forwardRef(() => PlatformModule),
     AccountingModule,
+    WorkspacesModule,
     CatalogModule,
     InventoryModule,
     BookingModule,
@@ -360,31 +362,6 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
       ],
     },
     ...invoiceReceivablesProviders,
-    {
-      provide: CancelInvoiceUseCase,
-      useFactory: (
-        repo: PrismaInvoiceRepoAdapter,
-        clock: ClockPort,
-        unitOfWork: UnitOfWorkPort,
-        audit: AuditPort,
-        accounting: InvoiceAccountingAdapter
-      ) =>
-        new CancelInvoiceUseCase({
-          logger: new NestLoggerAdapter(),
-          invoiceRepo: repo,
-          clock,
-          unitOfWork,
-          audit,
-          accounting,
-        }),
-      inject: [
-        PrismaInvoiceRepoAdapter,
-        CLOCK_PORT_TOKEN,
-        UNIT_OF_WORK,
-        AUDIT_PORT,
-        InvoiceAccountingAdapter,
-      ],
-    },
     {
       provide: ListInvoicesUseCase,
       useFactory: (repo: PrismaInvoiceRepoAdapter, timeService: TimeService) =>

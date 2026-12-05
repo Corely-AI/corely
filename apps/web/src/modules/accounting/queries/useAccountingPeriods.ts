@@ -19,8 +19,15 @@ export function useClosePeriod() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: ({ periodId, confirmation }: { periodId: string; confirmation: boolean }) =>
-      accountingApi.closePeriod(periodId, confirmation),
+    mutationFn: ({
+      periodId,
+      reason,
+      idempotencyKey,
+    }: {
+      periodId: string;
+      reason: string;
+      idempotencyKey: string;
+    }) => accountingApi.closePeriod(periodId, reason, idempotencyKey),
     onSuccess: (period) => {
       toast.success(t("accounting.toasts.periodClosed", { name: period.name }));
       // Invalidate periods list
@@ -38,8 +45,15 @@ export function useReopenPeriod() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: ({ periodId, reason }: { periodId: string; reason: string }) =>
-      accountingApi.reopenPeriod(periodId, reason),
+    mutationFn: ({
+      periodId,
+      reason,
+      idempotencyKey,
+    }: {
+      periodId: string;
+      reason: string;
+      idempotencyKey: string;
+    }) => accountingApi.reopenPeriod(periodId, reason, idempotencyKey),
     onSuccess: (period) => {
       toast.success(t("accounting.toasts.periodReopened", { name: period.name }));
       // Invalidate periods list

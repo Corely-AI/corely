@@ -12,6 +12,7 @@ model TaxProfile {
   vatEnabled            Boolean             @default(true)
   vatId                 String?
   currency              String              @default("EUR") @db.VarChar(3)
+  vietnamVat            Json?               @db.JsonB
   filingFrequency       VatFilingFrequency
   taxYearStartMonth     Int?
   vatAccountingMethod   VatAccountingMethod @default(IST)

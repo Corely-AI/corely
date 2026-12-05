@@ -5,7 +5,11 @@
 
 import { z } from "zod";
 import type { CreateInvoiceInput } from "@corely/contracts";
-import { CreateInvoiceInputSchema } from "@corely/contracts";
+import {
+  CreateInvoiceInputSchema,
+  invoiceAmountLimit,
+  invoiceLineNetCents,
+} from "@corely/contracts";
 import { format } from "date-fns";
 
 /**
@@ -34,9 +38,25 @@ export const invoiceFormSchema = CreateInvoiceInputSchema.extend({
 
   // Override lineItems to use form schema
   lineItems: z.array(invoiceLineFormSchema).min(1, "At least one line item is required"),
-}).omit({
-  idempotencyKey: true, // This will be added by the API client
-});
+})
+  .omit({
+    idempotencyKey: true, // This will be added by the API client
+  })
+  .superRefine(({ currency, lineItems }, context) => {
+    const limit = invoiceAmountLimit(currency);
+    let subtotal = 0;
+    for (const [index, item] of lineItems.entries()) {
+      subtotal += invoiceLineNetCents(item.qty, item.unitPriceCents);
+      if (item.unitPriceCents > limit || subtotal > limit) {
+        context.addIssue({
+          code: "custom",
+          path: ["lineItems", index, "unitPriceCents"],
+          message: "The invoice amount exceeds the supported range.",
+        });
+        break;
+      }
+    }
+  });
 
 export type InvoiceFormData = z.infer<typeof invoiceFormSchema>;
 export type InvoiceLineFormData = z.infer<typeof invoiceLineFormSchema>;
@@ -51,6 +71,7 @@ export function toCreateInvoiceInput(form: InvoiceFormData): CreateInvoiceInput 
 
   return {
     customerPartyId: form.customerPartyId,
+    legalEntityId: form.currency === "VND" ? form.legalEntityId : undefined,
     currency: form.currency,
     notes: form.notes,
     terms: form.terms,
@@ -63,6 +84,9 @@ export function toCreateInvoiceInput(form: InvoiceFormData): CreateInvoiceInput 
       description: item.description,
       qty: item.qty,
       unitPriceCents: item.unitPriceCents,
+      ...(form.currency === "VND" && item.vietnamVatClassificationId
+        ? { vietnamVatClassificationId: item.vietnamVatClassificationId }
+        : {}),
     })),
     paymentMethodId: form.paymentMethodId,
   };

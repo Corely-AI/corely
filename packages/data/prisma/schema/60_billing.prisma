@@ -221,6 +221,8 @@ model InvoiceLine {
   qty            Int
   draftQuantity  Float?
   unitPriceCents Int
+  unitPriceMinor Decimal? @db.Decimal(16, 0)
+  vietnamVatClassificationId String?
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
@@ -228,13 +230,22 @@ model InvoiceLine {
   @@schema("billing")
 }
 
+enum InvoiceReceiptChannel {
+  cash
+  bank
+
+  @@schema("billing")
+}
+
 model InvoicePayment {
   id             String   @id @default(cuid())
   invoiceId      String
   amountCents    Int
+  amountMinor    Decimal? @db.Decimal(16, 0)
   paidAt         DateTime @db.Timestamptz(6)
   note           String?
   idempotencyKey String?
+  receiptChannel InvoiceReceiptChannel?
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
@@ -249,6 +260,7 @@ model InvoiceCreditAdjustment {
   workspaceId String
   reference   String
   amountCents Int
+  amountMinor Decimal? @db.Decimal(16, 0)
   appliedAt   DateTime @db.Timestamptz(6)
   note        String?
 

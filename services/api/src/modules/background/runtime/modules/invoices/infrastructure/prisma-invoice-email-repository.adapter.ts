@@ -1,12 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { moneyAmountFromStorage } from "@corely/contracts";
 
 @Injectable()
 export class PrismaInvoiceEmailRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async findInvoiceWithLines(tenantId: string, invoiceId: string) {
-    return this.prisma.invoice.findFirst({
+    const invoice = await this.prisma.invoice.findFirst({
       where: {
         id: invoiceId,
         tenantId,
@@ -16,6 +17,16 @@ export class PrismaInvoiceEmailRepository {
         legalEntity: true,
       },
     });
+    if (!invoice) {
+      return null;
+    }
+    return {
+      ...invoice,
+      lines: invoice.lines.map((line) => ({
+        ...line,
+        unitPriceCents: moneyAmountFromStorage(line.unitPriceMinor ?? line.unitPriceCents),
+      })),
+    };
   }
 
   async findWorkspaceSlug(workspaceId: string): Promise<string | null> {

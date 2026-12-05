@@ -61,13 +61,14 @@ export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
 
   // Format currency amounts
   const formatAmount = (amountCents: number): string => {
-    const amount = amountCents / 100;
-    return new Intl.NumberFormat(locale ?? "en-US", {
+    const isVnd = invoice.currency === "VND";
+    const decimalPlaces = isVnd ? 0 : 2;
+    return new Intl.NumberFormat(locale ?? (isVnd ? "vi-VN" : "en-US"), {
       style: "currency",
       currency: invoice.currency.toUpperCase(),
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
+      minimumFractionDigits: decimalPlaces,
+      maximumFractionDigits: decimalPlaces,
+    }).format(amountCents / 10 ** decimalPlaces);
   };
 
   // Format date
