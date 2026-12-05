@@ -25,4 +25,22 @@ describe("invoice email amounts", () => {
       ]);
     }
   );
+
+  it("keeps a legacy VND email on the two-decimal basis after a wide price write", () => {
+    const invoice = {
+      currency: "VND",
+      documentAmountScale: null,
+      lines: [
+        {
+          qty: 1,
+          unitPriceCents: 3_000_000_000,
+          unitPriceMinor: 3_000_000_000,
+          description: "Consulting",
+        },
+      ],
+    };
+    const props = mapToInvoiceEmailProps({ invoice, companyName: "Fixture", locale: "en-US" });
+    expect(props.totalAmount).toBe("₫30,000,000.00");
+    expect(props.lines[0].unitPrice).toBe("₫30,000,000.00");
+  });
 });

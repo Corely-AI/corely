@@ -35,6 +35,7 @@ import {
   buildVietnameseEInvoicePayload,
   eInvoiceFingerprint,
   isVietnameseEInvoiceIssueDate,
+  matchesVietnameseElectronicInvoiceNumber,
   sha256,
 } from "./vietnamese-einvoice-payload";
 
@@ -412,7 +413,10 @@ export class VietnameseEInvoiceWorkflowService {
         throw new ConflictError("Enable the verified MISA sandbox before preparing a replacement.");
       }
     }
-    const { digest } = await this.readVerifiedArchive(owner, record.status.xml);
+    const { bytes, digest } = await this.readVerifiedArchive(owner, record.status.xml);
+    if (!matchesVietnameseElectronicInvoiceNumber(bytes, record.status.authority.number)) {
+      throw new ConflictError("The archived XML has conflicting invoice numbers.");
+    }
     return { legalEntityId: entity.legalEntityId, xmlSha256: digest };
   }
 

@@ -15,6 +15,10 @@
 - The tenant journal-number index is built concurrently while global uniqueness still applies. A separate bounded migration retires the original index only after the replacement is valid. In a populated PostgreSQL fixture, a reader held through cutover caused PostgreSQL to cancel the drop at the lock timeout. After the reader released, the retried migration preserved both historical rows and their physical table identity. Separate ledgers could then reuse a number, while one ledger still rejected duplicates.
 - During rollout, confirm the new posting and period permissions for custom finance roles. Existing denials and grants remain intact. Once different ledgers have used the same number, recovery must keep tenant-local uniqueness or reconcile those numbers explicitly before reintroducing a global unique index.
 
+## Posting through the API
+
+For a Vietnamese pilot ledger, fetch `GET /accounting/journal-entries/{entryId}` and review the draft. Send its `draftRevision` as `expectedDraftRevision` in the body of `POST /accounting/journal-entries/{entryId}/post`. A missing or stale revision returns `409 Conflict`. Fetch and review the current draft before confirming another attempt. Reuse the idempotency key and payload when retrying the same confirmed request. Legacy ledgers accept posting requests without a revision.
+
 ## Verification
 
 | Command or manual check                                                                                       | Result and limits                                                                                                                                                                                                                                                                                              |

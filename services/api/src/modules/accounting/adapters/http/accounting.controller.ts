@@ -11,6 +11,7 @@ import {
   HttpException,
   HttpStatus,
 } from "@nestjs/common";
+import { ApiBody, ApiConflictResponse, ApiOperation } from "@nestjs/swagger";
 import { z } from "zod";
 import { AccountingApplication } from "../../application/accounting.application";
 import { AccountingLedgerQueries } from "../../application/use-cases/accounting-ledger-queries";
@@ -210,6 +211,28 @@ export class AccountingController {
 
   @Post("journal-entries/:entryId/post")
   @RequirePermission(accountingPermissions.post)
+  @ApiOperation({
+    summary: "Post a journal entry",
+    description:
+      "For a Vietnamese pilot draft, fetch GET /accounting/journal-entries/{entryId}, review the draft, and submit its draftRevision as expectedDraftRevision. Legacy ledgers can post without a revision.",
+  })
+  @ApiBody({
+    required: false,
+    schema: {
+      type: "object",
+      properties: {
+        expectedDraftRevision: {
+          type: "string",
+          description: PostJournalEntryInputSchema.shape.expectedDraftRevision.description,
+        },
+        idempotencyKey: { type: "string" },
+      },
+    },
+  })
+  @ApiConflictResponse({
+    description:
+      "A required draft revision is missing, a submitted revision is stale, or the idempotency key already belongs to a different request. For revision conflicts, fetch and review the current draft.",
+  })
   async postEntry(
     @Param("entryId") entryId: string,
     @Body() body: unknown,

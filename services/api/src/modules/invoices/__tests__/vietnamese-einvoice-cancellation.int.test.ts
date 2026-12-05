@@ -223,6 +223,7 @@ describe.skipIf(!database)("Vietnamese e-invoice cancellation and claims in Post
     const invoices = new PrismaInvoiceRepoAdapter(prisma);
     const unitOfWork = new PrismaUnitOfWork(prisma);
     const audit = new PrismaAuditAdapter(prisma);
+    const reverseSale = vi.fn(async () => {});
     const cancel = new CancelInvoiceUseCase({
       logger: new NoopLogger(),
       invoiceRepo: invoices,
@@ -230,6 +231,7 @@ describe.skipIf(!database)("Vietnamese e-invoice cancellation and claims in Post
       clock: new FixedClock(now),
       audit,
       unitOfWork,
+      salesLedger: { reverseSale },
     });
     await prisma.invoice.create({
       data: {
@@ -337,5 +339,102 @@ describe.skipIf(!database)("Vietnamese e-invoice cancellation and claims in Post
         where: { entityId: accepted.invoiceId, action: "invoice.vn-einvoice.replacement-prepared" },
       })
     ).toBe(1);
+
+    const rejected = { ...accepted, invoiceId: randomUUID() };
+    await prisma.invoice.create({
+      data: {
+        id: rejected.invoiceId,
+        tenantId: workspaceId,
+        legalEntityId,
+        customerPartyId: "fixture-buyer",
+        status: "ISSUED",
+        sourceType: "invoice_correction",
+        sourceId: accepted.invoiceId,
+        number: "SYNTHETIC-REPLACEMENT",
+        currency: "VND",
+        issuedAt: now,
+      },
+    });
+    const original = (await records.get(accepted))!;
+    const rejectedRecord = {
+      ...original,
+      replacementPreparation: undefined,
+      status: {
+        ...original.status,
+        status: "REJECTED" as const,
+        invoiceId: rejected.invoiceId,
+        refId: rejected.invoiceId,
+        originalInvoiceId: accepted.invoiceId,
+        authority: undefined,
+        xml: undefined,
+      },
+      payload: {
+        ...original.payload,
+        refId: rejected.invoiceId,
+        replaces: {
+          series,
+          issueDate: authority.issueDate,
+          number: authority.number,
+          reason: input.reason,
+        },
+      },
+    };
+    const recovery = { ...input, recoverRejected: true } as const;
+    const recoveryFor = (actor: string, reversalDate: string, reason = recovery.reason) =>
+      cancel.prepareElectronicReplacement(
+        rejected.invoiceId,
+        { ...recovery, reversalDate, reason },
+        { legalEntityId, originalInvoiceId: accepted.invoiceId },
+        { ...ctx, userId: actor }
+      );
+
+    await unitOfWork.withinTransaction((tx) =>
+      records.save(rejected, { ...rejectedRecord, providerNumber: "00000121" }, tx)
+    );
+    await expect(recoveryFor(userId, input.reversalDate)).rejects.toThrow("definitively rejected");
+    expect(await invoices.findById(workspaceId, rejected.invoiceId)).toMatchObject({
+      status: "ISSUED",
+      releasedRejectedCorrectionAt: null,
+    });
+
+    await unitOfWork.withinTransaction((tx) => records.save(rejected, rejectedRecord, tx));
+    reverseSale.mockClear();
+    const competing = [
+      { actor: userId, reversalDate: "2026-11-28" },
+      { actor: "second-issuer", reversalDate: "2026-11-29" },
+    ];
+    const outcomes = await Promise.allSettled(
+      competing.map(({ actor, reversalDate }) => recoveryFor(actor, reversalDate))
+    );
+    const approvedIndex = outcomes.findIndex(({ status }) => status === "fulfilled");
+    expect(approvedIndex).not.toBe(-1);
+    expect(outcomes[1 - approvedIndex]).toMatchObject({
+      status: "rejected",
+      reason: expect.objectContaining({
+        message: expect.stringContaining("different recovery decision"),
+      }),
+    });
+    const { actor, reversalDate } = competing[approvedIndex];
+    expect(unwrap(await recoveryFor(actor, reversalDate)).invoice.status).toBe("CANCELED");
+    await expect(recoveryFor(actor, reversalDate, "Different rejection reason")).rejects.toThrow(
+      "different recovery decision"
+    );
+    expect(reverseSale).toHaveBeenCalledTimes(1);
+    expect(reverseSale).toHaveBeenCalledWith(
+      expect.objectContaining({ id: rejected.invoiceId }),
+      expect.objectContaining({ date: reversalDate }),
+      expect.objectContaining({ userId: actor }),
+      expect.anything()
+    );
+    expect(await records.get(rejected)).toMatchObject({
+      status: { status: "REJECTED", originalInvoiceId: accepted.invoiceId },
+      rejectedReplacementRecovery: {
+        preparedBy: actor,
+        preparedAt: now.toISOString(),
+        reversalDate,
+        reason: recovery.reason,
+      },
+    });
+    expect(await records.get(accepted)).toEqual(original);
   });
 });

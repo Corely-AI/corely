@@ -32,12 +32,14 @@ import { AccountingLedgerQueries } from "../../accounting/public";
 import { PrismaCatalogRepositoryAdapter } from "../../catalog/infrastructure/adapters/prisma-catalog-repository.adapter";
 import { PrismaInventoryLotRepository } from "../../inventory/infrastructure/adapters/prisma-inventory-lot-repository.adapter";
 import { VietnameseVatPilotPack } from "../../tax/application/services/jurisdictions/vietnamese-vat-pilot.pack";
+import { VietnameseVatProfilesService } from "../../tax/application/services/vietnamese-vat-profiles.service";
 import { DEPackV1Adapter } from "../../tax/infrastructure/packs/de/v1/de-pack-v1.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
 import { InMemoryJurisdictionPackRegistry } from "../../tax/domain/ports/jurisdiction-pack-registry.port";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { PrismaTaxCodeRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-code-repo.adapter";
 import { PrismaTaxRateRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-rate-repo.adapter";
+import { PrismaVietnameseVatProfileAdapter } from "../../tax/infrastructure/prisma/prisma-vietnamese-vat-profile.adapter";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
 import { CreateInvoiceUseCase } from "../application/use-cases/create-invoice/create-invoice.usecase";
 import { FinalizeInvoiceUseCase } from "../application/use-cases/finalize-invoice/finalize-invoice.usecase";
@@ -193,14 +195,22 @@ export async function vietnameseSalesLedgerFixture(
       effectiveTo: null,
     });
   }
-  const taxEngine = new TaxEngineService(taxProfiles, registry, {
-    getProfile: async (resolvedTenantId, resolvedWorkspaceId) => {
-      if (resolvedTenantId !== tenantId || resolvedWorkspaceId !== workspaceId) {
-        return null;
-      }
-      return {
-        id: "approved-tax-fixture",
-        profile: {
+  const vatProfiles = new PrismaVietnameseVatProfileAdapter(prisma);
+  const vatReader = new VietnameseVatProfilesService(
+    workspaces,
+    vatProfiles,
+    accounting,
+    unitOfWork,
+    audit,
+    clock,
+    ledgerDeps.commands
+  );
+  if (issuerCountry === "VN") {
+    // Store reviewed evidence independently so the no-ledger case exercises the real VAT reader.
+    await unitOfWork.withinTransaction((tx) =>
+      vatProfiles.create(
+        workspaceId,
+        {
           legalEntityId,
           method: "DEDUCTION",
           ruleVersion: VIETNAMESE_VAT_RULE_VERSION,
@@ -215,9 +225,11 @@ export async function vietnameseSalesLedgerFixture(
             },
           ],
         },
-      };
-    },
-  });
+        tx
+      )
+    );
+  }
+  const taxEngine = new TaxEngineService(taxProfiles, registry, vatReader);
   const invoiceRepo = new PrismaInvoiceRepoAdapter(prisma);
   const invoiceDeps = { invoiceRepo, logger, clock, idGenerator, unitOfWork, audit };
   const create = new CreateInvoiceUseCase({

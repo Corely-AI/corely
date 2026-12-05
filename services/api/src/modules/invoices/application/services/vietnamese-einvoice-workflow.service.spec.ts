@@ -6,6 +6,7 @@ import { VietnameseEInvoiceWorkflowService } from "./vietnamese-einvoice-workflo
 function workflowFixture() {
   const { config, records, invoices, uow, audit, clock, stored } = fakeRuntime();
   const outbox = { enqueue: vi.fn(async () => {}) };
+  const xml = { stage: vi.fn(), register: vi.fn(), read: vi.fn<() => Promise<Buffer | null>>() };
   const workflow = new VietnameseEInvoiceWorkflowService(
     invoices,
     records,
@@ -18,7 +19,7 @@ function workflowFixture() {
       }),
       view: () => ({ ...config, providerAvailable: true, environment: "SANDBOX" }),
     },
-    { stage: vi.fn(), register: vi.fn(), read: vi.fn() },
+    xml,
     uow,
     audit,
     outbox,
@@ -28,7 +29,7 @@ function workflowFixture() {
     ...body,
     series,
   }));
-  return { workflow, config, stored, outbox, invoices };
+  return { workflow, config, stored, outbox, invoices, xml };
 }
 
 describe("Vietnamese e-invoice review changes", () => {
@@ -117,5 +118,37 @@ describe("Vietnamese e-invoice review changes", () => {
       canPrepareReplacement: false,
     });
     await expect(workflow.verifyOriginalForReplacement(owner)).rejects.toThrow("accepted original");
+  });
+
+  it("blocks replacement preparation if a historical archive has conflicting invoice numbers", async () => {
+    const { workflow, stored, xml } = workflowFixture();
+    const record = submitted();
+    const bytes = Buffer.from(
+      "<HDon><TTChung><SHDon>1</SHDon></TTChung><TTChung><SHDon>2</SHDon></TTChung></HDon>"
+    );
+    xml.read.mockResolvedValueOnce(bytes);
+    stored.set(owner.invoiceId, {
+      ...record,
+      attemptCount: 1,
+      status: {
+        ...record.status,
+        status: "ACCEPTED",
+        authority: {
+          transactionId: "ORIGINAL",
+          authorityCode: "CODE",
+          number: "2",
+          series: body.series,
+          issueDate: body.issueDate,
+        },
+        xml: {
+          sha256: payload.sha256(bytes),
+          sizeBytes: bytes.length,
+          capturedAt: record.status.reviewedAt,
+        },
+      },
+    });
+    await expect(workflow.verifyOriginalForReplacement(owner)).rejects.toThrow(
+      "conflicting invoice numbers"
+    );
   });
 });

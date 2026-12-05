@@ -5,7 +5,6 @@ export function invoiceDocumentAmountScale(invoice: {
   currency: string;
   documentAmountScale?: number | null;
   taxSnapshot?: unknown;
-  lines: ReadonlyArray<{ unitPriceMinor?: number | { toString(): string } | null }>;
 }): 0 | 2 {
   if (invoice.currency !== "VND") {
     return 2;
@@ -13,8 +12,7 @@ export function invoiceDocumentAmountScale(invoice: {
   const snapshot = invoice.taxSnapshot as { vietnamVat?: unknown } | null | undefined;
   const hasWholeDongBasis =
     invoice.documentAmountScale === 0 ||
-    VietnameseVatSnapshotSchema.safeParse(snapshot?.vietnamVat).success ||
-    invoice.lines.some(({ unitPriceMinor }) => unitPriceMinor != null);
+    VietnameseVatSnapshotSchema.safeParse(snapshot?.vietnamVat).success;
   return hasWholeDongBasis ? 0 : 2;
 }
 

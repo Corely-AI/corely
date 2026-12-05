@@ -17,6 +17,7 @@ import { purchasingApi } from "@/lib/purchasing-api";
 import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-card";
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
+import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import {
   canRecordVendorBillPayment,
   formatVendorBillMoney,
@@ -286,13 +287,10 @@ export default function VendorBillDetailPage() {
         </p>
       )}
       {editable && waitingForBasis && (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t(
-            moneyBasis.isError
-              ? "purchasing.vendorBills.moneyBasisUnavailable"
-              : "purchasing.vendorBills.checkingMoneyBasis"
-          )}
-        </p>
+        <VendorBillMoneyBasisStatus
+          failed={moneyBasis.isError && !moneyBasis.isFetching}
+          onRetry={() => void moneyBasis.refetch()}
+        />
       )}
       {importedDraft && (dirty || !savedBillComplete) && (
         <p className="text-sm text-muted-foreground">{t("purchasing.invoiceEmail.reviewHint")}</p>

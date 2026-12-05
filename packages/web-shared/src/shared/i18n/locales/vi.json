@@ -2434,6 +2434,7 @@
       "outsidePilot": "Thí điểm thuế GTGT Việt Nam áp dụng cho hóa đơn lập trong tháng 11 và tháng 12 năm 2026.",
       "serviceDate": "Để phát hành trong chương trình thí điểm, hãy chọn một ngày hoàn thành dịch vụ trùng với ngày lập hóa đơn.",
       "saveBeforeIssuing": "Lưu bản nháp trước khi phát hành hóa đơn.",
+      "copyRequiresWholeDong": "Hãy tạo bản nháp mới và nhập đơn giá bằng số đồng nguyên. Kiểm tra đơn giá gốc trước khi sao chép.",
       "STANDARD": "Thuế suất 10%",
       "TEMPORARY_REDUCED": "Thuế suất giảm tạm thời còn 8%",
       "EXEMPT": "Không chịu thuế GTGT"
@@ -4577,7 +4578,7 @@
       "invalidWholeDongLines": "Nhập số lượng nguyên và đơn giá theo đồng Việt Nam nguyên trong phạm vi cho phép.",
       "invalidPaymentAmount": "Nhập số nguyên lớn hơn không và không vượt quá số tiền còn phải trả.",
       "checkingMoneyBasis": "Đang kiểm tra cách không gian làm việc ghi nhận hóa đơn VND…",
-      "moneyBasisUnavailable": "Không thể kiểm tra định dạng số tiền VND. Tải lại trang và thử lại.",
+      "moneyBasisUnavailable": "Không thể kiểm tra định dạng số tiền VND.",
       "creationDenied": "Bạn không có quyền tạo hóa đơn nhà cung cấp.",
       "paymentDenied": "Bạn không có quyền ghi nhận thanh toán cho nhà cung cấp.",
       "paymentUnavailable": "Chỉ có thể ghi nhận thanh toán cho hóa đơn đã ghi sổ và còn số dư phải trả.",

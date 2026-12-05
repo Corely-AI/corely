@@ -89,6 +89,7 @@ export const InvoiceDtoSchema = z.object({
   billToPostalCode: z.string().nullable().optional(),
   billToCountry: z.string().nullable().optional(),
   currency: CurrencyCodeSchema,
+  amountScale: z.union([z.literal(0), z.literal(2)]).optional(),
   notes: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
   invoiceDate: localDateSchema.nullable(),

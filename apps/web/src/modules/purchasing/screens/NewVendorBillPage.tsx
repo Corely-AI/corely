@@ -14,6 +14,7 @@ import { Label } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { purchasingApi } from "@/lib/purchasing-api";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { parseVendorBillLineAmounts, validVendorBillLineAmounts } from "../vendor-bill-money";
 
 const emptyLine = { description: "", quantity: "1", unitCost: "0" };
@@ -258,13 +259,10 @@ export default function NewVendorBillPage() {
                 </p>
               )}
               {waitingForBasis && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {t(
-                    moneyBasis.isError
-                      ? "purchasing.vendorBills.moneyBasisUnavailable"
-                      : "purchasing.vendorBills.checkingMoneyBasis"
-                  )}
-                </p>
+                <VendorBillMoneyBasisStatus
+                  failed={moneyBasis.isError && !moneyBasis.isFetching}
+                  onRetry={() => void moneyBasis.refetch()}
+                />
               )}
               {createMutation.isError && (
                 <p className="text-sm text-destructive" role="alert">

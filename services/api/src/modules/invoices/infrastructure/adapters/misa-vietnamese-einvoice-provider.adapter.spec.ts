@@ -170,7 +170,10 @@ describe("MISA Vietnam HSM sandbox wire contract", () => {
       { json: { success: true, data: "[]" } },
       { json: { success: false, errorCode: "InvoiceDuplicated" } },
       {
-        json: { success: true, data: [{ TransactionID: tx, PublishStatus: 1, SendTaxStatus: 3 }] },
+        json: {
+          success: true,
+          data: [{ TransactionID: tx, InvNo: "00000017", PublishStatus: 1, SendTaxStatus: 3 }],
+        },
       },
       { json: { success: true, data: [{ TransactionID: "ANOTHER_DOC", data: xml }] } },
     ]);
@@ -181,9 +184,48 @@ describe("MISA Vietnam HSM sandbox wire contract", () => {
       status: "REJECTED",
       code: "AUTHORITY_REJECTED",
       transactionId: tx,
+      number: "00000017",
     });
     await expect(adapter.downloadXml(tx)).rejects.toThrow("Reconcile with the original reference");
   });
+
+  it.each([
+    { success: false, errorCode: "DuplicateInvoiceRefID" },
+    { success: true, publishInvoiceResult: [{ RefID: refId, ErrorCode: "DuplicateInvoiceRefID" }] },
+  ])(
+    "reconciles duplicate MISA RefID publication responses by the original reference",
+    async (json) => {
+      const { adapter, requests } = await provider([
+        { json },
+        {
+          json: {
+            success: true,
+            data: [
+              {
+                RefID: refId,
+                TransactionID: tx,
+                InvNo: "00000017",
+                PublishStatus: 1,
+                SendTaxStatus: 2,
+                InvoiceCode: "ORIGINAL_AUTHORITY",
+              },
+            ],
+          },
+        },
+      ]);
+      await expect(adapter.submit(document)).resolves.toMatchObject({ status: "SUBMITTED" });
+      await expect(adapter.lookup(refId)).resolves.toMatchObject({
+        status: "ACCEPTED",
+        transactionId: tx,
+        authorityCode: "ORIGINAL_AUTHORITY",
+        number: "00000017",
+      });
+      expect(requests[1]).toMatchObject({
+        url: "/api/integration/invoice/status?invoiceWithCode=true&invoiceCalcu=false&inputType=2",
+        data: [refId],
+      });
+    }
+  );
 
   it("uses the documented original identity fields for a reviewed replacement", async () => {
     const { adapter, requests } = await provider([

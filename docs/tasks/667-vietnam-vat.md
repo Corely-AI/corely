@@ -14,6 +14,8 @@ The pilot uses the deduction method for a synthetic domestic service company in 
 
 Pilot approval can adopt a same-date legacy Vietnamese VND profile whose existing VAT settings cover the pilot window and have no prior review. Approval preserves its historical dates and details. Resolve an incompatible profile-date collision with the accountant before activating the pilot. Record new VND tax evidence by issuing a reviewed invoice or reviewing a supplier bill. The generic tax snapshot endpoint can replay earlier records.
 
+An invoice can use an existing reviewed VAT profile for its verified company even when no Accounting ledger exists. The Accounting approval screen still requires pilot setup. An invoice issued without a ledger has no Accounting journal.
+
 The November supplier fixture applies the inclusive 5,000,000 ₫ same-supplier daily threshold and requires a recorded qualifying non-cash evidence reference for a positive deduction. Document eligibility and any regulatory exceptions remain an accountant decision. The supplier bill total is the imported or entered gross. The review stores input VAT separately and ties it to the supplier, invoice number, tax date, gross and line evidence. An approved review becomes stale when its line evidence changes, including edits that preserve the gross. Reviews recorded under the earlier gross-only check require a fresh approval before posting. [Payment evidence rules, Article 26](https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/11/67-vbhn-btc.signed.pdf#page=33)
 
 ## Verification

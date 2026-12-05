@@ -143,6 +143,7 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
               if (replacement && "originalInvoiceId" in replacement) {
                 if (
                   !record ||
+                  !userId ||
                   rejectedReplacementOriginalId(currentInvoice, record) !==
                     replacement.originalInvoiceId
                 ) {
@@ -150,8 +151,25 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                     "A definitively rejected electronic replacement is required."
                   );
                 }
-                if (currentInvoice.releasedRejectedCorrectionAt) {
-                  return currentInvoice;
+                const recovered = record.rejectedReplacementRecovery;
+                if (currentInvoice.releasedRejectedCorrectionAt || recovered) {
+                  if (
+                    recovered?.preparedBy === userId &&
+                    recovered.reason === replacement.reason &&
+                    recovered.reversalDate === replacement.reversalDate
+                  ) {
+                    const stored = await this.useCaseDeps.invoiceRepo.findById(
+                      workspaceId,
+                      currentInvoice.id,
+                      tx
+                    );
+                    if (stored?.releasedRejectedCorrectionAt && stored.status === "CANCELED") {
+                      return stored;
+                    }
+                  }
+                  throw new ConflictError(
+                    "This invoice already has a different recovery decision."
+                  );
                 }
                 const original = await eInvoices.get(
                   { ...owner, invoiceId: replacement.originalInvoiceId },
@@ -163,6 +181,19 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                   );
                 }
                 currentInvoice.releasedRejectedCorrectionAt = changedAt;
+                await eInvoices.save(
+                  owner,
+                  {
+                    ...record,
+                    rejectedReplacementRecovery: {
+                      reason: replacement.reason,
+                      reversalDate: replacement.reversalDate,
+                      preparedAt: changedAt.toISOString(),
+                      preparedBy: userId,
+                    },
+                  },
+                  tx
+                );
               } else if (replacement && "xmlSha256" in replacement) {
                 if (
                   !record ||
@@ -262,9 +293,8 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                 workspaceId,
                 previousStatus,
                 invoiceNumber: currentInvoice.number,
-                ...(wasCanceled
-                  ? { hiddenAt: changedAt.toISOString() }
-                  : { canceledAt: changedAt.toISOString() }),
+                ...(!wasCanceled && { canceledAt: changedAt.toISOString() }),
+                ...(wasCanceled && hideFromList && { hiddenAt: changedAt.toISOString() }),
                 reason,
                 accountingCorrectionDate: input.accountingCorrectionDate,
                 ...(replacement ? { reversalDate: replacement.reversalDate } : {}),

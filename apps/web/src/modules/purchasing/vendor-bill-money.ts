@@ -38,9 +38,15 @@ export function formatVendorBillMoney(
   if (!currency || !/^[A-Z]{3}$/.test(currency)) {
     return "—";
   }
-  return currency === "VND" && amountScale === 0
-    ? formatMinorUnitMoney(amount, locale, currency, 0)
-    : formatMoney(amount, locale, currency);
+  if (currency === "VND") {
+    if (amountScale === 0) {
+      return formatMinorUnitMoney(amount, locale, currency, 0);
+    }
+    if (amount % 100 !== 0) {
+      return formatMinorUnitMoney(amount, locale, currency, 2);
+    }
+  }
+  return formatMoney(amount, locale, currency);
 }
 
 export function canRecordVendorBillPayment(bill: VendorBillDto): boolean {

@@ -238,6 +238,7 @@ describe("Vietnamese period reports", () => {
     expect(report.statements["B02-DNN"].every(({ comparative }) => comparative === null)).toBe(
       true
     );
+    expect(report.statements["B01a-DNN"].find(({ code }) => code === "110")?.comparative).toBe("5");
     expect(report.reviewIssues).toContainEqual({ kind: "COMPARATIVE_MISSING", reference: "2025" });
   });
 
@@ -275,4 +276,60 @@ describe("Vietnamese period reports", () => {
       buildVietnamesePeriodReport({ profile, period, lines: [...original, ...offset] }).reviewIssues
     ).toContainEqual(unmapped);
   });
+
+  it.each([
+    {
+      slice: "the beginning-of-year position",
+      originalDate: "2026-01-01",
+      reversalDate: "2026-11-06",
+      approvedOpening: true,
+    },
+    {
+      slice: "the current-year income statement",
+      originalDate: "2026-11-05",
+      reversalDate: "2026-11-06",
+      approvedOpening: true,
+    },
+    {
+      slice: "the prior-year income cutoff",
+      originalDate: "2025-11-06",
+      reversalDate: "2025-12-06",
+      approvedOpening: false,
+    },
+  ])(
+    "keeps unmapped activity when a linked reversal crosses $slice",
+    ({ originalDate, reversalDate, approvedOpening }) => {
+      const report = buildVietnamesePeriodReport({
+        profile,
+        period,
+        lines: [
+          ...entry(
+            "original",
+            originalDate,
+            approvedOpening ? "Migration" : "Manual",
+            [
+              ["1121", "Debit", "100"],
+              ["999", "Credit", "100"],
+            ],
+            { approvedOpening, reversedByEntryId: "reversal" }
+          ),
+          ...entry(
+            "reversal",
+            reversalDate,
+            "Adjustment",
+            [
+              ["1121", "Credit", "100"],
+              ["999", "Debit", "100"],
+            ],
+            { reversesEntryId: "original" }
+          ),
+        ],
+      });
+      expect(report.trialBalance.find(({ accountCode }) => accountCode === "999")).toMatchObject({
+        closingDebit: "0",
+        closingCredit: "0",
+      });
+      expect(report.reviewIssues).toContainEqual({ kind: "UNMAPPED_ACCOUNT", reference: "999" });
+    }
+  );
 });

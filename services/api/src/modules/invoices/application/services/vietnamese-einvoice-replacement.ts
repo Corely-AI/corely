@@ -21,6 +21,7 @@ export function rejectedReplacementOriginalId(
     record.status.status !== "REJECTED" ||
     record.status.originalInvoiceId !== invoice.sourceId ||
     record.status.authority ||
+    record.providerNumber ||
     record.status.xml ||
     !record.payload.replaces
   ) {

@@ -30,7 +30,9 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       await prisma.idempotencyKey.deleteMany({
         where: { OR: tenantIds.map((id) => ({ key: { contains: id } })) },
       });
-      await prisma.taxProfile.deleteMany({ where: { tenantId } });
+      await prisma.taxProfile.deleteMany({
+        where: { tenantId: { in: [...tenantIds, ...workspaceIds] } },
+      });
       await prisma.invoice.deleteMany({ where: { tenantId: { in: workspaceIds } } });
       await prisma.journalEntry.deleteMany({ where: { tenantId } });
       await prisma.ledgerAccount.deleteMany({ where: { tenantId } });
@@ -468,10 +470,11 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
     expect(await f.entries()).toHaveLength(5);
   });
 
-  it("keeps Vietnamese invoicing and settlement available without an Accounting ledger", async () => {
+  it("issues and settles with a stored Vietnamese VAT approval and no Accounting ledger", async () => {
     const f = await fixture(false);
     const draft = await f.draft();
     const issued = await f.issue(draft.id);
+    expect(issued.taxSnapshot?.vietnamVat).toMatchObject({ legalEntityId: f.legalEntityId });
     const { invoice } = unwrap(
       await f.payment.execute({ invoiceId: issued.id, amountCents: 100 }, f.ctx)
     );

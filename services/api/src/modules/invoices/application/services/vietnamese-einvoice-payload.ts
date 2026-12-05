@@ -192,32 +192,58 @@ export function buildVietnameseEInvoicePayload(
   };
 }
 
-export function getVietnameseElectronicInvoiceNumber(xml: Buffer): string | undefined {
+type XmlInvoiceNumber = { kind: "found"; number: string } | { kind: "missing" | "invalid" };
+
+export function sameVietnameseElectronicInvoiceNumber(first: string, second: string) {
+  const removePadding = (number: string) => number.replace(/^0+(?=\d)/, "");
+  return removePadding(first) === removePadding(second);
+}
+
+export function matchesVietnameseElectronicInvoiceNumber(xml: Buffer, number: string) {
+  const extracted = readVietnameseElectronicInvoiceNumber(xml);
+  return (
+    extracted.kind === "missing" ||
+    (extracted.kind === "found" && sameVietnameseElectronicInvoiceNumber(extracted.number, number))
+  );
+}
+
+export function readVietnameseElectronicInvoiceNumber(xml: Buffer): XmlInvoiceNumber {
   const elements: string[] = [];
   const parser = new SaxesParser({ xmlns: true });
-  const numbers = new Set<string>();
+  let number: string | undefined;
   let headerNumberDepth = 0;
   let value = "";
+  let invalid = false;
   parser.on("doctype", () => {
-    throw new Error("Invoice XML cannot contain a document type declaration.");
+    invalid = true;
   });
   parser.on("opentag", ({ local }) => {
-    if (local === "SHDon" && elements.at(-1) === "TTChung") {
+    if (headerNumberDepth) {
+      invalid = true;
+    } else if (local === "SHDon" && elements.at(-1) === "TTChung") {
       headerNumberDepth = elements.length + 1;
       value = "";
     }
     elements.push(local);
   });
-  parser.on("text", (text) => {
+  const appendNumber = (text: string) => {
     if (headerNumberDepth && elements.length === headerNumberDepth) {
       value += text;
     }
-  });
+  };
+  parser.on("text", appendNumber);
+  parser.on("cdata", appendNumber);
   parser.on("closetag", () => {
     if (headerNumberDepth && elements.length === headerNumberDepth) {
-      const number = value.trim();
-      if (/^[0-9]{1,32}$/.test(number)) {
-        numbers.add(number);
+      const candidate = value.trim();
+      if (candidate) {
+        if (
+          !/^[0-9]{1,32}$/.test(candidate) ||
+          (number && !sameVietnameseElectronicInvoiceNumber(number, candidate))
+        ) {
+          invalid = true;
+        }
+        number ??= candidate;
       }
       headerNumberDepth = 0;
     }
@@ -225,8 +251,11 @@ export function getVietnameseElectronicInvoiceNumber(xml: Buffer): string | unde
   });
   try {
     parser.write(xml.toString("utf8")).close();
-    return numbers.size === 1 ? numbers.values().next().value : undefined;
   } catch {
-    return undefined;
+    return { kind: "invalid" };
   }
+  if (invalid) {
+    return { kind: "invalid" };
+  }
+  return number ? { kind: "found", number } : { kind: "missing" };
 }

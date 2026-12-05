@@ -2454,6 +2454,7 @@
       "outsidePilot": "Vietnamese VAT is available for invoice dates in November and December 2026.",
       "serviceDate": "To issue under the pilot, select the single service completion date. It must match the invoice date.",
       "saveBeforeIssuing": "Save the draft before issuing the invoice.",
+      "copyRequiresWholeDong": "Create a new draft and enter the line prices in whole đồng. The original prices require review before copying.",
       "STANDARD": "10% standard",
       "TEMPORARY_REDUCED": "8% temporary reduction",
       "EXEMPT": "VAT exempt"
@@ -4619,7 +4620,7 @@
       "invalidWholeDongLines": "Enter whole quantities and whole-dong prices within the supported range.",
       "invalidPaymentAmount": "Enter a whole number greater than zero and at most the amount due.",
       "checkingMoneyBasis": "Checking how this workspace records VND bills…",
-      "moneyBasisUnavailable": "Could not check the VND amount format. Reload this page and try again.",
+      "moneyBasisUnavailable": "Could not check the VND amount format.",
       "creationDenied": "You do not have permission to create supplier bills.",
       "paymentDenied": "You do not have permission to record supplier payments.",
       "paymentUnavailable": "Payments can only be recorded on posted bills with an outstanding balance.",

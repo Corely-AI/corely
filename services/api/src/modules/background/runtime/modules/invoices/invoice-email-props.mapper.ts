@@ -18,7 +18,6 @@ type InvoiceLineLike = {
   qty: number;
   draftQuantity?: number | null;
   unitPriceCents: number;
-  unitPriceMinor?: number | { toString(): string } | null;
 };
 
 type PaymentDetailsLike = {

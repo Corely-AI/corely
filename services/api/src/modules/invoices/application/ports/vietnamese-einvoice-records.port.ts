@@ -9,6 +9,14 @@ import type { VietnameseEInvoiceProviderInput } from "./vietnamese-einvoice-prov
 export type VietnameseEInvoiceScope = { tenantId: string; workspaceId: string };
 export type VietnameseEInvoiceOwner = VietnameseEInvoiceScope & { invoiceId: string };
 
+type VietnameseEInvoiceReplacementDecision = Pick<
+  VietnameseEInvoicePrepareReplacementInput,
+  "reason" | "reversalDate"
+> & {
+  preparedBy: string;
+  preparedAt: string;
+};
+
 export type VietnameseEInvoiceRecord = {
   status: VietnameseEInvoiceStatus;
   fingerprint: string;
@@ -18,14 +26,13 @@ export type VietnameseEInvoiceRecord = {
   payload: VietnameseEInvoiceProviderInput;
   attemptCount: number;
   pendingAttempt?: string;
+  pendingDispatch?: true;
   lastAttemptAt?: string;
   lastAttemptToken?: string;
   transactionId?: string;
   providerNumber?: string;
-  replacementPreparation?: VietnameseEInvoicePrepareReplacementInput & {
-    preparedBy: string;
-    preparedAt: string;
-  };
+  replacementPreparation?: VietnameseEInvoiceReplacementDecision;
+  rejectedReplacementRecovery?: VietnameseEInvoiceReplacementDecision;
 };
 
 export abstract class VietnameseEInvoiceRecordsPort {

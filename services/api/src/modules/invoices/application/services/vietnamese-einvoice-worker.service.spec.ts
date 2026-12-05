@@ -181,7 +181,8 @@ describe("Vietnamese electronic invoice worker", () => {
   );
 
   it("fences an old provider start after a newer attempt has won", async () => {
-    const { provider, worker, clock, uow, stored } = runtime;
+    const { provider, worker, clock, uow, stored, records } = runtime;
+    const save = vi.spyOn(records, "save");
     let blockStart!: () => void;
     let releaseStart!: () => void;
     const beforeStart = new Promise<void>((resolve) => (blockStart = resolve));
@@ -200,18 +201,71 @@ describe("Vietnamese electronic invoice worker", () => {
     await beforeStart;
     try {
       clock.advanceMs(61_000);
-      provider.lookup.mockResolvedValueOnce({ status: "NOT_VISIBLE" });
-      provider.submit.mockResolvedValueOnce({ status: "REJECTED" });
+      provider.lookup
+        .mockResolvedValueOnce({ status: "NOT_VISIBLE" })
+        .mockResolvedValueOnce({ status: "SUBMITTED" });
+      provider.submit.mockResolvedValue({ status: "SUBMITTED" });
       await worker.process(owner, "retry");
     } finally {
       releaseStart();
     }
     await stalled;
-    expect(provider.lookup.mock.calls).toEqual([[owner.invoiceId]]);
+    expect(
+      save.mock.calls.some(([, record]) => record.attemptCount > 0 && record.pendingAttempt)
+    ).toBe(false);
+    expect(provider.lookup.mock.calls).toEqual([[owner.invoiceId], [owner.invoiceId]]);
     expect(provider.submit.mock.calls).toEqual([[body]]);
     expect(stored.get(owner.invoiceId)).toMatchObject({
       attemptCount: 2,
-      status: { status: "REJECTED" },
+      status: { status: "SUBMITTED" },
+    });
+  });
+
+  it("discards a retry lookup started before a stalled provider request begins", async () => {
+    const { provider, worker, clock, uow, stored } = runtime;
+    let blockStart!: () => void;
+    let releaseStart!: () => void;
+    const beforeStart = new Promise<void>((resolve) => (blockStart = resolve));
+    const holdStart = new Promise<void>((resolve) => (releaseStart = resolve));
+    const transaction = uow.withinTransaction.bind(uow);
+    let transactions = 0;
+    vi.spyOn(uow, "withinTransaction").mockImplementation(async (run) => {
+      if (++transactions === 3) {
+        blockStart();
+        await holdStart;
+      }
+      return transaction(run);
+    });
+    let startedLookup!: () => void;
+    let completeLookup!: (result: VietnameseEInvoiceProviderResult) => void;
+    const lookupStarted = new Promise<void>((resolve) => (startedLookup = resolve));
+    const lookupResult = new Promise<VietnameseEInvoiceProviderResult>(
+      (resolve) => (completeLookup = resolve)
+    );
+    provider.lookup.mockImplementationOnce(() => {
+      startedLookup();
+      return lookupResult;
+    });
+    provider.submit.mockRejectedValueOnce(new VietnameseEInvoiceProviderUncertain());
+
+    const stalled = worker.process(owner, "submit");
+    const initialRequest = expect(stalled).rejects.toThrow("Reconcile");
+    await beforeStart;
+    clock.advanceMs(61_000);
+    const retry = worker.process(owner, "retry");
+    await lookupStarted;
+    releaseStart();
+    try {
+      await initialRequest;
+    } finally {
+      completeLookup({ status: "NOT_VISIBLE" });
+    }
+    await retry;
+    expect(provider.submit.mock.calls).toEqual([[body]]);
+    expect(stored.get(owner.invoiceId)).toMatchObject({
+      attemptCount: 1,
+      lastAttemptAt: clock.now().toISOString(),
+      status: { status: "SUBMITTED" },
     });
   });
 
@@ -250,6 +304,45 @@ describe("Vietnamese electronic invoice worker", () => {
     expect(archived.get(owner.invoiceId)).toEqual(xml);
     expect(stored.get(owner.invoiceId)?.status.authority?.number).toBe("00000217");
   });
+
+  it.each([
+    {
+      content: "<TTChung><SHDon>12<![CDATA[34]]></SHDon></TTChung>",
+      number: "00001234",
+      canArchive: true,
+    },
+    {
+      content: "<TTChung><SHDon>217</SHDon></TTChung><TTChung><SHDon>218</SHDon></TTChung>",
+      number: undefined,
+      canArchive: false,
+    },
+  ])(
+    "requires a single matching number in the accepted XML",
+    async ({ content, number, canArchive }) => {
+      const { provider, worker, archived, stored } = runtime;
+      const accepted = {
+        status: "ACCEPTED",
+        transactionId: "ACCEPTED_TX",
+        authorityCode: "CODE",
+        number,
+      } as const;
+      const xml = Buffer.from(`<HDon>${content}</HDon>`);
+      provider.submit.mockResolvedValueOnce(accepted);
+      provider.downloadXml.mockResolvedValueOnce(xml);
+      provider.lookup.mockResolvedValueOnce({ ...accepted, number: "218" });
+
+      if (canArchive) {
+        await worker.process(owner, "submit");
+        expect(archived.get(owner.invoiceId)).toEqual(xml);
+        expect(stored.get(owner.invoiceId)?.status.authority?.number).toBe("1234");
+      } else {
+        await expect(worker.process(owner, "submit")).rejects.toThrow("Reconcile");
+        expect(archived.has(owner.invoiceId)).toBe(false);
+        expect(stored.get(owner.invoiceId)?.status.xml).toBeUndefined();
+      }
+      expect(provider.lookup).not.toHaveBeenCalled();
+    }
+  );
 
   it("blocks cancellation while a claimed provider request is in flight and after acceptance", async () => {
     const { provider, worker, cancel, invoices, records } = runtime;

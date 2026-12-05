@@ -93,6 +93,16 @@ function linkedReversalIds(lines: PeriodReportLine[]): Set<string> {
   return paired;
 }
 
+function nonzeroUnmappedAccounts(lines: Line[]): string[] {
+  const balances = new Map<string, bigint>();
+  for (const line of lines) {
+    if (!mappedCodes.has(line.accountCode)) {
+      balances.set(line.accountCode, (balances.get(line.accountCode) ?? 0n) + signed(line));
+    }
+  }
+  return [...balances].filter(([, balance]) => balance !== 0n).map(([code]) => code);
+}
+
 function lineValues<T extends { code: string; label: string; amount: bigint }>(
   lines: T[],
   compare: T[] | null
@@ -218,14 +228,14 @@ export function buildVietnamesePeriodReport({
   const ordered = sorted(throughClose);
   const closingYearStart = `${profile.fiscalYear}-01-01`;
   const previousYear = profile.fiscalYear - 1;
-  const previousPeriod = ordered.filter(
+  const previousIncome = ordered.filter(
     (line) =>
       line.date.startsWith(`${previousYear}-`) &&
       line.date.slice(5) <= period.toDate.slice(5) &&
       !line.approvedOpening
   );
-  const hasPreviousYear = previousPeriod.length > 0;
-  const openingYear = ordered.filter(
+  const currentIncome = ordered.filter((line) => !isOpening(line, closingYearStart));
+  const openingPosition = ordered.filter(
     (line) => line.date <= closingYearStart && isOpening(line, closingYearStart)
   );
   const activity = new Map<string, { name: string; amounts: Activity }>();
@@ -242,7 +252,10 @@ export function buildVietnamesePeriodReport({
   const journal: Line[] = [];
   const generalLedger: Report["generalLedger"] = [];
   const closingBalances = new Map<string, bigint>();
-  const unmappedActivity = new Set<string>();
+  // A reversal can balance the full ledger without balancing a statement's date slice.
+  const unmappedActivity = new Set(
+    [openingPosition, currentIncome, previousIncome].flatMap(nonzeroUnmappedAccounts)
+  );
   // F01-DNN carries approved imports into opening, even when their journal date falls
   // inside the period. Start the running ledger at that same balance.
   for (const line of ordered) {
@@ -306,7 +319,7 @@ export function buildVietnamesePeriodReport({
       issues.set(`balance:${account}`, { kind: "UNEXPECTED_ACCOUNT_BALANCE", reference: account });
     }
   }
-  if (!hasPreviousYear) {
+  if (!previousIncome.length) {
     issues.set("comparative", { kind: "COMPARATIVE_MISSING", reference: String(previousYear) });
   }
   const trialBalance: TrialRow[] = [...activity]
@@ -336,11 +349,11 @@ export function buildVietnamesePeriodReport({
     statements: {
       "B01a-DNN": lineValues(
         financialPosition(ordered),
-        openingYear.length ? financialPosition(openingYear) : null
+        openingPosition.length ? financialPosition(openingPosition) : null
       ),
       "B02-DNN": lineValues(
-        incomeStatement(ordered.filter((line) => !isOpening(line, closingYearStart))),
-        hasPreviousYear ? incomeStatement(previousPeriod) : null
+        incomeStatement(currentIncome),
+        previousIncome.length ? incomeStatement(previousIncome) : null
       ),
     },
     reviewIssues: [...issues.values()],

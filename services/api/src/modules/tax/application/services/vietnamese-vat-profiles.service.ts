@@ -32,7 +32,8 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
   constructor(
     @Inject(WORKSPACE_REPOSITORY_PORT) private readonly workspaces: WorkspaceRepositoryPort,
     private readonly profiles: VietnameseVatProfilePort,
-    private readonly accounting: AccountingApplication,
+    @Inject(AccountingApplication)
+    private readonly accounting: Pick<AccountingApplication, "getSetupStatus">,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
@@ -40,7 +41,11 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
     private readonly commands: TransactionalIdempotencyPort
   ) {}
 
-  async resolveLegalEntity(tenantId: string, workspaceId: string) {
+  private async resolveLegalEntity(
+    tenantId: string,
+    workspaceId: string,
+    requireAccountingPilot: boolean
+  ) {
     const workspace = await this.workspaces.getWorkspaceByIdWithLegalEntity(tenantId, workspaceId);
     const entity = workspace?.legalEntity;
     if (
@@ -56,7 +61,8 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
       throw new ForbiddenError("Select the authorized Vietnamese company for VAT review.");
     }
     const ledger = await this.accounting.getSetupStatus.getStatus(tenantId);
-    if (ledger.settings?.reportingProfile?.legalEntityId !== entity.id) {
+    const pilotOwner = ledger.settings?.reportingProfile?.legalEntityId;
+    if ((requireAccountingPilot || pilotOwner) && pilotOwner !== entity.id) {
       throw new ForbiddenError(
         "Activate the Vietnamese accounting pilot for this legal entity first."
       );
@@ -65,7 +71,7 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
   }
 
   async getProfile(tenantId: string, workspaceId: string, at: Date) {
-    const legalEntityId = await this.resolveLegalEntity(tenantId, workspaceId);
+    const legalEntityId = await this.resolveLegalEntity(tenantId, workspaceId, false);
     const existing = await this.profiles.getActive(workspaceId, at);
     return existing?.profile.legalEntityId === legalEntityId ? existing : null;
   }
@@ -78,7 +84,7 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
     idempotencyKey?: string
   ) {
     const approved = VietnameseVatProfileSetupInputSchema.parse(input);
-    const legalEntityId = await this.resolveLegalEntity(tenantId, workspaceId);
+    const legalEntityId = await this.resolveLegalEntity(tenantId, workspaceId, true);
     if (approved.legalEntityId !== legalEntityId) {
       throw new ForbiddenError("Approve VAT classifications for the active legal entity.");
     }

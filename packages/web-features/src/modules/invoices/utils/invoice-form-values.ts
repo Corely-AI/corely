@@ -42,14 +42,7 @@ export function copyInvoiceDraftInput(
     terms: invoice.terms ?? undefined,
     invoiceDate: isCorrection ? undefined : new Date().toISOString().slice(0, 10),
     dueDate: isCorrection ? undefined : (invoice.dueDate ?? undefined),
-    lineItems: invoice.lineItems.map(
-      ({ description, qty, unitPriceCents, vietnamVatClassificationId }) => ({
-        description,
-        qty,
-        unitPriceCents,
-        ...(vietnamVatClassificationId ? { vietnamVatClassificationId } : {}),
-      })
-    ),
+    lineItems: copyInvoiceDraftLines(invoice),
     paymentMethodId: invoice.paymentMethodId ?? undefined,
     ...(invoice.currency === "VND" ? { legalEntityId: invoice.legalEntityId ?? undefined } : {}),
     ...(isCorrection
@@ -60,4 +53,27 @@ export function copyInvoiceDraftInput(
         }
       : {}),
   };
+}
+
+export class InvoiceCopyAmountBasisError extends Error {}
+
+export function copyInvoiceDraftLines(invoice: InvoiceDto): CreateInvoiceInput["lineItems"] {
+  const isVnd = invoice.currency === "VND";
+  if (isVnd && invoice.amountScale === undefined) {
+    throw new InvoiceCopyAmountBasisError();
+  }
+  const priceDivisor = isVnd && invoice.amountScale === 2 ? 100 : 1;
+  return invoice.lineItems.map(
+    ({ description, qty, unitPriceCents, vietnamVatClassificationId }) => {
+      if (unitPriceCents % priceDivisor !== 0) {
+        throw new InvoiceCopyAmountBasisError();
+      }
+      return {
+        description,
+        qty,
+        unitPriceCents: unitPriceCents / priceDivisor,
+        ...(vietnamVatClassificationId ? { vietnamVatClassificationId } : {}),
+      };
+    }
+  );
 }

@@ -2433,6 +2433,7 @@
       "outsidePilot": "Die vietnamesische Umsatzsteuer ist für Rechnungsdaten im November und Dezember 2026 verfügbar.",
       "serviceDate": "Wählen Sie für die Ausstellung im Pilotbetrieb das Datum aus, an dem die Leistung abgeschlossen wurde. Es muss mit dem Rechnungsdatum übereinstimmen.",
       "saveBeforeIssuing": "Speichern Sie den Entwurf, bevor Sie die Rechnung ausstellen.",
+      "copyRequiresWholeDong": "Erstellen Sie einen neuen Entwurf und geben Sie die Positionspreise in ganzen Đồng ein. Prüfen Sie die ursprünglichen Preise vor dem Kopieren.",
       "STANDARD": "10 % Standardsatz",
       "TEMPORARY_REDUCED": "8 % vorübergehend ermäßigt",
       "EXEMPT": "Umsatzsteuerbefreit"
@@ -4566,7 +4567,7 @@
       "invalidWholeDongLines": "Gib ganze Mengen und Preise in ganzen Đồng innerhalb des zulässigen Bereichs ein.",
       "invalidPaymentAmount": "Gib eine ganze Zahl ein, die größer als null und höchstens so hoch wie der offene Betrag ist.",
       "checkingMoneyBasis": "Das Betragsformat für VND-Rechnungen wird geprüft…",
-      "moneyBasisUnavailable": "Das VND-Betragsformat konnte nicht geprüft werden. Lade die Seite neu und versuche es erneut.",
+      "moneyBasisUnavailable": "Das VND-Betragsformat konnte nicht geprüft werden.",
       "creationDenied": "Du hast keine Berechtigung, Eingangsrechnungen zu erstellen.",
       "paymentDenied": "Du hast keine Berechtigung, Lieferantenzahlungen zu erfassen.",
       "paymentUnavailable": "Zahlungen können nur für gebuchte Rechnungen mit offenem Betrag erfasst werden.",

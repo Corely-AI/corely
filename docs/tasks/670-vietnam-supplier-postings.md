@@ -4,7 +4,9 @@
 
 ## Posting and settlement
 
-The verified Vietnamese VND workspace creates new pilot bills in whole đồng. An empty emailed draft can record line amounts before its currency is selected. Purchasing retains its pilot eligibility through that update, then confirms whole đồng when VND is selected for the same verified workspace. The form submits the basis shown to the user so a setup change can prompt the user to reload and confirm the amounts. Supplier portal submissions from approved VND purchase orders in a verified workspace convert the existing cents-based request amounts to whole đồng exactly. Vendor Bills preserve their declared gross and original evidence. Until posting, Purchasing stores the accountant's deductible and non-deductible amounts with the bill and VAT profile.
+The verified Vietnamese VND workspace creates new pilot bills in whole đồng. An empty emailed draft can record line amounts before its currency is selected. Purchasing retains its pilot eligibility through that update, then confirms whole đồng when VND is selected for the same verified workspace. The form submits the basis shown to the user so a setup change can prompt the user to reload and confirm the amounts. If the amount-basis lookup fails, Retry checks it again without resetting the form.
+
+Supplier portal submissions from approved VND purchase orders in a verified workspace convert to whole đồng only when every unit price converts exactly. A draft with a fractional unit price such as 100.01 VND keeps every unit price and the declared gross on the two-decimal basis. The draft retains the supplier's notes and purchase order link, and Purchasing displays the fractional portion of the gross. Vietnamese pilot VAT review and ledger posting require a confirmed whole-đồng basis. Fractional drafts have no automatic conversion. Until posting, Purchasing stores the accountant's deductible and non-deductible amounts with the bill and VAT profile.
 
 A reviewed bill credits trade payables (331) for the gross and debits management expense (6422) plus eligible input VAT (1331). Non-deductible tax stays in the expense. A later cash or bank payment debits trade payables and credits cash (1111) or bank (1121). The posting references the original bill and freezes the tax review used for the journal. Both paths use the Accounting period lock and record source, journal, payment and audit data in one database transaction.
 
@@ -24,6 +26,8 @@ The Backoffice fixture used synthetic HTTP APIs at 1440 × 980 and 390 × 844 in
 
 A desktop follow-up verified that a supplier-list refresh clears a missing explicit selection and disables creation until the user selects again. It also saved lines on an emailed draft before selecting VND, checked the exact 100,001 ₫ after currency confirmation, and confirmed that historical VAT evidence opens without edit controls.
 
+The Vietnamese desktop new-bill form and mobile imported-bill form each recovered from a failed amount-basis lookup after the user pressed Enter on Retry. Both blocked amount entry and saving until the lookup succeeded and kept the form edits.
+
 - [Posted bill and reviewed VAT](./670-assets/vendor-bill-posted-desktop.png)
 - [Exact partial payment](./670-assets/vendor-bill-payment-desktop.png)
 - [Partial settlement and remaining due](./670-assets/vendor-bill-partial-desktop.png)
@@ -31,3 +35,5 @@ A desktop follow-up verified that a supplier-list refresh clears a missing expli
 - [Mobile settlement history](./670-assets/vendor-bill-partial-mobile.png)
 - [Supplier reselection after refresh](./670-assets/vendor-bill-supplier-reselection.png)
 - [Confirmed whole-đồng basis after separate edits](./670-assets/vendor-bill-import-currency-confirmed.png)
+- [Retry an unsuccessful lookup on a new bill](./663-assets/purchasing-new-bill-basis-retry-vi-desktop.png)
+- [Retry an unsuccessful lookup on an imported bill](./663-assets/purchasing-imported-bill-basis-retry-vi-mobile.png)

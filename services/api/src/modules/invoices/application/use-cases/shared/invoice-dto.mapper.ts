@@ -1,4 +1,4 @@
-import { type InvoiceDto } from "@corely/contracts";
+import { invoiceDocumentAmountScale, type InvoiceDto } from "@corely/contracts";
 import { type InvoiceAggregate } from "../../../domain/invoice.aggregate";
 
 export const toInvoiceDto = (invoice: InvoiceAggregate): InvoiceDto => ({
@@ -16,6 +16,7 @@ export const toInvoiceDto = (invoice: InvoiceAggregate): InvoiceDto => ({
   billToPostalCode: invoice.billToPostalCode ?? null,
   billToCountry: invoice.billToCountry ?? null,
   currency: invoice.currency,
+  amountScale: invoiceDocumentAmountScale(invoice),
   notes: invoice.notes ?? undefined,
   terms: invoice.terms ?? undefined,
   invoiceDate: invoice.invoiceDate,

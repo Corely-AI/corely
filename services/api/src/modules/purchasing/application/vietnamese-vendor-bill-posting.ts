@@ -302,7 +302,7 @@ export class VietnameseVendorBillPosting {
       }
       if (bill.amountScale !== 0) {
         throw new ValidationError(
-          "This historical supplier bill has no confirmed whole-đồng basis."
+          "The Vietnamese pilot ledger requires a confirmed whole-đồng basis for this supplier bill."
         );
       }
       return task(

@@ -25,7 +25,8 @@ import {
 } from "../ports/vietnamese-einvoice-records.port";
 import {
   assertVietnameseEInvoiceTiming,
-  getVietnameseElectronicInvoiceNumber,
+  readVietnameseElectronicInvoiceNumber,
+  sameVietnameseElectronicInvoiceNumber,
   sha256,
 } from "./vietnamese-einvoice-payload";
 import { VietnameseEInvoiceSettingsService } from "./vietnamese-einvoice-settings.service";
@@ -36,7 +37,7 @@ type Attempt = Pick<
   "attemptCount" | "lastAttemptAt" | "lastAttemptToken"
 >;
 type LookupObservation = Attempt & { startedAt: number };
-type SubmissionClaim = { token: string; observed?: LookupObservation };
+type SubmissionClaim = { reservation: string } | { observed: LookupObservation };
 
 const sameAttempt = (observed: Attempt, current: Attempt) =>
   observed.attemptCount === current.attemptCount &&
@@ -66,11 +67,11 @@ export class VietnameseEInvoiceWorkerService {
       if (action !== "submit") {
         return;
       }
-      const claim = await this.claim(owner);
-      if (!claim) {
+      const reservation = await this.reserveFirstAttempt(owner);
+      if (!reservation) {
         return;
       }
-      record = await this.send(owner, claim);
+      record = await this.send(owner, { reservation });
       if (!record) {
         return;
       }
@@ -96,41 +97,27 @@ export class VietnameseEInvoiceWorkerService {
     };
     const providerResult = await this.lookup(owner, record);
     if (retry && providerResult.status === "NOT_VISIBLE") {
-      const claim = await this.claim(owner, observed);
-      if (claim) {
-        const sent = await this.send(owner, claim);
-        if (sent?.status.status === "SUBMITTED") {
-          return this.applyResult(owner, await this.lookup(owner, sent), sent);
-        }
-        return sent ?? record;
+      const sent = await this.send(owner, { observed });
+      if (sent?.status.status === "SUBMITTED") {
+        return this.applyResult(owner, await this.lookup(owner, sent), sent);
+      }
+      if (sent) {
+        return sent;
       }
     }
     return this.applyResult(owner, providerResult, observed);
   }
 
-  private claim(owner: VietnameseEInvoiceOwner, observed?: LookupObservation) {
+  private reserveFirstAttempt(owner: VietnameseEInvoiceOwner) {
     return this.uow.withinTransaction(async (tx) => {
       await this.records.lock(owner, tx);
       const record = await this.records.get(owner, tx);
-      if (!record || (await this.blockedReason(owner, record, tx))) {
+      if (!record || record.attemptCount !== 0 || (await this.blockedReason(owner, record, tx))) {
         return null;
       }
-      if (observed) {
-        const attemptedAt = Date.parse(record.lastAttemptAt ?? "");
-        if (
-          record.attemptCount === 0 ||
-          !sameAttempt(observed, record) ||
-          !Number.isFinite(attemptedAt) ||
-          observed.startedAt - attemptedAt < retryIntervalMs
-        ) {
-          return null;
-        }
-      } else if (record.attemptCount !== 0) {
-        return null;
-      }
-      const token = randomUUID();
-      await this.records.save(owner, { ...record, pendingAttempt: token }, tx);
-      return { token, observed };
+      const reservation = randomUUID();
+      await this.records.save(owner, { ...record, pendingAttempt: reservation }, tx);
+      return reservation;
     });
   }
 
@@ -140,8 +127,7 @@ export class VietnameseEInvoiceWorkerService {
       const record = await this.records.get(owner, tx);
       if (
         !record ||
-        record.pendingAttempt !== claim.token ||
-        (claim.observed && !sameAttempt(claim.observed, record)) ||
+        !this.canRecordAttempt(record, claim) ||
         (await this.blockedReason(owner, record, tx))
       ) {
         return null;
@@ -150,8 +136,9 @@ export class VietnameseEInvoiceWorkerService {
         ...record,
         attemptCount: record.attemptCount + 1,
         lastAttemptAt: this.clock.now().toISOString(),
-        lastAttemptToken: claim.token,
+        lastAttemptToken: randomUUID(),
         pendingAttempt: undefined,
+        pendingDispatch: true as const,
       };
       // Persist the attempt before touching the provider. A crash after this write is ambiguous.
       await this.records.save(owner, current, tx);
@@ -169,7 +156,8 @@ export class VietnameseEInvoiceWorkerService {
         !record ||
         record.status.status !== "SUBMITTED" ||
         record.transactionId ||
-        record.pendingAttempt ||
+        record.providerNumber ||
+        !record.pendingDispatch ||
         !sameAttempt(current, record)
       ) {
         return null;
@@ -178,7 +166,13 @@ export class VietnameseEInvoiceWorkerService {
       if (reason) {
         await this.records.save(
           owner,
-          { ...record, attemptCount: previous.attemptCount, lastAttemptAt: previous.lastAttemptAt },
+          {
+            ...record,
+            attemptCount: previous.attemptCount,
+            lastAttemptAt: previous.lastAttemptAt,
+            lastAttemptToken: previous.lastAttemptToken,
+            pendingDispatch: undefined,
+          },
           tx
         );
         await this.log(
@@ -190,13 +184,20 @@ export class VietnameseEInvoiceWorkerService {
         );
         return { reason };
       }
-      // Initiate the call while holding the same lock as settings and cancellation. The
-      // transaction releases the lock before waiting for the response from the provider.
-      const submission = this.provider.submit(record.payload).then(
+      const dispatched = {
+        ...record,
+        lastAttemptAt: this.clock.now().toISOString(),
+        lastAttemptToken: randomUUID(),
+        pendingDispatch: undefined,
+      };
+      // Start the request under the lock, then release it before waiting for the response.
+      const submission = this.provider.submit(dispatched.payload).then(
         (result) => ({ result }),
         (error: unknown) => ({ error })
       );
-      return { submission };
+      // Lookups made before this request cannot be used to retry it.
+      await this.records.save(owner, dispatched, tx);
+      return { submission, dispatched };
     });
     if (!dispatch) {
       return null;
@@ -211,7 +212,22 @@ export class VietnameseEInvoiceWorkerService {
     if ("error" in outcome) {
       throw outcome.error;
     }
-    return this.applyResult(owner, outcome.result, current);
+    return this.applyResult(owner, outcome.result, dispatch.dispatched);
+  }
+
+  private canRecordAttempt(record: VietnameseEInvoiceRecord, claim: SubmissionClaim) {
+    if ("reservation" in claim) {
+      return record.attemptCount === 0 && record.pendingAttempt === claim.reservation;
+    }
+    const { observed } = claim;
+    const attemptedAt = Date.parse(record.lastAttemptAt ?? "");
+    // A retry only takes ownership when it can record the attempt under the lock.
+    return (
+      record.attemptCount > 0 &&
+      sameAttempt(observed, record) &&
+      Number.isFinite(attemptedAt) &&
+      observed.startedAt - attemptedAt >= retryIntervalMs
+    );
   }
 
   private async blockedReason(
@@ -227,6 +243,7 @@ export class VietnameseEInvoiceWorkerService {
       settings.series !== record.payload.series ||
       record.status.status !== "SUBMITTED" ||
       record.transactionId ||
+      record.providerNumber ||
       (!phase && record.attemptCount >= 2)
     ) {
       return "SETTINGS_CHANGED";
@@ -295,9 +312,12 @@ export class VietnameseEInvoiceWorkerService {
         return next;
       }
       if (
-        current.transactionId &&
-        result.transactionId &&
-        current.transactionId !== result.transactionId
+        (current.transactionId &&
+          result.transactionId &&
+          current.transactionId !== result.transactionId) ||
+        (current.providerNumber &&
+          result.number &&
+          !sameVietnameseElectronicInvoiceNumber(current.providerNumber, result.number))
       ) {
         throw new VietnameseEInvoiceProviderUncertain();
       }
@@ -362,15 +382,16 @@ export class VietnameseEInvoiceWorkerService {
     this.requireProviderAvailable(owner, record);
     const bytes = await this.provider.downloadXml(authority.transactionId);
     const digest = sha256(bytes);
-    const number = getVietnameseElectronicInvoiceNumber(bytes);
+    const xmlNumber = readVietnameseElectronicInvoiceNumber(bytes);
     if (
-      authority.number &&
-      number &&
-      authority.number.replace(/^0+(?=\d)/, "") !== number.replace(/^0+(?=\d)/, "")
+      xmlNumber.kind === "invalid" ||
+      (xmlNumber.kind === "found" &&
+        authority.number &&
+        !sameVietnameseElectronicInvoiceNumber(xmlNumber.number, authority.number))
     ) {
       throw new VietnameseEInvoiceProviderUncertain();
     }
-    let archiveNumber = number ?? authority.number;
+    let archiveNumber = xmlNumber.kind === "found" ? xmlNumber.number : authority.number;
     if (!archiveNumber) {
       const current = await this.lookup(owner, record);
       if (
@@ -383,13 +404,16 @@ export class VietnameseEInvoiceWorkerService {
       }
       archiveNumber = current.number;
     }
+    const numberToArchive = archiveNumber;
     const staged = record.status.xml ? undefined : await this.xml.stage(owner, bytes);
     await this.uow.withinTransaction(async (tx) => {
       await this.records.lock(owner, tx);
       const current = await this.records.get(owner, tx);
       if (
         !current?.status.authority ||
-        current.status.authority.transactionId !== authority.transactionId
+        current.status.authority.transactionId !== authority.transactionId ||
+        (current.status.authority.number &&
+          !sameVietnameseElectronicInvoiceNumber(current.status.authority.number, numberToArchive))
       ) {
         throw new VietnameseEInvoiceProviderUncertain();
       }
@@ -414,7 +438,7 @@ export class VietnameseEInvoiceWorkerService {
             ...current.status,
             authority: {
               ...current.status.authority,
-              number: archiveNumber,
+              number: numberToArchive,
             },
             xml: current.status.xml ?? {
               sha256: digest,

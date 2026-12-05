@@ -8,6 +8,7 @@ import {
 import { useInvoiceRuntime } from "../invoice-runtime";
 import { useSendInvoice } from "../hooks/use-send-invoice";
 import { SendInvoiceDialog } from "../components/SendInvoiceDialog";
+import { copyInvoiceDraftLines, InvoiceCopyAmountBasisError } from "../utils/invoice-form-values";
 import React, { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
@@ -128,14 +129,7 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
         dueDate: invoice.dueDate ?? undefined,
         notes: invoice.notes ?? undefined,
         terms: invoice.terms ?? undefined,
-        lineItems: invoice.lineItems.map((item) => ({
-          description: item.description,
-          qty: item.qty,
-          unitPriceCents: item.unitPriceCents,
-          ...(item.vietnamVatClassificationId && {
-            vietnamVatClassificationId: item.vietnamVatClassificationId,
-          }),
-        })),
+        lineItems: copyInvoiceDraftLines(invoice),
       });
     },
     onSuccess: () => {
@@ -144,7 +138,11 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
     },
     onError: (error) => {
       console.error("Duplicate invoice failed", error);
-      toast.error(uiCopy("failed-to-duplicate-invoice"));
+      toast.error(
+        error instanceof InvoiceCopyAmountBasisError
+          ? t("invoices.vietnameseVat.copyRequiresWholeDong")
+          : uiCopy("failed-to-duplicate-invoice")
+      );
     },
   });
 
@@ -379,7 +377,12 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-sm text-right font-medium">
-                        {formatMinorUnitMoney(invoice.totals.totalCents, locale, invoice.currency)}
+                        {formatMinorUnitMoney(
+                          invoice.totals.totalCents,
+                          locale,
+                          invoice.currency,
+                          invoice.currency === "VND" ? invoice.amountScale : undefined
+                        )}
                       </td>
                       <td className="px-2 py-3">
                         <CrudRowActions

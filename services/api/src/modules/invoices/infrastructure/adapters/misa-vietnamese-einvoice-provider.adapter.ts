@@ -272,6 +272,7 @@ export class MisaVietnameseEInvoiceProviderAdapter extends VietnameseEInvoicePro
       return {
         status: "REJECTED",
         transactionId: row.TransactionID ?? undefined,
+        number: row.InvNo || undefined,
         code: "AUTHORITY_REJECTED",
       };
     }
@@ -284,7 +285,11 @@ export class MisaVietnameseEInvoiceProviderAdapter extends VietnameseEInvoicePro
         referenceType: row.ReferenceType,
       };
     }
-    return { status: "SUBMITTED", transactionId: row.TransactionID ?? undefined };
+    return {
+      status: "SUBMITTED",
+      transactionId: row.TransactionID ?? undefined,
+      number: row.InvNo || undefined,
+    };
   }
 
   async downloadXml(transactionId: string): Promise<Buffer> {

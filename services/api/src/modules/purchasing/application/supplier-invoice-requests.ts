@@ -1,10 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-  ServiceUnavailableException,
-} from "@nestjs/common";
+import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import type {
   PurchaseOrderStatus,
   SubmitSupplierInvoiceInput,
@@ -167,16 +162,12 @@ export class SupplierInvoiceRequests {
         return { submitted: true };
       }
 
-      const wholeDong = order.currency === "VND" && (await this.deps.wholeDongForVnd(request, tx));
+      const wholeDong =
+        order.currency === "VND" &&
+        input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
+        (await this.deps.wholeDongForVnd(request, tx));
       const lineItems = wholeDong
-        ? input.lineItems.map((line) => {
-            if (line.unitCostCents % 100 !== 0) {
-              throw new BadRequestException(
-                "Enter supplier invoice prices in whole Vietnamese dong."
-              );
-            }
-            return { ...line, unitCostCents: line.unitCostCents / 100 };
-          })
+        ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
         : input.lineItems;
       const bill = VendorBillAggregate.createDraft({
         id: randomUUID(),

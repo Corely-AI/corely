@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, type ExecutionContext } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { Test } from "@nestjs/testing";
 import requestHttp from "supertest";
 import {
@@ -160,7 +161,7 @@ describe("Accounting request scope", () => {
     expect(permissionFor("reopenPeriod")).toBe(accountingPermissions.period);
   });
 
-  it("accepts stringified account-list query parameters through the normal HTTP route", async () => {
+  it("documents journal posting and accepts stringified account filters through HTTP", async () => {
     const execute = vi.fn(async () => ({
       ok: true,
       value: { accounts: [], nextCursor: null, total: 0 },
@@ -189,6 +190,28 @@ describe("Accounting request scope", () => {
     ).createNestApplication();
     try {
       await app.init();
+      const { paths } = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+      const post = paths["/accounting/journal-entries/{entryId}/post"]?.post;
+      expect(post).toMatchObject({
+        description: expect.stringContaining("submit its draftRevision as expectedDraftRevision"),
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                properties: {
+                  expectedDraftRevision: {
+                    description: expect.stringContaining("Required when posting a draft"),
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "409": { description: expect.stringContaining("a submitted revision is stale") },
+        },
+      });
       const client = requestHttp(app.getHttpServer());
       await client.get("/accounting/accounts?limit=1000&isActive=true").expect(200);
       await client.get("/accounting/accounts?limit=1000&isActive=false").expect(200);
