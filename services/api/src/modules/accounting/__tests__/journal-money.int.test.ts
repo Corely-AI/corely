@@ -53,7 +53,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
     }
   });
 
-  async function fixture(currency: string) {
+  async function fixture(currency: string, entryNumberPrefix?: string) {
     const tenantId = randomUUID();
     tenantIds.push(tenantId);
     const ctx = { tenantId, userId: "fixture-accountant" };
@@ -82,7 +82,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
           baseCurrency: currency,
           fiscalYearStartMonthDay: "01-01",
           periodLockingEnabled: true,
-          entryNumberPrefix: tenantId,
+          entryNumberPrefix: entryNumberPrefix ?? tenantId,
           template: "minimal",
         },
         ctx
@@ -154,6 +154,21 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
     );
   });
 
+  it("allocates the default journal number independently for different ledgers", async () => {
+    const first = await fixture("VND", "JE");
+    const second = await fixture("EUR", "JE");
+    const [firstDraft, secondDraft] = await Promise.all([
+      first.create(12_345),
+      second.create(12_345),
+    ]);
+    const [firstPosted, secondPosted] = await Promise.all([
+      new PostJournalEntryUseCase(first.deps).execute({ entryId: firstDraft.id }, first.ctx),
+      new PostJournalEntryUseCase(second.deps).execute({ entryId: secondDraft.id }, second.ctx),
+    ]);
+    expect(unwrap(firstPosted).entry.entryNumber).toBe("JE000001");
+    expect(unwrap(secondPosted).entry.entryNumber).toBe("JE000001");
+  });
+
   it("reverses an eligible historical currency mismatch using the original units", async () => {
     const { ctx, deps, debit, create } = await fixture("EUR");
     const { id } = await create(12_345);
@@ -199,7 +214,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
     });
   });
 
-  it("leaves entries and the journal sequence unchanged when wide posting or reversal is gated", async () => {
+  it("allows exact wide reversal while leaving a gated new posting and its sequence unchanged", async () => {
     const { ctx, deps, create } = await fixture("VND");
     const post = new PostJournalEntryUseCase(deps);
     const { id } = await create(2_500_000_001);
@@ -215,12 +230,8 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
         ok: false,
         error: expect.objectContaining({ message: expect.stringMatching(/legacy storage range/) }),
       };
-      expect(await reverse.execute(input, ctx)).toMatchObject(wideWriteRejected);
       expect(await post.execute({ entryId: draft.id }, ctx)).toMatchObject(wideWriteRejected);
       await deps.uow.withinTransaction(async (transaction) => {
-        expect(await reverse.execute(input, { ...ctx, transaction })).toMatchObject(
-          wideWriteRejected
-        );
         expect(await post.execute({ entryId: draft.id }, { ...ctx, transaction })).toMatchObject(
           wideWriteRejected
         );
@@ -233,14 +244,23 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
         status: "Draft",
       });
       expect(await prisma.journalEntry.count({ where: { tenantId: ctx.tenantId } })).toBe(2);
+      const { reversalEntry } = unwrap(await reverse.execute(input, ctx));
+      expect(reversalEntry.lines.map((line) => line.amountCents)).toEqual([
+        2_500_000_001, 2_500_000_001,
+      ]);
+      const originalWhere = { tenantId: ctx.tenantId, journalEntryId: id };
+      expect(
+        await prisma.journalLine.count({ where: { ...originalWhere, amountMinor: 2_500_000_001 } })
+      ).toBe(2);
+      expect(
+        await prisma.journalEntry.count({ where: { tenantId: ctx.tenantId, reversesEntryId: id } })
+      ).toBe(1);
+      expect((await deps.settingsRepo.findByTenant(ctx.tenantId))?.nextEntryNumber).toBe(
+        (nextNumber?.nextEntryNumber ?? 0) + 1
+      );
     } finally {
       vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     }
-
-    const { reversalEntry } = unwrap(await reverse.execute(input, ctx));
-    expect(reversalEntry.lines.map((line) => line.amountCents)).toEqual([
-      2_500_000_001, 2_500_000_001,
-    ]);
   });
 
   it("keeps representable net balances exact when gross activity exceeds the report contract", async () => {

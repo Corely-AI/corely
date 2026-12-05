@@ -81,8 +81,7 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       reversalEntry.post({ entryNumber, postedBy: userId, now });
       originalEntry.markAsReversed(reversalEntry.id, now);
 
-      await this.deps.entryRepo.save(reversalEntry, tx);
-      await this.deps.entryRepo.save(originalEntry, tx);
+      await this.deps.entryRepo.saveReversal(reversalEntry, tx);
       await this.deps.settingsRepo.save(settings, tx);
       await this.deps.audit.log(
         {

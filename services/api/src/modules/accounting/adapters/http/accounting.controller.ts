@@ -11,6 +11,7 @@ import {
   HttpException,
   HttpStatus,
 } from "@nestjs/common";
+import { z } from "zod";
 import { AccountingApplication } from "../../application/accounting.application";
 import { AccountingLedgerQueries } from "../../application/use-cases/accounting-ledger-queries";
 import { OpeningBalancesService } from "../../application/services/opening-balances.service";
@@ -55,6 +56,19 @@ function accountingCommandBody(body: unknown, req: AccountingRequest) {
       req.get("Idempotency-Key") ?? req.get("X-Idempotency-Key") ?? parsed?.idempotencyKey,
   };
 }
+
+const listAccountsHttpQuery = ListLedgerAccountsInputSchema.extend({
+  isActive: z.preprocess((value) => {
+    if (value === "true" || value === "false") {
+      return value === "true";
+    }
+    return value;
+  }, ListLedgerAccountsInputSchema.shape.isActive),
+  limit: z.preprocess(
+    (value) => (typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value),
+    ListLedgerAccountsInputSchema.shape.limit
+  ),
+});
 
 @Controller("accounting")
 @AllowSurfaces("platform")
@@ -112,7 +126,7 @@ export class AccountingController {
   // ===== Accounts =====
   @Get("accounts")
   async listAccounts(@Query() query: unknown, @Req() req: AccountingRequest) {
-    const input = ListLedgerAccountsInputSchema.parse(query);
+    const input = listAccountsHttpQuery.parse(query);
     const result = await this.app.listLedgerAccounts.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
       throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
