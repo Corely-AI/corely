@@ -4,7 +4,12 @@ import {
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
   VendorBillVatReviewSchema,
 } from "@corely/contracts";
-import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
+import {
+  PrismaAuditAdapter,
+  PrismaIdempotencyAdapter,
+  PrismaService,
+  PrismaUnitOfWork,
+} from "@corely/data";
 import { FixedClock, NoopLogger, parseLocalDate, unwrap } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
@@ -61,7 +66,9 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
   afterAll(async () => {
     const where = { tenantId: context.tenantId };
     if (prisma) {
-      await prisma.idempotencyKey.deleteMany({ where });
+      await prisma.idempotencyKey.deleteMany({
+        where: { OR: [where, { key: { contains: context.tenantId } }] },
+      });
       await prisma.auditLog.deleteMany({ where });
       await prisma.vendorBill.deleteMany({ where });
       await prisma.journalEntry.deleteMany({ where });
@@ -85,6 +92,7 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
       ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, uow),
       setupRepo: new PrismaAccountingSetupRepository(prisma),
       audit: new PrismaAuditAdapter(prisma),
+      commands: new PrismaIdempotencyAdapter(prisma),
       settingsRepo: new PrismaAccountingSettingsRepository(prisma),
       entryRepo: new PrismaJournalEntryRepository(prisma),
       accountRepo: new PrismaLedgerAccountRepository(prisma),
