@@ -26,6 +26,12 @@ type InvoiceVndMoneyFixture = {
   taxEngine: TaxEngineService;
 };
 
+const serviceDate = "2026-11-28";
+const invoiceDates = {
+  invoiceDate: serviceDate,
+  servicePeriod: { startDate: serviceDate, endDate: serviceDate },
+};
+
 function mockVndTaxCalculation(taxEngine: TaxEngineService, amount: number) {
   // Isolate whole-dong transport and persistence from jurisdiction rules.
   return vi.spyOn(taxEngine, "calculate").mockImplementationOnce(async (input) => {
@@ -54,6 +60,47 @@ function mockVndTaxCalculation(taxEngine: TaxEngineService, amount: number) {
 }
 
 export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFixture): void {
+  it("keeps existing wide VND draft lines editable while new wide amounts are paused", async () => {
+    const {
+      ctx: { workspaceId },
+      draft,
+      repo,
+    } = getFixture();
+    const saved = await draft({
+      currency: "VND",
+      lineItems: [
+        { description: "Previously stored service", qty: 1, unitPriceCents: 2_500_000_001 },
+      ],
+    });
+    const editable = await repo.findById(workspaceId, saved.id);
+    if (!editable) {
+      throw new Error("Missing test draft");
+    }
+    const now = new Date("2026-11-29T10:00:00Z");
+    const retained = { ...editable.lineItems[0], id: randomUUID() };
+    const initiallyEnabled = process.env.CORELY_ENABLE_WIDE_MONEY;
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "");
+    try {
+      editable.updateHeader({ notes: "Draft notes reviewed" }, now);
+      // The public editor can re-submit unchanged line data under regenerated IDs.
+      editable.replaceLineItems([retained], now);
+      await repo.save(workspaceId, editable, { expectedRevision: editable.revision });
+      const current = await repo.findById(workspaceId, saved.id);
+      expect(current).toMatchObject({ notes: "Draft notes reviewed", lineItems: [retained] });
+
+      editable.replaceLineItems([retained, { ...retained, id: randomUUID() }], now);
+      await expect(
+        repo.save(workspaceId, editable, { expectedRevision: editable.revision })
+      ).rejects.toThrow(/has not enabled/);
+      expect(await repo.findById(workspaceId, saved.id)).toMatchObject({
+        revision: current?.revision,
+        lineItems: [retained],
+      });
+    } finally {
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", initiallyEnabled);
+    }
+  });
+
   it.each([12_345, 2_500_000_001])(
     "round-trips an issued invoice and payment for %d VND",
     async (amount) => {
@@ -61,9 +108,8 @@ export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFi
       const { workspaceId } = ctx;
       const input = CreateInvoiceInputSchema.parse({
         ...invoiceInput,
+        ...invoiceDates,
         currency: "VND",
-        invoiceDate: "2026-11-28",
-        servicePeriod: { startDate: "2026-11-28", endDate: "2026-11-28" },
         lineItems: [{ description: "Service", qty: 1, unitPriceCents: amount }],
       });
       const invoice = await draft(input);
@@ -126,6 +172,7 @@ export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFi
     const wideAmount = 2_500_000_001;
     const amount = 8_000_000_003;
     const invoice = await draft({
+      ...invoiceDates,
       currency: "VND",
       lineItems: [{ description: "Service", qty: 1, unitPriceCents: amount }],
     });

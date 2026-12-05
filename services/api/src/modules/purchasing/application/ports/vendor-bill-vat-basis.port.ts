@@ -8,6 +8,14 @@ export type BillVatBasis = {
   billNumber: string | null;
   billDate: Date | null;
   grossMinor: number;
+  lines: Array<{
+    description: string;
+    quantity: number;
+    unitCostMinor: number;
+    category: string | null;
+    glAccountId: string | null;
+    taxCode: string | null;
+  }>;
   updatedAt: Date;
   status: string;
 };

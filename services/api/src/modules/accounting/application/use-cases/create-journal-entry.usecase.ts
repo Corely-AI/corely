@@ -17,7 +17,7 @@ import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
-import { withAccountingLedger } from "./ledger-command";
+import { withReplayableAccountingCommand } from "./ledger-command";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
 import { assertManagedLedgerSource, managedLedgerSource } from "./managed-ledger-source";
 
@@ -39,23 +39,37 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
         new ValidationError("The stock-cost journal tag is reserved for automated entries.")
       );
     }
-    return withAccountingLedger(this.deps, ctx, async ({ tenantId, userId, tx }) => {
-      const result = await this.create(input, ctx, tx);
-      if (isOk(result)) {
-        await this.deps.audit.log(
-          {
-            tenantId,
-            userId,
-            action: "accounting.journal.drafted",
-            entityType: "JournalEntry",
-            entityId: result.value.entry.id,
-            metadata: { postingDate: input.postingDate },
-          },
-          tx
-        );
+    return withReplayableAccountingCommand(
+      this.deps,
+      ctx,
+      "draft-journal",
+      input,
+      async ({ tenantId, userId, settings, tx }) => {
+        if (settings.reportingProfile) {
+          await this.assertNewManagedSource(input, ctx, tenantId, tx);
+        }
+        const result = await this.writeDraft(input, {
+          tenantId,
+          userId,
+          baseCurrency: settings.baseCurrency,
+          tx,
+        });
+        if (isOk(result)) {
+          await this.deps.audit.log(
+            {
+              tenantId,
+              userId,
+              action: "accounting.journal.drafted",
+              entityType: "JournalEntry",
+              entityId: result.value.entry.id,
+              metadata: { postingDate: input.postingDate },
+            },
+            tx
+          );
+        }
+        return result;
       }
-      return result;
-    });
+    );
   }
 
   async create(
@@ -78,16 +92,45 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
     ) {
       return err(new ForbiddenError("The verified accounting legal entity is required."));
     }
-    if (settings?.reportingProfile && managedLedgerSource(input.sourceType) && input.sourceType) {
-      assertManagedLedgerSource(input.sourceType, ctx);
-      if (!input.sourceId) {
-        return err(new ValidationError("A managed journal requires a source record."));
-      }
-      if (await this.deps.entryRepo.findBySource(tenantId, input.sourceType, input.sourceId, tx)) {
-        return err(new ConflictError("This source already has a journal entry."));
-      }
+    if (settings?.reportingProfile) {
+      await this.assertNewManagedSource(input, ctx, tenantId, tx);
     }
-    const moneyError = journalMoneyError(input.lines, settings?.baseCurrency);
+    return this.writeDraft(input, {
+      tenantId,
+      userId: ctx.userId,
+      baseCurrency: settings?.baseCurrency,
+      tx,
+    });
+  }
+
+  private async assertNewManagedSource(
+    { sourceType, sourceId }: CreateJournalEntryInput,
+    ctx: UseCaseContext,
+    tenantId: string,
+    tx?: TransactionContext
+  ) {
+    if (!sourceType || !managedLedgerSource(sourceType)) {
+      return;
+    }
+    assertManagedLedgerSource(sourceType, ctx);
+    if (!sourceId) {
+      throw new ValidationError("A managed journal requires a source record.");
+    }
+    if (await this.deps.entryRepo.findBySource(tenantId, sourceType, sourceId, tx)) {
+      throw new ConflictError("This source already has a journal entry.");
+    }
+  }
+
+  private async writeDraft(
+    input: CreateJournalEntryInput,
+    {
+      tenantId,
+      userId,
+      baseCurrency,
+      tx,
+    }: { tenantId: string; userId: string; baseCurrency?: string; tx?: TransactionContext }
+  ): Promise<Result<CreateJournalEntryOutput, UseCaseError>> {
+    const moneyError = journalMoneyError(input.lines, baseCurrency);
     if (moneyError) {
       return err(new ValidationError(moneyError));
     }
@@ -124,7 +167,7 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
       sourceType: input.sourceType,
       sourceId: input.sourceId,
       sourceRef: input.sourceRef,
-      createdBy: ctx.userId,
+      createdBy: userId,
       now,
     });
 

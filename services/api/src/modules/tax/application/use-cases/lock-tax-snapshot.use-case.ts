@@ -8,8 +8,10 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  err,
   ok,
   RequireTenant,
+  ValidationError,
 } from "@corely/kernel";
 
 /**
@@ -44,6 +46,14 @@ export class LockTaxSnapshotUseCase extends BaseUseCase<LockTaxSnapshotInput, Ta
     if (existing) {
       // Return existing snapshot
       return ok(this.toDto(existing));
+    }
+
+    if (input.currency.trim().toUpperCase() === "VND") {
+      return err(
+        new ValidationError(
+          "Use invoice issuance or supplier VAT review for Vietnamese tax evidence."
+        )
+      );
     }
 
     // Calculate tax breakdown

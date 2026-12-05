@@ -14,4 +14,8 @@ export type SourceTaxSnapshotInput = {
 
 export abstract class SourceTaxSnapshotWriter {
   abstract upsert(input: SourceTaxSnapshotInput, tx?: TransactionContext): Promise<void>;
+  abstract upsertMany(
+    inputs: readonly SourceTaxSnapshotInput[],
+    tx: TransactionContext
+  ): Promise<void>;
 }

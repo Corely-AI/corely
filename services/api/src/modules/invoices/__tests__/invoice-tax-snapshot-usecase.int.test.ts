@@ -6,6 +6,7 @@ import { registerInvoiceVietnameseVatTests } from "./invoice-vietnamese-vat.case
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
+  PrismaIdempotencyAdapter,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
@@ -139,6 +140,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     const idGenerator = { newId: randomUUID };
     const accountingDeps = {
       audit,
+      commands: new PrismaIdempotencyAdapter(prisma),
       ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, unitOfWork),
       logger,
       clock,
@@ -155,7 +157,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
         logger,
         createJournalEntry,
         accountingDeps.accountRepo,
-        accountingDeps.entryRepo
+        accountingDeps.entryRepo,
+        accountingDeps.settingsRepo,
+        { getWorkspaceById: async () => null }
       ),
       new PrismaCatalogRepositoryAdapter(prisma),
       new PrismaInventoryLotRepository(prisma, new PrismaExtKvAdapter(prisma))

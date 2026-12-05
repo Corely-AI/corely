@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { normalizeError } from "@corely/api-client";
 import { Button, Card, CardContent, Input, Label, Skeleton, Textarea } from "@corely/ui";
 import {
   RecordVendorBillVatReviewInputSchema,
   type RecordVendorBillVatReviewInput,
   type VendorBillDto,
+  type VendorBillVatReview,
 } from "@corely/contracts";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { parseMinorUnitDecimal } from "@corely/web-shared/shared/lib/money-amount";
@@ -38,14 +40,22 @@ export function VietnameseVatReviewCard({
     queryKey,
     queryFn: () => purchasingApi.getVietnameseVatReview(bill.id),
   });
-  const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState<{
+    review: VendorBillVatReview | null;
+    billRevision: string;
+  } | null>(null);
   const [error, setError] = useState(false);
   const save = useMutation({
     mutationFn: (input: RecordVendorBillVatReviewInput) =>
       purchasingApi.recordVietnameseVatReview(bill.id, input),
-    onSuccess: (review) => {
-      queryClient.setQueryData(queryKey, { review, stale: false });
-      setEditing(false);
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey, exact: true });
+      setEdit(null);
+    },
+    onError: async (cause) => {
+      if (normalizeError(cause).isConflict()) {
+        await queryClient.invalidateQueries({ queryKey, exact: true });
+      }
     },
   });
 
@@ -53,11 +63,14 @@ export function VietnameseVatReviewCard({
   const money = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "VND" });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!edit) {
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const value = (key: string) => String(form.get(key) ?? "").trim();
     const result = RecordVendorBillVatReviewInputSchema.safeParse({
-      expectedVersion: review?.version ?? 0,
-      expectedBillRevision: bill.updatedAt,
+      expectedVersion: edit.review?.version ?? 0,
+      expectedBillRevision: edit.billRevision,
       invoiceEvidenceRef: value("invoiceEvidenceRef"),
       invoiceGrossMinor: parseMinorUnitDecimal(value("invoiceGrossMinor"), 0),
       inputVatMinor: parseMinorUnitDecimal(value("inputVatMinor"), 0),
@@ -87,7 +100,7 @@ export function VietnameseVatReviewCard({
         )}
         {isError && <p role="status">{t("purchasing.vnVatReview.unavailable")}</p>}
         {data?.stale && <p role="status">{t("purchasing.vnVatReview.stale")}</p>}
-        {review && !editing && (
+        {review && !edit && (
           <dl className="space-y-2 text-sm">
             <div>
               <dt>{t("purchasing.vnVatReview.inputVat")}</dt>
@@ -119,12 +132,15 @@ export function VietnameseVatReviewCard({
             )}
           </dl>
         )}
-        {data && canReview && !editing && (
-          <Button variant="outline" onClick={() => setEditing(true)}>
+        {data && canReview && !edit && (
+          <Button
+            variant="outline"
+            onClick={() => setEdit({ review: data.review, billRevision: bill.updatedAt })}
+          >
             {t("purchasing.vnVatReview.review")}
           </Button>
         )}
-        {data && canReview && editing && (
+        {data && canReview && edit && (
           <form onSubmit={submit} className="space-y-3">
             {fields.map(([name, label]) => (
               <div className="space-y-1" key={name}>
@@ -133,13 +149,13 @@ export function VietnameseVatReviewCard({
                   id={`vn-vat-${name}`}
                   name={name}
                   inputMode={name.endsWith("Minor") ? "numeric" : "text"}
-                  defaultValue={review?.[name] ?? ""}
+                  defaultValue={edit.review?.[name] ?? ""}
                 />
               </div>
             ))}
             <div className="space-y-1">
               <Label htmlFor="vn-vat-reason">{t("purchasing.vnVatReview.reason")}</Label>
-              <Textarea id="vn-vat-reason" name="reason" defaultValue={review?.reason ?? ""} />
+              <Textarea id="vn-vat-reason" name="reason" defaultValue={edit.review?.reason ?? ""} />
             </div>
             {error && (
               <p role="alert" className="text-sm text-destructive">
@@ -148,7 +164,11 @@ export function VietnameseVatReviewCard({
             )}
             {save.isError && (
               <p role="alert" className="text-sm text-destructive">
-                {t("purchasing.vnVatReview.saveFailed")}
+                {t(
+                  normalizeError(save.error).isConflict()
+                    ? "purchasing.vnVatReview.saveConflict"
+                    : "purchasing.vnVatReview.saveFailed"
+                )}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
@@ -160,7 +180,7 @@ export function VietnameseVatReviewCard({
                 variant="outline"
                 disabled={save.isPending}
                 onClick={() => {
-                  setEditing(false);
+                  setEdit(null);
                   setError(false);
                   save.reset();
                 }}

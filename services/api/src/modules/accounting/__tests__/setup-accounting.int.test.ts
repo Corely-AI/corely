@@ -7,9 +7,17 @@ import {
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
 } from "@corely/contracts";
-import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
+import {
+  PrismaAuditAdapter,
+  PrismaIdempotencyAdapter,
+  PrismaService,
+  PrismaUnitOfWork,
+} from "@corely/data";
 import { FixedClock, NoopLogger, unwrap, type AuditPort } from "@corely/kernel";
 import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
+import { CreateLedgerAccountUseCase } from "../application/use-cases/create-ledger-account.usecase";
+import { UpdateAccountingSettingsUseCase } from "../application/use-cases/update-accounting-settings.usecase";
+import type { AccountingSetupRepoPort } from "../application/ports/accounting-setup-repository.port";
 import {
   PrismaAccountingPeriodRepository,
   PrismaAccountingSettingsRepository,
@@ -31,12 +39,15 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
   let audit: PrismaAuditAdapter;
   const tenantIds: string[] = [];
 
-  const setupUseCase = (auditPort: AuditPort = audit) =>
+  const setupUseCase = (
+    auditPort: AuditPort = audit,
+    setupRepo: AccountingSetupRepoPort = new PrismaAccountingSetupRepository(prisma)
+  ) =>
     new SetupAccountingUseCase({
       settingsRepo: new PrismaAccountingSettingsRepository(prisma),
       accountRepo: new PrismaLedgerAccountRepository(prisma),
       periodRepo: new PrismaAccountingPeriodRepository(prisma),
-      setupRepo: new PrismaAccountingSetupRepository(prisma),
+      setupRepo,
       uow: new PrismaUnitOfWork(prisma),
       audit: auditPort,
       logger: new NoopLogger(),
@@ -79,13 +90,19 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
       return;
     }
     const where = { tenantId: { in: tenantIds } };
-    await prisma.auditLog.deleteMany({ where });
-    await prisma.journalEntry.deleteMany({ where });
-    await prisma.accountingPeriod.deleteMany({ where });
-    await prisma.ledgerAccount.deleteMany({ where });
-    await prisma.accountingSettings.deleteMany({ where });
-    await prisma.$disconnect();
-    vi.unstubAllEnvs();
+    try {
+      await prisma.auditLog.deleteMany({ where });
+      await prisma.journalEntry.deleteMany({ where });
+      await prisma.accountingPeriod.deleteMany({ where });
+      await prisma.ledgerAccount.deleteMany({ where });
+      await prisma.accountingSettings.deleteMany({ where });
+    } finally {
+      try {
+        await prisma.onModuleDestroy();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
   });
 
   it("creates one chart, fiscal year and audit record across concurrent activations", async () => {
@@ -149,6 +166,63 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
         { ...ctx, metadata: { accountingLegalEntityId: randomUUID() } }
       )
     ).toMatchObject({ error: { code: "FORBIDDEN" } });
+  });
+
+  it("serializes chart changes with pilot activation and preserves mandatory period locking", async () => {
+    const { ctx, input } = fixture();
+    const setupRepo = new PrismaAccountingSetupRepository(prisma);
+    const configured = Promise.withResolvers<void>();
+    const finishActivation = Promise.withResolvers<void>();
+    const activation = setupUseCase(audit, {
+      lockLedger: (key, tx) => setupRepo.lockLedger(key, tx),
+      async create(...args) {
+        const inserted = await setupRepo.create(...args);
+        configured.resolve();
+        await finishActivation.promise;
+        return inserted;
+      },
+    }).execute(input, ctx);
+    await configured.promise;
+    const uow = new PrismaUnitOfWork(prisma);
+    const deps = {
+      setupRepo,
+      uow,
+      audit,
+      commands: new PrismaIdempotencyAdapter(prisma),
+      ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, uow),
+      settingsRepo: new PrismaAccountingSettingsRepository(prisma),
+      accountRepo: new PrismaLedgerAccountRepository(prisma),
+      entryRepo: new PrismaJournalEntryRepository(prisma),
+      periodRepo: new PrismaAccountingPeriodRepository(prisma),
+      logger: new NoopLogger(),
+      clock: new FixedClock(new Date(confirmationTime)),
+      idGenerator: { newId: randomUUID },
+    };
+    const createAccount = new CreateLedgerAccountUseCase(deps);
+    const account = {
+      code: "998",
+      name: "Fixture account",
+      type: "Asset" as const,
+      isActive: true,
+    };
+    const legacy = { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, userId: ctx.userId };
+    const pending = createAccount.execute(account, legacy);
+    finishActivation.resolve();
+    unwrap(await activation);
+    expect(await pending).toMatchObject({ error: { code: "FORBIDDEN" } });
+    expect(await deps.accountRepo.findByCode(ctx.tenantId, account.code)).toBeNull();
+    expect(unwrap(await createAccount.execute(account, ctx)).account.code).toBe(account.code);
+
+    const update = new UpdateAccountingSettingsUseCase(deps);
+    expect(await update.execute({ periodLockingEnabled: false }, ctx)).toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+    expect(await update.execute({ entryNumberPrefix: "X" }, legacy)).toMatchObject({
+      error: { code: "FORBIDDEN" },
+    });
+    expect(await deps.settingsRepo.findByTenant(ctx.tenantId)).toMatchObject({
+      periodLockingEnabled: true,
+    });
   });
 
   it("posts one reviewed opening balance across concurrent approvals", async () => {
@@ -218,6 +292,11 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
     expect(
       await prisma.auditLog.count({ where: { tenantId: ctx.tenantId, entityId: approved.entryId } })
     ).toBe(1);
+    await prisma.journalEntry.update({
+      where: { id: approved.entryId },
+      data: { status: "Reversed" },
+    });
+    await expect(service.approve(command, actor)).rejects.toThrow(/were reversed/);
   });
 
   it("does not reinterpret an existing standard ledger", async () => {
