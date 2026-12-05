@@ -27,6 +27,10 @@ export interface ClockifyProofReport {
   usersRead: number;
   entries: number;
   unsupported: number;
+  /** Pages read, the largest page Clockify returned (effective page size) and truncated reads. */
+  pages: number;
+  effectivePageSize: number;
+  incompleteReads: number;
   types: Record<string, number>;
   flags: Partial<Record<TimeRecordFlag, number>>;
   replayUnchanged: boolean;
@@ -86,6 +90,9 @@ export async function runClockifyProof(
     usersRead: 0,
     entries: 0,
     unsupported: 0,
+    pages: 0,
+    effectivePageSize: 0,
+    incompleteReads: 0,
     types: {},
     flags: {},
     replayUnchanged: true,
@@ -111,13 +118,27 @@ export async function runClockifyProof(
         windowFrom: window.from,
         windowTo: window.to,
       };
-      const first = importUserEntries([], page.entries, ctx);
-      const replay = importUserEntries(first.changed, page.entries, ctx);
+      const first = importUserEntries([], page.entries, {
+        ...ctx,
+        unsupportedIds: page.unsupportedIds,
+        complete: page.complete,
+      });
+      const replay = importUserEntries(first.changed, page.entries, {
+        ...ctx,
+        unsupportedIds: page.unsupportedIds,
+        complete: page.complete,
+      });
       report.replayUnchanged &&=
-        replay.counts.created === 0 && replay.counts.revised === 0 && replay.counts.removed === 0;
+        replay.changed.length === 0 &&
+        replay.counts.created === 0 &&
+        replay.counts.revised === 0 &&
+        replay.counts.removed === 0;
       report.usersRead += 1;
       report.entries += page.entries.length;
       report.unsupported += page.unsupported;
+      report.pages += page.pages;
+      report.effectivePageSize = Math.max(report.effectivePageSize, page.largestPage);
+      report.incompleteReads += page.complete ? 0 : 1;
       for (const entry of page.entries) {
         report.types[entry.type] = (report.types[entry.type] ?? 0) + 1;
       }
@@ -129,6 +150,9 @@ export async function runClockifyProof(
           report.flags[flag] = (report.flags[flag] ?? 0) + 1;
         }
       }
+    }
+    if (report.incompleteReads > 0) {
+      report.status = "partial";
     }
   } catch (error) {
     if (!(error instanceof ClockifyRequestError)) {

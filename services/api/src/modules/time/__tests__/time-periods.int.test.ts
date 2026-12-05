@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
-import { timeFixture, timeTestDatabaseUrl, timeTestsEnabled } from "./time-fixture";
+import { entry, timeFixture, timeTestDatabaseUrl, timeTestsEnabled } from "./time-fixture";
 import { periodScenario } from "./time-period-scenario";
 
 describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
@@ -250,5 +250,39 @@ describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
     });
     expect(reopenAudit).toBe(2);
     expect((await s.approve()).body.latestApproval.approvalVersion).toBe(3);
+  });
+
+  it("evaluates exactly the month with the bounded reads of the month views", async () => {
+    expect((await s.approve()).status).toBe(200);
+    const approved = await s.period();
+    // An October entry (outside November and its evaluation margin) changes nothing.
+    f.clockify.entries.set("cu-anna", [
+      ...f.clockify.entries.get("cu-anna")!,
+      entry("e3", "cu-anna", "2026-10-20T08:00:00.000Z", "2026-10-20T10:00:00.000Z"),
+    ]);
+    expect((await f.http("post", "/time/sources/clockify/sync")).body.created).toBe(1);
+    expect(await s.period()).toMatchObject({
+      status: "approved",
+      contentHash: approved.contentHash,
+      workedSeconds: 12 * 3600,
+    });
+    const october = await f.http("get", `/time/periods/${s.annaId}/2026-10`, "manager");
+    expect(october.body).toMatchObject({ status: "open", workedSeconds: 2 * 3600 });
+
+    // A correction moving that entry into November is read by id and reopens the period.
+    const moved = await s.requestAdjust(
+      "clockify:e3",
+      "2026-11-10T08:00:00.000Z",
+      "2026-11-10T10:00:00.000Z"
+    );
+    expect(moved.status).toBe(201);
+    await s.decide(moved.body.id);
+    const reopened = await s.period();
+    expect(reopened).toMatchObject({ status: "changedAfterApproval", workedSeconds: 14 * 3600 });
+    const month = await f.http("get", `/time/staff/${s.annaId}?month=2026-11`, "manager");
+    expect(month.body.workedSeconds).toBe(reopened.workedSeconds);
+    expect(
+      (await f.http("get", `/time/periods/${s.annaId}/2026-10`, "manager")).body.workedSeconds
+    ).toBe(0);
   });
 });

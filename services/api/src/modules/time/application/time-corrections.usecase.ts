@@ -68,7 +68,9 @@ export class TimeCorrectionsUseCase {
           return correctionView(replayed, staff.displayName, timeZone, true);
         }
         const [records, corrections] = await Promise.all([
-          this.repo.recordsForStaff(auth.scope, staff.id, tx),
+          input.kind === "add"
+            ? Promise.resolve([])
+            : this.ownedRecords(auth.scope, staff.id, input.recordId, tx),
           this.repo.correctionsForStaff(auth.scope, staff.id, tx),
         ]);
         const target =
@@ -113,7 +115,7 @@ export class TimeCorrectionsUseCase {
   async inbox(ctx: UseCaseContext): Promise<TimeCorrectionInbox> {
     const auth = await this.access.authorize(ctx, [P.recordsRead, P.correctionsReview]);
     const [corrections, staff, timeZone] = await Promise.all([
-      this.repo.allCorrections(auth.scope),
+      this.repo.correctionsByStatus(auth.scope, "pending"),
       this.access.listStaff(auth.scope),
       this.access.timeZone(auth.scope),
     ]);
@@ -160,7 +162,7 @@ export class TimeCorrectionsUseCase {
         const decided = decideCorrection(current, input, auth.userId, this.now());
         if (decided.status === "approved" && decided.recordId) {
           const [records, corrections] = await Promise.all([
-            this.repo.recordsForStaff(auth.scope, decided.staffId, tx),
+            this.ownedRecords(auth.scope, decided.staffId, decided.recordId, tx),
             this.repo.correctionsForStaff(auth.scope, decided.staffId, tx),
           ]);
           const target = deriveEffectiveRecords(records, corrections).find(
@@ -220,6 +222,18 @@ export class TimeCorrectionsUseCase {
 
   private now() {
     return this.clock.now().toISOString();
+  }
+
+  /** The target record only, and only when it belongs to the staff member. */
+  private async ownedRecords(
+    scope: TimeScope,
+    staffId: string,
+    recordId: string,
+    tx: TransactionContext
+  ) {
+    return (await this.repo.recordsByIds(scope, [recordId], tx)).filter(
+      (record) => record.staffId === staffId
+    );
   }
 
   private metadata(correction: TimeCorrection) {

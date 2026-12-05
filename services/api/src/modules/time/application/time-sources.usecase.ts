@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
+import { createHash } from "node:crypto";
 import {
   SaveClockifyConnectionSchema,
   SetTimeStaffLinkSchema,
@@ -6,6 +7,7 @@ import {
   type TestTimeSourceResult,
   type TimeSourceConnection,
   type TimeSourceView,
+  type TimeStaffLink,
   type TimeStaffLinkResult,
 } from "@corely/contracts";
 import {
@@ -13,6 +15,7 @@ import {
   CLOCK_PORT_TOKEN,
   type AuditPort,
   type ClockPort,
+  type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
 import {
@@ -20,7 +23,11 @@ import {
   TimeAccessService,
   type TimeAuthorization,
 } from "./time-access.service";
-import { TIME_REPOSITORY, type TimeRepositoryPort } from "./ports/time-repository.port";
+import {
+  TIME_REPOSITORY,
+  type TimeRepositoryPort,
+  type TimeScope,
+} from "./ports/time-repository.port";
 import {
   TIME_SOURCE_CONNECTION,
   type ClockifyConnection,
@@ -35,6 +42,12 @@ import {
 import { freshnessOf } from "./time-views";
 
 const replayOk = (value: unknown) => typeof value === "object" && value !== null;
+
+/** Digest used only to compare replayed requests; the key itself is never stored. */
+const apiKeyDigest = (userId: string, apiKey: string) =>
+  createHash("sha256")
+    .update(JSON.stringify(["time-clockify-key", userId, apiKey]))
+    .digest("hex");
 
 /** Source management: connection, provider users, explicit staff links. */
 @Injectable()
@@ -79,10 +92,11 @@ export class TimeSourcesUseCase {
   ): Promise<TimeSourceConnection> {
     const initial = await this.access.authorize(ctx, [P.sourcesManage]);
     const input = SaveClockifyConnectionSchema.parse(body);
-    // The fingerprint records only whether a key was supplied, never the key itself.
+    // The fingerprint holds a keyed digest of the API key, never the key itself, so a replay
+    // with the same idempotency key but a different API key is rejected instead of ignored.
     const { commandKey, fingerprint } = this.access.commandIdentity(
       "connection",
-      { ...input, apiKey: Boolean(input.apiKey) },
+      { ...input, apiKey: input.apiKey ? apiKeyDigest(initial.userId, input.apiKey) : null },
       key,
       initial.userId
     );
@@ -195,6 +209,9 @@ export class TimeSourcesUseCase {
       }
       const staff = await this.access.staffMember(auth.scope, staffId, tx);
       const previous = links.find((link) => link.staffId === staffId) ?? null;
+      if (previous && previous.providerUserId !== input.providerUserId) {
+        await this.assertNoCorrectionsOnLink(auth.scope, previous, tx);
+      }
       let link = null;
       if (input.providerUserId === null) {
         await this.repo.deleteLink(auth.scope, staffId, tx);
@@ -239,6 +256,34 @@ export class TimeSourcesUseCase {
       await this.repo.saveReplay(auth.scope, commandKey, { fingerprint, result: { staffId } }, tx);
       return { staffId, link };
     });
+  }
+
+  /**
+   * Changing or removing a link re-attributes that Clockify user's records on the next sync.
+   * Pending or approved corrections on those records belong to the linked staff member, so the
+   * link stays fixed while any exist; reject or resolve them first.
+   */
+  private async assertNoCorrectionsOnLink(
+    scope: TimeScope,
+    link: TimeStaffLink,
+    tx: TransactionContext
+  ) {
+    const corrections = (await this.repo.correctionsForStaff(scope, link.staffId, tx)).filter(
+      (correction) => correction.recordId && correction.status !== "rejected"
+    );
+    if (corrections.length === 0) {
+      return;
+    }
+    const records = await this.repo.recordsByIds(
+      scope,
+      corrections.map((correction) => correction.recordId as string),
+      tx
+    );
+    if (records.some((record) => record.providerUserId === link.providerUserId)) {
+      throw new ConflictException(
+        "This staff member has pending or approved corrections on records from the linked Clockify user; the link cannot be changed"
+      );
+    }
   }
 
   private async credentials(

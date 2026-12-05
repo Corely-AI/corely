@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FileDown, History } from "lucide-react";
 import {
   TIME_EXPORT_MAX_PERIODS,
-  TimeMonthSchema,
   type CreateTimeExport,
   type TimeExportBatch,
   type TimeExportOverview,
@@ -32,8 +31,8 @@ import { ExportBatches } from "./time-export-batches";
 import { saveCsv, useTimePeriodScope } from "./time-period-api";
 import { PeriodStatusBadge, periodErrorKey } from "./time-period-shared";
 import { LoadError, MonthSwitcher } from "./time-shared";
-import { useTimeCommand } from "./use-working-time";
-import { currentMonth, formatDateTime, formatDuration, statusOf } from "./working-time-format";
+import { useRequestedMonth, useTimeCommand } from "./use-working-time";
+import { formatDateTime, formatDuration, statusOf } from "./working-time-format";
 
 type Ready = TimeExportOverview["ready"][number];
 
@@ -145,9 +144,7 @@ function ConfirmDialog({
 export function TimeExportsPage() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const [params, setParams] = useSearchParams();
-  const requested = TimeMonthSchema.safeParse(params.get("month"));
-  const month = requested.success ? requested.data : currentMonth();
+  const { requested, setMonth: selectMonth } = useRequestedMonth();
   const scope = useTimePeriodScope();
   const [selected, setSelected] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
@@ -155,8 +152,8 @@ export function TimeExportsPage() {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [downloadFailed, setDownloadFailed] = useState(false);
   const overview = useQuery({
-    queryKey: [...scope.queryKey, "exports", month],
-    queryFn: ({ signal }) => scope.requirePeriods().exports(month, signal),
+    queryKey: [...scope.queryKey, "exports", requested ?? "current"],
+    queryFn: ({ signal }) => scope.requirePeriods().exports(requested, signal),
     enabled: Boolean(scope.periods),
     retry: (count, error) => statusOf(error) >= 500 && count < 1,
     meta: { persist: false },
@@ -166,6 +163,7 @@ export function TimeExportsPage() {
     scope.queryKey
   );
   const data = overview.data;
+  const month = data?.month ?? requested;
   const readyIds = (data?.ready ?? []).map((item) => item.snapshotId).join(",");
 
   // Preselect every ready period (up to the batch limit) whenever the ready list changes.
@@ -174,9 +172,7 @@ export function TimeExportsPage() {
   }, [readyIds]);
 
   const setMonth = (value: string) => {
-    const next = new URLSearchParams(params);
-    next.set("month", value);
-    setParams(next, { replace: true });
+    selectMonth(value);
     setCreated(null);
     command.reset();
   };
@@ -291,7 +287,7 @@ export function TimeExportsPage() {
                     >
                       <Link
                         className="font-medium text-primary hover:underline"
-                        to={`/time/review/${encodeURIComponent(item.staffId)}?month=${month}`}
+                        to={`/time/review/${encodeURIComponent(item.staffId)}?month=${data.month}`}
                       >
                         {item.staffName}
                       </Link>
@@ -324,7 +320,7 @@ export function TimeExportsPage() {
           </section>
         </>
       )}
-      {confirming && (
+      {confirming && data && (
         <ConfirmDialog
           count={chosen.length}
           adjustments={chosen.filter((item) => item.kind === "adjustment").length}
@@ -333,7 +329,7 @@ export function TimeExportsPage() {
           onClose={() => setConfirming(false)}
           onConfirm={() =>
             command.mutate(
-              { month, snapshotIds: chosen.map((item) => item.snapshotId) },
+              { month: data.month, snapshotIds: chosen.map((item) => item.snapshotId) },
               {
                 onSuccess: (batch) => {
                   setConfirming(false);

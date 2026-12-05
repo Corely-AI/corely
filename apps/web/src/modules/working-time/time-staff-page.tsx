@@ -1,42 +1,35 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Clock } from "lucide-react";
-import { TimeMonthSchema } from "@corely/contracts";
 import { Button, Card, CardContent, EmptyState, LoadingSkeleton } from "@corely/ui";
 import { TimeDays } from "./time-days";
 import { PeriodReviewCard } from "./period-review-card";
 import { CorrectionHistory, FreshnessNotice, LoadError, MonthSwitcher } from "./time-shared";
-import { useWorkingTimeScope } from "./use-working-time";
-import { currentMonth, formatDuration, statusOf } from "./working-time-format";
+import { useRequestedMonth, useWorkingTimeScope } from "./use-working-time";
+import { formatDuration, statusOf } from "./working-time-format";
 
 /** Read-only staff month for reviewers: effective values, originals, flags and correction history. */
 export function TimeStaffPage() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const { staffId = "" } = useParams();
-  const [params, setParams] = useSearchParams();
-  const requested = TimeMonthSchema.safeParse(params.get("month"));
-  const month = requested.success ? requested.data : currentMonth();
+  const { requested, setMonth } = useRequestedMonth();
   const scope = useWorkingTimeScope();
   const query = useQuery({
-    queryKey: [...scope.queryKey, "staff", staffId, month],
-    queryFn: ({ signal }) => scope.requireClient().staffMonth(staffId, month, signal),
+    queryKey: [...scope.queryKey, "staff", staffId, requested ?? "current"],
+    queryFn: ({ signal }) => scope.requireClient().staffMonth(staffId, requested, signal),
     enabled: Boolean(scope.client && staffId),
     retry: (count, error) => statusOf(error) >= 500 && count < 1,
     meta: { persist: false },
   });
   const data = query.data;
-  const setMonth = (value: string) => {
-    const next = new URLSearchParams(params);
-    next.set("month", value);
-    setParams(next, { replace: true });
-  };
+  const month = data?.month ?? requested;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6 lg:p-8">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link to={`/time/review?month=${month}`}>
+        <Link to={month ? `/time/review?month=${month}` : "/time/review"}>
           <ArrowLeft className="mr-1 h-4 w-4" />
           {t("workingTime.backToReview")}
         </Link>
@@ -61,7 +54,7 @@ export function TimeStaffPage() {
           <PeriodReviewCard
             staffId={staffId}
             staffName={data.staff.displayName}
-            month={month}
+            month={data.month}
             locale={locale}
           />
           <Card>

@@ -6,13 +6,19 @@ import {
 } from "@corely/contracts";
 import { CLOCK_PORT_TOKEN, type ClockPort, type UseCaseContext } from "@corely/kernel";
 import { monthOf } from "../domain/time-zone";
-import { deriveEffectiveRecords, evaluateRecords, summarizeDays } from "../domain/working-time";
+import {
+  deriveEffectiveRecords,
+  evaluateRecords,
+  evaluationWindow,
+  summarizeDays,
+} from "../domain/working-time";
 import {
   TIME_PERMISSIONS as P,
   TimeAccessService,
   type TimeAuthorization,
 } from "./time-access.service";
 import { TIME_REPOSITORY, type TimeRepositoryPort } from "./ports/time-repository.port";
+import { staffWindowRecords, withCorrectionTargets } from "./time-month-records";
 import {
   TIME_SOURCE_CONNECTION,
   type TimeSourceConnectionPort,
@@ -54,14 +60,23 @@ export class TimeRecordsUseCase {
     const { month: requested } = TimeMonthQuerySchema.parse(query ?? {});
     const timeZone = await this.access.timeZone(auth.scope);
     const month = requested ?? monthOf(this.clock.now().getTime(), timeZone);
-    const [staff, records, corrections, links, state, connection] = await Promise.all([
+    const window = evaluationWindow(month, timeZone);
+    const [staff, pending, approved, links, state, connection] = await Promise.all([
       this.access.listStaff(auth.scope),
-      this.repo.allRecords(auth.scope),
-      this.repo.allCorrections(auth.scope),
+      this.repo.correctionsByStatus(auth.scope, "pending"),
+      this.repo.correctionsByStatus(auth.scope, "approved"),
       this.repo.links(auth.scope),
       this.repo.sourceState(auth.scope),
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
+    const corrections = [...pending, ...approved];
+    const records = await withCorrectionTargets(
+      this.repo,
+      auth.scope,
+      window,
+      corrections,
+      await this.repo.recordsBetween(auth.scope, window)
+    );
     const linked = new Set(links.map((link) => link.staffId));
     const evaluated = evaluateRecords(
       deriveEffectiveRecords(records, corrections),
@@ -112,16 +127,18 @@ export class TimeRecordsUseCase {
     const { month: requested } = TimeMonthQuerySchema.parse(query ?? {});
     const timeZone = await this.access.timeZone(auth.scope);
     const now = this.clock.now();
-    const [records, corrections, links, state, connection] = await Promise.all([
-      this.repo.recordsForStaff(auth.scope, staff.id),
+    const month = requested ?? monthOf(now.getTime(), timeZone);
+    const window = evaluationWindow(month, timeZone);
+    const [corrections, links, state, connection] = await Promise.all([
       this.repo.correctionsForStaff(auth.scope, staff.id),
       this.repo.links(auth.scope),
       this.repo.sourceState(auth.scope),
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
+    const records = await staffWindowRecords(this.repo, auth.scope, staff.id, window, corrections);
     return monthView({
       staff: { id: staff.id, displayName: staff.displayName },
-      month: requested ?? monthOf(now.getTime(), timeZone),
+      month,
       timeZone,
       linked: links.some((link) => link.staffId === staff.id),
       records,

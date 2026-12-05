@@ -13,6 +13,7 @@ import {
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
 import type {
+  TimeRange,
   TimeReplay,
   TimeRepositoryPort,
   TimeScope,
@@ -20,6 +21,9 @@ import type {
 } from "../application/ports/time-repository.port";
 
 // ext.kv layout (moduleId "time", scope "workspace:<workspaceId>:<bucket>"):
+// Queries use the Prisma `extKv` model directly because the shared ExtKvPort `list`/`delete`
+// accept neither a transaction nor JSON-path filters, which the locked Time transactions and
+// bounded window reads need. Single-key get/set still go through PrismaExtKvAdapter.
 //   records      key clockify:<entryId>   TimeRecord (unique per workspace, provider, entry)
 //   corrections  key <correctionId>       TimeCorrection
 //   links        key <staffId>            TimeStaffLink
@@ -75,23 +79,48 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
     );
   }
 
-  async recordsForStaff(scope: TimeScope, staffId: string, tx?: TransactionContext) {
-    return (await this.byPath(scope, "records", "staffId", staffId, tx)).map(parseRecord);
+  async recordsForStaffBetween(
+    scope: TimeScope,
+    staffId: string,
+    range: TimeRange,
+    tx?: TransactionContext
+  ) {
+    return this.records(scope, range, { path: ["staffId"], equals: staffId }, tx);
   }
 
-  async recordsForProviderUser(scope: TimeScope, providerUserId: string, tx?: TransactionContext) {
-    return (await this.byPath(scope, "records", "providerUserId", providerUserId, tx)).map(
-      parseRecord
-    );
+  async recordsForProviderUserBetween(
+    scope: TimeScope,
+    providerUserId: string,
+    range: TimeRange,
+    tx?: TransactionContext
+  ) {
+    return this.records(scope, range, { path: ["providerUserId"], equals: providerUserId }, tx);
   }
 
-  async allRecords(scope: TimeScope, tx?: TransactionContext) {
-    return (await this.list(scope, "records", tx)).map(parseRecord);
+  async recordsBetween(scope: TimeScope, range: TimeRange, tx?: TransactionContext) {
+    return this.records(scope, range, null, tx);
+  }
+
+  async recordsByIds(scope: TimeScope, ids: readonly string[], tx?: TransactionContext) {
+    if (ids.length === 0) {
+      return [];
+    }
+    const { tenantId, moduleId, scope: kvScope } = keyFor(scope, "records", "");
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: { tenantId, moduleId, scope: kvScope, key: { in: [...new Set(ids)] } },
+      select: { value: true },
+      orderBy: { key: "asc" },
+    });
+    return rows.map((row) => parseRecord(row.value));
   }
 
   async saveRecord(scope: TimeScope, record: TimeRecord, tx: TransactionContext) {
+    const value = TimeRecordSchema.parse(record) as TimeRecord;
+    // Denormalized latest source start, so month and sync windows are read with a JSON range
+    // filter instead of loading the whole workspace history. Stripped again on read.
+    const indexStartAt = value.revisions[value.revisions.length - 1].startAt;
     await this.kv.set(
-      { ...keyFor(scope, "records", record.id), value: TimeRecordSchema.parse(record) },
+      { ...keyFor(scope, "records", record.id), value: { ...value, indexStartAt } },
       tx
     );
   }
@@ -100,8 +129,12 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
     return (await this.byPath(scope, "corrections", "staffId", staffId, tx)).map(parseCorrection);
   }
 
-  async allCorrections(scope: TimeScope, tx?: TransactionContext) {
-    return (await this.list(scope, "corrections", tx)).map(parseCorrection);
+  async correctionsByStatus(
+    scope: TimeScope,
+    status: TimeCorrection["status"],
+    tx?: TransactionContext
+  ) {
+    return (await this.byPath(scope, "corrections", "status", status, tx)).map(parseCorrection);
   }
 
   async correction(scope: TimeScope, id: string, tx?: TransactionContext) {
@@ -169,6 +202,30 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
     return rows.map((row) => row.value);
   }
 
+  private async records(
+    scope: TimeScope,
+    range: TimeRange,
+    match: { path: string[]; equals: string } | null,
+    tx?: TransactionContext
+  ) {
+    const { tenantId, moduleId, scope: kvScope } = keyFor(scope, "records", "");
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: kvScope,
+        AND: [
+          { value: { path: ["indexStartAt"], gte: range.from } },
+          { value: { path: ["indexStartAt"], lt: range.to } },
+          ...(match ? [{ value: match }] : []),
+        ],
+      },
+      select: { value: true },
+      orderBy: { key: "asc" },
+    });
+    return rows.map((row) => parseRecord(row.value));
+  }
+
   private async byPath(
     scope: TimeScope,
     bucket: string,
@@ -186,5 +243,9 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
   }
 }
 
-const parseRecord = (value: unknown) => TimeRecordSchema.parse(value) as TimeRecord;
+const parseRecord = (value: unknown) => {
+  const record = { ...(value as Record<string, unknown>) };
+  delete record.indexStartAt;
+  return TimeRecordSchema.parse(record) as TimeRecord;
+};
 const parseCorrection = (value: unknown) => TimeCorrectionSchema.parse(value) as TimeCorrection;

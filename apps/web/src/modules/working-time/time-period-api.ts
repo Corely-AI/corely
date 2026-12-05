@@ -50,9 +50,10 @@ export function createTimePeriodClient(workspaceId: string) {
         await post(`${periodPath(staffId, value)}/return`, body, key)
       );
     },
-    async exports(value: string, signal?: AbortSignal) {
+    /** Without a month the API answers with the current month in the workspace time zone. */
+    async exports(value: string | undefined, signal?: AbortSignal) {
       return TimeExportOverviewSchema.parse(
-        await get(`/time/exports?month=${month(value)}`, signal)
+        await get(`/time/exports${value ? `?month=${month(value)}` : ""}`, signal)
       );
     },
     async createExport(body: CreateTimeExport, key: string) {

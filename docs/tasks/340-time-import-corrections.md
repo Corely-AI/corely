@@ -29,12 +29,18 @@ Canonical description: [Working time](../backend/working-time.md).
 Interpretations made where the decision left room:
 
 - Workspace time zone = tenant time zone (workspaces have none); fallback UTC.
-- A record's work date is the local date of its start; `breakOutsideWork` means a break outside
-  the REGULAR envelope of that work date; overlapping intervals are flagged but both counted.
+- A record's work date is the local date of its start; overlapping intervals are flagged but
+  both counted. `breakOutsideWork` ignores the work date: a break is flagged unless it lies
+  inside one work period (REGULAR intervals merged across gaps shorter than 11 hours, the German
+  daily rest period), so night-shift breaks after midnight are not flagged.
 - `reviewRequired` clears only when a newer correction based on the latest revision is approved.
-- Unknown Clockify entry types are counted as unsupported and skipped.
-- Relinking a staff member re-attributes records on the next sync.
-- Connection writes go through Integrations, outside the Time transaction (no shared tx there).
+- Unknown or unmappable Clockify entries, and ids over 150 characters, are counted as unsupported
+  and skipped, but still count as seen (never marked removed). Incomplete reads remove nothing.
+- Relinking a staff member re-attributes records on the next sync, so relinking or unlinking is
+  refused while pending or approved corrections exist on that link's records.
+- Connection writes go through Integrations, outside the Time transaction (no shared tx there);
+  the generic Integrations endpoints refuse `clockify` connections.
+- Month views without `?month=` use the current month in the workspace time zone.
 - No scheduled runner: Clockify's free plan has a low hourly request limit, and a cross-tenant job
   needs its own enumeration and backoff policy. Sync is manual for now.
 
@@ -57,6 +63,20 @@ container `corely-time-340-pg` (port 55491, database `time_test_340`), removed a
 | `pnpm --filter @corely/api time:clockify-proof` without credentials    | Exits 1 with a validation message before any network call. Not run against a live account.                                                             |
 | Platform/identity/integrations/people specs and AppModule DI smoke     | DI smoke passed; 4 failures in entitlement/menu int tests are identical on the unchanged base.                                                         |
 | `pnpm test:unit`                                                       | 2009 passed, 7 skipped, 5 failed: only the known Node 24 baseline failures in `guest-only.spec.tsx` (2) and `workspace-session-provider.spec.tsx` (3). |
+
+Review follow-up (6 December 2026, new commit on the same branch, fresh disposable container
+`corely-time-340-pg`, removed afterwards) for the ten findings of the independent PR review:
+bounded reads/evaluation, unsupported ids, paging end and incomplete reads, night-shift breaks,
+relink with corrections, generic Integrations writes, API-key replay, id length cap, secrets
+export and the browser-time-zone month default.
+
+| Command                                                                | Result                                                                                                                                               |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vitest run src/modules/time/__tests__/` with `TIME_TEST_DATABASE_URL` | 7 files, 51 tests passed (new `time-source-safety.int.test.ts` and new domain/client cases).                                                         |
+| `vitest run src/modules/integrations` (services/api)                   | 4 files, 14 tests passed, including new `owned-connection-kinds.spec.ts`.                                                                            |
+| `tsc --noEmit` for `services/api` and `apps/web`                       | Passed. `apps/e2e` has pre-existing TS6307 file-list errors outside `tests/time`.                                                                    |
+| ESLint and Prettier on changed files; `pnpm arch:check`                | No errors (only pre-existing non-null-assertion warnings in Integrations use cases); Prettier clean; architecture check passed.                      |
+| `apps/web` `vitest run src/modules/working-time`; Playwright time      | 3 tests passed; 2 journeys passed (the first now opens `/time/me` without a month and sees the API's month). Screenshots unchanged, not regenerated. |
 
 The repository's Prisma schema shows unrelated drift against migrations (accounting tables and
 index renames); `migrate dev --create-only` picked it up, so the migration was trimmed by hand.

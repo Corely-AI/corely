@@ -6,16 +6,6 @@ export function statusOf(error: unknown) {
     : 0;
 }
 
-export function currentMonth(timeZone?: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-  }).formatToParts(new Date());
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}`;
-}
-
 export function shiftMonth(month: string, delta: number) {
   const [year, value] = month.split("-").map(Number);
   const index = year * 12 + value - 1 + delta;

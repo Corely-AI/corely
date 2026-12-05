@@ -62,6 +62,8 @@ export function monthView(input: {
   showPrivate: (correction: TimeCorrection) => boolean;
   now: string;
 }): TimeMonthView {
+  // Records are already bounded to the month plus a margin; the margin only informs overlap and
+  // work-period flags at the month edges and is filtered out here.
   const views = evaluateRecords(
     deriveEffectiveRecords(input.records, input.corrections),
     input.timeZone

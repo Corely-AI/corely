@@ -10,8 +10,9 @@ import {
   type TransactionContext,
 } from "@corely/kernel";
 import { evaluatePeriod, reopenIfChanged, snapshotId } from "../domain/time-period";
-import { deriveEffectiveRecords, evaluateRecords } from "../domain/working-time";
+import { deriveEffectiveRecords, evaluateRecords, evaluationWindow } from "../domain/working-time";
 import { TimeAccessService } from "./time-access.service";
+import { staffWindowRecords } from "./time-month-records";
 import {
   TIME_REPOSITORY,
   type TimeRepositoryPort,
@@ -50,19 +51,22 @@ export class TimePeriodStateService {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  /** Load one staff member's records once and evaluate any of their months. */
-  async evaluator(scope: TimeScope, staffId: string, tx?: TransactionContext) {
-    const [records, corrections, timeZone] = await Promise.all([
-      this.repo.recordsForStaff(scope, staffId, tx),
+  /**
+   * Evaluate exactly one month with the same bounded reads as the month views: records starting
+   * in the month plus the evaluation margin, and records that corrections move into it.
+   */
+  async evaluateMonth(scope: TimeScope, staffId: string, month: string, tx?: TransactionContext) {
+    const [corrections, timeZone] = await Promise.all([
       this.repo.correctionsForStaff(scope, staffId, tx),
       this.access.timeZone(scope),
     ]);
+    const window = evaluationWindow(month, timeZone);
+    const records = await staffWindowRecords(this.repo, scope, staffId, window, corrections, tx);
     const effective = deriveEffectiveRecords(records, corrections);
     const views = evaluateRecords(effective, timeZone);
     return {
       timeZone,
-      evaluate: (month: string) =>
-        evaluatePeriod({ staffId, month, timeZone, effective, views, corrections }),
+      evaluation: evaluatePeriod({ staffId, month, timeZone, effective, views, corrections }),
     };
   }
 
@@ -86,14 +90,14 @@ export class TimePeriodStateService {
       if (approved.length === 0) {
         continue;
       }
-      const { evaluate } = await this.evaluator(scope, staffId, tx);
       for (const period of approved) {
+        const { evaluation } = await this.evaluateMonth(scope, staffId, period.month, tx);
         const id = snapshotId(staffId, period.month, period.latestApprovalVersion);
         const snapshot = await this.periods.snapshot(scope, id, tx);
         const next = reopenIfChanged(
           period,
           snapshot?.snapshotHash ?? "",
-          evaluate(period.month).contentHash,
+          evaluation.contentHash,
           reason,
           { actorUserId: actor.userId, now: this.clock.now().toISOString() }
         );

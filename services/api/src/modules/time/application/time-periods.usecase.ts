@@ -129,8 +129,13 @@ export class TimePeriodsUseCase {
       key,
       ctx,
       async (auth, period, tx, input) => {
-        const { evaluate } = await this.state.evaluator(auth.scope, staffId, tx);
-        const { period: next, snapshot } = approvePeriod(period, evaluate(period.month), input, {
+        const { evaluation } = await this.state.evaluateMonth(
+          auth.scope,
+          staffId,
+          period.month,
+          tx
+        );
+        const { period: next, snapshot } = approvePeriod(period, evaluation, input, {
           workspaceId: auth.scope.workspaceId,
           reviewerUserId: auth.userId,
           ownPeriod: await this.isOwn(auth, staffId, tx),
@@ -259,8 +264,7 @@ export class TimePeriodsUseCase {
     options: { canReview: boolean; ownPeriod: boolean; showNotes: boolean },
     tx?: TransactionContext
   ): Promise<TimePeriodView> {
-    const { timeZone, evaluate } = await this.state.evaluator(scope, staffId, tx);
-    const evaluation = evaluate(month);
+    const { timeZone, evaluation } = await this.state.evaluateMonth(scope, staffId, month, tx);
     const period =
       (await this.periods.period(scope, staffId, month, tx)) ??
       openPeriod(scope.workspaceId, staffId, month);
