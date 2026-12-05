@@ -2739,6 +2739,7 @@
       "company": "{{name}} · {{version}}",
       "confirmAccountant": "The company’s accountant confirmed this accounting regime for fiscal year {{year}}.",
       "setupDenied": "You need accounting setup permission to configure this ledger.",
+      "loadFailed": "Accounting information could not be loaded.",
       "profileSummary": "Fiscal year {{year}} · {{version}}",
       "next": "Corely creates the Circular 133 chart and fiscal periods for {{year}}. Next, review and approve the opening balances.",
       "openingTitle": "Opening balances",
@@ -4411,6 +4412,7 @@
       "reason": "Review reason",
       "invalid": "Enter whole-đồng amounts and a review reason.",
       "saveFailed": "The review could not be saved. Check the bill and evidence, then try again.",
+      "saveConflict": "The bill or VAT review changed. Close this form and open it again to review the latest decision.",
       "save": "Save review"
     },
     "supplierInvoice": {

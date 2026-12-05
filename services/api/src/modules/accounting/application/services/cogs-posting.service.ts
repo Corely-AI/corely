@@ -4,14 +4,20 @@ import { CreateJournalEntryUseCase } from "../use-cases/create-journal-entry.use
 import {
   JOURNAL_ENTRY_REPO_PORT,
   LEDGER_ACCOUNT_REPO_PORT,
+  ACCOUNTING_SETTINGS_REPO_PORT,
 } from "../ports/accounting-repository.port";
 import type {
   JournalEntryRepoPort,
   LedgerAccountRepoPort,
+  AccountingSettingsRepoPort,
 } from "../ports/accounting-repository.port";
 import type { TransactionContext } from "@corely/kernel";
-import type { CreateJournalEntryInput } from "@corely/contracts";
+import { currencyMinorUnitDigits, type CreateJournalEntryInput } from "@corely/contracts";
 import type { UseCaseContext } from "@corely/kernel";
+import {
+  WORKSPACE_REPOSITORY_PORT,
+  type WorkspaceRepositoryPort,
+} from "../../../workspaces/public";
 import { AUTO_COGS_TAG } from "../../domain/stock-cost-tag";
 
 /**
@@ -30,7 +36,11 @@ export class CogsPostingService {
     @Inject("LoggerPort") private readonly logger: LoggerPort,
     private readonly createJournalEntry: CreateJournalEntryUseCase,
     @Inject(LEDGER_ACCOUNT_REPO_PORT) private readonly accountRepo: LedgerAccountRepoPort,
-    @Inject(JOURNAL_ENTRY_REPO_PORT) private readonly journalRepo: JournalEntryRepoPort
+    @Inject(JOURNAL_ENTRY_REPO_PORT) private readonly journalRepo: JournalEntryRepoPort,
+    @Inject(ACCOUNTING_SETTINGS_REPO_PORT)
+    private readonly settingsRepo: Pick<AccountingSettingsRepoPort, "findByTenant">,
+    @Inject(WORKSPACE_REPOSITORY_PORT)
+    private readonly workspaceRepo: Pick<WorkspaceRepositoryPort, "getWorkspaceById">
   ) {}
 
   hasInvoicePosting(
@@ -60,16 +70,21 @@ export class CogsPostingService {
         unitCostCents?: number | null; // From lot or default cost
       }>;
       currency: string;
+      legalEntityId?: string | null;
     },
     ctx: UseCaseContext,
     tx?: TransactionContext
   ): Promise<{ journalEntryId: string | null; error?: string }> {
-    const tenantId = ctx.tenantId!;
+    const tenantId = ctx.tenantId;
+    if (!tenantId) {
+      return { journalEntryId: null, error: "Invoice stock costing requires a tenant." };
+    }
 
     try {
       // Calculate total COGS
       let totalCogsCents = 0;
       const lineDetails: string[] = [];
+      const base = 10 ** currencyMinorUnitDigits(params.currency);
 
       for (const line of params.lines) {
         const unitCost = line.unitCostCents || 0;
@@ -78,7 +93,7 @@ export class CogsPostingService {
 
         if (lineCogs > 0) {
           lineDetails.push(
-            `${line.productName} (${line.quantity} units @ ${unitCost / 100} ${params.currency})`
+            `${line.productName} (${line.quantity} units @ ${unitCost / base} ${params.currency})`
           );
         }
       }
@@ -92,9 +107,35 @@ export class CogsPostingService {
         return { journalEntryId: null };
       }
 
+      const settings = await this.settingsRepo.findByTenant(tenantId, tx);
+      const profile = settings?.reportingProfile;
+      let postingContext = ctx;
+      if (profile) {
+        const workspace = ctx.workspaceId
+          ? await this.workspaceRepo.getWorkspaceById(tenantId, ctx.workspaceId, tx)
+          : null;
+        if (
+          !workspace ||
+          workspace.tenantId !== tenantId ||
+          workspace.legalEntityId !== profile.legalEntityId ||
+          (params.legalEntityId && params.legalEntityId !== workspace.legalEntityId)
+        ) {
+          return {
+            journalEntryId: null,
+            error: "The invoice workspace does not belong to this accounting legal entity.",
+          };
+        }
+        postingContext = {
+          ...ctx,
+          metadata: { ...ctx.metadata, accountingLegalEntityId: workspace.legalEntityId },
+        };
+      }
+
       // Find COGS and Inventory accounts
       const cogsAccount = await this.accountRepo.findBySystemKey(tenantId, "COGS", tx);
-      const inventoryAccount = await this.accountRepo.findByCode(tenantId, "1500", tx); // Standard inventory account
+      const inventoryAccount =
+        (profile ? await this.accountRepo.findBySystemKey(tenantId, "Inventory", tx) : null) ??
+        (await this.accountRepo.findByCode(tenantId, "1500", tx));
 
       if (!cogsAccount) {
         this.logger.error("COGS account not found - cannot post COGS", { tenantId });
@@ -136,7 +177,7 @@ export class CogsPostingService {
           },
         ],
       };
-      const result = await this.createJournalEntry.create(input, ctx, tx);
+      const result = await this.createJournalEntry.create(input, postingContext, tx);
 
       if (result.ok === false) {
         this.logger.error("Failed to create COGS journal entry", {
@@ -185,6 +226,7 @@ export class CogsPostingService {
         unitCostCents: number;
       }>;
       currency: string;
+      legalEntityId?: string | null;
     },
     ctx: UseCaseContext,
     tx?: TransactionContext
@@ -204,6 +246,7 @@ export class CogsPostingService {
         invoiceDate: params.invoiceDate,
         lines,
         currency: params.currency,
+        legalEntityId: params.legalEntityId,
       },
       ctx,
       tx

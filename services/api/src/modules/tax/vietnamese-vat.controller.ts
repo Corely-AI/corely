@@ -57,7 +57,8 @@ export class VietnameseVatController {
       ctx.tenantId,
       ctx.workspaceId,
       ctx.userId,
-      VietnameseVatProfileSetupInputSchema.parse(body)
+      VietnameseVatProfileSetupInputSchema.parse(body),
+      ctx.idempotencyKey
     );
     return { profile: stored.profile };
   }

@@ -83,6 +83,13 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
     }
     const { supplierPartyId, billDate, currency } = vendorBill;
 
+    if (currency === "VND") {
+      const ledger = await this.services.accounting.getSetupStatus.getStatus(tenantId);
+      if (ledger.settings?.reportingProfile) {
+        return err(new ConflictError("Use Vietnamese supplier posting for this pilot bill."));
+      }
+    }
+
     let settings = await this.services.settingsRepo.findByTenant(tenantId);
     if (!settings) {
       settings = PurchasingSettingsAggregate.createDefault({

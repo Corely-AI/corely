@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { createIdempotencyKey } from "@corely/api-client";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { AccountingPeriodDto } from "@corely/contracts";
@@ -37,9 +38,18 @@ export function AccountingPeriodsPage() {
       </Button>
       <h1 className="text-3xl font-bold">{t("accounting.operations.periods")}</h1>
       {periods.error ? (
-        <p role="alert" className="text-destructive">
-          {periods.error.message}
-        </p>
+        <div className="space-y-2">
+          <p role="alert" className="text-destructive">
+            {periods.error.message}
+          </p>
+          <Button
+            variant="outline"
+            disabled={periods.isFetching}
+            onClick={() => void periods.refetch()}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
       ) : !periods.data?.length ? (
         <p>{t("accounting.operations.noPeriods")}</p>
       ) : (
@@ -126,10 +136,17 @@ function PeriodChangeDialog({
   const action = period.status === "Open" ? "close" : "reopen";
   const change = action === "close" ? close : reopen;
   const [reason, setReason] = useState("");
+  const requests = useRef(new Map<string, string>());
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!change.isPending && reason.trim().length >= 10) {
-      change.mutate({ periodId: period.id, reason: reason.trim() }, { onSuccess: onDismiss });
+    const confirmedReason = reason.trim();
+    if (!change.isPending && confirmedReason.length >= 10) {
+      const idempotencyKey = requests.current.get(confirmedReason) ?? createIdempotencyKey();
+      requests.current.set(confirmedReason, idempotencyKey);
+      change.mutate(
+        { periodId: period.id, reason: confirmedReason, idempotencyKey },
+        { onSuccess: onDismiss }
+      );
     }
   };
 
@@ -137,7 +154,9 @@ function PeriodChangeDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !change.isPending) {onDismiss();}
+        if (!open && !change.isPending) {
+          onDismiss();
+        }
       }}
     >
       <DialogContent>

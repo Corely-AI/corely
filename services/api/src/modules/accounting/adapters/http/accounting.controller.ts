@@ -11,6 +11,7 @@ import {
   HttpException,
   HttpStatus,
 } from "@nestjs/common";
+import { z } from "zod";
 import { AccountingApplication } from "../../application/accounting.application";
 import { AccountingLedgerQueries } from "../../application/use-cases/accounting-ledger-queries";
 import { OpeningBalancesService } from "../../application/services/opening-balances.service";
@@ -46,6 +47,28 @@ import {
   UpdateAccountingSettingsInputSchema,
 } from "@corely/contracts";
 import { isOk } from "@corely/kernel";
+
+function accountingCommandBody(body: unknown, req: AccountingRequest) {
+  const parsed = body as Record<string, unknown> | undefined;
+  return {
+    ...parsed,
+    idempotencyKey:
+      req.get("Idempotency-Key") ?? req.get("X-Idempotency-Key") ?? parsed?.idempotencyKey,
+  };
+}
+
+const listAccountsHttpQuery = ListLedgerAccountsInputSchema.extend({
+  isActive: z.preprocess((value) => {
+    if (value === "true" || value === "false") {
+      return value === "true";
+    }
+    return value;
+  }, ListLedgerAccountsInputSchema.shape.isActive),
+  limit: z.preprocess(
+    (value) => (typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value),
+    ListLedgerAccountsInputSchema.shape.limit
+  ),
+});
 
 @Controller("accounting")
 @AllowSurfaces("platform")
@@ -103,7 +126,7 @@ export class AccountingController {
   // ===== Accounts =====
   @Get("accounts")
   async listAccounts(@Query() query: unknown, @Req() req: AccountingRequest) {
-    const input = ListLedgerAccountsInputSchema.parse(query);
+    const input = listAccountsHttpQuery.parse(query);
     const result = await this.app.listLedgerAccounts.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
       throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
@@ -159,10 +182,10 @@ export class AccountingController {
   @Post("journal-entries")
   @RequirePermission(accountingPermissions.manage)
   async createEntry(@Body() body: unknown, @Req() req: AccountingRequest) {
-    const input = CreateJournalEntryInputSchema.parse(body);
+    const input = CreateJournalEntryInputSchema.parse(accountingCommandBody(body, req));
     const result = await this.app.createJournalEntry.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }
@@ -281,12 +304,12 @@ export class AccountingController {
     @Req() req: AccountingRequest
   ) {
     const input = ClosePeriodInputSchema.parse({
-      ...(body as Record<string, unknown>),
+      ...accountingCommandBody(body, req),
       periodId,
     });
     const result = await this.app.closePeriod.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }
@@ -299,12 +322,12 @@ export class AccountingController {
     @Req() req: AccountingRequest
   ) {
     const input = ReopenPeriodInputSchema.parse({
-      ...(body as Record<string, unknown>),
+      ...accountingCommandBody(body, req),
       periodId,
     });
     const result = await this.app.reopenPeriod.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }
@@ -315,7 +338,7 @@ export class AccountingController {
     const input = UpdateAccountingSettingsInputSchema.parse(body);
     const result = await this.app.updateSettings.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }

@@ -1,5 +1,6 @@
 import {
   BaseUseCase,
+  ConflictError,
   NotFoundError,
   RequireTenant,
   ValidationError,
@@ -11,7 +12,7 @@ import {
 import type { ReopenPeriodInput, ReopenPeriodOutput } from "@corely/contracts";
 import { mapPeriodToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
-import { withAccountingLedger } from "./ledger-command";
+import { withReplayableAccountingCommand } from "./ledger-command";
 
 @RequireTenant()
 export class ReopenPeriodUseCase extends BaseUseCase<ReopenPeriodInput, ReopenPeriodOutput> {
@@ -23,39 +24,45 @@ export class ReopenPeriodUseCase extends BaseUseCase<ReopenPeriodInput, ReopenPe
     input: ReopenPeriodInput,
     ctx: UseCaseContext
   ): Promise<Result<ReopenPeriodOutput, UseCaseError>> {
-    return withAccountingLedger(this.deps, ctx, async ({ tenantId, userId, tx }) => {
-      const period = await this.deps.periodRepo.findById(tenantId, input.periodId, tx);
-      if (!period) {
-        throw new NotFoundError("Period not found");
-      }
-      if (period.status === "Open") {
+    return withReplayableAccountingCommand(
+      this.deps,
+      ctx,
+      "reopen-period",
+      input,
+      async ({ tenantId, userId, tx }) => {
+        const period = await this.deps.periodRepo.findById(tenantId, input.periodId, tx);
+        if (!period) {
+          throw new NotFoundError("Period not found");
+        }
+        if (period.status === "Open") {
+          throw new ConflictError("This accounting period is already open.");
+        }
+        if (input.reason.trim().length < 10) {
+          throw new ValidationError(
+            "A reason with at least 10 characters is required to reopen this period."
+          );
+        }
+        const now = this.deps.clock.now();
+        period.reopen(now);
+        await this.deps.periodRepo.save(period, tx);
+        await this.deps.audit.log(
+          {
+            tenantId,
+            userId,
+            action: "accounting.period.reopened",
+            entityType: "AccountingPeriod",
+            entityId: period.id,
+            metadata: {
+              fiscalYearId: period.fiscalYearId,
+              reason: input.reason.trim(),
+              changedAt: now.toISOString(),
+            },
+          },
+          tx
+        );
+
         return ok({ period: mapPeriodToDto(period) });
       }
-      if (input.reason.trim().length < 10) {
-        throw new ValidationError(
-          "A reason with at least 10 characters is required to reopen this period."
-        );
-      }
-      const now = this.deps.clock.now();
-      period.reopen(now);
-      await this.deps.periodRepo.save(period, tx);
-      await this.deps.audit.log(
-        {
-          tenantId,
-          userId,
-          action: "accounting.period.reopened",
-          entityType: "AccountingPeriod",
-          entityId: period.id,
-          metadata: {
-            fiscalYearId: period.fiscalYearId,
-            reason: input.reason.trim(),
-            changedAt: now.toISOString(),
-          },
-        },
-        tx
-      );
-
-      return ok({ period: mapPeriodToDto(period) });
-    });
+    );
   }
 }

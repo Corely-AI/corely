@@ -16,7 +16,10 @@ export const LockTaxSnapshotInputSchema = z.object({
   sourceId: z.string(),
   jurisdiction: z.string().default("DE"),
   documentDate: z.string().datetime(),
-  currency: z.string().default("EUR"),
+  currency: z
+    .string()
+    .default("EUR")
+    .describe("New VND tax evidence is recorded by invoice issuance or supplier VAT review."),
   customer: CustomerTaxInfoSchema.optional().nullable(),
   lines: z.array(TaxLineInputSchema).min(1),
   idempotencyKey: z.string().optional(),

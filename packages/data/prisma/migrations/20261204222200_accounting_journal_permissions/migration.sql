@@ -1,12 +1,13 @@
-BEGIN;
-
-CREATE UNIQUE INDEX "JournalEntry_tenantId_entryNumber_key"
-  ON accounting."JournalEntry" ("tenantId", "entryNumber");
-
-DROP INDEX accounting."JournalEntry_entryNumber_key";
-
 -- Default finance roles retain journal and period access on established ledgers.
 -- Existing explicit denials and custom-role grants stay in place.
+WITH ledger_tenants AS (
+  SELECT "tenantId" FROM accounting."AccountingSettings"
+  UNION
+  SELECT workspace."tenantId"
+  FROM platform."Workspace" AS workspace
+  JOIN accounting."AccountingSettings" AS settings ON settings."tenantId" = workspace."id"
+  WHERE workspace."deletedAt" IS NULL
+)
 INSERT INTO identity."RolePermissionGrant" ("id", "tenantId", "roleId", "permissionKey", "effect")
 SELECT
   gen_random_uuid()::text,
@@ -15,7 +16,7 @@ SELECT
   permission."key",
   'ALLOW'::identity."PermissionEffect"
 FROM identity."Role" AS role
-JOIN accounting."AccountingSettings" AS settings ON settings."tenantId" = role."tenantId"
+JOIN ledger_tenants ON ledger_tenants."tenantId" = role."tenantId"
 JOIN identity."RolePermissionGrant" AS grant_record
   ON grant_record."tenantId" = role."tenantId"
   AND grant_record."roleId" = role."id"
@@ -28,5 +29,3 @@ WHERE role."isSystem"
   AND role."scope" = 'TENANT'
   AND role."systemKey" IN ('OWNER', 'ADMIN', 'ACCOUNTANT')
 ON CONFLICT ("tenantId", "roleId", "permissionKey") DO NOTHING;
-
-COMMIT;

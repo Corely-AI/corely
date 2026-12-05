@@ -169,6 +169,7 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
     expect(storedBill.lines[0]?.unitCostMinor?.toString()).toBe("5000000001");
     expect(await basis.read({ tenantId, workspaceId, billId: bill.id })).toMatchObject({
       grossMinor: 5_000_000_001,
+      lines: [{ unitCostMinor: 5_000_000_001 }],
     });
     const posting = new VietnameseVendorBillPosting({
       entitlements: { isAppEnabled: async () => true },

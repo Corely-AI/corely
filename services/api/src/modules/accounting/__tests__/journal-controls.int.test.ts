@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
+import {
+  PrismaAuditAdapter,
+  PrismaIdempotencyAdapter,
+  PrismaService,
+  PrismaUnitOfWork,
+} from "@corely/data";
 import {
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
@@ -42,14 +47,20 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
   afterAll(async () => {
     const scope = { tenantId: { in: tenantIds } };
     try {
+      await prisma.idempotencyKey.deleteMany({
+        where: { OR: tenantIds.map((tenantId) => ({ key: { contains: tenantId } })) },
+      });
       await prisma.auditLog.deleteMany({ where: scope });
       await prisma.journalEntry.deleteMany({ where: scope });
       await prisma.ledgerAccount.deleteMany({ where: scope });
       await prisma.accountingPeriod.deleteMany({ where: scope });
       await prisma.accountingSettings.deleteMany({ where: scope });
     } finally {
-      await prisma.$disconnect();
-      vi.unstubAllEnvs();
+      try {
+        await prisma.onModuleDestroy();
+      } finally {
+        vi.unstubAllEnvs();
+      }
     }
   });
 
@@ -69,6 +80,7 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
       setupRepo: new PrismaAccountingSetupRepository(prisma),
       clock: new FixedClock(now),
       audit: new PrismaAuditAdapter(prisma),
+      commands: new PrismaIdempotencyAdapter(prisma),
       ledgerTransaction: new PrismaAccountingLedgerTransaction(
         prisma,
         new PrismaUnitOfWork(prisma)
@@ -106,35 +118,35 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
       throw new Error("Missing fixture settings, accounts or period.");
     }
     const create = new CreateJournalEntryUseCase(deps);
-    const draft = async (postingDate: string) =>
-      unwrap(
-        await create.execute(
-          {
-            postingDate,
-            sourceType: "Invoice",
-            sourceId: "synthetic-invoice",
-            sourceRef: "VN-TEST-1",
-            memo: "Service sale",
-            lines: [
-              {
-                ledgerAccountId: debit.id,
-                direction: "Debit",
-                amountCents: 2_500_000_001,
-                currency: "VND",
-              },
-              {
-                ledgerAccountId: credit.id,
-                direction: "Credit",
-                amountCents: 2_500_000_001,
-                currency: "VND",
-              },
-            ],
-          },
-          ctx
-        )
-      ).entry;
+    const requestDraft = (postingDate: string, idempotencyKey?: string, memo = "Service sale") =>
+      create.execute(
+        {
+          postingDate,
+          sourceType: "Invoice",
+          sourceId: "synthetic-invoice",
+          sourceRef: "VN-TEST-1",
+          idempotencyKey,
+          memo,
+          lines: [
+            {
+              ledgerAccountId: debit.id,
+              direction: "Debit",
+              amountCents: 2_500_000_001,
+              currency: "VND",
+            },
+            {
+              ledgerAccountId: credit.id,
+              direction: "Credit",
+              amountCents: 2_500_000_001,
+              currency: "VND",
+            },
+          ],
+        },
+        ctx
+      );
+    const draft = async (postingDate: string) => unwrap(await requestDraft(postingDate)).entry;
 
-    return { tenantId, ctx, deps, draft, debit, period };
+    return { tenantId, ctx, deps, draft, requestDraft, debit, period };
   }
 
   it("rolls back lines, sequence and posted state when the audit write fails", async () => {
@@ -213,6 +225,87 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
     expect(unwrap(await post.execute({ entryId: lateEntry.id }, ctx)).entry.status).toBe("Posted");
   });
 
+  it("replays the recorded period decision without changing a later decision", async () => {
+    const { ctx, deps, period } = await fixture();
+    const close = new ClosePeriodUseCase(deps);
+    const reopen = new ReopenPeriodUseCase(deps);
+    const selection = { periodId: period.id, confirmation: true as const };
+    const firstClose = {
+      ...selection,
+      reason: "Reconciled supporting records",
+      idempotencyKey: randomUUID(),
+    };
+    const firstReopen = {
+      ...selection,
+      reason: "Correct supporting schedule",
+      idempotencyKey: randomUUID(),
+    };
+    const secondClose = {
+      ...selection,
+      reason: "Completed updated reconciliation",
+      idempotencyKey: randomUUID(),
+    };
+
+    expect(await close.execute(selection, ctx)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR" },
+    });
+    const closed = unwrap(await close.execute(firstClose, ctx));
+    expect(
+      await close.execute({ ...secondClose, idempotencyKey: firstClose.idempotencyKey }, ctx)
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(await close.execute(secondClose, ctx)).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    const opened = unwrap(await reopen.execute(firstReopen, ctx));
+    expect(unwrap(await close.execute(firstClose, ctx))).toEqual(closed);
+    expect((await deps.periodRepo.findById(ctx.tenantId, period.id))?.status).toBe("Open");
+    expect(
+      await reopen.execute({ ...firstReopen, idempotencyKey: randomUUID() }, ctx)
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+
+    unwrap(await close.execute(secondClose, ctx));
+    expect(unwrap(await reopen.execute(firstReopen, ctx))).toEqual(opened);
+    expect((await deps.periodRepo.findById(ctx.tenantId, period.id))?.status).toBe("Closed");
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: period.id, action: "accounting.period.closed" },
+      })
+    ).toBe(2);
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: period.id, action: "accounting.period.reopened" },
+      })
+    ).toBe(1);
+  });
+
+  it("replays concurrent draft retries and numbers separate ledgers independently", async () => {
+    const first = await fixture();
+    const second = await fixture();
+    const key = randomUUID();
+    const date = "2026-12-01";
+    const [initial, repeated] = await Promise.all([
+      first.requestDraft(date, key),
+      first.requestDraft(date, key),
+    ]);
+    const original = unwrap(initial).entry;
+    expect(unwrap(repeated).entry.id).toBe(original.id);
+    expect(await first.requestDraft(date, key, "Different transaction")).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(await prisma.journalEntry.count({ where: { tenantId: first.tenantId } })).toBe(1);
+    const other = unwrap(await second.requestDraft(date, key)).entry;
+    expect(other.id).not.toBe(original.id);
+
+    const post = new PostJournalEntryUseCase(first.deps);
+    const posted = unwrap(await post.execute({ entryId: original.id }, first.ctx)).entry;
+    const separatelyPosted = unwrap(await post.execute({ entryId: other.id }, second.ctx)).entry;
+    expect(posted.entryNumber).toBe("JE000001");
+    expect(separatelyPosted.entryNumber).toBe("JE000001");
+  });
+
   it("retains the original month's source and balances after one later reversal", async () => {
     const { deps, ctx, draft, debit } = await fixture();
     const post = new PostJournalEntryUseCase(deps);
@@ -224,6 +317,10 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
       reversalDate: "2026-12-01",
       reversalMemo: "Correct duplicate posting",
     };
+    expect(await reverse.execute({ ...input, reversalDate: "2026-11-31" }, ctx)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR" },
+    });
     const results = await Promise.all([reverse.execute(input, ctx), reverse.execute(input, ctx)]);
     const [first, second] = results.map((result) => unwrap(result));
     expect(first.reversalEntry.id).toBe(second.reversalEntry.id);

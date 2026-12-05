@@ -1,5 +1,6 @@
 import {
   BaseUseCase,
+  NotFoundError,
   type UseCaseContext,
   type UseCaseError,
   type Result,
@@ -29,21 +30,26 @@ export class UpdateAccountingSettingsUseCase extends BaseUseCase<
     input: UpdateAccountingSettingsInput,
     ctx: UseCaseContext
   ): Promise<Result<UpdateAccountingSettingsOutput, UseCaseError>> {
-    return withAccountingLedger(this.deps, ctx, async ({ settings, tx }) => {
-      if (settings.reportingProfile && input.periodLockingEnabled === false) {
-        return err(new ValidationError("Period locking is required for the Vietnamese ledger."));
-      }
+    return withAccountingLedger(
+      this.deps,
+      ctx,
+      async ({ settings, tx }) => {
+        if (settings.reportingProfile && input.periodLockingEnabled === false) {
+          return err(new ValidationError("Period locking is required for the Vietnamese ledger."));
+        }
 
-      const now = this.deps.clock.now();
-      settings.updateSettings({
-        periodLockingEnabled: input.periodLockingEnabled,
-        entryNumberPrefix: input.entryNumberPrefix,
-        now,
-      });
+        const now = this.deps.clock.now();
+        settings.updateSettings({
+          periodLockingEnabled: input.periodLockingEnabled,
+          entryNumberPrefix: input.entryNumberPrefix,
+          now,
+        });
 
-      await this.deps.settingsRepo.save(settings, tx);
+        await this.deps.settingsRepo.save(settings, tx);
 
-      return ok({ settings: mapSettingsToDto(settings) });
-    });
+        return ok({ settings: mapSettingsToDto(settings) });
+      },
+      () => new NotFoundError("Accounting settings not found")
+    );
   }
 }
