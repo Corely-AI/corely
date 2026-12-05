@@ -113,9 +113,7 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
         { tenantId: workspaceId, reportId: filingId, meta, expectedUpdatedAt: report.updatedAt },
         tx
       );
-      for (const snapshot of snapshots) {
-        await this.snapshots.upsert(snapshot, tx);
-      }
+      await this.snapshots.upsertMany(snapshots, tx);
       await this.outbox.enqueue(
         {
           eventType: "TaxFilingRecalculated",

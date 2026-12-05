@@ -13,7 +13,7 @@ import type {
   UpdateAccountingSettingsInput,
   UpdateAccountingSettingsOutput,
 } from "@corely/contracts";
-import type { BaseDeps } from "./accounting-use-case.deps";
+import { withLedgerConfiguration, type LedgerConfigurationDeps } from "./ledger-configuration";
 import { mapSettingsToDto } from "../mappers/accounting.mapper";
 
 @RequireTenant()
@@ -21,7 +21,7 @@ export class UpdateAccountingSettingsUseCase extends BaseUseCase<
   UpdateAccountingSettingsInput,
   UpdateAccountingSettingsOutput
 > {
-  constructor(protected readonly deps: BaseDeps) {
+  constructor(protected readonly deps: LedgerConfigurationDeps) {
     super({ logger: deps.logger });
   }
 
@@ -29,22 +29,24 @@ export class UpdateAccountingSettingsUseCase extends BaseUseCase<
     input: UpdateAccountingSettingsInput,
     ctx: UseCaseContext
   ): Promise<Result<UpdateAccountingSettingsOutput, UseCaseError>> {
-    const tenantId = ctx.tenantId!;
+    return withLedgerConfiguration(this.deps, ctx, async (_tenantId, settings, tx) => {
+      if (!settings) {
+        return err(new NotFoundError("Accounting settings not found"));
+      }
+      if (settings.reportingProfile && input.periodLockingEnabled === false) {
+        return err(new ValidationError("Period locking is required for the Vietnamese ledger."));
+      }
 
-    const settings = await this.deps.settingsRepo.findByTenant(tenantId);
-    if (!settings) {
-      return err(new NotFoundError("Accounting settings not found"));
-    }
+      const now = this.deps.clock.now();
+      settings.updateSettings({
+        periodLockingEnabled: input.periodLockingEnabled,
+        entryNumberPrefix: input.entryNumberPrefix,
+        now,
+      });
 
-    const now = this.deps.clock.now();
-    settings.updateSettings({
-      periodLockingEnabled: input.periodLockingEnabled,
-      entryNumberPrefix: input.entryNumberPrefix,
-      now,
+      await this.deps.settingsRepo.save(settings, tx);
+
+      return ok({ settings: mapSettingsToDto(settings) });
     });
-
-    await this.deps.settingsRepo.save(settings);
-
-    return ok({ settings: mapSettingsToDto(settings) });
   }
 }

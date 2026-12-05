@@ -1,6 +1,8 @@
-import { ForbiddenException, type ExecutionContext } from "@nestjs/common";
+import { ConflictException, ForbiddenException, type ExecutionContext } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
+import { Test } from "@nestjs/testing";
+import requestHttp from "supertest";
 import {
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
@@ -11,6 +13,8 @@ import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { RbacGuard, REQUIRE_PERMISSION } from "../../../identity/adapters/http/rbac.guard";
 import { accountingPermissions } from "../../accounting.permissions";
 import { AccountingController } from "./accounting.controller";
+import { AccountingApplication } from "../../application/accounting.application";
+import { OpeningBalancesService } from "../../application/services/opening-balances.service";
 import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 import {
   AccountingAccessGuard,
@@ -40,10 +44,10 @@ const userId = "accountant";
 const workspaceId = "workspace";
 const now = new Date("2026-12-01T10:00:00.000Z");
 
-function reportSettings(bound: boolean) {
+function reportSettings(bound: boolean, ledgerKey = tenantId) {
   return AccountingSettingsAggregate.create({
     id: "settings",
-    tenantId,
+    tenantId: ledgerKey,
     baseCurrency: bound ? "VND" : "EUR",
     fiscalYearStartMonthDay: "01-01",
     periodLockingEnabled: true,
@@ -82,14 +86,31 @@ function execution(req: AccountingRequest, method: keyof AccountingRoute): Execu
   } as unknown as ExecutionContext;
 }
 
-function fixture(options: { bound?: boolean; enabled?: boolean; workspaceEntityId?: string } = {}) {
+function fixture(
+  options: {
+    bound?: boolean;
+    enabled?: boolean;
+    workspaceEntityId?: string;
+    workspaceTenantId?: string;
+    legacyWorkspaceLedger?: boolean;
+  } = {}
+) {
   const resolvedEntityId = options.workspaceEntityId ?? legalEntityId;
-  const settings = { findByTenant: vi.fn(async () => reportSettings(options.bound === true)) };
+  const settings = {
+    findByTenant: vi.fn(async (ledgerKey: string) => {
+      if (ledgerKey === tenantId) {
+        return reportSettings(options.bound === true);
+      }
+      return options.legacyWorkspaceLedger && ledgerKey === workspaceId
+        ? reportSettings(false, workspaceId)
+        : null;
+    }),
+  };
   const getWorkspaceByIdWithLegalEntity = vi.fn<
     WorkspaceRepositoryPort["getWorkspaceByIdWithLegalEntity"]
   >(async () => ({
     id: workspaceId,
-    tenantId,
+    tenantId: options.workspaceTenantId ?? tenantId,
     legalEntityId: resolvedEntityId,
     name: "Vietnam service pilot",
     onboardingStatus: "NEW",
@@ -132,6 +153,52 @@ describe("Accounting request scope", () => {
     expect(permissionFor("approveOpeningBalances")).toBe(accountingPermissions.approveOpening);
   });
 
+  it("accepts stringified account-list query parameters through the normal HTTP route", async () => {
+    const execute = vi.fn(async () => ({
+      ok: true,
+      value: { accounts: [], nextCursor: null, total: 0 },
+    }));
+    const app = (
+      await Test.createTestingModule({
+        controllers: [AccountingController],
+        providers: [
+          { provide: AccountingApplication, useValue: { listLedgerAccounts: { execute } } },
+          { provide: OpeningBalancesService, useValue: {} },
+        ],
+      })
+        .overrideGuard(AuthGuard)
+        .useValue({
+          canActivate(context: ExecutionContext) {
+            context.switchToHttp().getRequest<AccountingRequest>().user = { tenantId, userId };
+            return true;
+          },
+        })
+        .overrideGuard(RbacGuard)
+        .useValue({ canActivate: () => true })
+        .overrideGuard(AccountingAccessGuard)
+        .useValue(fixture().guard)
+        .compile()
+    ).createNestApplication();
+    try {
+      await app.init();
+      const client = requestHttp(app.getHttpServer());
+      await client.get("/accounting/accounts?limit=1000&isActive=true").expect(200);
+      await client.get("/accounting/accounts?limit=1000&isActive=false").expect(200);
+      expect(execute.mock.calls).toEqual([
+        [
+          expect.objectContaining({ limit: 1000, isActive: true }),
+          expect.objectContaining({ tenantId }),
+        ],
+        [
+          expect.objectContaining({ limit: 1000, isActive: false }),
+          expect.objectContaining({ tenantId }),
+        ],
+      ]);
+    } finally {
+      await app.close();
+    }
+  }, 20_000);
+
   it("uses the authenticated tenant for legacy reads", async () => {
     const { guard, settings, entitlements } = fixture();
     const req = request({
@@ -153,6 +220,39 @@ describe("Accounting request scope", () => {
       ForbiddenException
     );
     expect(settings.findByTenant).not.toHaveBeenCalled();
+  });
+
+  it("preserves an authorized workspace's existing legacy ledger without changing its storage key", async () => {
+    const { guard, settings } = fixture({
+      bound: true,
+      enabled: true,
+      workspaceEntityId: "other-entity",
+      legacyWorkspaceLedger: true,
+    });
+    const req = request();
+    await expect(guard.canActivate(execution(req, "legacyRead"))).resolves.toBe(true);
+    expect(settings.findByTenant).toHaveBeenCalledWith(workspaceId);
+    expect(getAccountingContext(req)).toMatchObject({ tenantId: workspaceId, workspaceId, userId });
+    expect(() => getAccountingPilotContext(req)).toThrow(ForbiddenException);
+  });
+
+  it("requires ownership before looking up an existing workspace-keyed ledger", async () => {
+    const { guard, settings } = fixture({
+      legacyWorkspaceLedger: true,
+      workspaceTenantId: "unrelated-tenant",
+    });
+    await expect(guard.canActivate(execution(request(), "legacyRead"))).rejects.toBeInstanceOf(
+      ForbiddenException
+    );
+    expect(settings.findByTenant).not.toHaveBeenCalledWith(workspaceId);
+  });
+
+  it("requires a fresh workspace for explicit pilot setup", async () => {
+    const { guard } = fixture({ enabled: true, legacyWorkspaceLedger: true });
+    const req = request({ body: { vietnamesePilot: {} } });
+    await expect(guard.canActivate(execution(req, "setup"))).rejects.toBeInstanceOf(
+      ConflictException
+    );
   });
 
   it("resolves the enabled workspace entity for pilot setup", async () => {

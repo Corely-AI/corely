@@ -86,8 +86,7 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
     originalEntry.markAsReversed(reversalEntry.id, now);
 
     const persist = async (tx: TransactionContext) => {
-      await this.deps.entryRepo.save(reversalEntry, tx);
-      await this.deps.entryRepo.save(originalEntry, tx);
+      await this.deps.entryRepo.saveReversal(reversalEntry, tx);
       await this.deps.settingsRepo.save(settings, tx);
     };
     if (ctx.transaction) {

@@ -284,6 +284,61 @@ describe.skipIf(!enabled)("legacy filing recalculation in PostgreSQL", () => {
     expect(retained.meta).toBeNull();
   });
 
+  it("recalculates a large filing and preserves the identity and breakdown of prior evidence", async () => {
+    const { filing, ctx } = await createReport("VAT_ADVANCE");
+    const count = 2_501;
+    const expenseIds = Array.from({ length: count }, () => randomUUID());
+    await prisma.expense.createMany({
+      data: expenseIds.map((id) => ({
+        id,
+        tenantId: ctx.workspaceId,
+        status: "APPROVED",
+        expenseDate: documentDate,
+        category: "Office",
+        currency: "EUR",
+        totalAmountCents: 2_380,
+        taxAmountCents: 380,
+      })),
+    });
+    const existing = await prisma.taxSnapshot.create({
+      data: {
+        tenantId: ctx.workspaceId,
+        sourceType: "EXPENSE",
+        sourceId: expenseIds[0],
+        jurisdiction: "DE",
+        regime: "STANDARD_VAT",
+        roundingMode: "PER_LINE",
+        currency: "EUR",
+        calculatedAt: documentDate,
+        breakdownJson: '{"evidence":"Original calculation"}',
+        subtotalAmountCents: 1,
+        taxTotalAmountCents: 0,
+        totalAmountCents: 1,
+        version: 3,
+      },
+    });
+
+    const { recalculate } = makeUseCases();
+    await expect(recalculate.execute(filing.id, ctx)).resolves.toMatchObject({
+      ok: true,
+      value: { filing: { totals: { purchaseCount: count, purchaseNetCents: count * 2_000 } } },
+    });
+    const where = { tenantId: ctx.workspaceId };
+    await expect(prisma.taxSnapshot.count({ where })).resolves.toBe(count);
+    await expect(prisma.outboxEvent.count({ where })).resolves.toBe(1);
+    await expect(
+      prisma.taxSnapshot.findUnique({ where: { id: existing.id } })
+    ).resolves.toMatchObject({
+      version: 3,
+      breakdownJson: existing.breakdownJson,
+      roundingMode: "PER_LINE",
+      createdAt: existing.createdAt,
+      subtotalAmountCents: 2_000,
+      taxTotalAmountCents: 380,
+      totalAmountCents: 2_380,
+    });
+  }, 30_000);
+
   it("preserves a concurrent filing edit and writes no stale snapshots or outbox event", async () => {
     const { filing, ctx } = await createReport("VAT_ADVANCE");
     await createInvoice(ctx.workspaceId, "EUR", 10_000, 1_900);

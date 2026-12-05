@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaService, type PrismaTransactionClient } from "@corely/data";
-import type { TransactionContext } from "@corely/kernel";
+import { ConflictError, type TransactionContext } from "@corely/kernel";
 import type {
   AccountingSettingsRepoPort,
   LedgerAccountRepoPort,
@@ -17,11 +17,12 @@ import {
   ledgerAccountFromPrisma,
   ledgerAccountToPrisma,
   journalEntryFromPrisma,
+  journalEntryHeaderToPrisma,
   journalEntryToPrisma,
   accountingPeriodFromPrisma,
   accountingPeriodToPrisma,
 } from "./mappers";
-import type { AccountType, EntryStatus } from "@corely/contracts";
+import { moneyAmountFromStorage, type AccountType, type EntryStatus } from "@corely/contracts";
 import { AUTO_COGS_TAG } from "../../domain/stock-cost-tag";
 
 @Injectable()
@@ -135,9 +136,9 @@ export class PrismaLedgerAccountRepository implements LedgerAccountRepoPort {
     };
   }
 
-  async save(account: LedgerAccountAggregate): Promise<void> {
+  async save(account: LedgerAccountAggregate, tx?: TransactionContext): Promise<void> {
     const data = ledgerAccountToPrisma(account);
-    await this.prisma.ledgerAccount.upsert({
+    await getPrismaClient(this.prisma, tx).ledgerAccount.upsert({
       where: { id: account.id },
       create: data,
       update: data,
@@ -281,6 +282,62 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
     } else {
       await this.prisma.$transaction(persist);
     }
+  }
+
+  async saveReversal(
+    reversal: JournalEntryAggregate,
+    transaction: TransactionContext
+  ): Promise<void> {
+    const tx = getPrismaClient(this.prisma, transaction);
+    if (!reversal.reversesEntryId || reversal.status !== "Posted") {
+      throw new ConflictError("A posted reversal must identify its original journal entry.");
+    }
+    const originalWhere = {
+      id: reversal.reversesEntryId,
+      tenantId: reversal.tenantId,
+      status: "Posted" as const,
+      reversedByEntryId: null,
+    };
+    const original = await tx.journalEntry.findFirst({
+      where: originalWhere,
+      include: { lines: true },
+    });
+    if (!original || original.lines.length !== reversal.lines.length) {
+      throw new ConflictError("The original journal entry is unavailable for this reversal.");
+    }
+    const originalByReversalLine = new Map(
+      original.lines.map((line) => [`${reversal.id}-line-${line.id}`, line])
+    );
+    const reversingLines = reversal.lines.map((line) => {
+      const source = originalByReversalLine.get(line.id);
+      if (
+        !source ||
+        source.tenantId !== reversal.tenantId ||
+        line.ledgerAccountId !== source.ledgerAccountId ||
+        line.direction !== (source.direction === "Debit" ? "Credit" : "Debit") ||
+        line.currency !== source.currency ||
+        line.amountCents !== moneyAmountFromStorage(source.amountMinor ?? source.amountCents)
+      ) {
+        throw new ConflictError("Reversal lines must exactly offset the original journal entry.");
+      }
+      originalByReversalLine.delete(line.id);
+      return {
+        ...source,
+        id: line.id,
+        direction: line.direction,
+        journalEntryId: reversal.id,
+      };
+    });
+    const claimed = await tx.journalEntry.updateMany({
+      where: originalWhere,
+      data: { status: "Reversed", reversedByEntryId: reversal.id },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictError("The original journal entry already has a reversal.");
+    }
+    // Copy the original columns verbatim so an exact offset can be written while new wide amounts are paused.
+    await tx.journalEntry.create({ data: journalEntryHeaderToPrisma(reversal) });
+    await tx.journalLine.createMany({ data: reversingLines });
   }
 
   async delete(tenantId: string, entryId: string): Promise<void> {

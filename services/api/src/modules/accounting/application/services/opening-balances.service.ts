@@ -9,6 +9,7 @@ import type {
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
+  ConflictError,
   ValidationError,
   type AuditPort,
   type TransactionContext,
@@ -85,6 +86,11 @@ export class OpeningBalancesService {
       const entryId = `opening-${fingerprint([ctx.tenantId, ctx.legalEntityId, profile.fiscalYear])}`;
       const existing = await this.entries.findById(ctx.tenantId, entryId, tx);
       if (existing) {
+        if (existing.status === "Reversed") {
+          throw new ConflictError(
+            "The original opening balances were reversed. Record the correction in a linked journal entry."
+          );
+        }
         if (existing.sourceId === reviewed) {
           return { entryId };
         }

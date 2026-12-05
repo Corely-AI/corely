@@ -40,6 +40,7 @@ import { UpdateJournalEntryUseCase } from "./application/use-cases/update-journa
 import { PostJournalEntryUseCase } from "./application/use-cases/post-journal-entry.usecase";
 import { ReverseJournalEntryUseCase } from "./application/use-cases/reverse-journal-entry.usecase";
 import type { JournalWriteDeps } from "./application/use-cases/accounting-use-case.deps";
+import type { LedgerConfigurationDeps } from "./application/use-cases/ledger-configuration";
 import { ListJournalEntriesUseCase } from "./application/use-cases/list-journal-entries.usecase";
 import { ClosePeriodUseCase } from "./application/use-cases/close-period.usecase";
 import { ReopenPeriodUseCase } from "./application/use-cases/reopen-period.usecase";
@@ -101,6 +102,34 @@ const journalWriteProviders: Provider[] = [PostJournalEntryUseCase, ReverseJourn
   })
 );
 
+type SetupDeps = ConstructorParameters<typeof SetupAccountingUseCase>[0];
+
+const ledgerConfigurationProviders: Provider[] = [
+  CreateLedgerAccountUseCase,
+  UpdateLedgerAccountUseCase,
+  UpdateAccountingSettingsUseCase,
+].map((UseCase) => ({
+  provide: UseCase,
+  useFactory: (
+    logger: LedgerConfigurationDeps["logger"],
+    settingsRepo: LedgerConfigurationDeps["settingsRepo"],
+    accountRepo: LedgerConfigurationDeps["accountRepo"],
+    idGenerator: LedgerConfigurationDeps["idGenerator"],
+    clock: LedgerConfigurationDeps["clock"],
+    setupRepo: LedgerConfigurationDeps["setupRepo"],
+    uow: LedgerConfigurationDeps["uow"]
+  ) => new UseCase({ logger, settingsRepo, accountRepo, idGenerator, clock, setupRepo, uow }),
+  inject: [
+    NestLoggerAdapter,
+    ACCOUNTING_SETTINGS_REPO_PORT,
+    LEDGER_ACCOUNT_REPO_PORT,
+    ID_GENERATOR_TOKEN,
+    CLOCK_PORT_TOKEN,
+    ACCOUNTING_SETUP_REPO_PORT,
+    UNIT_OF_WORK,
+  ],
+}));
+
 @Module({
   imports: [
     DataModule,
@@ -153,15 +182,15 @@ const journalWriteProviders: Provider[] = [PostJournalEntryUseCase, ReverseJourn
     {
       provide: SetupAccountingUseCase,
       useFactory: (
-        logger,
-        settingsRepo,
-        accountRepo,
-        periodRepo,
-        setupRepo,
-        uow,
-        audit,
-        idGenerator,
-        clock
+        logger: SetupDeps["logger"],
+        settingsRepo: SetupDeps["settingsRepo"],
+        accountRepo: SetupDeps["accountRepo"],
+        periodRepo: SetupDeps["periodRepo"],
+        setupRepo: SetupDeps["setupRepo"],
+        uow: SetupDeps["uow"],
+        audit: SetupDeps["audit"],
+        idGenerator: SetupDeps["idGenerator"],
+        clock: SetupDeps["clock"]
       ) =>
         new SetupAccountingUseCase({
           logger,
@@ -188,50 +217,7 @@ const journalWriteProviders: Provider[] = [PostJournalEntryUseCase, ReverseJourn
     },
 
     // Use Cases - Accounts
-    {
-      provide: CreateLedgerAccountUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new CreateLedgerAccountUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: UpdateLedgerAccountUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new UpdateLedgerAccountUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
+    ...ledgerConfigurationProviders,
     {
       provide: ListLedgerAccountsUseCase,
       useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
@@ -353,28 +339,6 @@ const journalWriteProviders: Provider[] = [PostJournalEntryUseCase, ReverseJourn
       provide: ReopenPeriodUseCase,
       useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
         new ReopenPeriodUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: UpdateAccountingSettingsUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new UpdateAccountingSettingsUseCase({
           logger,
           settingsRepo,
           accountRepo,

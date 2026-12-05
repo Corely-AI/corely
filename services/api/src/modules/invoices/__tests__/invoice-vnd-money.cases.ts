@@ -60,6 +60,47 @@ function mockVndTaxCalculation(taxEngine: TaxEngineService, amount: number) {
 }
 
 export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFixture): void {
+  it("keeps existing wide VND draft lines editable while new wide amounts are paused", async () => {
+    const {
+      ctx: { workspaceId },
+      draft,
+      repo,
+    } = getFixture();
+    const saved = await draft({
+      currency: "VND",
+      lineItems: [
+        { description: "Previously stored service", qty: 1, unitPriceCents: 2_500_000_001 },
+      ],
+    });
+    const editable = await repo.findById(workspaceId, saved.id);
+    if (!editable) {
+      throw new Error("Missing test draft");
+    }
+    const now = new Date("2026-11-29T10:00:00Z");
+    const retained = { ...editable.lineItems[0], id: randomUUID() };
+    const initiallyEnabled = process.env.CORELY_ENABLE_WIDE_MONEY;
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "");
+    try {
+      editable.updateHeader({ notes: "Draft notes reviewed" }, now);
+      // The public editor can re-submit unchanged line data under regenerated IDs.
+      editable.replaceLineItems([retained], now);
+      await repo.save(workspaceId, editable, { expectedRevision: editable.revision });
+      const current = await repo.findById(workspaceId, saved.id);
+      expect(current).toMatchObject({ notes: "Draft notes reviewed", lineItems: [retained] });
+
+      editable.replaceLineItems([retained, { ...retained, id: randomUUID() }], now);
+      await expect(
+        repo.save(workspaceId, editable, { expectedRevision: editable.revision })
+      ).rejects.toThrow(/has not enabled/);
+      expect(await repo.findById(workspaceId, saved.id)).toMatchObject({
+        revision: current?.revision,
+        lineItems: [retained],
+      });
+    } finally {
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", initiallyEnabled);
+    }
+  });
+
   it.each([12_345, 2_500_000_001])(
     "round-trips an issued invoice and payment for %d VND",
     async (amount) => {
