@@ -1,4 +1,5 @@
 import { invoiceReceivablesProviders } from "./invoice-receivables.providers";
+import { invoiceCancellationProvider } from "./invoice-cancellation.provider";
 import { invoiceFinalizationPolicies } from "./invoice-extensions";
 import { Module, forwardRef } from "@nestjs/common";
 import { DataModule } from "@corely/data";
@@ -72,6 +73,8 @@ import { UpdateInvoiceUseCase } from "./application/use-cases/update-invoice/upd
 import { DraftInvoiceEmailUseCase } from "./application/use-cases/copilot/draft-invoice-email.usecase";
 import { DraftReminderEmailUseCase } from "./application/use-cases/copilot/draft-reminder-email.usecase";
 import { PrismaInvoiceRepoAdapter } from "./infrastructure/adapters/prisma-invoice-repository.adapter";
+import { VietnameseEInvoiceRecordsPort } from "./application/ports/vietnamese-einvoice-records.port";
+import { PrismaVietnameseEInvoiceRecordsAdapter } from "./infrastructure/adapters/prisma-vietnamese-einvoice-records.adapter";
 import { PrismaInvoiceCopilotRateLimitAdapter } from "./infrastructure/adapters/prisma-invoice-copilot-rate-limit.adapter";
 import { INVOICE_COMMANDS } from "./application/ports/invoice-commands.port";
 import { InvoiceCommandService } from "./application/services/invoice-command.service";
@@ -125,6 +128,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
       inject: [PrismaInvoiceRepoAdapter, ReadStoredInvoicePdfUseCase],
     },
     PrismaInvoiceRepoAdapter,
+    { provide: VietnameseEInvoiceRecordsPort, useClass: PrismaVietnameseEInvoiceRecordsAdapter },
     ExtInvoiceTimeRepositoryAdapter,
     ExtInvoiceAppointmentRepository,
     invoiceAppointmentDraftProvider,
@@ -362,6 +366,7 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
       ],
     },
     ...invoiceReceivablesProviders,
+    invoiceCancellationProvider,
     {
       provide: ListInvoicesUseCase,
       useFactory: (repo: PrismaInvoiceRepoAdapter, timeService: TimeService) =>
@@ -472,6 +477,12 @@ import { invoiceMcpProvider } from "./invoice-mcp.provider";
       useClass: InvoiceCommandService,
     },
   ],
-  exports: [InvoicesApplication, INVOICE_COMMANDS, PrismaInvoiceRepoAdapter, InvoiceMcpUseCase],
+  exports: [
+    InvoicesApplication,
+    INVOICE_COMMANDS,
+    PrismaInvoiceRepoAdapter,
+    InvoiceMcpUseCase,
+    VietnameseEInvoiceRecordsPort,
+  ],
 })
 export class InvoicesModule {}

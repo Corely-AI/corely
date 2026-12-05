@@ -7,6 +7,7 @@ export * from "./create-invoice.schema";
 export * from "./create-invoice-from-customer.schema";
 export * from "./update-invoice.schema";
 export * from "./finalize-invoice.schema";
+export * from "./vietnamese-einvoice.schema";
 export * from "./send-invoice.schema";
 export * from "./record-payment.schema";
 export * from "./cancel-invoice.schema";

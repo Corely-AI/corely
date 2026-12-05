@@ -4,7 +4,15 @@ import { Logger, type INestApplication } from "@nestjs/common";
 import type { Request, Response } from "express";
 import request from "supertest";
 import { configureSsoHttpTransport } from "../adapters/http/sso-http-transport";
+import { bffTarget } from "../adapters/http/sso-session-transport";
 import { PublicWorkspacePathMiddleware } from "../../../shared/public/public-workspace-path.middleware";
+
+it("keeps electronic invoice replacement on the existing Invoice transport", () => {
+  const path = "/invoices/id/vietnam-einvoice/prepare-replacement";
+  expect(bffTarget(`/api/bff${path}`, "invoice")).toBe(path);
+  expect(bffTarget(`/api/bff${path}`, "app-center")).toBe(path);
+  expect(bffTarget(`/api/bff${path}`, "hr")).toBeUndefined();
+});
 
 describe("SSO transport before public workspace rewriting", () => {
   let app: INestApplication;

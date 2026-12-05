@@ -10,6 +10,7 @@ import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-pro
 import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
 import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import { VietnameseOutputVatCard } from "../components/vietnamese-output-vat-card";
+import { VietnameseEInvoiceSettingsCard } from "../components/vietnamese-einvoice-settings-card";
 
 /**
  * Main accounting dashboard/home screen
@@ -83,12 +84,14 @@ export const AccountingDashboard: FC = () => {
       {canManageSetup &&
         activeWorkspace?.legalEntityId &&
         profile?.legalEntityId === activeWorkspace.legalEntityId && (
-          <VietnameseOutputVatCard
-            key={activeWorkspace.id}
-            workspaceId={activeWorkspace.id}
-            legalEntityId={activeWorkspace.legalEntityId}
-            companyName={activeWorkspace.legalName ?? activeWorkspace.name}
-          />
+          <React.Fragment key={activeWorkspace.id}>
+            <VietnameseOutputVatCard
+              workspaceId={activeWorkspace.id}
+              legalEntityId={activeWorkspace.legalEntityId}
+              companyName={activeWorkspace.legalName ?? activeWorkspace.name}
+            />
+            <VietnameseEInvoiceSettingsCard legalEntityId={profile.legalEntityId} />
+          </React.Fragment>
         )}
 
       {/* Quick Actions */}

@@ -18,8 +18,6 @@ import { RecordPaymentUseCase } from "./application/use-cases/record-payment/rec
 import { RecordInvoiceDeliveryCallbackUseCase } from "./application/use-cases/record-invoice-delivery-callback.usecase";
 import { PrismaInvoiceRepoAdapter } from "./infrastructure/adapters/prisma-invoice-repository.adapter";
 import { InvoiceSalesLedgerAdapter } from "./infrastructure/adapters/invoice-sales-ledger.adapter";
-import { InvoiceAccountingAdapter } from "./infrastructure/adapters/invoice-accounting.adapter";
-import { CancelInvoiceUseCase } from "./application/use-cases/cancel-invoice/cancel-invoice.usecase";
 
 export const invoiceReceivablesProviders: Provider[] = [
   InvoiceSalesLedgerAdapter,
@@ -79,34 +77,6 @@ export const invoiceReceivablesProviders: Provider[] = [
       CLOCK_PORT_TOKEN,
       TENANT_TIMEZONE_PORT,
       PrismaInvoiceEmailDeliveryAdapter,
-      InvoiceSalesLedgerAdapter,
-    ],
-  },
-  {
-    provide: CancelInvoiceUseCase,
-    useFactory: (
-      repo: PrismaInvoiceRepoAdapter,
-      clock: ClockPort,
-      unitOfWork: UnitOfWorkPort,
-      audit: AuditPort,
-      accounting: InvoiceAccountingAdapter,
-      salesLedger: InvoiceSalesLedgerAdapter
-    ) =>
-      new CancelInvoiceUseCase({
-        logger: new NestLoggerAdapter(),
-        invoiceRepo: repo,
-        clock,
-        unitOfWork,
-        audit,
-        accounting,
-        salesLedger,
-      }),
-    inject: [
-      PrismaInvoiceRepoAdapter,
-      CLOCK_PORT_TOKEN,
-      UNIT_OF_WORK,
-      AUDIT_PORT,
-      InvoiceAccountingAdapter,
       InvoiceSalesLedgerAdapter,
     ],
   },

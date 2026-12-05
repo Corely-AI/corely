@@ -34,6 +34,7 @@ import { InvoiceAccountingTrace } from "../components/invoice-accounting-trace";
 import { InvoicePaymentDialog } from "../components/InvoicePaymentDialog";
 import { InvoiceDetailHeader } from "../components/InvoiceDetailHeader";
 import { InvoiceCopilotPanel } from "../components/InvoiceCopilotPanel";
+import { VietnameseEInvoiceCard } from "../components/vietnamese-einvoice-card";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 import { useInvoiceSettlement } from "../hooks/use-invoice-settlement";
 import { useSendInvoice } from "../hooks/use-send-invoice";
@@ -426,6 +427,9 @@ export default function InvoiceDetailPage() {
             correctionInvoiceId === invoice.id ? () => setCorrectionInvoiceId(undefined) : undefined
           }
         />
+        {invoice.currency === "VND" && invoice.status !== "DRAFT" && (
+          <VietnameseEInvoiceCard key={invoice.id} invoice={invoice} />
+        )}
 
         <InvoiceCopilotPanel
           invoiceId={invoice.id}

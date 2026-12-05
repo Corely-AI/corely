@@ -36,7 +36,6 @@ import { TaxEngineService } from "../../tax/application/services/tax-engine.serv
 import { InMemoryJurisdictionPackRegistry } from "../../tax/domain/ports/jurisdiction-pack-registry.port";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
-import { CancelInvoiceUseCase } from "../application/use-cases/cancel-invoice/cancel-invoice.usecase";
 import { CreateInvoiceUseCase } from "../application/use-cases/create-invoice/create-invoice.usecase";
 import { FinalizeInvoiceUseCase } from "../application/use-cases/finalize-invoice/finalize-invoice.usecase";
 import { GetInvoiceByIdUseCase } from "../application/use-cases/get-invoice-by-id/get-invoice-by-id.usecase";
@@ -44,6 +43,8 @@ import { RecordPaymentUseCase } from "../application/use-cases/record-payment/re
 import { InvoiceAccountingAdapter } from "../infrastructure/adapters/invoice-accounting.adapter";
 import { InvoiceSalesLedgerAdapter } from "../infrastructure/adapters/invoice-sales-ledger.adapter";
 import { PrismaInvoiceRepoAdapter } from "../infrastructure/adapters/prisma-invoice-repository.adapter";
+import { PrismaVietnameseEInvoiceRecordsAdapter } from "../infrastructure/adapters/prisma-vietnamese-einvoice-records.adapter";
+import { invoiceCancellationProvider } from "../invoice-cancellation.provider";
 import { FakeCustomerQueryPort } from "../testkit/fakes/fake-customer-query";
 import { FakeInvoiceNumbering } from "../testkit/fakes/fake-numbering";
 import { FakePaymentMethodQuery } from "../testkit/fakes/fake-payment-method-query";
@@ -210,11 +211,19 @@ export async function vietnameseSalesLedgerFixture(
     numbering: new FakeInvoiceNumbering(),
   });
   const payment = new RecordPaymentUseCase({ ...invoiceDeps, salesLedger });
-  const cancel = new CancelInvoiceUseCase({
-    ...invoiceDeps,
-    accounting: accountingAdapter,
-    salesLedger,
-  });
+  const eInvoices = new PrismaVietnameseEInvoiceRecordsAdapter(
+    prisma,
+    new PrismaExtKvAdapter(prisma)
+  );
+  const cancel = await invoiceCancellationProvider.useFactory(
+    invoiceRepo,
+    clock,
+    unitOfWork,
+    audit,
+    accountingAdapter,
+    eInvoices,
+    salesLedger
+  );
   const detail = new GetInvoiceByIdUseCase({ ...invoiceDeps, salesLedger });
   const close = new ClosePeriodUseCase(ledgerDeps);
   const draft = async (input: Partial<CreateInvoiceInput> = {}) => {
@@ -270,6 +279,8 @@ export async function vietnameseSalesLedgerFixture(
     detail,
     payment,
     cancel,
+    eInvoices,
+    legalEntityId,
     draft,
     finalize,
     issue,

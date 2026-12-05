@@ -15,9 +15,15 @@ import {
   RequireTenant,
   ok,
 } from "@corely/kernel";
-import type { CancelInvoiceInput, CancelInvoiceOutput } from "@corely/contracts";
+import {
+  VietnameseEInvoicePrepareReplacementInputSchema,
+  type CancelInvoiceInput,
+  type CancelInvoiceOutput,
+  type VietnameseEInvoicePrepareReplacementInput,
+} from "@corely/contracts";
 import { toInvoiceDto } from "../shared/invoice-dto.mapper";
 import { InvoiceChangedError, type InvoiceRepoPort } from "../../ports/invoice-repository.port";
+import type { VietnameseEInvoiceRecordsPort } from "../../ports/vietnamese-einvoice-records.port";
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { isInvoiceListDeletionReason } from "../../../domain/invoice-list-visibility";
 import type { InvoiceSalesLedgerPort } from "../../ports/invoice-sales-ledger.port";
@@ -29,6 +35,7 @@ type Deps = {
   audit: AuditPort;
   unitOfWork: UnitOfWorkPort;
   salesLedger?: Pick<InvoiceSalesLedgerPort, "reverseSale">;
+  eInvoices?: Pick<VietnameseEInvoiceRecordsPort, "lock" | "get" | "save">;
   accounting?: {
     assertCorrectionAllowed(
       tenantId: string,
@@ -36,6 +43,11 @@ type Deps = {
       tx: TransactionContext
     ): Promise<void>;
   };
+};
+
+type ReplacementPreparation = VietnameseEInvoicePrepareReplacementInput & {
+  legalEntityId: string;
+  xmlSha256: string;
 };
 
 @RequireTenant()
@@ -48,13 +60,38 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
     input: CancelInvoiceInput,
     ctx: UseCaseContext
   ): Promise<Result<CancelInvoiceOutput, UseCaseError>> {
-    const { workspaceId, tenantId } = ctx;
+    return this.cancel(input, ctx);
+  }
+
+  async prepareElectronicReplacement(
+    invoiceId: string,
+    input: VietnameseEInvoicePrepareReplacementInput,
+    proof: { legalEntityId: string; xmlSha256: string },
+    ctx: UseCaseContext
+  ): Promise<Result<CancelInvoiceOutput, UseCaseError>> {
+    const parsed = VietnameseEInvoicePrepareReplacementInputSchema.safeParse(input);
+    if (!parsed.success) {
+      return err(new ValidationError("A replacement reason and valid reversal date are required."));
+    }
+    return this.cancel(
+      { invoiceId, reason: parsed.data.reason, accountingCorrectionDate: parsed.data.reversalDate },
+      ctx,
+      { ...parsed.data, ...proof }
+    );
+  }
+
+  private async cancel(
+    input: CancelInvoiceInput & { accountingCorrectionDate?: string },
+    ctx: UseCaseContext,
+    replacement?: ReplacementPreparation
+  ): Promise<Result<CancelInvoiceOutput, UseCaseError>> {
+    const { workspaceId, tenantId, userId } = ctx;
     if (!workspaceId || !tenantId) {
       return err(new ValidationError("Tenant and workspace context are required"));
     }
 
     const reason = input.reason?.trim() || null;
-    const hideFromList = isInvoiceListDeletionReason(input.reason);
+    const hideFromList = !replacement && isInvoiceListDeletionReason(input.reason);
     const isCancellationComplete = (invoice: InvoiceAggregate) =>
       invoice.status === "CANCELED" &&
       (!hideFromList || (invoice.hiddenFromList ?? isInvoiceListDeletionReason(invoice.notes)));
@@ -64,7 +101,7 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
     }
 
     for (let attempt = 0; ; attempt++) {
-      if (isCancellationComplete(invoice)) {
+      if (!replacement && isCancellationComplete(invoice)) {
         return ok({ invoice: toInvoiceDto(invoice) });
       }
 
@@ -73,6 +110,17 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
       const previousStatus = currentInvoice.status;
       const wasCanceled = previousStatus === "CANCELED";
       const changedAt = this.useCaseDeps.clock.now();
+      if (
+        replacement &&
+        (!userId ||
+          currentInvoice.currency !== "VND" ||
+          currentInvoice.legalEntityId !== replacement.legalEntityId ||
+          !currentInvoice.number ||
+          !currentInvoice.issuedAt ||
+          (previousStatus !== "ISSUED" && previousStatus !== "SENT" && !wasCanceled))
+      ) {
+        return err(new ConflictError("An unsettled issued Vietnamese invoice is required."));
+      }
       try {
         currentInvoice.cancel(changedAt, hideFromList);
       } catch (error) {
@@ -82,7 +130,75 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
       }
 
       try {
-        await this.useCaseDeps.unitOfWork.withinTransaction(async (tx) => {
+        const canceled = await this.useCaseDeps.unitOfWork.withinTransaction(async (tx) => {
+          const { eInvoices } = this.useCaseDeps;
+          if (eInvoices && currentInvoice.currency === "VND") {
+            const owner = { tenantId, workspaceId, invoiceId: currentInvoice.id };
+            if (replacement || (previousStatus !== "DRAFT" && (!wasCanceled || hideFromList))) {
+              await eInvoices.lock(owner, tx);
+              const record = await eInvoices.get(owner, tx);
+              if (replacement) {
+                if (
+                  !record ||
+                  !userId ||
+                  record.legalEntityId !== replacement.legalEntityId ||
+                  record.status.status !== "ACCEPTED" ||
+                  !record.status.authority?.number ||
+                  record.status.xml?.sha256 !== replacement.xmlSha256
+                ) {
+                  throw new ConflictError(
+                    "The accepted original and its archived XML are required."
+                  );
+                }
+                const prepared = record.replacementPreparation;
+                if (prepared || wasCanceled || record.status.replacedByInvoiceId) {
+                  if (
+                    prepared?.preparedBy === userId &&
+                    prepared.reason === replacement.reason &&
+                    prepared.reversalDate === replacement.reversalDate
+                  ) {
+                    const stored = await this.useCaseDeps.invoiceRepo.findById(
+                      workspaceId,
+                      currentInvoice.id,
+                      tx
+                    );
+                    if (stored?.status === "CANCELED") {
+                      return stored;
+                    }
+                  }
+                  throw new ConflictError(
+                    "This invoice already has a different replacement decision."
+                  );
+                }
+                await eInvoices.save(
+                  owner,
+                  {
+                    ...record,
+                    replacementPreparation: {
+                      reason: replacement.reason,
+                      reversalDate: replacement.reversalDate,
+                      preparedAt: changedAt.toISOString(),
+                      preparedBy: userId,
+                    },
+                  },
+                  tx
+                );
+              } else if (record?.status.status === "ACCEPTED") {
+                throw new ConflictError(
+                  "Use the Vietnamese electronic correction workflow for an accepted invoice."
+                );
+              } else if (
+                record?.status.status === "SUBMITTED" &&
+                (record.attemptCount > 0 || record.transactionId)
+              ) {
+                throw new ConflictError(
+                  "Reconcile the Vietnamese e-invoice submission before canceling."
+                );
+              }
+            }
+          } else if (replacement) {
+            throw new ConflictError("Electronic replacement is unavailable for this invoice.");
+          }
           if (previousStatus !== "DRAFT" && !wasCanceled) {
             await this.useCaseDeps.accounting?.assertCorrectionAllowed(
               tenantId,
@@ -106,7 +222,11 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
             {
               tenantId,
               userId: ctx.userId ?? "system",
-              action: wasCanceled ? "invoice.hidden_from_list" : "invoice.canceled",
+              action: replacement
+                ? "invoice.vn-einvoice.replacement-prepared"
+                : wasCanceled
+                  ? "invoice.hidden_from_list"
+                  : "invoice.canceled",
               entityType: "Invoice",
               entityId: currentInvoice.id,
               metadata: {
@@ -118,17 +238,19 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                   : { canceledAt: changedAt.toISOString() }),
                 reason,
                 accountingCorrectionDate: input.accountingCorrectionDate,
+                ...(replacement ? { reversalDate: replacement.reversalDate } : {}),
                 hiddenFromList: hideFromList,
               },
             },
             tx
           );
+          return currentInvoice;
         });
-        return ok({ invoice: toInvoiceDto(currentInvoice) });
+        return ok({ invoice: toInvoiceDto(canceled) });
       } catch (error) {
         if (error instanceof InvoiceChangedError) {
           const current = await this.useCaseDeps.invoiceRepo.findById(workspaceId, input.invoiceId);
-          if (current && isCancellationComplete(current)) {
+          if (!replacement && current && isCancellationComplete(current)) {
             return ok({ invoice: toInvoiceDto(current) });
           }
           if (attempt === 0 && current?.status === "CANCELED") {

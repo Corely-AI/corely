@@ -346,6 +346,89 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
     expect(invoice.taxSnapshot).toEqual(issued.taxSnapshot);
   });
 
+  it("keeps accepted electronic evidence and reverses the sale together on the approved date", async () => {
+    const f = await fixture();
+    const invoice = await f.issue((await f.draft()).id);
+    const owner = { ...f.ctx, invoiceId: invoice.id };
+    const party = { name: "Synthetic company", taxCode: "0000000000", address: "Fixture" };
+    const series = "1C26TXX";
+    const issueDate = "2026-11-28";
+    const acceptance = {
+      transactionId: "SYNTHETIC-ELECTRONIC",
+      authorityCode: "SYNTHETIC-CODE",
+      series,
+      issueDate,
+      number: "00000001",
+    };
+    const xml = { sha256: "a".repeat(64), sizeBytes: 120, capturedAt: "2026-11-28T07:00:00Z" };
+    await f.unitOfWork.withinTransaction(async (tx) => {
+      await f.eInvoices.lock(owner, tx);
+      await f.eInvoices.save(
+        owner,
+        {
+          legalEntityId: f.legalEntityId,
+          fingerprint: "synthetic-electronic-review",
+          reviewedBy: f.ctx.userId,
+          attemptCount: 1,
+          status: {
+            provider: "MISA_MEINVOICE",
+            status: "ACCEPTED",
+            reviewedAt: xml.capturedAt,
+            invoiceId: invoice.id,
+            refId: invoice.id,
+            authority: acceptance,
+            xml,
+          },
+          payload: {
+            refId: invoice.id,
+            issueDate,
+            series,
+            seller: party,
+            buyer: { ...party, name: "Synthetic buyer", taxCode: "0000000001" },
+            paymentMethod: "BANK_TRANSFER",
+            subtotal: invoice.totals.subtotalCents,
+            tax: invoice.totals.taxCents,
+            total: invoice.totals.totalCents,
+            totalAmountInWords: "Fixture",
+            lines: [],
+          },
+        },
+        tx
+      );
+    });
+    const reason = "Correct buyer details on the accepted invoice";
+    const proof = { legalEntityId: f.legalEntityId, xmlSha256: xml.sha256 };
+    const prepare = (reversalDate: string) =>
+      f.cancel.prepareElectronicReplacement(invoice.id, { reason, reversalDate }, proof, f.ctx);
+
+    expect(await f.cancel.execute({ invoiceId: invoice.id, reason }, f.ctx)).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("electronic correction workflow") },
+    });
+    await f.closePeriod(issueDate);
+    expect(await prepare(issueDate)).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("period is closed") },
+    });
+    expect((await f.eInvoices.get(owner))?.replacementPreparation).toBeUndefined();
+    expect((await f.invoiceRepo.findById(f.ctx.workspaceId, invoice.id))?.status).toBe("ISSUED");
+    expect(await f.entries()).toHaveLength(1);
+
+    const reversedOn = "2026-12-03";
+    const approvals = await Promise.all([prepare(reversedOn), prepare(reversedOn)]);
+    expect(approvals.map((approval) => unwrap(approval).invoice.status)).toEqual([
+      "CANCELED",
+      "CANCELED",
+    ]);
+    const detail = unwrap(await f.detail.execute({ invoiceId: invoice.id }, f.ctx)).invoice;
+    expect(detail.accountingTrace?.reversal?.postingDate).toBe(reversedOn);
+    expect(await f.entries()).toHaveLength(2);
+    expect(await f.eInvoices.get(owner)).toMatchObject({
+      status: { status: "ACCEPTED", authority: acceptance, xml },
+      replacementPreparation: { reason, reversalDate: reversedOn },
+    });
+  });
+
   it.each([
     { setup: false, accountingEnabled: true, mode: "without an Accounting ledger" },
     { setup: true, accountingEnabled: false, mode: "when Accounting is disabled" },
