@@ -17,6 +17,8 @@ Invoices remain usable in workspaces without a Vietnamese Accounting profile and
 
 A pause in newly authored wide amounts allows an in-range receipt against an invoice that already has a wide payment. Replaying the original receipt retains its method, amount and journal link.
 
+Before enabling the Vietnamese sales pilot, upgrade invoice writers for issue, payment, and cancellation together. After a pilot invoice posts, route its writes only through versions that update the source and journal in the same transaction. If an older writer handled a payment or cancellation, pause writes for the affected pilot and reconcile recorded sales, receipts, and reversals against the ledger before resuming. Use a rollback build that retains those transaction paths.
+
 ## Verification
 
 | Check                                                                                        | Result                                                                                                                                                                                                                                                               |

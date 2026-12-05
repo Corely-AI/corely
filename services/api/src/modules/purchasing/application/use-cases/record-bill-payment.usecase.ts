@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   ValidationError,
   NotFoundError,
   err,
@@ -67,6 +68,14 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
 
     if (vendorBill.status !== "POSTED" && vendorBill.status !== "PARTIALLY_PAID") {
       return err(new ValidationError("Payments can only be recorded on posted vendor bills"));
+    }
+    if (
+      vendorBill.currency === "VND" &&
+      (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings?.reportingProfile
+    ) {
+      return err(
+        new ConflictError("Use the reviewed Vietnamese supplier workflow for this payment.")
+      );
     }
 
     if (vendorBill.totals.dueCents < input.amountCents) {

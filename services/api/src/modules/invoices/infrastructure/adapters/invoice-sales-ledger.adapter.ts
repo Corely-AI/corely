@@ -62,11 +62,11 @@ export class InvoiceSalesLedgerAdapter implements InvoiceSalesLedgerPort {
     ctx: UseCaseContext,
     tx: TransactionContext,
     assertServiceSale: () => Promise<void>
-  ): Promise<void> {
+  ): Promise<boolean> {
     const snapshot = invoice.taxSnapshot;
     const scope = await this.pilotScope(invoice, ctx, tx);
     if (!scope?.enabled) {
-      return;
+      return false;
     }
     this.assertAvailable(scope);
     const vat = VietnameseVatSnapshotSchema.safeParse(snapshot?.vietnamVat);
@@ -117,6 +117,7 @@ export class InvoiceSalesLedgerAdapter implements InvoiceSalesLedgerPort {
       },
       scope
     );
+    return true;
   }
 
   async postSettlement(

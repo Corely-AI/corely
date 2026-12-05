@@ -256,6 +256,8 @@ export async function vietnameseSalesLedgerFixture(
     ctx,
     accountingCtx,
     accounting,
+    accountingAdapter,
+    unitOfWork,
     detail,
     payment,
     cancel,

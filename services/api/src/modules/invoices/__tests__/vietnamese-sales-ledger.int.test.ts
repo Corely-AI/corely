@@ -1,6 +1,7 @@
 import { moneyAmountFromStorage } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
 import { unwrap } from "@corely/kernel";
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { vietnameseSalesLedgerFixture } from "./vietnamese-sales-ledger.fixture";
 
@@ -30,6 +31,10 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       await prisma.accountingPeriod.deleteMany({ where: { tenantId } });
       await prisma.accountingSettings.deleteMany({ where: { tenantId } });
       await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.extKv.deleteMany({ where: { tenantId } });
+      await prisma.inventoryLot.deleteMany({ where: { tenantId } });
+      await prisma.catalogItem.deleteMany({ where: { tenantId } });
+      await prisma.catalogUom.deleteMany({ where: { tenantId } });
       await prisma.workspace.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
     } finally {
@@ -135,6 +140,89 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
     expect(
       await f.payment.execute({ ...receipt, idempotencyKey: "other-scope" }, other.ctx)
     ).toMatchObject({ ok: false });
+  });
+
+  it("rejects catalog goods without lots and accepts catalog services in the sales pilot", async () => {
+    const f = await fixture();
+    const { tenantId, workspaceId } = f.ctx;
+    const uom = await prisma.catalogUom.create({
+      data: { tenantId, workspaceId, code: "fixture", name: "Fixture unit" },
+    });
+    const product = await prisma.catalogItem.create({
+      data: {
+        tenantId,
+        workspaceId,
+        code: "PRODUCT",
+        name: "Untracked good",
+        type: "PRODUCT",
+        defaultUomId: uom.id,
+        requiresLotTracking: false,
+      },
+    });
+    const service = await prisma.catalogItem.create({
+      data: {
+        tenantId,
+        workspaceId,
+        code: "SERVICE",
+        name: "Consulting",
+        type: "SERVICE",
+        defaultUomId: uom.id,
+      },
+    });
+    const draftFor = (item: typeof product) =>
+      f.draft({
+        lineItems: [
+          {
+            description: `${item.name} [product:${item.id}]`,
+            qty: 1,
+            unitPriceCents: 100_000,
+            vietnamVatClassificationId: "domestic-service",
+          },
+        ],
+      });
+    const goodsInvoice = await draftFor(product);
+    await expect(f.issue(goodsInvoice.id)).rejects.toThrow("supports service invoices only");
+    expect(await f.invoiceRepo.findById(workspaceId, goodsInvoice.id)).toMatchObject({
+      status: "DRAFT",
+    });
+    expect(await f.entries()).toHaveLength(0);
+
+    const serviceInvoice = await draftFor(service);
+    expect(await f.issue(serviceInvoice.id)).toMatchObject({ status: "ISSUED" });
+    expect(await f.entries()).toMatchObject([
+      { sourceType: "Invoice", sourceId: serviceInvoice.id },
+    ]);
+  });
+
+  it("keeps existing stock consumption for an invoice outside the VND sales pilot", async () => {
+    const f = await fixture();
+    const { tenantId, workspaceId } = f.ctx;
+    const lot = await prisma.inventoryLot.create({
+      data: {
+        tenantId,
+        productId: randomUUID(),
+        lotNumber: "ZERO-COST-LEGACY-FIXTURE",
+        receivedDate: new Date("2026-11-01"),
+        qtyReceived: 5,
+        qtyOnHand: 5,
+        unitCostCents: 0,
+      },
+    });
+    const draft = await f.draft({
+      currency: "EUR",
+      lineItems: [{ description: `Stock [product:${lot.productId}]`, qty: 2, unitPriceCents: 100 }],
+    });
+    const invoice = (await f.invoiceRepo.findById(workspaceId, draft.id))!;
+    const issuedAt = new Date("2026-11-28T07:00:00Z");
+    invoice.finalize("LEGACY-STOCK-FIXTURE", issuedAt, issuedAt, { name: "Synthetic buyer" });
+    await f.unitOfWork.withinTransaction(async (tx) => {
+      await f.invoiceRepo.save(workspaceId, invoice, { expectedRevision: invoice.revision, tx });
+      await f.accountingAdapter.postForInvoice(invoice, f.ctx, tx);
+    });
+    expect(await prisma.inventoryLot.findUnique({ where: { id: lot.id } })).toMatchObject({
+      qtyOnHand: 3,
+    });
+    expect(await f.entries()).toHaveLength(0);
   });
 
   it("rolls back a failed audit and blocks a closed-period receipt and a manual source reversal", async () => {
