@@ -406,10 +406,7 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       error: { message: expect.stringContaining("electronic correction workflow") },
     });
     await f.closePeriod(issueDate);
-    expect(await prepare(issueDate)).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining("period is closed") },
-    });
+    await expect(prepare(issueDate)).rejects.toThrow("The posting period is closed.");
     expect((await f.eInvoices.get(owner))?.replacementPreparation).toBeUndefined();
     expect((await f.invoiceRepo.findById(f.ctx.workspaceId, invoice.id))?.status).toBe("ISSUED");
     expect(await f.entries()).toHaveLength(1);
