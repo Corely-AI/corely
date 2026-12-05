@@ -37,6 +37,14 @@
               {
                 "group": "Using Corely",
                 "pages": ["platform/navigation", "platform/modules"]
+              },
+              {
+                "group": "Accounting",
+                "pages": [
+                  "accounting/set-up-accounting",
+                  "accounting/post-a-journal-entry",
+                  "accounting/run-a-trial-balance"
+                ]
               }
             ]
           },
@@ -69,6 +77,14 @@
               {
                 "group": "Corely verwenden",
                 "pages": ["de/platform/navigation", "de/platform/modules"]
+              },
+              {
+                "group": "Buchhaltung",
+                "pages": [
+                  "de/accounting/set-up-accounting",
+                  "de/accounting/post-a-journal-entry",
+                  "de/accounting/run-a-trial-balance"
+                ]
               }
             ]
           },
@@ -101,6 +117,14 @@
               {
                 "group": "Dùng Corely",
                 "pages": ["vi/platform/navigation", "vi/platform/modules"]
+              },
+              {
+                "group": "Kế toán",
+                "pages": [
+                  "vi/accounting/set-up-accounting",
+                  "vi/accounting/post-a-journal-entry",
+                  "vi/accounting/run-a-trial-balance"
+                ]
               },
               {
                 "group": "Quản lý tiền mặt",
