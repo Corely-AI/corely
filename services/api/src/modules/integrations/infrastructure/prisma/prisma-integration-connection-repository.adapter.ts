@@ -14,7 +14,9 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
   constructor(private readonly prisma: PrismaService) {}
 
   async findResendRecipientTenants(recipients: readonly string[]): Promise<string[]> {
-    if (!recipients.length) {return [];}
+    if (!recipients.length) {
+      return [];
+    }
     const rows = await this.prisma.$queryRaw<Array<{ tenantId: string }>>`
       SELECT DISTINCT tenant_id AS "tenantId" FROM platform.integration_connections
       WHERE kind='RESEND' AND status='ACTIVE' AND secret_encrypted IS NOT NULL
@@ -155,7 +157,7 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
 
   private toPrismaKind(
     kind: IntegrationKind
-  ): "SUMUP" | "ADYEN" | "MICROSOFT_GRAPH_MAIL" | "GOOGLE_GMAIL" | "RESEND" {
+  ): "SUMUP" | "ADYEN" | "MICROSOFT_GRAPH_MAIL" | "GOOGLE_GMAIL" | "RESEND" | "CLOCKIFY" {
     switch (kind) {
       case "sumup":
         return "SUMUP";
@@ -167,6 +169,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "GOOGLE_GMAIL";
       case "resend":
         return "RESEND";
+      case "clockify":
+        return "CLOCKIFY";
     }
   }
 
@@ -180,6 +184,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "microsoft_graph_mail";
       case "RESEND":
         return "resend";
+      case "CLOCKIFY":
+        return "clockify";
       default:
         return "google_gmail";
     }

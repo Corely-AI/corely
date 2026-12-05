@@ -94,6 +94,8 @@ Backend specific documentation.
 - [Invoice accountant handoff](./backend/invoice-accountant-handoff.md) — private PDF and reconciliation package for manual review
 - [Project time and monthly invoices](./tasks/572-project-time-invoicing.md) — timer, time corrections, and draft creation
 - [Working-time recording decision](./tasks/339-time-recording-decision.md) — Corely Time use case, Clockify import, record authority and visibility
+- [Working time](./backend/working-time.md) — Clockify import, explicit staff links, Sync now, reviewed corrections and privacy
+- [Clockify import and corrections verification](./tasks/340-time-import-corrections.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes

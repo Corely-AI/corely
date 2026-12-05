@@ -166,11 +166,12 @@ because the epic is still conditional.
 
 Discovery had no Clockify account, and none was created on the maintainer's behalf. The
 written decision above is complete; the **proof of access with synthetic data is still open**.
-TIME-02 adds a read-only proof command. A maintainer should run it with a free Clockify
-workspace containing two synthetic members, regular and break entries, a running timer,
-an entry across midnight and one edited after first sync, and then revoke the key. Record
-the result here. Until then, Clockify support is fixture-tested, not verified against the
-live service.
+TIME-02 added the read-only command `pnpm --filter @corely/api time:clockify-proof`; see
+[Working time](../backend/working-time.md#live-provider-proof) for its environment variables
+and output. A maintainer should run it with a free Clockify workspace containing two synthetic
+members, regular and break entries, a running timer, an entry across midnight and one edited
+after first sync, and then revoke the key. Record the result here. Until then, Clockify support
+is fixture-tested, not verified against the live service.
 
 ## Verification
 

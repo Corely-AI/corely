@@ -4,6 +4,7 @@ enum IntegrationKind {
   MICROSOFT_GRAPH_MAIL
   GOOGLE_GMAIL
   RESEND
+  CLOCKIFY
 
   @@schema("platform")
 }
