@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Label, LoadingSkeleton } from "@corely/ui";
 import type {
@@ -20,6 +20,10 @@ import {
   type ShiftsErrorKind,
 } from "./shifts-copy";
 import { ShiftDialog } from "./shift-dialog";
+import { AssignmentIssueNotice } from "./assignment-issue-notice";
+import type { ShiftsCoverageClient } from "./coverage-client";
+import { assignmentRejection, type AssignmentRejection } from "./coverage-copy";
+import { CoveragePanel } from "./coverage-panel";
 import { statusLabel } from "./roster-list";
 
 type Loaded = {
@@ -35,8 +39,11 @@ export function RosterDetail({
   periodId,
   locale = "en",
   backHref = "/shifts/rosters",
+  coverageClient,
 }: {
   client: ShiftsClient;
+  /** SHIFT-02 coverage panel; omitted ⇒ no coverage section. */
+  coverageClient?: ShiftsCoverageClient;
   periodId: string;
   locale?: string;
   backHref?: string;
@@ -52,7 +59,14 @@ export function RosterDetail({
   const [confirm, setConfirm] = useState<{ kind: "archive" } | { kind: "remove"; id: string }>();
   const [templateId, setTemplateId] = useState("");
   const keys = useRef(new Map<string, string>());
+  const lastShift = useRef<PlannedShiftInput | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [issue, setIssue] = useState<AssignmentRejection | null>(null);
+  const denyAccess = useCallback(() => {
+    setData(undefined);
+    setEditing(null);
+    setError("denied");
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +109,7 @@ export function RosterDetail({
     setBusy(true);
     setError("");
     setNotice(false);
+    setIssue(null);
     try {
       const period = await client.periodCommand(method, `/periods/${periodId}${path}`, body, key);
       keys.current.delete(signature);
@@ -112,6 +127,11 @@ export function RosterDetail({
       setNotice(true);
       heading.current?.focus();
     } catch (failure: unknown) {
+      const rejected = assignmentRejection(failure);
+      if (rejected) {
+        setIssue(rejected);
+        return;
+      }
       const kind = commandErrorKind(failure);
       if (kind === "denied" || kind === "notFound") {
         setData(undefined);
@@ -157,7 +177,13 @@ export function RosterDetail({
   for (const shift of period.shifts) {
     byDay.set(shift.date, [...(byDay.get(shift.date) ?? []), shift]);
   }
-  const shiftBody = (values: PlannedShiftInput) => ({ version: period.version, shift: values });
+  // SHIFT-02: a staffed shift may need `acknowledgeWarnings` after the server lists warnings.
+  const saveShift = (shift: PlannedShiftInput, acknowledgeWarnings = false) =>
+    void command(
+      editing?.shift ? `/shifts/${editing.shift.id}` : "/shifts",
+      { version: period.version, shift, ...(acknowledgeWarnings ? { acknowledgeWarnings } : {}) },
+      editing?.shift ? "PATCH" : "POST"
+    );
 
   return (
     <section className="min-w-0 space-y-6 px-4 py-5 sm:px-5 sm:py-6 lg:p-8" aria-busy={busy}>
@@ -317,6 +343,21 @@ export function RosterDetail({
         </section>
       )}
 
+      {coverageClient && (
+        <CoveragePanel
+          client={client}
+          coverageClient={coverageClient}
+          period={period}
+          staff={data.staff}
+          locale={locale}
+          onPeriodChange={(updated) =>
+            setData((current) => (current ? { ...current, period: updated } : current))
+          }
+          onReload={() => setRevision((value) => value + 1)}
+          onDenied={denyAccess}
+        />
+      )}
+
       <section aria-label={t.shifts} className="space-y-3">
         <h2 className="text-lg font-semibold">{t.shifts}</h2>
         <ol className="space-y-3">
@@ -433,12 +474,22 @@ export function RosterDetail({
           onClose={() => {
             setEditing(null);
             setError("");
+            setIssue(null);
           }}
-          onSave={(values) =>
-            void command(
-              editing.shift ? `/shifts/${editing.shift.id}` : "/shifts",
-              shiftBody(values),
-              editing.shift ? "PATCH" : "POST"
+          onSave={(values) => {
+            lastShift.current = values;
+            saveShift(values);
+          }}
+          notice={
+            issue && (
+              <AssignmentIssueNotice
+                issue={issue}
+                periodId={period.id}
+                timezone={period.timezone}
+                locale={locale}
+                busy={busy}
+                onAcknowledge={() => lastShift.current && saveShift(lastShift.current, true)}
+              />
             )
           }
         />

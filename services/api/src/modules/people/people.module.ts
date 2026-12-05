@@ -16,6 +16,7 @@ import { ExtStaffAbsenceAdapter } from "./infrastructure/ext-staff-absence.adapt
 import { STAFF_ABSENCE_REPOSITORY } from "./application/ports/staff-absence.port";
 import { StaffWorkdayLookup } from "./application/staff-workday-lookup";
 import { StaffOperationsLookup } from "./application/staff-operations-lookup";
+import { StaffShiftAvailabilityLookup } from "./application/staff-shift-availability-lookup";
 import { PlatformModule } from "../platform/platform.module";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { Module } from "@nestjs/common";
@@ -66,6 +67,7 @@ import { StaffController } from "./adapters/http/staff.controller";
     { provide: STAFF_ABSENCE_REPOSITORY, useExisting: ExtStaffAbsenceAdapter },
     StaffOperationsLookup,
     StaffWorkdayLookup,
+    StaffShiftAvailabilityLookup,
     StaffDirectoryUseCase,
     StaffAvailabilityUseCase,
     StaffAvailabilityConstraintService,
@@ -88,6 +90,7 @@ import { StaffController } from "./adapters/http/staff.controller";
     StaffOperationsLookup,
     StaffWorkdayLookup,
     StaffAvailabilityConstraintService,
+    StaffShiftAvailabilityLookup,
   ],
 })
 export class PeopleModule {}

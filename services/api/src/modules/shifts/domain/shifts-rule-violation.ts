@@ -14,7 +14,8 @@ export type ShiftsRuleCode =
   | "NOTHING_TO_PUBLISH"
   | "SHIFT_NOT_FOUND"
   | "STAFF_UNKNOWN"
-  | "STAFF_ARCHIVED";
+  | "STAFF_ARCHIVED"
+  | "COVERAGE_INVALID";
 
 const conflictCodes = new Set<ShiftsRuleCode>([
   "PERIOD_ARCHIVED",

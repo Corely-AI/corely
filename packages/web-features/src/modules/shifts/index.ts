@@ -11,3 +11,7 @@ export {
   type ShiftsCopy,
   type ShiftsErrorKind,
 } from "./shifts-copy";
+export { CoveragePanel } from "./coverage-panel";
+export { AssignDialog } from "./assign-dialog";
+export { createShiftsCoverageClient, type ShiftsCoverageClient } from "./coverage-client";
+export { coverageCopy, type CoverageCopy } from "./coverage-copy";

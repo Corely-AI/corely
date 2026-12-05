@@ -29,6 +29,7 @@ import { expandShiftTemplate } from "../domain/shift-template";
 import { RosterPermissionSets, type ShiftsAuthorization } from "./shifts-access.service";
 import { ShiftsCommandRunner, staleVersion } from "./shifts-command-runner";
 import { ShiftsStaffService } from "./shifts-staff.service";
+import { ShiftConflictService } from "./shift-conflict.service";
 import {
   changeContext,
   recordShiftsAudit,
@@ -65,7 +66,8 @@ export class PlannedShiftsUseCase {
     private readonly runner: ShiftsCommandRunner,
     private readonly staff: ShiftsStaffService,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly conflicts: ShiftConflictService
   ) {}
 
   add(
@@ -86,6 +88,17 @@ export class PlannedShiftsUseCase {
         const shift = planShift(current, shiftFields(input.shift), randomUUID());
         await this.staff.assertAssignable(auth.scope, shift.staffId ? [shift.staffId] : [], tx);
         const period = addShifts(current, [shift], changeContext(this.clock).now);
+        if (shift.staffId) {
+          // SHIFT-02: a staffed shift passes the same conflict rules as the assign command.
+          await this.conflicts.assertAssignment(
+            auth.scope,
+            period,
+            shift,
+            shift.staffId,
+            input.acknowledgeWarnings ?? false,
+            tx
+          );
+        }
         await this.repo.savePeriod(auth.scope, period, tx);
         await this.recordChange(auth, period.id, period.version, "added", shift, tx);
         return { result: toRosterView(period, auth), reference: { kind: "period", id: periodId } };
@@ -118,6 +131,21 @@ export class PlannedShiftsUseCase {
         // Only a changed reference is revalidated; an unchanged one is checked again on publish.
         if (shift.staffId && shift.staffId !== previous.staffId) {
           await this.staff.assertAssignable(auth.scope, [shift.staffId], tx);
+        }
+        const moved =
+          shift.startsAt !== previous.startsAt ||
+          shift.endsAt !== previous.endsAt ||
+          shift.label !== previous.label;
+        if (shift.staffId && (shift.staffId !== previous.staffId || moved)) {
+          // SHIFT-02: reassigning or moving a staffed shift re-runs the conflict rules.
+          await this.conflicts.assertAssignment(
+            auth.scope,
+            period,
+            shift,
+            shift.staffId,
+            input.acknowledgeWarnings ?? false,
+            tx
+          );
         }
         await this.repo.savePeriod(auth.scope, period, tx);
         await this.recordChange(auth, period.id, period.version, "updated", shift, tx, previous);
