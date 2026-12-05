@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { FilingInvoiceQuery } from "../../invoices/public";
+import { PrismaSourceTaxSnapshotWriter } from "../infrastructure/prisma/prisma-source-tax-snapshot-writer.adapter";
 import { PrismaTaxSnapshotRepoAdapter } from "../infrastructure/prisma/prisma-tax-snapshot-repo.adapter";
 import { PrismaTaxSummaryQueryAdapter } from "../infrastructure/prisma/prisma-tax-summary-query.adapter";
 import { PrismaVatPeriodQueryAdapter } from "../infrastructure/prisma/prisma-vat-period-query.adapter";
@@ -64,7 +66,7 @@ describe.skipIf(!enabled)("legacy EUR tax totals in PostgreSQL", { timeout: 30_0
           data: {
             tenantId: fixture.tenantId ?? workspaceId,
             customerPartyId: randomUUID(),
-            status: "PAID",
+            status: fixture.payment < fixture.price + fixture.tax ? "SENT" : "PAID",
             currency: fixture.currency,
             issuedAt,
             invoiceDate: issuedAt,
@@ -128,6 +130,17 @@ describe.skipIf(!enabled)("legacy EUR tax totals in PostgreSQL", { timeout: 30_0
       })
     );
 
+    await new PrismaSourceTaxSnapshotWriter(prisma).upsert({
+      tenantId: workspaceId,
+      sourceType: "INVOICE",
+      sourceId: legacy.id,
+      currency: "EUR",
+      calculatedAt: issuedAt,
+      subtotalAmountCents: 10_000,
+      taxTotalAmountCents: 1_900,
+      totalAmountCents: 11_900,
+    });
+
     const summary = new PrismaTaxSummaryQueryAdapter(prisma);
     await expect(summary.getTotals(workspaceId)).resolves.toMatchObject({
       incomeTotalCents: 30_000,
@@ -161,10 +174,12 @@ describe.skipIf(!enabled)("legacy EUR tax totals in PostgreSQL", { timeout: 30_0
     ]);
     expect(cash.purchases).toMatchObject([{ currency: "EUR", grossAmountCents: 238 }]);
 
-    const eur = new TaxSnapshotEurSourceAdapter(new PrismaTaxSnapshotRepoAdapter(prisma));
+    const eur = new TaxSnapshotEurSourceAdapter(
+      new PrismaTaxSnapshotRepoAdapter(prisma, new FilingInvoiceQuery(prisma))
+    );
     await expect(eur.getEurTotals({ workspaceId, year: 2026, basis: "cash" })).resolves.toEqual({
       currency: "EUR",
-      incomeByCategory: { "income.sales": 30_000 },
+      incomeByCategory: { "income.sales": 15_000 },
       expenseByCategory: { "expense.office": 200 },
     });
     await expect(summary.getTotals(otherWorkspaceId)).resolves.toMatchObject({

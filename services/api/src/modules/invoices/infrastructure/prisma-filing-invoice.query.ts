@@ -33,26 +33,34 @@ export class FilingInvoiceQuery {
     return invoices.map(decodeFilingInvoiceAmounts);
   }
 
-  async listPaid(workspaceId: string, currency: string) {
+  async listWithPayments(
+    workspaceId: string,
+    periodStart: Date,
+    periodEnd: Date,
+    currency?: string
+  ) {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId: workspaceId,
-        currency: { equals: currency, mode: "insensitive" },
-        status: "PAID",
-        payments: {
-          some: {},
-        },
+        ...(currency ? { currency: { equals: currency, mode: "insensitive" } } : {}),
+        status: { in: ["ISSUED", "SENT", "PAID"] },
+        payments: { some: { paidAt: { gte: periodStart, lte: periodEnd } } },
       },
       include: {
         lines: true,
         payments: {
-          select: {
-            paidAt: true,
-          },
+          where: { paidAt: { lte: periodEnd } },
+          select: { paidAt: true, amountCents: true, amountMinor: true },
         },
       },
     });
-    return invoices.map(decodeFilingInvoiceAmounts);
+    return invoices.map(({ payments, ...invoice }) => ({
+      ...decodeFilingInvoiceAmounts(invoice),
+      payments: payments.map(({ paidAt, amountMinor, amountCents }) => ({
+        paidAt,
+        amountCents: moneyAmountFromStorage(amountMinor ?? amountCents),
+      })),
+    }));
   }
 }
 

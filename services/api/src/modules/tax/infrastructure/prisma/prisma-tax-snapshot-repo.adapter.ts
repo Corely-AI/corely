@@ -1,37 +1,43 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import type { TaxSourceType } from "@corely/contracts";
+import { moneyAmountFromStorage, type TaxSourceType } from "@corely/contracts";
+import type { Prisma } from "@prisma/client";
+import { FilingInvoiceQuery } from "../../../invoices/public";
 import { TaxSnapshotRepoPort } from "../../domain/ports";
 import type { TaxSnapshotEntity } from "../../domain/entities";
-import type {
-  TaxInvoiceDateMode,
-  TaxSnapshotPeriodOptions,
-} from "../../domain/ports/tax-snapshot-repo.port";
+import type { TaxSnapshotPeriodOptions } from "../../domain/ports/tax-snapshot-repo.port";
+import { taxSnapshotMoneyColumns } from "./tax-snapshot-money";
+
+const snapshotSelect = {
+  id: true,
+  tenantId: true,
+  sourceType: true,
+  sourceId: true,
+  jurisdiction: true,
+  regime: true,
+  roundingMode: true,
+  currency: true,
+  calculatedAt: true,
+  subtotalAmountCents: true,
+  taxTotalAmountCents: true,
+  totalAmountCents: true,
+  subtotalAmountMinor: true,
+  taxTotalAmountMinor: true,
+  totalAmountMinor: true,
+  breakdownJson: true,
+  version: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
 
 @Injectable()
 export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly filingInvoices: FilingInvoiceQuery
+  ) {
     super();
   }
-
-  private readonly snapshotSelect = {
-    id: true,
-    tenantId: true,
-    sourceType: true,
-    sourceId: true,
-    jurisdiction: true,
-    regime: true,
-    roundingMode: true,
-    currency: true,
-    calculatedAt: true,
-    subtotalAmountCents: true,
-    taxTotalAmountCents: true,
-    totalAmountCents: true,
-    breakdownJson: true,
-    version: true,
-    createdAt: true,
-    updatedAt: true,
-  } as const;
 
   /**
    * Lock snapshot - idempotent by (tenantId, sourceType, sourceId)
@@ -58,12 +64,10 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
         roundingMode: snapshot.roundingMode,
         currency: snapshot.currency,
         calculatedAt: snapshot.calculatedAt,
-        subtotalAmountCents: snapshot.subtotalAmountCents,
-        taxTotalAmountCents: snapshot.taxTotalAmountCents,
-        totalAmountCents: snapshot.totalAmountCents,
+        ...taxSnapshotMoneyColumns(snapshot),
         breakdownJson: snapshot.breakdownJson,
       },
-      select: this.snapshotSelect,
+      select: snapshotSelect,
     });
 
     return this.toDomain(created);
@@ -78,7 +82,7 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       where: {
         tenantId_sourceType_sourceId: { tenantId, sourceType, sourceId },
       },
-      select: this.snapshotSelect,
+      select: snapshotSelect,
     });
 
     return snapshot ? this.toDomain(snapshot) : null;
@@ -91,8 +95,20 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
     sourceType?: TaxSourceType,
     options?: TaxSnapshotPeriodOptions
   ): Promise<TaxSnapshotEntity[]> {
-    const invoiceDateMode: TaxInvoiceDateMode = options?.invoiceDateMode ?? "document";
     const currency = options?.currency;
+    if (options?.invoiceDateMode === "payment" && sourceType !== "EXPENSE") {
+      const income = this.findInvoiceReceiptSnapshots(tenantId, start, end, currency);
+      if (sourceType === "INVOICE") {
+        return income;
+      }
+      const [invoices, expenses] = await Promise.all([
+        income,
+        this.findByPeriod(tenantId, start, end, "EXPENSE", { currency }),
+      ]);
+      return [...invoices, ...expenses].sort(
+        (a, b) => a.calculatedAt.getTime() - b.calculatedAt.getTime()
+      );
+    }
     const snapshots = await this.prisma.taxSnapshot.findMany({
       where: {
         tenantId,
@@ -101,7 +117,7 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
         ...(currency ? { currency: { equals: currency, mode: "insensitive" } } : {}),
       },
       orderBy: { calculatedAt: "asc" },
-      select: this.snapshotSelect,
+      select: snapshotSelect,
     });
 
     const invoiceIds = snapshots
@@ -117,14 +133,8 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
             where: { tenantId, id: { in: invoiceIds } },
             select: {
               id: true,
-              status: true,
               billToName: true,
               taxSnapshot: true,
-              payments: {
-                select: {
-                  paidAt: true,
-                },
-              },
             },
           })
         : Promise.resolve([]),
@@ -144,24 +154,9 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       const base = this.toDomain(snapshot);
       if (snapshot.sourceType === "INVOICE") {
         const invoice = invoiceById.get(snapshot.sourceId);
-        if (invoiceDateMode === "payment" && !invoice) {
-          mappedSnapshots.push({
-            ...base,
-            vatTreatment: base.vatTreatment ?? "unknown",
-          });
-          continue;
-        }
-        const paymentDate =
-          invoiceDateMode === "payment"
-            ? this.resolveIncomeInvoicePaymentDate(invoice, start, end)
-            : null;
-        if (invoiceDateMode === "payment" && !paymentDate) {
-          continue;
-        }
         const vatTreatment = this.resolveInvoiceVatTreatment(invoice?.taxSnapshot);
         mappedSnapshots.push({
           ...base,
-          calculatedAt: paymentDate ?? base.calculatedAt,
           counterparty: invoice?.billToName ?? undefined,
           vatTreatment,
           missingCategory: false,
@@ -171,7 +166,7 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       }
 
       const expense = expenseById.get(snapshot.sourceId);
-      const vatTreatment = snapshot.taxTotalAmountCents > 0 ? "standard" : "unknown";
+      const vatTreatment = base.taxTotalAmountCents > 0 ? "standard" : "unknown";
       const category = expense?.category ?? undefined;
       mappedSnapshots.push({
         ...base,
@@ -193,7 +188,6 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       start,
       end,
       new Set(invoiceIds),
-      invoiceDateMode,
       currency
     );
 
@@ -206,115 +200,144 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
     );
   }
 
+  private async findInvoiceReceiptSnapshots(
+    tenantId: string,
+    start: Date,
+    end: Date,
+    currency?: string
+  ): Promise<TaxSnapshotEntity[]> {
+    const invoices = await this.filingInvoices.listWithPayments(tenantId, start, end, currency);
+    if (invoices.length === 0) {
+      return [];
+    }
+    const stored = await this.prisma.taxSnapshot.findMany({
+      where: {
+        tenantId,
+        sourceType: "INVOICE",
+        sourceId: { in: invoices.map(({ id }) => id) },
+      },
+      select: snapshotSelect,
+    });
+    const byId = new Map(stored.map((snapshot) => [snapshot.sourceId, snapshot]));
+    return invoices
+      .flatMap((invoice) => {
+        const saved = byId.get(invoice.id);
+        const snapshot =
+          saved && saved.currency.toUpperCase() === invoice.currency.toUpperCase()
+            ? this.toDomain(saved)
+            : this.mapInlineInvoiceToSnapshotEntity(invoice);
+        if (!snapshot) {
+          return [];
+        }
+        const received = this.allocateReceipts(snapshot, invoice.payments, start);
+        if (!received) {
+          return [];
+        }
+        const vatTreatment = this.resolveInvoiceVatTreatment(invoice.taxSnapshot);
+        return [
+          {
+            ...snapshot,
+            ...received,
+            counterparty: invoice.billToName ?? undefined,
+            vatTreatment,
+            missingCategory: false,
+            missingTaxTreatment: vatTreatment === "unknown",
+          },
+        ];
+      })
+      .sort((a, b) => a.calculatedAt.getTime() - b.calculatedAt.getTime());
+  }
+
+  private allocateReceipts(
+    snapshot: TaxSnapshotEntity,
+    payments: Array<{ paidAt: Date; amountCents: number }>,
+    start: Date
+  ) {
+    if (snapshot.totalAmountCents <= 0) {
+      return null;
+    }
+    let before = 0n;
+    let current = 0n;
+    let paidAt: Date | undefined;
+    for (const payment of payments) {
+      if (payment.amountCents <= 0) {
+        continue;
+      }
+      if (payment.paidAt < start) {
+        before += BigInt(payment.amountCents);
+      } else {
+        current += BigInt(payment.amountCents);
+        if (!paidAt || payment.paidAt > paidAt) {
+          paidAt = payment.paidAt;
+        }
+      }
+    }
+
+    const gross = BigInt(snapshot.totalAmountCents);
+    if (!paidAt || before >= gross) {
+      return null;
+    }
+    const throughDate = before + current < gross ? before + current : gross;
+    const subtotal = BigInt(snapshot.subtotalAmountCents);
+    // Allocate from the cumulative amount so successive periods sum to the original net.
+    const netThrough = (collected: bigint) => (subtotal * collected + gross / 2n) / gross;
+    const net = netThrough(throughDate) - netThrough(before);
+    const received = throughDate - before;
+    return {
+      calculatedAt: paidAt,
+      subtotalAmountCents: Number(net),
+      taxTotalAmountCents: Number(received - net),
+      totalAmountCents: Number(received),
+    };
+  }
+
   private async findInlineInvoiceSnapshotFallback(
     tenantId: string,
     start: Date,
     end: Date,
     existingInvoiceIds: Set<string>,
-    invoiceDateMode: TaxInvoiceDateMode,
     currency?: string
   ): Promise<TaxSnapshotEntity[]> {
-    const invoiceScope = {
-      tenantId,
-      ...(currency ? { currency: { equals: currency, mode: "insensitive" } as const } : {}),
-    };
-    const invoiceSelect = {
-      id: true,
-      tenantId: true,
-      status: true,
-      billToName: true,
-      currency: true,
-      issuedAt: true,
-      invoiceDate: true,
-      createdAt: true,
-      updatedAt: true,
-      taxSnapshot: true,
-      payments: {
-        select: {
-          paidAt: true,
-        },
+    const invoices = await this.prisma.invoice.findMany({
+      where: {
+        tenantId,
+        ...(currency ? { currency: { equals: currency, mode: "insensitive" } } : {}),
+        status: { in: ["ISSUED", "SENT", "PAID"] },
+        OR: [
+          { invoiceDate: { gte: start, lte: end } },
+          { invoiceDate: null, issuedAt: { gte: start, lte: end } },
+          { invoiceDate: null, issuedAt: null, createdAt: { gte: start, lte: end } },
+        ],
       },
-    } as const;
-
-    const invoices =
-      invoiceDateMode === "payment"
-        ? await this.prisma.invoice.findMany({
-            where: {
-              ...invoiceScope,
-              status: "PAID",
-              payments: {
-                some: {
-                  paidAt: {
-                    gte: start,
-                    lte: end,
-                  },
-                },
-              },
-            },
-            select: invoiceSelect,
-          })
-        : await this.prisma.invoice.findMany({
-            where: {
-              ...invoiceScope,
-              status: { in: ["ISSUED", "SENT", "PAID"] },
-              OR: [
-                {
-                  invoiceDate: {
-                    gte: start,
-                    lte: end,
-                  },
-                },
-                {
-                  invoiceDate: null,
-                  issuedAt: {
-                    gte: start,
-                    lte: end,
-                  },
-                },
-                {
-                  issuedAt: null,
-                  invoiceDate: null,
-                  createdAt: {
-                    gte: start,
-                    lte: end,
-                  },
-                },
-              ],
-            },
-            select: invoiceSelect,
-          });
-
+      select: {
+        id: true,
+        tenantId: true,
+        billToName: true,
+        currency: true,
+        issuedAt: true,
+        invoiceDate: true,
+        createdAt: true,
+        updatedAt: true,
+        taxSnapshot: true,
+      },
+    });
     return invoices
       .filter((invoice) => !existingInvoiceIds.has(invoice.id))
-      .map((invoice) => {
-        const paymentDate =
-          invoiceDateMode === "payment"
-            ? this.resolveIncomeInvoicePaymentDate(invoice, start, end)
-            : null;
-        if (invoiceDateMode === "payment" && !paymentDate) {
-          return null;
-        }
-        return this.mapInlineInvoiceToSnapshotEntity(invoice, paymentDate ?? undefined);
-      })
+      .map((invoice) => this.mapInlineInvoiceToSnapshotEntity(invoice))
       .filter((snapshot): snapshot is TaxSnapshotEntity => Boolean(snapshot));
   }
 
-  private mapInlineInvoiceToSnapshotEntity(
-    invoice: {
-      id: string;
-      tenantId: string;
-      status: string;
-      billToName: string | null;
-      currency: string;
-      issuedAt: Date | null;
-      invoiceDate: Date | null;
-      createdAt: Date;
-      updatedAt: Date;
-      taxSnapshot: unknown;
-      payments: Array<{ paidAt: Date }>;
-    },
-    calculatedAtOverride?: Date
-  ): TaxSnapshotEntity | null {
+  private mapInlineInvoiceToSnapshotEntity(invoice: {
+    id: string;
+    tenantId: string;
+    billToName: string | null;
+    currency: string;
+    issuedAt: Date | null;
+    invoiceDate: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    taxSnapshot: unknown;
+  }): TaxSnapshotEntity | null {
     if (!invoice.taxSnapshot || typeof invoice.taxSnapshot !== "object") {
       return null;
     }
@@ -327,8 +350,7 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       0;
     const total = this.readNumber(snapshot, "totalAmountCents") ?? subtotal + tax;
 
-    const calculatedAt =
-      calculatedAtOverride ?? invoice.invoiceDate ?? invoice.issuedAt ?? invoice.createdAt;
+    const calculatedAt = invoice.invoiceDate ?? invoice.issuedAt ?? invoice.createdAt;
     const vatTreatment = this.resolveInvoiceVatTreatment(invoice.taxSnapshot);
 
     return {
@@ -355,32 +377,9 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
     };
   }
 
-  private resolveIncomeInvoicePaymentDate(
-    invoice:
-      | {
-          status: string;
-          payments: Array<{ paidAt: Date }>;
-        }
-      | undefined,
-    start: Date,
-    end: Date
-  ): Date | null {
-    if (!invoice || invoice.status !== "PAID" || invoice.payments.length === 0) {
-      return null;
-    }
-    const finalPaidAt = invoice.payments.reduce(
-      (latest, payment) => (payment.paidAt > latest ? payment.paidAt : latest),
-      invoice.payments[0].paidAt
-    );
-    if (finalPaidAt < start || finalPaidAt > end) {
-      return null;
-    }
-    return finalPaidAt;
-  }
-
   private readNumber(snapshot: Record<string, unknown>, key: string): number | null {
     const value = snapshot[key];
-    return typeof value === "number" ? value : null;
+    return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
   }
 
   private resolveInvoiceVatTreatment(snapshot: unknown): string {
@@ -401,7 +400,9 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
     return "unknown";
   }
 
-  private toDomain(model: any): TaxSnapshotEntity {
+  private toDomain(
+    model: Prisma.TaxSnapshotGetPayload<{ select: typeof snapshotSelect }>
+  ): TaxSnapshotEntity {
     return {
       id: model.id,
       tenantId: model.tenantId,
@@ -412,17 +413,14 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       roundingMode: model.roundingMode,
       currency: model.currency,
       calculatedAt: model.calculatedAt,
-      subtotalAmountCents: model.subtotalAmountCents,
-      taxTotalAmountCents: model.taxTotalAmountCents,
-      totalAmountCents: model.totalAmountCents,
+      subtotalAmountCents: moneyAmountFromStorage(
+        model.subtotalAmountMinor ?? model.subtotalAmountCents
+      ),
+      taxTotalAmountCents: moneyAmountFromStorage(
+        model.taxTotalAmountMinor ?? model.taxTotalAmountCents
+      ),
+      totalAmountCents: moneyAmountFromStorage(model.totalAmountMinor ?? model.totalAmountCents),
       breakdownJson: model.breakdownJson,
-      counterparty: model.counterparty ?? undefined,
-      category: model.category ?? undefined,
-      vatTreatment: model.vatTreatment ?? undefined,
-      missingCategory:
-        typeof model.missingCategory === "boolean" ? model.missingCategory : undefined,
-      missingTaxTreatment:
-        typeof model.missingTaxTreatment === "boolean" ? model.missingTaxTreatment : undefined,
       version: model.version,
       createdAt: model.createdAt,
       updatedAt: model.updatedAt,

@@ -8,7 +8,14 @@ The invoice detail retains the sales posting trace and electronic-invoice status
 
 ## Accounting user manual
 
-**Guides → Accounting** covers [setup and the chart](../../docs-site/accounting/set-up-accounting.mdx), [posting a journal](../../docs-site/accounting/post-a-journal-entry.mdx) and [trial balance and drill-down](../../docs-site/accounting/run-a-trial-balance.mdx). The three languages use the same synthetic owner contribution. The Backoffice **Docs** link follows the current Accounting route and app language. Expenses and invoice settlement are linked from the journal guide.
+**Guides → Accounting** covers [setup and the chart](../../docs-site/accounting/set-up-accounting.mdx), [posting a journal](../../docs-site/accounting/post-a-journal-entry.mdx) and [trial balance and drill-down](../../docs-site/accounting/run-a-trial-balance.mdx). The guides are available in all ten Backoffice languages, with localized screenshots in English, German, and Vietnamese. Each guide uses the same synthetic owner contribution. The Backoffice **Docs** link follows the current Accounting route and app language. Expenses and invoice settlement are linked from the journal guide.
+
+## Epic review follow-up
+
+- Journal confirmation binds to the draft revision shown to the accountant. Reopening checks the specific period close under review. Vietnamese reports read one database snapshot and identify approved opening imports and their reversals separately from regular postings.
+- Supplier bills retain their reviewed amount basis and classification through draft, posting, and payment. The wide-money switch gates new out-of-range values. Previously saved wide values remain readable and unchanged values can be retained during a pause.
+- The invoice records its amount scale when it is issued for the pilot. Replacement preparation checks provider availability, and a definitively rejected replacement can be reversed while retaining its issuance record. The original authority proof remains available. [MISA sandbox workflow](668-vietnam-einvoice-misa.md)
+- Cash-basis EÜR counts the portion of net sales actually collected during the period. Allocations use cumulative receipts so installments across years add up to the original net. Tax profile reads select the latest applicable revision, and tax snapshots can retain wide totals through additive storage.
 
 ## Verification
 

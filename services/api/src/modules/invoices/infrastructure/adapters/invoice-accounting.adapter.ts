@@ -47,9 +47,6 @@ export class InvoiceAccountingAdapter {
         "Invoice accounting requires an issued invoice and workspace context."
       );
     }
-    if (invoice.sourceType === "time_billing" || invoice.sourceType === "appointment") {
-      return;
-    }
     const setup = await this.accounting.getSetupStatus.getStatus(tenantId, tx);
     if (setup.settings?.reportingProfile && invoice.currency === "VND") {
       if (!this.sales) {
@@ -74,6 +71,8 @@ export class InvoiceAccountingAdapter {
       }
     }
     if (
+      invoice.sourceType === "time_billing" ||
+      invoice.sourceType === "appointment" ||
       !setup.isSetup ||
       (await this.lots.hasInvoiceConsumption(tenantId, invoice.id, tx)) ||
       (await this.cogs.hasInvoicePosting(tenantId, invoice.id, tx))

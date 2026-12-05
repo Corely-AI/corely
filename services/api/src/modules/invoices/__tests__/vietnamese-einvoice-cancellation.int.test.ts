@@ -189,11 +189,27 @@ describe.skipIf(!database)("Vietnamese e-invoice cancellation and claims in Post
       unwrap(await cancel.execute({ invoiceId: claimed.invoiceId }, { ...claimed, userId })).invoice
         .status
     ).toBe("CANCELED");
-    expect(
-      unwrap(await cancel.execute({ invoiceId: canceled.invoiceId }, { ...canceled, userId }))
-        .invoice.status
-    ).toBe("CANCELED");
-    await worker.process(canceled, "submit");
+    let reachedLock!: () => void;
+    let resumeWorker!: () => void;
+    const workerRead = new Promise<void>((resolve) => (reachedLock = resolve));
+    const holdWorker = new Promise<void>((resolve) => (resumeWorker = resolve));
+    const lock = records.lock.bind(records);
+    vi.spyOn(records, "lock").mockImplementationOnce(async (scope, tx) => {
+      reachedLock();
+      await holdWorker;
+      await lock(scope, tx);
+    });
+    const staleWorker = worker.process(canceled, "submit");
+    await workerRead;
+    try {
+      expect(
+        unwrap(await cancel.execute({ invoiceId: canceled.invoiceId }, { ...canceled, userId }))
+          .invoice.status
+      ).toBe("CANCELED");
+    } finally {
+      resumeWorker();
+    }
+    await staleWorker;
     expect(await records.get(canceled)).toMatchObject({ attemptCount: 0 });
     expect(provider.submit).toHaveBeenCalledTimes(1);
     expect(provider.lookup).not.toHaveBeenCalled();

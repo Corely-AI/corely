@@ -17,6 +17,11 @@ function isCompleteInvoiceXml(xml: string): boolean {
   const parser = new SaxesParser({ xmlns: true });
   let depth = 0;
   let invoiceRoot = false;
+  const signatureNamespace = "http://www.w3.org/2000/09/xmldsig#";
+  let signatureDepth = 0;
+  let valueDepth = 0;
+  let signedInfo = false;
+  let value = "";
   let hasSignature = false;
   parser.on("doctype", () => {
     throw new VietnameseEInvoiceProviderUncertain();
@@ -25,11 +30,48 @@ function isCompleteInvoiceXml(xml: string): boolean {
     depth++;
     if (depth === 1) {
       invoiceRoot = element.local === "HDon";
-    } else if (element.local === "Signature") {
-      hasSignature = true;
+    } else if (
+      !signatureDepth &&
+      element.local === "Signature" &&
+      element.uri === signatureNamespace
+    ) {
+      signatureDepth = depth;
+      signedInfo = false;
+    } else if (
+      depth === signatureDepth + 1 &&
+      signatureDepth &&
+      element.local === "SignedInfo" &&
+      element.uri === signatureNamespace
+    ) {
+      signedInfo = true;
+    } else if (
+      depth === signatureDepth + 1 &&
+      signedInfo &&
+      element.local === "SignatureValue" &&
+      element.uri === signatureNamespace
+    ) {
+      valueDepth = depth;
+      value = "";
     }
   });
+  const appendSignatureValue = (text: string) => {
+    if (valueDepth && depth === valueDepth) {
+      value += text;
+    }
+  };
+  parser.on("text", appendSignatureValue);
+  parser.on("cdata", appendSignatureValue);
   parser.on("closetag", () => {
+    if (depth === valueDepth) {
+      const encoded = value.replace(/\s/g, "");
+      hasSignature ||=
+        /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded) &&
+        encoded.length > 0;
+      valueDepth = 0;
+    }
+    if (depth === signatureDepth) {
+      signatureDepth = 0;
+    }
     depth--;
   });
   try {
@@ -71,6 +113,7 @@ const status = z.object({
   ReferenceType: z.number().int().optional(),
   SendTaxStatus: z.number().int(),
   InvoiceCode: providerReference.nullish(),
+  InvNo: z.string().max(32).nullish(),
   IsDelete: z.boolean().optional(),
 });
 
@@ -237,6 +280,7 @@ export class MisaVietnameseEInvoiceProviderAdapter extends VietnameseEInvoicePro
         status: "ACCEPTED",
         transactionId: row.TransactionID,
         authorityCode: row.InvoiceCode,
+        number: row.InvNo || undefined,
         referenceType: row.ReferenceType,
       };
     }

@@ -168,16 +168,6 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     return invoice.invoiceDate ?? invoice.issuedAt ?? invoice.createdAt;
   }
 
-  private resolveFinalPaymentDate(payments: Array<{ paidAt: Date }>): Date | null {
-    if (payments.length === 0) {
-      return null;
-    }
-    return payments.reduce(
-      (latest, payment) => (payment.paidAt > latest ? payment.paidAt : latest),
-      payments[0].paidAt
-    );
-  }
-
   private buildInvoiceSnapshot(params: {
     workspaceId: string;
     invoice: FilingInvoiceSource;
@@ -224,15 +214,20 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     if (type !== "INCOME_TAX") {
       return [];
     }
-    const invoices = await this.invoices.listPaid(workspaceId, currency);
-
-    return invoices.flatMap((invoice) => {
-      const finalPaymentDate = this.resolveFinalPaymentDate(invoice.payments);
-      if (!finalPaymentDate || finalPaymentDate < periodStart || finalPaymentDate > periodEnd) {
-        return [];
-      }
-      return [this.buildInvoiceSnapshot({ workspaceId, invoice, calculatedAt: finalPaymentDate })];
-    });
+    const invoices = await this.invoices.listWithPayments(
+      workspaceId,
+      periodStart,
+      periodEnd,
+      currency
+    );
+    // Snapshot evidence follows the document date. Cash reports allocate it by receipt date on read.
+    return invoices.map((invoice) =>
+      this.buildInvoiceSnapshot({
+        workspaceId,
+        invoice,
+        calculatedAt: this.resolveInvoiceTaxDate(invoice),
+      })
+    );
   }
 
   private validateSnapshotAmounts(snapshot: SourceTaxSnapshotInput): void {

@@ -2344,6 +2344,8 @@
       "openReview": "Review for submission",
       "reviewAgain": "The invoice or its series changed. Review it again before submitting.",
       "resumeSubmission": "Resume submission",
+      "recoverRejectedReplacement": "Recover rejected replacement",
+      "recoverRejectedReplacementDescription": "Cancel the rejected replacement and reverse its accounting entry. Its provider rejection and original invoice link will be kept. Create the next correction from the original invoice.",
       "prepareReplacement": "Prepare an electronic replacement",
       "prepareReplacementDescription": "Cancel the internal invoice so you can create its replacement. The accepted MISA record and original XML remain available.",
       "prepareReplacementFailed": "The replacement could not be prepared.",

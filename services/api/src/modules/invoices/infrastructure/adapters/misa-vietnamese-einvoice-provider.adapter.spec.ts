@@ -7,7 +7,7 @@ import type { VietnameseEInvoiceProviderInput } from "../../application/ports/vi
 const refId = "00000000-0000-4000-8000-000000000001";
 const tx = "SYNTHETIC_01";
 const xml =
-  '<?xml version="1.0" encoding="UTF-8"?>\r\n<HDon><TTChung><SHDon>00000017</SHDon></TTChung><Signature>Mẫu</Signature></HDon>\r\n';
+  '<?xml version="1.0" encoding="UTF-8"?>\r\n<HDon><TTChung><SHDon>00000017</SHDon></TTChung><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo><SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/></SignedInfo><SignatureValue>TWF1</SignatureValue></Signature></HDon>\r\n';
 const document: VietnameseEInvoiceProviderInput = {
   refId,
   series: "1C26TXX",
@@ -215,20 +215,25 @@ describe("MISA Vietnam HSM sandbox wire contract", () => {
   });
 
   it("rejects unfinished and unsigned invoice XML and accepts the original complete bytes", async () => {
+    const cdata = xml.replace(">TWF1<", "><![CDATA[TWF1]]><");
     const downloads = [
       '<?xml version="1.0"?><HDon><Signature>',
+      '<HDon><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></HDon>',
+      '<HDon><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignedInfo/><SignatureValue> </SignatureValue></Signature></HDon>',
       "<HDon><TTChung/></HDon><!-- <Signature> is not an element -->",
       "<!DOCTYPE HDon><HDon><Signature>Mẫu</Signature></HDon>",
       xml,
+      cdata,
     ];
     const { adapter } = await provider(
       downloads.map((data) => ({ json: { success: true, data: [{ TransactionID: tx, data }] } }))
     );
-    for (const _invalid of downloads.slice(0, -1)) {
+    for (const _invalid of downloads.slice(0, -2)) {
       await expect(adapter.downloadXml(tx)).rejects.toThrow(
         "Reconcile with the original reference"
       );
     }
     await expect(adapter.downloadXml(tx)).resolves.toEqual(Buffer.from(xml, "utf8"));
+    await expect(adapter.downloadXml(tx)).resolves.toEqual(Buffer.from(cdata, "utf8"));
   });
 });

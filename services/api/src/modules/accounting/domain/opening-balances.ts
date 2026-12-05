@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PreviewOpeningBalancesInput } from "@corely/contracts";
 import { ValidationError } from "@corely/kernel";
 
@@ -38,4 +39,15 @@ export function calculateOpeningBalanceTotals(lines: PreviewOpeningBalancesInput
   }
 
   return { debitMinor: Number(debit), creditMinor: Number(credit), outstandingCount };
+}
+
+export function approvedOpeningBalanceEntryId(
+  tenantId: string,
+  legalEntityId: string,
+  fiscalYear: number
+): string {
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([tenantId, legalEntityId, fiscalYear]))
+    .digest("hex");
+  return `opening-${fingerprint}`;
 }

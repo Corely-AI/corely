@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { PartyDto } from "@corely/contracts";
+import type {
+  PartyDto,
+  RecordBillPaymentInput,
+  RecordBillPaymentOutput,
+  SetupStatusOutput,
+} from "@corely/contracts";
 import { PrismaUnitOfWork, type PrismaService } from "@corely/data";
 import {
   ForbiddenError,
@@ -8,8 +13,8 @@ import {
   type ClockPort,
   type IdGeneratorPort,
 } from "@corely/kernel";
-import { expect, it } from "vitest";
-import { mock } from "vitest-mock-extended";
+import { expect, it, vi } from "vitest";
+import { mock, mockDeep } from "vitest-mock-extended";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
 import type { SupplierQueryPort } from "../application/ports/supplier-query.port";
 import { CreateVendorBillUseCase } from "../application/use-cases/create-vendor-bill.usecase";
@@ -21,6 +26,8 @@ import { UpdateVendorBillUseCase } from "../application/use-cases/update-vendor-
 import type { VietnameseVendorBillPosting } from "../application/vietnamese-vendor-bill-posting";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { PrismaBillPaymentRepository } from "../infrastructure/adapters/prisma-bill-payment-repository.adapter";
+import { PrismaVendorBillVatBasisAdapter } from "../infrastructure/adapters/prisma-vendor-bill-vat-basis.adapter";
 
 type VendorBillDraftFixture = {
   prisma: PrismaService;
@@ -81,7 +88,13 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
       await create.execute({ ...input, idempotencyKey: randomUUID() }, outsider)
     ).vendorBill;
     expect(otherLegacy.amountScale).toBeUndefined();
-    const scopedInput = { ...input, idempotencyKey: randomUUID() };
+    const scopedInput = { ...input, expectedAmountScale: 0 as const, idempotencyKey: randomUUID() };
+    expect(
+      await create.execute({ ...scopedInput, expectedAmountScale: null }, context)
+    ).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
     const pilot = unwrap(await create.execute(scopedInput, context)).vendorBill;
     expect(pilot.amountScale).toBe(0);
     const foreignReplayKey = randomUUID();
@@ -96,10 +109,19 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
     });
     active = false;
     expect(unwrap(await create.execute(scopedInput, context)).vendorBill.id).toBe(pilot.id);
+    expect(
+      await create.execute({ ...scopedInput, idempotencyKey: randomUUID() }, context)
+    ).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
     const post = new PostVendorBillUseCase(deps);
+    const accounting = mockDeep<PaymentDeps["accounting"]>();
     const recordPayment = new RecordBillPaymentUseCase(
       Object.assign(mock<PaymentDeps>(), {
         billRepo: bills,
+        idempotency,
+        accounting,
         logger: new NoopLogger(),
         vietnamesePosting,
       })
@@ -124,6 +146,41 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(await prisma.billPayment.count({ where: { vendorBillId: pilot.id } })).toBe(0);
     active = true;
+    const legacyPayment: RecordBillPaymentInput = {
+      vendorBillId: legacy.id,
+      amountCents: 500,
+      currency: "VND",
+      paymentDate: "2026-11-28",
+      method: "CASH",
+      idempotencyKey: randomUUID(),
+    };
+    await prisma.vendorBill.update({ where: { id: legacy.id }, data: { status: "POSTED" } });
+    accounting.getSetupStatus.getStatus.mockResolvedValue(
+      mock<SetupStatusOutput>({
+        settings: mock<NonNullable<SetupStatusOutput["settings"]>>({
+          reportingProfile:
+            mock<NonNullable<NonNullable<SetupStatusOutput["settings"]>["reportingProfile"]>>(),
+        }),
+      })
+    );
+    const legacyResponse: RecordBillPaymentOutput = {
+      vendorBill: {
+        ...legacy,
+        status: "PARTIALLY_PAID",
+        totals: { ...legacy.totals, paidCents: 500, dueCents: legacy.totals.dueCents - 500 },
+      },
+    };
+    await idempotency.store("purchasing.record-payment", tenantId, legacyPayment.idempotencyKey!, {
+      body: legacyResponse,
+    });
+    expect(unwrap(await recordPayment.execute(legacyPayment, context))).toEqual(legacyResponse);
+    expect(
+      await recordPayment.execute({ ...legacyPayment, idempotencyKey: randomUUID() }, context)
+    ).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT", message: expect.stringContaining("legacy accounting system") },
+    });
+    expect(await prisma.billPayment.count({ where: { vendorBillId: legacy.id } })).toBe(0);
 
     const uow = new PrismaUnitOfWork(prisma);
     const imported = VendorBillAggregate.createDraft({
@@ -139,21 +196,39 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
       now,
     });
     await uow.withinTransaction((tx) => bills.createEmailDraft(imported, tx));
+    expect(
+      await update.execute(
+        { vendorBillId: imported.id, lineItems, expectedAmountScale: null },
+        context
+      )
+    ).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
+    const wideLines = [{ ...lineItems[0], unitCostCents: 2_500_000_001 }];
     const pending = unwrap(
-      await update.execute({ vendorBillId: imported.id, lineItems }, context)
+      await update.execute(
+        { vendorBillId: imported.id, lineItems: wideLines, expectedAmountScale: 0 },
+        context
+      )
     ).vendorBill;
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
     expect(pending).toMatchObject({
       currency: null,
       pendingWholeDongBasis: true,
-      totals: { totalCents: 100_001 },
+      totals: { totalCents: 2_500_000_001 },
     });
     const denominated = unwrap(
-      await update.execute({ vendorBillId: imported.id, headerPatch: header }, context)
+      await update.execute(
+        { vendorBillId: imported.id, headerPatch: header, expectedAmountScale: 0 },
+        context
+      )
     ).vendorBill;
     expect(denominated).toMatchObject({
       currency: "VND",
       amountScale: 0,
-      totals: { totalCents: 100_001 },
+      totals: { totalCents: 2_500_000_001 },
     });
     expect(denominated.pendingWholeDongBasis).toBeUndefined();
 
@@ -177,5 +252,69 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
     ).vendorBill;
     expect(historical).toMatchObject({ currency: "VND", totals: { totalCents: 100_001 } });
     expect(historical.amountScale).toBeUndefined();
+  });
+
+  it("reads legacy bill and payment amounts through every purchasing projection", async () => {
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+    const {
+      context: { tenantId, workspaceId },
+      prisma,
+      supplierPartyId,
+      now,
+    } = getFixture();
+    const billId = randomUUID();
+    const paymentId = randomUUID();
+    await prisma.vendorBill.create({
+      data: {
+        id: billId,
+        tenantId,
+        workspaceId,
+        supplierPartyId,
+        billNumber: "VN-LEGACY-FIXTURE",
+        currency: "VND",
+        subtotalCents: 45_000,
+        taxCents: 5_000,
+        totalCents: 50_000,
+        paidCents: 12_000,
+        dueCents: 38_000,
+        lines: { create: { description: "Legacy fixture", quantity: 1, unitCostCents: 45_000 } },
+        payments: {
+          create: {
+            id: paymentId,
+            tenantId,
+            currency: "VND",
+            paymentDate: now,
+            method: "BANK_TRANSFER",
+            amountCents: 12_000,
+          },
+        },
+      },
+    });
+    const bills = new PrismaVendorBillRepository(prisma);
+    const payments = new PrismaBillPaymentRepository(prisma);
+    const basis = new PrismaVendorBillVatBasisAdapter(prisma, new PrismaUnitOfWork(prisma));
+    const totals = {
+      subtotalCents: 45_000,
+      taxCents: 5_000,
+      totalCents: 50_000,
+      paidCents: 12_000,
+      dueCents: 38_000,
+    };
+    expect(await bills.findById(tenantId, billId, workspaceId)).toMatchObject({
+      amountScale: null,
+      totals,
+      lineItems: [{ unitCostCents: 45_000 }],
+      payments: [{ amountCents: 12_000 }],
+    });
+    expect((await bills.list(tenantId, { workspaceId })).items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: billId, totals })])
+    );
+    expect(
+      await bills.findBySupplierBillNumber(tenantId, supplierPartyId, "VN-LEGACY-FIXTURE")
+    ).toMatchObject({ totals });
+    expect(await payments.findById(tenantId, paymentId)).toMatchObject({ amountCents: 12_000 });
+    expect(await basis.read({ tenantId, workspaceId, billId })).toMatchObject({
+      grossMinor: 50_000,
+    });
   });
 }

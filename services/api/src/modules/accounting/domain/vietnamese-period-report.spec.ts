@@ -3,7 +3,7 @@ import {
   type VietnamesePeriodReport,
 } from "@corely/contracts";
 import { describe, expect, it } from "vitest";
-import { buildVietnamesePeriodReport } from "./vietnamese-period-report";
+import { buildVietnamesePeriodReport, type PeriodReportLine } from "./vietnamese-period-report";
 
 type Line = VietnamesePeriodReport["journal"][number];
 const accountNames: Record<string, string> = {
@@ -21,8 +21,9 @@ function entry(
   id: string,
   date: string,
   sourceType: Line["sourceType"],
-  legs: Array<[code: string, direction: Line["direction"], amount: string, party?: string]>
-): Line[] {
+  legs: Array<[code: string, direction: Line["direction"], amount: string, party?: string]>,
+  references?: Pick<PeriodReportLine, "approvedOpening" | "reversesEntryId" | "reversedByEntryId">
+): PeriodReportLine[] {
   return legs.map(([accountCode, direction, amount, partyId], index) => ({
     entryId: id,
     entryNumber: id,
@@ -37,6 +38,7 @@ function entry(
     sourceId: id,
     sourceReference: `source-${id}`,
     partyId: partyId ?? null,
+    ...references,
   }));
 }
 
@@ -59,10 +61,16 @@ const period = {
 
 describe("Vietnamese period reports", () => {
   it("reconciles opening balances, trial balance, settlements and a later correction exactly", () => {
-    const opening = entry("JE01", "2026-01-01", "Migration", [
-      ["1121", "Debit", "2500000001"],
-      ["4111", "Credit", "2500000001"],
-    ]);
+    const opening = entry(
+      "JE01",
+      "2026-01-01",
+      "Migration",
+      [
+        ["1121", "Debit", "2500000001"],
+        ["4111", "Credit", "2500000001"],
+      ],
+      { approvedOpening: true }
+    );
     const sale = entry("JE02", "2026-11-10", "Invoice", [
       ["131", "Debit", "10800000", "customer"],
       ["5113", "Credit", "10000000"],
@@ -90,7 +98,6 @@ describe("Vietnamese period reports", () => {
       lines: [...opening, ...sale, ...receipt, ...purchase, ...payment, ...correction],
       profile,
       period,
-      hasPreviousYear: false,
     });
 
     expect(report.journal.some(({ entryId }) => entryId === "JE06")).toBe(false);
@@ -139,7 +146,6 @@ describe("Vietnamese period reports", () => {
       ]),
       profile,
       period,
-      hasPreviousYear: false,
     });
     expect(report.reviewIssues).toEqual(
       expect.arrayContaining([
@@ -152,28 +158,39 @@ describe("Vietnamese period reports", () => {
   it("keeps mid-period opening imports out of turnover and orders them before same-day activity", () => {
     const report = buildVietnamesePeriodReport({
       lines: [
-        ...entry("JE01", "2026-11-15", "Invoice", [
+        ...entry("earlier", "2026-11-02", "Invoice", [
+          ["1121", "Debit", "5"],
+          ["5113", "Credit", "5"],
+        ]),
+        ...entry("JE01", "2026-11-15", "Migration", [
           ["1121", "Debit", "10"],
           ["5113", "Credit", "10"],
         ]),
-        ...entry("opening-review", "2026-11-15", "Migration", [
-          ["1121", "Debit", "100"],
-          ["4111", "Credit", "100"],
-        ]),
+        ...entry(
+          "opening-review",
+          "2026-11-15",
+          "Migration",
+          [
+            ["1121", "Debit", "100"],
+            ["4111", "Credit", "100"],
+          ],
+          { approvedOpening: true }
+        ),
       ],
       profile,
       period,
-      hasPreviousYear: false,
     });
-    expect(
-      report.generalLedger.find((item) => item.entryId === "JE01" && item.accountCode === "1121")
-        ?.runningBalance
-    ).toBe("110");
+    expect(report.generalLedger.filter(({ accountCode }) => accountCode === "1121")).toMatchObject([
+      { entryId: "earlier", runningBalance: "105" },
+      { entryId: "opening-review", runningBalance: "105" },
+      { entryId: "JE01", runningBalance: "115" },
+    ]);
     expect(report.trialBalance.find(({ accountCode }) => accountCode === "1121")).toMatchObject({
       openingDebit: "100",
-      periodDebit: "10",
-      closingDebit: "110",
+      periodDebit: "15",
+      closingDebit: "115",
     });
+    expect(report.statements["B02-DNN"].find(({ code }) => code === "01")?.current).toBe("15");
     expect(report.statements["B01a-DNN"].every(({ comparative }) => comparative === null)).toBe(
       true
     );
@@ -182,10 +199,16 @@ describe("Vietnamese period reports", () => {
   it("uses the same income measure for prior-year periods and excludes their opening imports", () => {
     const report = buildVietnamesePeriodReport({
       lines: [
-        ...entry("opening-prior", "2025-01-01", "Migration", [
-          ["1121", "Debit", "100"],
-          ["5113", "Credit", "100"],
-        ]),
+        ...entry(
+          "opening-prior",
+          "2025-01-01",
+          "Migration",
+          [
+            ["1121", "Debit", "100"],
+            ["5113", "Credit", "100"],
+          ],
+          { approvedOpening: true }
+        ),
         ...entry("JE01", "2025-11-15", "Invoice", [
           ["1121", "Debit", "5"],
           ["5113", "Credit", "5"],
@@ -193,7 +216,6 @@ describe("Vietnamese period reports", () => {
       ],
       profile,
       period,
-      hasPreviousYear: true,
     });
     expect(report.statements["B02-DNN"].find(({ code }) => code === "01")).toMatchObject({
       current: "0",
@@ -202,5 +224,55 @@ describe("Vietnamese period reports", () => {
     expect(report.statements["B01a-DNN"].find(({ code }) => code === "110")?.comparative).toBe(
       "105"
     );
+  });
+
+  it("reports missing comparative values when prior-year activity is outside the cutoff", () => {
+    const report = buildVietnamesePeriodReport({
+      lines: entry("later", "2025-12-15", "Migration", [
+        ["1121", "Debit", "5"],
+        ["5113", "Credit", "5"],
+      ]),
+      profile,
+      period,
+    });
+    expect(report.statements["B02-DNN"].every(({ comparative }) => comparative === null)).toBe(
+      true
+    );
+    expect(report.reviewIssues).toContainEqual({ kind: "COMPARATIVE_MISSING", reference: "2025" });
+  });
+
+  it("clears an unmapped account only for a complete linked reversal", () => {
+    const original = entry(
+      "original",
+      "2026-11-05",
+      "Manual",
+      [
+        ["999", "Debit", "7"],
+        ["1121", "Credit", "7"],
+      ],
+      { reversedByEntryId: "reversal" }
+    );
+    const reversal = entry(
+      "reversal",
+      "2026-11-06",
+      "Adjustment",
+      [
+        ["999", "Credit", "7"],
+        ["1121", "Debit", "7"],
+      ],
+      { reversesEntryId: "original" }
+    );
+    const offset = entry("offset", "2026-11-06", "Manual", [
+      ["999", "Credit", "7"],
+      ["1121", "Debit", "7"],
+    ]);
+    const unmapped = { kind: "UNMAPPED_ACCOUNT", reference: "999" };
+    expect(
+      buildVietnamesePeriodReport({ profile, period, lines: [...original, ...reversal] })
+        .reviewIssues
+    ).not.toContainEqual(unmapped);
+    expect(
+      buildVietnamesePeriodReport({ profile, period, lines: [...original, ...offset] }).reviewIssues
+    ).toContainEqual(unmapped);
   });
 });

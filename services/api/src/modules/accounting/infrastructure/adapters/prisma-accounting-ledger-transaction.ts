@@ -10,6 +10,16 @@ export class PrismaAccountingLedgerTransaction implements AccountingLedgerTransa
     @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWorkPort
   ) {}
 
+  readSnapshot<T>(task: (tx: TransactionContext) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return task(tx as unknown as TransactionContext);
+      },
+      { isolationLevel: "RepeatableRead" }
+    );
+  }
+
   withLedger<T>(
     tenantId: string,
     task: (tx: TransactionContext) => Promise<T>,

@@ -24,7 +24,6 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
-import { useWorkspaceConfig } from "@corely/web-shared/shared/workspaces/workspace-config-provider";
 import {
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
@@ -49,7 +48,6 @@ export const SetupWizard: FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace } = useWorkspace();
-  const { navigationGroups } = useWorkspaceConfig();
   const permissions = useEffectivePermissions();
   const setupMutation = useSetupAccounting();
   const [confirmedEntityId, setConfirmedEntityId] = useState<string>();
@@ -70,7 +68,7 @@ export const SetupWizard: FC = () => {
     activeWorkspace?.kind === "COMPANY" &&
     activeWorkspace.countryCode === "VN" &&
     activeWorkspace.currency === "VND" &&
-    navigationGroups.some((group) => group.items.some((item) => item.id === "accounting"))
+    activeWorkspace.legalEntityId
   );
   const pilotConfirmed = Boolean(
     activeWorkspace?.legalEntityId && activeWorkspace.legalEntityId === confirmedEntityId

@@ -27,6 +27,7 @@ export function AccountingPeriodsPage() {
   const periods = useAccountingPeriods();
   const permissions = useEffectivePermissions();
   const [picked, setPicked] = useState<AccountingPeriodDto>();
+  const requests = useRef(new Map<string, string>());
   const canManage = hasPermission(permissions.data?.permissions, "accounting.period.manage");
   if (periods.isLoading) {
     return <PageLoadingSkeleton />;
@@ -117,7 +118,14 @@ export function AccountingPeriodsPage() {
         </Card>
       )}
       {picked && canManage && (
-        <PeriodChangeDialog period={picked} onDismiss={() => setPicked(undefined)} />
+        <PeriodChangeDialog
+          period={picked}
+          requests={requests.current}
+          onDismiss={() => setPicked((current) => (current === picked ? undefined : current))}
+          refresh={async () =>
+            (await periods.refetch()).data?.find((period) => period.id === picked.id)
+          }
+        />
       )}
     </div>
   );
@@ -125,10 +133,14 @@ export function AccountingPeriodsPage() {
 
 function PeriodChangeDialog({
   period,
+  requests,
   onDismiss,
+  refresh,
 }: {
   period: AccountingPeriodDto;
+  requests: Map<string, string>;
   onDismiss: () => void;
+  refresh: () => Promise<AccountingPeriodDto | undefined>;
 }) {
   const { t } = useTranslation();
   const close = useClosePeriod();
@@ -136,16 +148,49 @@ function PeriodChangeDialog({
   const action = period.status === "Open" ? "close" : "reopen";
   const change = action === "close" ? close : reopen;
   const [reason, setReason] = useState("");
-  const requests = useRef(new Map<string, string>());
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const confirmedReason = reason.trim();
     if (!change.isPending && confirmedReason.length >= 10) {
-      const idempotencyKey = requests.current.get(confirmedReason) ?? createIdempotencyKey();
-      requests.current.set(confirmedReason, idempotencyKey);
+      const intent = JSON.stringify([
+        period.id,
+        action,
+        period.closedAt ?? period.updatedAt,
+        confirmedReason,
+      ]);
+      const idempotencyKey = requests.get(intent) ?? createIdempotencyKey();
+      requests.set(intent, idempotencyKey);
       change.mutate(
-        { periodId: period.id, reason: confirmedReason, idempotencyKey },
-        { onSuccess: onDismiss }
+        {
+          periodId: period.id,
+          reason: confirmedReason,
+          idempotencyKey,
+          expectedClosedAt: period.closedAt ?? undefined,
+        },
+        {
+          onSuccess: () => {
+            requests.delete(intent);
+            onDismiss();
+          },
+          onError: (error) => {
+            void refresh().then((currentPeriod) => {
+              if (currentPeriod && currentPeriod.updatedAt !== period.updatedAt) {
+                requests.delete(intent);
+                onDismiss();
+              }
+            });
+            if (
+              "status" in error &&
+              typeof error.status === "number" &&
+              [400, 401, 403, 404, 409, 422].includes(error.status)
+            ) {
+              requests.delete(intent);
+              if (error.status === 409) {
+                onDismiss();
+              }
+            }
+          },
+        }
       );
     }
   };

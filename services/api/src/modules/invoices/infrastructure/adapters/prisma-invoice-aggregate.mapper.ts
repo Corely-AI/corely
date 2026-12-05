@@ -82,6 +82,8 @@ export function mapPrismaInvoiceToAggregate(data: InvoiceWithAmounts): InvoiceAg
     pdfFailureReason: data.pdfFailureReason ?? null,
     sourceType: (data.sourceType as InvoiceSourceType | null) ?? null,
     sourceId: data.sourceId ?? null,
+    documentAmountScale: data.documentAmountScale,
+    releasedRejectedCorrectionAt: data.releasedRejectedCorrectionAt,
     paymentDetails: (data.paymentDetails as PaymentDetailsSnapshot) ?? null,
     taxSnapshot: (data.taxSnapshot as TaxSnapshot | null) ?? null,
     issuerSnapshot: (data.issuerSnapshot as IssuerSnapshot | null) ?? null,

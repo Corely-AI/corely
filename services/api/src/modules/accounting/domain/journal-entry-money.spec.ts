@@ -64,6 +64,7 @@ describe("journal amount precision", () => {
     const vnd = { currency: "VND", amountCents: 2_500_000_001 };
     const eur = { currency: "EUR", amountCents: 12_345 };
     expect(journalMoneyError([vnd], "VND")).toBeUndefined();
+    expect(journalMoneyError([{ ...vnd, currency: "vNd" }], "VND")).toMatch(/uppercase ISO code/);
     expect(journalMoneyError([eur], "EUR")).toBeUndefined();
     expect(journalMoneyError([vnd], "EUR")).toMatch(/VND ledger/);
     expect(journalMoneyError([eur, vnd], "VND")).toMatch(/VND ledger/);

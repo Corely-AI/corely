@@ -277,10 +277,23 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
     };
   }
 
-  async save(entry: JournalEntryAggregate, transaction?: TransactionContext): Promise<void> {
-    const { entry: entryData, lines: linesData } = journalEntryToPrisma(entry);
-
+  async save(
+    entry: JournalEntryAggregate,
+    transaction?: TransactionContext,
+    options?: { preserveDraftAmounts?: boolean }
+  ): Promise<void> {
     const persist = async (tx: PrismaTransactionClient) => {
+      const storedDraftLines =
+        options?.preserveDraftAmounts && entry.status === "Draft"
+          ? await tx.journalLine.findMany({
+              where: {
+                tenantId: entry.tenantId,
+                journalEntryId: entry.id,
+                journalEntry: { tenantId: entry.tenantId, status: "Draft" },
+              },
+            })
+          : undefined;
+      const { entry: entryData, lines: linesData } = journalEntryToPrisma(entry, storedDraftLines);
       // Upsert entry payload only; lines are replaced in a single pass below.
       await tx.journalEntry.upsert({
         where: { id: entry.id },

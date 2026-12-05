@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import { invoiceDocumentLineNetCents, moneyAmountFromStorage } from "@corely/contracts";
+import {
+  invoiceDocumentAmountScale,
+  invoiceDocumentLineNetCents,
+  moneyAmountFromStorage,
+} from "@corely/contracts";
 import type { InvoicePdfIssuance } from "@/shared/infrastructure/invoice-pdf-object-key";
 import { InvoicePdfModelPort } from "../../application/ports/invoice-pdf-model.port";
 import { IssuerSnapshot, PaymentDetailsSnapshot } from "../../domain/invoice.types";
@@ -263,15 +267,14 @@ export class PrismaInvoicePdfModelAdapter implements InvoicePdfModelPort {
       totalCents = subtotalCents + vatCents;
     }
 
-    // Format currency helper
-    const formatCurrency = (cents: number): string => {
+    const decimalPlaces = invoiceDocumentAmountScale(invoice);
+    const formatCurrency = (minor: number): string => {
       const isVnd = invoice.currency === "VND";
-      const decimalPlaces = isVnd ? 0 : 2;
       const locale = isVnd ? "vi-VN" : issuerCountry === "DE" ? "de-DE" : "en-US";
       const formatted = new Intl.NumberFormat(locale, {
         minimumFractionDigits: decimalPlaces,
         maximumFractionDigits: decimalPlaces,
-      }).format(cents / 10 ** decimalPlaces);
+      }).format(minor / 10 ** decimalPlaces);
       return `${formatted} ${invoice.currency}`;
     };
 

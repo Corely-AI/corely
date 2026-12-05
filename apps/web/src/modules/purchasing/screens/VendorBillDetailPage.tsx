@@ -1,3 +1,4 @@
+import { normalizeError } from "@corely/api-client";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -57,21 +58,27 @@ export default function VendorBillDetailPage() {
     queryFn: () => purchasingApi.listSuppliers({ search: supplierSearch || undefined }),
     enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
   });
+  const currencyCode = header.currency.trim().toUpperCase();
   const checkImportedBasis = Boolean(
     data?.sourceFilename &&
     data.status === "DRAFT" &&
     !data.currency &&
     (data.lineItems.length === 0 || data.pendingWholeDongBasis) &&
-    header.currency.trim().toUpperCase() === "VND"
+    (currencyCode === "VND" || !currencyCode)
   );
   const moneyBasis = useQuery({
     queryKey: ["vendor-bill-money-basis", activeWorkspaceId],
     queryFn: () => purchasingApi.getVendorBillMoneyBasis(),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     enabled: Boolean(activeWorkspaceId && checkImportedBasis && canWrite),
   });
+  const waitingForBasis =
+    checkImportedBasis && (!moneyBasis.data || moneyBasis.isFetching || moneyBasis.isError);
   const wholeDong =
     (data?.currency === "VND" && data.amountScale === 0) ||
-    (checkImportedBasis && moneyBasis.data?.wholeDongForVnd === true);
+    (checkImportedBasis &&
+      (data?.pendingWholeDongBasis || moneyBasis.data?.wholeDongForVnd === true));
   const parsedLines = lineItems.map(({ unitCost, quantity, ...line }) => ({
     ...line,
     ...parseVendorBillLineAmounts({ unitCost, quantity }, wholeDong),
@@ -114,9 +121,10 @@ export default function VendorBillDetailPage() {
               billNumber: header.billNumber.trim() || null,
               billDate: header.billDate || null,
               dueDate: header.dueDate || null,
-              currency: header.currency.trim().toUpperCase() || null,
+              currency: currencyCode || null,
             }
           : { notes },
+        expectedAmountScale: wholeDong && (currencyCode || parsedLines.length > 0) ? 0 : null,
         lineItems: parsedLines,
       }),
     onSuccess: (bill) => {
@@ -222,7 +230,7 @@ export default function VendorBillDetailPage() {
           {editable && (
             <Button
               variant="accent"
-              disabled={pending || !validLines || (checkImportedBasis && !moneyBasis.data)}
+              disabled={pending || !validLines || waitingForBasis}
               onClick={() => updateMutation.mutate()}
             >
               <Save className="h-4 w-4" />
@@ -265,7 +273,7 @@ export default function VendorBillDetailPage() {
 
       {actionError && (
         <p className="text-sm text-destructive" role="alert">
-          {actionError.message}
+          {normalizeError(actionError).detail}
         </p>
       )}
       {editable && !validLines && (
@@ -277,7 +285,7 @@ export default function VendorBillDetailPage() {
           )}
         </p>
       )}
-      {editable && checkImportedBasis && !moneyBasis.data && (
+      {editable && waitingForBasis && (
         <p className="text-sm text-muted-foreground" role="status">
           {t(
             moneyBasis.isError
@@ -384,7 +392,7 @@ export default function VendorBillDetailPage() {
 
             <VendorBillLines
               lines={lineItems}
-              editable={editable}
+              editable={editable && !waitingForBasis}
               importedDraft={importedDraft}
               wholeDong={wholeDong}
               onChange={(lines) => {

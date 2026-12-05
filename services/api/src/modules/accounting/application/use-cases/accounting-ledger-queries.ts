@@ -1,7 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { AccountType, SourceType } from "@corely/contracts";
 import { NotFoundError, ValidationError, type TransactionContext } from "@corely/kernel";
-import { mapEntryToDto, mapPeriodToDto, mapSettingsToDto } from "../mappers/accounting.mapper";
+import {
+  mapAccountToDto,
+  mapEntryToDto,
+  mapPeriodToDto,
+  mapSettingsToDto,
+} from "../mappers/accounting.mapper";
 import {
   ACCOUNTING_PERIOD_REPO_PORT,
   ACCOUNTING_SETTINGS_REPO_PORT,
@@ -63,6 +68,11 @@ export class AccountingLedgerQueries {
         postingDate: reversal.postingDate,
       },
     };
+  }
+
+  async findAccountByCode(tenantId: string, code: string, tx?: TransactionContext) {
+    const account = await this.accounts.findByCode(tenantId, code, tx);
+    return account ? mapAccountToDto(account) : null;
   }
 
   async requireSystemAccountId(

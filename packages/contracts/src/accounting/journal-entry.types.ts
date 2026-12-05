@@ -29,6 +29,10 @@ export const JournalEntryDtoSchema = z.object({
   sourceId: z.string().nullable(),
   sourceRef: z.string().nullable(),
   managedBySource: z.boolean().optional(),
+  draftRevision: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   lines: z.array(JournalLineDtoSchema),
   reversesEntryId: z.string().nullable(),
   reversedByEntryId: z.string().nullable(),

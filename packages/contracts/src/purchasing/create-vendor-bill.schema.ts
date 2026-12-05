@@ -24,6 +24,7 @@ export const CreateVendorBillInputSchema = z.object({
   notes: z.string().optional(),
   lineItems: z.array(VendorBillLineInputSchema).min(1),
   purchaseOrderId: z.string().optional(),
+  expectedAmountScale: z.literal(0).nullable().optional(),
   idempotencyKey: z.string().optional(),
 });
 

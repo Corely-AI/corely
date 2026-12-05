@@ -9,6 +9,7 @@ import {
 import { FixedClock, ValidationError } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { VietnamesePeriodReportService } from "../application/services/vietnamese-period-report.service";
+import { approvedOpeningBalanceEntryId } from "../domain/opening-balances";
 import { PrismaAccountingLedgerTransaction } from "../infrastructure/adapters/prisma-accounting-ledger-transaction";
 import {
   PrismaAccountingPeriodRepository,
@@ -117,13 +118,15 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
         type: "Equity",
       },
     });
+    const openingId = approvedOpeningBalanceEntryId(tenantId, legalEntityId, 2026);
     const opening = await prisma.journalEntry.create({
       data: {
+        id: openingId,
         tenantId,
-        postingDate: new Date("2026-01-01T00:00:00Z"),
+        postingDate: new Date("2026-11-20T00:00:00Z"),
         createdBy: userId,
         postedBy: userId,
-        entryNumber: "JE000001",
+        entryNumber: openingId,
         status: "Posted",
         memo: "Opening balances",
         sourceType: "Migration",
@@ -161,7 +164,7 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
         entryNumber: "JE000002",
         status: "Posted",
         memo: "Capital contribution",
-        sourceType: "Manual",
+        sourceType: "Migration",
         lines: {
           create: [
             {
@@ -187,7 +190,24 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
       service.get(periodId, { ...context, legalEntityId: randomUUID() })
     ).rejects.toThrow(/legal entity/);
     const lock = vi.spyOn(ledger, "withLedger");
+    const query = source.readLines.bind(source);
+    const updateSnapshotData = (status: "Open" | "Closed", amountCents: number) =>
+      prisma.$transaction([
+        prisma.accountingPeriod.update({
+          where: { id: periodId },
+          data: { status, closedAt: status === "Closed" ? close : null },
+        }),
+        prisma.journalLine.updateMany({
+          where: { journalEntryId: contribution.id },
+          data: { amountCents },
+        }),
+      ]);
+    vi.spyOn(source, "readLines").mockImplementationOnce(async (...args) => {
+      await updateSnapshotData("Open", 54_321);
+      return query(...args);
+    });
     const review = await service.get(periodId, context);
+    await updateSnapshotData("Closed", 12_345);
     expect(lock).not.toHaveBeenCalled();
     lock.mockRestore();
     expect(

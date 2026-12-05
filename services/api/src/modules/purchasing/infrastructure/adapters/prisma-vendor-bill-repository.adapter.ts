@@ -39,14 +39,8 @@ function storedTotals(totals: VendorBillTotals, stored?: VendorBill | null) {
   const subtotal = saveAmount(totals.subtotalCents, stored?.subtotalMinor);
   const tax = saveAmount(totals.taxCents, stored?.taxMinor);
   const total = saveAmount(totals.totalCents, stored?.totalMinor);
-  const establishedWideBill = stored?.totalMinor?.equals(totals.totalCents);
-  // An in-range payment can change an existing wide bill's derived balances.
-  const settlementTotal = (amount: number) =>
-    establishedWideBill && amount >= 0 && amount <= totals.totalCents
-      ? moneyStorageColumns(amount)
-      : expandedMoneyColumns(amount);
-  const paid = settlementTotal(totals.paidCents);
-  const due = settlementTotal(totals.dueCents);
+  const paid = saveAmount(totals.paidCents, stored?.paidMinor);
+  const due = saveAmount(totals.dueCents, stored?.dueMinor);
   return {
     subtotalCents: subtotal.legacy,
     subtotalMinor: subtotal.expanded,
@@ -112,8 +106,6 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
             id: vendorBill.id,
             tenantId,
             workspaceId: vendorBill.workspaceId,
-            currency: vendorBill.currency,
-            amountScale: vendorBill.amountScale,
           },
           include: { lines: { select: { id: true, unitCostMinor: true } } },
         });
@@ -227,6 +219,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         billDate: toPrismaDate(bill.billDate),
         dueDate: toPrismaDate(bill.dueDate),
         currency: bill.currency,
+        amountScale: bill.amountScale,
         notes: bill.notes,
         status: "DRAFT",
         ...storedTotals(bill.totals),

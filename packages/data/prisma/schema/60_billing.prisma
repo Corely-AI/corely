@@ -13,6 +13,7 @@ model Invoice {
   number             String?
   status             InvoiceStatus @default(DRAFT)
   currency           String        @db.VarChar(3)
+  documentAmountScale Int?
   notes              String?
   terms              String?
 
@@ -46,6 +47,7 @@ model Invoice {
   pdfFailureReason String?
   sourceType       String?
   sourceId         String?
+  releasedRejectedCorrectionAt DateTime? @db.Timestamptz(6)
 
   lines         InvoiceLine[]
   payments      InvoicePayment[]

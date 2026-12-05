@@ -2323,6 +2323,8 @@
       "openReview": "Für die Übermittlung prüfen",
       "reviewAgain": "Die Rechnung oder ihre Serie hat sich geändert. Prüfe sie erneut vor der Übermittlung.",
       "resumeSubmission": "Übermittlung fortsetzen",
+      "recoverRejectedReplacement": "Abgelehnten Ersatz aufheben",
+      "recoverRejectedReplacementDescription": "Stornieren Sie die abgelehnte Ersatzrechnung und kehren Sie die Buchung um. Die Ablehnung und der Verweis auf die Originalrechnung bleiben erhalten. Erstellen Sie die nächste Korrektur aus der Originalrechnung.",
       "prepareReplacement": "Elektronische Ersatzrechnung vorbereiten",
       "prepareReplacementDescription": "Storniere die interne Rechnung, um eine Ersatzrechnung anzulegen. Der von MISA akzeptierte Beleg und die Original-XML bleiben verfügbar.",
       "prepareReplacementFailed": "Die Ersatzrechnung konnte nicht vorbereitet werden.",

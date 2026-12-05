@@ -62,7 +62,7 @@ export class VietnamesePeriodReportService {
   async get(periodId: string, scope: Scope): Promise<VietnamesePeriodReportView> {
     const exports = await this.readIndex(scope, periodId);
     try {
-      const report = await this.build(periodId, scope);
+      const report = await this.ledger.readSnapshot((tx) => this.build(periodId, scope, tx));
       return { report, reportHash: report ? hash(report) : null, exports };
     } catch (error) {
       if (error instanceof ValidationError || error instanceof z.ZodError) {
@@ -150,7 +150,7 @@ export class VietnamesePeriodReportService {
     return this.restore(result.value, scope, periodId, exportId);
   }
 
-  private async build(periodId: string, scope: Scope, tx?: TransactionContext) {
+  private async build(periodId: string, scope: Scope, tx: TransactionContext) {
     const settings = await this.settings.findByTenant(scope.tenantId, tx);
     const profile = settings?.reportingProfile;
     if (profile?.legalEntityId !== scope.legalEntityId || settings?.baseCurrency !== "VND") {
@@ -165,8 +165,12 @@ export class VietnamesePeriodReportService {
     if (period.status !== "Closed" || !period.closedAt) {
       return null;
     }
-    const lines = await this.source.readLines(scope.tenantId, period.endDate, tx);
-    const hasPreviousYear = lines.some(({ date }) => date.startsWith(`${profile.fiscalYear - 1}-`));
+    const lines = await this.source.readLines(
+      scope.tenantId,
+      scope.legalEntityId,
+      period.endDate,
+      tx
+    );
     return VietnamesePeriodReportSchema.parse(
       buildVietnamesePeriodReport({
         lines,
@@ -178,7 +182,6 @@ export class VietnamesePeriodReportService {
           toDate: period.endDate,
           closedAt: period.closedAt.toISOString(),
         },
-        hasPreviousYear,
       })
     );
   }

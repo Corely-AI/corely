@@ -6,7 +6,7 @@
 
 The Vietnamese accounting company can select a closed period in the Accounting Reports hub. It can review the general journal, general ledger, F01-DNN trial balance with opening, movement and closing totals, and customer and supplier balances. Journal references link to entries. Supplier payment entries display the payment reference used for reconciliation.
 
-The service-SME sample uses the B01a-DNN going-concern statement and B02-DNN income statement lines supported by the pilot chart. B09-DNN disclosures are reviewed notes with optional source references. Missing prior-year data is shown as unavailable. Unknown accounts, missing counterparty attribution and unexpected VAT balances require review before export. The JSON review package stores exact VND amounts as decimal strings. [Circular 133 and Appendix 2](https://stc.dongnai.gov.vn/uploads/stc/news/2023/11/996_phu_luc_133_2016_tt_btc.pdf#page=6)
+The service-SME sample uses the B01a-DNN going-concern statement and B02-DNN income statement lines supported by the pilot chart. B09-DNN disclosures are reviewed notes with optional source references. Comparatives are available when the prior fiscal year has posted activity on or before the matching month and day. The report carries approved opening imports into the opening columns and starts running balances with those amounts. Ordinary migration journals contribute to turnover on their posting date. Unknown accounts, missing counterparty attribution and unexpected VAT balances require review before export. An unmapped account clears after linked reversals offset all its activity and its balance is zero. The JSON review package stores exact VND amounts as decimal strings. [Circular 133 and Appendix 2](https://stc.dongnai.gov.vn/uploads/stc/news/2023/11/996_phu_luc_133_2016_tt_btc.pdf#page=6)
 
 The downloaded JSON includes the exact report used for review, the effective profile/report versions, period close time, separate disclosures, export creator and content hash. After reopening, the prior report can still be downloaded by an authorized user in the same legal entity. A new review uses the current closed period and report hash. The pilot uses a bounded ledger and export size.
 
@@ -18,7 +18,7 @@ Differences can be traced through the dated journal and source references. The a
 
 ## Verification
 
-The two report calculation cases passed. In Docker PostgreSQL 16, concurrent export requests stored one reviewed file and one audit event. The stored JSON restored byte for byte after reopening, and a request scoped to another legal entity could not retrieve it.
+Six report calculation cases passed. In Docker PostgreSQL 16, a review kept its original close and journal amounts even when another transaction reopened the period and changed amounts before the review finished reading. Concurrent export requests stored one reviewed file and one audit event. The stored JSON restored byte for byte after reopening, and a request scoped to another legal entity could not retrieve it.
 
 The Vietnamese Backoffice browser fixture used synthetic HTTP responses at 1440 × 980 and 390 × 844. It checked the source journal, exact statement totals, reviewed disclosure, JSON download and retrieval, open period and permission denial.
 

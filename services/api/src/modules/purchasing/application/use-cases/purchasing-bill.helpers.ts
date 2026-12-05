@@ -1,4 +1,4 @@
-import { ValidationError, type IdGeneratorPort } from "@corely/kernel";
+import { ConflictError, ValidationError, type IdGeneratorPort } from "@corely/kernel";
 import type { VendorBillLineItem } from "../../domain/purchasing.types";
 
 const requireValue = <T>(value: T | null | undefined, label: string): NonNullable<T> => {
@@ -31,3 +31,18 @@ export const buildLineItems = (params: {
     taxCode: item.taxCode,
     sortOrder: item.sortOrder ?? idx,
   }));
+
+export function assertVendorBillAmountScale(
+  expectedAmountScale: 0 | null | undefined,
+  amountScale: 0 | null,
+  requiresConfirmation: boolean
+): void {
+  if (
+    (requiresConfirmation || expectedAmountScale !== undefined) &&
+    (expectedAmountScale ?? null) !== amountScale
+  ) {
+    throw new ConflictError(
+      "The supplier bill currency basis changed. Reload the form and confirm the amounts before saving."
+    );
+  }
+}

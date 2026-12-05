@@ -94,7 +94,10 @@ export class VietnameseEInvoiceController {
   ) {
     const principal = member(request);
     const input = VietnameseEInvoicePrepareReplacementInputSchema.parse(body);
-    const proof = await this.workflow.verifyOriginalForReplacement({ ...principal, invoiceId });
+    const owner = { ...principal, invoiceId };
+    const proof = input.recoverRejected
+      ? await this.workflow.verifyRejectedReplacementForRecovery(owner)
+      : await this.workflow.verifyOriginalForReplacement(owner);
     const result = await this.invoices.cancelInvoice.prepareElectronicReplacement(
       invoiceId,
       input,

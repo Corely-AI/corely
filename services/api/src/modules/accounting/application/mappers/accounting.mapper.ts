@@ -1,3 +1,4 @@
+import { stableDigest } from "../../../../shared/utils/stable-digest";
 import type { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
 import type { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
 import { type LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
@@ -54,6 +55,19 @@ export function mapAccountToDto(account: LedgerAccountAggregate) {
   };
 }
 
+export function journalDraftRevision(entry: JournalEntryAggregate): string {
+  const { id, postingDate, memo, sourceType, sourceId, sourceRef, lines } = entry.toProps();
+  return stableDigest({
+    id,
+    postingDate,
+    memo,
+    sourceType,
+    sourceId,
+    sourceRef,
+    lines: [...lines].sort((a, b) => a.id.localeCompare(b.id)),
+  });
+}
+
 export async function mapEntryToDto(
   entry: JournalEntryAggregate,
   accountRepo: LedgerAccountRepoPort,
@@ -91,6 +105,7 @@ export async function mapEntryToDto(
     sourceType: entry.sourceType || null,
     sourceId: entry.sourceId || null,
     sourceRef: props.sourceRef || null,
+    ...(entry.status === "Draft" ? { draftRevision: journalDraftRevision(entry) } : {}),
     lines,
     reversesEntryId: entry.reversesEntryId || null,
     reversedByEntryId: entry.reversedByEntryId || null,

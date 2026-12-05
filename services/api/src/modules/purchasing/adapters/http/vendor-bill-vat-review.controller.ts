@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, Param, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { RecordVendorBillVatReviewInputSchema } from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
@@ -14,6 +14,7 @@ export class VendorBillVatReviewController {
   constructor(private readonly reviews: VendorBillVatReviewService) {}
 
   @Get()
+  @Header("Cache-Control", "private, no-store")
   @RequirePermission("purchasing.read")
   get(@Param("id") id: string, @Req() req: Request) {
     return this.reviews.get(id, buildUseCaseContext(req));

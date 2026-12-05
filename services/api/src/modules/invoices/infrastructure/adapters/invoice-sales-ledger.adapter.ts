@@ -65,7 +65,7 @@ export class InvoiceSalesLedgerAdapter implements InvoiceSalesLedgerPort {
   ): Promise<boolean> {
     const snapshot = invoice.taxSnapshot;
     const scope = await this.pilotScope(invoice, ctx, tx);
-    if (!scope?.enabled) {
+    if (!scope) {
       return false;
     }
     this.assertAvailable(scope);

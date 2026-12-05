@@ -24,11 +24,17 @@ const accounts = {
 } as const;
 const mappedCodes = new Set<string>(Object.values(accounts));
 
+export type PeriodReportLine = Line & {
+  // Read from the dedicated opening import identity and the ledger reversal links.
+  approvedOpening?: boolean;
+  reversesEntryId?: string | null;
+  reversedByEntryId?: string | null;
+};
+
 export type PeriodReportSource = {
-  lines: Line[];
+  lines: PeriodReportLine[];
   profile: Report["profile"];
   period: Report["period"];
-  hasPreviousYear: boolean;
 };
 
 function addActivity(activity: Activity | undefined, row: Line, opening: boolean): Activity {
@@ -64,19 +70,27 @@ function signed(row: Line): bigint {
   return BigInt(row.amount) * (row.direction === "Debit" ? 1n : -1n);
 }
 
-function sorted(lines: Line[]) {
+function sorted(lines: PeriodReportLine[]) {
   return [...lines].sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
-      Number(b.sourceType === "Migration") - Number(a.sourceType === "Migration") ||
+      Number(Boolean(b.approvedOpening)) - Number(Boolean(a.approvedOpening)) ||
       a.entryNumber.localeCompare(b.entryNumber) ||
       a.entryId.localeCompare(b.entryId) ||
       a.lineId.localeCompare(b.lineId)
   );
 }
 
-function isOpening(line: Line, periodStart: string): boolean {
-  return line.date < periodStart || line.sourceType === "Migration";
+function linkedReversalIds(lines: PeriodReportLine[]): Set<string> {
+  const entries = new Map(lines.map((line) => [line.entryId, line]));
+  const paired = new Set<string>();
+  for (const { entryId, reversesEntryId } of entries.values()) {
+    if (reversesEntryId && entries.get(reversesEntryId)?.reversedByEntryId === entryId) {
+      paired.add(entryId);
+      paired.add(reversesEntryId);
+    }
+  }
+  return paired;
 }
 
 function lineValues<T extends { code: string; label: string; amount: bigint }>(
@@ -196,17 +210,21 @@ export function buildVietnamesePeriodReport({
   lines,
   profile,
   period,
-  hasPreviousYear,
 }: PeriodReportSource): Report {
-  const ordered = sorted(lines.filter(({ date }) => date <= period.toDate));
+  const throughClose = lines.filter(({ date }) => date <= period.toDate);
+  const pairedReversalIds = linkedReversalIds(throughClose);
+  const isOpening = (line: PeriodReportLine, periodStart: string) =>
+    line.date < periodStart || Boolean(line.approvedOpening);
+  const ordered = sorted(throughClose);
   const closingYearStart = `${profile.fiscalYear}-01-01`;
   const previousYear = profile.fiscalYear - 1;
   const previousPeriod = ordered.filter(
-    ({ date, sourceType }) =>
-      date.startsWith(`${previousYear}-`) &&
-      date.slice(5) <= period.toDate.slice(5) &&
-      sourceType !== "Migration"
+    (line) =>
+      line.date.startsWith(`${previousYear}-`) &&
+      line.date.slice(5) <= period.toDate.slice(5) &&
+      !line.approvedOpening
   );
+  const hasPreviousYear = previousPeriod.length > 0;
   const openingYear = ordered.filter(
     (line) => line.date <= closingYearStart && isOpening(line, closingYearStart)
   );
@@ -224,12 +242,23 @@ export function buildVietnamesePeriodReport({
   const journal: Line[] = [];
   const generalLedger: Report["generalLedger"] = [];
   const closingBalances = new Map<string, bigint>();
+  const unmappedActivity = new Set<string>();
+  // F01-DNN carries approved imports into opening, even when their journal date falls
+  // inside the period. Start the running ledger at that same balance.
+  for (const line of ordered) {
+    if (isOpening(line, period.fromDate)) {
+      closingBalances.set(
+        line.accountCode,
+        (closingBalances.get(line.accountCode) ?? 0n) + signed(line)
+      );
+    }
+  }
 
   for (const line of ordered) {
     const opening = isOpening(line, period.fromDate);
     const account = line.accountCode;
-    if (!mappedCodes.has(account)) {
-      issues.set(`unknown:${account}`, { kind: "UNMAPPED_ACCOUNT", reference: account });
+    if (!mappedCodes.has(account) && !pairedReversalIds.has(line.entryId)) {
+      unmappedActivity.add(account);
     }
     activity.set(account, {
       name: line.accountName,
@@ -251,11 +280,21 @@ export function buildVietnamesePeriodReport({
         issues.set(`party:${line.entryId}`, { kind: "MISSING_PARTY", reference: line.entryId });
       }
     }
-    const closingBalance = (closingBalances.get(account) ?? 0n) + signed(line);
+    const closingBalance = (closingBalances.get(account) ?? 0n) + (opening ? 0n : signed(line));
     closingBalances.set(account, closingBalance);
     if (line.date >= period.fromDate) {
-      journal.push(line);
-      generalLedger.push({ ...line, runningBalance: closingBalance.toString() });
+      const reportLine = { ...line };
+      delete reportLine.approvedOpening;
+      delete reportLine.reversesEntryId;
+      delete reportLine.reversedByEntryId;
+      journal.push(reportLine);
+      generalLedger.push({ ...reportLine, runningBalance: closingBalance.toString() });
+    }
+  }
+  for (const [account, balance] of closingBalances) {
+    // Offset pairs clear an unmapped account only when the linked movements net to zero.
+    if (!mappedCodes.has(account) && (unmappedActivity.has(account) || balance !== 0n)) {
+      issues.set(`unknown:${account}`, { kind: "UNMAPPED_ACCOUNT", reference: account });
     }
   }
   for (const account of [accounts.inputVat, accounts.outputVat]) {

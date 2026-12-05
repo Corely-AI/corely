@@ -14,6 +14,7 @@ import {
   PrismaUnitOfWork,
 } from "@corely/data";
 import { FixedClock, NoopLogger, unwrap, type AuditPort } from "@corely/kernel";
+import { PrismaPartyQueryAdapter } from "../../party/infrastructure/prisma/prisma-party-query.adapter";
 import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
 import { CreateLedgerAccountUseCase } from "../application/use-cases/create-ledger-account.usecase";
 import { UpdateAccountingSettingsUseCase } from "../application/use-cases/update-accounting-settings.usecase";
@@ -96,6 +97,7 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
       await prisma.accountingPeriod.deleteMany({ where });
       await prisma.ledgerAccount.deleteMany({ where });
       await prisma.accountingSettings.deleteMany({ where });
+      await prisma.party.deleteMany({ where });
     } finally {
       try {
         await prisma.onModuleDestroy();
@@ -231,7 +233,8 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
     const cash = ledger.accounts.find((account) => account.systemAccountKey === "Cash");
     const equity = ledger.accounts.find((account) => account.type === "Equity");
     const receivable = ledger.accounts.find((account) => account.systemAccountKey === "AR");
-    if (!cash || !equity || !receivable) {
+    const payable = ledger.accounts.find((account) => account.systemAccountKey === "AP");
+    if (!cash || !equity || !receivable || !payable) {
       throw new Error("Expected the approved pilot opening accounts to be seeded");
     }
     const opening = PreviewOpeningBalancesInputSchema.parse({
@@ -247,7 +250,7 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
       new PrismaLedgerAccountRepository(prisma),
       new PrismaJournalEntryRepository(prisma),
       new PrismaAccountingPeriodRepository(prisma),
-      { getSalesIdentity: async () => null },
+      new PrismaPartyQueryAdapter(prisma),
       new PrismaAccountingLedgerTransaction(prisma, new PrismaUnitOfWork(prisma)),
       new FixedClock(new Date(confirmationTime)),
       audit
@@ -258,21 +261,47 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
     await expect(
       service.preview(opening, { ...actor, legalEntityId: randomUUID() })
     ).rejects.toThrow(/this legal entity/);
+    const supplier = await prisma.party.create({
+      data: {
+        tenantId: actor.tenantId,
+        displayName: "Example supplier",
+        roles: { create: { tenantId: actor.tenantId, role: "SUPPLIER" } },
+      },
+    });
+    const payableOpening = PreviewOpeningBalancesInputSchema.parse({
+      ...opening,
+      lines: [
+        opening.lines[0],
+        {
+          ...opening.lines[1],
+          accountId: payable.id,
+          outstandingItem: { kind: "supplier", partyId: supplier.id, documentRef: "BILL-1" },
+        },
+      ],
+    });
+    const payablePreview = await service.preview(payableOpening, actor);
+    expect(payablePreview).toMatchObject({
+      debitMinor: 12_345,
+      creditMinor: 12_345,
+    });
     const wrongParty = PreviewOpeningBalancesInputSchema.parse({
       ...opening,
       lines: [
         {
           ...opening.lines[0],
           accountId: receivable.id,
-          outstandingItem: { kind: "customer", partyId: randomUUID(), documentRef: "INV-1" },
+          outstandingItem: { kind: "customer", partyId: supplier.id, documentRef: "INV-1" },
         },
         opening.lines[1],
       ],
     });
     await expect(service.preview(wrongParty, actor)).rejects.toThrow(/matching customer/);
-    const command = { opening, reviewFingerprint: preview.reviewFingerprint };
+    const command = {
+      opening: payableOpening,
+      reviewFingerprint: payablePreview.reviewFingerprint,
+    };
     await expect(
-      service.approve({ ...command, opening: { ...opening, sourceRef: "Changed" } }, actor)
+      service.approve({ ...command, opening: { ...payableOpening, sourceRef: "Changed" } }, actor)
     ).rejects.toThrow(/Preview/);
     const [approved, repeated] = await Promise.all([
       service.approve(command, actor),

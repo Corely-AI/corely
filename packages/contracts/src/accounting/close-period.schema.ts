@@ -4,7 +4,7 @@ import { AccountingPeriodDtoSchema } from "./accounting-period.types";
 export const ClosePeriodInputSchema = z.object({
   periodId: z.string(),
   confirmation: z.literal(true),
-  reason: z.string().trim().min(10).max(500).optional(),
+  reason: z.string().trim().min(10).max(500),
   idempotencyKey: z.string().optional(),
 });
 

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
+  getPrismaClient,
   PrismaAuditAdapter,
   PrismaIdempotencyAdapter,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
 import {
+  ClosePeriodInputSchema,
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
 } from "@corely/contracts";
@@ -187,17 +189,69 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
     const reopen = new ReopenPeriodUseCase(deps);
     const post = new PostJournalEntryUseCase(deps);
     const reason = "Reconciled supporting records";
-    const [closed, posted] = await Promise.all([
-      close.execute({ periodId: period.id, confirmation: true, reason }, ctx),
-      post.execute({ entryId: entry.id }, ctx),
-    ]);
+    const closePeriod = () =>
+      close.execute({ periodId: period.id, confirmation: true, reason }, ctx);
+    async function compete<T, U>(startFirst: () => Promise<T>, startSecond: () => Promise<U>) {
+      let acquiredLock!: (pid: number) => void;
+      let releaseLock!: () => void;
+      const hasLock = new Promise<number>((resolve) => (acquiredLock = resolve));
+      const canCommit = new Promise<void>((resolve) => (releaseLock = resolve));
+      const log = deps.audit.log.bind(deps.audit);
+      const audit = vi.spyOn(deps.audit, "log").mockImplementationOnce(async (record, tx) => {
+        const [connection] = await getPrismaClient(prisma, tx).$queryRaw<Array<{ pid: number }>>`
+          SELECT pg_backend_pid() AS pid
+        `;
+        acquiredLock(connection.pid);
+        await canCommit;
+        return log(record, tx);
+      });
+      const first = startFirst();
+      try {
+        const blocker = await Promise.race([
+          hasLock,
+          first.then(() => {
+            throw new Error("The first command completed without reaching the audit barrier.");
+          }),
+        ]);
+        const second = startSecond();
+        await vi.waitFor(
+          async () => {
+            const [result] = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+            SELECT EXISTS (
+              SELECT 1
+              FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND wait_event_type = 'Lock'
+                AND query LIKE '%AccountingSettings%'
+                AND query LIKE '%FOR UPDATE%'
+                AND CAST(${blocker} AS integer) = ANY(pg_blocking_pids(pid))
+            ) AS waiting
+          `;
+            expect(result.waiting).toBe(true);
+          },
+          { timeout: 3000 }
+        );
+        releaseLock();
+        return await Promise.all([first, second]);
+      } finally {
+        releaseLock();
+        audit.mockRestore();
+      }
+    }
 
-    expect(unwrap(closed).period.status).toBe("Closed");
-    const stored = await deps.entryRepo.findById(tenantId, entry.id);
-    expect(stored?.status).toBe(posted.ok ? "Posted" : "Draft");
-    expect((await deps.settingsRepo.findByTenant(tenantId))?.nextEntryNumber).toBe(
-      posted.ok ? 2 : 1
+    const [closed, posted] = await compete(closePeriod, () =>
+      post.execute({ entryId: entry.id }, ctx)
     );
+
+    const closedPeriod = unwrap(closed).period;
+    expect(closedPeriod.status).toBe("Closed");
+    expect(posted).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR", message: expect.stringMatching(/period is closed/i) },
+    });
+    const stored = await deps.entryRepo.findById(tenantId, entry.id);
+    expect(stored?.status).toBe("Draft");
+    expect((await deps.settingsRepo.findByTenant(tenantId))?.nextEntryNumber).toBe(1);
     expect(stored?.getTotalDebits()).toBe(stored?.getTotalCredits());
     const closedAudit = await prisma.auditLog.findFirstOrThrow({
       where: { entityId: period.id, action: "accounting.period.closed" },
@@ -205,24 +259,38 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
     expect(closedAudit.actorUserId).toBe(ctx.userId);
     expect(JSON.parse(closedAudit.details ?? "{}")).toMatchObject({
       reason,
-      changedAt: now.toISOString(),
+      changedAt: closedPeriod.closedAt,
     });
 
     const lateEntry = await draft("2026-12-01");
     expect(await post.execute({ entryId: lateEntry.id }, ctx)).toMatchObject({ ok: false });
-    expect(
-      unwrap(await reopen.execute({ periodId: period.id, confirmation: true, reason }, ctx)).period
-        .status
-    ).toBe("Open");
+    const reopened = unwrap(
+      await reopen.execute(
+        {
+          periodId: period.id,
+          confirmation: true,
+          reason,
+          expectedClosedAt: closedPeriod.closedAt,
+        },
+        ctx
+      )
+    ).period;
+    expect(reopened.status).toBe("Open");
     const reopenedAudit = await prisma.auditLog.findFirstOrThrow({
       where: { entityId: period.id, action: "accounting.period.reopened" },
     });
     expect(reopenedAudit.actorUserId).toBe(ctx.userId);
     expect(JSON.parse(reopenedAudit.details ?? "{}")).toMatchObject({
       reason,
-      changedAt: now.toISOString(),
+      changedAt: reopened.updatedAt,
     });
-    expect(unwrap(await post.execute({ entryId: lateEntry.id }, ctx)).entry.status).toBe("Posted");
+    const [postedFirst, closedSecond] = await compete(
+      () => post.execute({ entryId: lateEntry.id }, ctx),
+      closePeriod
+    );
+    expect(unwrap(postedFirst).entry).toMatchObject({ status: "Posted", entryNumber: "JE000001" });
+    expect(unwrap(closedSecond).period.status).toBe("Closed");
+    expect((await deps.settingsRepo.findByTenant(tenantId))?.nextEntryNumber).toBe(2);
   });
 
   it("replays the recorded period decision without changing a later decision", async () => {
@@ -235,22 +303,24 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
       reason: "Reconciled supporting records",
       idempotencyKey: randomUUID(),
     };
-    const firstReopen = {
-      ...selection,
-      reason: "Correct supporting schedule",
-      idempotencyKey: randomUUID(),
-    };
     const secondClose = {
       ...selection,
       reason: "Completed updated reconciliation",
       idempotencyKey: randomUUID(),
     };
 
-    expect(await close.execute(selection, ctx)).toMatchObject({
+    expect(ClosePeriodInputSchema.safeParse(selection).success).toBe(false);
+    expect(await close.execute({ ...selection, reason: "" }, ctx)).toMatchObject({
       ok: false,
       error: { code: "VALIDATION_ERROR" },
     });
     const closed = unwrap(await close.execute(firstClose, ctx));
+    const firstReopen = {
+      ...selection,
+      reason: "Correct supporting schedule",
+      idempotencyKey: randomUUID(),
+      expectedClosedAt: closed.period.closedAt,
+    };
     expect(
       await close.execute({ ...secondClose, idempotencyKey: firstClose.idempotencyKey }, ctx)
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
@@ -265,7 +335,11 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
       await reopen.execute({ ...firstReopen, idempotencyKey: randomUUID() }, ctx)
     ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
 
-    unwrap(await close.execute(secondClose, ctx));
+    const closedAgain = unwrap(await close.execute(secondClose, ctx));
+    expect(closedAgain.period.closedAt).not.toBe(closed.period.closedAt);
+    expect(
+      await reopen.execute({ ...firstReopen, idempotencyKey: randomUUID() }, ctx)
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
     expect(unwrap(await reopen.execute(firstReopen, ctx))).toEqual(opened);
     expect((await deps.periodRepo.findById(ctx.tenantId, period.id))?.status).toBe("Closed");
     expect(
@@ -278,6 +352,49 @@ describe.skipIf(!enabled)("atomic pilot ledger controls in PostgreSQL", () => {
         where: { entityId: period.id, action: "accounting.period.reopened" },
       })
     ).toBe(1);
+  });
+
+  it("posts the reviewed content and replays its accepted result after a reversal", async () => {
+    const { ctx, deps, draft } = await fixture();
+    const entry = await draft("2026-12-01");
+    const reviewer = { ...ctx, metadata: { ...ctx.metadata, requireJournalPostApproval: true } };
+    const update = new UpdateJournalEntryUseCase(deps);
+    const edited = unwrap(
+      await update.execute({ entryId: entry.id, memo: "Changed memo" }, ctx)
+    ).entry;
+    expect(edited.draftRevision).toBeDefined();
+    expect(edited.draftRevision).not.toBe(entry.draftRevision);
+    const post = new PostJournalEntryUseCase(deps);
+    const input = {
+      entryId: entry.id,
+      expectedDraftRevision: entry.draftRevision,
+      idempotencyKey: randomUUID(),
+    };
+    expect(await post.execute({ entryId: entry.id }, reviewer)).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(await post.execute(input, reviewer)).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect((await deps.settingsRepo.findByTenant(ctx.tenantId))?.nextEntryNumber).toBe(1);
+
+    const reviewed = { ...input, expectedDraftRevision: edited.draftRevision };
+    const result = unwrap(await post.execute(reviewed, reviewer));
+    expect(result.entry).toMatchObject({ status: "Posted", memo: "Changed memo" });
+    const reversal = new ReverseJournalEntryUseCase(deps);
+    unwrap(
+      await reversal.execute(
+        { entryId: entry.id, reversalDate: "2026-12-02", reversalMemo: "Reviewed correction" },
+        ctx
+      )
+    );
+    expect(unwrap(await post.execute(reviewed, reviewer))).toEqual(result);
+    expect(await post.execute(input, reviewer)).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
   });
 
   it("replays concurrent draft retries and numbers separate ledgers independently", async () => {

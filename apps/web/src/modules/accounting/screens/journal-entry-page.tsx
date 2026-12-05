@@ -24,6 +24,7 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { EntryStatusBadge, Money } from "../components";
 import { JournalDraftForm } from "../components/journal-draft-form";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import {
   useCreateJournalEntry,
   useJournalEntry,
@@ -48,6 +49,15 @@ export function NewJournalEntryPage() {
   const draftRequests = useRef(new Map<string, string>());
   if (setup.isLoading) {
     return <PageLoadingSkeleton />;
+  }
+  if (setup.error && !setup.data) {
+    return (
+      <AccountingPrerequisiteError
+        error={setup.error}
+        deniedMessage={t("accounting.operations.accessDenied")}
+        retry={() => void setup.refetch()}
+      />
+    );
   }
   const currency = setup.data?.settings?.baseCurrency;
   if (!currency) {
@@ -123,7 +133,9 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
   const permissions = useEffectivePermissions().data?.permissions;
   const update = useUpdateJournalEntry();
   const [editing, setEditing] = useState(false);
-  const [action, setAction] = useState<"post" | "reverse">();
+  const [action, setAction] = useState<
+    { kind: "post"; expectedDraftRevision?: string } | { kind: "reverse" }
+  >();
   const idempotency = useRef(new Map<string, string>());
   const isDraft = entry.status === "Draft";
   const currency = entry.lines[0]?.currency;
@@ -168,13 +180,19 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
               </Button>
             )}
             {canPost && isDraft && (
-              <Button onClick={() => setAction("post")}>{t("accounting.operations.post")}</Button>
+              <Button
+                onClick={() =>
+                  setAction({ kind: "post", expectedDraftRevision: entry.draftRevision })
+                }
+              >
+                {t("accounting.operations.post")}
+              </Button>
             )}
             {canPost &&
               entry.status === "Posted" &&
               !entry.reversesEntryId &&
               !entry.reversedByEntryId && (
-                <Button variant="outline" onClick={() => setAction("reverse")}>
+                <Button variant="outline" onClick={() => setAction({ kind: "reverse" })}>
                   {t("accounting.operations.reverse")}
                 </Button>
               )}
@@ -296,7 +314,8 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
       )}
       {action && canPost && (
         <JournalActionDialog
-          action={action}
+          action={action.kind}
+          expectedDraftRevision={action.kind === "post" ? action.expectedDraftRevision : undefined}
           entryId={entry.id}
           onDismiss={() => setAction(undefined)}
           getKey={(intent) => {
@@ -317,11 +336,13 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
 function JournalActionDialog({
   action,
   entryId,
+  expectedDraftRevision,
   onDismiss,
   getKey,
 }: {
   action: "post" | "reverse";
   entryId: string;
+  expectedDraftRevision?: string;
   onDismiss: () => void;
   getKey: (intent: string) => string;
 }) {
@@ -338,7 +359,21 @@ function JournalActionDialog({
       return;
     }
     if (action === "post") {
-      post.mutate({ entryId, idempotencyKey: getKey("post") }, { onSuccess: onDismiss });
+      post.mutate(
+        {
+          entryId,
+          expectedDraftRevision,
+          idempotencyKey: getKey(JSON.stringify([action, expectedDraftRevision])),
+        },
+        {
+          onSuccess: onDismiss,
+          onError: (error) => {
+            if ("status" in error && error.status === 409) {
+              onDismiss();
+            }
+          },
+        }
+      );
       return;
     }
     const memo = reversalMemo.trim();

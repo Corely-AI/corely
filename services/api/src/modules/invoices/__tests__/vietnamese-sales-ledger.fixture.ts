@@ -31,10 +31,13 @@ import {
 import { AccountingLedgerQueries } from "../../accounting/public";
 import { PrismaCatalogRepositoryAdapter } from "../../catalog/infrastructure/adapters/prisma-catalog-repository.adapter";
 import { PrismaInventoryLotRepository } from "../../inventory/infrastructure/adapters/prisma-inventory-lot-repository.adapter";
+import { DEPackV1 } from "../../tax/application/services/jurisdictions/de-pack.v1";
 import { VietnameseVatPilotPack } from "../../tax/application/services/jurisdictions/vietnamese-vat-pilot.pack";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
 import { InMemoryJurisdictionPackRegistry } from "../../tax/domain/ports/jurisdiction-pack-registry.port";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
+import { PrismaTaxCodeRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-code-repo.adapter";
+import { PrismaTaxRateRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-rate-repo.adapter";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
 import { CreateInvoiceUseCase } from "../application/use-cases/create-invoice/create-invoice.usecase";
 import { FinalizeInvoiceUseCase } from "../application/use-cases/finalize-invoice/finalize-invoice.usecase";
@@ -54,7 +57,8 @@ export async function vietnameseSalesLedgerFixture(
   tenantIds: string[],
   workspaceIds: string[],
   setup = true,
-  accountingEnabled = true
+  accountingEnabled = true,
+  issuerCountry: "VN" | "DE" = "VN"
 ) {
   const tenantId = randomUUID();
   const workspaceId = randomUUID();
@@ -70,8 +74,8 @@ export async function vietnameseSalesLedgerFixture(
     tenantId,
     id: legalEntityId,
     kind: "COMPANY",
-    countryCode: "VN",
-    currency: "VND",
+    countryCode: issuerCountry,
+    currency: issuerCountry === "VN" ? "VND" : "EUR",
     legalName: "Synthetic company",
   });
   await workspaces.createWorkspace({
@@ -115,17 +119,19 @@ export async function vietnameseSalesLedgerFixture(
         setupRepo: new PrismaAccountingSetupRepository(prisma),
       }).execute(
         {
-          baseCurrency: "VND",
+          baseCurrency: issuerCountry === "VN" ? "VND" : "EUR",
           fiscalYearStartMonthDay: "01-01",
           periodLockingEnabled: true,
           entryNumberPrefix: "JE",
           template: "minimal",
-          vietnamesePilot: {
-            legalEntityId,
-            fiscalYear: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
-            profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
-            accountantConfirmed: true,
-          },
+          ...(issuerCountry === "VN" && {
+            vietnamesePilot: {
+              legalEntityId,
+              fiscalYear: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+              profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+              accountantConfirmed: true,
+            },
+          }),
         },
         accountingCtx
       )
@@ -160,12 +166,34 @@ export async function vietnameseSalesLedgerFixture(
   customerQuery.setSnapshot(tenantId, {
     partyId: customerPartyId,
     displayName: "Synthetic buyer",
-    billingAddress: { line1: "Fixture", country: "VN" },
+    billingAddress: { line1: "Fixture", country: issuerCountry },
   });
   const paymentMethodQuery = new FakePaymentMethodQuery();
   const registry = new InMemoryJurisdictionPackRegistry();
   registry.register(new VietnameseVatPilotPack());
-  const taxEngine = new TaxEngineService(new PrismaTaxProfileRepoAdapter(prisma), registry, {
+  registry.register(
+    new DEPackV1(new PrismaTaxCodeRepoAdapter(prisma), new PrismaTaxRateRepoAdapter(prisma))
+  );
+  const taxProfiles = new PrismaTaxProfileRepoAdapter(prisma);
+  if (issuerCountry === "DE") {
+    await taxProfiles.upsert({
+      tenantId,
+      country: "DE",
+      regime: "SMALL_BUSINESS",
+      vatEnabled: false,
+      vatId: null,
+      currency: "EUR",
+      filingFrequency: "YEARLY",
+      vatAccountingMethod: "IST",
+      vatExemptionParagraph: "�19 UStG",
+      euB2BSales: false,
+      hasEmployees: false,
+      usesTaxAdvisor: false,
+      effectiveFrom: new Date("2026-01-01"),
+      effectiveTo: null,
+    });
+  }
+  const taxEngine = new TaxEngineService(taxProfiles, registry, {
     getProfile: async (resolvedTenantId, resolvedWorkspaceId) => {
       if (resolvedTenantId !== tenantId || resolvedWorkspaceId !== workspaceId) {
         return null;
@@ -198,7 +226,10 @@ export async function vietnameseSalesLedgerFixture(
     paymentMethodQuery,
     accounting: accountingAdapter,
     legalEntityQuery: {
-      getIssuerSnapshot: async () => ({ name: "Synthetic company", address: { country: "VN" } }),
+      getIssuerSnapshot: async () => ({
+        name: "Synthetic company",
+        address: { country: issuerCountry },
+      }),
     },
     timeService: new TimeService(clock, { getTenantTimeZone: async () => "Asia/Ho_Chi_Minh" }),
   });
@@ -291,4 +322,18 @@ export async function vietnameseSalesLedgerFixture(
     settingsRepo,
     customerPartyId,
   };
+}
+
+export function createLegacyStockLot(prisma: PrismaService, tenantId: string) {
+  return prisma.inventoryLot.create({
+    data: {
+      tenantId,
+      productId: randomUUID(),
+      lotNumber: "ZERO-COST-LEGACY-FIXTURE",
+      receivedDate: new Date("2026-11-01"),
+      qtyReceived: 5,
+      qtyOnHand: 5,
+      unitCostCents: 0,
+    },
+  });
 }

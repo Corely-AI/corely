@@ -149,6 +149,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         }
         if (
           target === "Invoice_one_issued_correction_per_original" ||
+          target === "Invoice_one_active_correction_per_original" ||
           (fields?.includes("tenantId") && fields.includes("sourceId"))
         ) {
           throw new ConflictError("A correction has already been issued for the original invoice.");
@@ -211,6 +212,8 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       pdfFailureReason: invoice.pdfFailureReason,
       sourceType: invoice.sourceType,
       sourceId: invoice.sourceId,
+      documentAmountScale: invoice.documentAmountScale,
+      releasedRejectedCorrectionAt: invoice.releasedRejectedCorrectionAt,
       paymentDetails: snapshot(invoice.paymentDetails),
       taxSnapshot: snapshot(invoice.taxSnapshot),
       issuerSnapshot: snapshot(invoice.issuerSnapshot),

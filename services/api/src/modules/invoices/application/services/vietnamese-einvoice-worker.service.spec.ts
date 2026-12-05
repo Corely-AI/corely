@@ -1,185 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NoopLogger, unwrap, type TransactionContext, type UnitOfWorkPort } from "@corely/kernel";
-import { InvoiceAggregate } from "../../domain/invoice.aggregate";
-import { FakeInvoiceRepository } from "../../testkit/fakes/fake-invoice-repo";
+import { unwrap } from "@corely/kernel";
 import {
   VietnameseEInvoiceProviderUncertain,
-  type VietnameseEInvoiceProviderInput,
   type VietnameseEInvoiceProviderResult,
 } from "../ports/vietnamese-einvoice-provider.port";
-import type {
-  VietnameseEInvoiceOwner,
-  VietnameseEInvoiceRecord,
-  VietnameseEInvoiceRecordsPort,
-} from "../ports/vietnamese-einvoice-records.port";
-import { CancelInvoiceUseCase } from "../use-cases/cancel-invoice/cancel-invoice.usecase";
-import { VietnameseEInvoiceWorkerService } from "./vietnamese-einvoice-worker.service";
 import { sha256 } from "./vietnamese-einvoice-payload";
-
-const initialDate = new Date("2026-11-28T07:00:00Z");
-const owner: VietnameseEInvoiceOwner = {
-  tenantId: "tenant-a",
-  workspaceId: "workspace-a",
-  invoiceId: "00000000-0000-4000-8000-000000000001",
-};
-const replacementOwner = { ...owner, invoiceId: "00000000-0000-4000-8000-000000000002" };
-const legalEntityId = "synthetic-company";
-const body: VietnameseEInvoiceProviderInput = {
-  issueDate: "2026-11-28",
-  refId: owner.invoiceId,
-  series: "1C26TXX",
-  seller: { name: "Synthetic seller", taxCode: "0000000000", address: "Hanoi fixture" },
-  buyer: { name: "Synthetic buyer", taxCode: "0000000001", address: "Buyer fixture" },
-  subtotal: 5_000_001,
-  tax: 400_000,
-  total: 5_400_001,
-  paymentMethod: "BANK_TRANSFER",
-  totalAmountInWords: "Fixture",
-  lines: [
-    {
-      description: "Service",
-      kind: "REDUCED",
-      rateBps: 800,
-      quantity: 1,
-      unitPrice: 5_000_001,
-      net: 5_000_001,
-      tax: 400_000,
-    },
-  ],
-};
-const makeXml = (number: string) =>
-  Buffer.from(
-    `<HDon><TTChung><SHDon>${number}</SHDon></TTChung><Signature>Mẫu</Signature></HDon>`,
-    "utf8"
-  );
-
-function submitted(target = owner): VietnameseEInvoiceRecord {
-  return {
-    status: {
-      invoiceId: target.invoiceId,
-      refId: target.invoiceId,
-      provider: "MISA_MEINVOICE",
-      status: "SUBMITTED",
-      reviewedAt: initialDate.toISOString(),
-      submittedAt: initialDate.toISOString(),
-    },
-    fingerprint: "synthetic",
-    legalEntityId,
-    reviewedBy: "synthetic-accountant",
-    payload: { ...body, refId: target.invoiceId },
-    attemptCount: 0,
-  };
-}
-
-function fakeRuntime() {
-  const config = { enabled: true, legalEntityId, series: body.series };
-  const stored = new Map<string, VietnameseEInvoiceRecord>([[owner.invoiceId, submitted()]]);
-  const bytes = new Map<string, Buffer>();
-  const archived = new Map<string, Buffer>();
-  let time = initialDate.getTime();
-  const clock = {
-    now: () => new Date(time),
-    advanceMs: (milliseconds: number) => {
-      time += milliseconds;
-    },
-  };
-  const provider = {
-    available: true,
-    submit: vi.fn<VietnameseEInvoiceWorkerServiceProvider["submit"]>(),
-    lookup: vi.fn<VietnameseEInvoiceWorkerServiceProvider["lookup"]>(),
-    downloadXml: vi.fn<VietnameseEInvoiceWorkerServiceProvider["downloadXml"]>(),
-  };
-  const access = { available: true };
-  const audit = { log: vi.fn(async () => {}) };
-  let serial: Promise<unknown> = Promise.resolve();
-  const uow: UnitOfWorkPort = {
-    withinTransaction: (run) => {
-      const step = serial.then(() => run({} as TransactionContext));
-      serial = step.catch(() => undefined);
-      return step;
-    },
-  };
-  const invoices = new FakeInvoiceRepository();
-  invoices.invoices = [owner, replacementOwner].map(
-    ({ invoiceId }, index) =>
-      new InvoiceAggregate({
-        id: invoiceId,
-        tenantId: owner.workspaceId,
-        number: `SYNTHETIC-${index + 1}`,
-        status: "ISSUED",
-        currency: "VND",
-        createdAt: initialDate,
-        updatedAt: initialDate,
-        customerPartyId: "synthetic-buyer",
-        legalEntityId,
-        lineItems: [],
-        payments: [],
-      })
-  );
-  const findInvoice = invoices.findById.bind(invoices);
-  vi.spyOn(invoices, "findById").mockImplementation(async (workspaceId, invoiceId) => {
-    const storedInvoice = await findInvoice(workspaceId, invoiceId);
-    return storedInvoice ? new InvoiceAggregate(storedInvoice) : null;
-  });
-  const records: VietnameseEInvoiceRecordsPort = {
-    lock: vi.fn(async () => {}),
-    getSettings: async () => config,
-    saveSettings: async () => {},
-    get: async (target) => stored.get(target.invoiceId) ?? null,
-    save: async (target, value) => {
-      stored.set(target.invoiceId, value);
-    },
-  };
-  const worker = new VietnameseEInvoiceWorkerService(
-    invoices,
-    records,
-    provider,
-    { available: () => access.available },
-    {
-      stage: async (target, content) => {
-        bytes.set(target.invoiceId, content);
-        return {
-          filename: "fixture.xml",
-          contentType: "application/xml",
-          sizeBytes: content.length,
-          objectKey: target.invoiceId,
-        };
-      },
-      register: async (target, staged) => {
-        archived.set(target.invoiceId, bytes.get(staged.objectKey)!);
-      },
-      read: async (target) => archived.get(target.invoiceId) ?? null,
-    },
-    uow,
-    audit,
-    clock
-  );
-  const cancel = new CancelInvoiceUseCase({
-    logger: new NoopLogger(),
-    invoiceRepo: invoices,
-    eInvoices: records,
-    unitOfWork: uow,
-    clock,
-    audit,
-  });
-  return {
-    config,
-    stored,
-    archived,
-    clock,
-    provider,
-    audit,
-    worker,
-    access,
-    invoices,
-    records,
-    cancel,
-  };
-}
-
-type VietnameseEInvoiceWorkerServiceProvider = ConstructorParameters<
-  typeof VietnameseEInvoiceWorkerService
->[2];
+import {
+  body,
+  fakeRuntime,
+  initialDate,
+  makeXml,
+  owner,
+  replacementOwner,
+  submitted,
+} from "./vietnamese-einvoice-worker.fixture";
 
 describe("Vietnamese electronic invoice worker", () => {
   let runtime: ReturnType<typeof fakeRuntime>;
@@ -230,6 +64,11 @@ describe("Vietnamese electronic invoice worker", () => {
     expect(provider.submit.mock.calls.map(([payload]) => payload.refId)).toEqual([
       owner.invoiceId,
       owner.invoiceId,
+    ]);
+    expect(provider.lookup.mock.calls).toEqual([
+      [owner.invoiceId],
+      [owner.invoiceId],
+      [owner.invoiceId],
     ]);
     expect(stored.get(owner.invoiceId)?.status).toMatchObject({
       status: "REJECTED",
@@ -296,13 +135,120 @@ describe("Vietnamese electronic invoice worker", () => {
     );
   });
 
-  it("blocks the provider send when cancellation commits first", async () => {
+  it("rechecks the invoice when cancellation commits after the worker reads its queued record", async () => {
     const { provider, worker, cancel, records } = runtime;
-    const canceled = unwrap(await cancel.execute({ invoiceId: owner.invoiceId }, owner));
-    expect(canceled.invoice.status).toBe("CANCELED");
-    await worker.process(owner, "submit");
+    let read!: () => void;
+    let release!: () => void;
+    const workerRead = new Promise<void>((resolve) => (read = resolve));
+    const keepStale = new Promise<void>((resolve) => (release = resolve));
+    const get = records.get.bind(records);
+    vi.spyOn(records, "get").mockImplementationOnce(async (target) => {
+      const queued = await get(target);
+      read();
+      await keepStale;
+      return queued;
+    });
+    const processing = worker.process(owner, "submit");
+    await workerRead;
+    try {
+      expect(
+        unwrap(await cancel.execute({ invoiceId: owner.invoiceId }, owner)).invoice.status
+      ).toBe("CANCELED");
+    } finally {
+      release();
+    }
+    await processing;
     expect(provider.submit).not.toHaveBeenCalled();
     expect(records.lock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["pause", "new series"])(
+    "honors a workspace %s while the durable attempt commits",
+    async (change) => {
+      const { provider, worker, config, stored, audit } = runtime;
+      audit.log.mockImplementationOnce(async () => {
+        if (change === "pause") {
+          config.enabled = false;
+        } else {
+          config.series = "1C26TYY";
+        }
+      });
+      await worker.process(owner, "submit");
+      expect(provider.submit).not.toHaveBeenCalled();
+      expect(provider.lookup).not.toHaveBeenCalled();
+      expect(stored.get(owner.invoiceId)).toMatchObject({ attemptCount: 0 });
+    }
+  );
+
+  it("fences an old provider start after a newer attempt has won", async () => {
+    const { provider, worker, clock, uow, stored } = runtime;
+    let blockStart!: () => void;
+    let releaseStart!: () => void;
+    const beforeStart = new Promise<void>((resolve) => (blockStart = resolve));
+    const holdStart = new Promise<void>((resolve) => (releaseStart = resolve));
+    const transaction = uow.withinTransaction.bind(uow);
+    let transactions = 0;
+    vi.spyOn(uow, "withinTransaction").mockImplementation(async (run) => {
+      if (++transactions === 3) {
+        blockStart();
+        await holdStart;
+      }
+      return transaction(run);
+    });
+
+    const stalled = worker.process(owner, "submit");
+    await beforeStart;
+    try {
+      clock.advanceMs(61_000);
+      provider.lookup.mockResolvedValueOnce({ status: "NOT_VISIBLE" });
+      provider.submit.mockResolvedValueOnce({ status: "REJECTED" });
+      await worker.process(owner, "retry");
+    } finally {
+      releaseStart();
+    }
+    await stalled;
+    expect(provider.lookup.mock.calls).toEqual([[owner.invoiceId]]);
+    expect(provider.submit.mock.calls).toEqual([[body]]);
+    expect(stored.get(owner.invoiceId)).toMatchObject({
+      attemptCount: 2,
+      status: { status: "REJECTED" },
+    });
+  });
+
+  it("can cancel a reserved but unstarted first submission after the issue date", async () => {
+    const { provider, worker, stored, clock, cancel } = runtime;
+    stored.set(owner.invoiceId, { ...submitted(), pendingAttempt: "abandoned reservation" });
+    clock.advanceMs(24 * 60 * 60 * 1000);
+    await worker.process(owner, "submit");
+    expect(unwrap(await cancel.execute({ invoiceId: owner.invoiceId }, owner)).invoice.status).toBe(
+      "CANCELED"
+    );
+    expect(provider.submit).not.toHaveBeenCalled();
+    expect(provider.lookup).not.toHaveBeenCalled();
+  });
+
+  it("keeps an accepted invoice in reconciliation until the archive has an authority number", async () => {
+    const { provider, stored, worker, archived } = runtime;
+    const accepted = {
+      status: "ACCEPTED",
+      transactionId: "ACCEPTED_TX",
+      authorityCode: "CODE",
+    } as const;
+    const xml = Buffer.from(
+      "<HDon><!-- <TTChung><SHDon>11111111</SHDon></TTChung> --><TTChung/></HDon>"
+    );
+    provider.submit.mockResolvedValueOnce(accepted);
+    provider.downloadXml.mockResolvedValue(xml);
+    provider.lookup.mockResolvedValueOnce(accepted);
+    await expect(worker.process(owner, "submit")).rejects.toThrow("Reconcile");
+    expect(archived.has(owner.invoiceId)).toBe(false);
+    expect(stored.get(owner.invoiceId)?.status).toMatchObject({ status: "ACCEPTED" });
+    expect(stored.get(owner.invoiceId)?.status.xml).toBeUndefined();
+
+    provider.lookup.mockResolvedValueOnce({ ...accepted, number: "00000217" });
+    await worker.process(owner, "reconcile");
+    expect(archived.get(owner.invoiceId)).toEqual(xml);
+    expect(stored.get(owner.invoiceId)?.status.authority?.number).toBe("00000217");
   });
 
   it("blocks cancellation while a claimed provider request is in flight and after acceptance", async () => {

@@ -27,6 +27,11 @@ import type { VietnameseEInvoiceRecordsPort } from "../../ports/vietnamese-einvo
 import type { InvoiceAggregate } from "../../../domain/invoice.aggregate";
 import { isInvoiceListDeletionReason } from "../../../domain/invoice-list-visibility";
 import type { InvoiceSalesLedgerPort } from "../../ports/invoice-sales-ledger.port";
+import {
+  matchesUnreplacedOriginal,
+  rejectedReplacementOriginalId,
+  type ElectronicReplacementProof,
+} from "../../services/vietnamese-einvoice-replacement";
 
 type Deps = {
   logger: LoggerPort;
@@ -45,10 +50,8 @@ type Deps = {
   };
 };
 
-type ReplacementPreparation = VietnameseEInvoicePrepareReplacementInput & {
-  legalEntityId: string;
-  xmlSha256: string;
-};
+type ReplacementPreparation = VietnameseEInvoicePrepareReplacementInput &
+  ElectronicReplacementProof;
 
 @RequireTenant()
 export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, CancelInvoiceOutput> {
@@ -66,11 +69,11 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
   async prepareElectronicReplacement(
     invoiceId: string,
     input: VietnameseEInvoicePrepareReplacementInput,
-    proof: { legalEntityId: string; xmlSha256: string },
+    proof: ElectronicReplacementProof,
     ctx: UseCaseContext
   ): Promise<Result<CancelInvoiceOutput, UseCaseError>> {
     const parsed = VietnameseEInvoicePrepareReplacementInputSchema.safeParse(input);
-    if (!parsed.success) {
+    if (!parsed.success || Boolean(parsed.data.recoverRejected) !== "originalInvoiceId" in proof) {
       return err(new ValidationError("A replacement reason and valid reversal date are required."));
     }
     return this.cancel(
@@ -137,12 +140,36 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
             if (replacement || (previousStatus !== "DRAFT" && (!wasCanceled || hideFromList))) {
               await eInvoices.lock(owner, tx);
               const record = await eInvoices.get(owner, tx);
-              if (replacement) {
+              if (replacement && "originalInvoiceId" in replacement) {
+                if (
+                  !record ||
+                  rejectedReplacementOriginalId(currentInvoice, record) !==
+                    replacement.originalInvoiceId
+                ) {
+                  throw new ConflictError(
+                    "A definitively rejected electronic replacement is required."
+                  );
+                }
+                if (currentInvoice.releasedRejectedCorrectionAt) {
+                  return currentInvoice;
+                }
+                const original = await eInvoices.get(
+                  { ...owner, invoiceId: replacement.originalInvoiceId },
+                  tx
+                );
+                if (!matchesUnreplacedOriginal(original, record)) {
+                  throw new ConflictError(
+                    "The rejected replacement must still refer to its accepted original."
+                  );
+                }
+                currentInvoice.releasedRejectedCorrectionAt = changedAt;
+              } else if (replacement) {
                 if (
                   !record ||
                   !userId ||
                   record.legalEntityId !== replacement.legalEntityId ||
                   record.status.status !== "ACCEPTED" ||
+                  record.status.originalInvoiceId ||
                   !record.status.authority?.number ||
                   record.status.xml?.sha256 !== replacement.xmlSha256
                 ) {
@@ -222,11 +249,13 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
             {
               tenantId,
               userId: ctx.userId ?? "system",
-              action: replacement
-                ? "invoice.vn-einvoice.replacement-prepared"
-                : wasCanceled
-                  ? "invoice.hidden_from_list"
-                  : "invoice.canceled",
+              action: replacement?.recoverRejected
+                ? "invoice.vn-einvoice.rejected-replacement-released"
+                : replacement
+                  ? "invoice.vn-einvoice.replacement-prepared"
+                  : wasCanceled
+                    ? "invoice.hidden_from_list"
+                    : "invoice.canceled",
               entityType: "Invoice",
               entityId: currentInvoice.id,
               metadata: {
@@ -239,6 +268,12 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                 reason,
                 accountingCorrectionDate: input.accountingCorrectionDate,
                 ...(replacement ? { reversalDate: replacement.reversalDate } : {}),
+                ...(replacement?.recoverRejected
+                  ? {
+                      originalInvoiceId: currentInvoice.sourceId,
+                      releasedAt: changedAt.toISOString(),
+                    }
+                  : {}),
                 hiddenFromList: hideFromList,
               },
             },

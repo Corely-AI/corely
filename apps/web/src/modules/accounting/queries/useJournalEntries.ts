@@ -89,8 +89,15 @@ export function usePostJournalEntry() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: ({ entryId, idempotencyKey }: { entryId: string; idempotencyKey?: string }) =>
-      accountingApi.postJournalEntry(entryId, idempotencyKey),
+    mutationFn: ({
+      entryId,
+      idempotencyKey,
+      expectedDraftRevision,
+    }: {
+      entryId: string;
+      idempotencyKey: string;
+      expectedDraftRevision?: string;
+    }) => accountingApi.postJournalEntry(entryId, idempotencyKey, expectedDraftRevision),
     onSuccess: (entry) => {
       toast.success(t("accounting.toasts.journalEntryPosted", { entryNumber: entry.entryNumber }));
       // Invalidate journal entry lists, detail, and all reports (since posting affects reports)
@@ -100,8 +107,11 @@ export function usePostJournalEntry() {
       });
       void queryClient.invalidateQueries({ queryKey: accountingQueryKeys.reports.all() });
     },
-    onError: (error: Error) => {
+    onError: (error: Error, { entryId }) => {
       toast.error(t("accounting.toasts.journalEntryPostFailed", { message: error.message }));
+      void queryClient.invalidateQueries({
+        queryKey: accountingQueryKeys.journalEntries.detail(entryId),
+      });
     },
   });
 }

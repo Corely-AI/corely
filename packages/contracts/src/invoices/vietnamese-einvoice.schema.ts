@@ -36,6 +36,7 @@ export type VietnameseEInvoiceReviewInput = z.infer<typeof VietnameseEInvoiceRev
 export const VietnameseEInvoicePrepareReplacementInputSchema = z.object({
   reason: z.string().trim().min(1).max(300),
   reversalDate: localDateSchema,
+  recoverRejected: z.literal(true).optional(),
 });
 export type VietnameseEInvoicePrepareReplacementInput = z.infer<
   typeof VietnameseEInvoicePrepareReplacementInputSchema
@@ -82,6 +83,7 @@ export const VietnameseEInvoiceViewSchema = z.object({
   canIssue: z.boolean(),
   canResume: z.boolean().optional(),
   canPrepareReplacement: z.boolean().optional(),
+  canRecoverRejectedReplacement: z.boolean().optional(),
   settings: VietnameseEInvoiceSettingsSchema,
   record: VietnameseEInvoiceStatusSchema.nullable(),
   review: z

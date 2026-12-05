@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@core
 import { Button } from "@corely/ui";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useSetupStatus } from "../queries";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 
 interface ReportCard {
   id: string;
@@ -22,7 +23,8 @@ export const ReportsHub: FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { activeWorkspace } = useWorkspace();
-  const profile = useSetupStatus().data?.settings?.reportingProfile;
+  const setup = useSetupStatus();
+  const profile = setup.data?.settings?.reportingProfile;
 
   const reports: ReportCard[] = [
     {
@@ -72,6 +74,14 @@ export const ReportsHub: FC = () => {
         <h1 className="text-3xl font-bold">{t("accounting.reports.title")}</h1>
         <p className="text-muted-foreground">{t("accounting.reports.subtitle")}</p>
       </div>
+
+      {setup.error && !setup.data && (
+        <AccountingPrerequisiteError
+          error={setup.error}
+          deniedMessage={t("accounting.operations.accessDenied")}
+          retry={() => void setup.refetch()}
+        />
+      )}
 
       {/* Report Cards Grid */}
       <div className="grid gap-6 md:grid-cols-2">

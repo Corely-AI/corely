@@ -91,7 +91,11 @@ export interface WorkspaceRepositoryPort {
     id: string,
     tx?: TransactionContext
   ): Promise<Workspace | null>;
-  getWorkspaceByIdWithLegalEntity(tenantId: string, id: string): Promise<Workspace | null>;
+  getWorkspaceByIdWithLegalEntity(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<Workspace | null>;
   listWorkspacesByTenant(
     tenantId: string,
     userId: string,

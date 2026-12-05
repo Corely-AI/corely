@@ -84,7 +84,7 @@ export class UpdateJournalEntryUseCase extends BaseUseCase<
         now,
       });
 
-      await this.deps.entryRepo.save(entry, tx);
+      await this.deps.entryRepo.save(entry, tx, { preserveDraftAmounts: true });
       await this.deps.audit.log(
         {
           tenantId,

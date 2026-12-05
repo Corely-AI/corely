@@ -49,11 +49,13 @@ export function useReopenPeriod() {
       periodId,
       reason,
       idempotencyKey,
+      expectedClosedAt,
     }: {
       periodId: string;
       reason: string;
       idempotencyKey: string;
-    }) => accountingApi.reopenPeriod(periodId, reason, idempotencyKey),
+      expectedClosedAt?: string;
+    }) => accountingApi.reopenPeriod(periodId, reason, idempotencyKey, expectedClosedAt),
     onSuccess: (period) => {
       toast.success(t("accounting.toasts.periodReopened", { name: period.name }));
       // Invalidate periods list

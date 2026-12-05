@@ -16,6 +16,7 @@ import { GetTrialBalanceUseCase } from "../application/use-cases/get-trial-balan
 import { PostJournalEntryUseCase } from "../application/use-cases/post-journal-entry.usecase";
 import { ReverseJournalEntryUseCase } from "../application/use-cases/reverse-journal-entry.usecase";
 import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
+import { UpdateJournalEntryUseCase } from "../application/use-cases/update-journal-entry.usecase";
 import { PrismaAccountingLedgerTransaction } from "../infrastructure/adapters/prisma-accounting-ledger-transaction";
 import { PrismaAccountingSetupRepository } from "../infrastructure/adapters/prisma-accounting-setup-repository.adapter";
 import { PrismaAccountingReportQueryAdapter } from "../infrastructure/adapters/prisma-accounting-report-query.adapter";
@@ -230,6 +231,37 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
         ok: false,
         error: expect.objectContaining({ message: expect.stringMatching(/legacy storage range/) }),
       };
+      const update = new UpdateJournalEntryUseCase(deps);
+      const edited = unwrap(
+        await update.execute({ entryId: draft.id, memo: "New draft memo" }, ctx)
+      ).entry;
+      expect(edited.memo).toBe("New draft memo");
+      const lines = edited.lines.map(({ ledgerAccountId, direction, amountCents, currency }) => ({
+        ledgerAccountId,
+        direction,
+        amountCents,
+        currency,
+      }));
+      const resaved = unwrap(
+        await update.execute({ entryId: draft.id, lines: [...lines].reverse() }, ctx)
+      ).entry;
+      expect(resaved.lines.map(({ amountCents }) => amountCents)).toEqual([
+        2_500_000_001, 2_500_000_001,
+      ]);
+      expect(
+        await update.execute(
+          {
+            entryId: draft.id,
+            lines: lines.map((line) => ({ ...line, amountCents: 2_500_000_002 })),
+          },
+          ctx
+        )
+      ).toMatchObject(wideWriteRejected);
+      expect(
+        await prisma.journalLine.count({
+          where: { journalEntryId: draft.id, amountCents: 0, amountMinor: 2_500_000_001 },
+        })
+      ).toBe(2);
       expect(await post.execute({ entryId: draft.id }, ctx)).toMatchObject(wideWriteRejected);
       await deps.uow.withinTransaction(async (transaction) => {
         expect(await post.execute({ entryId: draft.id }, { ...ctx, transaction })).toMatchObject(

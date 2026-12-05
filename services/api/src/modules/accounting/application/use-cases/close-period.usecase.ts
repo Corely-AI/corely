@@ -56,7 +56,7 @@ export class ClosePeriodUseCase extends BaseUseCase<ClosePeriodInput, ClosePerio
             metadata: {
               fiscalYearId: period.fiscalYearId,
               reason,
-              changedAt: now.toISOString(),
+              changedAt: period.toProps().updatedAt.toISOString(),
             },
           },
           tx

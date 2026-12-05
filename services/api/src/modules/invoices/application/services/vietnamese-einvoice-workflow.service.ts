@@ -26,6 +26,7 @@ import type { InvoiceRepoPort } from "../ports/invoice-repository.port";
 import {
   VietnameseEInvoiceRecordsPort,
   type VietnameseEInvoiceOwner,
+  type VietnameseEInvoiceRecord,
   type VietnameseEInvoiceScope,
 } from "../ports/vietnamese-einvoice-records.port";
 import { VietnameseEInvoiceSettingsService } from "./vietnamese-einvoice-settings.service";
@@ -33,8 +34,26 @@ import {
   assertVietnameseEInvoiceTiming,
   buildVietnameseEInvoicePayload,
   eInvoiceFingerprint,
+  isVietnameseEInvoiceIssueDate,
   sha256,
 } from "./vietnamese-einvoice-payload";
+
+import {
+  matchesUnreplacedOriginal,
+  rejectedReplacementOriginalId,
+} from "./vietnamese-einvoice-replacement";
+
+function hasNotAttempted(record: VietnameseEInvoiceRecord) {
+  return record.attemptCount === 0 && !record.transactionId;
+}
+
+function canRefreshReview(record: VietnameseEInvoiceRecord, fingerprint: string) {
+  return (
+    hasNotAttempted(record) &&
+    record.fingerprint !== fingerprint &&
+    (record.status.status === "REVIEWED" || record.status.status === "SUBMITTED")
+  );
+}
 
 export const VIETNAMESE_EINVOICE_JOB = "invoice.vn-einvoice.requested";
 export const VietnameseEInvoiceJobSchema = z.object({
@@ -49,7 +68,11 @@ export class VietnameseEInvoiceWorkflowService {
   constructor(
     @Inject(PrismaInvoiceRepoAdapter) private readonly invoices: Pick<InvoiceRepoPort, "findById">,
     private readonly records: VietnameseEInvoiceRecordsPort,
-    private readonly settings: VietnameseEInvoiceSettingsService,
+    @Inject(VietnameseEInvoiceSettingsService)
+    private readonly settings: Pick<
+      VietnameseEInvoiceSettingsService,
+      "available" | "callbackScope" | "requireEligibleEntity" | "view"
+    >,
     private readonly xml: VietnameseEInvoiceXmlPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
@@ -119,18 +142,22 @@ export class VietnameseEInvoiceWorkflowService {
       throw new NotFoundError("Electronic submission was never started for this invoice.");
     }
     const fingerprint = eInvoiceFingerprint(invoice, configuration);
-    if (
-      record &&
-      (record.status.status !== "REVIEWED" ||
-        record.attemptCount > 0 ||
-        record.fingerprint === fingerprint)
-    ) {
+    if (record && !canRefreshReview(record, fingerprint)) {
       return {
         settings,
         record: record.status,
         review: null,
         canIssue: canIssue && invoice.status !== "CANCELED",
-        canResume: record.status.status === "SUBMITTED" && record.attemptCount === 0,
+        canResume:
+          invoice.status !== "CANCELED" &&
+          record.status.status === "SUBMITTED" &&
+          hasNotAttempted(record) &&
+          isVietnameseEInvoiceIssueDate(record.payload.issueDate, this.clock.now()),
+        canRecoverRejectedReplacement:
+          canIssue &&
+          canVoid &&
+          !invoice.releasedRejectedCorrectionAt &&
+          Boolean(rejectedReplacementOriginalId(invoice, record)),
         canPrepareReplacement:
           canIssue &&
           canVoid &&
@@ -143,7 +170,8 @@ export class VietnameseEInvoiceWorkflowService {
           record.legalEntityId === entity.legalEntityId &&
           record.status.status === "ACCEPTED" &&
           Boolean(record.status.xml && record.status.authority?.number) &&
-          !record.status.replacedByInvoiceId,
+          !record.status.replacedByInvoiceId &&
+          !record.status.originalInvoiceId,
       };
     }
 
@@ -209,11 +237,7 @@ export class VietnameseEInvoiceWorkflowService {
         ) {
           return;
         }
-        if (
-          current.fingerprint === input.fingerprint ||
-          current.status.status !== "REVIEWED" ||
-          current.attemptCount > 0
-        ) {
+        if (!canRefreshReview(current, input.fingerprint)) {
           throw new ConflictError("This invoice already has a reviewed electronic document.");
         }
       }
@@ -290,7 +314,9 @@ export class VietnameseEInvoiceWorkflowService {
       }
       if (
         action !== "submit" &&
-        (status === "REVIEWED" || status === "REJECTED" || current.status.xml)
+        (status === "REVIEWED" ||
+          status === "REJECTED" ||
+          (current.status.xml && current.status.authority?.number))
       ) {
         return;
       }
@@ -306,8 +332,9 @@ export class VietnameseEInvoiceWorkflowService {
         assertVietnameseEInvoiceTiming(current.payload.issueDate, this.clock.now());
         if (
           invoice.status === "CANCELED" ||
-          (action === "submit" &&
-            eInvoiceFingerprint(invoice, configuration) !== current.fingerprint)
+          (hasNotAttempted(current) &&
+            eInvoiceFingerprint(invoice, configuration) !== current.fingerprint) ||
+          configuration.series !== current.payload.series
         ) {
           throw new ConflictError("The issued invoice or series changed after review.");
         }
@@ -320,7 +347,7 @@ export class VietnameseEInvoiceWorkflowService {
           tx
         );
       }
-      const resume = action === "retry" && status === "SUBMITTED" && current.attemptCount === 0;
+      const resume = action === "retry" && status === "SUBMITTED" && hasNotAttempted(current);
       await this.enqueue(owner, resume ? "submit" : action, tx);
       await this.log(owner, userId, `${action}-requested`, {}, tx);
     });
@@ -340,7 +367,8 @@ export class VietnameseEInvoiceWorkflowService {
         record?.attemptCount &&
         record.payload.seller.taxCode === scope.taxCode &&
         (record.status.status === "SUBMITTED" ||
-          (record.status.status === "ACCEPTED" && !record.status.xml))
+          (record.status.status === "ACCEPTED" &&
+            (!record.status.xml || !record.status.authority?.number)))
       ) {
         await this.enqueue(owner, "reconcile", tx);
       }
@@ -366,6 +394,7 @@ export class VietnameseEInvoiceWorkflowService {
       !record ||
       record.legalEntityId !== entity.legalEntityId ||
       record.status.status !== "ACCEPTED" ||
+      record.status.originalInvoiceId ||
       !record.status.xml ||
       !record.status.authority?.number
     ) {
@@ -385,6 +414,23 @@ export class VietnameseEInvoiceWorkflowService {
     }
     const { digest } = await this.readVerifiedArchive(owner, record.status.xml);
     return { legalEntityId: entity.legalEntityId, xmlSha256: digest };
+  }
+
+  async verifyRejectedReplacementForRecovery(owner: VietnameseEInvoiceOwner) {
+    const entity = await this.settings.requireEligibleEntity(owner);
+    const invoice = await this.requireInvoice(owner, entity.legalEntityId);
+    const record = await this.records.get(owner);
+    const originalInvoiceId = rejectedReplacementOriginalId(invoice, record);
+    if (!record || !originalInvoiceId) {
+      throw new ConflictError("A definitively rejected electronic replacement is required.");
+    }
+    const original = await this.records.get({ ...owner, invoiceId: originalInvoiceId });
+    if (!invoice.releasedRejectedCorrectionAt && !matchesUnreplacedOriginal(original, record)) {
+      throw new ConflictError(
+        "The rejected replacement must still refer to its accepted original."
+      );
+    }
+    return { legalEntityId: entity.legalEntityId, originalInvoiceId };
   }
 
   private async readVerifiedArchive(

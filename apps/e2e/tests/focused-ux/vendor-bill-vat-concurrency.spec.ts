@@ -19,6 +19,7 @@ const bill: VendorBillDto = {
   billDate: "2026-11-18",
   dueDate: "2026-12-18",
   currency: "VND",
+  amountScale: 0,
   lineItems: [
     {
       id: "synthetic-line",

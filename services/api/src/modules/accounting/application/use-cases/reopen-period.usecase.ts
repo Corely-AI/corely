@@ -29,13 +29,24 @@ export class ReopenPeriodUseCase extends BaseUseCase<ReopenPeriodInput, ReopenPe
       ctx,
       "reopen-period",
       input,
-      async ({ tenantId, userId, tx }) => {
+      async ({ tenantId, userId, settings, tx }) => {
         const period = await this.deps.periodRepo.findById(tenantId, input.periodId, tx);
         if (!period) {
           throw new NotFoundError("Period not found");
         }
         if (period.status === "Open") {
           throw new ConflictError("This accounting period is already open.");
+        }
+        if (settings.reportingProfile && !input.expectedClosedAt) {
+          throw new ConflictError("Review the current period close before reopening it.");
+        }
+        if (
+          input.expectedClosedAt &&
+          Date.parse(input.expectedClosedAt) !== period.closedAt?.getTime()
+        ) {
+          throw new ConflictError(
+            "The period close has changed. Review the current close before reopening it."
+          );
         }
         if (input.reason.trim().length < 10) {
           throw new ValidationError(
@@ -55,7 +66,7 @@ export class ReopenPeriodUseCase extends BaseUseCase<ReopenPeriodInput, ReopenPe
             metadata: {
               fiscalYearId: period.fiscalYearId,
               reason: input.reason.trim(),
-              changedAt: now.toISOString(),
+              changedAt: period.toProps().updatedAt.toISOString(),
             },
           },
           tx

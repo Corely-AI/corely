@@ -72,6 +72,8 @@ type InvoiceProps = {
   // Sales source tracking
   sourceType?: InvoiceSourceType | null;
   sourceId?: string | null;
+  documentAmountScale?: number | null;
+  releasedRejectedCorrectionAt?: Date | null;
   paymentDetails?: PaymentDetailsSnapshot | null;
   // New snapshots & references
   legalEntityId?: string | null;
@@ -117,6 +119,8 @@ export class InvoiceAggregate {
   pdfFailureReason: string | null;
   sourceType: InvoiceSourceType | null;
   sourceId: string | null;
+  documentAmountScale: number | null;
+  releasedRejectedCorrectionAt: Date | null;
   paymentDetails: PaymentDetailsSnapshot | null;
   // New props
   legalEntityId: string | null;
@@ -163,6 +167,8 @@ export class InvoiceAggregate {
     this.pdfFailureReason = props.pdfFailureReason ?? null;
     this.sourceType = props.sourceType ?? null;
     this.sourceId = props.sourceId ?? null;
+    this.documentAmountScale = props.documentAmountScale ?? null;
+    this.releasedRejectedCorrectionAt = props.releasedRejectedCorrectionAt ?? null;
     this.paymentDetails = props.paymentDetails ?? null;
     this.legalEntityId = props.legalEntityId ?? null;
     this.paymentMethodId = props.paymentMethodId ?? null;
@@ -197,6 +203,7 @@ export class InvoiceAggregate {
     const aggregate = new InvoiceAggregate({
       ...params,
       status: "DRAFT",
+      documentAmountScale: params.currency === "VND" ? 0 : null,
       invoiceDate: params.invoiceDate ?? null,
       dueDate: params.dueDate ?? null,
       number: null,
@@ -224,6 +231,9 @@ export class InvoiceAggregate {
       this.customerPartyId = patch.customerPartyId;
     }
     if (patch.currency !== undefined) {
+      if (this.currency !== patch.currency) {
+        this.documentAmountScale = patch.currency === "VND" ? 0 : null;
+      }
       this.currency = patch.currency;
     }
     if (patch.notes !== undefined) {

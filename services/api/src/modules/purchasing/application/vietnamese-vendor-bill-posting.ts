@@ -8,7 +8,6 @@ import type {
 } from "@corely/contracts";
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   ValidationError,
   parseLocalDate,
@@ -18,9 +17,7 @@ import {
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
-import { ACCOUNTING_APP_ID, type AccountingApplication } from "../../accounting";
-import type { TenantEntitlementService } from "../../platform/public";
-import type { WorkspaceRepositoryPort } from "../../workspaces/public";
+import type { AccountingApplication, AccountingLedgerQueries } from "../../accounting/public";
 import type { IdempotencyStoragePort } from "../../../shared/ports/idempotency-storage.port";
 import type { BillPayment } from "../domain/purchasing.types";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
@@ -30,6 +27,11 @@ import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.po
 import type { VendorBillVatBasisPort } from "./ports/vendor-bill-vat-basis.port";
 import { getIdempotentResult, storeIdempotentResult } from "./use-cases/idempotency";
 import type { VendorBillVatReviewService } from "./vendor-bill-vat-review.service";
+
+import {
+  resolveVietnameseSupplierLedger,
+  type VietnameseSupplierLedgerDependencies,
+} from "./vietnamese-supplier-ledger-scope";
 
 type PilotScope = { tenantId: string; workspaceId: string; legalEntityId: string; userId: string };
 type PilotAccount = "AP" | "OperatingExpense" | "InputVat" | "Cash" | "Bank";
@@ -42,17 +44,16 @@ const accountCodes: Record<PilotAccount, string> = {
   Bank: "1121",
 };
 
-type Dependencies = {
-  workspaces: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
-  entitlements: Pick<TenantEntitlementService, "isAppEnabled">;
+type Dependencies = VietnameseSupplierLedgerDependencies & {
   basis: VendorBillVatBasisPort;
   reviews: Pick<VendorBillVatReviewService, "get">;
   bills: VendorBillRepositoryPort;
   payments: BillPaymentRepositoryPort;
   accounting: Pick<
     AccountingApplication,
-    "getSetupStatus" | "listLedgerAccounts" | "createJournalEntry" | "postJournalEntry"
+    "getSetupStatus" | "createJournalEntry" | "postJournalEntry"
   >;
+  ledger: Pick<AccountingLedgerQueries, "findAccountByCode">;
   audit: AuditPort;
   clock: ClockPort;
   ids: IdGeneratorPort;
@@ -67,41 +68,13 @@ export class VietnameseVendorBillPosting {
     if (!tenantId) {
       return null;
     }
-    const setup = await this.deps.accounting.getSetupStatus.getStatus(tenantId);
-    const profile = setup.settings?.reportingProfile;
-    if (!profile) {
-      return null;
-    }
-    if (
-      !workspaceId ||
-      !userId ||
-      !(await this.deps.entitlements.isAppEnabled(tenantId, ACCOUNTING_APP_ID))
-    ) {
-      if (!scopeRequired) {
-        return null;
-      }
-      throw new ForbiddenError("The authorized Vietnamese pilot workspace is required.");
-    }
-    const workspace = await this.deps.workspaces.getWorkspaceByIdWithLegalEntity(
-      tenantId,
-      workspaceId
+    const scope = await resolveVietnameseSupplierLedger(
+      { tenantId, workspaceId: userId ? workspaceId : undefined },
+      this.deps,
+      scopeRequired,
+      context.transaction
     );
-    const entity = workspace?.legalEntity;
-    if (
-      workspace?.tenantId !== tenantId ||
-      workspace.legalEntityId !== profile.legalEntityId ||
-      entity?.id !== profile.legalEntityId ||
-      entity.tenantId !== tenantId ||
-      entity.kind !== "COMPANY" ||
-      entity.countryCode !== "VN" ||
-      entity.currency !== "VND"
-    ) {
-      if (!scopeRequired) {
-        return null;
-      }
-      throw new ForbiddenError("The authorized Vietnamese pilot workspace is required.");
-    }
-    return { tenantId, workspaceId, legalEntityId: entity.id, userId };
+    return scope && userId ? { ...scope, userId } : null;
   }
 
   post(billId: string, scope: PilotScope, context: UseCaseContext): Promise<PostVendorBillOutput> {
@@ -350,17 +323,8 @@ export class VietnameseVendorBillPosting {
 
   private async account(key: PilotAccount, ctx: UseCaseContext): Promise<string> {
     const code = accountCodes[key];
-    const lookup = await this.deps.accounting.listLedgerAccounts.execute(
-      { search: code, isActive: true, limit: 25 },
-      ctx
-    );
-    if ("error" in lookup) {
-      throw lookup.error;
-    }
-    const account = lookup.value.accounts.find(
-      (candidate) => candidate.code === code && candidate.systemAccountKey === key
-    );
-    if (!account) {
+    const account = await this.deps.ledger.findAccountByCode(ctx.tenantId!, code, ctx.transaction);
+    if (!account?.isActive || account.systemAccountKey !== key) {
       throw new ValidationError(`The approved Vietnamese chart needs active account ${code}.`);
     }
     return account.id;

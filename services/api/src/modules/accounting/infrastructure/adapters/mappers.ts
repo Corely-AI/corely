@@ -98,7 +98,7 @@ export function accountingPeriodFromPrisma(prisma: AccountingPeriod): Accounting
 
 export function accountingPeriodToPrisma(aggregate: AccountingPeriodAggregate): Omit<
   AccountingPeriod,
-  "createdAt" | "updatedAt" | "startDate" | "endDate"
+  "createdAt" | "startDate" | "endDate"
 > & {
   startDate: Date;
   endDate: Date;
@@ -114,6 +114,7 @@ export function accountingPeriodToPrisma(aggregate: AccountingPeriodAggregate): 
     status: props.status as PeriodStatus,
     closedAt: props.closedAt ?? null,
     closedBy: props.closedBy ?? null,
+    updatedAt: props.updatedAt,
   };
 }
 
@@ -209,24 +210,47 @@ export function journalEntryHeaderToPrisma(
   };
 }
 
-export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
+export function journalEntryToPrisma(
+  aggregate: JournalEntryAggregate,
+  storedDraftLines: readonly JournalLine[] = []
+): {
   entry: ReturnType<typeof journalEntryHeaderToPrisma>;
   lines: Omit<Prisma.JournalLineCreateManyInput, "tenantId">[];
 } {
   const entry = journalEntryHeaderToPrisma(aggregate);
-  const lines = aggregate.lines.map(({ amountCents, ...line }) => ({
-    id: line.id,
-    journalEntryId: aggregate.id,
-    ledgerAccountId: line.ledgerAccountId,
-    direction: line.direction as LineDirection,
-    ...postedAmount(amountCents),
-    currency: line.currency,
-    lineMemo: line.lineMemo ?? null,
-    reference: line.reference ?? null,
-    tags: line.tags ? JSON.stringify(line.tags) : null,
-  }));
+  const storedAmounts = new Map<string, JournalLine[]>();
+  for (const line of storedDraftLines) {
+    const key = draftAmountKey(line, moneyAmountFromStorage(line.amountMinor ?? line.amountCents));
+    const matches = storedAmounts.get(key) ?? [];
+    matches.push(line);
+    storedAmounts.set(key, matches);
+  }
+  const lines = aggregate.lines.map(({ amountCents, ...line }) => {
+    const stored = storedAmounts.get(draftAmountKey(line, amountCents))?.pop();
+    const amount = stored
+      ? { amountCents: stored.amountCents, amountMinor: stored.amountMinor }
+      : postedAmount(amountCents);
+    return {
+      id: line.id,
+      journalEntryId: aggregate.id,
+      ledgerAccountId: line.ledgerAccountId,
+      direction: line.direction as LineDirection,
+      ...amount,
+      currency: line.currency,
+      lineMemo: line.lineMemo ?? null,
+      reference: line.reference ?? null,
+      tags: line.tags ? JSON.stringify(line.tags) : null,
+    };
+  });
 
   return { entry, lines };
+}
+
+function draftAmountKey(
+  line: Pick<JournalLineProps, "ledgerAccountId" | "direction" | "currency">,
+  amount: number
+): string {
+  return JSON.stringify([line.ledgerAccountId, line.direction, line.currency, amount]);
 }
 
 function postedAmount(amount: number) {

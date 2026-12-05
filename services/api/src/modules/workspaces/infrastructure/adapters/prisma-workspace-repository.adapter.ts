@@ -174,9 +174,13 @@ export class PrismaWorkspaceRepository implements WorkspaceRepositoryPort {
     return workspace ? this.mapWorkspaceFromPrisma(workspace) : null;
   }
 
-  async getWorkspaceByIdWithLegalEntity(tenantId: string, id: string): Promise<Workspace | null> {
-    const workspace = await this.prisma.workspace.findFirst({
-      where: { id, tenantId, deletedAt: null } as any,
+  async getWorkspaceByIdWithLegalEntity(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<Workspace | null> {
+    const workspace = await getPrismaClient(this.prisma, tx).workspace.findFirst({
+      where: { id, tenantId, deletedAt: null },
       include: { legalEntity: true },
     });
 

@@ -1,5 +1,6 @@
 import {
   BaseUseCase,
+  ConflictError,
   NotFoundError,
   RequireTenant,
   ValidationError,
@@ -10,9 +11,9 @@ import {
 } from "@corely/kernel";
 import type { PostJournalEntryInput, PostJournalEntryOutput } from "@corely/contracts";
 import { journalMoneyError } from "../../domain/accounting-amount";
-import { mapEntryToDto } from "../mappers/accounting.mapper";
+import { journalDraftRevision, mapEntryToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
-import { assertOpenPostingPeriod, withAccountingLedger } from "./ledger-command";
+import { assertOpenPostingPeriod, withReplayableAccountingCommand } from "./ledger-command";
 import { assertManagedLedgerSource } from "./managed-ledger-source";
 
 @RequireTenant()
@@ -28,7 +29,7 @@ export class PostJournalEntryUseCase extends BaseUseCase<
     input: PostJournalEntryInput,
     ctx: UseCaseContext
   ): Promise<Result<PostJournalEntryOutput, UseCaseError>> {
-    return withAccountingLedger(this.deps, ctx, async (scope) => {
+    return withReplayableAccountingCommand(this.deps, ctx, "post-journal", input, async (scope) => {
       const { tenantId, userId, settings, tx } = scope;
       const entry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
       if (!entry) {
@@ -37,10 +38,25 @@ export class PostJournalEntryUseCase extends BaseUseCase<
       if (settings.reportingProfile) {
         assertManagedLedgerSource(entry.sourceType, ctx);
       }
+      if (
+        input.expectedDraftRevision &&
+        input.expectedDraftRevision !== journalDraftRevision(entry)
+      ) {
+        throw new ConflictError(
+          "The draft has changed. Review it before confirming posting again."
+        );
+      }
       if (entry.status !== "Draft") {
         return ok({ entry: await mapEntryToDto(entry, this.deps.accountRepo, tenantId, tx) });
       }
 
+      if (
+        settings.reportingProfile &&
+        ctx.metadata?.requireJournalPostApproval &&
+        !input.expectedDraftRevision
+      ) {
+        throw new ConflictError("Open the current draft before confirming its posting.");
+      }
       const moneyError = journalMoneyError(entry.lines, settings.baseCurrency);
       if (moneyError) {
         throw new ValidationError(moneyError);

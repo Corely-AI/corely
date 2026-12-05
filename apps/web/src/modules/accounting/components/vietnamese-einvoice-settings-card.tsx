@@ -37,7 +37,8 @@ export function VietnameseEInvoiceSettingsCard({ legalEntityId }: { legalEntityI
   const update = useMutation({
     mutationFn: (input: VietnameseEInvoiceSettingsInput) =>
       invoicesApi.updateVietnameseEInvoiceSettings(input),
-    onSuccess: (updated) => {
+    onSuccess: async (updated) => {
+      await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, updated);
       void queryClient.invalidateQueries({
         queryKey: withWorkspace(["vietnamese-einvoice", "detail"], activeWorkspaceId),

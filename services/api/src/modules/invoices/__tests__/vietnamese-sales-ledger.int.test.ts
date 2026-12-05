@@ -1,9 +1,11 @@
 import { moneyAmountFromStorage } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
 import { unwrap } from "@corely/kernel";
-import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { vietnameseSalesLedgerFixture } from "./vietnamese-sales-ledger.fixture";
+import {
+  createLegacyStockLot,
+  vietnameseSalesLedgerFixture,
+} from "./vietnamese-sales-ledger.fixture";
 
 const databaseUrl = process.env.INVOICE_TEST_DATABASE_URL;
 const enabled = Boolean(
@@ -28,6 +30,7 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       await prisma.idempotencyKey.deleteMany({
         where: { OR: tenantIds.map((id) => ({ key: { contains: id } })) },
       });
+      await prisma.taxProfile.deleteMany({ where: { tenantId } });
       await prisma.invoice.deleteMany({ where: { tenantId: { in: workspaceIds } } });
       await prisma.journalEntry.deleteMany({ where: { tenantId } });
       await prisma.ledgerAccount.deleteMany({ where: { tenantId } });
@@ -106,12 +109,13 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       status: "PAID",
       totals: { dueCents: 0, paidCents: 2_750_000_001 },
     });
-    const [sale, cash, bank] = await f.entries();
-    expect([sale, cash, bank].map(({ sourceType, sourceId }) => [sourceType, sourceId])).toEqual([
+    const journal = await f.entries();
+    expect(journal.map(({ sourceType, sourceId }) => [sourceType, sourceId])).toEqual([
       ["Invoice", issued.id],
       ["Payment", paid.payments?.[0]?.id],
       ["Payment", paid.payments?.[1]?.id],
     ]);
+    const [sale, cash, bank] = journal;
     function lines(entry: typeof sale) {
       return Object.fromEntries(
         entry.lines.map((line) => [
@@ -198,30 +202,14 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
   });
 
   it("keeps existing stock consumption for an invoice outside the VND sales pilot", async () => {
-    const f = await fixture();
-    const { tenantId, workspaceId } = f.ctx;
-    const lot = await prisma.inventoryLot.create({
-      data: {
-        tenantId,
-        productId: randomUUID(),
-        lotNumber: "ZERO-COST-LEGACY-FIXTURE",
-        receivedDate: new Date("2026-11-01"),
-        qtyReceived: 5,
-        qtyOnHand: 5,
-        unitCostCents: 0,
-      },
-    });
+    const f = await vietnameseSalesLedgerFixture(prisma, tenantIds, workspaceIds, true, true, "DE");
+    const { tenantId } = f.ctx;
+    const lot = await createLegacyStockLot(prisma, tenantId);
     const draft = await f.draft({
       currency: "EUR",
       lineItems: [{ description: `Stock [product:${lot.productId}]`, qty: 2, unitPriceCents: 100 }],
     });
-    const invoice = (await f.invoiceRepo.findById(workspaceId, draft.id))!;
-    const issuedAt = new Date("2026-11-28T07:00:00Z");
-    invoice.finalize("LEGACY-STOCK-FIXTURE", issuedAt, issuedAt, { name: "Synthetic buyer" });
-    await f.unitOfWork.withinTransaction(async (tx) => {
-      await f.invoiceRepo.save(workspaceId, invoice, { expectedRevision: invoice.revision, tx });
-      await f.accountingAdapter.postForInvoice(invoice, f.ctx, tx);
-    });
+    expect(await f.issue(draft.id)).toMatchObject({ status: "ISSUED", currency: "EUR" });
     expect(await prisma.inventoryLot.findUnique({ where: { id: lot.id } })).toMatchObject({
       qtyOnHand: 3,
     });
@@ -424,22 +412,81 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       status: { status: "ACCEPTED", authority: acceptance, xml },
       replacementPreparation: { reason, reversalDate: reversedOn },
     });
+    const correction = { correctsInvoiceId: invoice.id, invoiceDate: "2026-12-04" };
+    const rejected = await f.issue((await f.draft(correction)).id);
+    const rejectedOwner = { ...owner, invoiceId: rejected.id };
+    const next = await f.draft(correction);
+    await expect(f.issue(next.id)).rejects.toThrow("A correction has already been issued");
+    const originalRecord = (await f.eInvoices.get(owner))!;
+    await f.unitOfWork.withinTransaction(async (tx) => {
+      await f.eInvoices.lock(owner, tx);
+      await f.eInvoices.save(
+        rejectedOwner,
+        {
+          ...originalRecord,
+          replacementPreparation: undefined,
+          status: {
+            ...originalRecord.status,
+            authority: undefined,
+            xml: undefined,
+            invoiceId: rejected.id,
+            refId: rejected.id,
+            originalInvoiceId: invoice.id,
+            status: "REJECTED",
+            lastProviderCode: "InvalidTaxCode",
+          },
+          payload: {
+            ...originalRecord.payload,
+            refId: rejected.id,
+            issueDate: "2026-12-04",
+            replaces: { series, issueDate, number: acceptance.number, reason },
+          },
+        },
+        tx
+      );
+    });
+    const rejectedProof = { legalEntityId: f.legalEntityId, originalInvoiceId: invoice.id };
+    const recovery = { reason, reversalDate: "2026-12-04", recoverRejected: true } as const;
+    const recover = () =>
+      f.cancel.prepareElectronicReplacement(rejected.id, recovery, rejectedProof, f.ctx);
+    const attempts = await Promise.all([recover(), recover()]);
+    expect(attempts.map((attempt) => unwrap(attempt).invoice.status)).toEqual([
+      "CANCELED",
+      "CANCELED",
+    ]);
+    const rejectedDetail = unwrap(await f.detail.execute({ invoiceId: rejected.id }, f.ctx));
+    expect(rejectedDetail.invoice.accountingTrace?.reversal?.postingDate).toBe("2026-12-04");
+    expect(await f.eInvoices.get(rejectedOwner)).toMatchObject({
+      status: {
+        status: "REJECTED",
+        lastProviderCode: "InvalidTaxCode",
+        originalInvoiceId: invoice.id,
+      },
+    });
+    expect(await f.eInvoices.get(owner)).toEqual(originalRecord);
+    expect(await f.issue(next.id)).toMatchObject({ status: "ISSUED" });
+    expect(await f.entries()).toHaveLength(5);
   });
 
-  it.each([
-    { setup: false, accountingEnabled: true, mode: "without an Accounting ledger" },
-    { setup: true, accountingEnabled: false, mode: "when Accounting is disabled" },
-  ])(
-    "keeps Vietnamese invoicing and settlement available $mode",
-    async ({ setup, accountingEnabled }) => {
-      const f = await fixture(setup, accountingEnabled);
-      const draft = await f.draft();
-      const issued = await f.issue(draft.id);
-      const { invoice } = unwrap(
-        await f.payment.execute({ invoiceId: issued.id, amountCents: 100 }, f.ctx)
-      );
-      expect(invoice.totals.dueCents).toBe(2_749_999_901);
-      expect(await f.entries()).toEqual([]);
-    }
-  );
+  it("keeps Vietnamese invoicing and settlement available without an Accounting ledger", async () => {
+    const f = await fixture(false);
+    const draft = await f.draft();
+    const issued = await f.issue(draft.id);
+    const { invoice } = unwrap(
+      await f.payment.execute({ invoiceId: issued.id, amountCents: 100 }, f.ctx)
+    );
+    expect(invoice.totals.dueCents).toBe(2_749_999_901);
+    expect(await f.entries()).toEqual([]);
+  });
+
+  it("leaves a configured pilot invoice unissued while Accounting is disabled", async () => {
+    const f = await fixture(true, false);
+    const draft = await f.draft();
+    await expect(f.issue(draft.id)).rejects.toThrow("enabled Vietnamese ledger");
+    expect(await f.invoiceRepo.findById(f.ctx.workspaceId, draft.id)).toMatchObject({
+      status: "DRAFT",
+      number: null,
+    });
+    expect(await f.entries()).toEqual([]);
+  });
 });

@@ -17,7 +17,9 @@ export type VietnameseEInvoiceRecord = {
   agreementReference?: string;
   payload: VietnameseEInvoiceProviderInput;
   attemptCount: number;
+  pendingAttempt?: string;
   lastAttemptAt?: string;
+  lastAttemptToken?: string;
   transactionId?: string;
   providerNumber?: string;
   replacementPreparation?: VietnameseEInvoicePrepareReplacementInput & {

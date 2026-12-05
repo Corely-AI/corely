@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { TaxFilingItemsListQuerySchema } from "@corely/contracts";
+import { TaxSnapshotEurSourceAdapter } from "../infrastructure/reports/tax-snapshot-eur-source.adapter";
 import { PrismaOutboxAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { type OutboxPort, type UnitOfWorkPort } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -123,7 +124,7 @@ describe.skipIf(!enabled)("legacy filing recalculation in PostgreSQL", () => {
     transactions: UnitOfWorkPort = new PrismaUnitOfWork(prisma)
   ) {
     const reports = new PrismaTaxReportRepoAdapter(prisma);
-    const snapshotRepo = new PrismaTaxSnapshotRepoAdapter(prisma);
+    const snapshotRepo = new PrismaTaxSnapshotRepoAdapter(prisma, new FilingInvoiceQuery(prisma));
     const taxProfile = mock<TaxProfileRepoPort>();
     taxProfile.getActive.mockResolvedValue(null);
     const capabilities = mock<TaxCapabilitiesService>();
@@ -213,7 +214,7 @@ describe.skipIf(!enabled)("legacy filing recalculation in PostgreSQL", () => {
         [eurExpense.id, eurInvoice.id, vndExpense.id].sort()
       );
       expect(snapshots.find(({ sourceId }) => sourceId === eurInvoice.id)?.calculatedAt).toEqual(
-        type === "INCOME_TAX" ? paidAt : documentDate
+        documentDate
       );
       const retained = await prisma.invoice.findUniqueOrThrow({
         where: { id: vndInvoice.id },
@@ -225,6 +226,129 @@ describe.skipIf(!enabled)("legacy filing recalculation in PostgreSQL", () => {
       ).resolves.toBe(1);
     }
   );
+
+  it("stores and re-reads wide VND snapshots through the single, bulk and evidence paths", async () => {
+    const { ctx } = await createReport("VAT_ADVANCE");
+    const writer = new PrismaSourceTaxSnapshotWriter(prisma);
+    const repo = new PrismaTaxSnapshotRepoAdapter(prisma, new FilingInvoiceQuery(prisma));
+    const amounts = {
+      subtotalAmountCents: 2_500_000_001,
+      taxTotalAmountCents: 2_250_000_001,
+      totalAmountCents: 4_750_000_002,
+    };
+    const input = {
+      ...amounts,
+      tenantId: ctx.workspaceId,
+      currency: "VND",
+      sourceType: "EXPENSE" as const,
+      sourceId: randomUUID(),
+      calculatedAt: documentDate,
+    };
+    const bulk = { ...input, sourceId: randomUUID() };
+    await writer.upsert(input);
+    await new PrismaUnitOfWork(prisma).withinTransaction((tx) => writer.upsertMany([bulk], tx));
+    const evidence = {
+      ...input,
+      sourceId: randomUUID(),
+      jurisdiction: "VN",
+      regime: "STANDARD_VAT" as const,
+      roundingMode: "PER_DOCUMENT" as const,
+      breakdownJson: "{}",
+    };
+    const previousFlag = process.env.CORELY_ENABLE_WIDE_MONEY;
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
+    try {
+      await expect(repo.lockSnapshot(evidence)).resolves.toMatchObject(amounts);
+      await expect(
+        repo.lockSnapshot({ ...evidence, subtotalAmountCents: 100 })
+      ).resolves.toMatchObject(amounts);
+    } finally {
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", previousFlag);
+    }
+    for (const id of [input.sourceId, bulk.sourceId, evidence.sourceId]) {
+      await expect(repo.findBySource(ctx.workspaceId, "EXPENSE", id)).resolves.toMatchObject(
+        amounts
+      );
+      const stored = await prisma.taxSnapshot.findUniqueOrThrow({
+        where: {
+          tenantId_sourceType_sourceId: {
+            tenantId: ctx.workspaceId,
+            sourceType: "EXPENSE",
+            sourceId: id,
+          },
+        },
+      });
+      expect(stored).toMatchObject({
+        subtotalAmountCents: 0,
+        taxTotalAmountCents: 0,
+        totalAmountCents: 0,
+      });
+      expect(stored.totalAmountMinor?.toString()).toBe("4750000002");
+    }
+    const narrow = { subtotalAmountCents: 100, taxTotalAmountCents: 8, totalAmountCents: 108 };
+    await writer.upsert({ ...input, ...narrow });
+    await new PrismaUnitOfWork(prisma).withinTransaction((tx) =>
+      writer.upsertMany([{ ...bulk, ...narrow }], tx)
+    );
+    for (const id of [input.sourceId, bulk.sourceId]) {
+      await expect(repo.findBySource(ctx.workspaceId, "EXPENSE", id)).resolves.toMatchObject(
+        narrow
+      );
+    }
+  });
+
+  it("allocates a partly paid invoice across financial years without repeating its subtotal", async () => {
+    const { ctx } = await createReport("INCOME_TAX");
+    const invoice = await prisma.invoice.create({
+      data: {
+        tenantId: ctx.workspaceId,
+        customerPartyId: randomUUID(),
+        status: "SENT",
+        currency: "EUR",
+        issuedAt: new Date("2025-11-28T10:00:00Z"),
+        invoiceDate: new Date("2025-11-28T10:00:00Z"),
+        taxSnapshot: { subtotalAmountCents: 100, taxTotalAmountCents: 19, totalAmountCents: 119 },
+        payments: {
+          create: [
+            { paidAt: new Date("2025-12-30T12:00:00Z"), amountCents: 40 },
+            { paidAt: new Date("2026-03-01T12:00:00Z"), amountCents: 40 },
+          ],
+        },
+      },
+    });
+    const { recalculate } = makeUseCases();
+    const report = await prisma.taxReport.findFirstOrThrow({
+      where: { tenantId: ctx.workspaceId },
+    });
+    await expect(recalculate.execute(report.id, ctx)).resolves.toMatchObject({
+      ok: true,
+      value: { filing: { totals: { salesNetCents: 33, vatCollectedCents: 7 } } },
+    });
+    const repo = new PrismaTaxSnapshotRepoAdapter(prisma, new FilingInvoiceQuery(prisma));
+    await expect(repo.findBySource(ctx.workspaceId, "INVOICE", invoice.id)).resolves.toMatchObject({
+      calculatedAt: invoice.invoiceDate,
+      subtotalAmountCents: 100,
+    });
+    await prisma.invoicePayment.create({
+      data: {
+        invoiceId: invoice.id,
+        amountCents: 39,
+        paidAt: new Date("2027-01-02T12:00:00Z"),
+      },
+    });
+    const eur = new TaxSnapshotEurSourceAdapter(repo);
+    for (const [year, net] of [
+      [2025, 34],
+      [2026, 33],
+      [2027, 33],
+    ]) {
+      await expect(
+        eur.getEurTotals({ workspaceId: ctx.workspaceId, year, basis: "cash" })
+      ).resolves.toMatchObject({
+        incomeByCategory: { "income.sales": net },
+      });
+    }
+  });
 
   it("identifies a historical oversized EUR source before writing any snapshots", async () => {
     const { filing, ctx } = await createReport("VAT_ADVANCE");

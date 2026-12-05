@@ -36,7 +36,10 @@ export function journalMoneyError(
 
   // Reports use a single base currency. Never mix whole dong with another currency's units.
   const isVndLedger = baseCurrency?.toUpperCase() === "VND";
-  if (lines.some((line) => (line.currency?.toUpperCase() === "VND") !== isVndLedger)) {
+  if (lines.some((line) => line.currency?.toUpperCase() === "VND" && line.currency !== "VND")) {
+    return "Use the uppercase ISO code VND for Vietnamese dong amounts.";
+  }
+  if (lines.some((line) => (line.currency === "VND") !== isVndLedger)) {
     return "VND amounts require a VND ledger, and VND ledgers require every line to use VND.";
   }
 

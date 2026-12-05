@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { SaxesParser } from "saxes";
 import {
   VIETNAMESE_VAT_RULE_VERSION,
   VietnameseVatSnapshotSchema,
@@ -30,8 +31,12 @@ export function eInvoiceFingerprint(
   );
 }
 
+export function isVietnameseEInvoiceIssueDate(date: string, now: Date) {
+  return date === vietnameseDate.format(now);
+}
+
 export function assertVietnameseEInvoiceTiming(date: string, now: Date) {
-  if (date !== vietnameseDate.format(now)) {
+  if (!isVietnameseEInvoiceIssueDate(date, now)) {
     throw new ValidationError("Submit the reviewed invoice on its Vietnam local issue date.");
   }
 }
@@ -188,10 +193,40 @@ export function buildVietnameseEInvoicePayload(
 }
 
 export function getVietnameseElectronicInvoiceNumber(xml: Buffer): string | undefined {
-  const header = /<(?:[\w.-]+:)?TTChung\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?TTChung>/u.exec(
-    xml.toString("utf8")
-  );
-  return header
-    ? /<(?:[\w.-]+:)?SHDon>\s*([0-9]{1,32})\s*<\/(?:[\w.-]+:)?SHDon>/u.exec(header[1])?.[1]
-    : undefined;
+  const elements: string[] = [];
+  const parser = new SaxesParser({ xmlns: true });
+  const numbers = new Set<string>();
+  let headerNumberDepth = 0;
+  let value = "";
+  parser.on("doctype", () => {
+    throw new Error("Invoice XML cannot contain a document type declaration.");
+  });
+  parser.on("opentag", ({ local }) => {
+    if (local === "SHDon" && elements.at(-1) === "TTChung") {
+      headerNumberDepth = elements.length + 1;
+      value = "";
+    }
+    elements.push(local);
+  });
+  parser.on("text", (text) => {
+    if (headerNumberDepth && elements.length === headerNumberDepth) {
+      value += text;
+    }
+  });
+  parser.on("closetag", () => {
+    if (headerNumberDepth && elements.length === headerNumberDepth) {
+      const number = value.trim();
+      if (/^[0-9]{1,32}$/.test(number)) {
+        numbers.add(number);
+      }
+      headerNumberDepth = 0;
+    }
+    elements.pop();
+  });
+  try {
+    parser.write(xml.toString("utf8")).close();
+    return numbers.size === 1 ? numbers.values().next().value : undefined;
+  } catch {
+    return undefined;
+  }
 }

@@ -7,7 +7,7 @@ import {
 } from "../../shared/ports/idempotency-storage.port";
 import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
-import { AccountingApplication } from "../accounting";
+import { AccountingApplication, AccountingLedgerQueries } from "../accounting/public";
 import { TenantEntitlementService } from "../platform/public";
 import { type PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { type PrismaBillPaymentRepository } from "./infrastructure/adapters/prisma-bill-payment-repository.adapter";
@@ -108,6 +108,7 @@ export const purchasingBillProviders: Provider[] = [
       bills: PrismaVendorBillRepository,
       payments: PrismaBillPaymentRepository,
       accounting: AccountingApplication,
+      ledger: AccountingLedgerQueries,
       audit: AuditPort,
       clock: ClockPort,
       ids: IdGeneratorPort,
@@ -121,6 +122,7 @@ export const purchasingBillProviders: Provider[] = [
         bills,
         payments,
         accounting,
+        ledger,
         audit,
         clock,
         ids,
@@ -134,6 +136,7 @@ export const purchasingBillProviders: Provider[] = [
       VENDOR_BILL_REPO,
       BILL_PAYMENT_REPO,
       AccountingApplication,
+      AccountingLedgerQueries,
       AUDIT_PORT,
       CLOCK_PORT_TOKEN,
       ID_GENERATOR_TOKEN,

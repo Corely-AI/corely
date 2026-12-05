@@ -2324,6 +2324,8 @@
       "openReview": "Rà soát trước khi gửi",
       "reviewAgain": "Thông tin hoặc ký hiệu hóa đơn đã thay đổi. Hãy rà soát lại trước khi gửi.",
       "resumeSubmission": "Tiếp tục gửi hóa đơn",
+      "recoverRejectedReplacement": "Xử lý hóa đơn thay thế bị từ chối",
+      "recoverRejectedReplacementDescription": "Hủy hóa đơn thay thế bị từ chối và đảo bút toán kế toán. Kết quả từ chối của nhà cung cấp và liên kết hóa đơn gốc được giữ lại. Lập bản điều chỉnh tiếp theo từ hóa đơn gốc.",
       "prepareReplacement": "Chuẩn bị hóa đơn thay thế",
       "prepareReplacementDescription": "Hủy chứng từ nội bộ để lập hóa đơn thay thế. Bản ghi đã được MISA chấp nhận và tệp XML gốc vẫn được lưu.",
       "prepareReplacementFailed": "Không thể chuẩn bị hóa đơn thay thế.",

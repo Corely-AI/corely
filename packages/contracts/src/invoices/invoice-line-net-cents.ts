@@ -1,4 +1,22 @@
 import type { TaxLineResultDto } from "../tax/tax.types";
+import { VietnameseVatSnapshotSchema } from "../tax/vietnamese-vat.schema";
+
+export function invoiceDocumentAmountScale(invoice: {
+  currency: string;
+  documentAmountScale?: number | null;
+  taxSnapshot?: unknown;
+  lines: Array<{ unitPriceMinor?: bigint | number | null; unitPriceCents: number }>;
+}): 0 | 2 {
+  if (invoice.currency !== "VND") {
+    return 2;
+  }
+  const snapshot = invoice.taxSnapshot as { vietnamVat?: unknown } | null | undefined;
+  const hasWholeDongBasis =
+    invoice.documentAmountScale === 0 ||
+    VietnameseVatSnapshotSchema.safeParse(snapshot?.vietnamVat).success ||
+    invoice.lines.some(({ unitPriceMinor }) => unitPriceMinor != null);
+  return hasWholeDongBasis ? 0 : 2;
+}
 
 const secondsPerHour = 3600;
 

@@ -51,7 +51,7 @@ export function withAccountingLedger<T>(
 export function withReplayableAccountingCommand<T>(
   deps: LedgerCommandDeps,
   ctx: UseCaseContext,
-  action: "close-period" | "reopen-period" | "draft-journal",
+  action: "close-period" | "reopen-period" | "draft-journal" | "post-journal",
   input: { idempotencyKey?: string },
   run: (scope: LedgerCommandScope) => Promise<Result<T, UseCaseError>>
 ): Promise<Result<T, UseCaseError>> {

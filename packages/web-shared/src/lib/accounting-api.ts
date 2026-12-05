@@ -256,10 +256,14 @@ export class AccountingApi {
     return result.entry;
   }
 
-  async postJournalEntry(entryId: string, idempotencyKey?: string): Promise<JournalEntryDto> {
+  async postJournalEntry(
+    entryId: string,
+    idempotencyKey?: string,
+    expectedDraftRevision?: string
+  ): Promise<JournalEntryDto> {
     const result = await apiClient.post<PostJournalEntryOutput>(
       `/accounting/journal-entries/${entryId}/post`,
-      { entryId, idempotencyKey },
+      { entryId, idempotencyKey, expectedDraftRevision },
       {
         idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),
@@ -338,11 +342,12 @@ export class AccountingApi {
   async reopenPeriod(
     periodId: string,
     reason: string,
-    idempotencyKey?: string
+    idempotencyKey?: string,
+    expectedClosedAt?: string
   ): Promise<AccountingPeriodDto> {
     const result = await apiClient.post<ReopenPeriodOutput>(
       `/accounting/periods/${periodId}/reopen`,
-      { periodId, confirmation: true, reason },
+      { periodId, confirmation: true, reason, expectedClosedAt },
       {
         idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),

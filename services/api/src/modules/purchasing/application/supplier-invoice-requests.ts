@@ -1,5 +1,10 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import type {
   PurchaseOrderStatus,
   SubmitSupplierInvoiceInput,
@@ -34,6 +39,7 @@ type Dependencies = {
   suppliers: SupplierQueryPort;
   workspaceName: (scope: WorkspaceScope) => Promise<string | null>;
   createBill: (bill: VendorBillAggregate, tx: TransactionContext) => Promise<boolean>;
+  wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
   outbox: OutboxPort;
   audit: AuditPort;
@@ -161,6 +167,17 @@ export class SupplierInvoiceRequests {
         return { submitted: true };
       }
 
+      const wholeDong = order.currency === "VND" && (await this.deps.wholeDongForVnd(request, tx));
+      const lineItems = wholeDong
+        ? input.lineItems.map((line) => {
+            if (line.unitCostCents % 100 !== 0) {
+              throw new BadRequestException(
+                "Enter supplier invoice prices in whole Vietnamese dong."
+              );
+            }
+            return { ...line, unitCostCents: line.unitCostCents / 100 };
+          })
+        : input.lineItems;
       const bill = VendorBillAggregate.createDraft({
         id: randomUUID(),
         tenantId: request.tenantId,
@@ -171,10 +188,11 @@ export class SupplierInvoiceRequests {
         billDate: parseLocalDate(input.billDate),
         dueDate: parseLocalDate(input.dueDate),
         currency: order.currency,
+        amountScale: wholeDong ? 0 : undefined,
         notes: input.notes,
         lineItems: buildLineItems({
           idGenerator: { newId: randomUUID },
-          lineItems: input.lineItems,
+          lineItems,
         }),
         now: this.deps.clock.now(),
       });

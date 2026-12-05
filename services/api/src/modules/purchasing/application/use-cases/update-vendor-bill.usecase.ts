@@ -14,7 +14,7 @@ import {
 import type { UpdateVendorBillInput, UpdateVendorBillOutput } from "@corely/contracts";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
-import { buildLineItems } from "./purchasing-bill.helpers";
+import { assertVendorBillAmountScale, buildLineItems } from "./purchasing-bill.helpers";
 
 @RequireTenant()
 export class UpdateVendorBillUseCase extends BaseUseCase<
@@ -49,17 +49,26 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
       !vendorBill.currency &&
       vendorBill.workspaceId &&
       (vendorBill.lineItems.length === 0 || vendorBill.pendingWholeDongBasis);
-    const pilotImport =
+    const confirmImportedBasis = Boolean(
       pendingCurrencySelection &&
       (patch?.currency === "VND" || (!patch?.currency && input.lineItems?.length))
-        ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
-        : null;
-    const canApplyWholeDong = pilotImport?.workspaceId === vendorBill.workspaceId;
-    if (vendorBill.pendingWholeDongBasis && patch?.currency === "VND" && !canApplyWholeDong) {
+    );
+    const pilotImport = confirmImportedBasis
+      ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
+      : null;
+    const canApplyWholeDong = Boolean(
+      pilotImport && pilotImport.workspaceId === vendorBill.workspaceId
+    );
+    if (vendorBill.pendingWholeDongBasis && confirmImportedBasis && !canApplyWholeDong) {
       return err(
         new ConflictError("Restore the verified pilot before assigning VND to this imported draft.")
       );
     }
+    assertVendorBillAmountScale(
+      input.expectedAmountScale,
+      vendorBill.amountScale === 0 || canApplyWholeDong ? 0 : null,
+      confirmImportedBasis && canApplyWholeDong
+    );
     if (
       !vendorBill.sourceFilename &&
       patch &&

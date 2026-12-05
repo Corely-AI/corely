@@ -15,24 +15,33 @@ import {
 } from "@corely/ui";
 
 export function VietnameseEInvoiceReplacementDialog({
+  recoverRejected,
   pending,
   error,
   onDismiss,
   onPrepare,
 }: {
+  recoverRejected: boolean;
   pending: boolean;
   error?: string;
   onDismiss: () => void;
   onPrepare: (input: VietnameseEInvoicePrepareReplacementInput) => void;
 }) {
   const { t } = useTranslation();
+  const label = recoverRejected
+    ? t("invoices.vietnameseEInvoice.recoverRejectedReplacement")
+    : t("invoices.vietnameseEInvoice.prepareReplacement");
   const [reason, setReason] = useState("");
   const [reversalDate, setReversalDate] = useState("");
   const canPrepare = !pending && reason.trim().length >= 10 && Boolean(reversalDate);
   const prepare = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (canPrepare) {
-      onPrepare({ reason: reason.trim(), reversalDate });
+      onPrepare({
+        reason: reason.trim(),
+        reversalDate,
+        recoverRejected: recoverRejected ? true : undefined,
+      });
     }
   };
 
@@ -47,9 +56,11 @@ export function VietnameseEInvoiceReplacementDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("invoices.vietnameseEInvoice.prepareReplacement")}</DialogTitle>
+          <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
-            {t("invoices.vietnameseEInvoice.prepareReplacementDescription")}
+            {recoverRejected
+              ? t("invoices.vietnameseEInvoice.recoverRejectedReplacementDescription")
+              : t("invoices.vietnameseEInvoice.prepareReplacementDescription")}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={prepare}>
@@ -88,7 +99,7 @@ export function VietnameseEInvoiceReplacementDialog({
               {t("common.cancel")}
             </Button>
             <Button type="submit" variant="destructive" disabled={!canPrepare}>
-              {t("invoices.vietnameseEInvoice.prepareReplacement")}
+              {label}
             </Button>
           </DialogFooter>
         </form>

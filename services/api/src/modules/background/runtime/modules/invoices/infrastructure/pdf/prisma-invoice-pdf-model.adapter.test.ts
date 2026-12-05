@@ -100,6 +100,17 @@ describe("issued invoice PDF model", () => {
     expect(prisma.taxRate.findFirst).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { documentAmountScale: null, display: "60,00 VND" },
+    { documentAmountScale: 0, display: "6.000 VND" },
+  ])(
+    "formats stored VND amounts with their document scale",
+    async ({ documentAmountScale, display }) => {
+      const { getModel } = setup({ currency: "VND", documentAmountScale });
+      expect((await getModel())?.totals).toMatchObject({ subtotal: display, total: display });
+    }
+  );
+
   it.each(["invoice", "workspace"])(
     "preserves legacy German VAT using the %s issuer country without adding live issuer fields",
     async (entitySource) => {

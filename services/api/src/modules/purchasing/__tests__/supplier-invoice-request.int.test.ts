@@ -67,6 +67,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       workspaceName: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
       createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+      wholeDongForVnd: async (scope) =>
+        scope.tenantId === tenantId && scope.workspaceId === workspaceId,
       unitOfWork: new PrismaUnitOfWork(prisma),
       outbox: new PrismaOutboxAdapter(prisma),
       audit: new PrismaAuditAdapter(prisma),
@@ -88,7 +90,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     }
   });
 
-  async function createOrder(status: "APPROVED" | "DRAFT" = "APPROVED") {
+  async function createOrder(status: "APPROVED" | "DRAFT" = "APPROVED", currency = "EUR") {
     const id = randomUUID();
     return prisma.purchaseOrder.create({
       data: {
@@ -97,7 +99,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         supplierPartyId,
         poNumber: `PO-${id.slice(0, 8)}`,
         status,
-        currency: "EUR",
+        currency,
         subtotalCents: 5000,
         taxCents: 0,
         totalCents: 5000,
@@ -204,6 +206,33 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     expect(await prisma.vendorBill.count({ where: { tenantId, purchaseOrderId: order.id } })).toBe(
       1
     );
+  });
+
+  it("stores whole dong for verified VND supplier drafts and rejects fractional dong", async () => {
+    const order = await createOrder("APPROVED", "VND");
+    await requests.request(buyer, order.id);
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail });
+    await handler.handle(await eventFor(order.id));
+    const input = invoice(latestToken(), "INVOICE-603-VND");
+    await expect(
+      requests.submit({
+        ...input,
+        lineItems: [{ ...input.lineItems[0], unitCostCents: 2501 }],
+      })
+    ).rejects.toMatchObject({ status: 400 });
+    expect(await prisma.vendorBill.count({ where: { tenantId, purchaseOrderId: order.id } })).toBe(
+      0
+    );
+    await expect(requests.submit(input)).resolves.toEqual({ submitted: true });
+    const status = await requests.status(buyer, order.id);
+    expect(
+      await bills.findById(tenantId, status.request!.vendorBillId!, workspaceId)
+    ).toMatchObject({
+      currency: "VND",
+      amountScale: 0,
+      totals: { totalCents: 50 },
+      lineItems: [{ unitCostCents: 25 }],
+    });
   });
 
   it("records delivery failure, rotates the link on retry, expires links and rejects canceled orders", async () => {

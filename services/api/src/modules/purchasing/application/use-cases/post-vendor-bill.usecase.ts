@@ -103,9 +103,13 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       return err(new ValidationError("Default AP account is required for posting"));
     }
 
-    const accountIds: string[] = [];
+    const debitBuckets = new Map<string, number>();
     for (let idx = 0; idx < vendorBill.lineItems.length; idx += 1) {
       const line = vendorBill.lineItems[idx];
+      const amount = line.quantity * line.unitCostCents;
+      if (amount === 0) {
+        continue;
+      }
       const resolved = await resolveAccountForLine({
         line,
         tenantId,
@@ -122,15 +126,8 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
           )
         );
       }
-      accountIds.push(resolved);
+      debitBuckets.set(resolved, (debitBuckets.get(resolved) ?? 0) + amount);
     }
-
-    const debitBuckets = new Map<string, number>();
-    vendorBill.lineItems.forEach((line, idx) => {
-      const accountId = accountIds[idx];
-      const amount = line.quantity * line.unitCostCents;
-      debitBuckets.set(accountId, (debitBuckets.get(accountId) ?? 0) + amount);
-    });
 
     const createInput: CreateJournalEntryInput = {
       postingDate: billDate,

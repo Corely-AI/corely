@@ -1,3 +1,4 @@
+import { normalizeError } from "@corely/api-client";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
@@ -32,6 +33,8 @@ export default function NewVendorBillPage() {
   const moneyBasis = useQuery({
     queryKey: ["vendor-bill-money-basis", activeWorkspaceId],
     queryFn: () => purchasingApi.getVendorBillMoneyBasis(),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     enabled: Boolean(activeWorkspaceId),
   });
 
@@ -49,7 +52,8 @@ export default function NewVendorBillPage() {
   const currency = currencyInput ?? activeWorkspace?.currency ?? "EUR";
   const currencyCode = currency.trim().toUpperCase();
   const wholeDong = currencyCode === "VND" && moneyBasis.data?.wholeDongForVnd === true;
-  const waitingForBasis = currencyCode === "VND" && !moneyBasis.data;
+  const waitingForBasis =
+    currencyCode === "VND" && (!moneyBasis.data || moneyBasis.isFetching || moneyBasis.isError);
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState([emptyLine]);
   const parsedLines = lineItems.map((item) => ({
@@ -66,6 +70,7 @@ export default function NewVendorBillPage() {
         billDate,
         dueDate,
         currency: currencyCode,
+        expectedAmountScale: wholeDong ? 0 : null,
         notes: notes || undefined,
         lineItems: parsedLines,
       }),
@@ -205,6 +210,7 @@ export default function NewVendorBillPage() {
                       type="number"
                       min="1"
                       step={wholeDong ? 1 : "any"}
+                      disabled={waitingForBasis}
                       value={item.quantity}
                       onChange={(event) => updateLineItem(index, "quantity", event.target.value)}
                     />
@@ -218,6 +224,7 @@ export default function NewVendorBillPage() {
                     <Input
                       id={`new-vendor-bill-price-${index}`}
                       inputMode="numeric"
+                      disabled={waitingForBasis}
                       value={item.unitCost}
                       aria-invalid={Number.isNaN(parsedLines[index].unitCostCents)}
                       onChange={(event) => updateLineItem(index, "unitCost", event.target.value)}
@@ -261,7 +268,7 @@ export default function NewVendorBillPage() {
               )}
               {createMutation.isError && (
                 <p className="text-sm text-destructive" role="alert">
-                  {createMutation.error.message}
+                  {normalizeError(createMutation.error).detail}
                 </p>
               )}
               <Button

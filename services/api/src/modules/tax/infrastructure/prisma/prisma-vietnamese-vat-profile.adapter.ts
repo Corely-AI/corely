@@ -13,6 +13,8 @@ import {
   type StoredVietnameseVatProfile,
 } from "../../application/ports/vietnamese-vat-profile.port";
 
+import { findEffectiveTaxProfile } from "./find-effective-tax-profile";
+
 const start = new Date(`${VIETNAMESE_VAT_PILOT_START}T00:00:00+07:00`);
 const end = new Date(
   new Date(`${VIETNAMESE_VAT_PILOT_END_EXCLUSIVE}T00:00:00+07:00`).getTime() - 1
@@ -28,22 +30,17 @@ export class PrismaVietnameseVatProfileAdapter extends VietnameseVatProfilePort 
     if (!(at >= start && at <= end)) {
       return null;
     }
-    const row = await this.prisma.taxProfile.findFirst({
-      where: {
-        tenantId: workspaceId,
-        country: "VN",
-        currency: "VND",
-        regime: "STANDARD_VAT",
-        vatEnabled: true,
-        effectiveFrom: { lte: at },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }],
-      },
-      orderBy: { effectiveFrom: "desc" },
-      select: { id: true, vietnamVat: true },
-    });
-    return row?.vietnamVat
-      ? { id: row.id, profile: VietnameseVatProfileSchema.parse(row.vietnamVat) }
-      : null;
+    const row = await findEffectiveTaxProfile(this.prisma, workspaceId, at);
+    if (
+      row?.country !== "VN" ||
+      row.currency !== "VND" ||
+      row.regime !== "STANDARD_VAT" ||
+      !row.vatEnabled ||
+      !row.vietnamVat
+    ) {
+      return null;
+    }
+    return { id: row.id, profile: VietnameseVatProfileSchema.parse(row.vietnamVat) };
   }
 
   async create(

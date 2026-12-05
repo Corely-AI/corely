@@ -186,5 +186,27 @@ describe.skipIf(!enabled)("reviewed Vietnamese VAT profiles in PostgreSQL", () =
     await expect(
       prisma.auditLog.count({ where: { tenantId, action: "tax.vietnamese-vat.profile-approved" } })
     ).resolves.toBe(1);
+
+    const changeover = new Date("2026-12-01T10:00:00Z");
+    const later = await generic.upsert({
+      tenantId: workspaceId,
+      country: "DE",
+      currency: "EUR",
+      regime: "STANDARD_VAT",
+      vatEnabled: true,
+      vatId: null,
+      filingFrequency: "QUARTERLY",
+      effectiveFrom: changeover,
+      effectiveTo: null,
+      euB2BSales: false,
+      hasEmployees: false,
+      usesTaxAdvisor: false,
+    });
+    await expect(generic.getActive(workspaceId, changeover)).resolves.toMatchObject({
+      id: later.id,
+      currency: "EUR",
+    });
+    await expect(records.getActive(workspaceId, changeover)).resolves.toBeNull();
+    await expect(records.getActive(workspaceId, reviewedAt)).resolves.toEqual(approved);
   });
 });

@@ -44,7 +44,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   const invoiceKeys = useInvoiceKeys();
   const queryKey = useInvoiceKeys("vietnamese-einvoice").detail(invoice.id);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [replacementOpen, setReplacementOpen] = useState(false);
+  const [replacementMode, setReplacementMode] = useState<"prepare" | "recover" | null>(null);
   const [pollUntil, setPollUntil] = useState(() => Date.now() + providerPollWindowMs);
   const submitKey = useRef<string | undefined>(undefined);
   const view = useQuery({
@@ -53,17 +53,19 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
     retry: false,
     refetchInterval: ({ state }) => {
       const current = state.data?.record;
-      const processing =
-        current?.status === "SUBMITTED" || (current?.status === "ACCEPTED" && !current.xml);
+      const processing = current?.status === "SUBMITTED" || isArchivePending(current);
       return processing && Date.now() < pollUntil ? providerPollIntervalMs : false;
     },
   });
-  const updateView = (data: VietnameseEInvoiceView) => queryClient.setQueryData(queryKey, data);
+  const updateView = async (data: VietnameseEInvoiceView) => {
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    queryClient.setQueryData(queryKey, data);
+  };
   const review = useMutation({
     mutationFn: (input: VietnameseEInvoiceReviewInput) =>
       api.reviewVietnameseEInvoice(invoice.id, input),
-    onSuccess: (data) => {
-      updateView(data);
+    onSuccess: async (data) => {
+      await updateView(data);
       setReviewOpen(false);
       submitKey.current = undefined;
       submit.reset();
@@ -75,8 +77,8 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   const submit = useMutation({
     mutationFn: () =>
       api.submitVietnameseEInvoice(invoice.id, (submitKey.current ??= crypto.randomUUID())),
-    onSuccess: (data) => {
-      updateView(data);
+    onSuccess: async (data) => {
+      await updateView(data);
       setPollUntil(Date.now() + providerPollWindowMs);
     },
     onError: () => {
@@ -85,8 +87,8 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   });
   const reconcile = useMutation({
     mutationFn: (retryUnseen: boolean) => api.reconcileVietnameseEInvoice(invoice.id, retryUnseen),
-    onSuccess: (data) => {
-      updateView(data);
+    onSuccess: async (data) => {
+      await updateView(data);
       setPollUntil(Date.now() + providerPollWindowMs);
       submit.reset();
     },
@@ -106,7 +108,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
         queryClient.invalidateQueries({ queryKey: invoiceKeys.all() }),
         queryClient.invalidateQueries({ queryKey }),
       ]);
-      setReplacementOpen(false);
+      setReplacementMode(null);
     },
   });
 
@@ -126,10 +128,12 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   const canReconcile =
     data?.canIssue &&
     data.settings.providerAvailable &&
-    (record?.status === "SUBMITTED" || (record?.status === "ACCEPTED" && !record.xml));
+    !eligibility &&
+    (record?.status === "SUBMITTED" || isArchivePending(record));
   const canRetryUnseen =
     canSend &&
     !data.canResume &&
+    !eligibility &&
     record?.status === "SUBMITTED" &&
     record.lastProviderCode === "AWAITING_PROVIDER";
   const pending =
@@ -191,7 +195,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
               </p>
             )}
             {record && <VietnameseEInvoiceRecord record={record} />}
-            {record?.status === "ACCEPTED" && !record.xml && (
+            {isArchivePending(record) && (
               <p className="text-sm text-muted-foreground">
                 {t("invoices.vietnameseEInvoice.xmlPending")}
               </p>
@@ -252,16 +256,18 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                   {t("invoices.vietnameseEInvoice.resumeSubmission")}
                 </Button>
               )}
-              {data.canPrepareReplacement && (
+              {(data.canPrepareReplacement || data.canRecoverRejectedReplacement) && (
                 <Button
                   variant="outline"
                   disabled={pending}
                   onClick={() => {
                     prepareReplacement.reset();
-                    setReplacementOpen(true);
+                    setReplacementMode(data.canRecoverRejectedReplacement ? "recover" : "prepare");
                   }}
                 >
-                  {t("invoices.vietnameseEInvoice.prepareReplacement")}
+                  {data.canRecoverRejectedReplacement
+                    ? t("invoices.vietnameseEInvoice.recoverRejectedReplacement")
+                    : t("invoices.vietnameseEInvoice.prepareReplacement")}
                 </Button>
               )}
               {record?.xml && (
@@ -292,8 +298,9 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
           onReview={(input) => review.mutate(input)}
         />
       )}
-      {replacementOpen && (
+      {replacementMode && (
         <VietnameseEInvoiceReplacementDialog
+          recoverRejected={replacementMode === "recover"}
           pending={prepareReplacement.isPending}
           error={
             prepareReplacement.error
@@ -303,12 +310,16 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                 )
               : undefined
           }
-          onDismiss={() => setReplacementOpen(false)}
+          onDismiss={() => setReplacementMode(null)}
           onPrepare={(input) => prepareReplacement.mutate(input)}
         />
       )}
     </Card>
   );
+}
+
+function isArchivePending(record: VietnameseEInvoiceView["record"] | undefined) {
+  return record?.status === "ACCEPTED" && (!record.xml || !record.authority?.number);
 }
 
 function VietnameseEInvoiceConfirmation({

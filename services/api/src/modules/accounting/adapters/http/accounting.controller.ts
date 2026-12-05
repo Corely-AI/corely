@@ -216,12 +216,16 @@ export class AccountingController {
     @Req() req: AccountingRequest
   ) {
     const input = PostJournalEntryInputSchema.parse({
-      ...(body as Record<string, unknown>),
+      ...accountingCommandBody(body, req),
       entryId,
     });
-    const result = await this.app.postJournalEntry.execute(input, getAccountingContext(req));
+    const context = getAccountingContext(req);
+    const result = await this.app.postJournalEntry.execute(input, {
+      ...context,
+      metadata: { ...context.metadata, requireJournalPostApproval: true },
+    });
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }

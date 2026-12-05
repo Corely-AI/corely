@@ -31,7 +31,10 @@ import {
   ACCOUNTING_LEDGER_TRANSACTION,
   type AccountingLedgerTransaction,
 } from "../ports/accounting-ledger-transaction.port";
-import { calculateOpeningBalanceTotals } from "../../domain/opening-balances";
+import {
+  approvedOpeningBalanceEntryId,
+  calculateOpeningBalanceTotals,
+} from "../../domain/opening-balances";
 
 export type OpeningBalanceContext = { tenantId: string; userId: string; legalEntityId: string };
 
@@ -46,7 +49,7 @@ export class OpeningBalancesService {
     @Inject(JOURNAL_ENTRY_REPO_PORT) private readonly entries: JournalEntryRepoPort,
     @Inject(ACCOUNTING_PERIOD_REPO_PORT) private readonly periods: AccountingPeriodRepoPort,
     @Inject(PARTY_QUERY_PORT)
-    private readonly parties: Pick<PartyQueryPort, "getSalesIdentity">,
+    private readonly parties: Pick<PartyQueryPort, "hasRoles">,
     @Inject(ACCOUNTING_LEDGER_TRANSACTION) private readonly lock: AccountingLedgerTransaction,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort
@@ -77,7 +80,11 @@ export class OpeningBalancesService {
         throw new ValidationError("Preview the opening balances again before approving.");
       }
 
-      const entryId = `opening-${fingerprint([ctx.tenantId, ctx.legalEntityId, profile.fiscalYear])}`;
+      const entryId = approvedOpeningBalanceEntryId(
+        ctx.tenantId,
+        ctx.legalEntityId,
+        profile.fiscalYear
+      );
       const existing = await this.entries.findById(ctx.tenantId, entryId, tx);
       if (existing) {
         if (existing.status === "Reversed") {
@@ -193,10 +200,7 @@ export class OpeningBalancesService {
       }
     }
     const matchingRoles = await Promise.all(
-      [...partyRoles].map(async ([id, roles]) => {
-        const party = await this.parties.getSalesIdentity(ctx.tenantId, id, tx);
-        return party?.id === id && [...roles].every((role) => party.roles.includes(role));
-      })
+      [...partyRoles].map(([id, roles]) => this.parties.hasRoles(ctx.tenantId, id, [...roles], tx))
     );
     if (matchingRoles.some((valid) => !valid)) {
       throw new ValidationError(

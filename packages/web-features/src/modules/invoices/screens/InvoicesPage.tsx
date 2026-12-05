@@ -123,6 +123,7 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
       return invoicesApi.createInvoice({
         customerPartyId: invoice.customerPartyId,
         currency: invoice.currency,
+        ...(invoice.currency === "VND" && { legalEntityId: invoice.legalEntityId ?? undefined }),
         invoiceDate: invoice.invoiceDate ?? undefined,
         dueDate: invoice.dueDate ?? undefined,
         notes: invoice.notes ?? undefined,
@@ -131,6 +132,9 @@ export default function InvoicesPage({ afterHeading }: { afterHeading?: ReactNod
           description: item.description,
           qty: item.qty,
           unitPriceCents: item.unitPriceCents,
+          ...(item.vietnamVatClassificationId && {
+            vietnamVatClassificationId: item.vietnamVatClassificationId,
+          }),
         })),
       });
     },
