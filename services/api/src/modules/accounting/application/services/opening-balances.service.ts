@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
-import type {
-  ApproveOpeningBalancesInput,
-  ApproveOpeningBalancesOutput,
-  PartyRoleType,
-  PreviewOpeningBalancesInput,
-  PreviewOpeningBalancesOutput,
+import {
+  ACCOUNTING_PROFILE_CURRENCY,
+  type ApproveOpeningBalancesInput,
+  type ApproveOpeningBalancesOutput,
+  type PartyRoleType,
+  type PreviewOpeningBalancesInput,
+  type PreviewOpeningBalancesOutput,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -38,6 +39,11 @@ import {
 
 export type OpeningBalanceContext = { tenantId: string; userId: string; legalEntityId: string };
 
+const OPENING_BALANCE_MEMO = {
+  VN: "Số dư đầu kỳ",
+  DE: "Eröffnungsbilanz",
+} as const;
+
 const fingerprint = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
@@ -63,7 +69,7 @@ export class OpeningBalancesService {
     const totals = await this.validateOpening(input, profile.fiscalYear, ctx);
     return {
       ...totals,
-      currency: "VND",
+      currency: ACCOUNTING_PROFILE_CURRENCY[profile.jurisdiction],
       reviewFingerprint: fingerprint([ctx.tenantId, profile, input]),
     };
   }
@@ -103,7 +109,7 @@ export class OpeningBalancesService {
         id: entryId,
         tenantId: ctx.tenantId,
         postingDate: opening.postingDate,
-        memo: "Số dư đầu kỳ",
+        memo: OPENING_BALANCE_MEMO[profile.jurisdiction],
         sourceType: "Migration",
         sourceId: reviewed,
         sourceRef: opening.sourceRef,
@@ -113,7 +119,7 @@ export class OpeningBalancesService {
           id: `${entryId}-${index + 1}`,
           ledgerAccountId: line.accountId,
           amountCents: line.amountMinor,
-          currency: "VND",
+          currency: ACCOUNTING_PROFILE_CURRENCY[profile.jurisdiction],
           direction: line.direction,
           reference: line.outstandingItem?.documentRef,
           tags: line.outstandingItem && [
@@ -148,11 +154,11 @@ export class OpeningBalancesService {
     const settings = await this.settings.findByTenant(ctx.tenantId, tx);
     const profile = settings?.reportingProfile;
     if (
-      settings?.baseCurrency !== "VND" ||
       !profile ||
+      settings?.baseCurrency !== ACCOUNTING_PROFILE_CURRENCY[profile.jurisdiction] ||
       profile.legalEntityId !== ctx.legalEntityId
     ) {
-      throw new ValidationError("Set up the Vietnamese ledger for this legal entity first.");
+      throw new ValidationError("Set up the statutory ledger for this legal entity first.");
     }
     return profile;
   }

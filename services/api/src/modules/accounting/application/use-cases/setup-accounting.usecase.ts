@@ -1,9 +1,10 @@
 import {
+  GERMAN_ACCOUNTING_PROFILE_VERSION,
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+  type AccountingReportingProfile,
   type SetupAccountingInput,
   type SetupAccountingOutput,
-  type VietnameseAccountingReportingProfile,
 } from "@corely/contracts";
 import {
   BaseUseCase,
@@ -33,6 +34,29 @@ import { LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
 import { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
 import { getCoaTemplate } from "../../domain/coa-templates";
 import { VIETNAMESE_TT133_SERVICE_CHART } from "../../domain/vietnamese-tt133-chart";
+import { GERMAN_SKR03_SERVICE_CHART, germanPeriodName } from "../../domain/german-skr03-chart";
+import type { TemplateAccount } from "../../domain/accounting.types";
+
+const PROFILE_CHART: Record<
+  AccountingReportingProfile["jurisdiction"],
+  readonly TemplateAccount[]
+> = {
+  VN: VIETNAMESE_TT133_SERVICE_CHART,
+  DE: GERMAN_SKR03_SERVICE_CHART,
+};
+
+const PROFILE_PERIOD_NAME: Record<
+  AccountingReportingProfile["jurisdiction"],
+  (year: number, monthIndex: number) => string
+> = {
+  VN: (year, monthIndex) => `Tháng ${monthIndex + 1}/${year}`,
+  DE: germanPeriodName,
+};
+
+const PROFILE_ACTIVATION_AUDIT: Record<AccountingReportingProfile["jurisdiction"], string> = {
+  VN: "accounting.vietnamese-pilot.activated",
+  DE: "accounting.german-profile.activated",
+};
 
 type Deps = {
   logger: LoggerPort;
@@ -80,7 +104,7 @@ export class SetupAccountingUseCase extends BaseUseCase<
     });
 
     const template = reportingProfile
-      ? VIETNAMESE_TT133_SERVICE_CHART
+      ? PROFILE_CHART[reportingProfile.jurisdiction]
       : getCoaTemplate(input.template || "standard");
     const accounts = template.map((account) =>
       LedgerAccountAggregate.create({
@@ -92,7 +116,7 @@ export class SetupAccountingUseCase extends BaseUseCase<
       })
     );
     const periods = reportingProfile
-      ? this.generateVietnamesePeriods(tenantId, reportingProfile.fiscalYear, now)
+      ? this.generateProfilePeriods(tenantId, reportingProfile, now)
       : this.generatePeriodsForCurrentYear(tenantId, input.fiscalYearStartMonthDay, now);
 
     const created = await this.deps.uow.withinTransaction(async (tx) => {
@@ -102,7 +126,7 @@ export class SetupAccountingUseCase extends BaseUseCase<
           {
             tenantId,
             userId: reportingProfile.confirmedBy,
-            action: "accounting.vietnamese-pilot.activated",
+            action: PROFILE_ACTIVATION_AUDIT[reportingProfile.jurisdiction],
             entityType: "AccountingSettings",
             entityId: settings.id,
             metadata: { ...reportingProfile, workspaceId: ctx.workspaceId },
@@ -132,45 +156,82 @@ export class SetupAccountingUseCase extends BaseUseCase<
     input: SetupAccountingInput,
     ctx: UseCaseContext,
     now: Date
-  ): VietnameseAccountingReportingProfile | undefined {
-    const pilot = input.vietnamesePilot;
-    if (!pilot) {
+  ): AccountingReportingProfile | undefined {
+    if (input.vietnamesePilot && input.germanProfile) {
+      throw new ValidationError("Choose one statutory accounting profile.");
+    }
+    const requested = input.vietnamesePilot ?? input.germanProfile;
+    if (!requested) {
       return undefined;
     }
+    const jurisdiction = input.germanProfile ? "DE" : "VN";
     const actor = ctx.userId;
     if (
       !actor ||
       !ctx.workspaceId ||
-      ctx.metadata?.accountingLegalEntityId !== pilot.legalEntityId
+      ctx.metadata?.accountingLegalEntityId !== requested.legalEntityId
     ) {
-      throw new ForbiddenError("The verified Vietnamese legal entity is required for pilot setup.");
+      throw new ForbiddenError(
+        jurisdiction === "DE"
+          ? "The verified German company is required for German accounting setup."
+          : "The verified Vietnamese legal entity is required for pilot setup."
+      );
     }
+    const identity = {
+      legalEntityId: requested.legalEntityId,
+      confirmedBy: actor,
+      confirmedAt: now.toISOString(),
+    };
+
+    const pilot = input.vietnamesePilot;
+    if (pilot) {
+      if (
+        input.baseCurrency !== "VND" ||
+        input.fiscalYearStartMonthDay !== "01-01" ||
+        !input.periodLockingEnabled ||
+        pilot.profileVersion !== VIETNAMESE_ACCOUNTING_PROFILE_VERSION ||
+        pilot.fiscalYear !== VIETNAMESE_ACCOUNTING_FISCAL_YEAR ||
+        pilot.accountantConfirmed !== true
+      ) {
+        throw new ValidationError(
+          "Confirm the Vietnamese pilot profile for fiscal year 2026 in VND with period locking enabled."
+        );
+      }
+      return {
+        ...identity,
+        jurisdiction: "VN",
+        regime: "TT133",
+        fiscalYear: pilot.fiscalYear,
+        profileVersion: pilot.profileVersion,
+      };
+    }
+
+    const german = input.germanProfile;
     if (
-      input.baseCurrency !== "VND" ||
+      !german ||
+      input.baseCurrency !== "EUR" ||
       input.fiscalYearStartMonthDay !== "01-01" ||
       !input.periodLockingEnabled ||
-      pilot.profileVersion !== VIETNAMESE_ACCOUNTING_PROFILE_VERSION ||
-      pilot.fiscalYear !== VIETNAMESE_ACCOUNTING_FISCAL_YEAR ||
-      pilot.accountantConfirmed !== true
+      german.profileVersion !== GERMAN_ACCOUNTING_PROFILE_VERSION ||
+      german.accountantConfirmed !== true
     ) {
       throw new ValidationError(
-        "Confirm the Vietnamese pilot profile for fiscal year 2026 in VND with period locking enabled."
+        "Confirm the German SKR03 profile in EUR with a calendar fiscal year and period locking enabled."
       );
     }
     return {
-      jurisdiction: "VN",
-      regime: "TT133",
-      legalEntityId: pilot.legalEntityId,
-      fiscalYear: pilot.fiscalYear,
-      profileVersion: pilot.profileVersion,
-      confirmedBy: actor,
-      confirmedAt: now.toISOString(),
+      ...identity,
+      jurisdiction: "DE",
+      regime: "HGB",
+      chartOfAccounts: "SKR03",
+      fiscalYear: german.fiscalYear,
+      profileVersion: german.profileVersion,
     };
   }
 
   private async existingSetup(
     settings: AccountingSettingsAggregate,
-    requested: VietnameseAccountingReportingProfile | undefined,
+    requested: AccountingReportingProfile | undefined,
     ctx: UseCaseContext
   ): Promise<SetupAccountingOutput> {
     const configured = settings.reportingProfile;
@@ -180,11 +241,13 @@ export class SetupAccountingUseCase extends BaseUseCase<
         !ctx.workspaceId ||
         ctx.metadata?.accountingLegalEntityId !== configured.legalEntityId)
     ) {
-      throw new ForbiddenError("The verified Vietnamese legal entity is required for pilot setup.");
+      throw new ForbiddenError("The verified legal entity is required for this accounting ledger.");
     }
     if (
       requested &&
       (!configured ||
+        configured.jurisdiction !== requested.jurisdiction ||
+        configured.legalEntityId !== requested.legalEntityId ||
         configured.fiscalYear !== requested.fiscalYear ||
         configured.profileVersion !== requested.profileVersion)
     ) {
@@ -202,17 +265,19 @@ export class SetupAccountingUseCase extends BaseUseCase<
     };
   }
 
-  private generateVietnamesePeriods(
+  private generateProfilePeriods(
     tenantId: string,
-    year: number,
+    profile: AccountingReportingProfile,
     now: Date
   ): AccountingPeriodAggregate[] {
+    const year = profile.fiscalYear;
+    const periodName = PROFILE_PERIOD_NAME[profile.jurisdiction];
     return Array.from({ length: 12 }, (_, month) =>
       AccountingPeriodAggregate.create({
         id: this.deps.idGenerator.newId(),
         tenantId,
         fiscalYearId: `FY${year}`,
-        name: `Tháng ${month + 1}/${year}`,
+        name: periodName(year, month),
         startDate: new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10),
         endDate: new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10),
         now,

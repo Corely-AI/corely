@@ -39,4 +39,22 @@ describe("opening balance spreadsheet rows", () => {
   ])("identifies an invalid row without rounding or dropping it", (row) => {
     expect(readOpeningBalanceRows(`\n${row}`, accounts)).toEqual({ invalidRow: 2 });
   });
+
+  it("reads euro amounts with up to two decimals as cents", () => {
+    expect(
+      readOpeningBalanceRows("111\tSoll\t25000,5\n331\tHaben\t25000.50", accounts, "EUR")
+    ).toEqual({
+      lines: [
+        { accountId: "cash", direction: "Debit", amountMinor: 2_500_050 },
+        { accountId: "payable", direction: "Credit", amountMinor: 2_500_050 },
+      ],
+    });
+  });
+
+  it.each(["111\tSoll\t1.234,56", "111\tSoll\t12.345", "111\tSoll\t0", "111\tSoll\t-5"])(
+    "rejects ambiguous or non-positive euro amounts",
+    (row) => {
+      expect(readOpeningBalanceRows(row, accounts, "EUR")).toEqual({ invalidRow: 1 });
+    }
+  );
 });

@@ -61,7 +61,8 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
       throw new ForbiddenError("Select the authorized Vietnamese company for VAT review.");
     }
     const ledger = await this.accounting.getSetupStatus.getStatus(tenantId);
-    const pilotOwner = ledger.settings?.reportingProfile?.legalEntityId;
+    const profile = ledger.settings?.reportingProfile;
+    const pilotOwner = profile?.jurisdiction === "VN" ? profile.legalEntityId : undefined;
     if ((requireAccountingPilot || pilotOwner) && pilotOwner !== entity.id) {
       throw new ForbiddenError(
         "Activate the Vietnamese accounting pilot for this legal entity first."

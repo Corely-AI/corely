@@ -84,6 +84,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     if (
       vendorBill.currency === "VND" &&
       (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings?.reportingProfile
+        ?.jurisdiction === "VN"
     ) {
       return err(
         new ConflictError(

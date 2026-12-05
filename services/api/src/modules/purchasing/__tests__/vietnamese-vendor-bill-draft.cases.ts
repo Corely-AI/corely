@@ -158,8 +158,11 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
     accounting.getSetupStatus.getStatus.mockResolvedValue(
       mock<SetupStatusOutput>({
         settings: mock<NonNullable<SetupStatusOutput["settings"]>>({
-          reportingProfile:
-            mock<NonNullable<NonNullable<SetupStatusOutput["settings"]>["reportingProfile"]>>(),
+          reportingProfile: mock<
+            NonNullable<NonNullable<SetupStatusOutput["settings"]>["reportingProfile"]>
+          >({
+            jurisdiction: "VN",
+          }),
         }),
       })
     );

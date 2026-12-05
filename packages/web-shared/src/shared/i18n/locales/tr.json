@@ -2839,6 +2839,18 @@
       "periodCloseFailed": "Dönem kapatılamadı: {{message}}",
       "periodReopened": "{{name}} dönemi başarıyla yeniden açıldı",
       "periodReopenFailed": "Dönem yeniden açılamadı: {{message}}"
+    },
+    "germanProfile": {
+      "title": "Alman muhasebesi (SKR03)",
+      "description": "EUR ile defter tutan bir Alman şirketi için DATEV SKR03 hesap planını kullanın.",
+      "unavailable": "Bu profil, EUR kullanan bir Alman şirketi için Muhasebe uygulamasının etkin olmasını gerektirir.",
+      "fiscalYear": "Mali yıl",
+      "fixedSettings": "EUR · {{year}} mali yılı 1 Ocak'ta başlar · Dönem kilitleme etkin",
+      "confirmAccountant": "Şirketin muhasebecisi veya vergi danışmanı {{year}} mali yılı için SKR03 ile çift taraflı kayıt yöntemini onayladı.",
+      "next": "Corely, {{year}} için SKR03 hesap planını ve aylık dönemleri oluşturur. Ardından açılış bakiyelerini gözden geçirip onaylayın.",
+      "openingDescription": "Alman muhasebesi için açılış bilançosunu (Eröffnungsbilanz) gözden geçirin ve kaydedin.",
+      "openingDenied": "Açılış bakiyeleri, etkin Alman muhasebesinde kurulum izni olan muhasebecilere açıktır.",
+      "importHint": "Tablonuzdan sekmeyle ayrılmış satırları başlık olmadan yapıştırın. Tutarlar en fazla iki ondalık basamaklı, binlik ayırıcısı olmayan pozitif euro değerleridir."
     }
   },
   "auth": {

@@ -85,7 +85,7 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
 
     if (currency === "VND") {
       const ledger = await this.services.accounting.getSetupStatus.getStatus(tenantId);
-      if (ledger.settings?.reportingProfile) {
+      if (ledger.settings?.reportingProfile?.jurisdiction === "VN") {
         return err(new ConflictError("Use Vietnamese supplier posting for this pilot bill."));
       }
     }

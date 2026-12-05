@@ -296,7 +296,8 @@ export class InvoiceSalesLedgerAdapter implements InvoiceSalesLedgerPort {
       return undefined;
     }
     const { settings } = await this.accounting.getSetupStatus.getStatus(tenantId, tx);
-    const legalEntityId = settings?.reportingProfile?.legalEntityId;
+    const profile = settings?.reportingProfile;
+    const legalEntityId = profile?.jurisdiction === "VN" ? profile.legalEntityId : undefined;
     if (!legalEntityId) {
       return undefined;
     }

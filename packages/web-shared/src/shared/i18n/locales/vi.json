@@ -2878,6 +2878,18 @@
       "openingApproved": "Đã ghi sổ số dư đầu kỳ",
       "approvalReference": "Tham chiếu bút toán {{id}}"
     },
+    "germanProfile": {
+      "title": "Sổ kế toán Đức (SKR03)",
+      "description": "Dùng hệ thống tài khoản DATEV SKR03 cho doanh nghiệp Đức ghi sổ bằng EUR.",
+      "unavailable": "Chỉ dùng được cấu hình này khi ứng dụng Kế toán được bật cho doanh nghiệp Đức sử dụng EUR.",
+      "fiscalYear": "Năm tài chính",
+      "fixedSettings": "EUR · Năm tài chính {{year}} bắt đầu ngày 1 tháng 1 · Đã bật khóa kỳ",
+      "confirmAccountant": "Kế toán hoặc cố vấn thuế của doanh nghiệp đã xác nhận ghi sổ kép theo SKR03 cho năm tài chính {{year}}.",
+      "next": "Corely tạo hệ thống tài khoản SKR03 và các kỳ tháng cho năm {{year}}. Tiếp theo, hãy xem xét và phê duyệt số dư đầu kỳ.",
+      "openingDescription": "Xem xét và ghi sổ bảng cân đối đầu kỳ (Eröffnungsbilanz) cho sổ kế toán Đức.",
+      "openingDenied": "Chỉ kế toán có quyền thiết lập trên sổ kế toán Đức đang hoạt động mới dùng được số dư đầu kỳ.",
+      "importHint": "Dán các dòng phân tách bằng tab từ bảng tính, không kèm dòng tiêu đề. Số tiền là giá trị euro dương, tối đa hai chữ số thập phân và không có dấu phân cách hàng nghìn."
+    },
     "entryStatus": {
       "draft": "Nháp",
       "posted": "Đã ghi sổ",
