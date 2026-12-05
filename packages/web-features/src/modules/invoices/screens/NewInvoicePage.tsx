@@ -73,7 +73,8 @@ export default function NewInvoicePage() {
     mutationFn: async (data: InvoiceFormData) => {
       const input = toCreateInvoiceInput({
         ...data,
-        legalEntityId: activeWorkspace?.legalEntityId,
+        legalEntityId:
+          data.currency === "VND" ? activeWorkspace?.legalEntityId : data.legalEntityId,
       });
       return invoicesApi.createInvoice(input);
     },

@@ -26,6 +26,12 @@ type InvoiceVndMoneyFixture = {
   taxEngine: TaxEngineService;
 };
 
+const serviceDate = "2026-11-28";
+const invoiceDates = {
+  invoiceDate: serviceDate,
+  servicePeriod: { startDate: serviceDate, endDate: serviceDate },
+};
+
 function mockVndTaxCalculation(taxEngine: TaxEngineService, amount: number) {
   // Isolate whole-dong transport and persistence from jurisdiction rules.
   return vi.spyOn(taxEngine, "calculate").mockImplementationOnce(async (input) => {
@@ -102,9 +108,8 @@ export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFi
       const { workspaceId } = ctx;
       const input = CreateInvoiceInputSchema.parse({
         ...invoiceInput,
+        ...invoiceDates,
         currency: "VND",
-        invoiceDate: "2026-11-28",
-        servicePeriod: { startDate: "2026-11-28", endDate: "2026-11-28" },
         lineItems: [{ description: "Service", qty: 1, unitPriceCents: amount }],
       });
       const invoice = await draft(input);
@@ -167,6 +172,7 @@ export function registerInvoiceVndMoneyTests(getFixture: () => InvoiceVndMoneyFi
     const wideAmount = 2_500_000_001;
     const amount = 8_000_000_003;
     const invoice = await draft({
+      ...invoiceDates,
       currency: "VND",
       lineItems: [{ description: "Service", qty: 1, unitPriceCents: amount }],
     });

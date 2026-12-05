@@ -8,8 +8,8 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
-import { VietnameseOutputVatCard } from "../components/vietnamese-output-vat-card";
 import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
+import { VietnameseOutputVatCard } from "../components/vietnamese-output-vat-card";
 
 /**
  * Main accounting dashboard/home screen
