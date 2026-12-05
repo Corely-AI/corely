@@ -63,7 +63,11 @@ export const AccountingDashboard: FC = () => {
       {profile && (
         <Card>
           <CardHeader>
-            <CardTitle>{t("accounting.pilot.title")}</CardTitle>
+            <CardTitle>
+              {profile.jurisdiction === "DE"
+                ? t("accounting.germanProfile.title")
+                : t("accounting.pilot.title")}
+            </CardTitle>
             <CardDescription>
               {t("accounting.pilot.profileSummary", {
                 year: profile.fiscalYear,
@@ -83,7 +87,8 @@ export const AccountingDashboard: FC = () => {
 
       {canManageSetup &&
         activeWorkspace?.legalEntityId &&
-        profile?.legalEntityId === activeWorkspace.legalEntityId && (
+        profile?.jurisdiction === "VN" &&
+        profile.legalEntityId === activeWorkspace.legalEntityId && (
           <React.Fragment key={activeWorkspace.id}>
             <VietnameseOutputVatCard
               workspaceId={activeWorkspace.id}

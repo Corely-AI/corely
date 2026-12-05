@@ -14,7 +14,9 @@ import {
   Textarea,
 } from "@corely/ui";
 import {
+  ACCOUNTING_PROFILE_CURRENCY,
   PreviewOpeningBalancesInputSchema,
+  type AccountingJurisdiction,
   type PreviewOpeningBalancesInput,
   type PreviewOpeningBalancesOutput,
 } from "@corely/contracts";
@@ -43,7 +45,11 @@ export function OpeningBalancesPage() {
     return (
       <AccountingPrerequisiteError
         error={failure}
-        deniedMessage={t("accounting.pilot.openingDenied")}
+        deniedMessage={t(
+          profile?.jurisdiction === "DE"
+            ? "accounting.germanProfile.openingDenied"
+            : "accounting.pilot.openingDenied"
+        )}
         retry={() => {
           void setup.refetch();
           void permissions.refetch();
@@ -59,7 +65,11 @@ export function OpeningBalancesPage() {
   ) {
     return (
       <p role="alert" className="container py-8">
-        {t("accounting.pilot.openingDenied")}
+        {t(
+          profile?.jurisdiction === "DE"
+            ? "accounting.germanProfile.openingDenied"
+            : "accounting.pilot.openingDenied"
+        )}
       </p>
     );
   }
@@ -67,6 +77,7 @@ export function OpeningBalancesPage() {
     <OpeningBalanceReview
       key={`${activeWorkspace.id}:${profile.legalEntityId}`}
       defaultPostingDate={`${profile.fiscalYear}-01-01`}
+      jurisdiction={profile.jurisdiction}
       canApprove={hasPermission(permissions.data?.permissions, "accounting.opening.approve")}
     />
   );
@@ -74,12 +85,16 @@ export function OpeningBalancesPage() {
 
 function OpeningBalanceReview({
   defaultPostingDate,
+  jurisdiction,
   canApprove,
 }: {
   defaultPostingDate: string;
+  jurisdiction: AccountingJurisdiction;
   canApprove: boolean;
 }) {
   const { t } = useTranslation();
+  const currency = ACCOUNTING_PROFILE_CURRENCY[jurisdiction];
+  const copy = jurisdiction === "DE" ? "accounting.germanProfile" : "accounting.pilot";
   const queryClient = useQueryClient();
   const {
     data: chart,
@@ -128,7 +143,7 @@ function OpeningBalanceReview({
       return;
     }
     resetReview();
-    const read = readOpeningBalanceRows(rows, chart.accounts);
+    const read = readOpeningBalanceRows(rows, chart.accounts, currency);
     if ("invalidRow" in read) {
       setError(t("accounting.pilot.invalidRow", { row: read.invalidRow }));
       return;
@@ -160,7 +175,7 @@ function OpeningBalanceReview({
       </Button>
       <div>
         <h1 className="text-3xl font-bold">{t("accounting.pilot.openingTitle")}</h1>
-        <p className="text-muted-foreground">{t("accounting.pilot.openingDescription")}</p>
+        <p className="text-muted-foreground">{t(`${copy}.openingDescription`)}</p>
       </div>
 
       {entryId ? (
@@ -182,7 +197,7 @@ function OpeningBalanceReview({
           <Card>
             <CardHeader>
               <CardTitle>{t("accounting.pilot.importRows")}</CardTitle>
-              <CardDescription>{t("accounting.pilot.importHint")}</CardDescription>
+              <CardDescription>{t(`${copy}.importHint`)}</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={review}>
@@ -265,13 +280,13 @@ function OpeningBalanceReview({
                   <div>
                     <dt>{t("accounting.journalLines.debit")}</dt>
                     <dd>
-                      <Money amountCents={preview.totals.debitMinor} currency="VND" />
+                      <Money amountCents={preview.totals.debitMinor} currency={currency} />
                     </dd>
                   </div>
                   <div>
                     <dt>{t("accounting.journalLines.credit")}</dt>
                     <dd>
-                      <Money amountCents={preview.totals.creditMinor} currency="VND" />
+                      <Money amountCents={preview.totals.creditMinor} currency={currency} />
                     </dd>
                   </div>
                   <div>
@@ -314,7 +329,7 @@ function OpeningBalanceReview({
                               )}
                             </td>
                             <td className="p-2 text-right">
-                              <Money amountCents={line.amountMinor} currency="VND" />
+                              <Money amountCents={line.amountMinor} currency={currency} />
                             </td>
                             <td className="p-2">
                               {item

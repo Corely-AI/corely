@@ -241,6 +241,16 @@ export class VendorBillAggregate {
     this.touch(now);
   }
 
+  /** Voids a posted bill whose journal has been reversed. Paid bills keep their payments. */
+  voidPostedByReversal(voidedAt: Date, now: Date) {
+    if (this.status !== "POSTED" || this.payments.length > 0) {
+      throw new Error("Only posted vendor bills without payments can be corrected by reversal");
+    }
+    this.status = "VOID";
+    this.voidedAt = voidedAt;
+    this.touch(now);
+  }
+
   addPayment(payment: BillPayment, now: Date) {
     if (this.status !== "POSTED" && this.status !== "PARTIALLY_PAID") {
       throw new Error("Payments can only be recorded on posted vendor bills");

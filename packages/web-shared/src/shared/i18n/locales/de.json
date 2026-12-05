@@ -2880,6 +2880,18 @@
       "openingApproved": "Eröffnungsbestände gebucht",
       "approvalReference": "Buchungsreferenz {{id}}"
     },
+    "germanProfile": {
+      "title": "Deutsche Buchhaltung (SKR03)",
+      "description": "Verwenden Sie den DATEV-Kontenrahmen SKR03 für ein deutsches Unternehmen mit Buchführung in EUR.",
+      "unavailable": "Dieses Profil setzt voraus, dass die Buchhaltung für ein deutsches Unternehmen mit EUR aktiviert ist.",
+      "fiscalYear": "Geschäftsjahr",
+      "fixedSettings": "EUR · Geschäftsjahr {{year}} beginnt am 1. Januar · Periodensperre aktiviert",
+      "confirmAccountant": "Die Buchhaltung oder Steuerberatung des Unternehmens hat die doppelte Buchführung mit SKR03 für das Geschäftsjahr {{year}} bestätigt.",
+      "next": "Corely legt den SKR03-Kontenrahmen und die Monatsperioden für {{year}} an. Prüfen und genehmigen Sie anschließend die Eröffnungsbilanz.",
+      "openingDescription": "Prüfen und buchen Sie die Eröffnungsbilanz für die deutsche Buchhaltung.",
+      "openingDenied": "Die Eröffnungsbilanz steht Buchhalterinnen und Buchhaltern mit Einrichtungsberechtigung für die aktive deutsche Buchhaltung zur Verfügung.",
+      "importHint": "Fügen Sie tabulatorgetrennte Zeilen aus Ihrer Tabelle ohne Kopfzeile ein. Beträge sind positive Eurowerte mit höchstens zwei Nachkommastellen und ohne Tausendertrennzeichen."
+    },
     "entryStatus": {
       "draft": "Entwurf",
       "posted": "Gebucht",

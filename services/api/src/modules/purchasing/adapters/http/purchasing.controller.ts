@@ -193,8 +193,11 @@ export class PurchasingController {
 
   @Post("vendor-bills/:id/void")
   @RequirePermission("purchasing.write")
-  async voidVendorBill(@Param("id") id: string, @Req() req: Request) {
-    const input = VoidVendorBillInputSchema.parse({ vendorBillId: id });
+  async voidVendorBill(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    const input = VoidVendorBillInputSchema.parse({
+      ...(typeof body === "object" && body !== null ? body : {}),
+      vendorBillId: id,
+    });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.voidVendorBill.execute(input, ctx);
     return mapResultToHttp(result);

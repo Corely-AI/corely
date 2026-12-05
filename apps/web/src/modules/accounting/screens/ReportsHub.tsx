@@ -57,7 +57,7 @@ export const ReportsHub: FC = () => {
     },
   ];
 
-  if (profile?.legalEntityId && profile.legalEntityId === activeWorkspace?.legalEntityId) {
+  if (profile?.jurisdiction === "VN" && profile.legalEntityId === activeWorkspace?.legalEntityId) {
     reports.push({
       id: "vietnamese-close",
       title: t("accounting.vnClose.title"),

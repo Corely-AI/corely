@@ -1,6 +1,6 @@
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
-import { AUDIT_PORT, type AuditPort } from "@corely/kernel";
+import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import {
   type IdempotencyStoragePort,
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
@@ -67,9 +67,13 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       supplierQuery: PrismaSupplierQueryAdapter,
       accounting: AccountingApplication,
       audit: AuditPort,
-      vietnamesePosting: VietnameseVendorBillPosting
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort,
+      unitOfWork: UnitOfWorkPort
     ) =>
       new UseCase({
+        workspaces,
+        unitOfWork,
         logger: new NestLoggerAdapter(),
         repo,
         settingsRepo,
@@ -93,6 +97,8 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       AccountingApplication,
       AUDIT_PORT,
       VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
+      UNIT_OF_WORK,
     ],
   };
 }
@@ -161,9 +167,13 @@ export const purchasingBillProviders: Provider[] = [
       clock: ClockPort,
       accounting: AccountingApplication,
       audit: AuditPort,
-      vietnamesePosting: VietnameseVendorBillPosting
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort,
+      unitOfWork: UnitOfWorkPort
     ) =>
       new RecordBillPaymentUseCase({
+        workspaces,
+        unitOfWork,
         logger: new NestLoggerAdapter(),
         billRepo,
         paymentRepo,
@@ -185,6 +195,8 @@ export const purchasingBillProviders: Provider[] = [
       AccountingApplication,
       AUDIT_PORT,
       VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
+      UNIT_OF_WORK,
     ],
   },
   {

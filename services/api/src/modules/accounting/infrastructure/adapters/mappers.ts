@@ -29,7 +29,7 @@ import type {
   SourceType,
 } from "@corely/contracts";
 
-import { VietnameseAccountingReportingProfileSchema } from "@corely/contracts";
+import { AccountingReportingProfileSchema } from "@corely/contracts";
 
 // Helper to format dates
 function toLocalDateString(date: Date): string {
@@ -55,7 +55,7 @@ export function accountingSettingsFromPrisma(
     reportingProfile:
       prisma.reportingProfile == null
         ? undefined
-        : VietnameseAccountingReportingProfileSchema.parse(prisma.reportingProfile),
+        : AccountingReportingProfileSchema.parse(prisma.reportingProfile),
     createdAt: prisma.createdAt,
     updatedAt: prisma.updatedAt,
   };
