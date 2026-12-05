@@ -13,7 +13,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
   async getActive(tenantId: string, at: Date): Promise<TaxProfileEntity | null> {
     const profile = await this.findActiveByScope(tenantId, at);
     if (profile) {
-      return this.toDomain(profile);
+      return profile.country === "VN" ? null : this.toDomain(profile);
     }
 
     // Backward-compatibility fallback:
@@ -28,7 +28,7 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
     }
 
     const legacyProfile = await this.findActiveByScope(workspace.tenantId, at);
-    if (!legacyProfile) {
+    if (!legacyProfile || legacyProfile.country === "VN") {
       return null;
     }
 
@@ -36,15 +36,15 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
   }
 
   private async findActiveByScope(tenantId: string, at: Date) {
-    return this.prisma.taxProfile.findFirst({
+    const profiles = await this.prisma.taxProfile.findMany({
       where: {
         tenantId,
-        country: { not: "VN" },
         effectiveFrom: { lte: at },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }],
       },
       orderBy: { effectiveFrom: "desc" },
     });
+    return profiles.find(({ country }) => country === "VN") ?? profiles[0];
   }
 
   async upsert(
