@@ -1,5 +1,11 @@
 import type { TransactionContext } from "@corely/kernel";
-import type { CrmIdentityPage, ListCrmIdentities, PartyDto, PartyKind } from "@corely/contracts";
+import type {
+  CrmIdentityPage,
+  ListCrmIdentities,
+  PartyDto,
+  PartyKind,
+  PartyRoleType,
+} from "@corely/contracts";
 import { type PartyLifecycleStatus } from "../../domain/party.aggregate";
 
 export interface PartyLifecycleTransitionDTO {
@@ -21,6 +27,12 @@ export interface PartyQueryPort {
   identityGroupIds(tenantId: string, id: string, tx?: TransactionContext): Promise<string[]>;
   listSalesIdentities(tenantId: string, input: ListCrmIdentities): Promise<CrmIdentityPage>;
   identityExists(tenantId: string, partyId: string, tx?: TransactionContext): Promise<boolean>;
+  hasRoles(
+    tenantId: string,
+    partyId: string,
+    roles: readonly PartyRoleType[],
+    tx?: TransactionContext
+  ): Promise<boolean>;
   hasMatchingEmail(tenantId: string, email: string, tx?: TransactionContext): Promise<boolean>;
   getSalesIdentity(
     tenantId: string,

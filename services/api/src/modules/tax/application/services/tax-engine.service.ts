@@ -1,22 +1,47 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { CalculateTaxInput, TaxBreakdownDto } from "@corely/contracts";
 import { TaxProfileMissingError } from "@corely/domain";
 import { ValidationError } from "@corely/kernel";
 import { TaxProfileRepoPort } from "../../domain/ports";
 import { TaxProfile } from "../../domain/entities";
 import { JurisdictionPackRegistryPort } from "../../domain/ports/jurisdiction-pack-registry.port";
+import {
+  VIETNAMESE_VAT_PROFILE_READ_PORT,
+  type VietnameseVatProfileReadPort,
+} from "../ports/vietnamese-vat-profile.port";
+
+type TaxCalculationOptions = {
+  invoiceIssuance?: true;
+  tenantId?: string;
+  vietnamVatInvoiceDate?: string;
+};
+const vietnamDateFormatter = new Intl.DateTimeFormat("en", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function localVietnamDate(at: Date): string {
+  const values = Object.fromEntries(
+    vietnamDateFormatter.formatToParts(at).map(({ type, value }) => [type, value])
+  );
+  return `${values.year}-${values.month}-${values.day}`;
+}
 
 /**
  * Tax Engine Service
  *
- * Orchestrates tax calculations using the JurisdictionPackRegistry.
- * Does NOT hardcode any jurisdiction — fully decoupled from DE pack.
+ * Routes tax calculations through the jurisdiction pack registry.
  */
 @Injectable()
 export class TaxEngineService {
   constructor(
     private readonly taxProfileRepo: TaxProfileRepoPort,
-    private readonly packRegistry: JurisdictionPackRegistryPort
+    private readonly packRegistry: JurisdictionPackRegistryPort,
+    @Optional()
+    @Inject(VIETNAMESE_VAT_PROFILE_READ_PORT)
+    private readonly vietnameseProfiles?: VietnameseVatProfileReadPort
   ) {}
 
   /**
@@ -28,9 +53,12 @@ export class TaxEngineService {
   async calculate(
     input: CalculateTaxInput,
     tenantId: string,
-    options?: { invoiceIssuance: true }
+    options?: TaxCalculationOptions
   ): Promise<TaxBreakdownDto & { packId: string }> {
     const documentDate = new Date(input.documentDate);
+    if (input.currency === "VND") {
+      return this.calculateVietnameseVat(input, tenantId, documentDate, options);
+    }
 
     // Get active tax profile
     const profile = await this.taxProfileRepo.getActive(tenantId, documentDate);
@@ -82,6 +110,51 @@ export class TaxEngineService {
     ) {
       throw new ValidationError("An effective standard VAT rate is required for this invoice.");
     }
+    return { ...breakdown, packId: pack.packId };
+  }
+
+  private async calculateVietnameseVat(
+    input: CalculateTaxInput,
+    workspaceId: string,
+    documentDate: Date,
+    options?: TaxCalculationOptions
+  ): Promise<TaxBreakdownDto & { packId: string }> {
+    if (
+      !this.vietnameseProfiles ||
+      !options?.tenantId ||
+      input.jurisdiction !== "VN" ||
+      !input.legalEntityId ||
+      !Number.isFinite(documentDate.getTime())
+    ) {
+      throw new ValidationError("VND invoice issuance requires Vietnamese tax configuration.");
+    }
+    const taxDate = localVietnamDate(documentDate);
+    if (options.invoiceIssuance && options.vietnamVatInvoiceDate !== taxDate) {
+      throw new ValidationError("An explicit Vietnamese tax date on the invoice is required.");
+    }
+    const profile = await this.vietnameseProfiles.getProfile(
+      options.tenantId,
+      workspaceId,
+      documentDate
+    );
+    if (!profile || profile.profile.legalEntityId !== input.legalEntityId) {
+      throw new ValidationError(
+        "No reviewed Vietnamese VAT configuration covers this entity and tax date."
+      );
+    }
+    const pack = this.packRegistry.resolvePack({
+      jurisdiction: "VN",
+      packId: profile.profile.ruleVersion,
+    });
+    const breakdown = await pack.applyRules({
+      regime: "STANDARD_VAT",
+      documentDate,
+      currency: input.currency,
+      customer: input.customer,
+      lines: input.lines,
+      tenantId: workspaceId,
+      vietnamVat: { ...profile, taxDate },
+    });
     return { ...breakdown, packId: pack.packId };
   }
 

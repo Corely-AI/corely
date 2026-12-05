@@ -68,6 +68,8 @@ export const toVendorBillDto = (bill: VendorBillAggregate): VendorBillDto => ({
   billDate: bill.billDate,
   dueDate: bill.dueDate,
   currency: bill.currency,
+  amountScale: bill.amountScale ?? undefined,
+  pendingWholeDongBasis: bill.pendingWholeDongBasis || undefined,
   paymentTerms: bill.paymentTerms ?? undefined,
   notes: bill.notes ?? undefined,
   lineItems: bill.lineItems.map((item) => ({

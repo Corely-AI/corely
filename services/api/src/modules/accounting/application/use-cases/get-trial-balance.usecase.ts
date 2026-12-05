@@ -7,6 +7,10 @@ import type {
   LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
 import type { AccountingReportQueryPort } from "../ports/accounting-report-query.port";
+import { checkedAccountingAmount, sumAccountingAmounts } from "../../domain/accounting-amount";
+
+const trialBalanceOverflow =
+  "The trial balance exceeds the supported exact amount range. Select a shorter date range and try again.";
 
 type Deps = {
   logger: LoggerPort;
@@ -67,8 +71,14 @@ export class GetTrialBalanceUseCase extends BaseUseCase<
     // Filter out zero balances
     const nonZeroLines = lines.filter((l) => l.debitsCents !== 0 || l.creditsCents !== 0);
 
-    const totalDebits = nonZeroLines.reduce((sum, l) => sum + l.debitsCents, 0);
-    const totalCredits = nonZeroLines.reduce((sum, l) => sum + l.creditsCents, 0);
+    const totalDebits = sumAccountingAmounts(
+      nonZeroLines.map((line) => line.debitsCents),
+      trialBalanceOverflow
+    );
+    const totalCredits = sumAccountingAmounts(
+      nonZeroLines.map((line) => line.creditsCents),
+      trialBalanceOverflow
+    );
 
     return ok({
       trialBalance: {
@@ -96,8 +106,8 @@ export class GetTrialBalanceUseCase extends BaseUseCase<
     });
 
     return {
-      debits: totals.debitsCents,
-      credits: totals.creditsCents,
+      debits: checkedAccountingAmount(totals.debitsCents, trialBalanceOverflow),
+      credits: checkedAccountingAmount(totals.creditsCents, trialBalanceOverflow),
     };
   }
 }

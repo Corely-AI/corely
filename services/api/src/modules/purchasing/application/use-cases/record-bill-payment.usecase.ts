@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   ValidationError,
   NotFoundError,
   err,
@@ -48,7 +49,6 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
-
     const actionKey = vendorBill.workspaceId
       ? `purchasing.record-payment:${vendorBill.id}`
       : "purchasing.record-payment";
@@ -65,8 +65,31 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       return ok(cached);
     }
 
+    if (vendorBill.amountScale === 0) {
+      const posting = this.services.vietnamesePosting;
+      const pilot = await posting?.resolveScope(ctx, false);
+      if (!pilot || !posting) {
+        return err(
+          new ConflictError(
+            "Restore the verified Vietnamese pilot ledger before settling this bill."
+          )
+        );
+      }
+      return ok(await posting.recordPayment(input, pilot, ctx));
+    }
+
     if (vendorBill.status !== "POSTED" && vendorBill.status !== "PARTIALLY_PAID") {
       return err(new ValidationError("Payments can only be recorded on posted vendor bills"));
+    }
+    if (
+      vendorBill.currency === "VND" &&
+      (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings?.reportingProfile
+    ) {
+      return err(
+        new ConflictError(
+          "This historical VND bill is frozen in Corely after Vietnamese pilot activation. Settle it in the legacy accounting system."
+        )
+      );
     }
 
     if (vendorBill.totals.dueCents < input.amountCents) {

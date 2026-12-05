@@ -19,8 +19,11 @@ export class TaxSnapshotEurSourceAdapter extends TaxEurSourcePort {
     const [incomeSnapshots, expenseSnapshots] = await Promise.all([
       this.snapshotRepo.findByPeriod(input.workspaceId, periodStart, periodEnd, "INVOICE", {
         invoiceDateMode: "payment",
+        currency: "EUR",
       }),
-      this.snapshotRepo.findByPeriod(input.workspaceId, periodStart, periodEnd, "EXPENSE"),
+      this.snapshotRepo.findByPeriod(input.workspaceId, periodStart, periodEnd, "EXPENSE", {
+        currency: "EUR",
+      }),
     ]);
 
     const incomeByCategory: Record<string, number> = {
@@ -29,19 +32,22 @@ export class TaxSnapshotEurSourceAdapter extends TaxEurSourcePort {
     const expenseByCategory: Record<string, number> = {};
 
     for (const snapshot of incomeSnapshots) {
-      incomeByCategory["income.sales"] += snapshot.subtotalAmountCents;
+      if (snapshot.currency.toUpperCase() === "EUR") {
+        incomeByCategory["income.sales"] += snapshot.subtotalAmountCents;
+      }
     }
 
     for (const snapshot of expenseSnapshots) {
+      if (snapshot.currency.toUpperCase() !== "EUR") {
+        continue;
+      }
       const categoryKey = this.normalizeExpenseCategory(snapshot.category);
       expenseByCategory[categoryKey] =
         (expenseByCategory[categoryKey] ?? 0) + snapshot.subtotalAmountCents;
     }
 
-    const currency = incomeSnapshots[0]?.currency ?? expenseSnapshots[0]?.currency ?? "EUR";
-
     return {
-      currency,
+      currency: "EUR",
       incomeByCategory,
       expenseByCategory,
     };

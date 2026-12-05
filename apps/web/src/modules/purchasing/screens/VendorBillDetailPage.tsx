@@ -1,18 +1,9 @@
+import { normalizeError } from "@corely/api-client";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  Save,
-  Check,
-  Upload,
-  CreditCard,
-  XCircle,
-  ExternalLink,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, Save, Check, Upload, CreditCard, XCircle, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { Button } from "@corely/ui";
@@ -20,10 +11,21 @@ import { Badge } from "@corely/ui";
 import { Input } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { Label } from "@corely/ui";
-import type { VendorBillLineItemDto } from "@corely/contracts";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import { purchasingApi } from "@/lib/purchasing-api";
-import { formatMoney } from "@/shared/lib/formatters";
+import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-card";
+import { VendorBillSettlement } from "../components/vendor-bill-settlement";
+import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
+import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import {
+  canRecordVendorBillPayment,
+  formatVendorBillMoney,
+  parseVendorBillLineAmounts,
+  validVendorBillLineAmounts,
+} from "../vendor-bill-money";
+
+const amountRows = ["subtotal", "tax", "paid", "due"] as const;
 
 export default function VendorBillDetailPage() {
   const { t, i18n } = useTranslation();
@@ -31,6 +33,8 @@ export default function VendorBillDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
+  const permissions = useEffectivePermissions().data?.permissions;
+  const canWrite = hasPermission(permissions, "purchasing.write");
   const billQueryKey = ["vendorBills", activeWorkspaceId, id];
   const [supplierSearch, setSupplierSearch] = useState("");
   const [header, setHeader] = useState({
@@ -49,12 +53,38 @@ export default function VendorBillDetailPage() {
   });
 
   const [notes, setNotes] = useState("");
-  const [lineItems, setLineItems] = useState<VendorBillLineItemDto[]>([]);
+  const [lineItems, setLineItems] = useState<VendorBillDraftLine[]>([]);
   const { data: suppliers } = useQuery({
     queryKey: ["bill-draft-suppliers", activeWorkspaceId, supplierSearch],
     queryFn: () => purchasingApi.listSuppliers({ search: supplierSearch || undefined }),
     enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
   });
+  const currencyCode = header.currency.trim().toUpperCase();
+  const checkImportedBasis = Boolean(
+    data?.sourceFilename &&
+    data.status === "DRAFT" &&
+    !data.currency &&
+    (data.lineItems.length === 0 || data.pendingWholeDongBasis) &&
+    (currencyCode === "VND" || !currencyCode)
+  );
+  const moneyBasis = useQuery({
+    queryKey: ["vendor-bill-money-basis", activeWorkspaceId],
+    queryFn: () => purchasingApi.getVendorBillMoneyBasis(),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    enabled: Boolean(activeWorkspaceId && checkImportedBasis && canWrite),
+  });
+  const waitingForBasis =
+    checkImportedBasis && (!moneyBasis.data || moneyBasis.isFetching || moneyBasis.isError);
+  const wholeDong =
+    (data?.currency === "VND" && data.amountScale === 0) ||
+    (checkImportedBasis &&
+      (data?.pendingWholeDongBasis || moneyBasis.data?.wholeDongForVnd === true));
+  const parsedLines = lineItems.map(({ unitCost, quantity, ...line }) => ({
+    ...line,
+    ...parseVendorBillLineAmounts({ unitCost, quantity }, wholeDong),
+  }));
+  const validLines = validVendorBillLineAmounts(parsedLines, wholeDong);
 
   useEffect(() => {
     if (data) {
@@ -66,7 +96,13 @@ export default function VendorBillDetailPage() {
         dueDate: data.dueDate ?? "",
         currency: data.currency ?? "",
       });
-      setLineItems(data.lineItems);
+      setLineItems(
+        data.lineItems.map(({ unitCostCents, quantity, ...line }) => ({
+          ...line,
+          quantity: String(quantity),
+          unitCost: String(unitCostCents),
+        }))
+      );
       setDirty(false);
     }
   }, [data]);
@@ -74,13 +110,6 @@ export default function VendorBillDetailPage() {
   const updateHeader = (key: keyof typeof header, value: string) => {
     setDirty(true);
     setHeader((current) => ({ ...current, [key]: value }));
-  };
-
-  const updateLine = (index: number, patch: Partial<VendorBillLineItemDto>) => {
-    setDirty(true);
-    setLineItems((current) =>
-      current.map((line, position) => (position === index ? { ...line, ...patch } : line))
-    );
   };
 
   const updateMutation = useMutation({
@@ -93,10 +122,11 @@ export default function VendorBillDetailPage() {
               billNumber: header.billNumber.trim() || null,
               billDate: header.billDate || null,
               dueDate: header.dueDate || null,
-              currency: header.currency.trim().toUpperCase() || null,
+              currency: currencyCode || null,
             }
           : { notes },
-        lineItems,
+        expectedAmountScale: wholeDong && (currencyCode || parsedLines.length > 0) ? 0 : null,
+        lineItems: parsedLines,
       }),
     onSuccess: (bill) => {
       queryClient.setQueryData(billQueryKey, bill);
@@ -132,8 +162,13 @@ export default function VendorBillDetailPage() {
   });
   const post = useMutation({
     mutationFn: () => purchasingApi.postVendorBill(id || ""),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] }),
+    onSuccess: (bill) => {
+      queryClient.setQueryData(billQueryKey, bill);
+      void queryClient.invalidateQueries({
+        queryKey: ["vendorBills", activeWorkspaceId],
+        exact: true,
+      });
+    },
   });
   const voidBill = useMutation({
     mutationFn: () => purchasingApi.voidVendorBill(id || ""),
@@ -153,7 +188,7 @@ export default function VendorBillDetailPage() {
     );
   }
 
-  const editable = data.status === "DRAFT";
+  const editable = data.status === "DRAFT" && canWrite;
   const importedDraft = Boolean(data.sourceFilename && editable);
   const pending =
     updateMutation.isPending || approve.isPending || post.isPending || voidBill.isPending;
@@ -194,12 +229,16 @@ export default function VendorBillDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {editable && (
-            <Button variant="accent" disabled={pending} onClick={() => updateMutation.mutate()}>
+            <Button
+              variant="accent"
+              disabled={pending || !validLines || waitingForBasis}
+              onClick={() => updateMutation.mutate()}
+            >
               <Save className="h-4 w-4" />
               {t("purchasing.actions.saveDraft")}
             </Button>
           )}
-          {data.status === "DRAFT" && (
+          {editable && (
             <Button
               variant="outline"
               disabled={pending || (importedDraft && (dirty || !savedBillComplete))}
@@ -209,13 +248,13 @@ export default function VendorBillDetailPage() {
               {t("purchasing.actions.approve")}
             </Button>
           )}
-          {data.status === "APPROVED" && (
+          {canWrite && data.status === "APPROVED" && (
             <Button variant="outline" disabled={pending} onClick={() => post.mutate()}>
               <Upload className="h-4 w-4" />
               {t("purchasing.actions.post")}
             </Button>
           )}
-          {data.status === "POSTED" && (
+          {canWrite && canRecordVendorBillPayment(data) && (
             <Button
               variant="outline"
               onClick={() => navigate(`/purchasing/vendor-bills/${data.id}/pay`)}
@@ -224,7 +263,7 @@ export default function VendorBillDetailPage() {
               {t("purchasing.actions.recordPayment")}
             </Button>
           )}
-          {data.status !== "VOID" && (
+          {canWrite && (data.status === "DRAFT" || data.status === "APPROVED") && (
             <Button variant="ghost" disabled={pending} onClick={() => voidBill.mutate()}>
               <XCircle className="h-4 w-4" />
               {t("purchasing.actions.void")}
@@ -235,8 +274,23 @@ export default function VendorBillDetailPage() {
 
       {actionError && (
         <p className="text-sm text-destructive" role="alert">
-          {actionError.message}
+          {normalizeError(actionError).detail}
         </p>
+      )}
+      {editable && !validLines && (
+        <p className="text-sm text-destructive" role="alert">
+          {t(
+            wholeDong
+              ? "purchasing.vendorBills.invalidWholeDongLines"
+              : "purchasing.vendorBills.invalidLineAmounts"
+          )}
+        </p>
+      )}
+      {editable && waitingForBasis && (
+        <VendorBillMoneyBasisStatus
+          failed={moneyBasis.isError && !moneyBasis.isFetching}
+          onRetry={() => void moneyBasis.refetch()}
+        />
       )}
       {importedDraft && (dirty || !savedBillComplete) && (
         <p className="text-sm text-muted-foreground">{t("purchasing.invoiceEmail.reviewHint")}</p>
@@ -314,7 +368,7 @@ export default function VendorBillDetailPage() {
                 <Input
                   id="bill-currency"
                   value={header.currency}
-                  disabled={!importedDraft}
+                  disabled={!importedDraft || data.amountScale === 0}
                   maxLength={3}
                   onChange={(event) => updateHeader("currency", event.target.value)}
                 />
@@ -334,92 +388,27 @@ export default function VendorBillDetailPage() {
               />
             </div>
 
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-medium">{t("purchasing.fields.lineItems")}</h2>
-                {importedDraft && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setDirty(true);
-                      setLineItems((current) => [
-                        ...current,
-                        { id: crypto.randomUUID(), description: "", quantity: 1, unitCostCents: 0 },
-                      ]);
-                    }}
-                  >
-                    <Plus className="h-4 w-4" />
-                    {t("purchasing.invoiceEmail.addLine")}
-                  </Button>
-                )}
-              </div>
-              {lineItems.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 sm:grid-cols-[2fr_1fr_1fr_auto]"
-                >
-                  <div className="col-span-full space-y-1 sm:col-span-1">
-                    <Label htmlFor={`description-${item.id}`}>
-                      {t("purchasing.invoiceEmail.lineDescription")}
-                    </Label>
-                    <Input
-                      id={`description-${item.id}`}
-                      value={item.description}
-                      disabled={!importedDraft}
-                      onChange={(event) => updateLine(idx, { description: event.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor={`quantity-${item.id}`}>
-                      {t("purchasing.invoiceEmail.lineQuantity")}
-                    </Label>
-                    <Input
-                      id={`quantity-${item.id}`}
-                      type="number"
-                      min={1}
-                      value={item.quantity}
-                      disabled={!editable}
-                      onChange={(event) =>
-                        updateLine(idx, { quantity: Number(event.target.value) })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor={`amount-${item.id}`}>
-                      {t("purchasing.invoiceEmail.lineUnitCents")}
-                    </Label>
-                    <Input
-                      id={`amount-${item.id}`}
-                      type="number"
-                      min={0}
-                      value={item.unitCostCents}
-                      disabled={!editable}
-                      onChange={(event) =>
-                        updateLine(idx, { unitCostCents: Number(event.target.value) })
-                      }
-                    />
-                  </div>
-                  {importedDraft && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={t("purchasing.invoiceEmail.removeLine", { number: idx + 1 })}
-                      onClick={() => {
-                        setDirty(true);
-                        setLineItems((current) => current.filter((line) => line.id !== item.id));
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
+            <VendorBillLines
+              lines={lineItems}
+              editable={editable && !waitingForBasis}
+              importedDraft={importedDraft}
+              wholeDong={wholeDong}
+              onChange={(lines) => {
+                setLineItems(lines);
+                setDirty(true);
+              }}
+            />
           </CardContent>
         </Card>
 
         <div className="contents lg:flex lg:flex-col lg:gap-4">
+          {data.currency === "VND" && activeWorkspaceId && (
+            <VietnameseVatReviewCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              workspaceId={activeWorkspaceId}
+              bill={data}
+            />
+          )}
           {data.sourceFilename && (
             <Card className="order-1 lg:order-none">
               <CardContent className="space-y-3 p-6">
@@ -437,40 +426,28 @@ export default function VendorBillDetailPage() {
               <h2 className="text-lg font-semibold">
                 {t("purchasing.vendorBills.amounts.totals")}
               </h2>
-              <div className="flex items-center justify-between text-sm">
-                <span>{t("purchasing.vendorBills.amounts.subtotal")}</span>
-                <span>
-                  {data.currency && /^[A-Z]{3}$/.test(data.currency)
-                    ? formatMoney(data.totals.subtotalCents, i18n.t("common.locale"), data.currency)
-                    : "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span>{t("purchasing.vendorBills.amounts.tax")}</span>
-                <span>
-                  {data.currency && /^[A-Z]{3}$/.test(data.currency)
-                    ? formatMoney(data.totals.taxCents, i18n.t("common.locale"), data.currency)
-                    : "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span>{t("purchasing.vendorBills.amounts.paid")}</span>
-                <span>
-                  {data.currency && /^[A-Z]{3}$/.test(data.currency)
-                    ? formatMoney(data.totals.paidCents, i18n.t("common.locale"), data.currency)
-                    : "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between font-semibold">
-                <span>{t("purchasing.vendorBills.amounts.due")}</span>
-                <span>
-                  {data.currency && /^[A-Z]{3}$/.test(data.currency)
-                    ? formatMoney(data.totals.dueCents, i18n.t("common.locale"), data.currency)
-                    : "—"}
-                </span>
-              </div>
+              {amountRows.map((label) => (
+                <div
+                  key={label}
+                  className={`flex justify-between gap-2 ${label === "due" ? "font-semibold" : "text-sm"}`}
+                >
+                  <span>{t(`purchasing.vendorBills.amounts.${label}`)}</span>
+                  <span>
+                    {formatVendorBillMoney(
+                      data.totals[`${label}Cents`],
+                      data.currency,
+                      i18n.t("common.locale"),
+                      data.amountScale
+                    )}
+                  </span>
+                </div>
+              ))}
             </CardContent>
           </Card>
+          <VendorBillSettlement
+            bill={data}
+            canReadJournal={hasPermission(permissions, "accounting.ledger.read")}
+          />
         </div>
       </div>
     </div>

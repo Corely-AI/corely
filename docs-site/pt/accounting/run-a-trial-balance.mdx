@@ -1,0 +1,19 @@
+---
+title: "Consultar o balancete e localizar os lançamentos"
+description: "Abra o balancete F01-DNN de um período fechado e siga o montante até ao lançamento."
+---
+
+Precisa de acesso de leitura num espaço com o livro contabilístico piloto vietnamita. Uma pessoa com permissão para gerir períodos tem de fechar primeiro o período.
+
+1. Abra **Contabilidade → Relatórios → Vietnamese period close**.
+2. Selecione um período fechado, como **novembro de 2026**, e escolha **F01-DNN trial balance**. Veja os saldos iniciais, os movimentos a débito e a crédito e os saldos finais.
+
+![Balancete de novembro com saldo devedor na conta 1121 e credor na 4111, interface em inglês](/images/accounting/en/trial-balance.png)
+
+3. Abra **General ledger** e localize a mesma conta. Utilize a paginação, se necessário. Na conta **1121**, abra **JE000001** para ver as duas linhas. Quando outra aplicação tiver gerado o lançamento, abra o documento de origem se houver uma ligação.
+
+![Razão geral com ligação ao lançamento JE000001, interface em inglês](/images/accounting/en/trial-drilldown.png)
+
+No exemplo, os saldos finais devedor da conta **1121** e credor da conta **4111** são ambos **5 000 000 VND**. Confirme que o montante, a data e a descrição coincidem. Quando houver vários movimentos ou saldo inicial, reconcilie os dois componentes.
+
+- [Criar e contabilizar um lançamento](/pt/accounting/post-a-journal-entry)

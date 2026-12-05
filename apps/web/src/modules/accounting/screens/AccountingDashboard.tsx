@@ -1,10 +1,16 @@
 import React, { type FC } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Calculator, FileText, BarChart3, Settings, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@corely/ui";
 import { Button } from "@corely/ui";
+import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
+import { VietnameseOutputVatCard } from "../components/vietnamese-output-vat-card";
+import { VietnameseEInvoiceSettingsCard } from "../components/vietnamese-einvoice-settings-card";
 
 /**
  * Main accounting dashboard/home screen
@@ -12,18 +18,37 @@ import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
 export const AccountingDashboard: FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { data: setupStatus, isLoading: setupLoading } = useSetupStatus();
+  const { activeWorkspace } = useWorkspace();
+  const {
+    data: setupStatus,
+    isLoading: setupLoading,
+    error: setupError,
+    refetch,
+  } = useSetupStatus();
+  const permissions = useEffectivePermissions();
   const { data: entriesData } = useJournalEntries({ limit: 5 });
   const { data: accountsData } = useAccounts({ limit: 5 });
 
-  // If not set up, redirect to setup wizard
-  if (!setupLoading && !setupStatus?.isSetup) {
-    navigate("/accounting/setup");
-    return null;
+  if (setupLoading) {
+    return <PageLoadingSkeleton />;
+  }
+  if (setupError) {
+    return (
+      <AccountingPrerequisiteError
+        error={setupError}
+        deniedMessage={t("accounting.pilot.setupDenied")}
+        retry={() => void refetch()}
+      />
+    );
+  }
+  if (!setupStatus?.isSetup) {
+    return <Navigate to="/accounting/setup" replace />;
   }
 
   const recentEntries = entriesData?.entries || [];
   const accountCount = accountsData?.total || 0;
+  const profile = setupStatus.settings?.reportingProfile;
+  const canManageSetup = hasPermission(permissions.data?.permissions, "accounting.setup.manage");
 
   return (
     <div className="container py-6 space-y-6">
@@ -35,24 +60,60 @@ export const AccountingDashboard: FC = () => {
         </div>
       </div>
 
+      {profile && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("accounting.pilot.title")}</CardTitle>
+            <CardDescription>
+              {t("accounting.pilot.profileSummary", {
+                year: profile.fiscalYear,
+                version: profile.profileVersion,
+              })}
+            </CardDescription>
+          </CardHeader>
+          {canManageSetup && (
+            <CardContent>
+              <Button asChild variant="outline">
+                <Link to="/accounting/opening-balances">{t("accounting.pilot.openingTitle")}</Link>
+              </Button>
+            </CardContent>
+          )}
+        </Card>
+      )}
+
+      {canManageSetup &&
+        activeWorkspace?.legalEntityId &&
+        profile?.legalEntityId === activeWorkspace.legalEntityId && (
+          <React.Fragment key={activeWorkspace.id}>
+            <VietnameseOutputVatCard
+              workspaceId={activeWorkspace.id}
+              legalEntityId={activeWorkspace.legalEntityId}
+              companyName={activeWorkspace.legalName ?? activeWorkspace.name}
+            />
+            <VietnameseEInvoiceSettingsCard legalEntityId={profile.legalEntityId} />
+          </React.Fragment>
+        )}
+
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">
-        <Card
-          className="cursor-pointer hover:shadow-md transition-shadow"
-          onClick={() => navigate("/accounting/journal-entries/new")}
-        >
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              {t("accounting.dashboard.newEntry")}
-            </CardTitle>
-            <Plus className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {t("accounting.dashboard.newEntryDescription")}
-            </p>
-          </CardContent>
-        </Card>
+        {hasPermission(permissions.data?.permissions, "accounting.ledger.manage") && (
+          <Card
+            className="cursor-pointer hover:shadow-md transition-shadow"
+            onClick={() => navigate("/accounting/journal-entries/new")}
+          >
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">
+                {t("accounting.dashboard.newEntry")}
+              </CardTitle>
+              <Plus className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-muted-foreground">
+                {t("accounting.dashboard.newEntryDescription")}
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         <Card
           className="cursor-pointer hover:shadow-md transition-shadow"
@@ -155,6 +216,9 @@ export const AccountingDashboard: FC = () => {
             <CardDescription>{t("accounting.dashboard.quickLinksDescription")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
+            <Button asChild variant="outline" className="w-full justify-start">
+              <Link to="/accounting/periods">{t("accounting.operations.periods")}</Link>
+            </Button>
             <Button
               variant="outline"
               className="w-full justify-start"

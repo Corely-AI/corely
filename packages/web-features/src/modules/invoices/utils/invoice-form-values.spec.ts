@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InvoiceDtoSchema } from "@corely/contracts";
-import { invoiceFormValues } from "./invoice-form-values";
+import {
+  copyInvoiceDraftInput,
+  copyInvoiceDraftLines,
+  InvoiceCopyAmountBasisError,
+  invoiceFormValues,
+} from "./invoice-form-values";
 import { invoiceFormSchema, toCreateInvoiceInput } from "../schemas/invoice-form.schema";
 const invoice = InvoiceDtoSchema.parse({
   id: "draft",
@@ -24,6 +29,45 @@ const invoice = InvoiceDtoSchema.parse({
     paidCents: 0,
     dueCents: 30000,
   },
+});
+
+describe("copying invoice amounts", () => {
+  it.each([
+    { sourceScale: 2, expectedPrice: 150 },
+    { sourceScale: 0, expectedPrice: 15_000 },
+  ] as const)(
+    "preserves VND value from a scale-$sourceScale invoice",
+    ({ sourceScale, expectedPrice }) => {
+      const source = {
+        ...invoice,
+        currency: "VND",
+        amountScale: sourceScale,
+        lineItems: [{ ...invoice.lineItems[0], vietnamVatClassificationId: "reviewed-service" }],
+      };
+
+      expect(copyInvoiceDraftInput(source, false).lineItems).toEqual([
+        {
+          description: "Existing work",
+          qty: 2,
+          unitPriceCents: expectedPrice,
+          vietnamVatClassificationId: "reviewed-service",
+        },
+      ]);
+    }
+  );
+
+  it("blocks copying fractional legacy prices or prices with an unknown VND basis", () => {
+    const source = { ...invoice, currency: "VND" };
+    expect(() => copyInvoiceDraftLines(source)).toThrow(InvoiceCopyAmountBasisError);
+    expect(() =>
+      copyInvoiceDraftLines({
+        ...source,
+        amountScale: 2,
+        lineItems: [{ ...invoice.lineItems[0], unitPriceCents: 15_001 }],
+      })
+    ).toThrow(InvoiceCopyAmountBasisError);
+    expect(copyInvoiceDraftLines(invoice)[0].unitPriceCents).toBe(15_000);
+  });
 });
 afterEach(() => vi.unstubAllEnvs());
 describe("existing invoice editor projection", () => {

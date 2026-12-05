@@ -1,9 +1,12 @@
+import { stableDigest } from "../../../../shared/utils/stable-digest";
+import type { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
+import type { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
 import { type LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
 import { type JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { type LedgerAccountRepoPort } from "../ports/accounting-repository.port";
 import type { TransactionContext } from "@corely/kernel";
 
-export function mapSettingsToDto(settings: any) {
+export function mapSettingsToDto(settings: AccountingSettingsAggregate) {
   const props = settings.toProps();
   return {
     id: settings.id,
@@ -13,12 +16,13 @@ export function mapSettingsToDto(settings: any) {
     periodLockingEnabled: settings.periodLockingEnabled,
     entryNumberPrefix: settings.entryNumberPrefix,
     nextEntryNumber: settings.nextEntryNumber,
+    ...(settings.reportingProfile && { reportingProfile: settings.reportingProfile }),
     createdAt: props.createdAt.toISOString(),
     updatedAt: props.updatedAt.toISOString(),
   };
 }
 
-export function mapPeriodToDto(period: any) {
+export function mapPeriodToDto(period: AccountingPeriodAggregate) {
   const props = period.toProps();
   return {
     id: period.id,
@@ -49,6 +53,19 @@ export function mapAccountToDto(account: LedgerAccountAggregate) {
     createdAt: props.createdAt.toISOString(),
     updatedAt: props.updatedAt.toISOString(),
   };
+}
+
+export function journalDraftRevision(entry: JournalEntryAggregate): string {
+  const { id, postingDate, memo, sourceType, sourceId, sourceRef, lines } = entry.toProps();
+  return stableDigest({
+    id,
+    postingDate,
+    memo,
+    sourceType,
+    sourceId,
+    sourceRef,
+    lines: [...lines].sort((a, b) => a.id.localeCompare(b.id)),
+  });
 }
 
 export async function mapEntryToDto(
@@ -88,6 +105,7 @@ export async function mapEntryToDto(
     sourceType: entry.sourceType || null,
     sourceId: entry.sourceId || null,
     sourceRef: props.sourceRef || null,
+    ...(entry.status === "Draft" ? { draftRevision: journalDraftRevision(entry) } : {}),
     lines,
     reversesEntryId: entry.reversesEntryId || null,
     reversedByEntryId: entry.reversedByEntryId || null,

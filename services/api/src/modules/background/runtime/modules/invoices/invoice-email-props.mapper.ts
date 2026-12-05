@@ -1,5 +1,5 @@
 import type { InvoiceEmailProps } from "@corely/email-templates/invoices";
-import { invoiceDocumentLineNetCents } from "@corely/contracts";
+import { invoiceDocumentAmountScale, invoiceDocumentLineNetCents } from "@corely/contracts";
 
 type BillToFields = {
   billToName?: string | null;
@@ -35,6 +35,7 @@ type InvoiceLike = BillToFields & {
   sourceType?: string | null;
   number?: string | null;
   currency: string;
+  documentAmountScale?: number | null;
   dueDate?: Date | null;
   lines: InvoiceLineLike[];
   taxSnapshot?: unknown;
@@ -53,21 +54,21 @@ type MapperInput = {
 export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
   const { invoice, companyName, customMessage, viewInvoiceUrl, locale } = input;
 
-  const subtotalAmountCents = invoice.lines.reduce(
-    (sum, line) => sum + invoiceDocumentLineNetCents(invoice, line),
-    0
-  );
-  const totalAmountCents = subtotalAmountCents + readTaxTotalAmountCents(invoice.taxSnapshot);
+  const lockedTotal = readSnapshotAmount(invoice.taxSnapshot, "totalAmountCents");
+  const totalAmountCents =
+    lockedTotal ??
+    invoice.lines.reduce((sum, line) => sum + invoiceDocumentLineNetCents(invoice, line), 0) +
+      (readSnapshotAmount(invoice.taxSnapshot, "taxTotalAmountCents") ?? 0);
 
-  // Format currency amounts
-  const formatAmount = (amountCents: number): string => {
-    const amount = amountCents / 100;
-    return new Intl.NumberFormat(locale ?? "en-US", {
+  const decimalPlaces = invoiceDocumentAmountScale(invoice);
+  const formatAmount = (amountMinor: number): string => {
+    const isVnd = invoice.currency === "VND";
+    return new Intl.NumberFormat(locale ?? (isVnd ? "vi-VN" : "en-US"), {
       style: "currency",
       currency: invoice.currency.toUpperCase(),
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
+      minimumFractionDigits: decimalPlaces,
+      maximumFractionDigits: decimalPlaces,
+    }).format(amountMinor / 10 ** decimalPlaces);
   };
 
   // Format date
@@ -112,13 +113,12 @@ export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
   };
 }
 
-function readTaxTotalAmountCents(value: unknown): number {
+function readSnapshotAmount(value: unknown, key: "totalAmountCents" | "taxTotalAmountCents") {
   if (!value || typeof value !== "object") {
-    return 0;
+    return undefined;
   }
-
-  const maybeTax = (value as { taxTotalAmountCents?: unknown }).taxTotalAmountCents;
-  return typeof maybeTax === "number" && Number.isFinite(maybeTax) ? maybeTax : 0;
+  const amount = (value as Partial<Record<typeof key, unknown>>)[key];
+  return typeof amount === "number" && Number.isSafeInteger(amount) ? amount : undefined;
 }
 
 function toPaymentDetails(value: unknown): PaymentDetailsLike | undefined {

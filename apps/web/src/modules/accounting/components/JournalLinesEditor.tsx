@@ -1,6 +1,6 @@
 import React, { type FC } from "react";
 import { useTranslation } from "react-i18next";
-import { useFieldArray, type Control } from "react-hook-form";
+import { Controller, useFieldArray, useWatch, type Control } from "react-hook-form";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@corely/ui";
 import { Input } from "@corely/ui";
@@ -8,19 +8,13 @@ import { Label } from "@corely/ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
 import { AccountSelect } from "./AccountSelect";
 import { Money } from "./Money";
-import type { LineDirection } from "@corely/contracts";
+import { MoneyAmountInput } from "@corely/web-shared/shared/components/money-amount-input";
+import type { JournalEntryFormData } from "../schemas/journal-entry.schema";
 
-interface JournalLine {
-  ledgerAccountId: string;
-  direction: LineDirection;
-  amountCents: number;
-  currency: string;
-  lineMemo?: string | null;
-}
+const directions = ["Debit", "Credit"] as const;
 
 interface JournalLinesEditorProps {
-  control: Control<Record<string, unknown>>;
-  fieldName: string;
+  control: Control<JournalEntryFormData>;
   currency: string;
   disabled?: boolean;
 }
@@ -30,34 +24,30 @@ interface JournalLinesEditorProps {
  */
 export const JournalLinesEditor: FC<JournalLinesEditorProps> = ({
   control,
-  fieldName,
   currency,
   disabled = false,
 }) => {
   const { t } = useTranslation();
-  const { fields, append, remove } = useFieldArray<Record<string, JournalLine[]>, string>({
-    control: control as unknown as Control<Record<string, JournalLine[]>>,
-    name: fieldName,
-  });
-
-  const lines = fields as Array<JournalLine & { id: string }>;
+  const { fields, append, remove } = useFieldArray({ control, name: "lines" });
+  const lines = useWatch({ control, name: "lines" }) ?? fields;
+  const digits = currency.toUpperCase() === "VND" ? 0 : 2;
 
   // Calculate totals
   const totalDebits = lines
     .filter((line) => line.direction === "Debit")
-    .reduce((sum, line) => sum + (line.amountCents || 0), 0);
+    .reduce((sum, line) => sum + line.amountCents, 0);
 
   const totalCredits = lines
     .filter((line) => line.direction === "Credit")
-    .reduce((sum, line) => sum + (line.amountCents || 0), 0);
+    .reduce((sum, line) => sum + line.amountCents, 0);
 
   const imbalance = totalDebits - totalCredits;
-  const isBalanced = imbalance === 0 && totalDebits > 0;
+  const isBalanced = imbalance === 0 && totalDebits > 0 && Number.isSafeInteger(totalDebits);
 
   const addLine = () => {
     append({
       ledgerAccountId: "",
-      direction: "Debit" as LineDirection,
+      direction: "Debit",
       amountCents: 0,
       currency,
       lineMemo: undefined,
@@ -83,7 +73,7 @@ export const JournalLinesEditor: FC<JournalLinesEditorProps> = ({
           </p>
         </div>
       ) : (
-        <div className="border rounded-md overflow-hidden">
+        <div className="border rounded-md overflow-x-auto">
           <table className="w-full">
             <thead className="bg-muted">
               <tr>
@@ -106,81 +96,89 @@ export const JournalLinesEditor: FC<JournalLinesEditorProps> = ({
               </tr>
             </thead>
             <tbody>
-              {lines.map((line, index) => (
+              {fields.map((line, index) => (
                 <tr key={line.id} className="border-t">
                   <td className="p-2">
-                    <AccountSelect
-                      value={line.ledgerAccountId}
-                      onValueChange={(value) => {
-                        control._formValues[fieldName][index].ledgerAccountId = value;
-                      }}
-                      disabled={disabled}
-                      placeholder={t("accounting.accountSelect.placeholder")}
+                    <Controller
+                      control={control}
+                      name={`lines.${index}.ledgerAccountId`}
+                      render={({ field }) => (
+                        <AccountSelect
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          disabled={disabled}
+                          placeholder={t("accounting.accountSelect.placeholder")}
+                        />
+                      )}
                     />
                   </td>
                   <td className="p-2">
-                    <Select
-                      value={line.direction}
-                      onValueChange={(value: LineDirection) => {
-                        control._formValues[fieldName][index].direction = value;
-                      }}
-                      disabled={disabled}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Debit">{t("accounting.journalLines.debit")}</SelectItem>
-                        <SelectItem value="Credit">
-                          {t("accounting.journalLines.credit")}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <Controller
+                      control={control}
+                      name={`lines.${index}.direction`}
+                      render={({ field }) => (
+                        <Select
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          disabled={disabled}
+                        >
+                          <SelectTrigger aria-label={t("accounting.journalLines.type")}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Debit">
+                              {t("accounting.journalLines.debit")}
+                            </SelectItem>
+                            <SelectItem value="Credit">
+                              {t("accounting.journalLines.credit")}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
                   </td>
-                  <td className="p-2 text-right">
-                    {line.direction === "Debit" ? (
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={(line.amountCents || 0) / 100}
-                        onChange={(e) => {
-                          const cents = Math.round(parseFloat(e.target.value || "0") * 100);
-                          control._formValues[fieldName][index].amountCents = cents;
-                        }}
-                        disabled={disabled}
-                        className="text-right font-mono"
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">-</span>
-                    )}
-                  </td>
-                  <td className="p-2 text-right">
-                    {line.direction === "Credit" ? (
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={(line.amountCents || 0) / 100}
-                        onChange={(e) => {
-                          const cents = Math.round(parseFloat(e.target.value || "0") * 100);
-                          control._formValues[fieldName][index].amountCents = cents;
-                        }}
-                        disabled={disabled}
-                        className="text-right font-mono"
-                      />
-                    ) : (
-                      <span className="text-muted-foreground">-</span>
-                    )}
-                  </td>
+                  {directions.map((direction) => (
+                    <td key={direction} className="p-2 text-right">
+                      {(lines[index]?.direction ?? line.direction) === direction ? (
+                        <Controller
+                          control={control}
+                          name={`lines.${index}.amountCents`}
+                          render={({ field, fieldState }) => (
+                            <MoneyAmountInput
+                              ref={field.ref}
+                              name={field.name}
+                              amount={field.value}
+                              digits={digits}
+                              onAmountChange={field.onChange}
+                              onBlur={field.onBlur}
+                              disabled={disabled}
+                              aria-invalid={Boolean(fieldState.error)}
+                              aria-label={t(
+                                direction === "Debit"
+                                  ? "accounting.journalLines.debit"
+                                  : "accounting.journalLines.credit"
+                              )}
+                              className="text-right font-mono"
+                            />
+                          )}
+                        />
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
+                    </td>
+                  ))}
                   <td className="p-2">
-                    <Input
-                      value={line.lineMemo || ""}
-                      onChange={(e) => {
-                        control._formValues[fieldName][index].lineMemo = e.target.value;
-                      }}
-                      disabled={disabled}
-                      placeholder={t("accounting.journalLines.memoOptional")}
+                    <Controller
+                      control={control}
+                      name={`lines.${index}.lineMemo`}
+                      render={({ field }) => (
+                        <Input
+                          {...field}
+                          value={field.value ?? ""}
+                          disabled={disabled}
+                          placeholder={t("accounting.journalLines.memoOptional")}
+                        />
+                      )}
                     />
                   </td>
                   <td className="p-2">

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
-import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 import type { InvoiceDto } from "@corely/contracts";
 
 export function InvoiceReceivables({ invoice, locale }: { invoice: InvoiceDto; locale: string }) {
@@ -9,7 +9,7 @@ export function InvoiceReceivables({ invoice, locale }: { invoice: InvoiceDto; l
     return null;
   }
 
-  const money = (cents: number) => formatMoney(cents, locale, invoice.currency);
+  const money = (amount: number) => formatMinorUnitMoney(amount, locale, invoice.currency);
   const deliveryTime = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",

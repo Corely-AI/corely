@@ -76,8 +76,8 @@ export class AccountingPeriodAggregate {
 
     this.props.status = "Closed";
     this.props.closedBy = closedBy;
-    this.props.closedAt = now;
     this.touch(now);
+    this.props.closedAt = this.props.updatedAt;
   }
 
   reopen(now: Date): void {
@@ -96,7 +96,8 @@ export class AccountingPeriodAggregate {
   }
 
   private touch(now: Date): void {
-    this.props.updatedAt = now;
+    // Close timestamps identify reviewed decisions, even if a clock repeats a tick.
+    this.props.updatedAt = new Date(Math.max(now.getTime(), this.props.updatedAt.getTime() + 1));
   }
 
   // Serialization

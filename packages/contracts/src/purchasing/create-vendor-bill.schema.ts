@@ -5,7 +5,7 @@ import { localDateSchema } from "../shared/local-date.schema";
 export const VendorBillLineInputSchema = z.object({
   description: z.string(),
   quantity: z.number().positive(),
-  unitCostCents: z.number().int().nonnegative(),
+  unitCostCents: z.number().int().safe().nonnegative(),
   category: z.string().optional(),
   glAccountId: z.string().optional(),
   taxCode: z.string().optional(),
@@ -24,6 +24,7 @@ export const CreateVendorBillInputSchema = z.object({
   notes: z.string().optional(),
   lineItems: z.array(VendorBillLineInputSchema).min(1),
   purchaseOrderId: z.string().optional(),
+  expectedAmountScale: z.literal(0).nullable().optional(),
   idempotencyKey: z.string().optional(),
 });
 

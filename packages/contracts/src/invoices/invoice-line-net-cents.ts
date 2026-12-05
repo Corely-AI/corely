@@ -1,4 +1,20 @@
 import type { TaxLineResultDto } from "../tax/tax.types";
+import { VietnameseVatSnapshotSchema } from "../tax/vietnamese-vat.schema";
+
+export function invoiceDocumentAmountScale(invoice: {
+  currency: string;
+  documentAmountScale?: number | null;
+  taxSnapshot?: unknown;
+}): 0 | 2 {
+  if (invoice.currency !== "VND") {
+    return 2;
+  }
+  const snapshot = invoice.taxSnapshot as { vietnamVat?: unknown } | null | undefined;
+  const hasWholeDongBasis =
+    invoice.documentAmountScale === 0 ||
+    VietnameseVatSnapshotSchema.safeParse(snapshot?.vietnamVat).success;
+  return hasWholeDongBasis ? 0 : 2;
+}
 
 const secondsPerHour = 3600;
 
@@ -34,7 +50,7 @@ export function invoiceLineNetCents(
     }
   }
 
-  // Round the decimal quantity times integer cents to the nearest cent, with ties rounded up.
+  // Round the line to the nearest currency minor unit, rounding half up.
   const [significand, exponent = "0"] = quantity.toString().split("e");
   const [integer, fraction = ""] = significand.split(".");
   const scale = fraction.length - Number(exponent);

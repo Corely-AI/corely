@@ -2,7 +2,7 @@ import type { LedgerAccountAggregate } from "../../domain/ledger-account.aggrega
 import type { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import type { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
 import type { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
-import type { AccountType, EntryStatus } from "@corely/contracts";
+import type { AccountType, EntryStatus, SourceType } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 
 // Repository ports for Accounting aggregates
@@ -12,7 +12,7 @@ export interface AccountingSettingsRepoPort {
     tenantId: string,
     tx?: TransactionContext
   ): Promise<AccountingSettingsAggregate | null>;
-  save(settings: AccountingSettingsAggregate): Promise<void>;
+  save(settings: AccountingSettingsAggregate, tx?: TransactionContext): Promise<void>;
 }
 
 export interface LedgerAccountRepoPort {
@@ -41,17 +41,27 @@ export interface LedgerAccountRepoPort {
       cursor?: string;
     }
   ): Promise<{ accounts: LedgerAccountAggregate[]; nextCursor: string | null; total: number }>;
-  save(account: LedgerAccountAggregate): Promise<void>;
+  save(account: LedgerAccountAggregate, tx?: TransactionContext): Promise<void>;
   saveMany(accounts: LedgerAccountAggregate[]): Promise<void>;
 }
 
 export interface JournalEntryRepoPort {
-  findById(tenantId: string, entryId: string): Promise<JournalEntryAggregate | null>;
+  findById(
+    tenantId: string,
+    entryId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null>;
   hasInvoiceStockCost(
     tenantId: string,
     invoiceId: string,
     tx?: TransactionContext
   ): Promise<boolean>;
+  findBySource(
+    tenantId: string,
+    sourceType: SourceType,
+    sourceId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null>;
   list(
     tenantId: string,
     filters: {
@@ -64,19 +74,29 @@ export interface JournalEntryRepoPort {
       cursor?: string;
     }
   ): Promise<{ entries: JournalEntryAggregate[]; nextCursor: string | null; total: number }>;
-  save(entry: JournalEntryAggregate, tx?: TransactionContext): Promise<void>;
+  save(
+    entry: JournalEntryAggregate,
+    tx?: TransactionContext,
+    options?: { preserveDraftAmounts?: boolean }
+  ): Promise<void>;
+  saveReversal(entry: JournalEntryAggregate, tx: TransactionContext): Promise<void>;
   delete(tenantId: string, entryId: string): Promise<void>;
 }
 
 export interface AccountingPeriodRepoPort {
-  findById(tenantId: string, periodId: string): Promise<AccountingPeriodAggregate | null>;
+  findById(
+    tenantId: string,
+    periodId: string,
+    tx?: TransactionContext
+  ): Promise<AccountingPeriodAggregate | null>;
   list(tenantId: string): Promise<AccountingPeriodAggregate[]>;
   findPeriodContainingDate(
     tenantId: string,
-    date: string
+    date: string,
+    tx?: TransactionContext
   ): Promise<AccountingPeriodAggregate | null>;
   saveMany(periods: AccountingPeriodAggregate[]): Promise<void>;
-  save(period: AccountingPeriodAggregate): Promise<void>;
+  save(period: AccountingPeriodAggregate, tx?: TransactionContext): Promise<void>;
 }
 
 export const ACCOUNTING_SETTINGS_REPO_PORT = "accounting/settings-repository";

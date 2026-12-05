@@ -1,6 +1,6 @@
 import React from "react";
 import type { WorkspaceNavigationGroup, WorkspaceNavigationItem } from "@corely/contracts";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ChevronRight,
@@ -35,7 +35,7 @@ import {
   resolveNavigationItemLabelKey,
 } from "@corely/web-shared/shared/workspaces/navigation-labels";
 import { useCanManageTenants, useCanReadTenants } from "@corely/web-shared/shared/lib/permissions";
-import { getDocsBaseUrl } from "@corely/web-shared/shared/lib/docs-url";
+import { getDocsUrlForPath } from "@corely/web-shared/shared/lib/docs-url";
 import { useSurfaceId } from "@corely/web-shared/shared/surface";
 import { filterSidebarNavigation } from "./sidebar-navigation";
 
@@ -120,7 +120,8 @@ export function AppSidebar({
   };
 
   const unknownLabel = t("common.unknown");
-  const docsUrl = getDocsBaseUrl(i18n.language);
+  const { pathname } = useLocation();
+  const docsUrl = getDocsUrlForPath(pathname, i18n.language);
 
   return (
     <aside

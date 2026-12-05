@@ -1,7 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createIdempotencyKey } from "@corely/api-client";
-import type { InvoiceDto } from "@corely/contracts";
+import {
+  currencyMinorUnitDigits,
+  invoiceAmountLimit,
+  type InvoiceDto,
+  type InvoiceReceiptChannel,
+} from "@corely/contracts";
 import { useOptionalAuth } from "@corely/web-shared/lib/auth-provider";
+import {
+  formatMinorUnitDecimal,
+  parseMinorUnitDecimal,
+} from "@corely/web-shared/shared/lib/money-amount";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -30,11 +39,15 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
   const [paymentNote, setPaymentNote] = useState("");
   const [settlementKind, setSettlementKind] = useState<SettlementKind>("payment");
   const [creditReference, setCreditReference] = useState("");
+  const [receiptChannel, setReceiptChannel] = useState<InvoiceReceiptChannel>();
   const inFlight = useRef(false);
   const generation = useRef(0);
   const identity = JSON.stringify([actorId, keys.detail(invoice?.id ?? "")]);
   const dueCents = invoice?.totals.dueCents ?? 0;
-  const timeZone = invoice?.receivablesTimeZone ?? "UTC";
+  const currency = invoice?.currency ?? "EUR";
+  const digits = currencyMinorUnitDigits(currency);
+  const ledgerLinked = Boolean(invoice?.accountingTrace);
+  const timeZone = ledgerLinked ? "Asia/Ho_Chi_Minh" : (invoice?.receivablesTimeZone ?? "UTC");
 
   useLayoutEffect(() => {
     inFlight.current = false;
@@ -45,13 +58,15 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
     setPaymentNote("");
     setSettlementKind("payment");
     setCreditReference("");
+    setReceiptChannel(undefined);
     return () => {
       generation.current++;
     };
   }, [identity]);
 
   const openDialog = useCallback(() => {
-    setPaymentAmount(dueCents > 0 ? (dueCents / 100).toFixed(2) : "");
+    setSettlementKind("payment");
+    setPaymentAmount(dueCents > 0 ? formatMinorUnitDecimal(dueCents, digits) : "");
     setPaymentDate(
       new Intl.DateTimeFormat("en-CA", {
         timeZone,
@@ -61,7 +76,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       }).format(new Date())
     );
     setOpen(true);
-  }, [dueCents, timeZone]);
+  }, [dueCents, digits, timeZone]);
 
   const onOpenChange = (nextOpen: boolean) => {
     if (!inFlight.current) {
@@ -73,11 +88,15 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
     if (!invoice || inFlight.current) {
       return;
     }
-    const amount = paymentAmount.trim();
-    const [whole, fraction = ""] = amount.split(".");
-    const amountCents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-    if (!/^\d+(\.\d{1,2})?$/.test(amount) || amountCents <= 0 || amountCents > 2_147_483_647) {
-      toast.error(t("invoices.errors.invalidAmount"));
+    const amountCents = parseMinorUnitDecimal(paymentAmount, digits);
+    if (
+      amountCents === undefined ||
+      amountCents <= 0 ||
+      amountCents > invoiceAmountLimit(currency)
+    ) {
+      toast.error(
+        t(currency === "VND" ? "invoices.invalidWholeDongPayment" : "invoices.errors.invalidAmount")
+      );
       return;
     }
     const approvedCredit = settlementKind === "credit" ? creditReference.trim() : undefined;
@@ -85,12 +104,19 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       toast.error(t("invoices.receivables.invalidCredit"));
       return;
     }
+    if (ledgerLinked && (!receiptChannel || !paymentDate)) {
+      toast.error(t("invoices.accounting.receiptDetailsRequired"));
+      return;
+    }
     const payload = {
       invoiceId: invoice.id,
       amountCents,
-      paidAt: paymentDate ? new Date(paymentDate).toISOString() : undefined,
+      paidAt: paymentDate
+        ? new Date(ledgerLinked ? `${paymentDate}T00:00:00+07:00` : paymentDate).toISOString()
+        : undefined,
       note: paymentNote || undefined,
       creditReference: approvedCredit,
+      receiptChannel: ledgerLinked ? receiptChannel : undefined,
     };
     const intent = JSON.stringify([identity, payload]);
     const intents = settlementIntents.get(queryClient) ?? new Map<string, SettlementIntent>();
@@ -127,6 +153,7 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       setPaymentNote("");
       setCreditReference("");
       setSettlementKind("payment");
+      setReceiptChannel(undefined);
       toast.success(t("common.success"));
     } catch (error) {
       if (generation.current === submittedGeneration) {
@@ -150,11 +177,14 @@ export function useInvoiceSettlement(invoice: InvoiceDto | undefined) {
       paymentNote,
       settlementKind,
       creditReference,
+      receiptChannel,
+      ledgerLinked,
       onPaymentAmountChange: setPaymentAmount,
       onPaymentDateChange: setPaymentDate,
       onPaymentNoteChange: setPaymentNote,
       onSettlementKindChange: setSettlementKind,
       onCreditReferenceChange: setCreditReference,
+      onReceiptChannelChange: setReceiptChannel,
       onSave,
       isProcessing,
       dueCents,

@@ -12,6 +12,7 @@ model TaxProfile {
   vatEnabled            Boolean             @default(true)
   vatId                 String?
   currency              String              @default("EUR") @db.VarChar(3)
+  vietnamVat            Json?               @db.JsonB
   filingFrequency       VatFilingFrequency
   taxYearStartMonth     Int?
   vatAccountingMethod   VatAccountingMethod @default(IST)
@@ -121,6 +122,9 @@ model TaxSnapshot {
   subtotalAmountCents Int
   taxTotalAmountCents Int
   totalAmountCents    Int
+  subtotalAmountMinor Decimal? @db.Decimal(16, 0)
+  taxTotalAmountMinor Decimal? @db.Decimal(16, 0)
+  totalAmountMinor    Decimal? @db.Decimal(16, 0)
 
   // Full breakdown stored as JSON
   breakdownJson String @db.Text // stringified TaxBreakdownDto

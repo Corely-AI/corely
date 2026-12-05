@@ -5,6 +5,7 @@ import React, { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { LoadingSkeleton, Card, CardContent, Button } from "@corely/ui";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 
 type AuditEntry = {
   title: string;
@@ -77,7 +78,7 @@ export default function InvoiceAuditPage() {
       ...((invoice.payments ?? []).map((payment) => ({
         title: "Payment recorded",
         timestamp: payment.paidAt,
-        detail: `${(payment.amountCents / 100).toFixed(2)} ${invoice.currency}`,
+        detail: formatMinorUnitMoney(payment.amountCents, undefined, invoice.currency),
       })) satisfies AuditEntry[]),
       ...(invoice.updatedAt !== invoice.createdAt
         ? [

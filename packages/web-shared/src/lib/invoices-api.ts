@@ -28,6 +28,15 @@ import type {
   InvoiceAppointmentSources,
   InvoiceAppointmentSuggestion,
   InvoiceAppointmentSuggestionInput,
+  VietnameseVatProfile,
+  VietnameseEInvoicePrepareReplacementInput,
+  VietnameseEInvoiceReviewInput,
+  VietnameseEInvoiceSettingsInput,
+} from "@corely/contracts";
+import {
+  CancelInvoiceOutputSchema,
+  VietnameseEInvoiceSettingsSchema,
+  VietnameseEInvoiceViewSchema,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
@@ -39,6 +48,83 @@ export type InvoicePdfResponse = RequestInvoicePdfOutput & {
 
 export class InvoicesApi {
   constructor(private readonly http: FeatureHttpClient = apiClient) {}
+
+  async getVietnameseVatProfile(taxDate: string, signal?: AbortSignal) {
+    const output = await this.http.request<{ profile: VietnameseVatProfile | null }>(
+      `/invoices/vietnam-vat/profile?at=${encodeURIComponent(taxDate)}`,
+      { method: "GET" },
+      { signal }
+    );
+    return output.profile;
+  }
+
+  async getVietnameseEInvoice(id: string, signal?: AbortSignal) {
+    const data = await this.http.request(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice`,
+      { method: "GET" },
+      { signal }
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async reviewVietnameseEInvoice(id: string, input: VietnameseEInvoiceReviewInput) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/review`,
+      input
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async submitVietnameseEInvoice(id: string, idempotencyKey: string) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/submit`,
+      {},
+      { idempotencyKey }
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async reconcileVietnameseEInvoice(id: string, retryUnseen = false) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/reconcile`,
+      retryUnseen ? { retryUnseen: true } : {}
+    );
+    return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async prepareVietnameseEInvoiceReplacement(
+    id: string,
+    input: VietnameseEInvoicePrepareReplacementInput
+  ) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/prepare-replacement`,
+      input
+    );
+    return CancelInvoiceOutputSchema.parse(data).invoice;
+  }
+
+  async downloadVietnameseEInvoiceXml(id: string): Promise<Blob> {
+    const response = await this.http.request<Response>(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/xml`,
+      { method: "GET" },
+      { parseJson: false }
+    );
+    return response.blob();
+  }
+
+  async getVietnameseEInvoiceSettings(signal?: AbortSignal) {
+    const data = await this.http.request(
+      "/invoices/vietnam-einvoice/settings",
+      { method: "GET" },
+      { signal }
+    );
+    return VietnameseEInvoiceSettingsSchema.parse(data);
+  }
+
+  async updateVietnameseEInvoiceSettings(input: VietnameseEInvoiceSettingsInput) {
+    const data = await this.http.put("/invoices/vietnam-einvoice/settings", input);
+    return VietnameseEInvoiceSettingsSchema.parse(data);
+  }
 
   getAppointmentSources(day: string) {
     return this.http.get<InvoiceAppointmentSources>(
@@ -229,16 +315,20 @@ export class InvoicesApi {
   /**
    * Cancel invoice
    */
-  async cancelInvoice(id: string, reason?: string): Promise<InvoiceDto> {
-    const result = await this.http.post<{ invoice: InvoiceDto }>(
+  async cancelInvoice(
+    id: string,
+    reason?: string,
+    accountingCorrectionDate?: string
+  ): Promise<InvoiceDto> {
+    const result = await this.http.post<InvoiceDto | { invoice: InvoiceDto }>(
       `/invoices/${id}/cancel`,
-      { reason },
+      { reason, accountingCorrectionDate },
       {
         idempotencyKey: this.http.generateIdempotencyKey(),
         correlationId: this.http.generateCorrelationId(),
       }
     );
-    return result.invoice;
+    return "invoice" in result ? result.invoice : result;
   }
 
   /**

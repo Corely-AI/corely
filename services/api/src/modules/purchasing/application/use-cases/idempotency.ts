@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type {
   IdempotencyStoragePort,
   StoredResponse,
@@ -8,12 +9,13 @@ export const getIdempotentResult = async <T>(params: {
   actionKey: string;
   tenantId: string;
   idempotencyKey?: string;
+  transaction?: TransactionContext;
 }): Promise<T | null> => {
-  const { idempotency, actionKey, tenantId, idempotencyKey } = params;
+  const { idempotency, actionKey, tenantId, idempotencyKey, transaction } = params;
   if (!idempotencyKey) {
     return null;
   }
-  const cached = await idempotency.get(actionKey, tenantId, idempotencyKey);
+  const cached = await idempotency.get(actionKey, tenantId, idempotencyKey, transaction);
   if (!cached) {
     return null;
   }
@@ -27,8 +29,10 @@ export const storeIdempotentResult = async (params: {
   idempotencyKey?: string;
   body: unknown;
   statusCode?: number;
+  transaction?: TransactionContext;
 }): Promise<void> => {
-  const { idempotency, actionKey, tenantId, idempotencyKey, body, statusCode } = params;
+  const { idempotency, actionKey, tenantId, idempotencyKey, body, statusCode, transaction } =
+    params;
   if (!idempotencyKey) {
     return;
   }
@@ -36,5 +40,5 @@ export const storeIdempotentResult = async (params: {
     statusCode: statusCode ?? 200,
     body,
   };
-  await idempotency.store(actionKey, tenantId, idempotencyKey, response);
+  await idempotency.store(actionKey, tenantId, idempotencyKey, response, transaction);
 };

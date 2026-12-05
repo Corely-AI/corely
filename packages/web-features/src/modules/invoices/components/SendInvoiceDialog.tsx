@@ -13,7 +13,7 @@ import { Input } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { useTranslation } from "react-i18next";
-import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 
 interface SendInvoiceDialogProps {
   open: boolean;
@@ -55,7 +55,11 @@ export function SendInvoiceDialog({
         isReminder
           ? t("invoices.receivables.reminderMessage", {
               number: invoice.number ?? "",
-              amount: formatMoney(invoice.totals.dueCents, t("common.locale"), invoice.currency),
+              amount: formatMinorUnitMoney(
+                invoice.totals.dueCents,
+                t("common.locale"),
+                invoice.currency
+              ),
             })
           : ""
       );

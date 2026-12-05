@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import {
   CreatePurchaseOrderInputSchema,
@@ -26,6 +37,7 @@ import {
   ListSuppliersInputSchema,
 } from "@corely/contracts";
 import { PurchasingApplication } from "../../application/purchasing.application";
+import { resolveIdempotencyKey } from "../../../../shared/http/usecase-mappers";
 import { buildUseCaseContext, mapResultToHttp } from "./http-mappers";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
@@ -36,6 +48,13 @@ import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../p
 @RequireWorkspaceCapability("purchasing.purchaseOrders")
 export class PurchasingController {
   constructor(private readonly app: PurchasingApplication) {}
+
+  @Get("vendor-bill-money-basis")
+  @Header("Cache-Control", "private, no-store")
+  @RequirePermission("purchasing.read")
+  async getVendorBillMoneyBasis(@Req() req: Request) {
+    return this.app.getVendorBillMoneyBasis(buildUseCaseContext(req));
+  }
 
   // ===== Suppliers =====
   @Get("suppliers")
@@ -215,7 +234,10 @@ export class PurchasingController {
   async recordBillPayment(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = RecordBillPaymentInputSchema.parse({ ...(body as object), vendorBillId: id });
     const ctx = buildUseCaseContext(req);
-    const result = await this.app.recordBillPayment.execute(input, ctx);
+    const result = await this.app.recordBillPayment.execute(
+      { ...input, idempotencyKey: input.idempotencyKey || resolveIdempotencyKey(req) },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 

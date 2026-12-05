@@ -84,6 +84,8 @@ import { CoachingEngagementsModule } from "../../../../coaching-engagements";
 import { PartyModule } from "../../../../party";
 import { DocumentsModule } from "../../../../documents";
 import { InvoicesModule } from "../../../../invoices/invoices.module";
+import { VietnameseEInvoiceModule } from "../../../../invoices/vietnamese-einvoice.module";
+import { VietnameseEInvoiceJobHandler } from "../../../../invoices/adapters/vietnamese-einvoice-job.handler";
 import { CoachingBookingRequestedHandler } from "../coaching/handlers/coaching-booking-requested.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
@@ -116,6 +118,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     PartyModule,
     DocumentsModule,
     InvoicesModule,
+    VietnameseEInvoiceModule,
     CoachingWorkerModule,
     SignModule,
     SupplierInvoiceRequestModule,
@@ -186,6 +189,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         env: EnvService,
         invoiceHandler: InvoiceEmailRequestedHandler,
         invoicePdfHandler: InvoicePdfRenderRequestedHandler,
+        vietnameseEInvoiceHandler: VietnameseEInvoiceJobHandler,
         cashEntryHandler: CashEntryCreatedHandler,
         issueTranscriptionHandler: IssueTranscriptionRequestedHandler,
         taxReportPdfHandler: TaxReportPdfRequestedHandler,
@@ -250,6 +254,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           ...signRecordedHandlers,
           invoiceHandler,
           invoicePdfHandler,
+          vietnameseEInvoiceHandler,
           cashEntryHandler,
           issueTranscriptionHandler,
           taxReportPdfHandler,
@@ -275,6 +280,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         EnvService,
         InvoiceEmailRequestedHandler,
         InvoicePdfRenderRequestedHandler,
+        VietnameseEInvoiceJobHandler,
         CashEntryCreatedHandler,
         IssueTranscriptionRequestedHandler,
         TaxReportPdfRequestedHandler,

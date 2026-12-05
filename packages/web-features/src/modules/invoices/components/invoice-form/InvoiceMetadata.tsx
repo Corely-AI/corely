@@ -7,15 +7,28 @@ import { Button } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { Input } from "@corely/ui";
 import { Calendar } from "@corely/ui";
-import { Popover, PopoverContent, PopoverTrigger } from "@corely/ui";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@corely/ui";
 import { cn } from "@corely/web-shared/shared/lib/utils";
 import { type InvoiceFormData } from "../../schemas/invoice-form.schema";
 
 interface InvoiceMetadataProps {
   onGenerateInvoiceNumber: () => string;
+  currencyReadOnly?: boolean;
 }
 
-export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProps) {
+export function InvoiceMetadata({
+  onGenerateInvoiceNumber,
+  currencyReadOnly = false,
+}: InvoiceMetadataProps) {
   const { t, i18n } = useTranslation();
   const {
     register,
@@ -26,6 +39,7 @@ export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProp
   } = useFormContext<InvoiceFormData>();
   const serviceStart = watch("serviceDateStart");
   const serviceEnd = watch("serviceDateEnd");
+  const hasPricedLines = watch("lineItems").some(({ unitPriceCents }) => unitPriceCents !== 0);
   const setServicePeriod = (range?: { from?: Date; to?: Date }) => {
     setValue("serviceDateStart", range?.from, { shouldDirty: true });
     setValue("serviceDateEnd", range?.to, { shouldDirty: true });
@@ -33,6 +47,45 @@ export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProp
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="space-y-2">
+        <Label htmlFor="invoice-currency" className="text-xs text-muted-foreground uppercase">
+          {t("common.currencyLabel")}
+        </Label>
+        <Controller
+          control={control}
+          name="currency"
+          render={({ field }) => (
+            <Select
+              value={field.value}
+              onValueChange={field.onChange}
+              disabled={currencyReadOnly || hasPricedLines}
+            >
+              <SelectTrigger
+                id="invoice-currency"
+                ref={field.ref}
+                aria-describedby={
+                  hasPricedLines && !currencyReadOnly ? "invoice-currency-help" : undefined
+                }
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[...new Set(["EUR", "VND", field.value])].map((currency) => (
+                  <SelectItem key={currency} value={currency}>
+                    {currency}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        />
+        {hasPricedLines && !currencyReadOnly && (
+          <p id="invoice-currency-help" className="text-xs text-muted-foreground">
+            {t("invoices.clearRatesToChangeCurrency")}
+          </p>
+        )}
+      </div>
+
       {/* Invoice date */}
       <div className="space-y-2">
         <Label className="text-xs text-muted-foreground uppercase">
@@ -117,6 +170,9 @@ export function InvoiceMetadata({ onGenerateInvoiceNumber }: InvoiceMetadataProp
             )}
           </PopoverContent>
         </Popover>
+        {watch("currency") === "VND" && (
+          <p className="text-xs text-muted-foreground">{t("invoices.vietnameseVat.serviceDate")}</p>
+        )}
       </div>
 
       {/* Invoice number */}

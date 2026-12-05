@@ -14,6 +14,10 @@ import type {
   CreateVendorBillInput,
   CreateVendorBillOutput,
   VendorBillDto,
+  GetVendorBillVatReviewOutput,
+  RecordVendorBillVatReviewInput,
+  VendorBillVatReview,
+  VendorBillMoneyBasis,
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
@@ -40,6 +44,22 @@ import type {
 import { apiClient } from "./api-client";
 
 export class PurchasingApi {
+  getVietnameseVatReview(billId: string): Promise<GetVendorBillVatReviewOutput> {
+    return apiClient.get(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/vietnam-vat-review`
+    );
+  }
+
+  recordVietnameseVatReview(
+    billId: string,
+    input: RecordVendorBillVatReviewInput
+  ): Promise<VendorBillVatReview> {
+    return apiClient.post(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/vietnam-vat-review`,
+      input
+    );
+  }
+
   getSupplierInvoiceRequest(
     orderId: string,
     workspaceId: string,
@@ -73,6 +93,10 @@ export class PurchasingApi {
 
   getVendorBillOriginal(billId: string): Promise<VendorBillOriginal> {
     return apiClient.get(`/purchasing/invoice-email/bills/${encodeURIComponent(billId)}/original`);
+  }
+
+  getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {
+    return apiClient.get("/purchasing/vendor-bill-money-basis");
   }
 
   async listSuppliers(params?: ListSuppliersInput): Promise<ListSuppliersOutput> {
@@ -338,7 +362,7 @@ export class PurchasingApi {
       `/purchasing/vendor-bills/${input.vendorBillId}/payments`,
       input,
       {
-        idempotencyKey: apiClient.generateIdempotencyKey(),
+        idempotencyKey: input.idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),
       }
     );

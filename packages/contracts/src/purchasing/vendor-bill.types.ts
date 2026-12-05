@@ -11,6 +11,9 @@ export const VendorBillStatusSchema = z.enum([
 ]);
 export type VendorBillStatus = z.infer<typeof VendorBillStatusSchema>;
 
+export const VendorBillMoneyBasisSchema = z.object({ wholeDongForVnd: z.boolean() });
+export type VendorBillMoneyBasis = z.infer<typeof VendorBillMoneyBasisSchema>;
+
 export const BillPaymentMethodSchema = z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]);
 export type BillPaymentMethod = z.infer<typeof BillPaymentMethodSchema>;
 
@@ -18,7 +21,7 @@ export const VendorBillLineItemSchema = z.object({
   id: z.string(),
   description: z.string(),
   quantity: z.number().positive(),
-  unitCostCents: z.number().int().nonnegative(),
+  unitCostCents: z.number().int().safe().nonnegative(),
   category: z.string().optional(),
   glAccountId: z.string().optional(),
   taxCode: z.string().optional(),
@@ -27,18 +30,18 @@ export const VendorBillLineItemSchema = z.object({
 export type VendorBillLineItemDto = z.infer<typeof VendorBillLineItemSchema>;
 
 export const VendorBillTotalsSchema = z.object({
-  subtotalCents: z.number().int(),
-  taxCents: z.number().int(),
-  totalCents: z.number().int(),
-  paidCents: z.number().int(),
-  dueCents: z.number().int(),
+  subtotalCents: z.number().int().safe(),
+  taxCents: z.number().int().safe(),
+  totalCents: z.number().int().safe(),
+  paidCents: z.number().int().safe(),
+  dueCents: z.number().int().safe(),
 });
 export type VendorBillTotalsDto = z.infer<typeof VendorBillTotalsSchema>;
 
 export const BillPaymentSchema = z.object({
   id: z.string(),
   vendorBillId: z.string(),
-  amountCents: z.number().int().positive(),
+  amountCents: z.number().int().safe().positive(),
   currency: z.string(),
   paymentDate: localDateSchema,
   method: BillPaymentMethodSchema,
@@ -62,6 +65,8 @@ export const VendorBillDtoSchema = z.object({
   billDate: localDateSchema.nullable(),
   dueDate: localDateSchema.nullable(),
   currency: z.string().nullable(),
+  amountScale: z.literal(0).nullable().optional(),
+  pendingWholeDongBasis: z.boolean().optional(),
   paymentTerms: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   lineItems: z.array(VendorBillLineItemSchema),
