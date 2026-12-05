@@ -25,6 +25,7 @@ describe.skipIf(!database)("Vietnamese e-invoice cancellation and claims in Post
   const legalEntityId = randomUUID();
   const claimed = { tenantId, workspaceId, invoiceId: randomUUID() };
   const canceled = { tenantId, workspaceId, invoiceId: randomUUID() };
+  const accepted = { tenantId, workspaceId, invoiceId: randomUUID() };
   const series = "1C26TXX";
   let prisma: PrismaService;
 
@@ -196,5 +197,129 @@ describe.skipIf(!database)("Vietnamese e-invoice cancellation and claims in Post
     expect(await records.get(canceled)).toMatchObject({ attemptCount: 0 });
     expect(provider.submit).toHaveBeenCalledTimes(1);
     expect(provider.lookup).not.toHaveBeenCalled();
+  });
+
+  it("prepares an accepted archived invoice only through the separate replacement action", async () => {
+    const records = new PrismaVietnameseEInvoiceRecordsAdapter(
+      prisma,
+      new PrismaExtKvAdapter(prisma)
+    );
+    const invoices = new PrismaInvoiceRepoAdapter(prisma);
+    const unitOfWork = new PrismaUnitOfWork(prisma);
+    const audit = new PrismaAuditAdapter(prisma);
+    const cancel = new CancelInvoiceUseCase({
+      logger: new NoopLogger(),
+      invoiceRepo: invoices,
+      eInvoices: records,
+      clock: new FixedClock(now),
+      audit,
+      unitOfWork,
+    });
+    await prisma.invoice.create({
+      data: {
+        id: accepted.invoiceId,
+        tenantId: workspaceId,
+        legalEntityId,
+        customerPartyId: "fixture-buyer",
+        status: "ISSUED",
+        number: "SYNTHETIC-ELECTRONIC",
+        currency: "VND",
+        issuedAt: now,
+      },
+    });
+    const xml = { sha256: "a".repeat(64), sizeBytes: 120, capturedAt: now.toISOString() };
+    const authority = {
+      transactionId: "FIXTURE",
+      authorityCode: "REFERENCE",
+      series,
+      number: "00000120",
+      issueDate: "2026-11-28",
+    };
+    await unitOfWork.withinTransaction(async (tx) => {
+      await records.lock(accepted, tx);
+      await records.save(
+        accepted,
+        {
+          status: {
+            provider: "MISA_MEINVOICE",
+            status: "ACCEPTED",
+            invoiceId: accepted.invoiceId,
+            refId: accepted.invoiceId,
+            reviewedAt: now.toISOString(),
+            xml,
+            authority,
+          },
+          legalEntityId,
+          fingerprint: "fixture",
+          reviewedBy: userId,
+          attemptCount: 1,
+          payload: {
+            refId: accepted.invoiceId,
+            issueDate: "2026-11-28",
+            series,
+            seller,
+            buyer,
+            paymentMethod: "BANK_TRANSFER",
+            subtotal: 100,
+            tax: 8,
+            total: 108,
+            totalAmountInWords: "Fixture",
+            lines: [],
+          },
+        },
+        tx
+      );
+    });
+
+    const ctx = { tenantId, workspaceId, userId };
+    const input = { reason: "Replace incorrect buyer details", reversalDate: "2026-11-28" };
+    const proof = { legalEntityId, xmlSha256: xml.sha256 };
+    const prepare = () =>
+      cancel.prepareElectronicReplacement(accepted.invoiceId, input, proof, ctx);
+
+    expect(await cancel.execute({ invoiceId: accepted.invoiceId }, ctx)).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    await expect(
+      cancel.prepareElectronicReplacement(
+        accepted.invoiceId,
+        input,
+        { ...proof, xmlSha256: "b".repeat(64) },
+        ctx
+      )
+    ).rejects.toThrow(/archived XML/);
+    vi.spyOn(audit, "log").mockRejectedValueOnce(new Error("Fixture audit unavailable"));
+    await expect(prepare()).rejects.toThrow("Fixture audit unavailable");
+    expect((await invoices.findById(workspaceId, accepted.invoiceId))?.status).toBe("ISSUED");
+    expect((await records.get(accepted))?.replacementPreparation).toBeUndefined();
+
+    const [prepared, concurrentRetry] = await Promise.all([prepare(), prepare()]);
+    expect(unwrap(prepared).invoice).toMatchObject({
+      status: "CANCELED",
+      number: "SYNTHETIC-ELECTRONIC",
+    });
+    expect(unwrap(concurrentRetry).invoice).toEqual(unwrap(prepared).invoice);
+    expect(unwrap(await prepare()).invoice.status).toBe("CANCELED");
+    expect(
+      await cancel.execute({ invoiceId: accepted.invoiceId, reason: "Soft delete" }, ctx)
+    ).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    expect(await records.get(accepted)).toMatchObject({
+      status: { status: "ACCEPTED", xml, authority },
+      replacementPreparation: { ...input, preparedBy: userId, preparedAt: now.toISOString() },
+    });
+    await expect(
+      cancel.prepareElectronicReplacement(
+        accepted.invoiceId,
+        { ...input, reason: "Different replacement decision" },
+        proof,
+        ctx
+      )
+    ).rejects.toThrow(/different replacement decision/);
+    expect(
+      await prisma.auditLog.count({
+        where: { entityId: accepted.invoiceId, action: "invoice.vn-einvoice.replacement-prepared" },
+      })
+    ).toBe(1);
   });
 });

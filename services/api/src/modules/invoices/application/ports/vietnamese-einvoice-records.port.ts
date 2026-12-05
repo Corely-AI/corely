@@ -1,4 +1,8 @@
-import type { VietnameseEInvoiceSettingsInput, VietnameseEInvoiceStatus } from "@corely/contracts";
+import type {
+  VietnameseEInvoicePrepareReplacementInput,
+  VietnameseEInvoiceSettingsInput,
+  VietnameseEInvoiceStatus,
+} from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { VietnameseEInvoiceProviderInput } from "./vietnamese-einvoice-provider.port";
 
@@ -16,6 +20,10 @@ export type VietnameseEInvoiceRecord = {
   lastAttemptAt?: string;
   transactionId?: string;
   providerNumber?: string;
+  replacementPreparation?: VietnameseEInvoicePrepareReplacementInput & {
+    preparedBy: string;
+    preparedAt: string;
+  };
 };
 
 export abstract class VietnameseEInvoiceRecordsPort {

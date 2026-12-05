@@ -103,14 +103,19 @@ export class VietnameseEInvoiceWorkflowService {
 
   async getView(
     owner: VietnameseEInvoiceOwner,
-    canIssue: boolean
+    canIssue: boolean,
+    canVoid = false
   ): Promise<VietnameseEInvoiceView> {
     const entity = await this.settings.requireEligibleEntity(owner);
     const invoice = await this.requireInvoice(owner, entity.legalEntityId);
     const configuration = await this.records.getSettings(owner);
     const settings = this.settings.view(owner, entity.legalEntityId, entity.taxCode, configuration);
     const record = await this.records.get(owner);
-    if (invoice.status === "CANCELED" && !record?.attemptCount) {
+    if (
+      invoice.status === "CANCELED" &&
+      !record?.attemptCount &&
+      record?.status.status !== "ACCEPTED"
+    ) {
       throw new NotFoundError("Electronic submission was never started for this invoice.");
     }
     const fingerprint = eInvoiceFingerprint(invoice, configuration);
@@ -126,6 +131,19 @@ export class VietnameseEInvoiceWorkflowService {
         review: null,
         canIssue: canIssue && invoice.status !== "CANCELED",
         canResume: record.status.status === "SUBMITTED" && record.attemptCount === 0,
+        canPrepareReplacement:
+          canIssue &&
+          canVoid &&
+          settings.enabled &&
+          settings.providerAvailable &&
+          (invoice.status === "ISSUED" || invoice.status === "SENT") &&
+          Boolean(invoice.number && invoice.issuedAt) &&
+          invoice.payments.length === 0 &&
+          invoice.credits.length === 0 &&
+          record.legalEntityId === entity.legalEntityId &&
+          record.status.status === "ACCEPTED" &&
+          Boolean(record.status.xml && record.status.authority?.number) &&
+          !record.status.replacedByInvoiceId,
       };
     }
 
@@ -336,12 +354,44 @@ export class VietnameseEInvoiceWorkflowService {
     if (!record?.status.xml || record.legalEntityId !== entity.legalEntityId) {
       throw new NotFoundError("The accepted provider XML is not yet available.");
     }
-    const bytes = await this.xml.read(owner);
+    return this.readVerifiedArchive(owner, record.status.xml);
+  }
+
+  async verifyOriginalForReplacement(owner: VietnameseEInvoiceOwner) {
+    const entity = await this.settings.requireEligibleEntity(owner);
+    await this.requireInvoice(owner, entity.legalEntityId);
+    const record = await this.records.get(owner);
     if (
-      !bytes ||
-      bytes.byteLength !== record.status.xml.sizeBytes ||
-      sha256(bytes) !== record.status.xml.sha256
+      !record ||
+      record.legalEntityId !== entity.legalEntityId ||
+      record.status.status !== "ACCEPTED" ||
+      !record.status.xml ||
+      !record.status.authority?.number
     ) {
+      throw new ConflictError("An accepted original with archived XML is required.");
+    }
+    if (!record.replacementPreparation) {
+      const configuration = await this.records.getSettings(owner);
+      const settings = this.settings.view(
+        owner,
+        entity.legalEntityId,
+        entity.taxCode,
+        configuration
+      );
+      if (!settings.enabled || !settings.providerAvailable) {
+        throw new ConflictError("Enable the verified MISA sandbox before preparing a replacement.");
+      }
+    }
+    await this.readVerifiedArchive(owner, record.status.xml);
+    return { legalEntityId: entity.legalEntityId, xmlSha256: record.status.xml.sha256 };
+  }
+
+  private async readVerifiedArchive(
+    owner: VietnameseEInvoiceOwner,
+    archive: { sha256: string; sizeBytes: number }
+  ) {
+    const bytes = await this.xml.read(owner);
+    if (!bytes || bytes.byteLength !== archive.sizeBytes || sha256(bytes) !== archive.sha256) {
       throw new ConflictError("The archived XML did not pass its integrity check.");
     }
     return bytes;

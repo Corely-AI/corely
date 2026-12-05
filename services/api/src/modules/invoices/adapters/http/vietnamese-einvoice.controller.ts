@@ -12,11 +12,12 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import {
+  VietnameseEInvoicePrepareReplacementInputSchema,
   VietnameseEInvoiceReconcileInputSchema,
   VietnameseEInvoiceReviewInputSchema,
   VietnameseEInvoiceSettingsInputSchema,
 } from "@corely/contracts";
-import { ForbiddenError } from "@corely/kernel";
+import { ForbiddenError, isErr } from "@corely/kernel";
 import type { Response } from "express";
 import { z } from "zod";
 import { buildUseCaseContext } from "../../../../shared/http/usecase-mappers";
@@ -30,9 +31,11 @@ import {
 } from "../../../identity/adapters/http/rbac.guard";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { VietnameseEInvoiceWorkflowService } from "../../application/services/vietnamese-einvoice-workflow.service";
+import { InvoicesApplication } from "../../application/invoices.application";
 
 const readPermission = "sales.invoices.read";
 const issuePermission = "sales.invoices.issue";
+const voidPermission = "sales.invoices.void";
 const settingsPermission = "accounting.setup.manage";
 
 function member(request: ContextAwareRequest) {
@@ -48,7 +51,10 @@ function member(request: ContextAwareRequest) {
 @RequireApp("invoices")
 @AllowSurfaces("platform", "app")
 export class VietnameseEInvoiceController {
-  constructor(private readonly workflow: VietnameseEInvoiceWorkflowService) {}
+  constructor(
+    private readonly workflow: VietnameseEInvoiceWorkflowService,
+    private readonly invoices: InvoicesApplication
+  ) {}
 
   @Get("vietnam-einvoice/settings")
   @AllowSurfaces("platform")
@@ -74,8 +80,31 @@ export class VietnameseEInvoiceController {
   get(@Req() request: ContextAwareRequest, @Param("invoiceId") invoiceId: string) {
     return this.workflow.getView(
       { ...member(request), invoiceId },
-      hasAuthorizedPermission(request, issuePermission)
+      hasAuthorizedPermission(request, issuePermission),
+      hasAuthorizedPermission(request, voidPermission)
     );
+  }
+
+  @Post(":invoiceId/vietnam-einvoice/prepare-replacement")
+  @RequirePermission(readPermission, issuePermission, voidPermission)
+  async prepareReplacement(
+    @Req() request: ContextAwareRequest,
+    @Param("invoiceId") invoiceId: string,
+    @Body() body: unknown
+  ) {
+    const principal = member(request);
+    const input = VietnameseEInvoicePrepareReplacementInputSchema.parse(body);
+    const proof = await this.workflow.verifyOriginalForReplacement({ ...principal, invoiceId });
+    const result = await this.invoices.cancelInvoice.prepareElectronicReplacement(
+      invoiceId,
+      input,
+      proof,
+      buildUseCaseContext(request)
+    );
+    if (isErr(result)) {
+      throw result.error;
+    }
+    return result.value;
   }
 
   @Post(":invoiceId/vietnam-einvoice/review")
