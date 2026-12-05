@@ -191,10 +191,14 @@ describe.skipIf(!database)("Vietnamese supplier VAT review with PostgreSQL", () 
       where: { id },
       data: { status: "APPROVED", amountScale: null, updatedAt: at },
     });
-    await expect(service.get(id, context)).resolves.toMatchObject({ review: approved });
+    await expect(service.get(id, context)).resolves.toEqual({ review: reapproved, stale: false });
     await expect(service.record(id, input, context)).resolves.toEqual(approved);
     await expect(
-      service.record(id, { ...input, expectedVersion: 1, reason: "New decision" }, context)
+      service.record(
+        id,
+        { ...input, expectedVersion: reapproved.version, reason: "New decision" },
+        context
+      )
     ).rejects.toThrow(/whole-đồng/);
   });
 });

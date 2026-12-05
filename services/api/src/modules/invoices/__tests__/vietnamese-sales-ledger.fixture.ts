@@ -8,6 +8,7 @@ import {
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
+  PrismaIdempotencyAdapter,
   type PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
@@ -102,6 +103,7 @@ export async function vietnameseSalesLedgerFixture(
     accountRepo,
     periodRepo,
     entryRepo,
+    commands: new PrismaIdempotencyAdapter(prisma),
     ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, unitOfWork),
   };
   if (setup) {
@@ -141,7 +143,14 @@ export async function vietnameseSalesLedgerFixture(
   });
   const accountingAdapter = new InvoiceAccountingAdapter(
     accounting,
-    new CogsPostingService(logger, accounting.createJournalEntry, accountRepo, entryRepo),
+    new CogsPostingService(
+      logger,
+      accounting.createJournalEntry,
+      accountRepo,
+      entryRepo,
+      settingsRepo,
+      workspaces
+    ),
     new PrismaCatalogRepositoryAdapter(prisma),
     new PrismaInventoryLotRepository(prisma, new PrismaExtKvAdapter(prisma)),
     salesLedger
