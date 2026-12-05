@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "crypto";
 import type { TaxSubmissionMethod } from "@corely/contracts";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import { ConflictError, type TransactionContext } from "@corely/kernel";
 import { TaxReportRepoPort } from "../../domain/ports";
 import type { TaxReportEntity } from "../../domain/entities";
 
@@ -151,22 +152,34 @@ export class PrismaTaxReportRepoAdapter extends TaxReportRepoPort {
     return this.toDomain(refreshed);
   }
 
-  async updateMeta(params: {
-    tenantId: string;
-    reportId: string;
-    meta: Record<string, unknown>;
-  }): Promise<TaxReportEntity> {
-    const updated = await this.prisma.taxReport.updateMany({
-      where: { id: params.reportId, tenantId: params.tenantId },
+  async updateMeta(
+    params: {
+      tenantId: string;
+      reportId: string;
+      meta: Record<string, unknown>;
+      expectedUpdatedAt?: Date;
+    },
+    tx?: TransactionContext
+  ): Promise<TaxReportEntity> {
+    const client = getPrismaClient(this.prisma, tx);
+    const { expectedUpdatedAt } = params;
+    const updatedAt = expectedUpdatedAt
+      ? new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1))
+      : new Date();
+    const updated = await client.taxReport.updateMany({
+      where: { id: params.reportId, tenantId: params.tenantId, updatedAt: expectedUpdatedAt },
       data: {
         meta: params.meta as any,
-        updatedAt: new Date(),
+        updatedAt,
       },
     });
     if (updated.count === 0) {
+      if (expectedUpdatedAt) {
+        throw new ConflictError("The filing changed. Reload and retry recalculation.");
+      }
       throw new Error("Report not found for tenant");
     }
-    const refreshed = await this.prisma.taxReport.findUnique({ where: { id: params.reportId } });
+    const refreshed = await client.taxReport.findUnique({ where: { id: params.reportId } });
     if (!refreshed) {
       throw new Error("Report not found after update");
     }
