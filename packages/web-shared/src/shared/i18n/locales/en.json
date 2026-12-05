@@ -2729,6 +2729,8 @@
       "download": "Download JSON",
       "exportError": "The report could not be saved or retrieved. Refresh the period and try again.",
       "noRows": "No posted entries for this view.",
+      "previous": "Previous",
+      "next": "Next",
       "CUSTOMER": "Customer",
       "SUPPLIER": "Supplier",
       "openEntry": "Open journal",

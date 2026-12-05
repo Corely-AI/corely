@@ -13,7 +13,7 @@ export class PrismaVietnamesePeriodReportSource implements VietnamesePeriodRepor
   async readLines(
     tenantId: string,
     throughDate: string,
-    tx: TransactionContext
+    tx?: TransactionContext
   ): Promise<VietnamesePeriodReport["journal"]> {
     const records = await getPrismaClient(this.prisma, tx).journalLine.findMany({
       where: {

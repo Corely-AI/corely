@@ -148,4 +148,59 @@ describe("Vietnamese period reports", () => {
       ])
     );
   });
+
+  it("keeps mid-period opening imports out of turnover and orders them before same-day activity", () => {
+    const report = buildVietnamesePeriodReport({
+      lines: [
+        ...entry("JE01", "2026-11-15", "Invoice", [
+          ["1121", "Debit", "10"],
+          ["5113", "Credit", "10"],
+        ]),
+        ...entry("opening-review", "2026-11-15", "Migration", [
+          ["1121", "Debit", "100"],
+          ["4111", "Credit", "100"],
+        ]),
+      ],
+      profile,
+      period,
+      hasPreviousYear: false,
+    });
+    expect(
+      report.generalLedger.find((item) => item.entryId === "JE01" && item.accountCode === "1121")
+        ?.runningBalance
+    ).toBe("110");
+    expect(report.trialBalance.find(({ accountCode }) => accountCode === "1121")).toMatchObject({
+      openingDebit: "100",
+      periodDebit: "10",
+      closingDebit: "110",
+    });
+    expect(report.statements["B01a-DNN"].every(({ comparative }) => comparative === null)).toBe(
+      true
+    );
+  });
+
+  it("uses the same income measure for prior-year periods and excludes their opening imports", () => {
+    const report = buildVietnamesePeriodReport({
+      lines: [
+        ...entry("opening-prior", "2025-01-01", "Migration", [
+          ["1121", "Debit", "100"],
+          ["5113", "Credit", "100"],
+        ]),
+        ...entry("JE01", "2025-11-15", "Invoice", [
+          ["1121", "Debit", "5"],
+          ["5113", "Credit", "5"],
+        ]),
+      ],
+      profile,
+      period,
+      hasPreviousYear: true,
+    });
+    expect(report.statements["B02-DNN"].find(({ code }) => code === "01")).toMatchObject({
+      current: "0",
+      comparative: "5",
+    });
+    expect(report.statements["B01a-DNN"].find(({ code }) => code === "110")?.comparative).toBe(
+      "105"
+    );
+  });
 });

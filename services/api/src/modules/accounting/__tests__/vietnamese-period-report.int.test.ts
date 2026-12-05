@@ -6,7 +6,7 @@ import {
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
-import { FixedClock } from "@corely/kernel";
+import { FixedClock, ValidationError } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { VietnamesePeriodReportService } from "../application/services/vietnamese-period-report.service";
 import { PrismaAccountingLedgerTransaction } from "../infrastructure/adapters/prisma-accounting-ledger-transaction";
@@ -24,11 +24,14 @@ const periodId = randomUUID();
 describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL", () => {
   let prisma: PrismaService;
   let service: VietnamesePeriodReportService;
+  let ledger: PrismaAccountingLedgerTransaction;
+  let source: PrismaVietnamesePeriodReportSource;
 
   beforeAll(async () => {
     const url = new URL(database!);
     if (
       !["127.0.0.1", "localhost"].includes(url.hostname) ||
+      url.searchParams.has("host") ||
       !/^\/corely_period_report_test(?:_\w+)?$/.test(url.pathname)
     ) {
       throw new Error(
@@ -38,11 +41,13 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
     vi.stubEnv("DATABASE_URL", database);
     prisma = new PrismaService();
     await prisma.$connect();
+    ledger = new PrismaAccountingLedgerTransaction(prisma, new PrismaUnitOfWork(prisma));
+    source = new PrismaVietnamesePeriodReportSource(prisma);
     service = new VietnamesePeriodReportService(
-      new PrismaAccountingLedgerTransaction(prisma, new PrismaUnitOfWork(prisma)),
+      ledger,
       new PrismaAccountingSettingsRepository(prisma),
       new PrismaAccountingPeriodRepository(prisma),
-      new PrismaVietnamesePeriodReportSource(prisma),
+      source,
       new PrismaExtKvAdapter(prisma),
       new PrismaAuditAdapter(prisma),
       new FixedClock(close)
@@ -58,7 +63,7 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
       await prisma.ledgerAccount.deleteMany({ where });
       await prisma.accountingPeriod.deleteMany({ where });
       await prisma.accountingSettings.deleteMany({ where });
-      await prisma.$disconnect();
+      await prisma.onModuleDestroy();
     }
     vi.unstubAllEnvs();
   });
@@ -181,7 +186,10 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
     await expect(
       service.get(periodId, { ...context, legalEntityId: randomUUID() })
     ).rejects.toThrow(/legal entity/);
+    const lock = vi.spyOn(ledger, "withLedger");
     const review = await service.get(periodId, context);
+    expect(lock).not.toHaveBeenCalled();
+    lock.mockRestore();
     expect(
       review.report?.trialBalance.find(({ accountCode }) => accountCode === "1121")
     ).toMatchObject({
@@ -211,6 +219,18 @@ describe.skipIf(!database)("closed Vietnamese period export against PostgreSQL",
     await expect(prisma.auditLog.count({ where: { tenantId, entityId: periodId } })).resolves.toBe(
       1
     );
+    await expect(
+      prisma.extKv.count({ where: { tenantId, key: exported.metadata.id } })
+    ).resolves.toBe(2);
+    vi.spyOn(source, "readLines").mockRejectedValueOnce(
+      new ValidationError("Report exceeds the pilot line limit")
+    );
+    const unavailable = await service.get(periodId, context);
+    expect(unavailable).toMatchObject({
+      report: null,
+      reportUnavailable: true,
+      exports: [exported.metadata],
+    });
     await prisma.accountingPeriod.update({
       where: { id: periodId },
       data: { status: "Open", closedAt: null, closedBy: null },

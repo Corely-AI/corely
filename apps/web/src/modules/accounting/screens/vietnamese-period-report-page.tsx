@@ -30,6 +30,7 @@ const columns = [
   "closingCredit",
 ] as const;
 const views = ["journal", "generalLedger", "trialBalance", "counterparties", "statements"] as const;
+type ReviewedReport = { periodId: string; closedAt: string; hash: string };
 
 export function VietnamesePeriodReportPage() {
   const { t } = useTranslation();
@@ -72,7 +73,7 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
   const [pickedId, setPickedId] = useState("");
   const [notes, setNotes] = useState("");
   const [evidence, setEvidence] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
+  const [reviewed, setReviewed] = useState<ReviewedReport | null>(null);
   const queryClient = useQueryClient();
   const periods = useQuery({
     queryKey: ["accounting", "periods", "vietnamese-close", workspaceId],
@@ -96,27 +97,39 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
     queryFn: () => accountingApi.getVietnamesePeriodReport(periodId, workspaceId),
   });
   const report = query.data?.report;
+  const reportHash = query.data?.reportHash;
+  const confirmation =
+    reviewed &&
+    reviewed.periodId === periodId &&
+    reviewed.closedAt === report?.period.closedAt &&
+    reviewed.hash === reportHash
+      ? reviewed
+      : null;
   const generate = useMutation({
     mutationFn: async () => {
-      if (!query.data?.reportHash || !report || !confirmed) {
+      if (!confirmation) {
         return;
       }
-      const file = await accountingApi.createVietnamesePeriodExport(periodId, workspaceId, {
-        reviewedCloseAt: report.period.closedAt,
-        reviewedReportHash: query.data.reportHash,
-        accountantConfirmed: true,
-        disclosures: [
-          {
-            topic: "ACCOUNTING_POLICIES",
-            notes: notes.trim(),
-            sourceReference: evidence.trim() || undefined,
-          },
-        ],
-      });
+      const file = await accountingApi.createVietnamesePeriodExport(
+        confirmation.periodId,
+        workspaceId,
+        {
+          reviewedCloseAt: confirmation.closedAt,
+          reviewedReportHash: confirmation.hash,
+          accountantConfirmed: true,
+          disclosures: [
+            {
+              topic: "ACCOUNTING_POLICIES",
+              notes: notes.trim(),
+              sourceReference: evidence.trim() || undefined,
+            },
+          ],
+        }
+      );
       downloadReport(file);
     },
     onSuccess: () => {
-      setConfirmed(false);
+      setReviewed(null);
       void queryClient.invalidateQueries({ queryKey: reportKey });
     },
   });
@@ -128,14 +141,14 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
     setPickedId(id);
     setNotes("");
     setEvidence("");
-    setConfirmed(false);
+    setReviewed(null);
     generate.reset();
     restore.reset();
   };
   const canFinalize = !report?.reviewIssues.some(({ kind }) => kind !== "COMPARATIVE_MISSING");
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (confirmed && notes.trim() && canFinalize) {
+    if (confirmation && notes.trim() && canFinalize) {
       generate.mutate();
     }
   };
@@ -172,13 +185,13 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
           </select>
         </div>
       )}
-      {(periods.error || query.error) && (
+      {(periods.error || query.error || query.data?.reportUnavailable) && (
         <p role="alert" className="text-destructive">
           {t("accounting.vnClose.loadError")}
         </p>
       )}
       {periodId && query.isLoading && <PageLoadingSkeleton variant="detail" />}
-      {query.data && !report && (
+      {query.data && !report && !query.data.reportUnavailable && (
         <p>
           {t("accounting.vnClose.periodOpen")}{" "}
           <Link className="underline" to="/accounting/periods">
@@ -221,7 +234,7 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
                       value={notes}
                       onChange={(event) => {
                         setNotes(event.target.value);
-                        setConfirmed(false);
+                        setReviewed(null);
                       }}
                     />
                   </div>
@@ -233,7 +246,7 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
                       value={evidence}
                       onChange={(event) => {
                         setEvidence(event.target.value);
-                        setConfirmed(false);
+                        setReviewed(null);
                       }}
                     />
                   </div>
@@ -241,14 +254,20 @@ function ReportView({ workspaceId, canExport }: { workspaceId: string; canExport
                     <input
                       type="checkbox"
                       className="mt-0.5"
-                      checked={confirmed}
-                      onChange={(event) => setConfirmed(event.target.checked)}
+                      checked={confirmation !== null}
+                      onChange={(event) =>
+                        setReviewed(
+                          event.target.checked && reportHash
+                            ? { periodId, closedAt: report.period.closedAt, hash: reportHash }
+                            : null
+                        )
+                      }
                     />
                     {t("accounting.vnClose.confirm")}
                   </Label>
                   <Button
                     type="submit"
-                    disabled={!canFinalize || !confirmed || !notes.trim() || generate.isPending}
+                    disabled={!canFinalize || !confirmation || !notes.trim() || generate.isPending}
                   >
                     {t("accounting.vnClose.export")}
                   </Button>
@@ -398,6 +417,7 @@ function ReportTable({
   const { t } = useTranslation();
   const [page, setPage] = useState(0);
   const limit = 40;
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / limit) - 1));
   if (!rows.length) {
     return <p>{t("accounting.vnClose.noRows")}</p>;
   }
@@ -415,7 +435,7 @@ function ReportTable({
             </tr>
           </thead>
           <tbody>
-            {rows.slice(page * limit, (page + 1) * limit).map((row) => (
+            {rows.slice(currentPage * limit, (currentPage + 1) * limit).map((row) => (
               <tr className="border-t" key={row.key}>
                 {row.cells.map((cell, index) => (
                   <td className="p-2" key={headers[index]}>
@@ -432,16 +452,16 @@ function ReportTable({
           <Button
             size="sm"
             variant="outline"
-            disabled={page === 0}
-            onClick={() => setPage(page - 1)}
+            disabled={currentPage === 0}
+            onClick={() => setPage(currentPage - 1)}
           >
             {t("accounting.vnClose.previous")}
           </Button>
           <Button
             size="sm"
             variant="outline"
-            disabled={(page + 1) * limit >= rows.length}
-            onClick={() => setPage(page + 1)}
+            disabled={(currentPage + 1) * limit >= rows.length}
+            onClick={() => setPage(currentPage + 1)}
           >
             {t("accounting.vnClose.next")}
           </Button>

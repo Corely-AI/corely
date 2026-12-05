@@ -7,6 +7,6 @@ export interface VietnamesePeriodReportSourcePort {
   readLines(
     tenantId: string,
     throughDate: string,
-    tx: TransactionContext
+    tx?: TransactionContext
   ): Promise<VietnamesePeriodReport["journal"]>;
 }

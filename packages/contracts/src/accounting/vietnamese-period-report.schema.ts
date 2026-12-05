@@ -109,6 +109,7 @@ export type VietnamesePeriodExportMetadata = z.infer<typeof VietnamesePeriodExpo
 export const VietnamesePeriodReportViewSchema = z.object({
   report: VietnamesePeriodReportSchema.nullable(),
   reportHash: digest.nullable(),
+  reportUnavailable: z.literal(true).optional(),
   exports: z.array(VietnamesePeriodExportMetadataSchema),
 });
 export type VietnamesePeriodReportView = z.infer<typeof VietnamesePeriodReportViewSchema>;

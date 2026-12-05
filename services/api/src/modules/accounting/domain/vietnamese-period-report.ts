@@ -68,6 +68,7 @@ function sorted(lines: Line[]) {
   return [...lines].sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
+      Number(b.sourceType === "Migration") - Number(a.sourceType === "Migration") ||
       a.entryNumber.localeCompare(b.entryNumber) ||
       a.entryId.localeCompare(b.entryId) ||
       a.lineId.localeCompare(b.lineId)
@@ -75,7 +76,7 @@ function sorted(lines: Line[]) {
 }
 
 function isOpening(line: Line, periodStart: string): boolean {
-  return line.date < periodStart || (line.date === periodStart && line.sourceType === "Migration");
+  return line.date < periodStart || line.sourceType === "Migration";
 }
 
 function lineValues<T extends { code: string; label: string; amount: bigint }>(
@@ -201,9 +202,14 @@ export function buildVietnamesePeriodReport({
   const closingYearStart = `${profile.fiscalYear}-01-01`;
   const previousYear = profile.fiscalYear - 1;
   const previousPeriod = ordered.filter(
-    ({ date }) => date.startsWith(`${previousYear}-`) && date.slice(5) <= period.toDate.slice(5)
+    ({ date, sourceType }) =>
+      date.startsWith(`${previousYear}-`) &&
+      date.slice(5) <= period.toDate.slice(5) &&
+      sourceType !== "Migration"
   );
-  const openingYear = ordered.filter((line) => isOpening(line, closingYearStart));
+  const openingYear = ordered.filter(
+    (line) => line.date <= closingYearStart && isOpening(line, closingYearStart)
+  );
   const activity = new Map<string, { name: string; amounts: Activity }>();
   const parties = new Map<
     string,
@@ -289,7 +295,10 @@ export function buildVietnamesePeriodReport({
         sourceEntryIds: [...item.sourceEntryIds],
       })),
     statements: {
-      "B01a-DNN": lineValues(financialPosition(ordered), financialPosition(openingYear)),
+      "B01a-DNN": lineValues(
+        financialPosition(ordered),
+        openingYear.length ? financialPosition(openingYear) : null
+      ),
       "B02-DNN": lineValues(
         incomeStatement(ordered.filter((line) => !isOpening(line, closingYearStart))),
         hasPreviousYear ? incomeStatement(previousPeriod) : null

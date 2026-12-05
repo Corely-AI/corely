@@ -4,7 +4,7 @@
 
 ## Closed-period review
 
-The Vietnamese accounting company can select a closed period in the Accounting Reports hub. It can review the general journal, general ledger, F01-DNN trial balance with opening, movement and closing totals, and customer and supplier balances. Journal references link to entries, which retain links back to their owning invoices, bills and recorded payments.
+The Vietnamese accounting company can select a closed period in the Accounting Reports hub. It can review the general journal, general ledger, F01-DNN trial balance with opening, movement and closing totals, and customer and supplier balances. Journal references link to entries. Supplier payment entries display the payment reference used for reconciliation.
 
 The service-SME sample uses the B01a-DNN going-concern statement and B02-DNN income statement lines supported by the pilot chart. B09-DNN disclosures are reviewed notes with optional source references. Missing prior-year data is shown as unavailable. Unknown accounts, missing counterparty attribution and unexpected VAT balances require review before export. The JSON review package stores exact VND amounts as decimal strings. [Circular 133 and Appendix 2](https://stc.dongnai.gov.vn/uploads/stc/news/2023/11/996_phu_luc_133_2016_tt_btc.pdf#page=6)
 
@@ -22,8 +22,12 @@ The two report calculation cases passed. In Docker PostgreSQL 16, concurrent exp
 
 The Vietnamese Backoffice browser fixture used synthetic HTTP responses at 1440 × 980 and 390 × 844. It checked the source journal, exact statement totals, reviewed disclosure, JSON download and retrieval, open period and permission denial.
 
+The review regressions confirmed that mid-period imports stay in opening balances, same-day activity follows opening imports, and missing beginning-year values stay unavailable. The browser required a second confirmation after a report changed, kept journal rows reachable when the list shrank, and downloaded a saved export while the current report was unavailable. PostgreSQL verified that report previews skip the ledger write lock and that each saved export has its own metadata record.
+
 - [Closed-period journal](./671-assets/close-journal-desktop.png)
 - [Statement samples](./671-assets/close-statements-desktop.png)
 - [Export and retrieval](./671-assets/close-export-desktop.png)
 - [Open period](./671-assets/close-open-mobile.png)
 - [Permission denial](./671-assets/close-denied-mobile.png)
+- [Localized journal pagination](./671-assets/close-journal-pagination-desktop.png)
+- [Confirmation cleared after a refresh](./671-assets/close-review-refreshed-desktop.png)

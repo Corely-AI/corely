@@ -2706,6 +2706,8 @@
       "download": "JSON herunterladen",
       "exportError": "Der Bericht konnte nicht gespeichert oder abgerufen werden. Aktualisieren Sie die Periode und versuchen Sie es erneut.",
       "noRows": "Für diese Ansicht gibt es keine gebuchten Einträge.",
+      "previous": "Zurück",
+      "next": "Weiter",
       "CUSTOMER": "Kunde",
       "SUPPLIER": "Lieferant",
       "openEntry": "Buchung öffnen",

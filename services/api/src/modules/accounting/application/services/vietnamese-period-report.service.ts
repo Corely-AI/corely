@@ -59,12 +59,17 @@ export class VietnamesePeriodReportService {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  get(periodId: string, scope: Scope): Promise<VietnamesePeriodReportView> {
-    return this.ledger.withLedger(scope.tenantId, async (tx) => {
-      const report = await this.build(periodId, scope, tx);
-      const exports = await this.readIndex(scope, periodId, tx);
+  async get(periodId: string, scope: Scope): Promise<VietnamesePeriodReportView> {
+    const exports = await this.readIndex(scope, periodId);
+    try {
+      const report = await this.build(periodId, scope);
       return { report, reportHash: report ? hash(report) : null, exports };
-    });
+    } catch (error) {
+      if (error instanceof ValidationError || error instanceof z.ZodError) {
+        return { report: null, reportHash: null, reportUnavailable: true, exports };
+      }
+      throw error;
+    }
   }
 
   create(
@@ -109,10 +114,9 @@ export class VietnamesePeriodReportService {
       if (Buffer.byteLength(JSON.stringify(exported), "utf8") > maxExportBytes) {
         throw new ValidationError("This close exceeds the pilot's maximum export size.");
       }
-      const history = await this.readIndex(scope, periodId, tx);
       await this.storage.set({ ...this.key(scope, periodId, documentHash), value: exported }, tx);
       await this.storage.set(
-        { ...this.key(scope, periodId, "history"), value: [exported.metadata, ...history] },
+        { ...this.historyScope(scope, periodId), key: documentHash, value: exported.metadata },
         tx
       );
       await this.audit.log(
@@ -146,7 +150,7 @@ export class VietnamesePeriodReportService {
     return this.restore(result.value, scope, periodId, exportId);
   }
 
-  private async build(periodId: string, scope: Scope, tx: TransactionContext) {
+  private async build(periodId: string, scope: Scope, tx?: TransactionContext) {
     const settings = await this.settings.findByTenant(scope.tenantId, tx);
     const profile = settings?.reportingProfile;
     if (profile?.legalEntityId !== scope.legalEntityId || settings?.baseCurrency !== "VND") {
@@ -179,9 +183,29 @@ export class VietnamesePeriodReportService {
     );
   }
 
-  private async readIndex(scope: Scope, periodId: string, tx: TransactionContext) {
-    const entry = await this.storage.get(this.key(scope, periodId, "history"), tx);
-    return entry ? ExportIndexSchema.parse(entry.value) : [];
+  private async readIndex(scope: Scope, periodId: string) {
+    const [separate, legacy] = await Promise.all([
+      this.storage.list(this.historyScope(scope, periodId)),
+      this.storage.get(this.key(scope, periodId, "history")),
+    ]);
+    const metadata = new Map(
+      (legacy ? ExportIndexSchema.parse(legacy.value) : []).map((item) => [item.id, item])
+    );
+    for (const { value } of separate) {
+      const item = VietnamesePeriodExportMetadataSchema.parse(value);
+      metadata.set(item.id, item);
+    }
+    return [...metadata.values()].sort(
+      (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)
+    );
+  }
+
+  private historyScope(scope: Scope, periodId: string) {
+    return {
+      tenantId: scope.tenantId,
+      moduleId: "accounting",
+      scope: `vn-report-history:${scope.legalEntityId}:${periodId}`,
+    };
   }
 
   private key(scope: Scope, periodId: string, key: string) {

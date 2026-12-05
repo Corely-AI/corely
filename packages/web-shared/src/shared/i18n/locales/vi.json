@@ -2704,6 +2704,8 @@
       "download": "Tải tệp JSON",
       "exportError": "Không thể lưu hoặc tải báo cáo. Hãy tải lại kỳ kế toán và thử lại.",
       "noRows": "Không có bút toán đã ghi sổ.",
+      "previous": "Trước",
+      "next": "Tiếp theo",
       "CUSTOMER": "Khách hàng",
       "SUPPLIER": "Nhà cung cấp",
       "openEntry": "Mở bút toán",
