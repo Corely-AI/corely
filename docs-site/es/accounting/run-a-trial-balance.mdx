@@ -1,0 +1,19 @@
+---
+title: "Consulta el balance de comprobación y encuentra los asientos"
+description: "Abre el balance F01-DNN de un periodo cerrado y rastrea un importe hasta el asiento."
+---
+
+Necesitas permiso de lectura en un espacio con el libro piloto de Vietnam. Una persona con permiso para gestionar periodos debe cerrar el periodo antes de que puedas ver este informe.
+
+1. Abre **contabilidad → Informes → Vietnamese period close**.
+2. Selecciona un periodo cerrado, como **noviembre de 2026**, y el informe **F01-DNN trial balance**. Revisa los saldos iniciales, los movimientos del debe y del haber, y los saldos finales.
+
+![Balance de noviembre con un saldo deudor en 1121 y acreedor en 4111, interfaz en inglés](/images/accounting/en/trial-balance.png)
+
+3. Cambia a **General ledger** y busca el mismo código de cuenta. Usa la paginación si hace falta. Para **1121**, abre **JE000001** y revisa ambas partidas. Si el asiento procede de otra aplicación, consulta el documento de origen cuando haya un enlace.
+
+![Libro mayor con enlace al asiento JE000001, interfaz en inglés](/images/accounting/en/trial-drilldown.png)
+
+En el ejemplo, el saldo deudor final de **1121** y el saldo acreedor final de **4111** son de **5.000.000 VND**. Verifica importe, fecha y descripción. Si el saldo procede de varios asientos o incluye un saldo inicial, concilia los movimientos y ese saldo.
+
+- [Crea y contabiliza un asiento](/es/accounting/post-a-journal-entry)

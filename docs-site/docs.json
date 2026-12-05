@@ -11,12 +11,6 @@
     "primary": "#2563eb"
   },
   "navigation": {
-    "global": {
-      "anchors": [
-        { "anchor": "Open Corely", "href": "https://app.corely.one" },
-        { "anchor": "Status", "href": "https://status.corely.one" }
-      ]
-    },
     "languages": [
       {
         "language": "en",
@@ -45,6 +39,15 @@
                   "accounting/post-a-journal-entry",
                   "accounting/run-a-trial-balance"
                 ]
+              },
+              {
+                "group": "Cash management",
+                "pages": [
+                  "cash-management/cash-sale",
+                  "cash-management/bank-deposit",
+                  "cash-management/owner-deposit",
+                  "cash-management/monthly-report"
+                ]
               }
             ]
           },
@@ -57,7 +60,19 @@
               }
             ]
           }
-        ]
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Open Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Status",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
       },
       {
         "language": "de",
@@ -85,6 +100,15 @@
                   "de/accounting/post-a-journal-entry",
                   "de/accounting/run-a-trial-balance"
                 ]
+              },
+              {
+                "group": "Kassenverwaltung",
+                "pages": [
+                  "de/cash-management/cash-sale",
+                  "de/cash-management/bank-deposit",
+                  "de/cash-management/owner-deposit",
+                  "de/cash-management/monthly-report"
+                ]
               }
             ]
           },
@@ -97,7 +121,19 @@
               }
             ]
           }
-        ]
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Corely öffnen",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Status",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
       },
       {
         "language": "vi",
@@ -146,7 +182,446 @@
               }
             ]
           }
-        ]
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Mở Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Trạng thái",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "tr",
+        "tabs": [
+          {
+            "tab": "Kılavuzlar",
+            "groups": [
+              {
+                "group": "Başlangıç",
+                "pages": [
+                  "tr/index",
+                  "tr/getting-started/overview",
+                  "tr/getting-started/installation",
+                  "tr/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Corely’yi kullanma",
+                "pages": ["tr/platform/navigation", "tr/platform/modules"]
+              },
+              {
+                "group": "Muhasebe",
+                "pages": [
+                  "tr/accounting/set-up-accounting",
+                  "tr/accounting/post-a-journal-entry",
+                  "tr/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Nakit yönetimi",
+                "pages": [
+                  "tr/cash-management/cash-sale",
+                  "tr/cash-management/bank-deposit",
+                  "tr/cash-management/owner-deposit",
+                  "tr/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Yardım",
+            "groups": [
+              {
+                "group": "Sorun giderme",
+                "pages": ["tr/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Corely’yi açın",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Durum",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "pl",
+        "tabs": [
+          {
+            "tab": "Poradniki",
+            "groups": [
+              {
+                "group": "Pierwsze kroki",
+                "pages": [
+                  "pl/index",
+                  "pl/getting-started/overview",
+                  "pl/getting-started/installation",
+                  "pl/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Korzystanie z Corely",
+                "pages": ["pl/platform/navigation", "pl/platform/modules"]
+              },
+              {
+                "group": "Księgowość",
+                "pages": [
+                  "pl/accounting/set-up-accounting",
+                  "pl/accounting/post-a-journal-entry",
+                  "pl/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Zarządzanie gotówką",
+                "pages": [
+                  "pl/cash-management/cash-sale",
+                  "pl/cash-management/bank-deposit",
+                  "pl/cash-management/owner-deposit",
+                  "pl/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Pomoc",
+            "groups": [
+              {
+                "group": "Rozwiązywanie problemów",
+                "pages": ["pl/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Otwórz Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Stan usług",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "ru",
+        "tabs": [
+          {
+            "tab": "Руководства",
+            "groups": [
+              {
+                "group": "Начало работы",
+                "pages": [
+                  "ru/index",
+                  "ru/getting-started/overview",
+                  "ru/getting-started/installation",
+                  "ru/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Работа с Corely",
+                "pages": ["ru/platform/navigation", "ru/platform/modules"]
+              },
+              {
+                "group": "Бухгалтерский учёт",
+                "pages": [
+                  "ru/accounting/set-up-accounting",
+                  "ru/accounting/post-a-journal-entry",
+                  "ru/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Управление кассой",
+                "pages": [
+                  "ru/cash-management/cash-sale",
+                  "ru/cash-management/bank-deposit",
+                  "ru/cash-management/owner-deposit",
+                  "ru/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Помощь",
+            "groups": [
+              {
+                "group": "Устранение неполадок",
+                "pages": ["ru/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Открыть Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Статус",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "pt",
+        "tabs": [
+          {
+            "tab": "Guias",
+            "groups": [
+              {
+                "group": "Primeiros passos",
+                "pages": [
+                  "pt/index",
+                  "pt/getting-started/overview",
+                  "pt/getting-started/installation",
+                  "pt/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Utilizar o Corely",
+                "pages": ["pt/platform/navigation", "pt/platform/modules"]
+              },
+              {
+                "group": "Contabilidade",
+                "pages": [
+                  "pt/accounting/set-up-accounting",
+                  "pt/accounting/post-a-journal-entry",
+                  "pt/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Gestão de caixa",
+                "pages": [
+                  "pt/cash-management/cash-sale",
+                  "pt/cash-management/bank-deposit",
+                  "pt/cash-management/owner-deposit",
+                  "pt/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Ajuda",
+            "groups": [
+              {
+                "group": "Resolução de problemas",
+                "pages": ["pt/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Abrir o Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Estado",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "it",
+        "tabs": [
+          {
+            "tab": "Guide",
+            "groups": [
+              {
+                "group": "Primi passi",
+                "pages": [
+                  "it/index",
+                  "it/getting-started/overview",
+                  "it/getting-started/installation",
+                  "it/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Usare Corely",
+                "pages": ["it/platform/navigation", "it/platform/modules"]
+              },
+              {
+                "group": "Contabilità",
+                "pages": [
+                  "it/accounting/set-up-accounting",
+                  "it/accounting/post-a-journal-entry",
+                  "it/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Gestione della cassa",
+                "pages": [
+                  "it/cash-management/cash-sale",
+                  "it/cash-management/bank-deposit",
+                  "it/cash-management/owner-deposit",
+                  "it/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Assistenza",
+            "groups": [
+              {
+                "group": "Risoluzione dei problemi",
+                "pages": ["it/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Apri Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Stato",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "fr",
+        "tabs": [
+          {
+            "tab": "Guides",
+            "groups": [
+              {
+                "group": "Premiers pas",
+                "pages": [
+                  "fr/index",
+                  "fr/getting-started/overview",
+                  "fr/getting-started/installation",
+                  "fr/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Utiliser Corely",
+                "pages": ["fr/platform/navigation", "fr/platform/modules"]
+              },
+              {
+                "group": "Comptabilité",
+                "pages": [
+                  "fr/accounting/set-up-accounting",
+                  "fr/accounting/post-a-journal-entry",
+                  "fr/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Gestion de caisse",
+                "pages": [
+                  "fr/cash-management/cash-sale",
+                  "fr/cash-management/bank-deposit",
+                  "fr/cash-management/owner-deposit",
+                  "fr/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Aide",
+            "groups": [
+              {
+                "group": "Dépannage",
+                "pages": ["fr/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Ouvrir Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "État des services",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
+      },
+      {
+        "language": "es",
+        "tabs": [
+          {
+            "tab": "Guías",
+            "groups": [
+              {
+                "group": "Primeros pasos",
+                "pages": [
+                  "es/index",
+                  "es/getting-started/overview",
+                  "es/getting-started/installation",
+                  "es/getting-started/first-steps"
+                ]
+              },
+              {
+                "group": "Usar Corely",
+                "pages": ["es/platform/navigation", "es/platform/modules"]
+              },
+              {
+                "group": "Contabilidad",
+                "pages": [
+                  "es/accounting/set-up-accounting",
+                  "es/accounting/post-a-journal-entry",
+                  "es/accounting/run-a-trial-balance"
+                ]
+              },
+              {
+                "group": "Gestión de caja",
+                "pages": [
+                  "es/cash-management/cash-sale",
+                  "es/cash-management/bank-deposit",
+                  "es/cash-management/owner-deposit",
+                  "es/cash-management/monthly-report"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Ayuda",
+            "groups": [
+              {
+                "group": "Resolución de problemas",
+                "pages": ["es/troubleshooting/common-issues"]
+              }
+            ]
+          }
+        ],
+        "global": {
+          "anchors": [
+            {
+              "anchor": "Abre Corely",
+              "href": "https://app.corely.one"
+            },
+            {
+              "anchor": "Estado",
+              "href": "https://status.corely.one"
+            }
+          ]
+        }
       }
     ]
   }
