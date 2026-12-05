@@ -54,8 +54,8 @@ export class PostJournalEntryUseCase extends BaseUseCase<
         throw error;
       }
 
-      await this.deps.settingsRepo.save(settings, tx);
       await this.deps.entryRepo.save(entry, tx);
+      await this.deps.settingsRepo.save(settings, tx);
       await this.deps.audit.log(
         {
           tenantId,

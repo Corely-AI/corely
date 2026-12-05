@@ -5,10 +5,11 @@ import { PrismaService } from "@corely/data";
 export class FilingExpenseQuery {
   constructor(private readonly prisma: PrismaService) {}
 
-  listApproved(workspaceId: string, periodStart: Date, periodEnd: Date) {
+  listApproved(workspaceId: string, periodStart: Date, periodEnd: Date, currency: string) {
     return this.prisma.expense.findMany({
       where: {
         tenantId: workspaceId,
+        currency: { equals: currency, mode: "insensitive" },
         expenseDate: { gte: periodStart, lte: periodEnd },
         status: "APPROVED",
       },
