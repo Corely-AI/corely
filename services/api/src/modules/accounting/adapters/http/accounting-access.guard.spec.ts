@@ -1,6 +1,8 @@
 import { ConflictException, ForbiddenException, type ExecutionContext } from "@nestjs/common";
 import { GUARDS_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
+import { Test } from "@nestjs/testing";
+import requestHttp from "supertest";
 import {
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
@@ -11,6 +13,8 @@ import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { RbacGuard, REQUIRE_PERMISSION } from "../../../identity/adapters/http/rbac.guard";
 import { accountingPermissions } from "../../accounting.permissions";
 import { AccountingController } from "./accounting.controller";
+import { AccountingApplication } from "../../application/accounting.application";
+import { OpeningBalancesService } from "../../application/services/opening-balances.service";
 import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 import {
   AccountingAccessGuard,
@@ -148,6 +152,52 @@ describe("Accounting request scope", () => {
     expect(permissionFor("setup")).toBe(accountingPermissions.setup);
     expect(permissionFor("approveOpeningBalances")).toBe(accountingPermissions.approveOpening);
   });
+
+  it("accepts stringified account-list query parameters through the normal HTTP route", async () => {
+    const execute = vi.fn(async () => ({
+      ok: true,
+      value: { accounts: [], nextCursor: null, total: 0 },
+    }));
+    const app = (
+      await Test.createTestingModule({
+        controllers: [AccountingController],
+        providers: [
+          { provide: AccountingApplication, useValue: { listLedgerAccounts: { execute } } },
+          { provide: OpeningBalancesService, useValue: {} },
+        ],
+      })
+        .overrideGuard(AuthGuard)
+        .useValue({
+          canActivate(context: ExecutionContext) {
+            context.switchToHttp().getRequest<AccountingRequest>().user = { tenantId, userId };
+            return true;
+          },
+        })
+        .overrideGuard(RbacGuard)
+        .useValue({ canActivate: () => true })
+        .overrideGuard(AccountingAccessGuard)
+        .useValue(fixture().guard)
+        .compile()
+    ).createNestApplication();
+    try {
+      await app.init();
+      const client = requestHttp(app.getHttpServer());
+      await client.get("/accounting/accounts?limit=1000&isActive=true").expect(200);
+      await client.get("/accounting/accounts?limit=1000&isActive=false").expect(200);
+      expect(execute.mock.calls).toEqual([
+        [
+          expect.objectContaining({ limit: 1000, isActive: true }),
+          expect.objectContaining({ tenantId }),
+        ],
+        [
+          expect.objectContaining({ limit: 1000, isActive: false }),
+          expect.objectContaining({ tenantId }),
+        ],
+      ]);
+    } finally {
+      await app.close();
+    }
+  }, 20_000);
 
   it("uses the authenticated tenant for legacy reads", async () => {
     const { guard, settings, entitlements } = fixture();
