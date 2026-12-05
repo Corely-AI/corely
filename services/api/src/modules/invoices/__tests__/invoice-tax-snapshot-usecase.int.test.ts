@@ -5,6 +5,7 @@ import { registerInvoiceVndMoneyTests } from "./invoice-vnd-money.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
+  PrismaIdempotencyAdapter,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
@@ -138,6 +139,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     const idGenerator = { newId: randomUUID };
     const accountingDeps = {
       audit,
+      commands: new PrismaIdempotencyAdapter(prisma),
       ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, unitOfWork),
       logger,
       clock,

@@ -47,6 +47,15 @@ import {
 } from "@corely/contracts";
 import { isOk } from "@corely/kernel";
 
+function accountingCommandBody(body: unknown, req: AccountingRequest) {
+  const parsed = body as Record<string, unknown> | undefined;
+  return {
+    ...parsed,
+    idempotencyKey:
+      req.get("Idempotency-Key") ?? req.get("X-Idempotency-Key") ?? parsed?.idempotencyKey,
+  };
+}
+
 @Controller("accounting")
 @AllowSurfaces("platform")
 @UseGuards(AuthGuard, RbacGuard, AccountingAccessGuard)
@@ -159,10 +168,10 @@ export class AccountingController {
   @Post("journal-entries")
   @RequirePermission(accountingPermissions.manage)
   async createEntry(@Body() body: unknown, @Req() req: AccountingRequest) {
-    const input = CreateJournalEntryInputSchema.parse(body);
+    const input = CreateJournalEntryInputSchema.parse(accountingCommandBody(body, req));
     const result = await this.app.createJournalEntry.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }
@@ -281,12 +290,12 @@ export class AccountingController {
     @Req() req: AccountingRequest
   ) {
     const input = ClosePeriodInputSchema.parse({
-      ...(body as Record<string, unknown>),
+      ...accountingCommandBody(body, req),
       periodId,
     });
     const result = await this.app.closePeriod.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }
@@ -299,12 +308,12 @@ export class AccountingController {
     @Req() req: AccountingRequest
   ) {
     const input = ReopenPeriodInputSchema.parse({
-      ...(body as Record<string, unknown>),
+      ...accountingCommandBody(body, req),
       periodId,
     });
     const result = await this.app.reopenPeriod.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }
@@ -315,7 +324,7 @@ export class AccountingController {
     const input = UpdateAccountingSettingsInputSchema.parse(body);
     const result = await this.app.updateSettings.execute(input, getAccountingContext(req));
     if (!isOk(result)) {
-      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      throw result.error;
     }
     return result.value;
   }

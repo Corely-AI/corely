@@ -11,6 +11,8 @@
 - Backoffice uses the existing Accounting commands, chart, VND inputs and workspace permissions. Draft editing, posting and period actions have separate permissions. Accounting verifies the active legal entity on the underlying ledger.
 - Journal, sequence, period and opening-balance mutations share a tenant settings row lock and transactional audit writes. Repeated posting and an exact reversal retry return their existing results. Entry numbers are unique per tenant. The additive role migration preserves existing custom grants and explicit denials.
 - Reversed originals contribute to their original reporting period. Their linked offset is included on the reversal's posting date. The legacy EUR cash-event writer skips VND ledgers.
+- The tenant journal-number index is built concurrently while global uniqueness still applies. A separate bounded migration retires the original index only after the replacement is valid. In a populated PostgreSQL fixture, a reader held through cutover caused PostgreSQL to cancel the drop at the lock timeout. After the reader released, the retried migration preserved both historical rows and their physical table identity. Separate ledgers could then reuse a number, while one ledger still rejected duplicates.
+- During rollout, confirm the new posting and period permissions for custom finance roles. Existing denials and grants remain intact. Once different ledgers have used the same number, recovery must keep tenant-local uniqueness or reconcile those numbers explicitly before reintroducing a global unique index.
 
 ## Verification
 

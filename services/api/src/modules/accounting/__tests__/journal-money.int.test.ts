@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
+import {
+  PrismaAuditAdapter,
+  PrismaIdempotencyAdapter,
+  PrismaService,
+  PrismaUnitOfWork,
+} from "@corely/data";
 import { FixedClock, NoopLogger, unwrap, ValidationError } from "@corely/kernel";
 import { CreateJournalEntryInputSchema } from "@corely/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -60,6 +65,7 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
       clock,
       uow,
       audit: new PrismaAuditAdapter(prisma),
+      commands: new PrismaIdempotencyAdapter(prisma),
       setupRepo: new PrismaAccountingSetupRepository(prisma),
       ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, uow),
       idGenerator: { newId: randomUUID },
