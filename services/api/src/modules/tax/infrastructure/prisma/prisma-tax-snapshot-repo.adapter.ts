@@ -92,11 +92,13 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
     options?: TaxSnapshotPeriodOptions
   ): Promise<TaxSnapshotEntity[]> {
     const invoiceDateMode: TaxInvoiceDateMode = options?.invoiceDateMode ?? "document";
+    const currency = options?.currency;
     const snapshots = await this.prisma.taxSnapshot.findMany({
       where: {
         tenantId,
         calculatedAt: { gte: start, lte: end },
         ...(sourceType ? { sourceType } : {}),
+        ...(currency ? { currency: { equals: currency, mode: "insensitive" } } : {}),
       },
       orderBy: { calculatedAt: "asc" },
       select: this.snapshotSelect,
@@ -191,7 +193,8 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       start,
       end,
       new Set(invoiceIds),
-      invoiceDateMode
+      invoiceDateMode,
+      currency
     );
 
     if (missingInvoiceSnapshots.length === 0) {
@@ -208,8 +211,13 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
     start: Date,
     end: Date,
     existingInvoiceIds: Set<string>,
-    invoiceDateMode: TaxInvoiceDateMode
+    invoiceDateMode: TaxInvoiceDateMode,
+    currency?: string
   ): Promise<TaxSnapshotEntity[]> {
+    const invoiceScope = {
+      tenantId,
+      ...(currency ? { currency: { equals: currency, mode: "insensitive" } as const } : {}),
+    };
     const invoiceSelect = {
       id: true,
       tenantId: true,
@@ -232,7 +240,7 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
       invoiceDateMode === "payment"
         ? await this.prisma.invoice.findMany({
             where: {
-              tenantId,
+              ...invoiceScope,
               status: "PAID",
               payments: {
                 some: {
@@ -247,7 +255,7 @@ export class PrismaTaxSnapshotRepoAdapter extends TaxSnapshotRepoPort {
           })
         : await this.prisma.invoice.findMany({
             where: {
-              tenantId,
+              ...invoiceScope,
               status: { in: ["ISSUED", "SENT", "PAID"] },
               OR: [
                 {

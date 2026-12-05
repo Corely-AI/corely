@@ -1,4 +1,5 @@
 import type { TaxSubmissionMethod } from "@corely/contracts";
+import type { TransactionContext } from "@corely/kernel";
 import type { TaxReportEntity } from "../entities";
 
 export abstract class TaxReportRepoPort {
@@ -29,11 +30,15 @@ export abstract class TaxReportRepoPort {
     proofDocumentId?: string | null;
   }): Promise<TaxReportEntity>;
 
-  abstract updateMeta(params: {
-    tenantId: string;
-    reportId: string;
-    meta: Record<string, unknown>;
-  }): Promise<TaxReportEntity>;
+  abstract updateMeta(
+    params: {
+      tenantId: string;
+      reportId: string;
+      meta: Record<string, unknown>;
+      expectedUpdatedAt?: Date;
+    },
+    tx?: TransactionContext
+  ): Promise<TaxReportEntity>;
 
   abstract delete(tenantId: string, id: string): Promise<void>;
 

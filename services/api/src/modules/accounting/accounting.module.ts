@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { Module, type Provider } from "@nestjs/common";
 import { IdentityModule } from "../identity/identity.module";
 import { PlatformModule } from "../platform/platform.module";
 import { WorkspacesModule } from "../workspaces/workspaces.module";
@@ -39,6 +39,7 @@ import { CreateJournalEntryUseCase } from "./application/use-cases/create-journa
 import { UpdateJournalEntryUseCase } from "./application/use-cases/update-journal-entry.usecase";
 import { PostJournalEntryUseCase } from "./application/use-cases/post-journal-entry.usecase";
 import { ReverseJournalEntryUseCase } from "./application/use-cases/reverse-journal-entry.usecase";
+import type { JournalWriteDeps } from "./application/use-cases/accounting-use-case.deps";
 import { ListJournalEntriesUseCase } from "./application/use-cases/list-journal-entries.usecase";
 import { ClosePeriodUseCase } from "./application/use-cases/close-period.usecase";
 import { ReopenPeriodUseCase } from "./application/use-cases/reopen-period.usecase";
@@ -63,6 +64,42 @@ import { AccountingAccessGuard } from "./adapters/http/accounting-access.guard";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
+
+const journalWriteProviders: Provider[] = [PostJournalEntryUseCase, ReverseJournalEntryUseCase].map(
+  (UseCase) => ({
+    provide: UseCase,
+    useFactory: (
+      logger: JournalWriteDeps["logger"],
+      settingsRepo: JournalWriteDeps["settingsRepo"],
+      accountRepo: JournalWriteDeps["accountRepo"],
+      entryRepo: JournalWriteDeps["entryRepo"],
+      periodRepo: JournalWriteDeps["periodRepo"],
+      idGenerator: JournalWriteDeps["idGenerator"],
+      clock: JournalWriteDeps["clock"],
+      uow: JournalWriteDeps["uow"]
+    ) =>
+      new UseCase({
+        logger,
+        settingsRepo,
+        accountRepo,
+        entryRepo,
+        periodRepo,
+        idGenerator,
+        clock,
+        uow,
+      }),
+    inject: [
+      NestLoggerAdapter,
+      ACCOUNTING_SETTINGS_REPO_PORT,
+      LEDGER_ACCOUNT_REPO_PORT,
+      JOURNAL_ENTRY_REPO_PORT,
+      ACCOUNTING_PERIOD_REPO_PORT,
+      ID_GENERATOR_TOKEN,
+      CLOCK_PORT_TOKEN,
+      UNIT_OF_WORK,
+    ],
+  })
+);
 
 @Module({
   imports: [
@@ -263,50 +300,7 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
         CLOCK_PORT_TOKEN,
       ],
     },
-    {
-      provide: PostJournalEntryUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new PostJournalEntryUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
-    {
-      provide: ReverseJournalEntryUseCase,
-      useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>
-        new ReverseJournalEntryUseCase({
-          logger,
-          settingsRepo,
-          accountRepo,
-          entryRepo,
-          periodRepo,
-          idGenerator,
-          clock,
-        }),
-      inject: [
-        NestLoggerAdapter,
-        ACCOUNTING_SETTINGS_REPO_PORT,
-        LEDGER_ACCOUNT_REPO_PORT,
-        JOURNAL_ENTRY_REPO_PORT,
-        ACCOUNTING_PERIOD_REPO_PORT,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-      ],
-    },
+    ...journalWriteProviders,
     {
       provide: ListJournalEntriesUseCase,
       useFactory: (logger, settingsRepo, accountRepo, entryRepo, periodRepo, idGenerator, clock) =>

@@ -115,9 +115,9 @@ export class GetProfitLossUseCase extends BaseUseCase<GetProfitLossInput, GetPro
     // For Income accounts, credits increase balance (normal credit balance)
     // For Expense accounts, debits increase balance (normal debit balance)
     if (accountType === "Income") {
-      return creditSum - debitSum;
+      return checkedAccountingAmount(creditSum - debitSum);
     } else {
-      return debitSum - creditSum;
+      return checkedAccountingAmount(debitSum - creditSum);
     }
   }
 }

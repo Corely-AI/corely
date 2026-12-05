@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { moneyAmountFromStorage } from "@corely/contracts";
 import { expandedMoneyColumns, getPrismaClient, PrismaService } from "@corely/data";
 import { Prisma } from "@prisma/client";
 import {
@@ -14,7 +15,11 @@ import {
 import type { InvoiceAggregate } from "../../domain/invoice.aggregate";
 import { mapPrismaInvoiceToAggregate } from "./prisma-invoice-aggregate.mapper";
 import { invoiceListDeletionReasons } from "../../domain/invoice-list-visibility";
-import type { InvoiceLine, InvoicePayment } from "../../domain/invoice.types";
+import type {
+  InvoiceCreditAdjustment,
+  InvoiceLine,
+  InvoicePayment,
+} from "../../domain/invoice.types";
 import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
@@ -76,18 +81,7 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
         }
       }
       await this.syncPayments(client, invoice.id, invoice.payments);
-      for (const { amountCents, ...credit } of invoice.credits) {
-        await client.invoiceCreditAdjustment.upsert({
-          where: { id: credit.id, invoiceId: invoice.id, workspaceId },
-          update: {},
-          create: {
-            ...credit,
-            ...settlementAmount(amountCents),
-            invoiceId: invoice.id,
-            workspaceId,
-          },
-        });
-      }
+      await this.appendCredits(client, workspaceId, invoice.id, invoice.credits);
     };
 
     try {
@@ -402,26 +396,60 @@ export class PrismaInvoiceRepoAdapter implements InvoiceRepoPort {
       },
     });
 
+    const storedPayments = await client.invoicePayment.findMany({
+      where: { invoiceId },
+      select: { id: true, amountCents: true, amountMinor: true },
+    });
+    const storedAmounts = new Map(
+      storedPayments.map(({ id, amountMinor, amountCents }) => [
+        id,
+        moneyAmountFromStorage(amountMinor ?? amountCents),
+      ])
+    );
     for (const payment of payments) {
-      const amount = settlementAmount(payment.amountCents);
+      const where = { id: payment.id, invoiceId };
+      const metadata = {
+        paidAt: payment.paidAt,
+        note: payment.note ?? null,
+        idempotencyKey: payment.idempotencyKey ?? null,
+      };
+      // Reusing the persisted amount must work after expanded writes are paused.
+      if (storedAmounts.get(payment.id) === payment.amountCents) {
+        await client.invoicePayment.update({ where, data: metadata });
+        continue;
+      }
+      const data = { ...metadata, ...settlementAmount(payment.amountCents) };
       await client.invoicePayment.upsert({
-        where: { id: payment.id, invoiceId },
-        update: {
-          invoiceId,
-          ...amount,
-          paidAt: payment.paidAt,
-          note: payment.note ?? null,
-          idempotencyKey: payment.idempotencyKey ?? null,
-        },
-        create: {
-          id: payment.id,
-          invoiceId,
-          ...amount,
-          paidAt: payment.paidAt,
-          note: payment.note ?? null,
-          idempotencyKey: payment.idempotencyKey ?? null,
-        },
+        where,
+        update: data,
+        create: { ...where, ...data },
       });
+      storedAmounts.set(payment.id, payment.amountCents);
+    }
+  }
+
+  private async appendCredits(
+    client: Prisma.TransactionClient,
+    workspaceId: string,
+    invoiceId: string,
+    credits: InvoiceCreditAdjustment[]
+  ): Promise<void> {
+    if (credits.length === 0) {
+      return;
+    }
+    const stored = await client.invoiceCreditAdjustment.findMany({
+      where: { invoiceId, workspaceId },
+      select: { id: true },
+    });
+    const storedIds = new Set(stored.map(({ id }) => id));
+    for (const { amountCents, ...credit } of credits) {
+      if (storedIds.has(credit.id)) {
+        continue;
+      }
+      await client.invoiceCreditAdjustment.create({
+        data: { ...credit, ...settlementAmount(amountCents), invoiceId, workspaceId },
+      });
+      storedIds.add(credit.id);
     }
   }
 }
