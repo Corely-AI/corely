@@ -33,7 +33,7 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       await prisma.workspace.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
     } finally {
-      await prisma.$disconnect();
+      await prisma.onModuleDestroy();
       vi.unstubAllEnvs();
     }
   });
@@ -69,18 +69,31 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
       error: { message: expect.stringContaining("different details") },
     });
 
-    const paid = unwrap(
-      await f.payment.execute(
-        {
-          ...receipt,
-          amountCents: 250_000_000,
-          receiptChannel: "bank",
-          idempotencyKey: "synthetic-bank-2",
-          paidAt: "2026-12-03T18:06:00Z",
-        },
-        f.ctx
-      )
-    ).invoice;
+    let paid: typeof partiallyPaid;
+    const previousWideWrites = process.env.CORELY_ENABLE_WIDE_MONEY;
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+    try {
+      paid = unwrap(
+        await f.payment.execute(
+          {
+            ...receipt,
+            amountCents: 250_000_000,
+            receiptChannel: "bank",
+            idempotencyKey: "synthetic-bank-2",
+            paidAt: "2026-12-03T18:06:00Z",
+          },
+          f.ctx
+        )
+      ).invoice;
+      const replayAfterPause = unwrap(await f.payment.execute(receipt, f.ctx)).invoice;
+      expect(replayAfterPause.payments).toEqual(paid.payments);
+      expect(replayAfterPause.payments).toMatchObject([
+        { amountCents: 2_500_000_001, receiptChannel: "cash" },
+        { amountCents: 250_000_000, receiptChannel: "bank" },
+      ]);
+    } finally {
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", previousWideWrites);
+    }
     expect(paid).toMatchObject({
       status: "PAID",
       totals: { dueCents: 0, paidCents: 2_750_000_001 },
