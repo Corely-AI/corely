@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PrismaService, PrismaUnitOfWork } from "@corely/data";
+import { PrismaAuditAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { FixedClock, NoopLogger, unwrap, ValidationError } from "@corely/kernel";
 import { CreateJournalEntryInputSchema } from "@corely/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,7 @@ import { GetTrialBalanceUseCase } from "../application/use-cases/get-trial-balan
 import { PostJournalEntryUseCase } from "../application/use-cases/post-journal-entry.usecase";
 import { ReverseJournalEntryUseCase } from "../application/use-cases/reverse-journal-entry.usecase";
 import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
+import { PrismaAccountingSetupRepository } from "../infrastructure/adapters/prisma-accounting-setup-repository.adapter";
 import { PrismaAccountingReportQueryAdapter } from "../infrastructure/adapters/prisma-accounting-report-query.adapter";
 import {
   PrismaAccountingPeriodRepository,
@@ -55,6 +56,8 @@ describe.skipIf(!enabled)("journal amounts in PostgreSQL", () => {
       logger,
       clock,
       uow: new PrismaUnitOfWork(prisma),
+      setupRepo: new PrismaAccountingSetupRepository(prisma),
+      audit: new PrismaAuditAdapter(prisma),
       idGenerator: { newId: randomUUID },
       settingsRepo: new PrismaAccountingSettingsRepository(prisma),
       entryRepo: new PrismaJournalEntryRepository(prisma),
