@@ -15,12 +15,18 @@ import {
 export class PrismaAccountingSetupRepository implements AccountingSetupRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async lockLedger(tenantId: string, tx: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`accounting-ledger-configuration:${tenantId}`}, 0))::text`;
+  }
+
   async create(
     settings: AccountingSettingsAggregate,
     accounts: LedgerAccountAggregate[],
     periods: AccountingPeriodAggregate[],
     tx: TransactionContext
   ): Promise<boolean> {
+    await this.lockLedger(settings.tenantId, tx);
     const client = getPrismaClient(this.prisma, tx);
     const { createdAt, updatedAt } = settings.toProps();
     const timestamps = { createdAt, updatedAt };

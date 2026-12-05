@@ -86,6 +86,7 @@ export class InvoiceAccountingAdapter {
           quantityPicked,
         })),
         currency: invoice.currency,
+        legalEntityId: invoice.legalEntityId,
       },
       ctx,
       tx

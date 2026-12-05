@@ -3,6 +3,7 @@ import {
   NotFoundError,
   RequireTenant,
   ValidationError,
+  isLocalDate,
   ok,
   type Result,
   type UseCaseContext,
@@ -27,6 +28,11 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
     input: ReverseJournalEntryInput,
     ctx: UseCaseContext
   ): Promise<Result<ReverseJournalEntryOutput, UseCaseError>> {
+    if (!isLocalDate(input.reversalDate)) {
+      throw new ValidationError(
+        "The reversal date must be a real calendar date in YYYY-MM-DD format."
+      );
+    }
     return withAccountingLedger(this.deps, ctx, async (scope) => {
       const { tenantId, userId, settings, tx } = scope;
       const originalEntry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
@@ -75,8 +81,7 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       reversalEntry.post({ entryNumber, postedBy: userId, now });
       originalEntry.markAsReversed(reversalEntry.id, now);
 
-      await this.deps.entryRepo.save(reversalEntry, tx);
-      await this.deps.entryRepo.save(originalEntry, tx);
+      await this.deps.entryRepo.saveReversal(reversalEntry, tx);
       await this.deps.settingsRepo.save(settings, tx);
       await this.deps.audit.log(
         {
