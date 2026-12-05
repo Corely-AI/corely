@@ -28,3 +28,5 @@ MISA meInvoice is the first provider to evaluate for #668. Its documentation des
 ## UI review
 
 The Backoffice fixture used synthetic responses. On a 1440 × 980 desktop in Vietnamese, an authorized user confirmed the TT133 profile, saw the chart, corrected an unbalanced opening submission and approved a preview containing 2,500,000,001 VND. Changing a line invalidated the prior review fingerprint. On a 390 × 844 phone viewport, setup was denied for a role without permission. [Setup](665-assets/tt133-setup-desktop.png) · [Chart](665-assets/tt133-chart-desktop.png) · [Opening review](665-assets/tt133-opening-preview-desktop.png) · [Denied setup](665-assets/tt133-setup-denied-mobile.png)
+
+A simulated service outage on the opening page displayed a retry button and restored the form after retry. The phone permission-denied case continued to show the access message. [Opening page retry](665-assets/tt133-opening-retry-desktop.png)

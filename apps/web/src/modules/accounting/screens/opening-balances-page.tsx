@@ -23,6 +23,7 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { Money } from "../components/Money";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import { accountingQueryKeys } from "../queries/accounting.queryKeys";
 import { useAccounts, useSetupStatus } from "../queries";
 import { readOpeningBalanceRows } from "./opening-balance-rows";
@@ -36,6 +37,19 @@ export function OpeningBalancesPage() {
 
   if (setup.isLoading || permissions.isLoading) {
     return <PageLoadingSkeleton />;
+  }
+  const failure = setup.error ?? permissions.error;
+  if (failure) {
+    return (
+      <AccountingPrerequisiteError
+        error={failure}
+        deniedMessage={t("accounting.pilot.openingDenied")}
+        retry={() => {
+          void setup.refetch();
+          void permissions.refetch();
+        }}
+      />
+    );
   }
   if (
     !profile ||
@@ -95,6 +109,7 @@ function OpeningBalanceReview({
     onSuccess: (approved) => {
       setEntryId(approved.entryId);
       void queryClient.invalidateQueries({ queryKey: accountingQueryKeys.journalEntries.all() });
+      void queryClient.invalidateQueries({ queryKey: accountingQueryKeys.reports.all() });
     },
     onError: (failure) => setError(failure.message),
   });
