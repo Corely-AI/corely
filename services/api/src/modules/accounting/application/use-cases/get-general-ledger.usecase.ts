@@ -57,7 +57,9 @@ export class GetGeneralLedgerUseCase extends BaseUseCase<
       toDateExclusive: input.fromDate,
     });
 
-    const openingBalanceCents = openingTotals.debitsCents - openingTotals.creditsCents;
+    const openingBalanceCents = checkedAccountingAmount(
+      openingTotals.debitsCents - openingTotals.creditsCents
+    );
 
     // Build ledger entries with running balance
     let runningBalance = openingBalanceCents;

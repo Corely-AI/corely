@@ -1,17 +1,20 @@
 import { ValidationError } from "@corely/kernel";
 import type { JournalLineProps } from "./accounting.types";
 
-export function checkedAccountingAmount(value: number | bigint): number {
+export function checkedAccountingAmount(
+  value: number | bigint,
+  overflowMessage = "The accounting total exceeds the supported exact amount range."
+): number {
   const amount = Number(value);
   if (!Number.isSafeInteger(amount)) {
-    throw new ValidationError("The accounting total exceeds the supported exact amount range.");
+    throw new ValidationError(overflowMessage);
   }
   return amount;
 }
 
-export function sumAccountingAmounts(amounts: readonly number[]): number {
+export function sumAccountingAmounts(amounts: readonly number[], overflowMessage?: string): number {
   const sum = amounts.reduce((total, amount) => total + BigInt(amount), 0n);
-  return checkedAccountingAmount(sum);
+  return checkedAccountingAmount(sum, overflowMessage);
 }
 
 export function isValidJournalLineAmount(amount: unknown): amount is number {

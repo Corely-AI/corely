@@ -16,6 +16,8 @@ ALTER TABLE billing."InvoicePayment"
 
 ALTER TABLE billing."InvoiceCreditAdjustment"
   ADD COLUMN "amountMinor" DECIMAL(16, 0),
+  DROP CONSTRAINT "InvoiceCreditAdjustment_amount_positive",
+  ADD CONSTRAINT "InvoiceCreditAdjustment_amount_positive" CHECK (COALESCE("amountMinor", "amountCents") > 0) NOT VALID,
   ADD CONSTRAINT "InvoiceCreditAdjustment_expanded_amount" CHECK ("amountMinor" IS NULL OR "amountCents" = 0) NOT VALID;
 
 COMMIT;

@@ -1,4 +1,4 @@
-import type { ClockPort, IdGeneratorPort, LoggerPort } from "@corely/kernel";
+import type { ClockPort, IdGeneratorPort, LoggerPort, UnitOfWorkPort } from "@corely/kernel";
 import type {
   AccountingSettingsRepoPort,
   LedgerAccountRepoPort,
@@ -15,3 +15,5 @@ export type BaseDeps = {
   idGenerator: IdGeneratorPort;
   clock: ClockPort;
 };
+
+export type JournalWriteDeps = BaseDeps & { uow: UnitOfWorkPort };

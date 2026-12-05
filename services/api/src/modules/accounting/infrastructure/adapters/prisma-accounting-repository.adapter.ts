@@ -38,9 +38,9 @@ export class PrismaAccountingSettingsRepository implements AccountingSettingsRep
     return settings ? accountingSettingsFromPrisma(settings) : null;
   }
 
-  async save(settings: AccountingSettingsAggregate): Promise<void> {
+  async save(settings: AccountingSettingsAggregate, tx?: TransactionContext): Promise<void> {
     const data = accountingSettingsToPrisma(settings);
-    await this.prisma.accountingSettings.upsert({
+    await getPrismaClient(this.prisma, tx).accountingSettings.upsert({
       where: { tenantId: settings.tenantId },
       create: data,
       update: data,

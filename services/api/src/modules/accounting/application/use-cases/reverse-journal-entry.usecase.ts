@@ -8,11 +8,11 @@ import {
   ValidationError,
   NotFoundError,
   RequireTenant,
+  type TransactionContext,
 } from "@corely/kernel";
 import type { ReverseJournalEntryInput, ReverseJournalEntryOutput } from "@corely/contracts";
-import type { BaseDeps } from "./accounting-use-case.deps";
+import type { JournalWriteDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
-import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 
 @RequireTenant()
@@ -20,7 +20,7 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
   ReverseJournalEntryInput,
   ReverseJournalEntryOutput
 > {
-  constructor(protected readonly deps: BaseDeps) {
+  constructor(protected readonly deps: JournalWriteDeps) {
     super({ logger: deps.logger });
   }
 
@@ -48,11 +48,10 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
 
     // Check period locking for reversal date
     const settings = await this.deps.settingsRepo.findByTenant(tenantId);
-    const moneyError = journalMoneyError(originalEntry.lines, settings?.baseCurrency);
-    if (moneyError) {
-      return err(new ValidationError(moneyError));
+    if (!settings) {
+      return err(new ValidationError("Accounting not set up"));
     }
-    if (settings?.periodLockingEnabled) {
+    if (settings.periodLockingEnabled) {
       const period = await this.deps.periodRepo.findPeriodContainingDate(
         tenantId,
         input.reversalDate
@@ -71,7 +70,7 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
 
     const now = this.deps.clock.now();
 
-    // Create reversal entry
+    // Offset the original amounts in their original currency, including historical mismatches.
     const reversalEntry = JournalEntryAggregate.createReversal({
       id: this.deps.idGenerator.newId(),
       tenantId,
@@ -82,21 +81,20 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       now,
     });
 
-    // Auto-post the reversal
-    if (!settings) {
-      return err(new ValidationError("Accounting not set up"));
-    }
     const entryNumber = settings.allocateEntryNumber();
-    await this.deps.settingsRepo.save(settings);
-
     reversalEntry.post({ entryNumber, postedBy: ctx.userId, now });
-
-    // Mark original as reversed
     originalEntry.markAsReversed(reversalEntry.id, now);
 
-    // Save both
-    await this.deps.entryRepo.save(reversalEntry);
-    await this.deps.entryRepo.save(originalEntry);
+    const persist = async (tx: TransactionContext) => {
+      await this.deps.entryRepo.save(reversalEntry, tx);
+      await this.deps.entryRepo.save(originalEntry, tx);
+      await this.deps.settingsRepo.save(settings, tx);
+    };
+    if (ctx.transaction) {
+      await persist(ctx.transaction);
+    } else {
+      await this.deps.uow.withinTransaction(persist);
+    }
 
     return ok({
       originalEntry: await mapEntryToDto(originalEntry, this.deps.accountRepo, tenantId),
