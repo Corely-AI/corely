@@ -5,6 +5,7 @@ export type TaxInvoiceDateMode = "document" | "payment";
 
 export type TaxSnapshotPeriodOptions = {
   invoiceDateMode?: TaxInvoiceDateMode;
+  currency?: string;
 };
 
 export abstract class TaxSnapshotRepoPort {

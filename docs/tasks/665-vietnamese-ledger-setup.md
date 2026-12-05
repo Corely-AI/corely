@@ -15,6 +15,7 @@ MISA meInvoice is the first provider to evaluate for #668. Its documentation des
 ## Reuse and design
 
 - Authority comes from authenticated identity, the authorized workspace and its stored legal-entity relation. Pilot installation and role authorization are separate requirements. Accounting continues to own the tenant ledger.
+- Existing workspace-keyed ledgers keep their separate history and remain accessible through an authorized workspace. Pilot activation requires a fresh workspace for its ledger. During rollout, verify required Accounting grants for custom finance roles and retain explicit denials.
 - Opening approval validates the selected period, active account, customer or supplier role, exact balanced totals and review fingerprint. Approved entries retain the source and party/document references as a migration journal, so they can be reconciled without creating duplicate invoices or bills.
 - The source-document references and effective chart/report versions are used by later sales, purchasing and reporting tickets.
 
@@ -27,3 +28,5 @@ MISA meInvoice is the first provider to evaluate for #668. Its documentation des
 ## UI review
 
 The Backoffice fixture used synthetic responses. On a 1440 × 980 desktop in Vietnamese, an authorized user confirmed the TT133 profile, saw the chart, corrected an unbalanced opening submission and approved a preview containing 2,500,000,001 VND. Changing a line invalidated the prior review fingerprint. On a 390 × 844 phone viewport, setup was denied for a role without permission. [Setup](665-assets/tt133-setup-desktop.png) · [Chart](665-assets/tt133-chart-desktop.png) · [Opening review](665-assets/tt133-opening-preview-desktop.png) · [Denied setup](665-assets/tt133-setup-denied-mobile.png)
+
+A simulated service outage on the opening page displayed a retry button and restored the form after retry. The phone permission-denied case continued to show the access message. [Opening page retry](665-assets/tt133-opening-retry-desktop.png)

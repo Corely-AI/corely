@@ -296,6 +296,9 @@ export default function InvoiceDetailPage() {
     if (!id || !invoice) {
       return;
     }
+    if (invoice.currency === "VND" && invoice.status === "DRAFT" && isProcessing) {
+      return;
+    }
     if (isViewOnly) {
       toast.info(uiCopy("this-invoice-is-view"));
       return;
@@ -429,7 +432,10 @@ export default function InvoiceDetailPage() {
           {sourceInvoice && <invoiceSource.InvoiceSourceNotice invoice={sourceInvoice} />}
           <Card>
             <CardContent className="p-4 sm:p-8 space-y-8">
-              <fieldset disabled={isViewOnly} className="min-w-0 space-y-8">
+              <fieldset
+                disabled={isViewOnly || (invoice.currency === "VND" && isProcessing)}
+                className="min-w-0 space-y-8"
+              >
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   <fieldset disabled={Boolean(sourceInvoice)} className="min-w-0">
                     <CustomerSelection additionalOptions={additionalCustomerOptions} />

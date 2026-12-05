@@ -2753,6 +2753,7 @@
       "company": "{{name}} · {{version}}",
       "confirmAccountant": "Kế toán của doanh nghiệp đã xác nhận chế độ kế toán này cho năm tài chính {{year}}.",
       "setupDenied": "Bạn cần quyền thiết lập kế toán để cấu hình sổ kế toán này.",
+      "loadFailed": "Không tải được thông tin kế toán.",
       "profileSummary": "Năm tài chính {{year}} · {{version}}",
       "next": "Corely sẽ tạo hệ thống tài khoản theo Thông tư 133 và các kỳ kế toán của năm {{year}}. Sau đó, bạn có thể kiểm tra và duyệt số dư đầu kỳ.",
       "openingTitle": "Số dư đầu kỳ",
@@ -4408,6 +4409,7 @@
       "reason": "Lý do rà soát",
       "invalid": "Nhập số tiền theo đồng Việt Nam nguyên và lý do rà soát.",
       "saveFailed": "Không thể lưu kết quả. Hãy kiểm tra hóa đơn và chứng từ rồi thử lại.",
+      "saveConflict": "Hóa đơn hoặc kết quả rà soát thuế GTGT đã thay đổi. Hãy đóng rồi mở lại biểu mẫu để xem kết quả mới nhất.",
       "save": "Lưu kết quả"
     },
     "supplierInvoice": {

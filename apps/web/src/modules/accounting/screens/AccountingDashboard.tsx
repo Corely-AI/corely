@@ -8,6 +8,7 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useSetupStatus, useJournalEntries, useAccounts } from "../queries";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import { VietnameseOutputVatCard } from "../components/vietnamese-output-vat-card";
 import { VietnameseEInvoiceSettingsCard } from "../components/vietnamese-einvoice-settings-card";
 
@@ -18,7 +19,12 @@ export const AccountingDashboard: FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace } = useWorkspace();
-  const { data: setupStatus, isLoading: setupLoading, error: setupError } = useSetupStatus();
+  const {
+    data: setupStatus,
+    isLoading: setupLoading,
+    error: setupError,
+    refetch,
+  } = useSetupStatus();
   const permissions = useEffectivePermissions();
   const { data: entriesData } = useJournalEntries({ limit: 5 });
   const { data: accountsData } = useAccounts({ limit: 5 });
@@ -28,9 +34,11 @@ export const AccountingDashboard: FC = () => {
   }
   if (setupError) {
     return (
-      <p role="alert" className="container py-8">
-        {t("accounting.pilot.setupDenied")}
-      </p>
+      <AccountingPrerequisiteError
+        error={setupError}
+        deniedMessage={t("accounting.pilot.setupDenied")}
+        retry={() => void refetch()}
+      />
     );
   }
   if (!setupStatus?.isSetup) {

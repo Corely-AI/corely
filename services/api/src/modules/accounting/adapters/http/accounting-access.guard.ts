@@ -1,6 +1,7 @@
 import {
   type CanActivate,
   type ExecutionContext,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -86,9 +87,35 @@ export class AccountingAccessGuard implements CanActivate {
     const boundEntityId = settings?.reportingProfile?.legalEntityId;
     const body = request.body as Record<string, unknown> | undefined;
     const pilotSetup = mode === "setup" && body?.vietnamesePilot !== undefined;
+    const workspace = context.workspaceId
+      ? await this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
+          principal.tenantId,
+          context.workspaceId
+        )
+      : null;
 
     if (mode === "active" && !boundEntityId) {
       throw new ForbiddenException("Set up the Vietnamese ledger before using opening balances.");
+    }
+    if (context.workspaceId && (!workspace || workspace.tenantId !== principal.tenantId)) {
+      throw new ForbiddenException(
+        "The selected accounting workspace does not belong to this tenant."
+      );
+    }
+
+    // Older Accounting releases persisted ledgers using the authorized workspace key.
+    // Keep their records separate and never accept a client-supplied storage key.
+    if (mode !== "active" && workspace && workspace.id !== principal.tenantId) {
+      const legacySettings = await this.settingsRepo.findByTenant(workspace.id);
+      if (legacySettings && !legacySettings.reportingProfile) {
+        if (pilotSetup) {
+          throw new ConflictException(
+            "This workspace already has a legacy accounting ledger. Use an approved fresh ledger for the pilot."
+          );
+        }
+        request[accountingScope] = { ...context, tenantId: legacySettings.tenantId };
+        return true;
+      }
     }
     if (!boundEntityId && !pilotSetup) {
       request[accountingScope] = context;
@@ -102,10 +129,6 @@ export class AccountingAccessGuard implements CanActivate {
       throw new ForbiddenException("Accounting is unavailable in this workspace.");
     }
 
-    const workspace = await this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
-      principal.tenantId,
-      context.workspaceId
-    );
     const entity = workspace?.legalEntity;
     if (
       !workspace ||
