@@ -79,13 +79,19 @@ describe.skipIf(!enabled)("Vietnamese Accounting setup in PostgreSQL", () => {
       return;
     }
     const where = { tenantId: { in: tenantIds } };
-    await prisma.auditLog.deleteMany({ where });
-    await prisma.journalEntry.deleteMany({ where });
-    await prisma.accountingPeriod.deleteMany({ where });
-    await prisma.ledgerAccount.deleteMany({ where });
-    await prisma.accountingSettings.deleteMany({ where });
-    await prisma.$disconnect();
-    vi.unstubAllEnvs();
+    try {
+      await prisma.auditLog.deleteMany({ where });
+      await prisma.journalEntry.deleteMany({ where });
+      await prisma.accountingPeriod.deleteMany({ where });
+      await prisma.ledgerAccount.deleteMany({ where });
+      await prisma.accountingSettings.deleteMany({ where });
+    } finally {
+      try {
+        await prisma.onModuleDestroy();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
   });
 
   it("creates one chart, fiscal year and audit record across concurrent activations", async () => {
