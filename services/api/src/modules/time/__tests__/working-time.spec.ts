@@ -3,13 +3,20 @@ import type { TimeCorrection, TimeRecord } from "@corely/contracts";
 import { correction, record } from "./time-test-data";
 import { defaultSyncWindow, localDateOf, monthWindow, startOfLocalDate } from "../domain/time-zone";
 import {
+  correctionTargetsIn,
   deriveEffectiveRecords,
   evaluateRecords,
+  evaluationWindow,
   manualRecordId,
   summarizeDays,
 } from "../domain/working-time";
 
 const BERLIN = "Europe/Berlin";
+const interval = (startAt: string) => ({
+  startAt,
+  endAt: new Date(Date.parse(startAt) + 3600000).toISOString(),
+  type: "REGULAR" as const,
+});
 const evaluate = (records: TimeRecord[], corrections: TimeCorrection[] = []) =>
   evaluateRecords(deriveEffectiveRecords(records, corrections), BERLIN);
 
@@ -109,6 +116,77 @@ describe("working-time evaluation", () => {
       workedSeconds: 0,
       breakSeconds: 0,
     });
+  });
+
+  it("accepts a night-shift break after midnight inside the same work period", () => {
+    // Berlin (CET): REGULAR 22:00–01:00, BREAK 01:00–01:30, REGULAR 01:30–06:00.
+    const views = evaluate([
+      record("2026-11-02T21:00:00Z", "2026-11-03T00:00:00Z"),
+      record("2026-11-03T00:00:00Z", "2026-11-03T00:30:00Z", "BREAK"),
+      record("2026-11-03T00:30:00Z", "2026-11-03T05:00:00Z"),
+      // A break 12 hours after the shift ends is outside any work period.
+      record("2026-11-03T17:00:00Z", "2026-11-03T17:30:00Z", "BREAK"),
+    ]);
+    expect(views.map((view) => [view.effective.type, view.workDate, view.flags])).toEqual([
+      ["REGULAR", "2026-11-02", ["crossesMidnight"]],
+      ["BREAK", "2026-11-03", []],
+      ["REGULAR", "2026-11-03", []],
+      ["BREAK", "2026-11-03", ["breakOutsideWork"]],
+    ]);
+  });
+
+  it("detects overlaps per staff member with a sweep, including nested intervals", () => {
+    const other = { staffId: "staff-2", providerUserId: "u2" };
+    const views = evaluate([
+      record("2026-11-04T06:00:00Z", "2026-11-04T16:00:00Z"),
+      record("2026-11-04T07:00:00Z", "2026-11-04T08:00:00Z"),
+      record("2026-11-04T12:00:00Z", "2026-11-04T13:00:00Z"),
+      // Touching intervals do not overlap.
+      record("2026-11-05T06:00:00Z", "2026-11-05T08:00:00Z"),
+      record("2026-11-05T08:00:00Z", "2026-11-05T10:00:00Z"),
+      // Another staff member's simultaneous work never overlaps this one's.
+      record("2026-11-05T07:00:00Z", "2026-11-05T09:00:00Z", "REGULAR", other),
+    ]);
+    expect(views.map((view) => view.flags.includes("overlapping"))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("bounds evaluation to the month plus a margin and finds records moved in by corrections", () => {
+    expect(evaluationWindow("2026-11", BERLIN)).toEqual({
+      from: "2026-10-29T23:00:00.000Z",
+      to: "2026-12-02T23:00:00.000Z",
+    });
+    const window = evaluationWindow("2026-11", BERLIN);
+    expect(
+      correctionTargetsIn(
+        [
+          correction({
+            id: "in",
+            recordId: "clockify:a",
+            proposed: interval("2026-11-10T08:00:00Z"),
+          }),
+          correction({
+            id: "out",
+            recordId: "clockify:b",
+            proposed: interval("2026-09-10T08:00:00Z"),
+          }),
+          correction({
+            id: "rejected",
+            status: "rejected",
+            recordId: "clockify:c",
+            proposed: interval("2026-11-10T08:00:00Z"),
+          }),
+          correction({ id: "add", kind: "add", proposed: interval("2026-11-10T08:00:00Z") }),
+        ],
+        window
+      )
+    ).toEqual(["clockify:a"]);
   });
 
   it("keeps a removed-at-source entry in history but out of totals", () => {

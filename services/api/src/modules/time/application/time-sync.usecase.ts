@@ -16,7 +16,7 @@ import {
   type OutboxPort,
   type UseCaseContext,
 } from "@corely/kernel";
-import { importUserEntries, type SourceEntry } from "../domain/source-import";
+import { importUserEntries, recordIdFor, type SourceEntry } from "../domain/source-import";
 import { defaultSyncWindow, monthWindow } from "../domain/time-zone";
 import { TIME_PERMISSIONS as P, TimeAccessService } from "./time-access.service";
 import {
@@ -41,6 +41,8 @@ interface Fetched {
   link: TimeStaffLink;
   entries: SourceEntry[];
   unsupported: number;
+  unsupportedIds: string[];
+  complete: boolean;
 }
 
 /**
@@ -135,7 +137,13 @@ export class TimeSyncUseCase {
     )) {
       try {
         const page = await this.clockify.listEntries(credentials, link.providerUserId, window);
-        fetched.push({ link, entries: page.entries, unsupported: page.unsupported });
+        fetched.push({
+          link,
+          entries: page.entries,
+          unsupported: page.unsupported,
+          unsupportedIds: page.unsupportedIds,
+          complete: page.complete,
+        });
       } catch (error) {
         if (!(error instanceof ClockifyRequestError)) {
           throw error;
@@ -173,15 +181,31 @@ export class TimeSyncUseCase {
       const connection = await this.connections.get(scope.tenantId, scope.workspaceId);
       const counts = { created: 0, revised: 0, unchanged: 0, removed: 0, restored: 0 };
       let usersRead = 0,
-        unsupported = 0;
+        unsupported = 0,
+        incomplete = false;
       for (const item of fetched) {
         const current = links.find((link) => link.staffId === item.link.staffId);
         // Skip a user whose link changed while the provider was being read.
         if (!current || current.providerUserId !== item.link.providerUserId || !connection) {
           continue;
         }
-        const existing = await this.repo.recordsForProviderUser(scope, current.providerUserId, tx);
-        const result = importUserEntries(existing, item.entries, {
+        // Bounded: records of this provider user starting in the window, plus fetched entries
+        // whose stored start lies outside it (an entry moved into the window).
+        const inWindow = await this.repo.recordsForProviderUserBetween(
+          scope,
+          current.providerUserId,
+          window,
+          tx
+        );
+        const loaded = new Set(inWindow.map((record) => record.id));
+        const moved = await this.repo.recordsByIds(
+          scope,
+          [...item.entries.map((entry) => entry.entryId), ...item.unsupportedIds]
+            .map(recordIdFor)
+            .filter((id) => !loaded.has(id)),
+          tx
+        );
+        const result = importUserEntries([...inWindow, ...moved], item.entries, {
           workspaceId: scope.workspaceId,
           connectionId: connection.id,
           providerWorkspaceId: connection.clockifyWorkspaceId,
@@ -190,7 +214,10 @@ export class TimeSyncUseCase {
           seenAt: now,
           windowFrom: window.from,
           windowTo: window.to,
+          unsupportedIds: item.unsupportedIds,
+          complete: item.complete,
         });
+        incomplete ||= !item.complete;
         for (const record of result.changed) {
           await this.repo.saveRecord(scope, record, tx);
         }
@@ -203,7 +230,7 @@ export class TimeSyncUseCase {
       const status: TimeSyncResult["status"] =
         failure === "auth" || failure === "not_configured" || (failure && usersRead === 0)
           ? "failed"
-          : failure || usersRead < links.length
+          : failure || incomplete || usersRead < links.length
             ? "partial"
             : "completed";
       const result: TimeSyncResult = {

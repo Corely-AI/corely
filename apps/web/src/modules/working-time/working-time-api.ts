@@ -16,7 +16,9 @@ import {
 } from "@corely/contracts";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 
-const monthQuery = (month: string) => `?month=${encodeURIComponent(month)}`;
+// Without a month the API answers with the current month in the workspace time zone.
+const monthQuery = (month: string | undefined) =>
+  month ? `?month=${encodeURIComponent(month)}` : "";
 
 /** Workspace-scoped Time client. Private payloads are never persisted in the query cache. */
 export function createWorkingTimeClient(workspaceId: string) {
@@ -37,15 +39,15 @@ export function createWorkingTimeClient(workspaceId: string) {
       { workspaceScope: "none", idempotencyKey }
     );
   return {
-    async myMonth(month: string, signal?: AbortSignal) {
+    async myMonth(month: string | undefined, signal?: AbortSignal) {
       return TimeMonthViewSchema.parse(await get(`/time/me${monthQuery(month)}`, signal));
     },
-    async staffMonth(staffId: string, month: string, signal?: AbortSignal) {
+    async staffMonth(staffId: string, month: string | undefined, signal?: AbortSignal) {
       return TimeMonthViewSchema.parse(
         await get(`/time/staff/${encodeURIComponent(staffId)}${monthQuery(month)}`, signal)
       );
     },
-    async overview(month: string, signal?: AbortSignal) {
+    async overview(month: string | undefined, signal?: AbortSignal) {
       return TimeStaffOverviewSchema.parse(await get(`/time/staff${monthQuery(month)}`, signal));
     },
     async inbox(signal?: AbortSignal) {

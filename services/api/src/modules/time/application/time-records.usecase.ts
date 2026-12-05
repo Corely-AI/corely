@@ -6,13 +6,25 @@ import {
 } from "@corely/contracts";
 import { CLOCK_PORT_TOKEN, type ClockPort, type UseCaseContext } from "@corely/kernel";
 import { monthOf } from "../domain/time-zone";
-import { deriveEffectiveRecords, evaluateRecords, summarizeDays } from "../domain/working-time";
+import type { TimeCorrection, TimeRecord } from "@corely/contracts";
+import {
+  correctionTargetsIn,
+  deriveEffectiveRecords,
+  evaluateRecords,
+  evaluationWindow,
+  summarizeDays,
+} from "../domain/working-time";
 import {
   TIME_PERMISSIONS as P,
   TimeAccessService,
   type TimeAuthorization,
 } from "./time-access.service";
-import { TIME_REPOSITORY, type TimeRepositoryPort } from "./ports/time-repository.port";
+import {
+  TIME_REPOSITORY,
+  type TimeRange,
+  type TimeRepositoryPort,
+  type TimeScope,
+} from "./ports/time-repository.port";
 import {
   TIME_SOURCE_CONNECTION,
   type TimeSourceConnectionPort,
@@ -54,14 +66,22 @@ export class TimeRecordsUseCase {
     const { month: requested } = TimeMonthQuerySchema.parse(query ?? {});
     const timeZone = await this.access.timeZone(auth.scope);
     const month = requested ?? monthOf(this.clock.now().getTime(), timeZone);
-    const [staff, records, corrections, links, state, connection] = await Promise.all([
+    const window = evaluationWindow(month, timeZone);
+    const [staff, pending, approved, links, state, connection] = await Promise.all([
       this.access.listStaff(auth.scope),
-      this.repo.allRecords(auth.scope),
-      this.repo.allCorrections(auth.scope),
+      this.repo.correctionsByStatus(auth.scope, "pending"),
+      this.repo.correctionsByStatus(auth.scope, "approved"),
       this.repo.links(auth.scope),
       this.repo.sourceState(auth.scope),
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
+    const corrections = [...pending, ...approved];
+    const records = await this.windowRecords(
+      auth.scope,
+      window,
+      corrections,
+      this.repo.recordsBetween(auth.scope, window)
+    );
     const linked = new Set(links.map((link) => link.staffId));
     const evaluated = evaluateRecords(
       deriveEffectiveRecords(records, corrections),
@@ -112,16 +132,25 @@ export class TimeRecordsUseCase {
     const { month: requested } = TimeMonthQuerySchema.parse(query ?? {});
     const timeZone = await this.access.timeZone(auth.scope);
     const now = this.clock.now();
-    const [records, corrections, links, state, connection] = await Promise.all([
-      this.repo.recordsForStaff(auth.scope, staff.id),
+    const month = requested ?? monthOf(now.getTime(), timeZone);
+    const window = evaluationWindow(month, timeZone);
+    const [corrections, links, state, connection] = await Promise.all([
       this.repo.correctionsForStaff(auth.scope, staff.id),
       this.repo.links(auth.scope),
       this.repo.sourceState(auth.scope),
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
+    const records = (
+      await this.windowRecords(
+        auth.scope,
+        window,
+        corrections,
+        this.repo.recordsForStaffBetween(auth.scope, staff.id, window)
+      )
+    ).filter((record) => record.staffId === staff.id);
     return monthView({
       staff: { id: staff.id, displayName: staff.displayName },
-      month: requested ?? monthOf(now.getTime(), timeZone),
+      month,
       timeZone,
       linked: links.some((link) => link.staffId === staff.id),
       records,
@@ -131,5 +160,18 @@ export class TimeRecordsUseCase {
       showPrivate: options.showPrivate,
       now: now.toISOString(),
     });
+  }
+
+  /** Records in the bounded window plus records that corrections move into it. */
+  private async windowRecords(
+    scope: TimeScope,
+    window: TimeRange,
+    corrections: TimeCorrection[],
+    inWindow: Promise<TimeRecord[]>
+  ): Promise<TimeRecord[]> {
+    const records = await inWindow;
+    const loaded = new Set(records.map((record) => record.id));
+    const missing = correctionTargetsIn(corrections, window).filter((id) => !loaded.has(id));
+    return [...records, ...(await this.repo.recordsByIds(scope, missing))];
   }
 }

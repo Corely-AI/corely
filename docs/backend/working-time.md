@@ -21,6 +21,11 @@ The module does not read other modules' tables. Time data uses extension storage
 schema change is the additive `CLOCKIFY` value on `platform.IntegrationKind`
 (`20261205210736_integration_kind_clockify`).
 
+Clockify connections are written only through Time sources (with `time.sources.manage` and Time's
+audit). The generic Integrations create/update endpoints reject kind `clockify` with a validation
+error, and `integrations/public` exports only the narrow `WorkspaceIntegrationConnections`
+service, not the secrets service.
+
 ## Storage (`ext.kv`)
 
 Module id `time`, scope `workspace:<workspaceId>:<bucket>`, tenant-scoped rows. Values are
@@ -36,6 +41,15 @@ validated with the contract schemas on read and write.
 
 Every write runs in one transaction holding `pg_advisory_xact_lock` for
 `["time", tenantId, workspaceId]`, so commands and sync apply serially per workspace.
+
+Record values also carry `indexStartAt` (start of the latest source revision, stripped on read).
+Reads are bounded by a JSON-path range on it instead of loading the whole history: month views
+and the overview read records starting in the month ±2 days plus records targeted by
+non-rejected corrections whose original or proposed start falls in that range; sync reads the
+provider user's records in the window plus stored records for the fetched ids (entries moved
+into the window). The adapter uses Prisma `extKv` directly because the `@corely/data`
+`ExtKvPort` `list`/`delete` take neither a transaction context nor JSON-path filters, and every
+Time write must share the locked transaction.
 
 ## API
 
@@ -58,6 +72,18 @@ key and body returns the stored result, a different body returns `409`.
 | `PUT /time/sources/links/:staffId`    | `time.sources.manage`     | Link or unlink one staff member (no automatic matching)    |
 | `POST /time/sources/clockify/sync`    | `time.sources.manage`     | Sync now (default: previous and current month)             |
 
+Without `month`, month routes answer for the current month in the workspace time zone and return
+it as `month`; the web screens send no month until the user navigates and display the returned
+month, so a browser in another time zone does not pick a different month.
+
+A replay of `PUT /time/sources/clockify` with the same key but a different API key returns `409`:
+the fingerprint holds a SHA-256 digest of the user id and API key, never the key.
+
+`PUT /time/sources/links/:staffId` returns `409` when it would change or remove a link while that
+staff member has pending or approved corrections on records of the linked Clockify user (the
+next sync would otherwise re-attribute those records and silently drop the corrections). Reject
+the pending requests first; re-saving the same Clockify user is allowed.
+
 Every request also requires the `time` and `people` apps to be enabled for the tenant. The
 manifest (`time.manifest.ts`) declares menus `nav.timeSelf`, `nav.timeReview` and
 `nav.timeSources` in the team section and the entitlement `app.time.enabled`, default **off**.
@@ -76,17 +102,27 @@ reviewers; they never appear in overview counts, audit metadata or outbox payloa
 1. A short transaction checks permissions and takes a 10-minute workspace lease; a second sync
    while the lease is live returns `409`.
 2. Provider reads run outside the database transaction: users are not re-listed; each linked staff
-   member's entries are read for the window with `page`/`page-size` and `Last-Page`.
+   member's entries are read for the window with `page`/`page-size`. Paging stops on
+   `Last-Page: true` or an empty page (a short page alone is not the end, because Clockify may
+   cap the page size). Window bounds are sent as `YYYY-MM-DDTHH:mm:ssZ` without milliseconds.
+   Reaching the page cap ends the read as incomplete instead of failing it.
 3. A second transaction re-checks the lease and applies `importUserEntries` per staff member:
-   unchanged entries refresh `lastSeenAt`, changed ones append a revision, entries missing from a
-   fully read window are marked `removedAtSource` (and restored if they reappear).
+   changed entries append a revision, entries missing from a completely read window are marked
+   `removedAtSource` (and restored if they reappear). Only changed, restored or re-attributed
+   records are written, so `lastSeenAt` is the time a record was last written by a sync, not the
+   last time it was read; freshness of the window comes from the source state
+   (`lastSuccessfulSyncAt`).
 4. Source state, audit `time.sync.finished` and, only when something changed, outbox
    `time.records.synced` are written in the same transaction.
 
 `401/403` mark the connection invalid and discard that read. `429`, timeouts and malformed pages
 stop the run as `partial`; staff already read are applied, the rest are reported as skipped.
-Unknown entry types are counted as unsupported and never imported. Re-running the same window
-is idempotent (`unchanged` only).
+Unknown entry types, unmappable entries and ids longer than 150 characters (so
+`clockify:<id>` fits the 160-character record id) are counted as unsupported and never imported.
+Entries returned as unsupported still count as seen: their stored records are not marked
+removed. An incomplete read (page cap, or an unsupported entry without a usable id) marks
+nothing removed and makes the sync `partial`. Re-running the same window is idempotent
+(`unchanged` only, nothing rewritten).
 
 **Not implemented:** a scheduled runner. Clockify's free plan allows few API requests per hour and
 a cross-tenant job would need its own connection enumeration and backoff policy; sync is manual
@@ -105,9 +141,16 @@ a cross-tenant job would need its own connection enumeration and backoff policy;
   approved. Acknowledgement workflows belong to TIME-03.
 
 Flags are computed deterministically from effective values in the workspace time zone:
-`running`, `invalid`, `overlapping`, `breakOutsideWork` (break outside the REGULAR envelope of
-the same work date), `crossesMidnight`, `removedAtSource`, `reviewRequired`, `voided`. A record
-belongs to the local date of its start. Overlapping intervals are flagged but both still count.
+`running`, `invalid`, `overlapping`, `breakOutsideWork`, `crossesMidnight`, `removedAtSource`,
+`reviewRequired`, `voided`. A record belongs to the local date of its start. Overlapping
+intervals are flagged but both still count; overlaps are found per staff member with a sweep
+over start-sorted intervals.
+
+`breakOutsideWork` ignores the work date: a staff member's REGULAR intervals form work periods,
+merged while the gap between them is shorter than 11 hours (the German daily rest period), and
+a break is flagged unless it lies entirely within one work period. A night-shift break after
+midnight is therefore not flagged. Evaluation reads the month ±2 days, so a period that spans a
+month boundary by more than two days is evaluated only within that margin.
 Workspaces have no own time zone yet, so the tenant time zone is used (fallback UTC).
 
 ## Live provider proof

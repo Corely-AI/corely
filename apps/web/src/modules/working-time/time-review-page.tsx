@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ClipboardCheck, Users } from "lucide-react";
 import {
-  TimeMonthSchema,
   type DecideTimeCorrection,
   type TimeCorrectionView,
   type TimeStaffOverview,
@@ -27,8 +26,8 @@ import {
 } from "@corely/ui";
 import { DecisionDialog } from "./decision-dialog";
 import { CorrectionSummary, FreshnessNotice, LoadError, MonthSwitcher } from "./time-shared";
-import { useTimeCommand, useWorkingTimeScope } from "./use-working-time";
-import { currentMonth, formatDuration, statusOf } from "./working-time-format";
+import { useRequestedMonth, useTimeCommand, useWorkingTimeScope } from "./use-working-time";
+import { formatDuration, statusOf } from "./working-time-format";
 
 type Decision = { correction: TimeCorrectionView; decision: DecideTimeCorrection["decision"] };
 type StaffRow = TimeStaffOverview["items"][number];
@@ -112,14 +111,12 @@ function StaffTable({ items, month }: { items: StaffRow[]; month: string }) {
 export function TimeReviewPage() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const [params, setParams] = useSearchParams();
-  const requested = TimeMonthSchema.safeParse(params.get("month"));
-  const month = requested.success ? requested.data : currentMonth();
+  const { requested, setMonth } = useRequestedMonth();
   const scope = useWorkingTimeScope();
   const [decision, setDecision] = useState<Decision | null>(null);
   const overview = useQuery({
-    queryKey: [...scope.queryKey, "overview", month],
-    queryFn: ({ signal }) => scope.requireClient().overview(month, signal),
+    queryKey: [...scope.queryKey, "overview", requested ?? "current"],
+    queryFn: ({ signal }) => scope.requireClient().overview(requested, signal),
     enabled: Boolean(scope.client),
     retry: (count, error) => statusOf(error) >= 500 && count < 1,
     meta: { persist: false },
@@ -138,11 +135,7 @@ export function TimeReviewPage() {
     scope.queryKey
   );
   const data = overview.data;
-  const setMonth = (value: string) => {
-    const next = new URLSearchParams(params);
-    next.set("month", value);
-    setParams(next, { replace: true });
-  };
+  const month = data?.month ?? requested;
   const commandError = command.error
     ? t(
         statusOf(command.error) === 409
@@ -243,7 +236,7 @@ export function TimeReviewPage() {
                 description={t("workingTime.noStaff")}
               />
             ) : (
-              <StaffTable items={data.items} month={month} />
+              <StaffTable items={data.items} month={data.month} />
             )}
           </section>
         </>

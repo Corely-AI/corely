@@ -62,11 +62,41 @@ describe("source import", () => {
       removed: 0,
       restored: 0,
     });
-    expect(replay.changed.every((item) => item.revisions.length === 1)).toBe(true);
-    expect(replay.changed[0]).toMatchObject({
-      firstSeenAt: "2026-11-30T10:00:00.000Z",
-      lastSeenAt: "2026-11-30T11:00:00.000Z",
-    });
+    // Unchanged records are not rewritten; their lastSeenAt keeps the last write time.
+    expect(replay.changed).toEqual([]);
+  });
+
+  it("rewrites an unchanged record only when its attribution changes", () => {
+    const stored = importUserEntries([], first, ctx("2026-11-30T10:00:00.000Z")).changed;
+    const relinked = importUserEntries(
+      stored,
+      first,
+      ctx("2026-11-30T11:00:00.000Z", { staffId: "staff-2" })
+    );
+    expect(relinked.counts).toMatchObject({ unchanged: 2, created: 0, revised: 0 });
+    expect(relinked.changed.map((item) => [item.staffId, item.lastSeenAt])).toEqual([
+      ["staff-2", "2026-11-30T11:00:00.000Z"],
+      ["staff-2", "2026-11-30T11:00:00.000Z"],
+    ]);
+  });
+
+  it("never marks entries returned as unsupported, or any entry of an incomplete read, removed", () => {
+    const stored = importUserEntries([], first, ctx("2026-11-30T10:00:00.000Z")).changed;
+    // Entry "a" changed to a type Corely cannot import; "b" is missing.
+    const unsupported = importUserEntries(
+      stored,
+      [],
+      ctx("2026-11-30T11:00:00.000Z", { unsupportedIds: ["a"] })
+    );
+    expect(unsupported.counts).toMatchObject({ removed: 1 });
+    expect(unsupported.changed.map((item) => item.id)).toEqual([recordIdFor("b")]);
+    const truncated = importUserEntries(
+      stored,
+      [],
+      ctx("2026-11-30T11:00:00.000Z", { complete: false })
+    );
+    expect(truncated.counts.removed).toBe(0);
+    expect(truncated.changed).toEqual([]);
   });
 
   it("appends a source revision for a changed entry and keeps the previous one", () => {

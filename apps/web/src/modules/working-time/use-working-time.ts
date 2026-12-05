@@ -1,5 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { TimeMonthSchema } from "@corely/contracts";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { createWorkingTimeClient } from "./working-time-api";
@@ -49,4 +51,19 @@ export function useTimeCommand<TInput, TResult>(
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: invalidate }),
   });
+}
+
+/**
+ * The month named in `?month=`, or undefined: then the API picks the current month in the
+ * workspace time zone and the page shows the month it returns (not the browser's month).
+ */
+export function useRequestedMonth() {
+  const [params, setParams] = useSearchParams();
+  const requested = TimeMonthSchema.safeParse(params.get("month"));
+  const setMonth = (value: string) => {
+    const next = new URLSearchParams(params);
+    next.set("month", value);
+    setParams(next, { replace: true });
+  };
+  return { requested: requested.success ? requested.data : undefined, setMonth };
 }

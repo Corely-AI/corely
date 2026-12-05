@@ -6,7 +6,7 @@ import type {
   TimeRecordFlag,
   TimeRecordView,
 } from "@corely/contracts";
-import { localDateOf } from "./time-zone";
+import { localDateOf, monthWindow } from "./time-zone";
 
 /** Base record after the approved correction overlay; still undecorated by flags. */
 export interface EffectiveRecord {
@@ -114,19 +114,95 @@ export function deriveEffectiveRecords(
   return [...result.values()];
 }
 
-const overlaps = (a: TimeInterval, b: TimeInterval) =>
-  Date.parse(a.startAt) < Date.parse(b.endAt ?? a.startAt) &&
-  Date.parse(b.startAt) < Date.parse(a.endAt ?? b.startAt);
+/**
+ * Consecutive REGULAR intervals of one staff member separated by less than this gap form one
+ * work period (the German daily rest period is 11 hours). A break inside a work period is
+ * inside work, independent of the calendar date, so night shifts are handled correctly.
+ */
+export const WORK_PERIOD_GAP_MS = 11 * 60 * 60 * 1000;
+
+/** Records more than this far outside a month cannot change the month's flags or totals. */
+export const EVALUATION_MARGIN_MS = 2 * 24 * 60 * 60 * 1000;
+
+/** Bounded read and evaluation window for one local month. */
+export function evaluationWindow(month: string, timeZone: string): { from: string; to: string } {
+  const window = monthWindow(month, month, timeZone);
+  return {
+    from: new Date(Date.parse(window.from) - EVALUATION_MARGIN_MS).toISOString(),
+    to: new Date(Date.parse(window.to) + EVALUATION_MARGIN_MS).toISOString(),
+  };
+}
+
+/**
+ * Ids of records that corrections may move into the window although their latest source start
+ * lies outside it (for example an approved adjustment by several days).
+ */
+export function correctionTargetsIn(
+  corrections: TimeCorrection[],
+  window: { from: string; to: string }
+): string[] {
+  const from = Date.parse(window.from),
+    to = Date.parse(window.to);
+  const inside = (value: TimeInterval | null) =>
+    Boolean(value && Date.parse(value.startAt) >= from && Date.parse(value.startAt) < to);
+  return corrections
+    .filter(
+      (correction) =>
+        correction.recordId &&
+        correction.status !== "rejected" &&
+        (inside(correction.proposed) || inside(correction.original))
+    )
+    .map((correction) => correction.recordId as string);
+}
+
+interface Span {
+  id: string;
+  start: number;
+  end: number;
+}
+
+/** Sweep over start-sorted intervals: O(n log n) per staff member. */
+function overlappingIds(spans: Span[]): Set<string> {
+  const result = new Set<string>();
+  const sorted = [...spans].sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  let reach: Span | null = null;
+  for (const span of sorted) {
+    if (reach && span.start < reach.end) {
+      result.add(span.id);
+      result.add(reach.id);
+    }
+    if (!reach || span.end > reach.end) {
+      reach = span;
+    }
+  }
+  return result;
+}
+
+/** Merge start-sorted REGULAR intervals into work periods. */
+function workPeriods(spans: Span[]): Array<{ start: number; end: number }> {
+  const periods: Array<{ start: number; end: number }> = [];
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    const last = periods[periods.length - 1];
+    if (last && span.start - last.end < WORK_PERIOD_GAP_MS) {
+      last.end = Math.max(last.end, span.end);
+    } else {
+      periods.push({ start: span.start, end: span.end });
+    }
+  }
+  return periods;
+}
 
 /**
  * Decorate effective records with deterministic flags and counted durations.
  * - Duration is end − start in absolute seconds, so DST transitions never stretch it.
  * - The work date is the local date of start; an interval across midnight stays there.
  * - Running (no end) and invalid (end ≤ start) records count in no total.
- * - Two counted REGULAR intervals that overlap are both flagged; both still count.
- * - A counted BREAK outside the day's working envelope (first REGULAR start to last
- *   REGULAR end of the same work date) is flagged breakOutsideWork.
+ * - Two counted REGULAR intervals of the same staff member that overlap are both flagged;
+ *   both still count.
+ * - A counted BREAK not contained in a work period (see WORK_PERIOD_GAP_MS) is flagged
+ *   breakOutsideWork.
  * - Voided and removed-at-source records stay visible but leave the totals.
+ * Callers pass a bounded set (a month plus EVALUATION_MARGIN_MS on each side).
  */
 export function evaluateRecords(records: EffectiveRecord[], timeZone: string): TimeRecordView[] {
   const facts = records.map((item) => {
@@ -142,27 +218,22 @@ export function evaluateRecords(records: EffectiveRecord[], timeZone: string): T
   });
   const counted = (fact: (typeof facts)[number], type: TimeInterval["type"]) =>
     fact.valid && !fact.excluded && fact.item.effective.type === type;
-  const regular = facts.filter((fact) => counted(fact, "REGULAR"));
-  const overlapping = new Set<string>();
-  for (let i = 0; i < regular.length; i += 1) {
-    for (let j = i + 1; j < regular.length; j += 1) {
-      const a = regular[i],
-        b = regular[j];
-      if (a.item.staffId === b.item.staffId && overlaps(a.item.effective, b.item.effective)) {
-        overlapping.add(a.item.id);
-        overlapping.add(b.item.id);
-      }
+  const regularByStaff = new Map<string, Span[]>();
+  for (const fact of facts) {
+    if (counted(fact, "REGULAR")) {
+      const spans = regularByStaff.get(fact.item.staffId) ?? [];
+      spans.push({ id: fact.item.id, start: fact.start, end: fact.end as number });
+      regularByStaff.set(fact.item.staffId, spans);
     }
   }
-  const envelopes = new Map<string, { start: number; end: number }>();
-  for (const fact of regular) {
-    const key = `${fact.item.staffId}|${fact.workDate}`;
-    const envelope = envelopes.get(key);
-    envelopes.set(key, {
-      start: Math.min(envelope?.start ?? fact.start, fact.start),
-      end: Math.max(envelope?.end ?? (fact.end as number), fact.end as number),
-    });
+  const overlapping = new Set<string>();
+  const periods = new Map<string, Array<{ start: number; end: number }>>();
+  for (const [staffId, spans] of regularByStaff) {
+    overlappingIds(spans).forEach((id) => overlapping.add(id));
+    periods.set(staffId, workPeriods(spans));
   }
+  const insideWork = (staffId: string, start: number, end: number) =>
+    (periods.get(staffId) ?? []).some((period) => start >= period.start && end <= period.end);
   return facts
     .map((fact): TimeRecordView => {
       const { item } = fact;
@@ -177,11 +248,8 @@ export function evaluateRecords(records: EffectiveRecord[], timeZone: string): T
       if (overlapping.has(item.id)) {
         flags.push("overlapping");
       }
-      if (counted(fact, "BREAK")) {
-        const envelope = envelopes.get(`${item.staffId}|${fact.workDate}`);
-        if (!envelope || fact.start < envelope.start || (fact.end as number) > envelope.end) {
-          flags.push("breakOutsideWork");
-        }
+      if (counted(fact, "BREAK") && !insideWork(item.staffId, fact.start, fact.end as number)) {
+        flags.push("breakOutsideWork");
       }
       if (fact.valid && localDateOf((fact.end as number) - 1, timeZone) !== fact.workDate) {
         flags.push("crossesMidnight");

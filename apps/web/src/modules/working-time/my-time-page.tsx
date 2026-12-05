@@ -1,13 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Clock } from "lucide-react";
-import {
-  TimeMonthSchema,
-  type RequestTimeCorrection,
-  type TimeRecordView,
-} from "@corely/contracts";
+import { type RequestTimeCorrection, type TimeRecordView } from "@corely/contracts";
 import {
   Alert,
   AlertDescription,
@@ -20,8 +15,8 @@ import {
 import { CorrectionDialog } from "./correction-dialog";
 import { TimeDays } from "./time-days";
 import { CorrectionHistory, FreshnessNotice, LoadError, MonthSwitcher } from "./time-shared";
-import { useTimeCommand, useWorkingTimeScope } from "./use-working-time";
-import { currentMonth, formatDuration, statusOf } from "./working-time-format";
+import { useRequestedMonth, useTimeCommand, useWorkingTimeScope } from "./use-working-time";
+import { formatDuration, statusOf } from "./working-time-format";
 
 type Dialog = { record: TimeRecordView | null; addForDate: string | null };
 
@@ -29,15 +24,13 @@ type Dialog = { record: TimeRecordView | null; addForDate: string | null };
 export function MyTimePage() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const [params, setParams] = useSearchParams();
-  const requested = TimeMonthSchema.safeParse(params.get("month"));
-  const month = requested.success ? requested.data : currentMonth();
+  const { requested, setMonth } = useRequestedMonth();
   const scope = useWorkingTimeScope();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const query = useQuery({
-    queryKey: [...scope.queryKey, "me", month],
-    queryFn: ({ signal }) => scope.requireClient().myMonth(month, signal),
+    queryKey: [...scope.queryKey, "me", requested ?? "current"],
+    queryFn: ({ signal }) => scope.requireClient().myMonth(requested, signal),
     enabled: Boolean(scope.client),
     retry: (count, error) => statusOf(error) >= 500 && count < 1,
     meta: { persist: false },
@@ -48,11 +41,7 @@ export function MyTimePage() {
     scope.queryKey
   );
   const data = query.data;
-  const setMonth = (value: string) => {
-    const next = new URLSearchParams(params);
-    next.set("month", value);
-    setParams(next, { replace: true });
-  };
+  const month = data?.month ?? requested;
   const submit = (body: RequestTimeCorrection) =>
     command.mutate(body, {
       onSuccess: () => {
@@ -113,7 +102,7 @@ export function MyTimePage() {
                     size="sm"
                     onClick={() => {
                       command.reset();
-                      setDialog({ record: null, addForDate: `${month}-01` });
+                      setDialog({ record: null, addForDate: `${data.month}-01` });
                     }}
                   >
                     {t("workingTime.addMissing")}

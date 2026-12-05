@@ -18,7 +18,8 @@ export function MonthSwitcher({
   locale,
   onChange,
 }: {
-  month: string;
+  /** Undefined until the API has answered with the workspace's current month. */
+  month: string | undefined;
   locale: string;
   onChange: (month: string) => void;
 }) {
@@ -29,18 +30,20 @@ export function MonthSwitcher({
         variant="outline"
         size="icon"
         aria-label={t("workingTime.previousMonth")}
-        onClick={() => onChange(shiftMonth(month, -1))}
+        disabled={!month}
+        onClick={() => month && onChange(shiftMonth(month, -1))}
       >
         <ChevronLeft className="h-4 w-4" />
       </Button>
       <span className="min-w-36 text-center text-sm font-medium" aria-live="polite">
-        {formatMonth(month, locale)}
+        {month ? formatMonth(month, locale) : ""}
       </span>
       <Button
         variant="outline"
         size="icon"
         aria-label={t("workingTime.nextMonth")}
-        onClick={() => onChange(shiftMonth(month, 1))}
+        disabled={!month}
+        onClick={() => month && onChange(shiftMonth(month, 1))}
       >
         <ChevronRight className="h-4 w-4" />
       </Button>

@@ -120,6 +120,8 @@ export class TimeApiState {
     windowTo: null,
   };
   failures = new Set<string>();
+  /** `?month=` of each month read (null: the API chose the workspace's current month). */
+  monthQueries: Array<string | null> = [];
   savedKeys: string[] = [];
 
   connected() {
@@ -235,6 +237,9 @@ async function handle(route: Route, state: TimeApiState, role: Role) {
     }
   }
   const month = url.searchParams.get("month") ?? MONTH;
+  if (method === "GET" && /^\/time\/(me|staff)/.test(path)) {
+    state.monthQueries.push(url.searchParams.get("month"));
+  }
   if (path === "/time/me" && month === "2026-08") {
     return route.fulfill({ status: 503, json: { message: "Synthetic outage" } });
   }

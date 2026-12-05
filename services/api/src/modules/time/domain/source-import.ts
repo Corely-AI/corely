@@ -18,9 +18,16 @@ export interface ImportContext {
   providerUserId: string;
   staffId: string;
   seenAt: string;
-  /** The fully-read window [from, to). Entries starting inside it and missing are removed at source. */
+  /** The read window [from, to). Entries starting inside it and missing are removed at source. */
   windowFrom: string;
   windowTo: string;
+  /**
+   * Ids present at the source that could not be imported (unknown type, malformed interval).
+   * They count as seen: a stored record with such an id is kept as it is, never removed.
+   */
+  unsupportedIds?: readonly string[];
+  /** False when the read was truncated or contained unidentifiable entries: no removals. */
+  complete?: boolean;
 }
 
 export interface ImportCounts {
@@ -62,9 +69,15 @@ function appendRevision(record: TimeRecord, revision: TimeSourceRevision): TimeS
 }
 
 /**
- * Apply one fully-read provider user window to the stored records. Pure and deterministic:
- * a replay of identical entries only refreshes `lastSeenAt`; a changed entry appends a
- * source revision; a stored entry missing from the window is marked removed at source.
+ * Apply one provider user window to the stored records. Pure and deterministic. Only records
+ * that actually change are returned for writing:
+ * - a new entry is created; a changed entry appends a source revision;
+ * - an unchanged entry is not rewritten (its `lastSeenAt` keeps the time of its last write;
+ *   workspace freshness records when the window was last fully read);
+ * - an unchanged entry is rewritten only when its attribution (staff or connection) changed or
+ *   it reappears after removal;
+ * - a stored entry missing from a complete read of the window is marked removed at source,
+ *   unless the source returned it as an unsupported entry.
  */
 export function importUserEntries(
   existing: TimeRecord[],
@@ -79,6 +92,7 @@ export function importUserEntries(
       fetched.set(entry.entryId, entry);
     }
   }
+  const unsupported = new Set(ctx.unsupportedIds ?? []);
   const changed: TimeRecord[] = [];
   for (const entry of [...fetched.values()].sort((a, b) => a.entryId.localeCompare(b.entryId))) {
     const hash = revisionHash(entry);
@@ -120,10 +134,13 @@ export function importUserEntries(
     if (current.hash === hash) {
       if (record.removedAtSource) {
         counts.restored += 1;
+        changed.push(base);
       } else {
         counts.unchanged += 1;
+        if (record.staffId !== ctx.staffId || record.connectionId !== ctx.connectionId) {
+          changed.push(base);
+        }
       }
-      changed.push(base);
       continue;
     }
     counts.revised += 1;
@@ -132,6 +149,9 @@ export function importUserEntries(
       revisions: appendRevision(record, { ...fields, revision: current.revision + 1 }),
     });
   }
+  if (ctx.complete === false) {
+    return { changed, counts };
+  }
   for (const record of existing) {
     const start = latest(record).startAt;
     if (
@@ -139,6 +159,7 @@ export function importUserEntries(
       record.providerWorkspaceId === ctx.providerWorkspaceId &&
       !record.removedAtSource &&
       !fetched.has(record.providerEntryId) &&
+      !unsupported.has(record.providerEntryId) &&
       Date.parse(start) >= Date.parse(ctx.windowFrom) &&
       Date.parse(start) < Date.parse(ctx.windowTo)
     ) {

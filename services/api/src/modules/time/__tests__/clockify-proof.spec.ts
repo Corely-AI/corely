@@ -32,10 +32,18 @@ function stubClient(failSecondUser = false): ClockifyClientPort {
               entry("e3", "u1", "2026-11-03T08:00:00.000Z", null),
             ],
             unsupported: 1,
+            unsupportedIds: ["e-unknown"],
+            complete: true,
+            pages: 2,
+            largestPage: 50,
           }
         : {
             entries: [entry("e4", "u2", "2026-11-04T22:00:00.000Z", "2026-11-05T02:00:00.000Z")],
             unsupported: 0,
+            unsupportedIds: [],
+            complete: false,
+            pages: 100,
+            largestPage: 1,
           };
     },
   };
@@ -54,13 +62,17 @@ describe("Clockify live proof (synthetic)", () => {
   it("reports aggregate counts only and proves replay is unchanged", async () => {
     const report = await runClockifyProof(stubClient(), input);
     expect(report).toMatchObject({
-      status: "completed",
+      // One synthetic read hit the page limit, so the proof is partial.
+      status: "partial",
       error: null,
       window: { from: "2026-10-31T23:00:00.000Z", to: "2026-11-30T23:00:00.000Z" },
       users: 2,
       usersRead: 2,
       entries: 4,
       unsupported: 1,
+      pages: 102,
+      effectivePageSize: 50,
+      incompleteReads: 1,
       types: { REGULAR: 3, BREAK: 1 },
       replayUnchanged: true,
     });

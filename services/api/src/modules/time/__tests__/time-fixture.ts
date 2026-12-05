@@ -16,10 +16,8 @@ import { PrismaUserRepository } from "../../identity/infrastructure/adapters/pri
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
 import { PrismaIntegrationConnectionRepositoryAdapter } from "../../integrations/infrastructure/prisma/prisma-integration-connection-repository.adapter";
-import {
-  IntegrationSecretsService,
-  WorkspaceIntegrationConnections,
-} from "../../integrations/public";
+import { WorkspaceIntegrationConnections } from "../../integrations/public";
+import { IntegrationSecretsService } from "../../integrations/infrastructure/secrets/integration-secrets.service";
 import { EnableAppUseCase } from "../../platform/application/use-cases/enable-app.usecase";
 import { DependencyResolverService } from "../../platform/application/services/dependency-resolver.service";
 import { TenantEntitlementService } from "../../platform/application/services/tenant-entitlement.service";
@@ -56,6 +54,8 @@ export class FakeClockify implements ClockifyClientPort {
   users: ClockifyUser[] = [];
   entries = new Map<string, SourceEntry[]>();
   failures = new Map<string, ClockifyFailureKind>();
+  unsupportedIds = new Map<string, string[]>();
+  incomplete = new Set<string>();
   delayMs = 0;
   entryCalls = 0;
   async listUsers() {
@@ -74,7 +74,15 @@ export class FakeClockify implements ClockifyClientPort {
     if (failure) {
       throw new ClockifyRequestError(failure, failure === "auth" ? 401 : 429);
     }
-    return { entries: [...(this.entries.get(userId) ?? [])], unsupported: 0 };
+    const unsupportedIds = [...(this.unsupportedIds.get(userId) ?? [])];
+    return {
+      entries: [...(this.entries.get(userId) ?? [])],
+      unsupported: unsupportedIds.length,
+      unsupportedIds,
+      complete: !this.incomplete.has(userId),
+      pages: 1,
+      largestPage: this.entries.get(userId)?.length ?? 0,
+    };
   }
 }
 

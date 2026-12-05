@@ -39,8 +39,11 @@ test("employee requests a correction and a reviewer approves it", async ({ brows
   const reviewer = await open(browser, state, "reviewer");
   try {
     const page = staff.page;
-    await page.goto(`/time/me?month=${MONTH}`);
+    // No month in the URL: the API picks the workspace's current month and the page shows it.
+    await page.goto("/time/me");
     await expect(page.getByRole("heading", { name: "My time" })).toBeVisible();
+    await expect(page.getByText("November 2026", { exact: true })).toBeVisible();
+    expect(state.monthQueries[0]).toBeNull();
     await expect(page.getByText("Crosses midnight")).toBeVisible();
     await expect(page.getByText("Overlaps").first()).toBeVisible();
     await expect(page.getByText("Running", { exact: true })).toBeVisible();

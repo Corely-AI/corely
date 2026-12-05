@@ -59,17 +59,33 @@ export class ClockifyHttpClient implements ClockifyClientPort {
     window: { from: string; to: string }
   ): Promise<ClockifyEntriesPage> {
     const entries: SourceEntry[] = [];
-    let unsupported = 0;
+    const unsupportedIds: string[] = [];
+    let unsupported = 0,
+      unidentified = 0;
     const path = `/v1/workspaces/${this.ws(credentials)}/user/${encodeURIComponent(userId)}/time-entries`;
-    await this.paged(credentials, path, { start: window.from, end: window.to }, (item) => {
-      const entry = mapClockifyEntry(item);
-      if (entry && entry.userId === userId) {
-        entries.push(entry);
+    const query = { start: clockifyInstant(window.from), end: clockifyInstant(window.to) };
+    const read = await this.paged(credentials, path, query, (item) => {
+      const mapped = mapClockifyEntry(item);
+      if (mapped.kind === "entry" && mapped.entry.userId === userId) {
+        entries.push(mapped.entry);
+        return;
+      }
+      unsupported += 1;
+      const entryId = mapped.kind === "entry" ? mapped.entry.entryId : mapped.entryId;
+      if (entryId) {
+        unsupportedIds.push(entryId);
       } else {
-        unsupported += 1;
+        unidentified += 1;
       }
     });
-    return { entries, unsupported };
+    return {
+      entries,
+      unsupported,
+      unsupportedIds,
+      complete: read.complete && unidentified === 0,
+      pages: read.pages,
+      largestPage: read.largestPage,
+    };
   }
 
   private ws(credentials: ClockifyCredentials) {
@@ -79,16 +95,22 @@ export class ClockifyHttpClient implements ClockifyClientPort {
     return credentials.clockifyWorkspaceId;
   }
 
+  /**
+   * Read pages until Clockify reports `Last-Page: true` or returns an empty page. The page
+   * size actually returned is never trusted as an end marker, because the service may cap it
+   * below the requested size. Hitting `maxPages` returns an incomplete read.
+   */
   private async paged(
     credentials: ClockifyCredentials,
     path: string,
     query: Record<string, string>,
     visit: (item: unknown) => void
-  ): Promise<void> {
+  ): Promise<{ complete: boolean; pages: number; largestPage: number }> {
     const base = CLOCKIFY_API_BASE_URLS[credentials.region];
     if (!base) {
       throw new ClockifyRequestError("invalid_response", null);
     }
+    let largestPage = 0;
     for (let page = 1; page <= this.maxPages; page += 1) {
       const params = new URLSearchParams({
         ...query,
@@ -127,12 +149,18 @@ export class ClockifyHttpClient implements ClockifyClientPort {
         throw new ClockifyRequestError("invalid_response", response.status);
       }
       body.forEach(visit);
+      largestPage = Math.max(largestPage, body.length);
       const lastPage = response.headers.get("Last-Page");
-      if (lastPage?.toLowerCase() === "true" || body.length < this.pageSize) {
-        return;
+      if (lastPage?.toLowerCase() === "true" || body.length === 0) {
+        return { complete: true, pages: page, largestPage };
       }
     }
-    // More pages than allowed: refuse to treat a truncated read as complete.
-    throw new ClockifyRequestError("invalid_response", null);
+    // More pages than allowed: the caller keeps what was read but must not infer removals.
+    return { complete: false, pages: this.maxPages, largestPage };
   }
+}
+
+/** Clockify expects `yyyy-MM-ddTHH:mm:ssZ` (no fractional seconds) for range parameters. */
+export function clockifyInstant(instant: string): string {
+  return new Date(instant).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
