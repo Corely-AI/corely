@@ -111,6 +111,14 @@ describe.skipIf(!database)("Vietnamese supplier VAT review with PostgreSQL", () 
         dueCents: 5_500_000,
         paidCents: 0,
         updatedAt: at,
+        lines: {
+          create: {
+            description: "Synthetic service",
+            quantity: 1,
+            unitCostCents: 5_500_000,
+            category: "Business use",
+          },
+        },
       },
     });
     const input = RecordVendorBillVatReviewInputSchema.parse({
@@ -146,8 +154,35 @@ describe.skipIf(!database)("Vietnamese supplier VAT review with PostgreSQL", () 
     await expect(
       prisma.auditLog.count({ where: { tenantId: context.tenantId, entityId: id } })
     ).resolves.toBe(1);
+    await expect(
+      service.record(id, { ...input, reason: "A different decision from a stale editor" }, context)
+    ).rejects.toThrow(/review changed/);
+
+    const revised = await prisma.vendorBill.update({
+      where: { id },
+      data: { lines: { updateMany: { where: {}, data: { category: "Mixed use" } } } },
+    });
+    expect(revised.totalCents).toBe(5_500_000);
+    await expect(service.get(id, context)).resolves.toEqual({ review: approved, stale: true });
+    const reapproved = await service.record(
+      id,
+      {
+        ...input,
+        expectedVersion: approved.version,
+        expectedBillRevision: revised.updatedAt.toISOString(),
+        deductibleVatMinor: 175_000,
+        reason: "Reassessed after moving to mixed use",
+      },
+      context
+    );
+    expect(reapproved).toMatchObject({ version: 2, deductibleVatMinor: 175_000 });
+
     await prisma.vendorBill.update({ where: { id }, data: { status: "POSTED" } });
-    await expect(service.get(id, context)).resolves.toEqual({ review: approved, stale: false });
+    await expect(service.record(id, input, context)).resolves.toEqual(approved);
+    await expect(service.get(id, context)).resolves.toEqual({ review: reapproved, stale: false });
+    await expect(
+      prisma.auditLog.count({ where: { tenantId: context.tenantId, entityId: id } })
+    ).resolves.toBe(2);
     await expect(
       service.record(id, { ...input, reason: "Different decision" }, context)
     ).rejects.toThrow(/fixed after posting/);

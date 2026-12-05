@@ -15,6 +15,10 @@ The pilot covers receipts for issued service invoices and cancellation with a li
 
 Invoices remain usable in workspaces without a Vietnamese Accounting profile and while Accounting is disabled. A receipt or correction for an already-posted sale requires Accounting to be enabled so both records can update together. Existing legacy stock-cost posting stays in place. A pre-pilot invoice without a posted sale keeps its existing lifecycle without creating a receipt against a missing ledger balance. The additive migration stores the chosen receipt channel for reliable retries. Historical payment rows retain an empty channel.
 
+A pause in newly authored wide amounts allows an in-range receipt against an invoice that already has a wide payment. Replaying the original receipt retains its method, amount and journal link.
+
+Before enabling the Vietnamese sales pilot, upgrade invoice writers for issue, payment, and cancellation together. After a pilot invoice posts, route its writes only through versions that update the source and journal in the same transaction. If an older writer handled a payment or cancellation, pause writes for the affected pilot and reconcile recorded sales, receipts, and reversals against the ledger before resuming. Use a rollback build that retains those transaction paths.
+
 ## Verification
 
 | Check                                                                                        | Result                                                                                                                                                                                                                                                               |

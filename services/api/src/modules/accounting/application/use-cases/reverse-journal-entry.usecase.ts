@@ -3,13 +3,13 @@ import {
   NotFoundError,
   RequireTenant,
   ValidationError,
+  isLocalDate,
   ok,
   type Result,
   type UseCaseContext,
   type UseCaseError,
 } from "@corely/kernel";
 import type { ReverseJournalEntryInput, ReverseJournalEntryOutput } from "@corely/contracts";
-import { journalMoneyError } from "../../domain/accounting-amount";
 import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
@@ -29,6 +29,11 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
     input: ReverseJournalEntryInput,
     ctx: UseCaseContext
   ): Promise<Result<ReverseJournalEntryOutput, UseCaseError>> {
+    if (!isLocalDate(input.reversalDate)) {
+      throw new ValidationError(
+        "The reversal date must be a real calendar date in YYYY-MM-DD format."
+      );
+    }
     return withAccountingLedger(this.deps, ctx, async (scope) => {
       const { tenantId, userId, settings, tx } = scope;
       const originalEntry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
@@ -75,11 +80,8 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       }
 
       await assertOpenPostingPeriod(this.deps, scope, input.reversalDate);
-      const moneyError = journalMoneyError(originalEntry.lines, settings.baseCurrency);
-      if (moneyError) {
-        throw new ValidationError(moneyError);
-      }
       const now = this.deps.clock.now();
+      // Offset the original amounts in their original currency, including historical mismatches.
       const reversalEntry = JournalEntryAggregate.createReversal({
         id: this.deps.idGenerator.newId(),
         tenantId,
@@ -93,9 +95,8 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       reversalEntry.post({ entryNumber, postedBy: userId, now });
       originalEntry.markAsReversed(reversalEntry.id, now);
 
+      await this.deps.entryRepo.saveReversal(reversalEntry, tx);
       await this.deps.settingsRepo.save(settings, tx);
-      await this.deps.entryRepo.save(reversalEntry, tx);
-      await this.deps.entryRepo.save(originalEntry, tx);
       await this.deps.audit.log(
         {
           tenantId,

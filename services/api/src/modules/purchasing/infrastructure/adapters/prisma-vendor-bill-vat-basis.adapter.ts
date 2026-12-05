@@ -28,13 +28,31 @@ export class PrismaVendorBillVatBasisAdapter implements VendorBillVatBasisPort {
         status: true,
         totalCents: true,
         totalMinor: true,
+        lines: {
+          select: {
+            description: true,
+            quantity: true,
+            unitCostCents: true,
+            unitCostMinor: true,
+            category: true,
+            glAccountId: true,
+            taxCode: true,
+          },
+        },
       },
     });
     if (!row) {
       return null;
     }
-    const { totalCents, totalMinor, ...basis } = row;
-    return { ...basis, grossMinor: moneyAmountFromStorage(totalMinor ?? totalCents) };
+    const { totalCents, totalMinor, lines, ...basis } = row;
+    return {
+      ...basis,
+      grossMinor: moneyAmountFromStorage(totalMinor ?? totalCents),
+      lines: lines.map(({ unitCostCents, unitCostMinor, ...line }) => ({
+        ...line,
+        unitCostMinor: moneyAmountFromStorage(unitCostMinor ?? unitCostCents),
+      })),
+    };
   }
 
   withBill<T>(

@@ -1,10 +1,12 @@
 import type { Provider } from "@nestjs/common";
 import {
   AUDIT_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
   type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
   type LoggerPort,
+  type TransactionalIdempotencyPort,
 } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
@@ -51,6 +53,7 @@ export const accountingLedgerCommandProviders: Provider[] = [
     CLOCK_PORT_TOKEN,
     ACCOUNTING_LEDGER_TRANSACTION,
     AUDIT_PORT,
+    TRANSACTIONAL_IDEMPOTENCY_PORT,
   ],
   useFactory: (
     logger: LoggerPort,
@@ -61,7 +64,8 @@ export const accountingLedgerCommandProviders: Provider[] = [
     idGenerator: IdGeneratorPort,
     clock: ClockPort,
     ledgerTransaction: AccountingLedgerTransaction,
-    audit: AuditPort
+    audit: AuditPort,
+    commands: TransactionalIdempotencyPort
   ) =>
     new Command({
       logger,
@@ -73,5 +77,6 @@ export const accountingLedgerCommandProviders: Provider[] = [
       clock,
       ledgerTransaction,
       audit,
+      commands,
     }),
 }));
