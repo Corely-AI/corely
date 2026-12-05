@@ -12,6 +12,10 @@ The migration adds nullable exact-amount columns and retains the original intege
 
 Deploy the additive migration and compatible readers before enabling `CORELY_ENABLE_WIDE_MONEY=true`. While the switch is off, the existing integer range remains writable. Once enabled, larger values use the exact column and zero in the legacy column. Keep compatible readers deployed for workspaces with wide amounts.
 
+Pausing larger writes preserves previously stored draft amounts and lets accountants record in-range payments on posted wide bills. Derived paid and due amounts keep their full precision within the previously stored bill total. Newly authored wide lines and new wide payments still require the switch.
+
+The focused PostgreSQL suite reproduced the paused-payment failure before the fix and passed afterward. It verifies retry, journaling and exact paid and due balances on a 5,000,000,001 ₫ bill, along with rollback for a newly authored wide payment or replacement line while larger writes are paused.
+
 On a disposable PostgreSQL database, the upgrade preserved pre-existing bill, line and payment values and all three relation file identifiers. The new compatibility checks rejected writes that combined a nonzero legacy value with an expanded value.
 
 ## Browser checks
