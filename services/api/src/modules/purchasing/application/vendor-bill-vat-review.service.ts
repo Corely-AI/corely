@@ -78,7 +78,7 @@ export class VendorBillVatReviewService {
         .digest("hex");
       const stored = await this.storage.get(key, tx);
       const previous = stored ? StoredReviewSchema.parse(stored.value) : null;
-      if (previous?.fingerprint === fingerprint) {
+      if (previous?.fingerprint === fingerprint && previous.basis === bill.fingerprint) {
         return previous.review;
       }
       if (bill.status !== "DRAFT" && bill.status !== "APPROVED") {
@@ -200,8 +200,13 @@ export class VendorBillVatReviewService {
       );
     }
     const { supplierPartyId, billNumber, grossMinor, updatedAt } = bill;
+    const lineEvidence = bill.lines
+      .map(({ description, quantity, unitCostMinor, category, glAccountId, taxCode }) =>
+        JSON.stringify([description, quantity, unitCostMinor, category, glAccountId, taxCode])
+      )
+      .sort();
     const fingerprint = createHash("sha256")
-      .update(JSON.stringify([supplierPartyId, billNumber, taxDate, grossMinor]))
+      .update(JSON.stringify([supplierPartyId, billNumber, taxDate, grossMinor, lineEvidence]))
       .digest("hex");
     return { updatedAt, supplierPartyId, taxDate, grossMinor, fingerprint, status: bill.status };
   }
