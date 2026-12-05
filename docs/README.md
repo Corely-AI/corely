@@ -15,7 +15,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 ## Public documentation
 
-- [Corely user guides](../docs-site/README.md) serve as the source for the public English, German, and Vietnamese docs.
+- [Corely user guides](../docs-site/README.md) serve as the source for the public manual in all ten app languages.
 - [Accounting user manual and pilot integration](./tasks/663-vietnamese-accounting-pilot.md)
 
 ## Engineering workflow
