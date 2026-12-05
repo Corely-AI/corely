@@ -28,7 +28,10 @@
 
 The fixture used `vi-VN` and `Asia/Ho_Chi_Minh`. Desktop checks used 1440 × 980 and mobile checks used 390 × 844.
 
+A retried draft save reused the same request key after the first response failed. The browser also verified posting retry, reversal, and period changes after the review fixes. Period loading failures have a retry action, and a recoverable journal refetch error keeps already loaded entries visible.
+
 - [VND draft on desktop](666-assets/journal-draft-desktop.png)
+- [Draft save retry](666-assets/journal-draft-retry-desktop.png)
 - [Linked reversal on desktop](666-assets/journal-reversed-desktop.png)
 - [Closed period on desktop](666-assets/period-closed-desktop.png)
 - [Read-only draft route on mobile](666-assets/journal-denied-mobile.png)

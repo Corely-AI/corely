@@ -45,6 +45,7 @@ export function NewJournalEntryPage() {
   const navigate = useNavigate();
   const setup = useSetupStatus();
   const create = useCreateJournalEntry();
+  const draftRequests = useRef(new Map<string, string>());
   if (setup.isLoading) {
     return <PageLoadingSkeleton />;
   }
@@ -77,11 +78,17 @@ export function NewJournalEntryPage() {
             }}
             currency={currency}
             pending={create.isPending}
-            onSave={(input) =>
-              create.mutate(input, {
-                onSuccess: (entry) => navigate(`${journalPath}/${encodeURIComponent(entry.id)}`),
-              })
-            }
+            onSave={(input) => {
+              const intent = JSON.stringify(input);
+              const idempotencyKey = draftRequests.current.get(intent) ?? createIdempotencyKey();
+              draftRequests.current.set(intent, idempotencyKey);
+              create.mutate(
+                { input, idempotencyKey },
+                {
+                  onSuccess: (entry) => navigate(`${journalPath}/${encodeURIComponent(entry.id)}`),
+                }
+              );
+            }}
           />
           {create.error && (
             <p role="alert" className="mt-3 text-sm text-destructive">
@@ -338,7 +345,9 @@ function JournalActionDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !pending) {onDismiss();}
+        if (!open && !pending) {
+          onDismiss();
+        }
       }}
     >
       <DialogContent>
