@@ -180,12 +180,11 @@ export function journalEntryFromPrisma(prisma: JournalEntryWithLines): JournalEn
   return JournalEntryAggregate.fromProps(props);
 }
 
-export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
-  entry: Omit<JournalEntry, "createdAt" | "updatedAt" | "postingDate"> & { postingDate: Date };
-  lines: Omit<Prisma.JournalLineCreateManyInput, "tenantId">[];
-} {
+export function journalEntryHeaderToPrisma(
+  aggregate: JournalEntryAggregate
+): Omit<JournalEntry, "createdAt" | "updatedAt" | "postingDate"> & { postingDate: Date } {
   const props = aggregate.toProps();
-  const entry = {
+  return {
     id: props.id,
     tenantId: props.tenantId,
     entryNumber: props.entryNumber ?? null,
@@ -201,10 +200,16 @@ export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
     postedBy: props.postedBy ?? null,
     postedAt: props.postedAt ?? null,
   };
+}
 
-  const lines = props.lines.map(({ amountCents, ...line }) => ({
+export function journalEntryToPrisma(aggregate: JournalEntryAggregate): {
+  entry: ReturnType<typeof journalEntryHeaderToPrisma>;
+  lines: Omit<Prisma.JournalLineCreateManyInput, "tenantId">[];
+} {
+  const entry = journalEntryHeaderToPrisma(aggregate);
+  const lines = aggregate.lines.map(({ amountCents, ...line }) => ({
     id: line.id,
-    journalEntryId: props.id,
+    journalEntryId: aggregate.id,
     ledgerAccountId: line.ledgerAccountId,
     direction: line.direction as LineDirection,
     ...postedAmount(amountCents),

@@ -65,6 +65,7 @@ export interface JournalEntryRepoPort {
     }
   ): Promise<{ entries: JournalEntryAggregate[]; nextCursor: string | null; total: number }>;
   save(entry: JournalEntryAggregate, tx?: TransactionContext): Promise<void>;
+  saveReversal(entry: JournalEntryAggregate, tx: TransactionContext): Promise<void>;
   delete(tenantId: string, entryId: string): Promise<void>;
 }
 
