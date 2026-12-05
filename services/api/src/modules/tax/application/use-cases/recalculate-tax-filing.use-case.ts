@@ -1,30 +1,46 @@
+import { randomUUID } from "node:crypto";
 import { Injectable, Inject } from "@nestjs/common";
-import { type RecalculateTaxFilingResponse } from "@corely/contracts";
+import type { RecalculateTaxFilingResponse, TaxFilingActivityEvent } from "@corely/contracts";
 import {
   BaseUseCase,
   type Result,
   type UseCaseContext,
   type UseCaseError,
   NotFoundError,
+  ValidationError,
   ok,
   err,
   RequireTenant,
   OUTBOX_PORT,
   type OutboxPort,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
 } from "@corely/kernel";
+import type { TaxReportEntity } from "../../domain/entities";
 import { TaxReportRepoPort } from "../../domain/ports";
 import { GetTaxFilingDetailUseCase } from "./get-tax-filing-detail.use-case";
 import { FilingExpenseQuery } from "../../../expenses/public";
 import { FilingInvoiceQuery } from "../../../invoices/public";
-import { SourceTaxSnapshotWriter } from "../ports/source-tax-snapshot-writer.port";
-import type { TaxFilingActivityEvent } from "@corely/contracts";
+import {
+  SourceTaxSnapshotWriter,
+  type SourceTaxSnapshotInput,
+} from "../ports/source-tax-snapshot-writer.port";
+
+const snapshotMinimum = -2_147_483_648;
+const snapshotMaximum = 2_147_483_647;
+
+type FilingInvoiceSource = {
+  id: string;
+  currency: string;
+  lines: Array<{ qty: number; unitPriceCents: number }>;
+  taxSnapshot: unknown;
+};
 
 /**
  * RecalculateTaxFilingUseCase
  *
- * Backfills tax snapshots for all source documents in the filing period,
+ * Backfills tax snapshots for source documents in the filing's currency and period,
  * emits a TaxFilingRecalculated domain event, and refreshes the detail view.
-
  */
 @RequireTenant()
 @Injectable()
@@ -35,9 +51,10 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     private readonly expenses: FilingExpenseQuery,
     private readonly invoices: FilingInvoiceQuery,
     private readonly snapshots: SourceTaxSnapshotWriter,
-    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
+    @Inject(UNIT_OF_WORK) private readonly transactions: UnitOfWorkPort
   ) {
-    super({ logger: null as any });
+    super({});
   }
 
   protected async handle(
@@ -50,47 +67,39 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
       return err(new NotFoundError("Filing not found", { code: "Tax:FilingNotFound" }));
     }
 
-    // 1. Backfill snapshots for Expenses in the period
-    const expenses = await this.expenses.listApproved(
-      workspaceId,
-      report.periodStart,
-      report.periodEnd
-    );
-
-    for (const expense of expenses) {
+    const [expenses, invoiceSnapshots] = await Promise.all([
+      this.expenses.listApproved(
+        workspaceId,
+        report.periodStart,
+        report.periodEnd,
+        report.currency
+      ),
+      this.resolveInvoiceSnapshots(workspaceId, report),
+    ]);
+    const expenseSnapshots: SourceTaxSnapshotInput[] = expenses.map((expense) => {
       const tax = expense.taxAmountCents ?? 0;
-      const subtotal = expense.totalAmountCents - tax;
-
-      await this.snapshots.upsert({
+      return {
         tenantId: workspaceId,
         sourceType: "EXPENSE",
         sourceId: expense.id,
-        subtotalAmountCents: subtotal,
+        subtotalAmountCents: expense.totalAmountCents - tax,
         taxTotalAmountCents: tax,
         totalAmountCents: expense.totalAmountCents,
         currency: expense.currency,
         calculatedAt: expense.expenseDate,
-      });
+      };
+    });
+    const snapshots = [...expenseSnapshots, ...invoiceSnapshots];
+    for (const snapshot of snapshots) {
+      this.validateSnapshotAmounts(snapshot);
     }
 
-    // 2. Backfill snapshots for Invoices.
-    if (report.type === "INCOME_TAX") {
-      await this.recalculateIncomeInvoiceSnapshots(
-        workspaceId,
-        report.periodStart,
-        report.periodEnd
-      );
-    } else if (report.type === "VAT_ANNUAL" || report.type === "VAT_ADVANCE") {
-      await this.recalculateVatInvoiceSnapshots(workspaceId, report.periodStart, report.periodEnd);
-    }
-
-    // 3. Update report meta with recalculation timestamp
     const recalculatedAt = new Date().toISOString();
     const meta = {
       ...(report.meta ?? {}),
       lastRecalculatedAt: recalculatedAt,
       activity: this.appendActivity(report.meta, {
-        id: `${filingId}-recalculated-${Date.now()}`,
+        id: randomUUID(),
         type: "recalculated",
         timestamp: recalculatedAt,
         actor: ctx.userId ? { id: ctx.userId } : undefined,
@@ -99,17 +108,22 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
         },
       }),
     };
-    await this.reportRepo.updateMeta({ tenantId: workspaceId, reportId: filingId, meta });
-
-    // 4. Emit domain event
-    await this.outbox.enqueue({
-      eventType: "TaxFilingRecalculated",
-      payload: {
-        filingId,
-        tenantId: workspaceId,
-        recalculatedAt: meta.lastRecalculatedAt,
-      },
-      tenantId: workspaceId,
+    await this.transactions.withinTransaction(async (tx) => {
+      await this.reportRepo.updateMeta(
+        { tenantId: workspaceId, reportId: filingId, meta, expectedUpdatedAt: report.updatedAt },
+        tx
+      );
+      for (const snapshot of snapshots) {
+        await this.snapshots.upsert(snapshot, tx);
+      }
+      await this.outbox.enqueue(
+        {
+          eventType: "TaxFilingRecalculated",
+          payload: { filingId, tenantId: workspaceId, recalculatedAt },
+          tenantId: workspaceId,
+        },
+        tx
+      );
     });
 
     const refreshed = await this.detailUseCase.execute(filingId, ctx);
@@ -119,19 +133,11 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     return ok({ filing: refreshed.value.filing });
   }
 
-  private resolveInvoiceAmounts(invoice: {
-    lines: Array<{ unitPriceCents: number; qty: number }>;
-    taxSnapshot: unknown;
-  }): {
+  private resolveInvoiceAmounts(invoice: FilingInvoiceSource): {
     subtotalCents: number;
     taxCents: number;
     totalCents: number;
   } {
-    const lineNetCents = invoice.lines.reduce(
-      (sum, line) => sum + line.unitPriceCents * line.qty,
-      0
-    );
-
     const snapshot =
       invoice.taxSnapshot && typeof invoice.taxSnapshot === "object"
         ? (invoice.taxSnapshot as Record<string, unknown>)
@@ -143,7 +149,9 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
       this.readNumber(snapshot, "totalTaxAmountCents");
     const snapshotTotal = this.readNumber(snapshot, "totalAmountCents");
 
-    const subtotalCents = snapshotSubtotal ?? lineNetCents;
+    const subtotalCents =
+      snapshotSubtotal ??
+      invoice.lines.reduce((sum, line) => sum + line.qty * line.unitPriceCents, 0);
     const taxCents = snapshotTax ?? 0;
     const totalCents = snapshotTotal ?? subtotalCents + taxCents;
 
@@ -172,22 +180,17 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
     );
   }
 
-  private async upsertInvoiceSnapshot(params: {
+  private buildInvoiceSnapshot(params: {
     workspaceId: string;
-    invoice: {
-      id: string;
-      currency: string;
-      taxSnapshot: unknown;
-      lines: Array<{ unitPriceCents: number; qty: number }>;
-    };
+    invoice: FilingInvoiceSource;
     calculatedAt: Date;
-  }): Promise<void> {
+  }): SourceTaxSnapshotInput {
     const { subtotalCents, taxCents, totalCents } = this.resolveInvoiceAmounts(params.invoice);
     const invoiceBreakdown = params.invoice.taxSnapshot
       ? JSON.stringify(params.invoice.taxSnapshot)
       : "{}";
 
-    await this.snapshots.upsert({
+    return {
       tenantId: params.workspaceId,
       sourceType: "INVOICE",
       sourceId: params.invoice.id,
@@ -197,45 +200,62 @@ export class RecalculateTaxFilingUseCase extends BaseUseCase<string, Recalculate
       currency: params.invoice.currency,
       calculatedAt: params.calculatedAt,
       breakdownJson: invoiceBreakdown,
+    };
+  }
+
+  private async resolveInvoiceSnapshots(
+    workspaceId: string,
+    report: TaxReportEntity
+  ): Promise<SourceTaxSnapshotInput[]> {
+    const { type, periodStart, periodEnd, currency } = report;
+    if (type === "VAT_ANNUAL" || type === "VAT_ADVANCE") {
+      const invoices = await this.invoices.listForVat(
+        workspaceId,
+        periodStart,
+        periodEnd,
+        currency
+      );
+      return invoices.map((invoice) =>
+        this.buildInvoiceSnapshot({
+          workspaceId,
+          invoice,
+          calculatedAt: this.resolveInvoiceTaxDate(invoice),
+        })
+      );
+    }
+    if (type !== "INCOME_TAX") {
+      return [];
+    }
+    const invoices = await this.invoices.listPaid(workspaceId, currency);
+
+    return invoices.flatMap((invoice) => {
+      const finalPaymentDate = this.resolveFinalPaymentDate(invoice.payments);
+      if (!finalPaymentDate || finalPaymentDate < periodStart || finalPaymentDate > periodEnd) {
+        return [];
+      }
+      return [this.buildInvoiceSnapshot({ workspaceId, invoice, calculatedAt: finalPaymentDate })];
     });
   }
 
-  private async recalculateVatInvoiceSnapshots(
-    workspaceId: string,
-    periodStart: Date,
-    periodEnd: Date
-  ): Promise<void> {
-    const invoices = await this.invoices.listForVat(workspaceId, periodStart, periodEnd);
-
-    for (const invoice of invoices) {
-      await this.upsertInvoiceSnapshot({
-        workspaceId,
-        invoice,
-        calculatedAt: this.resolveInvoiceTaxDate(invoice),
-      });
-    }
-  }
-
-  private async recalculateIncomeInvoiceSnapshots(
-    workspaceId: string,
-    periodStart: Date,
-    periodEnd: Date
-  ): Promise<void> {
-    const invoices = await this.invoices.listPaid(workspaceId);
-
-    for (const invoice of invoices) {
-      const finalPaymentDate = this.resolveFinalPaymentDate(invoice.payments);
-      if (!finalPaymentDate) {
-        continue;
-      }
-      if (finalPaymentDate < periodStart || finalPaymentDate > periodEnd) {
-        continue;
-      }
-      await this.upsertInvoiceSnapshot({
-        workspaceId,
-        invoice,
-        calculatedAt: finalPaymentDate,
-      });
+  private validateSnapshotAmounts(snapshot: SourceTaxSnapshotInput): void {
+    const amounts = [
+      snapshot.subtotalAmountCents,
+      snapshot.taxTotalAmountCents,
+      snapshot.totalAmountCents,
+    ];
+    if (
+      amounts.some(
+        (amount) =>
+          !Number.isInteger(amount) || amount < snapshotMinimum || amount > snapshotMaximum
+      )
+    ) {
+      throw new ValidationError(
+        "A source document exceeds the amount range supported by this filing.",
+        {
+          sourceType: snapshot.sourceType,
+          sourceId: snapshot.sourceId,
+        }
+      );
     }
   }
 

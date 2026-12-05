@@ -318,8 +318,11 @@ export class GetTaxFilingDetailUseCase extends BaseUseCase<string, TaxFilingDeta
     const [invoiceSnapshots, expenseSnapshots] = await Promise.all([
       this.snapshotRepo.findByPeriod(workspaceId, report.periodStart, report.periodEnd, "INVOICE", {
         invoiceDateMode,
+        currency: report.currency,
       }),
-      this.snapshotRepo.findByPeriod(workspaceId, report.periodStart, report.periodEnd, "EXPENSE"),
+      this.snapshotRepo.findByPeriod(workspaceId, report.periodStart, report.periodEnd, "EXPENSE", {
+        currency: report.currency,
+      }),
     ]);
 
     const vatCollectedCents = invoiceSnapshots.reduce(

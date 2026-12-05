@@ -8,9 +8,10 @@ import {
   ValidationError,
   NotFoundError,
   RequireTenant,
+  type TransactionContext,
 } from "@corely/kernel";
 import type { PostJournalEntryInput, PostJournalEntryOutput } from "@corely/contracts";
-import type { BaseDeps } from "./accounting-use-case.deps";
+import type { JournalWriteDeps } from "./accounting-use-case.deps";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import { journalMoneyError } from "../../domain/accounting-amount";
 
@@ -19,7 +20,7 @@ export class PostJournalEntryUseCase extends BaseUseCase<
   PostJournalEntryInput,
   PostJournalEntryOutput
 > {
-  constructor(protected readonly deps: BaseDeps) {
+  constructor(protected readonly deps: JournalWriteDeps) {
     super({ logger: deps.logger });
   }
 
@@ -65,7 +66,6 @@ export class PostJournalEntryUseCase extends BaseUseCase<
       return err(new ValidationError("Accounting not set up"));
     }
     const entryNumber = settings.allocateEntryNumber();
-    await this.deps.settingsRepo.save(settings);
 
     const now = this.deps.clock.now();
 
@@ -75,7 +75,15 @@ export class PostJournalEntryUseCase extends BaseUseCase<
       return err(new ValidationError((error as Error).message));
     }
 
-    await this.deps.entryRepo.save(entry);
+    const persist = async (tx: TransactionContext) => {
+      await this.deps.entryRepo.save(entry, tx);
+      await this.deps.settingsRepo.save(settings, tx);
+    };
+    if (ctx.transaction) {
+      await persist(ctx.transaction);
+    } else {
+      await this.deps.uow.withinTransaction(persist);
+    }
 
     return ok({ entry: await mapEntryToDto(entry, this.deps.accountRepo, tenantId) });
   }

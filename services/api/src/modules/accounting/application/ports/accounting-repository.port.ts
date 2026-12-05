@@ -12,7 +12,7 @@ export interface AccountingSettingsRepoPort {
     tenantId: string,
     tx?: TransactionContext
   ): Promise<AccountingSettingsAggregate | null>;
-  save(settings: AccountingSettingsAggregate): Promise<void>;
+  save(settings: AccountingSettingsAggregate, tx?: TransactionContext): Promise<void>;
 }
 
 export interface LedgerAccountRepoPort {
