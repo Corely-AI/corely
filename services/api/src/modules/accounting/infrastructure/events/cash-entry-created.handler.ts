@@ -1,31 +1,86 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import {
+  AUDIT_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
+  type AuditPort,
+  type TransactionalIdempotencyPort,
+} from "@corely/kernel";
+import { z } from "zod";
 import {
   EventHandler,
   OutboxEvent,
 } from "../../../background/runtime/modules/outbox/event-handler.interface";
-import { PrismaService } from "@corely/data";
+import { EXT_KV_PORT, PrismaService, type ExtKvPort } from "@corely/data";
+
+const cashEntryPayload = z.object({
+  entryId: z.string().min(1),
+  registerId: z.string().optional(),
+  amountCents: z.number().int().safe(),
+  type: z.enum(["IN", "OUT"]),
+  sourceType: z.string(),
+  businessDate: z.string().optional(),
+});
 
 @Injectable()
 export class CashEntryCreatedHandler implements EventHandler {
   readonly eventType = "cash.entry.created";
   private readonly logger = new Logger(CashEntryCreatedHandler.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(EXT_KV_PORT) private readonly reviews: ExtKvPort,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
+    private readonly commands: TransactionalIdempotencyPort
+  ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const payload = event.payload as any;
+    const payload = cashEntryPayload.parse(event.payload);
     const { entryId, amountCents, type, sourceType, businessDate } = payload;
 
     this.logger.log(`Processing Cash Entry ${entryId} (${type} ${amountCents}) from ${sourceType}`);
 
-    // This legacy event posts EUR amounts. Pilot cash receipts use the scoped journal workflow.
+    // The legacy event has no currency or workspace, so a VND ledger cannot classify it.
     const settings = await this.prisma.accountingSettings.findUnique({
       where: { tenantId: event.tenantId },
       select: { baseCurrency: true },
     });
     if (settings?.baseCurrency === "VND") {
-      this.logger.warn("Legacy cash journal posting is unavailable for VND ledgers.");
+      const review = {
+        status: "REVIEW_REQUIRED",
+        reason: "SOURCE_CURRENCY_UNCONFIRMED",
+        sourceId: entryId,
+        registerId: payload.registerId ?? null,
+        businessDate: businessDate ?? null,
+        direction: type,
+        sourceType,
+        sourceAmount: amountCents,
+      };
+      const key = JSON.stringify(["accounting.legacy-cash-review", event.tenantId, entryId]);
+      await this.commands.runTransactional(key, async (tx) => {
+        await this.reviews.set(
+          {
+            tenantId: event.tenantId,
+            moduleId: "accounting",
+            scope: "cash-entry-review",
+            key: entryId,
+            value: review,
+          },
+          tx
+        );
+        await this.audit.log(
+          {
+            tenantId: event.tenantId,
+            userId: "system",
+            action: "accounting.cash-entry.review-required",
+            entityType: "CashEntry",
+            entityId: entryId,
+            metadata: { ...review, outboxEventId: event.id },
+          },
+          tx
+        );
+        return true;
+      });
       return;
     }
 

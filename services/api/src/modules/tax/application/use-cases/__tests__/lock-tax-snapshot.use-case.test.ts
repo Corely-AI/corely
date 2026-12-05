@@ -86,6 +86,43 @@ describe("LockTaxSnapshotUseCase", () => {
   });
 
   describe("idempotency", () => {
+    it("declines new VND snapshot locks and replays previously recorded locks", async () => {
+      const input: LockTaxSnapshotInput = {
+        sourceType: "INVOICE",
+        sourceId: "vnd-legacy-invoice",
+        jurisdiction: "VN",
+        documentDate,
+        currency: "VND",
+        lines: [{ id: "line-1", qty: 1, netAmountCents: 1_000 }],
+      };
+      await expect(useCase.execute(input, ctx)).resolves.toMatchObject({
+        ok: false,
+        error: { code: "VALIDATION_ERROR", message: expect.stringContaining("invoice issuance") },
+      });
+      await expect(
+        snapshotRepo.findBySource(tenantId, "INVOICE", input.sourceId)
+      ).resolves.toBeNull();
+
+      const original = await snapshotRepo.lockSnapshot({
+        tenantId,
+        sourceType: "INVOICE",
+        sourceId: input.sourceId,
+        jurisdiction: "VN",
+        regime: "STANDARD_VAT",
+        roundingMode: "PER_LINE",
+        currency: "VND",
+        calculatedAt: new Date(documentDate),
+        subtotalAmountCents: 1_000,
+        taxTotalAmountCents: 100,
+        totalAmountCents: 1_100,
+        breakdownJson: "{}",
+      });
+      await expect(useCase.execute(input, ctx)).resolves.toMatchObject({
+        ok: true,
+        value: { id: original.id, currency: "VND", totalAmountCents: 1_100 },
+      });
+    });
+
     it("creates snapshot on first call", async () => {
       const input: LockTaxSnapshotInput = {
         sourceType: "INVOICE",

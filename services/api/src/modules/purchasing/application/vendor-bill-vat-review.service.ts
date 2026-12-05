@@ -75,16 +75,24 @@ export class VendorBillVatReviewService {
     const scope = await this.requireScope(billId, context);
     const nonDeductibleVatMinor = reviewVietnameseInputVat(input);
     const key = this.key(scope);
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify([scope.userId, input.expectedBillRevision, input]))
+      .digest("hex");
+    const receiptKey = { ...key, key: `${key.key}:receipt:${fingerprint}` };
     return this.bills.withBill(scope, async (basis, tx) => {
       const bill = this.requireBill(basis);
       const revision = bill.updatedAt.toISOString();
-      const fingerprint = createHash("sha256")
-        .update(JSON.stringify([scope.userId, revision, input]))
-        .digest("hex");
+      const receipt = await this.storage.get(receiptKey, tx);
+      if (receipt) {
+        return VendorBillVatReviewSchema.parse(receipt.value);
+      }
       const stored = await this.storage.get(key, tx);
       const previous = stored ? StoredReviewSchema.parse(stored.value) : null;
       if (previous?.fingerprint === fingerprint) {
         return previous.review;
+      }
+      if (bill.amountScale !== 0) {
+        throw new ValidationError("New supplier VAT decisions require whole-đồng amounts.");
       }
       if (bill.status !== "DRAFT" && bill.status !== "APPROVED") {
         throw new ConflictError("The supplier VAT decision is fixed after posting.");
@@ -120,6 +128,7 @@ export class VendorBillVatReviewService {
         { ...key, value: { review, fingerprint, basis: bill.fingerprint } },
         tx
       );
+      await this.storage.set({ ...receiptKey, value: review }, tx);
       await this.audit.log(
         {
           tenantId: scope.tenantId,
@@ -198,7 +207,6 @@ export class VendorBillVatReviewService {
       !bill.billNumber ||
       !bill.supplierPartyId ||
       bill.currency !== "VND" ||
-      bill.amountScale !== 0 ||
       bill.status === "VOID"
     ) {
       throw new ValidationError(
@@ -206,9 +214,22 @@ export class VendorBillVatReviewService {
       );
     }
     const { supplierPartyId, billNumber, grossMinor, updatedAt } = bill;
+    const lineEvidence = bill.lines
+      .map(({ description, quantity, unitCostMinor, category, glAccountId, taxCode }) =>
+        JSON.stringify([description, quantity, unitCostMinor, category, glAccountId, taxCode])
+      )
+      .sort();
     const fingerprint = createHash("sha256")
-      .update(JSON.stringify([supplierPartyId, billNumber, taxDate, grossMinor]))
+      .update(JSON.stringify([supplierPartyId, billNumber, taxDate, grossMinor, lineEvidence]))
       .digest("hex");
-    return { updatedAt, supplierPartyId, taxDate, grossMinor, fingerprint, status: bill.status };
+    return {
+      updatedAt,
+      supplierPartyId,
+      taxDate,
+      grossMinor,
+      fingerprint,
+      status: bill.status,
+      amountScale: bill.amountScale,
+    };
   }
 }

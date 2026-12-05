@@ -66,6 +66,7 @@ export const VendorBillDtoSchema = z.object({
   dueDate: localDateSchema.nullable(),
   currency: z.string().nullable(),
   amountScale: z.literal(0).nullable().optional(),
+  pendingWholeDongBasis: z.boolean().optional(),
   paymentTerms: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   lineItems: z.array(VendorBillLineItemSchema),

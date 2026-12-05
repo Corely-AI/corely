@@ -12,8 +12,8 @@ export type LedgerLineRow = {
 };
 
 export type AccountActivityTotals = {
-  debitsCents: number;
-  creditsCents: number;
+  debitsCents: bigint;
+  creditsCents: bigint;
 };
 
 export type AccountActivityQuery = {

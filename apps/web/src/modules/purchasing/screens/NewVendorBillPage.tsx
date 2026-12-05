@@ -39,7 +39,9 @@ export default function NewVendorBillPage() {
   const [selectedSupplierId, setSelectedSupplierId] = useState("");
   const supplierPartyId = suppliers.some((supplier) => supplier.id === selectedSupplierId)
     ? selectedSupplierId
-    : (suppliers[0]?.id ?? "");
+    : selectedSupplierId
+      ? ""
+      : (suppliers[0]?.id ?? "");
   const [billNumber, setBillNumber] = useState("");
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
@@ -127,6 +129,9 @@ export default function NewVendorBillPage() {
                   value={supplierPartyId}
                   onChange={(event) => setSelectedSupplierId(event.target.value)}
                 >
+                  <option value="" disabled>
+                    {t("purchasing.invoiceEmail.chooseSupplier")}
+                  </option>
                   {suppliers.map((supplier) => (
                     <option key={supplier.id} value={supplier.id}>
                       {supplier.displayName}

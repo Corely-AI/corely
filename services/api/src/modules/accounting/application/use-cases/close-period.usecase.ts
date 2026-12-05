@@ -1,5 +1,6 @@
 import {
   BaseUseCase,
+  ConflictError,
   NotFoundError,
   RequireTenant,
   ValidationError,
@@ -11,7 +12,7 @@ import {
 import type { ClosePeriodInput, ClosePeriodOutput } from "@corely/contracts";
 import { mapPeriodToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
-import { withAccountingLedger } from "./ledger-command";
+import { withReplayableAccountingCommand } from "./ledger-command";
 
 @RequireTenant()
 export class ClosePeriodUseCase extends BaseUseCase<ClosePeriodInput, ClosePeriodOutput> {
@@ -23,39 +24,46 @@ export class ClosePeriodUseCase extends BaseUseCase<ClosePeriodInput, ClosePerio
     input: ClosePeriodInput,
     ctx: UseCaseContext
   ): Promise<Result<ClosePeriodOutput, UseCaseError>> {
-    return withAccountingLedger(this.deps, ctx, async ({ tenantId, userId, settings, tx }) => {
-      const period = await this.deps.periodRepo.findById(tenantId, input.periodId, tx);
-      if (!period) {
-        throw new NotFoundError("Period not found");
-      }
-      if (period.status === "Closed") {
+    return withReplayableAccountingCommand(
+      this.deps,
+      ctx,
+      "close-period",
+      input,
+      async ({ tenantId, userId, tx }) => {
+        const period = await this.deps.periodRepo.findById(tenantId, input.periodId, tx);
+        if (!period) {
+          throw new NotFoundError("Period not found");
+        }
+        if (period.status === "Closed") {
+          throw new ConflictError("This accounting period is already closed.");
+        }
+        const reason = input.reason?.trim();
+        if (!reason || reason.length < 10) {
+          throw new ValidationError(
+            "A reason with at least 10 characters is required to close this period."
+          );
+        }
+        const now = this.deps.clock.now();
+        period.close(userId, now);
+        await this.deps.periodRepo.save(period, tx);
+        await this.deps.audit.log(
+          {
+            tenantId,
+            userId,
+            action: "accounting.period.closed",
+            entityType: "AccountingPeriod",
+            entityId: period.id,
+            metadata: {
+              fiscalYearId: period.fiscalYearId,
+              reason,
+              changedAt: now.toISOString(),
+            },
+          },
+          tx
+        );
+
         return ok({ period: mapPeriodToDto(period) });
       }
-      if (settings.reportingProfile && (!input.reason || input.reason.trim().length < 10)) {
-        throw new ValidationError(
-          "A reason with at least 10 characters is required to close this period."
-        );
-      }
-      const now = this.deps.clock.now();
-      period.close(userId, now);
-      await this.deps.periodRepo.save(period, tx);
-      await this.deps.audit.log(
-        {
-          tenantId,
-          userId,
-          action: "accounting.period.closed",
-          entityType: "AccountingPeriod",
-          entityId: period.id,
-          metadata: {
-            fiscalYearId: period.fiscalYearId,
-            reason: input.reason?.trim() ?? null,
-            changedAt: now.toISOString(),
-          },
-        },
-        tx
-      );
-
-      return ok({ period: mapPeriodToDto(period) });
-    });
+    );
   }
 }

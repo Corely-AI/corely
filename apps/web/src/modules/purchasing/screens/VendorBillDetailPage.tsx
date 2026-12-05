@@ -61,7 +61,7 @@ export default function VendorBillDetailPage() {
     data?.sourceFilename &&
     data.status === "DRAFT" &&
     !data.currency &&
-    data.lineItems.length === 0 &&
+    (data.lineItems.length === 0 || data.pendingWholeDongBasis) &&
     header.currency.trim().toUpperCase() === "VND"
   );
   const moneyBasis = useQuery({
@@ -396,7 +396,7 @@ export default function VendorBillDetailPage() {
         </Card>
 
         <div className="contents lg:flex lg:flex-col lg:gap-4">
-          {data.amountScale === 0 && activeWorkspaceId && (
+          {data.currency === "VND" && activeWorkspaceId && (
             <VietnameseVatReviewCard
               key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
               workspaceId={activeWorkspaceId}

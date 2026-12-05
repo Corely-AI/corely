@@ -1,3 +1,4 @@
+import type { UseCaseContext } from "@corely/kernel";
 import type { CreatePurchaseOrderUseCase } from "./use-cases/create-purchase-order.usecase";
 import type { UpdatePurchaseOrderUseCase } from "./use-cases/update-purchase-order.usecase";
 import type { ApprovePurchaseOrderUseCase } from "./use-cases/approve-purchase-order.usecase";
@@ -26,6 +27,7 @@ import type { ListAccountMappingsUseCase } from "./use-cases/list-account-mappin
 import type { UpsertAccountMappingUseCase } from "./use-cases/upsert-account-mapping.usecase";
 
 import type { ListSuppliersUseCase } from "./use-cases/list-suppliers.usecase";
+import type { VietnameseVendorBillPosting } from "./vietnamese-vendor-bill-posting";
 
 export class PurchasingApplication {
   constructor(
@@ -56,6 +58,12 @@ export class PurchasingApplication {
     public readonly listAccountMappings: ListAccountMappingsUseCase,
     public readonly upsertAccountMapping: UpsertAccountMappingUseCase,
     // Suppliers
-    public readonly listSuppliers: ListSuppliersUseCase
+    public readonly listSuppliers: ListSuppliersUseCase,
+    private readonly vietnamesePosting: Pick<VietnameseVendorBillPosting, "resolveScope">
   ) {}
+
+  async getVendorBillMoneyBasis(context: UseCaseContext) {
+    const pilot = await this.vietnamesePosting.resolveScope(context, false);
+    return { wholeDongForVnd: pilot !== null };
+  }
 }

@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   ValidationError,
   NotFoundError,
   err,
@@ -54,6 +55,11 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         return ok(await this.services.vietnamesePosting.recordPayment(input, pilot, ctx));
       }
     }
+    if (vendorBill.amountScale === 0) {
+      return err(
+        new ConflictError("Restore the verified Vietnamese pilot ledger before settling this bill.")
+      );
+    }
 
     const actionKey = vendorBill.workspaceId
       ? `purchasing.record-payment:${vendorBill.id}`
@@ -73,6 +79,14 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
 
     if (vendorBill.status !== "POSTED" && vendorBill.status !== "PARTIALLY_PAID") {
       return err(new ValidationError("Payments can only be recorded on posted vendor bills"));
+    }
+    if (
+      vendorBill.currency === "VND" &&
+      (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings?.reportingProfile
+    ) {
+      return err(
+        new ConflictError("Use the reviewed Vietnamese supplier workflow for this payment.")
+      );
     }
 
     if (vendorBill.totals.dueCents < input.amountCents) {

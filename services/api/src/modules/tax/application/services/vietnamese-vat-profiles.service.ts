@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   VIETNAMESE_VAT_RULE_VERSION,
@@ -6,9 +7,12 @@ import {
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
   UNIT_OF_WORK,
   ForbiddenError,
   type AuditPort,
+  type TransactionalIdempotencyPort,
+  type TransactionContext,
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import {
@@ -31,7 +35,9 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
     private readonly accounting: AccountingApplication,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
+    private readonly commands: TransactionalIdempotencyPort
   ) {}
 
   async resolveLegalEntity(tenantId: string, workspaceId: string) {
@@ -68,14 +74,15 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
     tenantId: string,
     workspaceId: string,
     userId: string,
-    input: VietnameseVatProfileSetupInput
+    input: VietnameseVatProfileSetupInput,
+    idempotencyKey?: string
   ) {
     const approved = VietnameseVatProfileSetupInputSchema.parse(input);
     const legalEntityId = await this.resolveLegalEntity(tenantId, workspaceId);
     if (approved.legalEntityId !== legalEntityId) {
       throw new ForbiddenError("Approve VAT classifications for the active legal entity.");
     }
-    return this.uow.withinTransaction(async (tx) => {
+    const approveProfile = async (tx: TransactionContext) => {
       const current = await this.profiles.create(
         workspaceId,
         {
@@ -100,6 +107,15 @@ export class VietnameseVatProfilesService implements VietnameseVatProfileReadPor
         tx
       );
       return current;
-    });
+    };
+    if (!idempotencyKey) {
+      return this.uow.withinTransaction(approveProfile);
+    }
+    const requestHash = createHash("sha256").update(JSON.stringify(approved)).digest("hex");
+    return this.commands.runTransactional(
+      JSON.stringify(["tax.vietnamese-vat.approve", tenantId, workspaceId, userId, idempotencyKey]),
+      approveProfile,
+      requestHash
+    );
   }
 }

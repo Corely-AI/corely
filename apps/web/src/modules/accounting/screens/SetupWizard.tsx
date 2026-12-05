@@ -22,6 +22,7 @@ import { RadioGroup, RadioGroupItem } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useWorkspaceConfig } from "@corely/web-shared/shared/workspaces/workspace-config-provider";
 import {
@@ -131,6 +132,15 @@ export const SetupWizard: FC = () => {
 
   if (permissions.isLoading) {
     return <PageLoadingSkeleton />;
+  }
+  if (permissions.error) {
+    return (
+      <AccountingPrerequisiteError
+        error={permissions.error}
+        deniedMessage={t("accounting.pilot.setupDenied")}
+        retry={() => void permissions.refetch()}
+      />
+    );
   }
   if (!hasPermission(permissions.data?.permissions, "accounting.setup.manage")) {
     return (
