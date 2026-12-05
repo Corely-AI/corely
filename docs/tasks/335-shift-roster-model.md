@@ -9,7 +9,7 @@
   (#336–#338) build on this branch.
 - Branch and intended PR base: `335-shift-roster-model` → `290-shifts-coverage-rosters`
   (epic branch, created from `development` at `ba1e4c5dd`).
-- PR: Draft, linked from #335.
+- PR: [#689](https://github.com/Corely-AI/corely/pull/689) (Draft).
 - Goal and acceptance criteria: a workspace-scoped, versioned roster model with
   planned shifts, timezone/DST-aware civil intervals, templates, immutable
   publications, read/manage/publish permissions, a manager list/detail UI and
