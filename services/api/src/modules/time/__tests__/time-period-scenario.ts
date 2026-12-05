@@ -3,6 +3,8 @@ import { expect } from "vitest";
 import { entry, type timeFixture } from "./time-fixture";
 
 type Fixture = Awaited<ReturnType<typeof timeFixture>>;
+/** Explicit so the exported scenario type stays nameable (no inferred superagent types). */
+type HttpResult = Awaited<ReturnType<Fixture["http"]>>;
 export const MONTH = "2026-11";
 
 /**
@@ -39,7 +41,7 @@ export async function periodScenario(f: Fixture) {
   const approve = async (
     staffId = annaId,
     options: { token?: string; key?: string; acknowledged?: string[]; body?: object } = {}
-  ) => {
+  ): Promise<HttpResult> => {
     const current = options.body ? null : await period(staffId);
     return f.http(
       "post",
@@ -53,7 +55,11 @@ export async function periodScenario(f: Fixture) {
       { key: options.key ?? randomUUID() }
     );
   };
-  const returnPeriod = async (note: string, staffId = annaId, token = "manager") => {
+  const returnPeriod = async (
+    note: string,
+    staffId = annaId,
+    token = "manager"
+  ): Promise<HttpResult> => {
     const current = await period(staffId);
     return f.http("post", `${periodPath(staffId)}/return`, token, {
       version: current.version,
@@ -71,7 +77,7 @@ export async function periodScenario(f: Fixture) {
     });
   const decide = (id: string, decision: "approve" | "reject" = "approve") =>
     f.http("post", `/time/corrections/${id}/decision`, "manager", { decision, version: 1 });
-  const exportOverview = async (token = "manager") =>
+  const exportOverview = async (token = "manager"): Promise<HttpResult> =>
     f.http("get", `/time/exports?month=${MONTH}`, token);
   const createExport = (snapshotIds: string[], key = randomUUID(), token = "manager") =>
     f.http("post", "/time/exports", token, { month: MONTH, snapshotIds }, { key });
