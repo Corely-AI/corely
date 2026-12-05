@@ -32,6 +32,36 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "shifts",
+    label: "Shift rosters",
+    permissions: [
+      {
+        key: "shifts.self.read",
+        group: "shifts",
+        label: "Read own published shifts",
+      },
+      // Full rosters show every staff member's planned shifts: grant explicitly, not by default.
+      {
+        key: "shifts.roster.read",
+        group: "shifts",
+        label: "Read full roster periods and publication history",
+        danger: true,
+      },
+      {
+        key: "shifts.roster.manage",
+        group: "shifts",
+        label: "Plan roster periods, shifts and templates",
+        danger: true,
+      },
+      {
+        key: "shifts.roster.publish",
+        group: "shifts",
+        label: "Publish roster versions to staff",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "documents",
     label: "Restricted document access",
     permissions: [
