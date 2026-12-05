@@ -103,7 +103,7 @@ describe("Tax income date basis (API)", () => {
     expect(res.body.items[0].date).toBe("2025-12-20T00:00:00.000Z");
   });
 
-  it("recalculate stores income invoice snapshot using final payment date", async () => {
+  it("keeps document evidence on the invoice date after recalculating the cash filing", async () => {
     const report = await db.client.taxReport.create({
       data: {
         tenantId: workspaceId,
@@ -175,7 +175,18 @@ describe("Tax income date basis (API)", () => {
       },
     });
     expect(snapshot).toBeTruthy();
-    expect(snapshot?.calculatedAt.toISOString()).toBe("2025-12-28T00:00:00.000Z");
+    expect(snapshot?.calculatedAt.toISOString()).toBe("2025-09-15T00:00:00.000Z");
     expect(snapshot?.totalAmountCents).toBe(14_280);
+
+    const items = await request(server)
+      .get(`/tax/filings/${report.id}/items?sourceType=invoice&page=1&pageSize=20`)
+      .set(HEADER_TENANT_ID, tenantId)
+      .set(HEADER_WORKSPACE_ID, workspaceId)
+      .set("x-user-id", userId);
+
+    expect(items.status).toBe(200);
+    expect(items.body.items).toMatchObject([
+      { sourceId: invoice.id, date: "2025-12-28T00:00:00.000Z" },
+    ]);
   });
 });

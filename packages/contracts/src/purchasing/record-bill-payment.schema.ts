@@ -5,7 +5,7 @@ import { localDateSchema } from "../shared/local-date.schema";
 
 export const RecordBillPaymentInputSchema = z.object({
   vendorBillId: z.string(),
-  amountCents: z.number().int().positive(),
+  amountCents: z.number().int().safe().positive(),
   currency: z.string(),
   paymentDate: localDateSchema,
   method: BillPaymentMethodSchema,

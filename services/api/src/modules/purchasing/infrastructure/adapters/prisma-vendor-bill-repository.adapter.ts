@@ -1,13 +1,23 @@
+import { moneyAmountFromStorage } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
-import { getPrismaClient, PrismaService } from "@corely/data";
-import type { Prisma } from "@prisma/client";
+import {
+  expandedMoneyColumns,
+  getPrismaClient,
+  moneyStorageColumns,
+  PrismaService,
+} from "@corely/data";
+import type { Prisma, VendorBill } from "@prisma/client";
 import type {
   VendorBillRepositoryPort,
   ListVendorBillsResult,
   ListVendorBillsFilters,
 } from "../../application/ports/vendor-bill-repository.port";
 import { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
-import type { VendorBillLineItem, BillPayment } from "../../domain/purchasing.types";
+import type {
+  VendorBillLineItem,
+  VendorBillTotals,
+  BillPayment,
+} from "../../domain/purchasing.types";
 import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
@@ -19,110 +29,158 @@ const workspaceScope = (workspaceId?: string | null): Prisma.VendorBillWhereInpu
 const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
   value ? (value.toISOString().slice(0, 10) as LocalDate) : null;
 
+function saveAmount(amount: number, storedExpanded?: Prisma.Decimal | null) {
+  return storedExpanded?.equals(amount)
+    ? moneyStorageColumns(amount)
+    : expandedMoneyColumns(amount);
+}
+
+function storedTotals(totals: VendorBillTotals, stored?: VendorBill | null) {
+  const subtotal = saveAmount(totals.subtotalCents, stored?.subtotalMinor);
+  const tax = saveAmount(totals.taxCents, stored?.taxMinor);
+  const total = saveAmount(totals.totalCents, stored?.totalMinor);
+  const paid = saveAmount(totals.paidCents, stored?.paidMinor);
+  const due = saveAmount(totals.dueCents, stored?.dueMinor);
+  return {
+    subtotalCents: subtotal.legacy,
+    subtotalMinor: subtotal.expanded,
+    taxCents: tax.legacy,
+    taxMinor: tax.expanded,
+    totalCents: total.legacy,
+    totalMinor: total.expanded,
+    paidCents: paid.legacy,
+    paidMinor: paid.expanded,
+    dueCents: due.legacy,
+    dueMinor: due.expanded,
+  };
+}
+
+function readTotals(bill: VendorBill): VendorBillTotals {
+  return {
+    subtotalCents: moneyAmountFromStorage(bill.subtotalMinor ?? bill.subtotalCents),
+    taxCents: moneyAmountFromStorage(bill.taxMinor ?? bill.taxCents),
+    totalCents: moneyAmountFromStorage(bill.totalMinor ?? bill.totalCents),
+    paidCents: moneyAmountFromStorage(bill.paidMinor ?? bill.paidCents),
+    dueCents: moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents),
+  };
+}
+
+function storedUnitCost(amount: number, storedExpanded?: Prisma.Decimal | null) {
+  const { legacy, expanded } = saveAmount(amount, storedExpanded);
+  return { unitCostCents: legacy, unitCostMinor: expanded };
+}
+
 @Injectable()
 export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(tenantId: string, vendorBill: VendorBillAggregate): Promise<void> {
-    await this.save(tenantId, vendorBill);
+    await this.prisma.$transaction((client) => this.persist(tenantId, vendorBill, client, true));
   }
 
-  async save(tenantId: string, vendorBill: VendorBillAggregate): Promise<void> {
+  async save(
+    tenantId: string,
+    vendorBill: VendorBillAggregate,
+    tx?: TransactionContext
+  ): Promise<void> {
+    if (tx) {
+      return this.persist(tenantId, vendorBill, getPrismaClient(this.prisma, tx), false);
+    }
+    return this.prisma.$transaction((client) => this.persist(tenantId, vendorBill, client, false));
+  }
+
+  private async persist(
+    tenantId: string,
+    vendorBill: VendorBillAggregate,
+    tx: Prisma.TransactionClient,
+    isNew: boolean
+  ): Promise<void> {
     if (tenantId !== vendorBill.tenantId) {
       throw new Error("Tenant mismatch when saving vendor bill");
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const update = {
-        billNumber: vendorBill.billNumber,
-        internalBillRef: vendorBill.internalBillRef,
-        status: vendorBill.status,
-        supplierPartyId: vendorBill.supplierPartyId,
-        supplierContactPartyId: vendorBill.supplierContactPartyId,
-        billDate: toPrismaDate(vendorBill.billDate),
-        dueDate: toPrismaDate(vendorBill.dueDate),
-        currency: vendorBill.currency,
-        paymentTerms: vendorBill.paymentTerms,
-        notes: vendorBill.notes,
-        subtotalCents: vendorBill.totals.subtotalCents,
-        taxCents: vendorBill.totals.taxCents,
-        totalCents: vendorBill.totals.totalCents,
-        paidCents: vendorBill.totals.paidCents,
-        dueCents: vendorBill.totals.dueCents,
-        approvedAt: vendorBill.approvedAt,
-        postedAt: vendorBill.postedAt,
-        voidedAt: vendorBill.voidedAt,
-        purchaseOrderId: vendorBill.purchaseOrderId,
-        postedJournalEntryId: vendorBill.postedJournalEntryId,
-        possibleDuplicateOfBillId: vendorBill.possibleDuplicateOfBillId,
-        duplicateScore: vendorBill.duplicateScore,
-        updatedAt: vendorBill.updatedAt,
-      };
-      if (vendorBill.workspaceId) {
-        const { count } = await tx.vendorBill.updateMany({
+    const stored = isNew
+      ? null
+      : await tx.vendorBill.findUnique({
           where: {
             id: vendorBill.id,
             tenantId,
             workspaceId: vendorBill.workspaceId,
-            updatedAt: vendorBill.loadedUpdatedAt,
           },
-          data: update,
+          include: { lines: { select: { id: true, unitCostMinor: true } } },
         });
-        if (!count) {
-          throw new ConflictError("The bill changed. Refresh it before trying again.");
-        }
-      } else {
-        await tx.vendorBill.upsert({
-          where: { id: vendorBill.id, tenantId, workspaceId: null },
-          update,
-          create: {
-            id: vendorBill.id,
-            tenantId: vendorBill.tenantId,
-            billNumber: vendorBill.billNumber,
-            internalBillRef: vendorBill.internalBillRef,
-            status: vendorBill.status,
-            supplierPartyId: vendorBill.supplierPartyId,
-            supplierContactPartyId: vendorBill.supplierContactPartyId,
-            billDate: toPrismaDate(vendorBill.billDate),
-            dueDate: toPrismaDate(vendorBill.dueDate),
-            currency: vendorBill.currency,
-            paymentTerms: vendorBill.paymentTerms,
-            notes: vendorBill.notes,
-            subtotalCents: vendorBill.totals.subtotalCents,
-            taxCents: vendorBill.totals.taxCents,
-            totalCents: vendorBill.totals.totalCents,
-            paidCents: vendorBill.totals.paidCents,
-            dueCents: vendorBill.totals.dueCents,
-            approvedAt: vendorBill.approvedAt,
-            postedAt: vendorBill.postedAt,
-            voidedAt: vendorBill.voidedAt,
-            purchaseOrderId: vendorBill.purchaseOrderId,
-            postedJournalEntryId: vendorBill.postedJournalEntryId,
-            possibleDuplicateOfBillId: vendorBill.possibleDuplicateOfBillId,
-            duplicateScore: vendorBill.duplicateScore,
-            createdAt: vendorBill.createdAt,
-            updatedAt: vendorBill.updatedAt,
-          },
-        });
+    const update = {
+      billNumber: vendorBill.billNumber,
+      internalBillRef: vendorBill.internalBillRef,
+      status: vendorBill.status,
+      supplierPartyId: vendorBill.supplierPartyId,
+      supplierContactPartyId: vendorBill.supplierContactPartyId,
+      billDate: toPrismaDate(vendorBill.billDate),
+      dueDate: toPrismaDate(vendorBill.dueDate),
+      currency: vendorBill.currency,
+      amountScale: vendorBill.amountScale,
+      pendingWholeDongBasis: vendorBill.pendingWholeDongBasis ? true : null,
+      paymentTerms: vendorBill.paymentTerms,
+      notes: vendorBill.notes,
+      ...storedTotals(vendorBill.totals, stored),
+      approvedAt: vendorBill.approvedAt,
+      postedAt: vendorBill.postedAt,
+      voidedAt: vendorBill.voidedAt,
+      purchaseOrderId: vendorBill.purchaseOrderId,
+      postedJournalEntryId: vendorBill.postedJournalEntryId,
+      possibleDuplicateOfBillId: vendorBill.possibleDuplicateOfBillId,
+      duplicateScore: vendorBill.duplicateScore,
+      updatedAt: vendorBill.updatedAt,
+    };
+    const create = {
+      ...update,
+      id: vendorBill.id,
+      tenantId,
+      workspaceId: vendorBill.workspaceId,
+      createdAt: vendorBill.createdAt,
+    };
+    if (isNew && vendorBill.workspaceId) {
+      await tx.vendorBill.create({ data: create });
+    } else if (vendorBill.workspaceId) {
+      const { count } = await tx.vendorBill.updateMany({
+        where: {
+          id: vendorBill.id,
+          tenantId,
+          workspaceId: vendorBill.workspaceId,
+          updatedAt: vendorBill.loadedUpdatedAt,
+        },
+        data: update,
+      });
+      if (!count) {
+        throw new ConflictError("The bill changed. Refresh it before trying again.");
       }
+    } else {
+      await tx.vendorBill.upsert({
+        where: { id: vendorBill.id, tenantId, workspaceId: null },
+        update,
+        create,
+      });
+    }
 
-      await tx.vendorBillLine.deleteMany({ where: { vendorBillId: vendorBill.id } });
-      if (vendorBill.lineItems.length) {
-        await tx.vendorBillLine.createMany({
-          data: vendorBill.lineItems.map((line) => ({
-            id: line.id,
-            vendorBillId: vendorBill.id,
-            description: line.description,
-            quantity: line.quantity,
-            unitCostCents: line.unitCostCents,
-            category: line.category,
-            glAccountId: line.glAccountId,
-            taxCode: line.taxCode,
-            sortOrder: line.sortOrder,
-          })),
-        });
-      }
-    });
+    await tx.vendorBillLine.deleteMany({ where: { vendorBillId: vendorBill.id } });
+    if (vendorBill.lineItems.length) {
+      const storedUnitCosts = new Map(
+        stored?.lines.map(({ id, unitCostMinor }) => [id, unitCostMinor])
+      );
+      await tx.vendorBillLine.createMany({
+        data: vendorBill.lineItems.map((line) => ({
+          id: line.id,
+          vendorBillId: vendorBill.id,
+          description: line.description,
+          quantity: line.quantity,
+          ...storedUnitCost(line.unitCostCents, storedUnitCosts.get(line.id)),
+          category: line.category,
+          glAccountId: line.glAccountId,
+          taxCode: line.taxCode,
+          sortOrder: line.sortOrder,
+        })),
+      });
+    }
   }
 
   async createEmailDraft(
@@ -136,7 +194,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         workspaceId: vendorBill.workspaceId,
         sourceFilename: vendorBill.sourceFilename,
         status: "DRAFT",
-        ...vendorBill.totals,
+        ...storedTotals(vendorBill.totals),
         createdAt: vendorBill.createdAt,
         updatedAt: vendorBill.updatedAt,
       },
@@ -161,9 +219,10 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         billDate: toPrismaDate(bill.billDate),
         dueDate: toPrismaDate(bill.dueDate),
         currency: bill.currency,
+        amountScale: bill.amountScale,
         notes: bill.notes,
         status: "DRAFT",
-        ...bill.totals,
+        ...storedTotals(bill.totals),
         createdAt: bill.createdAt,
         updatedAt: bill.updatedAt,
       },
@@ -178,7 +237,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         vendorBillId: bill.id,
         description: line.description,
         quantity: line.quantity,
-        unitCostCents: line.unitCostCents,
+        ...storedUnitCost(line.unitCostCents),
         sortOrder: line.sortOrder,
       })),
     });
@@ -188,9 +247,10 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   async findById(
     tenantId: string,
     vendorBillId: string,
-    workspaceId?: string | null
+    workspaceId?: string | null,
+    tx?: TransactionContext
   ): Promise<VendorBillAggregate | null> {
-    const data = await this.prisma.vendorBill.findFirst({
+    const data = await getPrismaClient(this.prisma, tx).vendorBill.findFirst({
       where: { id: vendorBillId, tenantId, ...workspaceScope(workspaceId) },
       include: { lines: true, payments: true },
     });
@@ -202,7 +262,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       id: line.id,
       description: line.description,
       quantity: line.quantity,
-      unitCostCents: line.unitCostCents,
+      unitCostCents: moneyAmountFromStorage(line.unitCostMinor ?? line.unitCostCents),
       category: line.category ?? undefined,
       glAccountId: line.glAccountId ?? undefined,
       taxCode: line.taxCode ?? undefined,
@@ -212,7 +272,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     const payments: BillPayment[] = data.payments.map((payment) => ({
       id: payment.id,
       vendorBillId: payment.vendorBillId,
-      amountCents: payment.amountCents,
+      amountCents: moneyAmountFromStorage(payment.amountMinor ?? payment.amountCents),
       currency: payment.currency,
       paymentDate: fromPrismaDate(payment.paymentDate) as LocalDate,
       method: payment.method,
@@ -236,16 +296,12 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       billDate: fromPrismaDate(data.billDate),
       dueDate: fromPrismaDate(data.dueDate),
       currency: data.currency,
+      amountScale: data.amountScale === 0 ? 0 : null,
+      pendingWholeDongBasis: data.pendingWholeDongBasis === true,
       paymentTerms: data.paymentTerms ?? null,
       notes: data.notes ?? null,
       lineItems,
-      totals: {
-        subtotalCents: data.subtotalCents,
-        taxCents: data.taxCents,
-        totalCents: data.totalCents,
-        paidCents: data.paidCents,
-        dueCents: data.dueCents,
-      },
+      totals: readTotals(data),
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
       approvedAt: data.approvedAt ?? null,
@@ -304,7 +360,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         id: line.id,
         description: line.description,
         quantity: line.quantity,
-        unitCostCents: line.unitCostCents,
+        unitCostCents: moneyAmountFromStorage(line.unitCostMinor ?? line.unitCostCents),
         category: line.category ?? undefined,
         glAccountId: line.glAccountId ?? undefined,
         taxCode: line.taxCode ?? undefined,
@@ -324,16 +380,12 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         billDate: fromPrismaDate(row.billDate),
         dueDate: fromPrismaDate(row.dueDate),
         currency: row.currency,
+        amountScale: row.amountScale === 0 ? 0 : null,
+        pendingWholeDongBasis: row.pendingWholeDongBasis === true,
         paymentTerms: row.paymentTerms ?? null,
         notes: row.notes ?? null,
         lineItems,
-        totals: {
-          subtotalCents: row.subtotalCents,
-          taxCents: row.taxCents,
-          totalCents: row.totalCents,
-          paidCents: row.paidCents,
-          dueCents: row.dueCents,
-        },
+        totals: readTotals(row),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         approvedAt: row.approvedAt ?? null,
@@ -374,16 +426,12 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       billDate: fromPrismaDate(data.billDate),
       dueDate: fromPrismaDate(data.dueDate),
       currency: data.currency,
+      amountScale: data.amountScale === 0 ? 0 : null,
+      pendingWholeDongBasis: data.pendingWholeDongBasis === true,
       paymentTerms: data.paymentTerms ?? null,
       notes: data.notes ?? null,
       lineItems: [],
-      totals: {
-        subtotalCents: data.subtotalCents,
-        taxCents: data.taxCents,
-        totalCents: data.totalCents,
-        paidCents: data.paidCents,
-        dueCents: data.dueCents,
-      },
+      totals: readTotals(data),
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
       approvedAt: data.approvedAt ?? null,

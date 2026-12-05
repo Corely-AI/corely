@@ -1,7 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { ConflictError } from "@corely/kernel";
+import type { TaxProfile } from "@prisma/client";
 import { TaxProfileRepoPort } from "../../domain/ports";
 import type { TaxProfileEntity } from "../../domain/entities";
+import { findEffectiveTaxProfile } from "./find-effective-tax-profile";
 
 @Injectable()
 export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
@@ -10,9 +13,9 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
   }
 
   async getActive(tenantId: string, at: Date): Promise<TaxProfileEntity | null> {
-    const profile = await this.findActiveByScope(tenantId, at);
+    const profile = await findEffectiveTaxProfile(this.prisma, tenantId, at);
     if (profile) {
-      return this.toDomain(profile);
+      return profile.country === "VN" ? null : this.toDomain(profile);
     }
 
     // Backward-compatibility fallback:
@@ -26,36 +29,32 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
       return null;
     }
 
-    const legacyProfile = await this.findActiveByScope(workspace.tenantId, at);
-    if (!legacyProfile) {
+    const legacyProfile = await findEffectiveTaxProfile(this.prisma, workspace.tenantId, at);
+    if (!legacyProfile || legacyProfile.country === "VN") {
       return null;
     }
 
     return this.toDomain(legacyProfile);
   }
 
-  private async findActiveByScope(tenantId: string, at: Date) {
-    return this.prisma.taxProfile.findFirst({
-      where: {
-        tenantId,
-        effectiveFrom: { lte: at },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gte: at } }],
-      },
-      orderBy: { effectiveFrom: "desc" },
-    });
-  }
-
   async upsert(
     profile: Omit<TaxProfileEntity, "id" | "createdAt" | "updatedAt">
   ): Promise<TaxProfileEntity> {
-    // Check if profile exists for this tenant and effective date
-    const existing = await this.prisma.taxProfile.findFirst({
+    // Each effective date is a revision. The latest applicable revision wins on read.
+    const existing = await this.prisma.taxProfile.findUnique({
       where: {
-        tenantId: profile.tenantId,
-        effectiveFrom: profile.effectiveFrom,
+        tenantId_effectiveFrom: {
+          tenantId: profile.tenantId,
+          effectiveFrom: profile.effectiveFrom,
+        },
       },
     });
 
+    if (profile.country === "VN" || existing?.country === "VN") {
+      throw new ConflictError(
+        "Use the Vietnamese VAT profile workflow to manage this configuration."
+      );
+    }
     if (existing) {
       // Update existing
       const updated = await this.prisma.taxProfile.update({
@@ -109,13 +108,13 @@ export class PrismaTaxProfileRepoAdapter extends TaxProfileRepoPort {
 
   async findById(id: string, tenantId: string): Promise<TaxProfileEntity | null> {
     const profile = await this.prisma.taxProfile.findUnique({
-      where: { id, tenantId },
+      where: { id, tenantId, country: { not: "VN" } },
     });
 
     return profile ? this.toDomain(profile) : null;
   }
 
-  private toDomain(model: any): TaxProfileEntity {
+  private toDomain(model: TaxProfile): TaxProfileEntity {
     return {
       id: model.id,
       tenantId: model.tenantId,

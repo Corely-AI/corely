@@ -790,30 +790,30 @@ importers:
       '@corely/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@corely/crm-ui':
+        specifier: workspace:*
+        version: link:../../packages/crm-ui
+      '@corely/customers-ui':
+        specifier: workspace:*
+        version: link:../../packages/customers-ui
+      '@corely/expenses-ui':
+        specifier: workspace:*
+        version: link:../../packages/expenses-ui
+      '@corely/invoices-ui':
+        specifier: workspace:*
+        version: link:../../packages/invoices-ui
       '@corely/issues-ui':
         specifier: workspace:*
         version: link:../../packages/issues-ui
+      '@corely/people-ui':
+        specifier: workspace:*
+        version: link:../../packages/people-ui
       '@corely/sales-ui':
         specifier: workspace:*
         version: link:../../packages/sales-ui
       '@corely/tasks-ui':
         specifier: workspace:*
         version: link:../../packages/tasks-ui
-      '@corely/people-ui':
-        specifier: workspace:*
-        version: link:../../packages/people-ui
-      '@corely/crm-ui':
-        specifier: workspace:*
-        version: link:../../packages/crm-ui
-      '@corely/expenses-ui':
-        specifier: workspace:*
-        version: link:../../packages/expenses-ui
-      '@corely/customers-ui':
-        specifier: workspace:*
-        version: link:../../packages/customers-ui
-      '@corely/invoices-ui':
-        specifier: workspace:*
-        version: link:../../packages/invoices-ui
       '@corely/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1294,12 +1294,6 @@ importers:
         specifier: workspace:*
         version: link:../tooling/tsconfig
 
-  packages/customers:
-    devDependencies:
-      '@corely/tsconfig':
-        specifier: workspace:*
-        version: link:../tooling/tsconfig
-
   packages/crm-ui:
     devDependencies:
       '@corely/tsconfig':
@@ -1311,6 +1305,12 @@ importers:
       react:
         specifier: 'catalog:'
         version: 18.3.1
+
+  packages/customers:
+    devDependencies:
+      '@corely/tsconfig':
+        specifier: workspace:*
+        version: link:../tooling/tsconfig
 
   packages/customers-ui:
     devDependencies:
@@ -1467,6 +1467,24 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/invoices:
+    devDependencies:
+      '@corely/tsconfig':
+        specifier: workspace:*
+        version: link:../tooling/tsconfig
+
+  packages/invoices-ui:
+    devDependencies:
+      '@corely/tsconfig':
+        specifier: workspace:*
+        version: link:../tooling/tsconfig
+      '@types/react':
+        specifier: 'catalog:'
+        version: 18.3.27
+      react:
+        specifier: 'catalog:'
+        version: 18.3.1
+
   packages/issues:
     dependencies:
       '@corely/contracts':
@@ -1480,29 +1498,11 @@ importers:
         specifier: workspace:*
         version: link:../tooling/tsconfig
 
-  packages/invoices:
-    devDependencies:
-      '@corely/tsconfig':
-        specifier: workspace:*
-        version: link:../tooling/tsconfig
-
   packages/issues-ui:
     dependencies:
       '@corely/contracts':
         specifier: workspace:*
         version: link:../contracts
-    devDependencies:
-      '@corely/tsconfig':
-        specifier: workspace:*
-        version: link:../tooling/tsconfig
-      '@types/react':
-        specifier: 'catalog:'
-        version: 18.3.27
-      react:
-        specifier: 'catalog:'
-        version: 18.3.1
-
-  packages/invoices-ui:
     devDependencies:
       '@corely/tsconfig':
         specifier: workspace:*
@@ -1992,12 +1992,6 @@ importers:
       '@corely/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@corely/tasks-ui':
-        specifier: workspace:*
-        version: link:../tasks-ui
-      '@corely/people-ui':
-        specifier: workspace:*
-        version: link:../people-ui
       '@corely/crm-ui':
         specifier: workspace:*
         version: link:../crm-ui
@@ -2007,6 +2001,12 @@ importers:
       '@corely/invoices-ui':
         specifier: workspace:*
         version: link:../invoices-ui
+      '@corely/people-ui':
+        specifier: workspace:*
+        version: link:../people-ui
+      '@corely/tasks-ui':
+        specifier: workspace:*
+        version: link:../tasks-ui
       '@corely/ui':
         specifier: workspace:*
         version: link:../ui
@@ -2031,12 +2031,12 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 18.3.1(react@18.3.1)
-      react-i18next:
-        specifier: ^14.1.3
-        version: 14.1.3(i18next@23.16.8)(react-dom@18.3.1(react@18.3.1))(react-native@0.76.5(@babel/core@7.28.5)(@babel/preset-env@7.28.5(@babel/core@7.28.5))(@types/react@18.3.27)(react@18.3.1))(react@18.3.1)
       react-hook-form:
         specifier: ^7.61.1
         version: 7.68.0(react@18.3.1)
+      react-i18next:
+        specifier: ^14.1.3
+        version: 14.1.3(i18next@23.16.8)(react-dom@18.3.1(react@18.3.1))(react-native@0.76.5(@babel/core@7.28.5)(@babel/preset-env@7.28.5(@babel/core@7.28.5))(@types/react@18.3.27)(react@18.3.1))(react@18.3.1)
       react-router-dom:
         specifier: ^6.30.1
         version: 6.30.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -2104,9 +2104,6 @@ importers:
 
   services/api:
     dependencies:
-      '@vercel/queue':
-        specifier: 0.11.0
-        version: 0.11.0(@opentelemetry/api@1.9.0)
       '@ai-sdk/anthropic':
         specifier: 'catalog:'
         version: 3.0.2(zod@3.25.76)
@@ -2167,12 +2164,12 @@ importers:
       '@corely/integrations-sumup':
         specifier: workspace:*
         version: link:../../packages/integrations/sumup
-      '@corely/issues':
-        specifier: workspace:*
-        version: link:../../packages/issues
       '@corely/invoices':
         specifier: workspace:*
         version: link:../../packages/invoices
+      '@corely/issues':
+        specifier: workspace:*
+        version: link:../../packages/issues
       '@corely/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -2275,6 +2272,9 @@ importers:
       '@types/cookie-parser':
         specifier: ^1.4.10
         version: 1.4.10(@types/express@5.0.6)
+      '@vercel/queue':
+        specifier: 0.11.0
+        version: 0.11.0(@opentelemetry/api@1.9.0)
       ai:
         specifier: 'catalog:'
         version: 7.0.37(zod@3.25.76)
@@ -2338,6 +2338,9 @@ importers:
       sanitize-html:
         specifier: ^2.13.0
         version: 2.17.0
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       stripe:
         specifier: ^20.4.0
         version: 20.4.0(@types/node@22.19.3)
@@ -13471,10 +13474,6 @@ packages:
     resolution: {integrity: sha512-7KxauUdBmSdWnmpaGFg+ppNjKF8uNLry8LyzjauQDOVONfFLNKrKvQOxZ/VuTIcS/gge/YNahf5RIIQWTSarlg==}
     engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
 
-  wsl-utils@0.1.0:
-    resolution: {integrity: sha512-h3Fbisa2nKGPxCpm89Hk33lBLsnaGBvctQopaBSOW/uIs6FTe1ATyAnKFJrzVs9vpGdsTe73WF3V4lIsk4Gacw==}
-    engines: {node: '>=18'}
-
   ws@6.2.3:
     resolution: {integrity: sha512-jmTjYU0j60B+vHey6TfR3Z7RD61z/hmxBS3VMSGIrroOWXQEneK1zNuotOUrGyBHQj0yrpsLHPWtigEFd13ndA==}
     peerDependencies:
@@ -13509,6 +13508,10 @@ packages:
         optional: true
       utf-8-validate:
         optional: true
+
+  wsl-utils@0.1.0:
+    resolution: {integrity: sha512-h3Fbisa2nKGPxCpm89Hk33lBLsnaGBvctQopaBSOW/uIs6FTe1ATyAnKFJrzVs9vpGdsTe73WF3V4lIsk4Gacw==}
+    engines: {node: '>=18'}
 
   xcode@3.0.1:
     resolution: {integrity: sha512-kCz5k7J7XbJtjABOvkc5lJmkiDh8VhjVCGNiqdKCscmVpdVUpEAyXv1xmCLkQJ5dsHqx3IPO4XW+NTDhU/fatA==}
@@ -28198,10 +28201,6 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 3.0.7
 
-  wsl-utils@0.1.0:
-    dependencies:
-      is-wsl: 3.1.1
-
   ws@6.2.3:
     dependencies:
       async-limiter: 1.0.1
@@ -28209,6 +28208,10 @@ snapshots:
   ws@7.5.10: {}
 
   ws@8.18.3: {}
+
+  wsl-utils@0.1.0:
+    dependencies:
+      is-wsl: 3.1.1
 
   xcode@3.0.1:
     dependencies:

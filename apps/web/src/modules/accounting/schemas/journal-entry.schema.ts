@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LineDirectionSchema } from "@corely/contracts";
+import { LineDirectionSchema, MAX_POSTED_MONEY_AMOUNT } from "@corely/contracts";
 import type { TFunction } from "i18next";
 import i18n from "@/shared/i18n";
 
@@ -10,9 +10,15 @@ export const createJournalLineFormSchema = (t: TFunction) =>
   z.object({
     ledgerAccountId: z.string().min(1, t("accounting.validation.accountRequired")),
     direction: LineDirectionSchema,
-    amountCents: z.number().int().positive(t("accounting.validation.amountPositive")),
+    amountCents: z
+      .number()
+      .int()
+      .positive(t("accounting.validation.amountPositive"))
+      .max(MAX_POSTED_MONEY_AMOUNT),
     currency: z.string(),
     lineMemo: z.string().nullable().optional(),
+    reference: z.string().nullable().optional(),
+    tags: z.array(z.string()).nullable().optional(),
   });
 
 /**
@@ -34,7 +40,7 @@ export const createJournalEntryFormSchema = (t: TFunction) => {
           const totalCredits = lines
             .filter((l) => l.direction === "Credit")
             .reduce((sum, l) => sum + l.amountCents, 0);
-          return totalDebits === totalCredits;
+          return Number.isSafeInteger(totalDebits) && totalDebits === totalCredits;
         },
         {
           message: t("accounting.validation.debitsEqualCredits"),

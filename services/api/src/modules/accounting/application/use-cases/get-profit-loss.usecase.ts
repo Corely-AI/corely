@@ -7,6 +7,7 @@ import type {
   LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
 import type { AccountingReportQueryPort } from "../ports/accounting-report-query.port";
+import { checkedAccountingAmount, sumAccountingAmounts } from "../../domain/accounting-amount";
 
 type Deps = {
   logger: LoggerPort;
@@ -76,9 +77,9 @@ export class GetProfitLossUseCase extends BaseUseCase<GetProfitLossInput, GetPro
       })
     );
 
-    const totalIncome = incomeLines.reduce((sum, l) => sum + l.amountCents, 0);
-    const totalExpenses = expenseLines.reduce((sum, l) => sum + l.amountCents, 0);
-    const netProfit = totalIncome - totalExpenses;
+    const totalIncome = sumAccountingAmounts(incomeLines.map((line) => line.amountCents));
+    const totalExpenses = sumAccountingAmounts(expenseLines.map((line) => line.amountCents));
+    const netProfit = checkedAccountingAmount(totalIncome - totalExpenses);
 
     return ok({
       profitLoss: {
@@ -114,9 +115,9 @@ export class GetProfitLossUseCase extends BaseUseCase<GetProfitLossInput, GetPro
     // For Income accounts, credits increase balance (normal credit balance)
     // For Expense accounts, debits increase balance (normal debit balance)
     if (accountType === "Income") {
-      return creditSum - debitSum;
+      return checkedAccountingAmount(creditSum - debitSum);
     } else {
-      return debitSum - creditSum;
+      return checkedAccountingAmount(debitSum - creditSum);
     }
   }
 }

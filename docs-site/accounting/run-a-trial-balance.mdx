@@ -1,0 +1,28 @@
+---
+title: Run a trial balance and find the entries behind a balance
+description: Open the F01-DNN trial balance for a closed period and trace an amount to a journal entry.
+---
+
+## Who can do this
+
+You need Accounting read access in a workspace with the Vietnamese pilot ledger. A person with permission to manage periods closes the period before you can review this report.
+
+## Open the trial balance
+
+1. Open **Accounting → Reports → Vietnamese period close**.
+2. Select a closed **Accounting period**. The example uses **November 2026**.
+3. Select **F01-DNN trial balance**. Review the opening balances, the debits and credits posted in the period, and the closing balances.
+
+![November 2026 trial balance showing a closing debit on 1121 and a closing credit on 4111](/images/accounting/en/trial-balance.png)
+
+## Find the entries behind a balance
+
+1. Note the account code, then switch to **General ledger**. Find the same code in the **Account** column. If there are several pages, use the page controls below the table.
+2. In the example, account **1121** shows the **5,000,000 VND** owner contribution. Select **JE000001** in the **Entry** column to see the full journal with both sides.
+3. For an entry posted by another app, follow **Source document** on the journal detail when it is available.
+
+![General ledger rows for the contribution with a link to journal JE000001](/images/accounting/en/trial-drilldown.png)
+
+**Confirm it worked.** For the sample ledger, the closing debit on **1121** and the closing credit on **4111** are both **5,000,000 VND**. The journal detail shows the same amount, date and memo. When a balance includes several entries or an opening balance, compare the account's activity and brought-forward amount to the trial balance.
+
+See also [Create and post a journal entry](/accounting/post-a-journal-entry).

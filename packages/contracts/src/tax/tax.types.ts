@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  VietnameseVatClassificationIdSchema,
+  VietnameseVatSnapshotSchema,
+} from "./vietnamese-vat.schema";
 
 // ============================================================================
 // Enums
@@ -158,6 +162,7 @@ export const TaxLineInputSchema = z.object({
   qty: z.number().positive(),
   netAmountCents: z.number().int().nonnegative(),
   taxCodeId: z.string().optional().nullable(), // manual override
+  vietnamVatClassificationId: VietnameseVatClassificationIdSchema.optional().nullable(),
 });
 export type TaxLineInput = z.infer<typeof TaxLineInputSchema>;
 
@@ -177,6 +182,7 @@ export type CustomerTaxInfo = z.infer<typeof CustomerTaxInfoSchema>;
  */
 export const CalculateTaxRequestSchema = z.object({
   jurisdiction: z.string().default("DE"),
+  legalEntityId: z.string().optional(),
   documentDate: z.string().datetime(),
   currency: z.string().default("EUR"),
   customer: CustomerTaxInfoSchema.optional().nullable(),
@@ -189,6 +195,7 @@ export type CalculateTaxRequest = z.infer<typeof CalculateTaxRequestSchema>;
  * Tax calculation result for a single line
  */
 export const TaxLineResultDtoSchema = z.object({
+  vietnamVatClassificationId: VietnameseVatClassificationIdSchema.optional(),
   lineId: z.string().optional().nullable(),
   taxCodeId: z.string().optional().nullable(),
   kind: TaxCodeKindSchema,
@@ -217,6 +224,7 @@ export type TaxTotalsByKind = z.infer<typeof TaxTotalsByKindSchema>;
  * Complete tax breakdown result
  */
 export const TaxBreakdownDtoSchema = z.object({
+  vietnamVat: VietnameseVatSnapshotSchema.optional(),
   subtotalAmountCents: z.number().int(),
   taxTotalAmountCents: z.number().int(),
   totalAmountCents: z.number().int(),

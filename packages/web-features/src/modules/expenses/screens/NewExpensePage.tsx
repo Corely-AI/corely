@@ -158,12 +158,14 @@ export default function NewExpensePage() {
     if (!expense) {
       return undefined;
     }
+    const recipient = expense.deductibility?.meta?.recipient;
     return {
       merchantName: expense.merchantName ?? "",
       expenseDate: expense.expenseDate ?? new Date().toISOString().slice(0, 10),
       amount: ((expense.totalAmountCents ?? 0) / 100).toFixed(2),
       currency: expense.currency,
       category: expense.category ?? undefined,
+      recipient: typeof recipient === "string" ? recipient : undefined,
       vatRate:
         expense.taxAmountCents && expense.totalAmountCents
           ? String(Math.round((expense.taxAmountCents / expense.totalAmountCents) * 100))

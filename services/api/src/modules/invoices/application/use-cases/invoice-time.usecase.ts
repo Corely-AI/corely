@@ -87,6 +87,9 @@ export class InvoiceTimeUseCase {
     if (command.kind === "create-project") {
       const { name, customerPartyId, currency, hourlyRateCents } = command;
       validateInvoiceCurrency(currency);
+      if (currency === "VND") {
+        throw new ValidationError("Time billing requires a supported two-decimal currency.");
+      }
       const customer = await this.deps.customers.getCustomerBillingSnapshot(
         scope.tenantId,
         customerPartyId

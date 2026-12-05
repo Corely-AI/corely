@@ -17,8 +17,10 @@ import { GetInvoiceByIdUseCase } from "./application/use-cases/get-invoice-by-id
 import { RecordPaymentUseCase } from "./application/use-cases/record-payment/record-payment.usecase";
 import { RecordInvoiceDeliveryCallbackUseCase } from "./application/use-cases/record-invoice-delivery-callback.usecase";
 import { PrismaInvoiceRepoAdapter } from "./infrastructure/adapters/prisma-invoice-repository.adapter";
+import { InvoiceSalesLedgerAdapter } from "./infrastructure/adapters/invoice-sales-ledger.adapter";
 
 export const invoiceReceivablesProviders: Provider[] = [
+  InvoiceSalesLedgerAdapter,
   {
     provide: RecordInvoiceDeliveryCallbackUseCase,
     useFactory: (deliveries: PrismaInvoiceEmailDeliveryAdapter) =>
@@ -32,7 +34,8 @@ export const invoiceReceivablesProviders: Provider[] = [
       idGen: IdGeneratorPort,
       clock: ClockPort,
       audit: AuditPort,
-      unitOfWork: UnitOfWorkPort
+      unitOfWork: UnitOfWorkPort,
+      salesLedger: InvoiceSalesLedgerAdapter
     ) =>
       new RecordPaymentUseCase({
         logger: new NestLoggerAdapter(),
@@ -41,6 +44,7 @@ export const invoiceReceivablesProviders: Provider[] = [
         clock,
         audit,
         unitOfWork,
+        salesLedger,
       }),
     inject: [
       PrismaInvoiceRepoAdapter,
@@ -48,6 +52,7 @@ export const invoiceReceivablesProviders: Provider[] = [
       CLOCK_PORT_TOKEN,
       AUDIT_PORT,
       UNIT_OF_WORK,
+      InvoiceSalesLedgerAdapter,
     ],
   },
   {
@@ -56,7 +61,8 @@ export const invoiceReceivablesProviders: Provider[] = [
       repo: PrismaInvoiceRepoAdapter,
       clock: ClockPort,
       tenantTimeZone: PrismaTenantTimeZoneAdapter,
-      deliveries: PrismaInvoiceEmailDeliveryAdapter
+      deliveries: PrismaInvoiceEmailDeliveryAdapter,
+      salesLedger: InvoiceSalesLedgerAdapter
     ) =>
       new GetInvoiceByIdUseCase({
         logger: new NestLoggerAdapter(),
@@ -64,12 +70,14 @@ export const invoiceReceivablesProviders: Provider[] = [
         clock,
         tenantTimeZone,
         deliveries,
+        salesLedger,
       }),
     inject: [
       PrismaInvoiceRepoAdapter,
       CLOCK_PORT_TOKEN,
       TENANT_TIMEZONE_PORT,
       PrismaInvoiceEmailDeliveryAdapter,
+      InvoiceSalesLedgerAdapter,
     ],
   },
 ];

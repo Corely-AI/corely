@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaService, type PrismaTransactionClient } from "@corely/data";
-import type { TransactionContext } from "@corely/kernel";
+import { ConflictError, type TransactionContext } from "@corely/kernel";
 import type {
   AccountingSettingsRepoPort,
   LedgerAccountRepoPort,
@@ -17,11 +17,17 @@ import {
   ledgerAccountFromPrisma,
   ledgerAccountToPrisma,
   journalEntryFromPrisma,
+  journalEntryHeaderToPrisma,
   journalEntryToPrisma,
   accountingPeriodFromPrisma,
   accountingPeriodToPrisma,
 } from "./mappers";
-import type { AccountType, EntryStatus } from "@corely/contracts";
+import {
+  moneyAmountFromStorage,
+  type AccountType,
+  type EntryStatus,
+  type SourceType,
+} from "@corely/contracts";
 import { AUTO_COGS_TAG } from "../../domain/stock-cost-tag";
 
 @Injectable()
@@ -38,9 +44,9 @@ export class PrismaAccountingSettingsRepository implements AccountingSettingsRep
     return settings ? accountingSettingsFromPrisma(settings) : null;
   }
 
-  async save(settings: AccountingSettingsAggregate): Promise<void> {
+  async save(settings: AccountingSettingsAggregate, tx?: TransactionContext): Promise<void> {
     const data = accountingSettingsToPrisma(settings);
-    await this.prisma.accountingSettings.upsert({
+    await getPrismaClient(this.prisma, tx).accountingSettings.upsert({
       where: { tenantId: settings.tenantId },
       create: data,
       update: data,
@@ -135,9 +141,9 @@ export class PrismaLedgerAccountRepository implements LedgerAccountRepoPort {
     };
   }
 
-  async save(account: LedgerAccountAggregate): Promise<void> {
+  async save(account: LedgerAccountAggregate, tx?: TransactionContext): Promise<void> {
     const data = ledgerAccountToPrisma(account);
-    await this.prisma.ledgerAccount.upsert({
+    await getPrismaClient(this.prisma, tx).ledgerAccount.upsert({
       where: { id: account.id },
       create: data,
       update: data,
@@ -162,6 +168,23 @@ export class PrismaLedgerAccountRepository implements LedgerAccountRepoPort {
 export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findBySource(
+    tenantId: string,
+    sourceType: SourceType,
+    sourceId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null> {
+    const entries = await getPrismaClient(this.prisma, tx).journalEntry.findMany({
+      where: { tenantId, sourceType, sourceId, reversesEntryId: null },
+      include: { lines: true },
+      take: 2,
+    });
+    if (entries.length > 1) {
+      throw new ConflictError("More than one journal entry is linked to this source.");
+    }
+    return entries[0] ? journalEntryFromPrisma(entries[0]) : null;
+  }
+
   async hasInvoiceStockCost(
     tenantId: string,
     invoiceId: string,
@@ -179,8 +202,12 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
     return entry !== null;
   }
 
-  async findById(tenantId: string, entryId: string): Promise<JournalEntryAggregate | null> {
-    const entry = await this.prisma.journalEntry.findFirst({
+  async findById(
+    tenantId: string,
+    entryId: string,
+    tx?: TransactionContext
+  ): Promise<JournalEntryAggregate | null> {
+    const entry = await getPrismaClient(this.prisma, tx).journalEntry.findFirst({
       where: { id: entryId, tenantId },
       include: { lines: true },
     });
@@ -250,10 +277,23 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
     };
   }
 
-  async save(entry: JournalEntryAggregate, transaction?: TransactionContext): Promise<void> {
-    const { entry: entryData, lines: linesData } = journalEntryToPrisma(entry);
-
+  async save(
+    entry: JournalEntryAggregate,
+    transaction?: TransactionContext,
+    options?: { preserveDraftAmounts?: boolean }
+  ): Promise<void> {
     const persist = async (tx: PrismaTransactionClient) => {
+      const storedDraftLines =
+        options?.preserveDraftAmounts && entry.status === "Draft"
+          ? await tx.journalLine.findMany({
+              where: {
+                tenantId: entry.tenantId,
+                journalEntryId: entry.id,
+                journalEntry: { tenantId: entry.tenantId, status: "Draft" },
+              },
+            })
+          : undefined;
+      const { entry: entryData, lines: linesData } = journalEntryToPrisma(entry, storedDraftLines);
       // Upsert entry payload only; lines are replaced in a single pass below.
       await tx.journalEntry.upsert({
         where: { id: entry.id },
@@ -279,6 +319,62 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
     }
   }
 
+  async saveReversal(
+    reversal: JournalEntryAggregate,
+    transaction: TransactionContext
+  ): Promise<void> {
+    const tx = getPrismaClient(this.prisma, transaction);
+    if (!reversal.reversesEntryId || reversal.status !== "Posted") {
+      throw new ConflictError("A posted reversal must identify its original journal entry.");
+    }
+    const originalWhere = {
+      id: reversal.reversesEntryId,
+      tenantId: reversal.tenantId,
+      status: "Posted" as const,
+      reversedByEntryId: null,
+    };
+    const original = await tx.journalEntry.findFirst({
+      where: originalWhere,
+      include: { lines: true },
+    });
+    if (!original || original.lines.length !== reversal.lines.length) {
+      throw new ConflictError("The original journal entry is unavailable for this reversal.");
+    }
+    const originalByReversalLine = new Map(
+      original.lines.map((line) => [`${reversal.id}-line-${line.id}`, line])
+    );
+    const reversingLines = reversal.lines.map((line) => {
+      const source = originalByReversalLine.get(line.id);
+      if (
+        !source ||
+        source.tenantId !== reversal.tenantId ||
+        line.ledgerAccountId !== source.ledgerAccountId ||
+        line.direction !== (source.direction === "Debit" ? "Credit" : "Debit") ||
+        line.currency !== source.currency ||
+        line.amountCents !== moneyAmountFromStorage(source.amountMinor ?? source.amountCents)
+      ) {
+        throw new ConflictError("Reversal lines must exactly offset the original journal entry.");
+      }
+      originalByReversalLine.delete(line.id);
+      return {
+        ...source,
+        id: line.id,
+        direction: line.direction,
+        journalEntryId: reversal.id,
+      };
+    });
+    const claimed = await tx.journalEntry.updateMany({
+      where: originalWhere,
+      data: { status: "Reversed", reversedByEntryId: reversal.id },
+    });
+    if (claimed.count !== 1) {
+      throw new ConflictError("The original journal entry already has a reversal.");
+    }
+    // Copy the original columns verbatim so an exact offset can be written while new wide amounts are paused.
+    await tx.journalEntry.create({ data: journalEntryHeaderToPrisma(reversal) });
+    await tx.journalLine.createMany({ data: reversingLines });
+  }
+
   async delete(tenantId: string, entryId: string): Promise<void> {
     await this.prisma.journalEntry.deleteMany({
       where: { id: entryId, tenantId },
@@ -290,8 +386,12 @@ export class PrismaJournalEntryRepository implements JournalEntryRepoPort {
 export class PrismaAccountingPeriodRepository implements AccountingPeriodRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findById(tenantId: string, periodId: string): Promise<AccountingPeriodAggregate | null> {
-    const period = await this.prisma.accountingPeriod.findFirst({
+  async findById(
+    tenantId: string,
+    periodId: string,
+    tx?: TransactionContext
+  ): Promise<AccountingPeriodAggregate | null> {
+    const period = await getPrismaClient(this.prisma, tx).accountingPeriod.findFirst({
       where: { id: periodId, tenantId },
     });
     return period ? accountingPeriodFromPrisma(period) : null;
@@ -307,10 +407,11 @@ export class PrismaAccountingPeriodRepository implements AccountingPeriodRepoPor
 
   async findPeriodContainingDate(
     tenantId: string,
-    date: string
+    date: string,
+    tx?: TransactionContext
   ): Promise<AccountingPeriodAggregate | null> {
     const dateObj = new Date(date);
-    const period = await this.prisma.accountingPeriod.findFirst({
+    const period = await getPrismaClient(this.prisma, tx).accountingPeriod.findFirst({
       where: {
         tenantId,
         startDate: { lte: dateObj },
@@ -333,9 +434,9 @@ export class PrismaAccountingPeriodRepository implements AccountingPeriodRepoPor
     );
   }
 
-  async save(period: AccountingPeriodAggregate): Promise<void> {
+  async save(period: AccountingPeriodAggregate, tx?: TransactionContext): Promise<void> {
     const data = accountingPeriodToPrisma(period);
-    await this.prisma.accountingPeriod.upsert({
+    await getPrismaClient(this.prisma, tx).accountingPeriod.upsert({
       where: { id: period.id },
       create: data,
       update: data,

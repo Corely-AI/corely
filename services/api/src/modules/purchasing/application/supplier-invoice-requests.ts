@@ -34,6 +34,7 @@ type Dependencies = {
   suppliers: SupplierQueryPort;
   workspaceName: (scope: WorkspaceScope) => Promise<string | null>;
   createBill: (bill: VendorBillAggregate, tx: TransactionContext) => Promise<boolean>;
+  wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
   outbox: OutboxPort;
   audit: AuditPort;
@@ -161,6 +162,13 @@ export class SupplierInvoiceRequests {
         return { submitted: true };
       }
 
+      const wholeDong =
+        order.currency === "VND" &&
+        input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
+        (await this.deps.wholeDongForVnd(request, tx));
+      const lineItems = wholeDong
+        ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
+        : input.lineItems;
       const bill = VendorBillAggregate.createDraft({
         id: randomUUID(),
         tenantId: request.tenantId,
@@ -171,10 +179,11 @@ export class SupplierInvoiceRequests {
         billDate: parseLocalDate(input.billDate),
         dueDate: parseLocalDate(input.dueDate),
         currency: order.currency,
+        amountScale: wholeDong ? 0 : undefined,
         notes: input.notes,
         lineItems: buildLineItems({
           idGenerator: { newId: randomUUID },
-          lineItems: input.lineItems,
+          lineItems,
         }),
         now: this.deps.clock.now(),
       });

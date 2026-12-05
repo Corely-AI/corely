@@ -24,6 +24,7 @@ export const UpdateVendorBillInputSchema = z.object({
   vendorBillId: z.string(),
   headerPatch: VendorBillHeaderPatchSchema.optional(),
   lineItems: z.array(VendorBillLinePatchSchema).optional(),
+  expectedAmountScale: z.literal(0).nullable().optional(),
   idempotencyKey: z.string().optional(),
 });
 

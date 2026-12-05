@@ -1,5 +1,5 @@
 import { searchSalesIdentityIds } from "./prisma-sales-identity-search";
-import type { PartyKind } from "@corely/contracts";
+import type { PartyKind, PartyRoleType } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import type { Prisma } from "@prisma/client";
@@ -44,6 +44,23 @@ export class PrismaPartyQueryAdapter implements PartyQueryPort {
   ): Promise<boolean> {
     const party = await getPrismaClient(this.prisma, tx).party.findFirst({
       where: { tenantId, id: partyId },
+      select: { id: true },
+    });
+    return !!party;
+  }
+
+  async hasRoles(
+    tenantId: string,
+    partyId: string,
+    roles: readonly PartyRoleType[],
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const party = await getPrismaClient(this.prisma, tx).party.findFirst({
+      where: {
+        tenantId,
+        id: partyId,
+        AND: roles.map((role) => ({ roles: { some: { role, tenantId } } })),
+      },
       select: { id: true },
     });
     return !!party;

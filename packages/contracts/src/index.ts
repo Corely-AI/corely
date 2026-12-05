@@ -129,6 +129,7 @@ export const CONTRACTS_HELLO = "Corely contracts loaded ✅";
 // Legacy helpers used by domain utils
 import type { CurrencyCode } from "./money/currency.schema";
 export * from "./money/currency.schema";
+export * from "./money/amount";
 
 // Legacy helpers used by domain utils
 export type Currency = CurrencyCode;

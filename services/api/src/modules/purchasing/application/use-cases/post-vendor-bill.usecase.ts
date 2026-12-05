@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   NotFoundError,
   ValidationError,
   err,
@@ -44,6 +45,17 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
+    if (vendorBill.currency === "VND" && this.services.vietnamesePosting) {
+      const pilot = await this.services.vietnamesePosting.resolveScope(ctx);
+      if (pilot) {
+        return ok(await this.services.vietnamesePosting.post(vendorBill.id, pilot, ctx));
+      }
+    }
+    if (vendorBill.amountScale === 0) {
+      return err(
+        new ConflictError("Restore the verified Vietnamese pilot ledger before posting this bill.")
+      );
+    }
 
     const actionKey = vendorBill.workspaceId
       ? `purchasing.post-bill:${vendorBill.id}`
@@ -71,6 +83,13 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
     }
     const { supplierPartyId, billDate, currency } = vendorBill;
 
+    if (currency === "VND") {
+      const ledger = await this.services.accounting.getSetupStatus.getStatus(tenantId);
+      if (ledger.settings?.reportingProfile) {
+        return err(new ConflictError("Use Vietnamese supplier posting for this pilot bill."));
+      }
+    }
+
     let settings = await this.services.settingsRepo.findByTenant(tenantId);
     if (!settings) {
       settings = PurchasingSettingsAggregate.createDefault({
@@ -84,9 +103,13 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       return err(new ValidationError("Default AP account is required for posting"));
     }
 
-    const accountIds: string[] = [];
+    const debitBuckets = new Map<string, number>();
     for (let idx = 0; idx < vendorBill.lineItems.length; idx += 1) {
       const line = vendorBill.lineItems[idx];
+      const amount = line.quantity * line.unitCostCents;
+      if (amount === 0) {
+        continue;
+      }
       const resolved = await resolveAccountForLine({
         line,
         tenantId,
@@ -103,15 +126,8 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
           )
         );
       }
-      accountIds.push(resolved);
+      debitBuckets.set(resolved, (debitBuckets.get(resolved) ?? 0) + amount);
     }
-
-    const debitBuckets = new Map<string, number>();
-    vendorBill.lineItems.forEach((line, idx) => {
-      const accountId = accountIds[idx];
-      const amount = line.quantity * line.unitCostCents;
-      debitBuckets.set(accountId, (debitBuckets.get(accountId) ?? 0) + amount);
-    });
 
     const createInput: CreateJournalEntryInput = {
       postingDate: billDate,

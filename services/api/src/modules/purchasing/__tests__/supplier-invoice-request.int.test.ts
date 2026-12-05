@@ -67,6 +67,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       workspaceName: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
       createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+      wholeDongForVnd: async (scope) =>
+        scope.tenantId === tenantId && scope.workspaceId === workspaceId,
       unitOfWork: new PrismaUnitOfWork(prisma),
       outbox: new PrismaOutboxAdapter(prisma),
       audit: new PrismaAuditAdapter(prisma),
@@ -88,8 +90,14 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     }
   });
 
-  async function createOrder(status: "APPROVED" | "DRAFT" = "APPROVED") {
+  async function createOrder(
+    status: "APPROVED" | "DRAFT" = "APPROVED",
+    currency = "EUR",
+    unitCostCents = 2500,
+    quantity = 2
+  ) {
     const id = randomUUID();
+    const totalCents = quantity * unitCostCents;
     return prisma.purchaseOrder.create({
       data: {
         id,
@@ -97,11 +105,11 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         supplierPartyId,
         poNumber: `PO-${id.slice(0, 8)}`,
         status,
-        currency: "EUR",
-        subtotalCents: 5000,
+        currency,
+        subtotalCents: totalCents,
         taxCents: 0,
-        totalCents: 5000,
-        lines: { create: [{ description: "Service", quantity: 2, unitCostCents: 2500 }] },
+        totalCents,
+        lines: { create: [{ description: "Service", quantity, unitCostCents }] },
       },
     });
   }
@@ -201,6 +209,69 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       totals: { totalCents: 5000 },
     });
     expect(await bills.findById(tenantId, bill!.id, otherWorkspace.workspaceId)).toBeNull();
+    expect(await prisma.vendorBill.count({ where: { tenantId, purchaseOrderId: order.id } })).toBe(
+      1
+    );
+  });
+
+  it("stores whole dong for exactly convertible VND supplier drafts", async () => {
+    const order = await createOrder("APPROVED", "VND");
+    await requests.request(buyer, order.id);
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail });
+    await handler.handle(await eventFor(order.id));
+    const input = invoice(latestToken(), "INVOICE-603-VND");
+    await expect(requests.submit(input)).resolves.toEqual({ submitted: true });
+    const status = await requests.status(buyer, order.id);
+    expect(
+      await bills.findById(tenantId, status.request!.vendorBillId!, workspaceId)
+    ).toMatchObject({
+      currency: "VND",
+      amountScale: 0,
+      totals: { totalCents: 50 },
+      lineItems: [{ unitCostCents: 25 }],
+    });
+  });
+
+  it("preserves fractional dong unit prices and the order link on verified VND drafts", async () => {
+    const order = await createOrder("APPROVED", "VND", 10_001, 1);
+    await requests.request(buyer, order.id);
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail });
+    await handler.handle(await eventFor(order.id));
+
+    const token = latestToken();
+    const review = await requests.review(token);
+    const submittedLines = [
+      { description: "Service", quantity: 1, unitCostCents: 10_001 },
+      { description: "Delivery", quantity: 1, unitCostCents: 2_500 },
+    ];
+    expect(review).toMatchObject({
+      submitted: false,
+      currency: "VND",
+      lineItems: submittedLines.slice(0, 1),
+    });
+    const input = {
+      ...invoice(token, "INVOICE-603-FRACTIONAL-VND"),
+      notes: "Supplier invoice evidence reference",
+      lineItems: submittedLines,
+    };
+    expect(await Promise.all([requests.submit(input), requests.submit(input)])).toEqual([
+      { submitted: true },
+      { submitted: true },
+    ]);
+    const status = await requests.status(buyer, order.id);
+    expect(status.request?.state).toBe("SUBMITTED");
+    expect(
+      await bills.findById(tenantId, status.request!.vendorBillId!, workspaceId)
+    ).toMatchObject({
+      purchaseOrderId: order.id,
+      status: "DRAFT",
+      currency: "VND",
+      amountScale: null,
+      billNumber: input.billNumber,
+      notes: input.notes,
+      totals: { totalCents: 12_501, taxCents: 0 },
+      lineItems: submittedLines,
+    });
     expect(await prisma.vendorBill.count({ where: { tenantId, purchaseOrderId: order.id } })).toBe(
       1
     );

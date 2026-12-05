@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import type { CatalogItemType } from "@corely/contracts";
 import {
   ConflictError,
   ValidationError,
@@ -18,12 +19,15 @@ import {
   type InvoiceLotAllocation,
 } from "../../../inventory/application/ports/inventory-lot-repository.port";
 import type { InvoiceAggregate } from "../../domain/invoice.aggregate";
+import { InvoiceSalesLedgerAdapter } from "./invoice-sales-ledger.adapter";
 
 const archivedProductReference = (reference: string) =>
   new ValidationError(
     "An invoice line references an archived product. Choose an active product before issuing.",
     { reference }
   );
+
+type ResolvedInvoiceItem = { id: string; type?: CatalogItemType; tracksStock: boolean };
 
 @Injectable()
 export class InvoiceAccountingAdapter {
@@ -32,7 +36,8 @@ export class InvoiceAccountingAdapter {
     private readonly accounting: Pick<AccountingApplication, "getSetupStatus">,
     private readonly cogs: CogsPostingService,
     @Inject(CATALOG_REPOSITORY) private readonly catalog: CatalogRepositoryPort,
-    @Inject(INVENTORY_LOT_REPO) private readonly lots: InvoiceInventoryLotPort
+    @Inject(INVENTORY_LOT_REPO) private readonly lots: InvoiceInventoryLotPort,
+    private readonly sales?: InvoiceSalesLedgerAdapter
   ) {}
 
   async postForInvoice(invoice: InvoiceAggregate, ctx: UseCaseContext, tx: TransactionContext) {
@@ -42,11 +47,32 @@ export class InvoiceAccountingAdapter {
         "Invoice accounting requires an issued invoice and workspace context."
       );
     }
-    if (invoice.sourceType === "time_billing" || invoice.sourceType === "appointment") {
-      return;
-    }
     const setup = await this.accounting.getSetupStatus.getStatus(tenantId, tx);
+    if (setup.settings?.reportingProfile && invoice.currency === "VND") {
+      if (!this.sales) {
+        throw new ConflictError("The Vietnamese sales ledger integration is unavailable.");
+      }
+      const postedSale = await this.sales.postSale(invoice, ctx, tx, async () => {
+        for (const line of invoice.lineItems) {
+          const item = await this.resolveInvoiceItem(
+            line.description,
+            { tenantId, workspaceId },
+            tx
+          );
+          if (item?.type === "PRODUCT" || item?.tracksStock) {
+            throw new ValidationError(
+              "The Vietnamese sales ledger pilot supports service invoices only."
+            );
+          }
+        }
+      });
+      if (postedSale) {
+        return;
+      }
+    }
     if (
+      invoice.sourceType === "time_billing" ||
+      invoice.sourceType === "appointment" ||
       !setup.isSetup ||
       (await this.lots.hasInvoiceConsumption(tenantId, invoice.id, tx)) ||
       (await this.cogs.hasInvoicePosting(tenantId, invoice.id, tx))
@@ -56,12 +82,12 @@ export class InvoiceAccountingAdapter {
 
     const quantities = new Map<string, number>();
     for (const line of invoice.lineItems) {
-      const id = await this.resolveProductId(line.description, { tenantId, workspaceId }, tx);
-      if (id) {
+      const item = await this.resolveInvoiceItem(line.description, { tenantId, workspaceId }, tx);
+      if (item?.tracksStock) {
         if (!Number.isInteger(line.qty)) {
           throw new ValidationError("Stock-tracked invoice lines require a whole number of units.");
         }
-        quantities.set(id, (quantities.get(id) ?? 0) + line.qty);
+        quantities.set(item.id, (quantities.get(item.id) ?? 0) + line.qty);
       }
     }
 
@@ -86,6 +112,7 @@ export class InvoiceAccountingAdapter {
           quantityPicked,
         })),
         currency: invoice.currency,
+        legalEntityId: invoice.legalEntityId,
       },
       ctx,
       tx
@@ -115,11 +142,11 @@ export class InvoiceAccountingAdapter {
     }
   }
 
-  private async resolveProductId(
+  private async resolveInvoiceItem(
     description: string,
     scope: CatalogScope,
     tx: TransactionContext
-  ): Promise<string | null> {
+  ): Promise<ResolvedInvoiceItem | null> {
     const reference = description.trim();
     if (!reference) {
       return null;
@@ -139,10 +166,10 @@ export class InvoiceAccountingAdapter {
           reference: productId,
         });
       }
-      return tracksStock ? productId : null;
+      return { id: productId, type: idMatch?.type, tracksStock };
     }
     if (!idMatch && (await this.lots.hasProductLots(scope.tenantId, reference, tx))) {
-      return reference;
+      return { id: reference, tracksStock: true };
     }
     let candidate = activeId ? idMatch : null;
     if (!candidate) {
@@ -175,6 +202,6 @@ export class InvoiceAccountingAdapter {
     const tracksStock =
       candidate.requiresLotTracking ||
       (await this.lots.hasProductLots(scope.tenantId, candidate.id, tx));
-    return tracksStock ? candidate.id : null;
+    return { id: candidate.id, type: candidate.type, tracksStock };
   }
 }

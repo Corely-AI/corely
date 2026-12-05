@@ -1,4 +1,4 @@
-import type { LocalDate } from "@corely/kernel";
+import { ValidationError, type LocalDate } from "@corely/kernel";
 import { calculateVendorBillTotals } from "./totals";
 import type {
   VendorBillLineItem,
@@ -20,6 +20,8 @@ export class VendorBillAggregate {
   billDate: LocalDate | null;
   dueDate: LocalDate | null;
   currency: string | null;
+  amountScale: 0 | null;
+  pendingWholeDongBasis: boolean;
   paymentTerms: string | null;
   notes: string | null;
   lineItems: VendorBillLineItem[];
@@ -49,6 +51,8 @@ export class VendorBillAggregate {
     this.billDate = props.billDate;
     this.dueDate = props.dueDate;
     this.currency = props.currency;
+    this.amountScale = props.amountScale ?? null;
+    this.pendingWholeDongBasis = props.pendingWholeDongBasis ?? false;
     this.paymentTerms = props.paymentTerms ?? null;
     this.notes = props.notes ?? null;
     this.lineItems = props.lineItems;
@@ -78,13 +82,14 @@ export class VendorBillAggregate {
     billDate: LocalDate | null;
     dueDate: LocalDate | null;
     currency: string | null;
+    amountScale?: 0;
     paymentTerms?: string | null;
     notes?: string | null;
     lineItems: VendorBillLineItem[];
     purchaseOrderId?: string | null;
     now: Date;
   }): VendorBillAggregate {
-    const totals = calculateVendorBillTotals(params.lineItems, []);
+    const totals = calculateVendorBillTotals(params.lineItems, [], params.amountScale);
     return new VendorBillAggregate({
       id: params.id,
       tenantId: params.tenantId,
@@ -98,6 +103,7 @@ export class VendorBillAggregate {
       billDate: params.billDate,
       dueDate: params.dueDate,
       currency: params.currency,
+      amountScale: params.amountScale,
       paymentTerms: params.paymentTerms ?? null,
       notes: params.notes ?? null,
       lineItems: params.lineItems,
@@ -152,7 +158,13 @@ export class VendorBillAggregate {
       this.dueDate = patch.dueDate;
     }
     if (patch.currency !== undefined) {
+      if (this.amountScale === 0 && patch.currency !== "VND") {
+        throw new ValidationError("The currency is fixed for a whole-đồng supplier bill.");
+      }
       this.currency = patch.currency;
+      if (patch.currency) {
+        this.pendingWholeDongBasis = false;
+      }
     }
     if (patch.paymentTerms !== undefined) {
       this.paymentTerms = patch.paymentTerms ?? null;
@@ -170,6 +182,28 @@ export class VendorBillAggregate {
     this.ensureDraft();
     this.lineItems = lineItems;
     this.recalculateTotals();
+    this.touch(now);
+  }
+
+  useWholeDong(now: Date) {
+    this.ensureDraft();
+    if (this.currency !== "VND") {
+      throw new ValidationError("Whole đồng requires the VND currency.");
+    }
+    this.amountScale = 0;
+    this.pendingWholeDongBasis = false;
+    this.recalculateTotals();
+    this.touch(now);
+  }
+
+  retainPendingWholeDongBasis(now: Date) {
+    this.ensureDraft();
+    if (!this.sourceFilename || this.currency !== null) {
+      throw new ValidationError(
+        "Only an imported draft without a currency can retain a pending basis."
+      );
+    }
+    this.pendingWholeDongBasis = true;
     this.touch(now);
   }
 
@@ -242,7 +276,7 @@ export class VendorBillAggregate {
   }
 
   private recalculateTotals() {
-    this.totals = calculateVendorBillTotals(this.lineItems, this.payments);
+    this.totals = calculateVendorBillTotals(this.lineItems, this.payments, this.amountScale);
   }
 
   private touch(now: Date) {

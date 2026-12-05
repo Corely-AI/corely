@@ -1,5 +1,7 @@
 // Formatting utilities for Corely One ERP
 import i18n from "../i18n";
+import { currencyMinorUnitDigits } from "@corely/contracts";
+import { formatMinorUnitDecimal } from "./money-amount";
 
 function resolveLocale(locale?: string): string {
   if (locale) {
@@ -23,6 +25,38 @@ export function formatMoney(
     style: "currency",
     currency,
   }).format(amount);
+}
+
+export function formatMinorUnitMoney(
+  amount: number,
+  locale: string | undefined,
+  currency: string,
+  digits = currencyMinorUnitDigits(currency)
+): string {
+  if (!Number.isSafeInteger(amount)) {
+    return "—";
+  }
+  const resolvedLocale = resolveLocale(locale);
+  const formatter = new Intl.NumberFormat(resolvedLocale, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  const [whole, fraction] = formatMinorUnitDecimal(amount, digits).split(".");
+  if (!fraction) {
+    return formatter.format(amount);
+  }
+
+  // Format the two parts separately so high-value amounts keep their full minor-unit precision.
+  const localizedFraction = new Intl.NumberFormat(resolvedLocale, {
+    minimumIntegerDigits: fraction.length,
+    useGrouping: false,
+  }).format(Number(fraction));
+  return formatter
+    .formatToParts(Number(whole))
+    .map((part) => (part.type === "fraction" ? localizedFraction : part.value))
+    .join("");
 }
 
 export function formatDate(isoDate: string, locale?: string): string {

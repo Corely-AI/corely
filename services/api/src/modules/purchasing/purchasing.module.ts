@@ -1,5 +1,5 @@
 import { Module } from "@nestjs/common";
-import { DataModule, PrismaAuditAdapter } from "@corely/data";
+import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -12,24 +12,20 @@ import {
 import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { AccountingModule } from "../accounting";
-import { AccountingApplication } from "../accounting/application/accounting.application";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
-
 import { PrismaPurchaseOrderRepository } from "./infrastructure/adapters/prisma-purchase-order-repository.adapter";
 import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { PrismaBillPaymentRepository } from "./infrastructure/adapters/prisma-bill-payment-repository.adapter";
 import { PrismaPurchasingSettingsRepository } from "./infrastructure/adapters/prisma-settings-repository.adapter";
 import { PrismaPurchasingAccountMappingRepository } from "./infrastructure/adapters/prisma-account-mapping-repository.adapter";
 import { PrismaSupplierQueryAdapter } from "./infrastructure/adapters/prisma-supplier-query.adapter";
-
 import { PURCHASE_ORDER_REPO } from "./application/ports/purchase-order-repository.port";
 import { VENDOR_BILL_REPO } from "./application/ports/vendor-bill-repository.port";
 import { BILL_PAYMENT_REPO } from "./application/ports/bill-payment-repository.port";
 import { PURCHASING_SETTINGS_REPO } from "./application/ports/settings-repository.port";
 import { PURCHASING_ACCOUNT_MAPPING_REPO } from "./application/ports/account-mapping-repository.port";
 import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
-
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
 import { UpdatePurchaseOrderUseCase } from "./application/use-cases/update-purchase-order.usecase";
 import { ApprovePurchaseOrderUseCase } from "./application/use-cases/approve-purchase-order.usecase";
@@ -39,28 +35,25 @@ import { ClosePurchaseOrderUseCase } from "./application/use-cases/close-purchas
 import { CancelPurchaseOrderUseCase } from "./application/use-cases/cancel-purchase-order.usecase";
 import { GetPurchaseOrderUseCase } from "./application/use-cases/get-purchase-order.usecase";
 import { ListPurchaseOrdersUseCase } from "./application/use-cases/list-purchase-orders.usecase";
-
-import { CreateVendorBillUseCase } from "./application/use-cases/create-vendor-bill.usecase";
-import { UpdateVendorBillUseCase } from "./application/use-cases/update-vendor-bill.usecase";
-import { ApproveVendorBillUseCase } from "./application/use-cases/approve-vendor-bill.usecase";
-import { PostVendorBillUseCase } from "./application/use-cases/post-vendor-bill.usecase";
-import { VoidVendorBillUseCase } from "./application/use-cases/void-vendor-bill.usecase";
-import { GetVendorBillUseCase } from "./application/use-cases/get-vendor-bill.usecase";
-import { ListVendorBillsUseCase } from "./application/use-cases/list-vendor-bills.usecase";
-
-import { RecordBillPaymentUseCase } from "./application/use-cases/record-bill-payment.usecase";
-import { ListBillPaymentsUseCase } from "./application/use-cases/list-bill-payments.usecase";
-
 import { GetPurchasingSettingsUseCase } from "./application/use-cases/get-purchasing-settings.usecase";
 import { UpdatePurchasingSettingsUseCase } from "./application/use-cases/update-purchasing-settings.usecase";
-
 import { ListAccountMappingsUseCase } from "./application/use-cases/list-account-mappings.usecase";
 import { UpsertAccountMappingUseCase } from "./application/use-cases/upsert-account-mapping.usecase";
-
 import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.usecase";
+import { WorkspacesModule } from "../workspaces/workspaces.module";
+import { VendorBillVatReviewModule } from "./vendor-bill-vat-review.module";
+import { purchasingBillProviders } from "./purchasing-bill.providers";
 
 @Module({
-  imports: [DataModule, KernelModule, IdentityModule, PlatformModule, AccountingModule],
+  imports: [
+    DataModule,
+    KernelModule,
+    IdentityModule,
+    PlatformModule,
+    AccountingModule,
+    WorkspacesModule,
+    VendorBillVatReviewModule,
+  ],
   controllers: [PurchasingController],
   providers: [
     PrismaPurchaseOrderRepository,
@@ -358,333 +351,6 @@ import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.use
       ],
     },
     {
-      provide: CreateVendorBillUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new CreateVendorBillUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: UpdateVendorBillUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new UpdateVendorBillUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: ApproveVendorBillUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new ApproveVendorBillUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: PostVendorBillUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new PostVendorBillUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: VoidVendorBillUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new VoidVendorBillUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: GetVendorBillUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new GetVendorBillUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: ListVendorBillsUseCase,
-      useFactory: (
-        repo: PrismaVendorBillRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        mappingRepo: PrismaPurchasingAccountMappingRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        supplierQuery: PrismaSupplierQueryAdapter,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new ListVendorBillsUseCase({
-          logger: new NestLoggerAdapter(),
-          repo,
-          settingsRepo,
-          mappingRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          supplierQuery,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        PURCHASING_SETTINGS_REPO,
-        PURCHASING_ACCOUNT_MAPPING_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        SUPPLIER_QUERY_PORT,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: RecordBillPaymentUseCase,
-      useFactory: (
-        billRepo: PrismaVendorBillRepository,
-        paymentRepo: PrismaBillPaymentRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new RecordBillPaymentUseCase({
-          logger: new NestLoggerAdapter(),
-          billRepo,
-          paymentRepo,
-          settingsRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        BILL_PAYMENT_REPO,
-        PURCHASING_SETTINGS_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
-      provide: ListBillPaymentsUseCase,
-      useFactory: (
-        billRepo: PrismaVendorBillRepository,
-        paymentRepo: PrismaBillPaymentRepository,
-        settingsRepo: PrismaPurchasingSettingsRepository,
-        idempotency: IdempotencyStoragePort,
-        idGen: any,
-        clock: any,
-        accounting: AccountingApplication,
-        audit: AuditPort
-      ) =>
-        new ListBillPaymentsUseCase({
-          logger: new NestLoggerAdapter(),
-          billRepo,
-          paymentRepo,
-          settingsRepo,
-          idempotency,
-          idGenerator: idGen,
-          clock,
-          accounting,
-          audit,
-        }),
-      inject: [
-        VENDOR_BILL_REPO,
-        BILL_PAYMENT_REPO,
-        PURCHASING_SETTINGS_REPO,
-        IDEMPOTENCY_STORAGE_PORT_TOKEN,
-        ID_GENERATOR_TOKEN,
-        CLOCK_PORT_TOKEN,
-        AccountingApplication,
-        AUDIT_PORT,
-      ],
-    },
-    {
       provide: GetPurchasingSettingsUseCase,
       useFactory: (
         settingsRepo: PrismaPurchasingSettingsRepository,
@@ -781,84 +447,7 @@ import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.use
         }),
       inject: [SUPPLIER_QUERY_PORT],
     },
-    {
-      provide: PurchasingApplication,
-      useFactory: (
-        createPurchaseOrder: CreatePurchaseOrderUseCase,
-        updatePurchaseOrder: UpdatePurchaseOrderUseCase,
-        approvePurchaseOrder: ApprovePurchaseOrderUseCase,
-        sendPurchaseOrder: SendPurchaseOrderUseCase,
-        receivePurchaseOrder: ReceivePurchaseOrderUseCase,
-        closePurchaseOrder: ClosePurchaseOrderUseCase,
-        cancelPurchaseOrder: CancelPurchaseOrderUseCase,
-        getPurchaseOrder: GetPurchaseOrderUseCase,
-        listPurchaseOrders: ListPurchaseOrdersUseCase,
-        createVendorBill: CreateVendorBillUseCase,
-        updateVendorBill: UpdateVendorBillUseCase,
-        approveVendorBill: ApproveVendorBillUseCase,
-        postVendorBill: PostVendorBillUseCase,
-        voidVendorBill: VoidVendorBillUseCase,
-        getVendorBill: GetVendorBillUseCase,
-        listVendorBills: ListVendorBillsUseCase,
-        recordBillPayment: RecordBillPaymentUseCase,
-        listBillPayments: ListBillPaymentsUseCase,
-        getSettings: GetPurchasingSettingsUseCase,
-        updateSettings: UpdatePurchasingSettingsUseCase,
-        listAccountMappings: ListAccountMappingsUseCase,
-        upsertAccountMapping: UpsertAccountMappingUseCase,
-        listSuppliers: ListSuppliersUseCase
-      ) =>
-        new PurchasingApplication(
-          createPurchaseOrder,
-          updatePurchaseOrder,
-          approvePurchaseOrder,
-          sendPurchaseOrder,
-          receivePurchaseOrder,
-          closePurchaseOrder,
-          cancelPurchaseOrder,
-          getPurchaseOrder,
-          listPurchaseOrders,
-          createVendorBill,
-          updateVendorBill,
-          approveVendorBill,
-          postVendorBill,
-          voidVendorBill,
-          getVendorBill,
-          listVendorBills,
-          recordBillPayment,
-          listBillPayments,
-          getSettings,
-          updateSettings,
-          listAccountMappings,
-          upsertAccountMapping,
-          listSuppliers
-        ),
-      inject: [
-        CreatePurchaseOrderUseCase,
-        UpdatePurchaseOrderUseCase,
-        ApprovePurchaseOrderUseCase,
-        SendPurchaseOrderUseCase,
-        ReceivePurchaseOrderUseCase,
-        ClosePurchaseOrderUseCase,
-        CancelPurchaseOrderUseCase,
-        GetPurchaseOrderUseCase,
-        ListPurchaseOrdersUseCase,
-        CreateVendorBillUseCase,
-        UpdateVendorBillUseCase,
-        ApproveVendorBillUseCase,
-        PostVendorBillUseCase,
-        VoidVendorBillUseCase,
-        GetVendorBillUseCase,
-        ListVendorBillsUseCase,
-        RecordBillPaymentUseCase,
-        ListBillPaymentsUseCase,
-        GetPurchasingSettingsUseCase,
-        UpdatePurchasingSettingsUseCase,
-        ListAccountMappingsUseCase,
-        UpsertAccountMappingUseCase,
-        ListSuppliersUseCase,
-      ],
-    },
+    ...purchasingBillProviders,
   ],
   exports: [PurchasingApplication],
 })

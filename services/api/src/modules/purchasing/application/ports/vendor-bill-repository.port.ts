@@ -24,12 +24,13 @@ export interface VendorBillRepositoryPort {
   findById(
     tenantId: string,
     vendorBillId: string,
-    workspaceId?: string | null
+    workspaceId?: string | null,
+    tx?: TransactionContext
   ): Promise<VendorBillAggregate | null>;
   list(tenantId: string, filters: ListVendorBillsFilters): Promise<ListVendorBillsResult>;
   create(tenantId: string, vendorBill: VendorBillAggregate): Promise<void>;
   createEmailDraft(vendorBill: VendorBillAggregate, tx: TransactionContext): Promise<boolean>;
-  save(tenantId: string, vendorBill: VendorBillAggregate): Promise<void>;
+  save(tenantId: string, vendorBill: VendorBillAggregate, tx?: TransactionContext): Promise<void>;
   findBySupplierBillNumber(
     tenantId: string,
     supplierPartyId: string,

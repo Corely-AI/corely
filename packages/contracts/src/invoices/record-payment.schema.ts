@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { MAX_POSTED_MONEY_AMOUNT } from "../money/amount";
 import { InvoiceDtoSchema } from "./invoice.types";
 import { utcInstantSchema } from "../shared/local-date.schema";
+import { InvoiceReceiptChannelSchema } from "./invoice-accounting.schema";
 
 const normalizePaidAt = (value: unknown) => {
   if (value instanceof Date) {
@@ -31,11 +33,13 @@ const normalizePaidAt = (value: unknown) => {
 
 export const RecordPaymentInputSchema = z.object({
   invoiceId: z.string(),
-  amountCents: z.number().int().positive().max(2_147_483_647),
+  // Legacy field name. The integer uses the invoice currency minor unit.
+  amountCents: z.number().int().positive().max(MAX_POSTED_MONEY_AMOUNT),
   paidAt: z.preprocess(normalizePaidAt, utcInstantSchema).optional(),
   note: z.string().optional(),
   idempotencyKey: z.string().trim().min(1).max(200).optional(),
   creditReference: z.string().trim().min(1).max(200).optional(),
+  receiptChannel: InvoiceReceiptChannelSchema.optional(),
 });
 
 export const RecordPaymentOutputSchema = z.object({

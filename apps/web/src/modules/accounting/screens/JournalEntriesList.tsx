@@ -2,6 +2,7 @@ import React, { type FC, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { LoadingSkeleton, Button } from "@corely/ui";
 import { Input } from "@corely/ui";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@corely/ui";
@@ -17,16 +18,19 @@ import type { EntryStatus } from "@corely/contracts";
 export const JournalEntriesList: FC = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const permissions = useEffectivePermissions();
+  const canCreate = hasPermission(permissions.data?.permissions, "accounting.ledger.manage");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EntryStatus | "all">("all");
 
-  const { data, isLoading } = useJournalEntries({
+  const { data, isLoading, isFetching, error, refetch } = useJournalEntries({
     limit: 50,
     search: search || undefined,
     status: statusFilter !== "all" ? statusFilter : undefined,
   });
 
-  const entries = data?.entries || [];
+  const denied = error && "status" in error && (error.status === 401 || error.status === 403);
+  const entries = denied ? [] : (data?.entries ?? []);
 
   // Calculate total for each entry (sum of debits or credits, they're equal)
   const getEntryTotal = (entry: (typeof entries)[0]) => {
@@ -44,10 +48,12 @@ export const JournalEntriesList: FC = () => {
           <h1 className="text-3xl font-bold">{t("accounting.journalEntries.title")}</h1>
           <p className="text-muted-foreground">{t("accounting.journalEntries.subtitle")}</p>
         </div>
-        <Button onClick={() => navigate("/accounting/journal-entries/new")}>
-          <Plus className="h-4 w-4 mr-2" />
-          {t("accounting.journalEntries.newEntry")}
-        </Button>
+        {canCreate && (
+          <Button onClick={() => navigate("/accounting/journal-entries/new")}>
+            <Plus className="h-4 w-4 mr-2" />
+            {t("accounting.journalEntries.newEntry")}
+          </Button>
+        )}
       </div>
 
       {/* Filters */}
@@ -93,24 +99,40 @@ export const JournalEntriesList: FC = () => {
             <div>
               <CardTitle>{t("accounting.journalEntries.entries")}</CardTitle>
               <CardDescription>
-                {t("accounting.journalEntries.entriesFound", { count: data?.total || 0 })}
+                {t("accounting.journalEntries.entriesFound", {
+                  count: denied ? 0 : (data?.total ?? 0),
+                })}
               </CardDescription>
             </div>
           </div>
         </CardHeader>
         <CardContent>
+          {error && (
+            <div className="mb-4 space-y-2">
+              <p role="alert" className="text-destructive">
+                {error.message}
+              </p>
+              {!denied && (
+                <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                  {t("common.retry")}
+                </Button>
+              )}
+            </div>
+          )}
           {isLoading ? (
             <LoadingSkeleton variant="list" label={t("accounting.journalEntries.loading")} />
-          ) : entries.length === 0 ? (
+          ) : denied || (error && !data) ? null : entries.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <p>{t("accounting.journalEntries.emptyTitle")}</p>
-              <Button
-                variant="link"
-                className="mt-2"
-                onClick={() => navigate("/accounting/journal-entries/new")}
-              >
-                {t("accounting.journalEntries.emptyAction")}
-              </Button>
+              {canCreate && (
+                <Button
+                  variant="link"
+                  className="mt-2"
+                  onClick={() => navigate("/accounting/journal-entries/new")}
+                >
+                  {t("accounting.journalEntries.emptyAction")}
+                </Button>
+              )}
             </div>
           ) : (
             <Table>

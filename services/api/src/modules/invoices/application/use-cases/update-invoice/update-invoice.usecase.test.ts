@@ -72,6 +72,26 @@ describe("UpdateInvoiceUseCase", () => {
     expect(repo.invoices[0].lineItems).toHaveLength(1);
   });
 
+  it("requires new line prices before changing to a different currency scale", async () => {
+    const invoice = seedInvoice();
+    const ctx = { tenantId: invoice.tenantId, workspaceId: invoice.tenantId };
+    const input = { invoiceId: invoice.id, headerPatch: { currency: "VND" } };
+
+    expect(isErr(await useCase.execute(input, ctx))).toBe(true);
+    expect(repo.invoices[0].currency).toBe("USD");
+    const result = await useCase.execute(
+      {
+        ...input,
+        lineItems: [{ description: "VND service", qty: 1, unitPriceCents: 2_500_000_001 }],
+      },
+      ctx
+    );
+    expect(unwrap(result).invoice).toMatchObject({
+      currency: "VND",
+      totals: { totalCents: 2_500_000_001 },
+    });
+  });
+
   it("fails updating line items when not draft", async () => {
     const invoice = seedInvoice("ISSUED");
     const result = await useCase.execute(

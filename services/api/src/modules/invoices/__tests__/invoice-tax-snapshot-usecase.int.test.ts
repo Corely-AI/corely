@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { assertInvoiceServicePeriod } from "./invoice-service-period.cases";
+import { registerInvoiceVndMoneyTests } from "./invoice-vnd-money.cases";
+import { registerInvoiceVietnameseVatTests } from "./invoice-vietnamese-vat.cases";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
+  PrismaIdempotencyAdapter,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
@@ -37,6 +40,7 @@ import { FakePaymentMethodQuery } from "../testkit/fakes/fake-payment-method-que
 import { InvoiceAccountingAdapter } from "../infrastructure/adapters/invoice-accounting.adapter";
 import { CogsPostingService } from "../../accounting/application/services/cogs-posting.service";
 import { GetSetupStatusUseCase } from "../../accounting/application/use-cases/get-setup-status.usecase";
+import { PrismaAccountingLedgerTransaction } from "../../accounting/infrastructure/adapters/prisma-accounting-ledger-transaction";
 import { CreateJournalEntryUseCase } from "../../accounting/application/use-cases/create-journal-entry.usecase";
 import {
   PrismaAccountingPeriodRepository,
@@ -56,6 +60,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
   let repo: PrismaInvoiceRepoAdapter;
   let create: CreateInvoiceUseCase;
   let finalize: FinalizeInvoiceUseCase;
+  let taxEngine: TaxEngineService;
   let appointmentDrafts: InvoiceAppointmentDraftUseCase;
   let cancel: CancelInvoiceUseCase;
   let payment: RecordPaymentUseCase;
@@ -94,6 +99,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
 
   beforeAll(async () => {
     vi.stubEnv("DATABASE_URL", url);
+    vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
     prisma = new PrismaService();
     repo = new PrismaInvoiceRepoAdapter(prisma);
     audit = new PrismaAuditAdapter(prisma);
@@ -124,7 +130,7 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     packs.register(
       new DEPackV1(new PrismaTaxCodeRepoAdapter(prisma), new PrismaTaxRateRepoAdapter(prisma))
     );
-    const taxEngine = new TaxEngineService(taxProfileRepo, packs);
+    taxEngine = new TaxEngineService(taxProfileRepo, packs);
     const customerQuery = new FakeCustomerQueryPort();
     customerQuery.setSnapshot(tenantId, {
       partyId: customerPartyId,
@@ -133,6 +139,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     });
     const idGenerator = { newId: randomUUID };
     const accountingDeps = {
+      audit,
+      commands: new PrismaIdempotencyAdapter(prisma),
+      ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, unitOfWork),
       logger,
       clock,
       idGenerator,
@@ -148,7 +157,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
         logger,
         createJournalEntry,
         accountingDeps.accountRepo,
-        accountingDeps.entryRepo
+        accountingDeps.entryRepo,
+        accountingDeps.settingsRepo,
+        { getWorkspaceById: async () => null }
       ),
       new PrismaCatalogRepositoryAdapter(prisma),
       new PrismaInventoryLotRepository(prisma, new PrismaExtKvAdapter(prisma))
@@ -263,6 +274,27 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
     });
     expect(InvoiceDtoSchema.parse(first).totals.totalCents).toBe(8);
   });
+
+  registerInvoiceVndMoneyTests(() => ({
+    ctx,
+    draft,
+    finalize,
+    invoiceInput,
+    payment,
+    prisma,
+    repo,
+    taxEngine,
+  }));
+
+  registerInvoiceVietnameseVatTests(() => ({
+    ctx,
+    customerPartyId,
+    draft,
+    prisma,
+    repo,
+    numbering,
+    cancel,
+  }));
 
   it("retries a database-identified numbering collision", async () => {
     const first = await draft();

@@ -8,6 +8,7 @@ import { IdentityModule } from "./modules/identity";
 import { ExpensesModule } from "./modules/expenses";
 import { ExpenseReceiptEmailModule } from "./modules/expenses/expense-receipt-email.module";
 import { InvoicesModule } from "./modules/invoices";
+import { VietnameseEInvoiceModule } from "./modules/invoices/vietnamese-einvoice.module";
 import { WorkflowModule } from "./modules/workflow";
 import { AutomationModule } from "./modules/automation";
 import { ReportingModule } from "./modules/reporting";
@@ -15,6 +16,7 @@ import { TestHarnessModule } from "./modules/test-harness";
 import { PartyModule } from "./modules/party";
 import { CrmModule } from "./modules/crm";
 import { DocumentsModule } from "./modules/documents";
+import { VendorBillVatReviewModule } from "./modules/purchasing/vendor-bill-vat-review.module";
 import { TaxModule } from "./modules/tax/tax.module";
 import { WorkspacesModule } from "./modules/workspaces";
 import { AccountingModule } from "./modules/accounting";
@@ -99,12 +101,14 @@ import { SignModule } from "./modules/sign/sign.module";
     ExpensesModule,
     ExpenseReceiptEmailModule,
     InvoicesModule,
+    VietnameseEInvoiceModule,
     DocumentsModule,
     TaxModule,
     AccountingModule,
     SalesModule,
     PaymentMethodsModule,
     PurchasingModule,
+    VendorBillVatReviewModule,
     InvoiceEmailModule,
     SupplierInvoiceRequestModule,
     CatalogModule,

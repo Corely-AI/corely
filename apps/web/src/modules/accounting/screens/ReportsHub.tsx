@@ -1,9 +1,12 @@
 import React, { type FC } from "react";
 import { useNavigate } from "react-router-dom";
-import { BarChart3, TrendingUp, Scale, PieChart } from "lucide-react";
+import { BarChart3, TrendingUp, Scale, PieChart, FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@corely/ui";
 import { Button } from "@corely/ui";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { useSetupStatus } from "../queries";
+import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 
 interface ReportCard {
   id: string;
@@ -19,6 +22,9 @@ interface ReportCard {
 export const ReportsHub: FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const { activeWorkspace } = useWorkspace();
+  const setup = useSetupStatus();
+  const profile = setup.data?.settings?.reportingProfile;
 
   const reports: ReportCard[] = [
     {
@@ -51,6 +57,16 @@ export const ReportsHub: FC = () => {
     },
   ];
 
+  if (profile?.legalEntityId && profile.legalEntityId === activeWorkspace?.legalEntityId) {
+    reports.push({
+      id: "vietnamese-close",
+      title: t("accounting.vnClose.title"),
+      description: t("accounting.vnClose.description"),
+      icon: FileText,
+      path: "/accounting/reports/vietnamese-close",
+    });
+  }
+
   return (
     <div className="container py-6 space-y-6">
       {/* Header */}
@@ -58,6 +74,14 @@ export const ReportsHub: FC = () => {
         <h1 className="text-3xl font-bold">{t("accounting.reports.title")}</h1>
         <p className="text-muted-foreground">{t("accounting.reports.subtitle")}</p>
       </div>
+
+      {setup.error && !setup.data && (
+        <AccountingPrerequisiteError
+          error={setup.error}
+          deniedMessage={t("accounting.operations.accessDenied")}
+          retry={() => void setup.refetch()}
+        />
+      )}
 
       {/* Report Cards Grid */}
       <div className="grid gap-6 md:grid-cols-2">

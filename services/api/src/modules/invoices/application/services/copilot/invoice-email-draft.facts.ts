@@ -135,9 +135,9 @@ export const buildInvoiceEmailDraftFacts = (
     amountDueDisplay: new Intl.NumberFormat(toLocale(language), {
       style: "currency",
       currency: invoice.currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(invoice.totals.dueCents / 100),
+      minimumFractionDigits: invoice.currency === "VND" ? 0 : 2,
+      maximumFractionDigits: invoice.currency === "VND" ? 0 : 2,
+    }).format(invoice.currency === "VND" ? invoice.totals.dueCents : invoice.totals.dueCents / 100),
     bankDetails,
     hasBankDetails,
     brandName: readIssuerName(invoice),

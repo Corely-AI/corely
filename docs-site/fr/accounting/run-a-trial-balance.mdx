@@ -1,0 +1,19 @@
+---
+title: "Consulter la balance et retrouver les écritures"
+description: "Ouvrir la balance F01-DNN d’une période clôturée et remonter à l’écriture."
+---
+
+Vous devez avoir accès en lecture à la comptabilité du pilote vietnamien. Une personne habilitée doit clôturer la période avant sa consultation.
+
+1. Ouvrez **Comptabilité → Rapports → Vietnamese period close**.
+2. Sélectionnez une période clôturée, ici **novembre 2026**, puis **F01-DNN trial balance**. Vérifiez les soldes d’ouverture, les mouvements au débit et au crédit, et les soldes de clôture.
+
+![Balance de novembre avec un débit sur 1121 et un crédit sur 4111, interface en anglais](/images/accounting/en/trial-balance.png)
+
+3. Ouvrez **General ledger** et trouvez le même compte. Utilisez la pagination si nécessaire. Sur la ligne du **1121**, ouvrez **JE000001** pour voir les deux mouvements. Si une autre application a généré l’écriture, ouvrez son document d’origine lorsque le lien est proposé.
+
+![Grand livre et lien vers JE000001, interface en anglais](/images/accounting/en/trial-drilldown.png)
+
+Dans l’exemple, le solde débiteur final du **1121** et le solde créditeur final du **4111** valent chacun **5 000 000 VND**. Vérifiez le montant, la date et le libellé dans l’écriture. Si le solde s’appuie sur plusieurs lignes, rapprochez les mouvements et le solde d’ouverture.
+
+- [Créer et comptabiliser une écriture](/fr/accounting/post-a-journal-entry)

@@ -145,8 +145,9 @@ export function buildInvoiceEmailHtml(
 }
 
 function formatCurrency(amountCents: number, currency: string): string {
-  const amount = amountCents / 100;
-  return new Intl.NumberFormat("en-US", {
+  const isVnd = currency === "VND";
+  const amount = isVnd ? amountCents : amountCents / 100;
+  return new Intl.NumberFormat(isVnd ? "vi-VN" : "en-US", {
     style: "currency",
     currency: currency.toUpperCase(),
   }).format(amount);

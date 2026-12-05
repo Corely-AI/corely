@@ -6,6 +6,7 @@ import { integrationsPermissions } from "../../integrations/integrations.permiss
 import { customizationPermissions } from "../../customization/customization.permissions";
 import { identityPermissions } from "./identity.permissions";
 import { salesPermissions } from "../../sales/sales.permissions";
+import { accountingPermissionGroups } from "../../accounting/accounting.permissions";
 import { inventoryPermissions } from "../../inventory/inventory.permissions";
 import { partyPermissions } from "../../party/party.permissions";
 import { crmPermissions } from "../../crm/crm.permissions";
@@ -25,6 +26,7 @@ export const buildPermissionCatalog = (): PermissionGroup[] => {
     ...integrationsPermissions,
     ...platformPermissions,
     ...salesPermissions,
+    ...accountingPermissionGroups,
     ...inventoryPermissions,
     ...partyPermissions,
     ...crmPermissions,

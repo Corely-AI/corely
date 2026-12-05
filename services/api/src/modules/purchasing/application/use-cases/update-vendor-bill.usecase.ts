@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   NotFoundError,
   ValidationError,
   err,
@@ -13,7 +14,7 @@ import {
 import type { UpdateVendorBillInput, UpdateVendorBillOutput } from "@corely/contracts";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
-import { buildLineItems } from "./purchasing-bill.helpers";
+import { assertVendorBillAmountScale, buildLineItems } from "./purchasing-bill.helpers";
 
 @RequireTenant()
 export class UpdateVendorBillUseCase extends BaseUseCase<
@@ -43,6 +44,31 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
       return err(new ValidationError("Vendor bill is not editable unless in draft"));
     }
     const patch = input.headerPatch;
+    const pendingCurrencySelection =
+      vendorBill.sourceFilename &&
+      !vendorBill.currency &&
+      vendorBill.workspaceId &&
+      (vendorBill.lineItems.length === 0 || vendorBill.pendingWholeDongBasis);
+    const confirmImportedBasis = Boolean(
+      pendingCurrencySelection &&
+      (patch?.currency === "VND" || (!patch?.currency && input.lineItems?.length))
+    );
+    const pilotImport = confirmImportedBasis
+      ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
+      : null;
+    const canApplyWholeDong = Boolean(
+      pilotImport && pilotImport.workspaceId === vendorBill.workspaceId
+    );
+    if (vendorBill.pendingWholeDongBasis && confirmImportedBasis && !canApplyWholeDong) {
+      return err(
+        new ConflictError("Restore the verified pilot before assigning VND to this imported draft.")
+      );
+    }
+    assertVendorBillAmountScale(
+      input.expectedAmountScale,
+      vendorBill.amountScale === 0 || canApplyWholeDong ? 0 : null,
+      confirmImportedBasis && canApplyWholeDong
+    );
     if (
       !vendorBill.sourceFilename &&
       patch &&
@@ -117,6 +143,18 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
         lineItems: input.lineItems,
       });
       vendorBill.replaceLineItems(lineItems, now);
+    }
+
+    if (canApplyWholeDong) {
+      if (vendorBill.currency === "VND") {
+        vendorBill.useWholeDong(now);
+      } else if (
+        !vendorBill.currency &&
+        vendorBill.lineItems.length &&
+        !vendorBill.pendingWholeDongBasis
+      ) {
+        vendorBill.retainPendingWholeDongBasis(now);
+      }
     }
 
     await this.services.repo.save(tenantId, vendorBill);
