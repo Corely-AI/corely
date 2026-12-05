@@ -3,6 +3,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
   ValidationError,
   NotFoundError,
   err,
@@ -44,21 +45,46 @@ export class CreateVendorBillUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<CreateVendorBillOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
-    const pilot =
-      input.currency === "VND" ? await this.services.vietnamesePosting?.resolveScope(ctx) : null;
-    const actionKey = pilot
-      ? `purchasing.create-bill:${pilot.workspaceId}`
-      : "purchasing.create-bill";
-
-    const cached = await getIdempotentResult<CreateVendorBillOutput>({
+    const legacyActionKey = "purchasing.create-bill";
+    const workspaceActionKey =
+      input.currency === "VND" && ctx.workspaceId
+        ? `${legacyActionKey}:${ctx.workspaceId}`
+        : undefined;
+    const idempotency = {
       idempotency: this.services.idempotency,
-      actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
-    });
+    };
+    const scopedResult = workspaceActionKey
+      ? await getIdempotentResult<CreateVendorBillOutput>({
+          ...idempotency,
+          actionKey: workspaceActionKey,
+        })
+      : null;
+    const cached =
+      scopedResult ??
+      (await getIdempotentResult<CreateVendorBillOutput>({
+        ...idempotency,
+        actionKey: legacyActionKey,
+      }));
     if (cached) {
+      const bill = await this.services.repo.findById(
+        tenantId,
+        cached.vendorBill.id,
+        ctx.workspaceId
+      );
+      if (!bill) {
+        return err(
+          new ConflictError("This create request belongs to a different or unavailable bill.")
+        );
+      }
       return ok(cached);
     }
+
+    const pilot = workspaceActionKey
+      ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
+      : null;
+    const actionKey = pilot ? `${legacyActionKey}:${pilot.workspaceId}` : legacyActionKey;
 
     const supplier = await this.services.supplierQuery.getSupplierById(
       tenantId,
@@ -120,10 +146,8 @@ export class CreateVendorBillUseCase extends BaseUseCase<
 
     const result = { vendorBill: toVendorBillDto(vendorBill) };
     await storeIdempotentResult({
-      idempotency: this.services.idempotency,
+      ...idempotency,
       actionKey,
-      tenantId,
-      idempotencyKey: input.idempotencyKey,
       body: result,
     });
 

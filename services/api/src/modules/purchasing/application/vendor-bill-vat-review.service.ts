@@ -91,6 +91,9 @@ export class VendorBillVatReviewService {
       if (previous?.fingerprint === fingerprint) {
         return previous.review;
       }
+      if (bill.amountScale !== 0) {
+        throw new ValidationError("New supplier VAT decisions require whole-đồng amounts.");
+      }
       if (bill.status !== "DRAFT" && bill.status !== "APPROVED") {
         throw new ConflictError("The supplier VAT decision is fixed after posting.");
       }
@@ -204,7 +207,6 @@ export class VendorBillVatReviewService {
       !bill.billNumber ||
       !bill.supplierPartyId ||
       bill.currency !== "VND" ||
-      bill.amountScale !== 0 ||
       bill.status === "VOID"
     ) {
       throw new ValidationError(
@@ -220,6 +222,14 @@ export class VendorBillVatReviewService {
     const fingerprint = createHash("sha256")
       .update(JSON.stringify([supplierPartyId, billNumber, taxDate, grossMinor, lineEvidence]))
       .digest("hex");
-    return { updatedAt, supplierPartyId, taxDate, grossMinor, fingerprint, status: bill.status };
+    return {
+      updatedAt,
+      supplierPartyId,
+      taxDate,
+      grossMinor,
+      fingerprint,
+      status: bill.status,
+      amountScale: bill.amountScale,
+    };
   }
 }

@@ -21,6 +21,7 @@ export class VendorBillAggregate {
   dueDate: LocalDate | null;
   currency: string | null;
   amountScale: 0 | null;
+  pendingWholeDongBasis: boolean;
   paymentTerms: string | null;
   notes: string | null;
   lineItems: VendorBillLineItem[];
@@ -51,6 +52,7 @@ export class VendorBillAggregate {
     this.dueDate = props.dueDate;
     this.currency = props.currency;
     this.amountScale = props.amountScale ?? null;
+    this.pendingWholeDongBasis = props.pendingWholeDongBasis ?? false;
     this.paymentTerms = props.paymentTerms ?? null;
     this.notes = props.notes ?? null;
     this.lineItems = props.lineItems;
@@ -160,6 +162,9 @@ export class VendorBillAggregate {
         throw new ValidationError("The currency is fixed for a whole-đồng supplier bill.");
       }
       this.currency = patch.currency;
+      if (patch.currency) {
+        this.pendingWholeDongBasis = false;
+      }
     }
     if (patch.paymentTerms !== undefined) {
       this.paymentTerms = patch.paymentTerms ?? null;
@@ -186,7 +191,19 @@ export class VendorBillAggregate {
       throw new ValidationError("Whole đồng requires the VND currency.");
     }
     this.amountScale = 0;
+    this.pendingWholeDongBasis = false;
     this.recalculateTotals();
+    this.touch(now);
+  }
+
+  retainPendingWholeDongBasis(now: Date) {
+    this.ensureDraft();
+    if (!this.sourceFilename || this.currency !== null) {
+      throw new ValidationError(
+        "Only an imported draft without a currency can retain a pending basis."
+      );
+    }
+    this.pendingWholeDongBasis = true;
     this.touch(now);
   }
 

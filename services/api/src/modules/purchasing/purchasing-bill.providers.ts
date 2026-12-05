@@ -243,7 +243,8 @@ export const purchasingBillProviders: Provider[] = [
       updateSettings: UpdatePurchasingSettingsUseCase,
       listAccountMappings: ListAccountMappingsUseCase,
       upsertAccountMapping: UpsertAccountMappingUseCase,
-      listSuppliers: ListSuppliersUseCase
+      listSuppliers: ListSuppliersUseCase,
+      vietnamesePosting: VietnameseVendorBillPosting
     ) =>
       new PurchasingApplication(
         createPurchaseOrder,
@@ -268,7 +269,8 @@ export const purchasingBillProviders: Provider[] = [
         updateSettings,
         listAccountMappings,
         upsertAccountMapping,
-        listSuppliers
+        listSuppliers,
+        vietnamesePosting
       ),
     inject: [
       CreatePurchaseOrderUseCase,
@@ -294,6 +296,7 @@ export const purchasingBillProviders: Provider[] = [
       ListAccountMappingsUseCase,
       UpsertAccountMappingUseCase,
       ListSuppliersUseCase,
+      VietnameseVendorBillPosting,
     ],
   },
 ];

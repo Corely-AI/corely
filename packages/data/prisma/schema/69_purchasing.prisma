@@ -94,6 +94,7 @@ model VendorBill {
   dueDate                   DateTime?        @db.Date
   currency                  String?          @db.VarChar(3)
   amountScale               Int?
+  pendingWholeDongBasis     Boolean?
   paymentTerms              String?
   notes                     String?
   subtotalCents             Int

@@ -51,6 +51,11 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
         return ok(await this.services.vietnamesePosting.post(vendorBill.id, pilot, ctx));
       }
     }
+    if (vendorBill.amountScale === 0) {
+      return err(
+        new ConflictError("Restore the verified Vietnamese pilot ledger before posting this bill.")
+      );
+    }
 
     const actionKey = vendorBill.workspaceId
       ? `purchasing.post-bill:${vendorBill.id}`

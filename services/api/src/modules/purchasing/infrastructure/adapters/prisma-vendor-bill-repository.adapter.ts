@@ -1,6 +1,11 @@
 import { moneyAmountFromStorage } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
-import { expandedMoneyColumns, getPrismaClient, PrismaService } from "@corely/data";
+import {
+  expandedMoneyColumns,
+  getPrismaClient,
+  moneyStorageColumns,
+  PrismaService,
+} from "@corely/data";
 import type { Prisma, VendorBill } from "@prisma/client";
 import type {
   VendorBillRepositoryPort,
@@ -24,12 +29,24 @@ const workspaceScope = (workspaceId?: string | null): Prisma.VendorBillWhereInpu
 const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
   value ? (value.toISOString().slice(0, 10) as LocalDate) : null;
 
-function storedTotals(totals: VendorBillTotals) {
-  const subtotal = expandedMoneyColumns(totals.subtotalCents);
-  const tax = expandedMoneyColumns(totals.taxCents);
-  const total = expandedMoneyColumns(totals.totalCents);
-  const paid = expandedMoneyColumns(totals.paidCents);
-  const due = expandedMoneyColumns(totals.dueCents);
+function saveAmount(amount: number, storedExpanded?: Prisma.Decimal | null) {
+  return storedExpanded?.equals(amount)
+    ? moneyStorageColumns(amount)
+    : expandedMoneyColumns(amount);
+}
+
+function storedTotals(totals: VendorBillTotals, stored?: VendorBill | null) {
+  const subtotal = saveAmount(totals.subtotalCents, stored?.subtotalMinor);
+  const tax = saveAmount(totals.taxCents, stored?.taxMinor);
+  const total = saveAmount(totals.totalCents, stored?.totalMinor);
+  const establishedWideBill = stored?.totalMinor?.equals(totals.totalCents);
+  // An in-range payment can change an existing wide bill's derived balances.
+  const settlementTotal = (amount: number) =>
+    establishedWideBill && amount >= 0 && amount <= totals.totalCents
+      ? moneyStorageColumns(amount)
+      : expandedMoneyColumns(amount);
+  const paid = settlementTotal(totals.paidCents);
+  const due = settlementTotal(totals.dueCents);
   return {
     subtotalCents: subtotal.legacy,
     subtotalMinor: subtotal.expanded,
@@ -54,8 +71,8 @@ function readTotals(bill: VendorBill): VendorBillTotals {
   };
 }
 
-function storedUnitCost(amount: number) {
-  const { legacy, expanded } = expandedMoneyColumns(amount);
+function storedUnitCost(amount: number, storedExpanded?: Prisma.Decimal | null) {
+  const { legacy, expanded } = saveAmount(amount, storedExpanded);
   return { unitCostCents: legacy, unitCostMinor: expanded };
 }
 
@@ -88,6 +105,18 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       throw new Error("Tenant mismatch when saving vendor bill");
     }
 
+    const stored = isNew
+      ? null
+      : await tx.vendorBill.findUnique({
+          where: {
+            id: vendorBill.id,
+            tenantId,
+            workspaceId: vendorBill.workspaceId,
+            currency: vendorBill.currency,
+            amountScale: vendorBill.amountScale,
+          },
+          include: { lines: { select: { id: true, unitCostMinor: true } } },
+        });
     const update = {
       billNumber: vendorBill.billNumber,
       internalBillRef: vendorBill.internalBillRef,
@@ -98,9 +127,10 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       dueDate: toPrismaDate(vendorBill.dueDate),
       currency: vendorBill.currency,
       amountScale: vendorBill.amountScale,
+      pendingWholeDongBasis: vendorBill.pendingWholeDongBasis ? true : null,
       paymentTerms: vendorBill.paymentTerms,
       notes: vendorBill.notes,
-      ...storedTotals(vendorBill.totals),
+      ...storedTotals(vendorBill.totals, stored),
       approvedAt: vendorBill.approvedAt,
       postedAt: vendorBill.postedAt,
       voidedAt: vendorBill.voidedAt,
@@ -142,13 +172,16 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
 
     await tx.vendorBillLine.deleteMany({ where: { vendorBillId: vendorBill.id } });
     if (vendorBill.lineItems.length) {
+      const storedUnitCosts = new Map(
+        stored?.lines.map(({ id, unitCostMinor }) => [id, unitCostMinor])
+      );
       await tx.vendorBillLine.createMany({
         data: vendorBill.lineItems.map((line) => ({
           id: line.id,
           vendorBillId: vendorBill.id,
           description: line.description,
           quantity: line.quantity,
-          ...storedUnitCost(line.unitCostCents),
+          ...storedUnitCost(line.unitCostCents, storedUnitCosts.get(line.id)),
           category: line.category,
           glAccountId: line.glAccountId,
           taxCode: line.taxCode,
@@ -271,6 +304,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       dueDate: fromPrismaDate(data.dueDate),
       currency: data.currency,
       amountScale: data.amountScale === 0 ? 0 : null,
+      pendingWholeDongBasis: data.pendingWholeDongBasis === true,
       paymentTerms: data.paymentTerms ?? null,
       notes: data.notes ?? null,
       lineItems,
@@ -354,6 +388,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         dueDate: fromPrismaDate(row.dueDate),
         currency: row.currency,
         amountScale: row.amountScale === 0 ? 0 : null,
+        pendingWholeDongBasis: row.pendingWholeDongBasis === true,
         paymentTerms: row.paymentTerms ?? null,
         notes: row.notes ?? null,
         lineItems,
@@ -399,6 +434,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       dueDate: fromPrismaDate(data.dueDate),
       currency: data.currency,
       amountScale: data.amountScale === 0 ? 0 : null,
+      pendingWholeDongBasis: data.pendingWholeDongBasis === true,
       paymentTerms: data.paymentTerms ?? null,
       notes: data.notes ?? null,
       lineItems: [],

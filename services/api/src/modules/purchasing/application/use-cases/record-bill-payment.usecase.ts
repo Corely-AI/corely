@@ -55,6 +55,11 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         return ok(await this.services.vietnamesePosting.recordPayment(input, pilot, ctx));
       }
     }
+    if (vendorBill.amountScale === 0) {
+      return err(
+        new ConflictError("Restore the verified Vietnamese pilot ledger before settling this bill.")
+      );
+    }
 
     const actionKey = vendorBill.workspaceId
       ? `purchasing.record-payment:${vendorBill.id}`

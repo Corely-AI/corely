@@ -32,6 +32,7 @@ export function VietnameseVatReviewCard({
   const { t, i18n } = useTranslation();
   const permissions = useEffectivePermissions();
   const canReview =
+    bill.amountScale === 0 &&
     (bill.status === "DRAFT" || bill.status === "APPROVED") &&
     hasPermission(permissions.data?.permissions, "purchasing.vat.review");
   const queryClient = useQueryClient();
@@ -60,6 +61,9 @@ export function VietnameseVatReviewCard({
   });
 
   const review = data?.review;
+  if (bill.amountScale !== 0 && !review) {
+    return null;
+  }
   const money = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "VND" });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
