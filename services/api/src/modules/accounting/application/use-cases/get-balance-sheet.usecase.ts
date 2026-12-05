@@ -7,7 +7,7 @@ import type {
   LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
 import type { AccountingReportQueryPort } from "../ports/accounting-report-query.port";
-import { sumAccountingAmounts } from "../../domain/accounting-amount";
+import { checkedAccountingAmount, sumAccountingAmounts } from "../../domain/accounting-amount";
 
 type Deps = {
   logger: LoggerPort;
@@ -133,9 +133,9 @@ export class GetBalanceSheetUseCase extends BaseUseCase<
     // Assets have normal debit balance
     // Liabilities and Equity have normal credit balance
     if (accountType === "Asset") {
-      return debitSum - creditSum;
+      return checkedAccountingAmount(debitSum - creditSum);
     } else {
-      return creditSum - debitSum;
+      return checkedAccountingAmount(creditSum - debitSum);
     }
   }
 }
