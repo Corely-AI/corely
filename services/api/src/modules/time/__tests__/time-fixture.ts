@@ -35,6 +35,11 @@ import { TimeRecordsUseCase } from "../application/time-records.usecase";
 import { TimeCorrectionsUseCase } from "../application/time-corrections.usecase";
 import { TimeSourcesUseCase } from "../application/time-sources.usecase";
 import { TimeSyncUseCase } from "../application/time-sync.usecase";
+import { TimePeriodStateService } from "../application/time-period-state.service";
+import { TimePeriodsUseCase } from "../application/time-periods.usecase";
+import { TimeExportsUseCase } from "../application/time-exports.usecase";
+import { ExtTimePeriodRepositoryAdapter } from "../infrastructure/ext-time-period-repository.adapter";
+import { TimePeriodsController } from "../adapters/http/time-periods.controller";
 import {
   ClockifyRequestError,
   type ClockifyClientPort,
@@ -84,6 +89,8 @@ export const TIME_KEYS = [
   "time.records.read",
   "time.corrections.review",
   "time.sources.manage",
+  "time.periods.review",
+  "time.export",
 ];
 
 const isWriteConflict = (error: unknown) =>
@@ -182,9 +189,44 @@ async function createTimeFixture(prisma: PrismaService) {
   });
   const clockify = new FakeClockify();
   const records = new TimeRecordsUseCase(access, repo, connections, clock);
-  const corrections = new TimeCorrectionsUseCase(access, repo, f.audit, f.outbox, clock);
+  const periodRepo = new ExtTimePeriodRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
+  const periodState = new TimePeriodStateService(
+    access,
+    repo,
+    periodRepo,
+    f.audit,
+    f.outbox,
+    clock
+  );
+  const periods = new TimePeriodsUseCase(
+    access,
+    periodState,
+    repo,
+    periodRepo,
+    f.audit,
+    f.outbox,
+    clock
+  );
+  const exportsUseCase = new TimeExportsUseCase(access, repo, periodRepo, f.audit, f.outbox, clock);
+  const corrections = new TimeCorrectionsUseCase(
+    access,
+    repo,
+    f.audit,
+    f.outbox,
+    clock,
+    periodState
+  );
   const sources = new TimeSourcesUseCase(access, repo, connections, clockify, f.audit, clock);
-  const syncs = new TimeSyncUseCase(access, repo, connections, clockify, f.audit, f.outbox, clock);
+  const syncs = new TimeSyncUseCase(
+    access,
+    repo,
+    connections,
+    clockify,
+    f.audit,
+    f.outbox,
+    clock,
+    periodState
+  );
 
   const tokens = {
     manager: { userId: f.manager, tenantId: f.tenantA },
@@ -214,12 +256,14 @@ async function createTimeFixture(prisma: PrismaService) {
     )
   );
   const module = await Test.createTestingModule({
-    controllers: [TimeController, TimeSourcesController],
+    controllers: [TimeController, TimeSourcesController, TimePeriodsController],
     providers: [
       { provide: TimeRecordsUseCase, useValue: records },
       { provide: TimeCorrectionsUseCase, useValue: corrections },
       { provide: TimeSourcesUseCase, useValue: sources },
       { provide: TimeSyncUseCase, useValue: syncs },
+      { provide: TimePeriodsUseCase, useValue: periods },
+      { provide: TimeExportsUseCase, useValue: exportsUseCase },
       { provide: AuthGuard, useValue: auth },
     ],
   })
@@ -275,6 +319,8 @@ async function createTimeFixture(prisma: PrismaService) {
     corrections,
     sources,
     syncs,
+    periods,
+    periodRepo,
     entitlements,
     enableApp,
     grant,

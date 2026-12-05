@@ -567,7 +567,8 @@
     "forms": "Biểu mẫu",
     "timeSelf": "Thời gian của tôi",
     "timeReview": "Duyệt thời gian",
-    "timeSources": "Nguồn thời gian"
+    "timeSources": "Nguồn thời gian",
+    "timeExports": "Xuất thời gian"
   },
   "coaching": {
     "engagements": {
@@ -9387,6 +9388,96 @@
       "use2": "Hoa Kỳ",
       "euw2": "Vương quốc Anh",
       "apse2": "Úc"
+    },
+    "period": {
+      "title": "Kỳ theo tháng",
+      "status": {
+        "open": "Đang mở",
+        "approved": "Đã duyệt",
+        "returned": "Đã trả lại",
+        "changedAfterApproval": "Đã thay đổi sau khi duyệt"
+      },
+      "blocker": {
+        "pendingCorrection": "Yêu cầu điều chỉnh đang chờ",
+        "running": "Bộ hẹn giờ vẫn đang chạy",
+        "invalid": "Khoảng không hợp lệ",
+        "reviewRequired": "Bản ghi đã điều chỉnh bị thay đổi trong Clockify và cần được duyệt lại"
+      },
+      "history": {
+        "approved": "Đã duyệt thành phiên bản {{version}} vào {{when}}",
+        "returned": "Đã trả lại vào {{when}}",
+        "reopened": {
+          "correctionApproved": "Mở lại vào {{when}} sau một điều chỉnh đã được duyệt",
+          "sourceChanged": "Mở lại vào {{when}} do dữ liệu Clockify đã thay đổi"
+        }
+      },
+      "historyTitle": "Lịch sử ({{total}})",
+      "approvedSummary": "Đã duyệt {{when}} · đã làm {{worked}}",
+      "approvalVersion": "Phiên bản duyệt {{version}} vào {{when}} · đã làm {{worked}}.",
+      "exported": "Đã xuất.",
+      "notExported": "Chưa xuất.",
+      "returnedTitle": "Đã trả lại để chỉnh sửa",
+      "returnedNoNote": "Người duyệt đã trả lại tháng này. Hãy kiểm tra giờ của bạn và yêu cầu điều chỉnh khi cần.",
+      "changedTitle": "Đã thay đổi sau khi duyệt",
+      "changedHint": "Bản ghi đã thay đổi sau lần duyệt gần nhất. Hãy xem lại và phê duyệt lại tháng này; lần xuất tiếp theo sẽ có các dòng chênh lệch.",
+      "changedHintSelf": "Thời gian của bạn đã thay đổi sau khi duyệt. Người duyệt cần phê duyệt lại tháng này.",
+      "blockedTitle": "Cần xử lý trước khi duyệt",
+      "warningsTitle": "Xác nhận các cảnh báo này để phê duyệt",
+      "ownPeriod": "Bạn không thể phê duyệt hoặc trả lại tháng của chính mình.",
+      "approve": "Phê duyệt tháng",
+      "reapprove": "Phê duyệt lại",
+      "return": "Trả lại để chỉnh sửa",
+      "approvedNotice": "Đã phê duyệt tháng. Các giá trị đã duyệt được lưu thành bản chụp không thể thay đổi.",
+      "returnedNotice": "Đã trả lại tháng. Nhân viên có thể xem ghi chú của bạn.",
+      "returnTitle": "Trả lại tháng của {{name}}",
+      "returnHint": "Giải thích những gì cần thay đổi. Chỉ nhân viên và người duyệt thấy ghi chú này.",
+      "returnNote": "Ghi chú",
+      "error": {
+        "blocked": "Tháng này vẫn còn mục chặn việc phê duyệt. Hãy tải lại và xử lý trước.",
+        "warnings": "Hãy xác nhận mọi cảnh báo trước khi phê duyệt.",
+        "changed": "Tháng này đã thay đổi trong lúc đó. Hãy tải lại và duyệt lại.",
+        "forbidden": "Bạn không có quyền duyệt tháng này.",
+        "ownPeriod": "Bạn không thể duyệt tháng của chính mình."
+      }
+    },
+    "exports": {
+      "title": "Xuất thời gian",
+      "subtitle": "Xuất thời gian làm việc hằng tháng đã duyệt cho bảng lương thành các lô CSV không thể thay đổi.",
+      "readyTitle": "Sẵn sàng xuất",
+      "readyMeta": "Đã làm {{worked}} · nghỉ {{breaks}} · phiên bản duyệt {{version}}, {{when}}",
+      "adjustment": "Chênh lệch",
+      "adjustmentHint": "Được duyệt lại sau một lần xuất trước; chỉ phần chênh lệch được xuất.",
+      "createCount": "Tạo bản xuất ({{total}})",
+      "create": "Tạo bản xuất",
+      "confirmTitle": "Tạo lô xuất",
+      "confirmHint": "Kỳ đã chọn: {{total}}. Lô này không thể thay đổi về sau; các điều chỉnh sau này được xuất thành dòng chênh lệch.",
+      "confirmAdjustments": "Kỳ có dòng chênh lệch: {{total}}",
+      "tooMany": "Chọn tối đa {{total}} kỳ cho mỗi lần xuất.",
+      "nothingReadyTitle": "Chưa có gì để xuất",
+      "nothingReady": "Các tháng đã duyệt nhưng chưa xuất sẽ hiển thị ở đây.",
+      "notReadyTitle": "Chưa sẵn sàng",
+      "notReadyHint": "Các tháng này cần được xem xét hoặc phê duyệt trước khi có thể xuất.",
+      "batchesTitle": "Lịch sử xuất",
+      "noBatchesTitle": "Chưa có bản xuất nào",
+      "noBatches": "Các lô đã tạo luôn sẵn sàng để tải xuống và không bao giờ thay đổi.",
+      "created": "Đã tạo lô xuất {{sequence}}.",
+      "download": "Tải xuống CSV",
+      "downloadFailed": "Không thể tải xuống CSV. Hãy thử lại.",
+      "batchTitle": "Lô {{sequence}}",
+      "batchMeta": "Tạo {{when}} · nhân viên: {{staff}} · dòng: {{lines}}",
+      "batchTotals": "Đã làm {{worked}} · nghỉ {{breaks}}",
+      "adjustmentCount": "Dòng chênh lệch: {{total}}",
+      "showLines": "Hiện các dòng",
+      "hideLines": "Ẩn các dòng",
+      "noLines": "Lô này không có dòng nào.",
+      "line": "Dòng",
+      "workDate": "Ngày",
+      "adjusts": "Điều chỉnh cho",
+      "adjustsLine": "Lô {{batch}}, dòng {{line}}",
+      "adjustsBatch": "Lô {{batch}} (ngày mới)",
+      "error": {
+        "notReady": "Một kỳ đã chọn không còn sẵn sàng: kỳ này đã thay đổi hoặc đã được xuất. Hãy tải lại và thử lại."
+      }
     }
   }
 }

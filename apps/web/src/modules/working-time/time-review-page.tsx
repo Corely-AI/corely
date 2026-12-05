@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@corely/ui";
 import { DecisionDialog } from "./decision-dialog";
+import { StaffPeriodBadge } from "./time-period-sections";
 import { CorrectionSummary, FreshnessNotice, LoadError, MonthSwitcher } from "./time-shared";
 import { useTimeCommand, useWorkingTimeScope } from "./use-working-time";
 import { currentMonth, formatDuration, statusOf } from "./working-time-format";
@@ -38,6 +39,7 @@ function StaffTable({ items, month }: { items: StaffRow[]; month: string }) {
   const href = (staffId: string) => `/time/review/${encodeURIComponent(staffId)}?month=${month}`;
   const flags = (item: StaffRow) => (
     <span className="flex flex-wrap gap-1">
+      <StaffPeriodBadge staffId={item.staffId} month={month} />
       {!item.linked && <Badge variant="muted">{t("workingTime.notLinked")}</Badge>}
       {item.flaggedRecords > 0 && (
         <Badge variant="warning">

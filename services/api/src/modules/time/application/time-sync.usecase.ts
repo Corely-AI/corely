@@ -19,6 +19,7 @@ import {
 import { importUserEntries, type SourceEntry } from "../domain/source-import";
 import { defaultSyncWindow, monthWindow } from "../domain/time-zone";
 import { TIME_PERMISSIONS as P, TimeAccessService } from "./time-access.service";
+import { TimePeriodStateService } from "./time-period-state.service";
 import {
   TIME_REPOSITORY,
   type TimeRepositoryPort,
@@ -58,7 +59,8 @@ export class TimeSyncUseCase {
     @Inject(CLOCKIFY_CLIENT) private readonly clockify: ClockifyClientPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly periods: TimePeriodStateService
   ) {}
 
   async sync(body: unknown, key: string | undefined, ctx: UseCaseContext): Promise<TimeSyncResult> {
@@ -174,6 +176,7 @@ export class TimeSyncUseCase {
       const counts = { created: 0, revised: 0, unchanged: 0, removed: 0, restored: 0 };
       let usersRead = 0,
         unsupported = 0;
+      const changedStaff: string[] = [];
       for (const item of fetched) {
         const current = links.find((link) => link.staffId === item.link.staffId);
         // Skip a user whose link changed while the provider was being read.
@@ -193,6 +196,9 @@ export class TimeSyncUseCase {
         });
         for (const record of result.changed) {
           await this.repo.saveRecord(scope, record, tx);
+          // Include the previous owner too: a relinked entry leaves that staff member's month.
+          const before = existing.find((item) => item.id === record.id);
+          changedStaff.push(record.staffId, ...(before ? [before.staffId] : []));
         }
         for (const field of Object.keys(counts) as Array<keyof typeof counts>) {
           counts[field] += result.counts[field];
@@ -200,6 +206,14 @@ export class TimeSyncUseCase {
         usersRead += 1;
         unsupported += item.unsupported;
       }
+      // TIME-03: a provider change reopens approved periods whose content changed.
+      await this.periods.reopenChanged(
+        scope,
+        changedStaff,
+        "sourceChanged",
+        { userId: auth.userId, correlationId: ctx.correlationId },
+        tx
+      );
       const status: TimeSyncResult["status"] =
         failure === "auth" || failure === "not_configured" || (failure && usersRead === 0)
           ? "failed"

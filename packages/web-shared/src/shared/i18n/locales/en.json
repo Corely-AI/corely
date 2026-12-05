@@ -579,7 +579,8 @@
     "forms": "Forms",
     "timeSelf": "My time",
     "timeReview": "Time review",
-    "timeSources": "Time sources"
+    "timeSources": "Time sources",
+    "timeExports": "Time exports"
   },
   "coaching": {
     "engagements": {
@@ -9428,6 +9429,96 @@
       "use2": "USA",
       "euw2": "UK",
       "apse2": "Australia"
+    },
+    "period": {
+      "title": "Monthly period",
+      "status": {
+        "open": "Open",
+        "approved": "Approved",
+        "returned": "Returned",
+        "changedAfterApproval": "Changed after approval"
+      },
+      "blocker": {
+        "pendingCorrection": "Correction request pending",
+        "running": "Timer still running",
+        "invalid": "Invalid interval",
+        "reviewRequired": "Corrected record changed in Clockify and needs review"
+      },
+      "history": {
+        "approved": "Approved as version {{version}} on {{when}}",
+        "returned": "Returned on {{when}}",
+        "reopened": {
+          "correctionApproved": "Reopened on {{when}} after an approved correction",
+          "sourceChanged": "Reopened on {{when}} because Clockify data changed"
+        }
+      },
+      "historyTitle": "History ({{total}})",
+      "approvedSummary": "Approved {{when}} · {{worked}} worked",
+      "approvalVersion": "Approval version {{version}} on {{when}} · {{worked}} worked.",
+      "exported": "Exported.",
+      "notExported": "Not exported yet.",
+      "returnedTitle": "Returned for changes",
+      "returnedNoNote": "A reviewer returned this month. Check your times and request corrections where needed.",
+      "changedTitle": "Changed after approval",
+      "changedHint": "Records changed after the last approval. Review and approve the month again; the next export then contains adjustment lines.",
+      "changedHintSelf": "Your time changed after approval. A reviewer has to approve the month again.",
+      "blockedTitle": "Resolve before approval",
+      "warningsTitle": "Acknowledge these flags to approve",
+      "ownPeriod": "You cannot approve or return your own month.",
+      "approve": "Approve month",
+      "reapprove": "Approve again",
+      "return": "Return for changes",
+      "approvedNotice": "Month approved. The approved values are stored as an unchangeable snapshot.",
+      "returnedNotice": "Month returned. The staff member can see your note.",
+      "returnTitle": "Return the month of {{name}}",
+      "returnHint": "Explain what needs to change. Only the staff member and reviewers can see the note.",
+      "returnNote": "Note",
+      "error": {
+        "blocked": "Something in this month still blocks approval. Reload and resolve it first.",
+        "warnings": "Acknowledge every flag before approving.",
+        "changed": "The month changed meanwhile. Reload and review it again.",
+        "forbidden": "You do not have permission to review this month.",
+        "ownPeriod": "You cannot review your own month."
+      }
+    },
+    "exports": {
+      "title": "Time exports",
+      "subtitle": "Export approved monthly working time for payroll as unchangeable CSV batches.",
+      "readyTitle": "Ready to export",
+      "readyMeta": "{{worked}} worked · {{breaks}} breaks · approval version {{version}}, {{when}}",
+      "adjustment": "Adjustment",
+      "adjustmentHint": "Approved again after an earlier export; only the differences are exported.",
+      "createCount": "Create export ({{total}})",
+      "create": "Create export",
+      "confirmTitle": "Create export batch",
+      "confirmHint": "Selected periods: {{total}}. The batch cannot be changed later; later corrections are exported as adjustment lines.",
+      "confirmAdjustments": "Periods with adjustment lines: {{total}}",
+      "tooMany": "Select at most {{total}} periods per export.",
+      "nothingReadyTitle": "Nothing ready to export",
+      "nothingReady": "Approved months that have not been exported yet appear here.",
+      "notReadyTitle": "Not ready",
+      "notReadyHint": "These months need review or approval before they can be exported.",
+      "batchesTitle": "Export history",
+      "noBatchesTitle": "No exports yet",
+      "noBatches": "Created batches stay available for download and never change.",
+      "created": "Export batch {{sequence}} created.",
+      "download": "Download CSV",
+      "downloadFailed": "The CSV could not be downloaded. Try again.",
+      "batchTitle": "Batch {{sequence}}",
+      "batchMeta": "Created {{when}} · staff: {{staff}} · lines: {{lines}}",
+      "batchTotals": "Worked {{worked}} · breaks {{breaks}}",
+      "adjustmentCount": "Adjustment lines: {{total}}",
+      "showLines": "Show lines",
+      "hideLines": "Hide lines",
+      "noLines": "This batch has no lines.",
+      "line": "Line",
+      "workDate": "Date",
+      "adjusts": "Adjusts",
+      "adjustsLine": "Batch {{batch}}, line {{line}}",
+      "adjustsBatch": "Batch {{batch}} (new day)",
+      "error": {
+        "notReady": "A selected period is no longer ready: it changed or was already exported. Reload and try again."
+      }
     }
   }
 }

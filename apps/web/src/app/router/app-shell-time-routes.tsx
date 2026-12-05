@@ -3,6 +3,7 @@ import { Route } from "react-router-dom";
 import { RequireSurface } from "@corely/web-shared/shared/permissions";
 import {
   MyTimePage,
+  TimeExportsPage,
   TimeReviewPage,
   TimeSourcesPage,
   TimeStaffPage,
@@ -13,6 +14,7 @@ const timePages: Array<[path: string, page: React.ReactNode]> = [
   ["/time/review", <TimeReviewPage key="review" />],
   ["/time/review/:staffId", <TimeStaffPage key="staff" />],
   ["/time/sources", <TimeSourcesPage key="sources" />],
+  ["/time/exports", <TimeExportsPage key="exports" />],
 ];
 
 /** Corely Time routes. Backend permissions and the `time` entitlement remain authoritative. */
