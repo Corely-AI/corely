@@ -156,7 +156,9 @@ describe.skipIf(!enabled)("Invoice issuance and corrections in PostgreSQL", () =
         logger,
         createJournalEntry,
         accountingDeps.accountRepo,
-        accountingDeps.entryRepo
+        accountingDeps.entryRepo,
+        accountingDeps.settingsRepo,
+        { getWorkspaceById: async () => null }
       ),
       new PrismaCatalogRepositoryAdapter(prisma),
       new PrismaInventoryLotRepository(prisma, new PrismaExtKvAdapter(prisma))
