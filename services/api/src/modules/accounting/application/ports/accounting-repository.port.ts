@@ -41,7 +41,7 @@ export interface LedgerAccountRepoPort {
       cursor?: string;
     }
   ): Promise<{ accounts: LedgerAccountAggregate[]; nextCursor: string | null; total: number }>;
-  save(account: LedgerAccountAggregate): Promise<void>;
+  save(account: LedgerAccountAggregate, tx?: TransactionContext): Promise<void>;
   saveMany(accounts: LedgerAccountAggregate[]): Promise<void>;
 }
 

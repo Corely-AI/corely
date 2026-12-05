@@ -135,9 +135,9 @@ export class PrismaLedgerAccountRepository implements LedgerAccountRepoPort {
     };
   }
 
-  async save(account: LedgerAccountAggregate): Promise<void> {
+  async save(account: LedgerAccountAggregate, tx?: TransactionContext): Promise<void> {
     const data = ledgerAccountToPrisma(account);
-    await this.prisma.ledgerAccount.upsert({
+    await getPrismaClient(this.prisma, tx).ledgerAccount.upsert({
       where: { id: account.id },
       create: data,
       update: data,

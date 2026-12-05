@@ -15,6 +15,7 @@ MISA meInvoice is the first provider to evaluate for #668. Its documentation des
 ## Reuse and design
 
 - Authority comes from authenticated identity, the authorized workspace and its stored legal-entity relation. Pilot installation and role authorization are separate requirements. Accounting continues to own the tenant ledger.
+- Existing workspace-keyed ledgers keep their separate history and remain accessible through an authorized workspace. Pilot activation requires a fresh workspace for its ledger. During rollout, verify required Accounting grants for custom finance roles and retain explicit denials.
 - Opening approval validates the selected period, active account, customer or supplier role, exact balanced totals and review fingerprint. Approved entries retain the source and party/document references as a migration journal, so they can be reconciled without creating duplicate invoices or bills.
 - The source-document references and effective chart/report versions are used by later sales, purchasing and reporting tickets.
 
