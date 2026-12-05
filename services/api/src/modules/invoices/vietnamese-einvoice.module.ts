@@ -13,12 +13,10 @@ import {
 } from "./adapters/http/vietnamese-einvoice.controller";
 import { VietnameseEInvoiceJobHandler } from "./adapters/vietnamese-einvoice-job.handler";
 import { VietnameseEInvoiceProviderPort } from "./application/ports/vietnamese-einvoice-provider.port";
-import { VietnameseEInvoiceRecordsPort } from "./application/ports/vietnamese-einvoice-records.port";
 import { VietnameseEInvoiceSettingsService } from "./application/services/vietnamese-einvoice-settings.service";
 import { VietnameseEInvoiceWorkerService } from "./application/services/vietnamese-einvoice-worker.service";
 import { VietnameseEInvoiceWorkflowService } from "./application/services/vietnamese-einvoice-workflow.service";
 import { MisaVietnameseEInvoiceProviderAdapter } from "./infrastructure/adapters/misa-vietnamese-einvoice-provider.adapter";
-import { PrismaVietnameseEInvoiceRecordsAdapter } from "./infrastructure/adapters/prisma-vietnamese-einvoice-records.adapter";
 import { InvoicesModule } from "./invoices.module";
 
 @Module({
@@ -38,7 +36,6 @@ import { InvoicesModule } from "./invoices.module";
     VietnameseEInvoiceWorkflowService,
     VietnameseEInvoiceWorkerService,
     VietnameseEInvoiceJobHandler,
-    { provide: VietnameseEInvoiceRecordsPort, useClass: PrismaVietnameseEInvoiceRecordsAdapter },
     {
       provide: VietnameseEInvoiceProviderPort,
       useFactory: (env: EnvService) =>

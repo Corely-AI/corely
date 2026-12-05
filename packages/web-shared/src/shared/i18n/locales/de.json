@@ -2321,6 +2321,8 @@
         "REPLACED": "Ersetzt"
       },
       "openReview": "Für die Übermittlung prüfen",
+      "reviewAgain": "Die Rechnung oder ihre Serie hat sich geändert. Prüfe sie erneut vor der Übermittlung.",
+      "resumeSubmission": "Übermittlung fortsetzen",
       "reviewTitle": "E-Rechnung prüfen",
       "reviewSummary": "Rechnung {{number}} · {{total}}",
       "paymentMethod": "Zahlungsmethode",

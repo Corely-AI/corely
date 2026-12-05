@@ -18,6 +18,12 @@ The provider handles HSM signing and the authority request. The pilot covers dom
 3. Use **Download original XML** after capture. The private Documents record keeps the provider XML and the application verifies its SHA-256 digest and byte length on download. The digest covers storage integrity. HSM signature validation and authority identification are part of the live sandbox acceptance.
 4. Turn off new submissions in Accounting to pause issuance. Work already sent to MISA can still be reconciled using the scoped credentials. Existing accepted records and archived XML remain available. Retain the sandbox token while reconciling outstanding work, then remove the configuration if needed.
 
+If the invoice or series changes before submission, an authorized issuer can review the new details on the original issue date. The new confirmation keeps the same provider reference. Records already queued for submission keep their confirmed details.
+
+A queued submission that never reached MISA can be resumed after enabling submissions again. Once a provider attempt is recorded, ordinary cancellation is blocked while the outcome is unresolved or accepted. Resolve the outcome and use the electronic correction flow as applicable. A replacement must have its issued Corely invoice number. The database enforces at most one numbered correction per original, including retained canceled records.
+
+Before removing or changing sandbox credentials or scope, finish reconciliation and capture the accepted XML. Recovery builds serving retained XML must keep the Documents restriction for the Vietnamese archive so generic tenant-level downloads cannot bypass the invoice’s workspace and legal-entity checks.
+
 [RefID and replacement fields](https://doc.meinvoice.vn/itg/Doc/Info/InvoiceData.html) · [Provider status lookup](https://doc.meinvoice.vn/itg/Doc/GetStatusInvoice.html) · [XML retrieval](https://doc.meinvoice.vn/itg/Doc/DowloadInvoice.html)
 
 ## Verification
@@ -32,6 +38,7 @@ The provider handles HSM signing and the authority request. The pilot covers dom
 Chromium used Vietnamese copy and the `Asia/Ho_Chi_Minh` time zone at 1440 × 980 and 390 × 844. The real Invoice and Backoffice routes used synthetic, workspace-scoped HTTP responses.
 
 - The issuer confirmed the payment method and invoice details before submission. The review carried the same fingerprint and displayed the exact 2,700,000,001 VND total. [Review](668-assets/e-invoice-review-desktop.png)
+- On desktop, a series change invalidated the previous review. The card explained the change and hid the submit action until the issuer confirmed the new review. The PostgreSQL regression verified the same `RefID` and a single outbox job after concurrent retries. [Repeat review after a change](668-assets/e-invoice-stale-review-desktop.png)
 - The issued invoice stayed pending during the first lookup. The retry used the existing submission through reconciliation. [Submitted](668-assets/e-invoice-submitted-desktop.png)
 - Acceptance displayed the authority and provider references plus the XML digest. The downloaded file matched the synthetic original bytes. [Accepted](668-assets/e-invoice-accepted-desktop.png)
 - The narrow viewport showed the recorded rejection and its provider code. An invoice reader saw a read-only status. [Rejected on mobile](668-assets/e-invoice-rejected-mobile.png)

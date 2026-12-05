@@ -110,8 +110,23 @@ export class VietnameseEInvoiceWorkflowService {
     const configuration = await this.records.getSettings(owner);
     const settings = this.settings.view(owner, entity.legalEntityId, entity.taxCode, configuration);
     const record = await this.records.get(owner);
-    if (record) {
-      return { settings, record: record.status, review: null, canIssue };
+    if (invoice.status === "CANCELED" && !record?.attemptCount) {
+      throw new NotFoundError("Electronic submission was never started for this invoice.");
+    }
+    const fingerprint = eInvoiceFingerprint(invoice, configuration);
+    if (
+      record &&
+      (record.status.status !== "REVIEWED" ||
+        record.attemptCount > 0 ||
+        record.fingerprint === fingerprint)
+    ) {
+      return {
+        settings,
+        record: record.status,
+        review: null,
+        canIssue: canIssue && invoice.status !== "CANCELED",
+        canResume: record.status.status === "SUBMITTED" && record.attemptCount === 0,
+      };
     }
 
     const originalInvoiceId =
@@ -145,10 +160,10 @@ export class VietnameseEInvoiceWorkflowService {
     }
     return {
       settings,
-      record: null,
+      record: record?.status ?? null,
       canIssue,
       review: {
-        fingerprint: eInvoiceFingerprint(invoice, configuration),
+        fingerprint,
         eligible: !reason,
         reason,
         originalInvoiceId,
@@ -169,14 +184,20 @@ export class VietnameseEInvoiceWorkflowService {
       const current = await this.records.get(owner, tx);
       if (current) {
         if (
-          current.fingerprint !== input.fingerprint ||
-          current.payload.paymentMethod !== input.paymentMethod ||
-          current.payload.replaces?.reason !== input.replacement?.reason ||
-          current.agreementReference !== input.replacement?.agreementReference
+          current.fingerprint === input.fingerprint &&
+          current.payload.paymentMethod === input.paymentMethod &&
+          current.payload.replaces?.reason === input.replacement?.reason &&
+          current.agreementReference === input.replacement?.agreementReference
+        ) {
+          return;
+        }
+        if (
+          current.fingerprint === input.fingerprint ||
+          current.status.status !== "REVIEWED" ||
+          current.attemptCount > 0
         ) {
           throw new ConflictError("This invoice already has a reviewed electronic document.");
         }
-        return;
       }
       const configuration = await this.records.getSettings(owner, tx);
       if (
@@ -281,7 +302,8 @@ export class VietnameseEInvoiceWorkflowService {
           tx
         );
       }
-      await this.enqueue(owner, action, tx);
+      const resume = action === "retry" && status === "SUBMITTED" && current.attemptCount === 0;
+      await this.enqueue(owner, resume ? "submit" : action, tx);
       await this.log(owner, userId, `${action}-requested`, {}, tx);
     });
     return this.getView(owner, canIssue);
@@ -289,7 +311,11 @@ export class VietnameseEInvoiceWorkflowService {
 
   async notification(authorization: string | undefined, refId: string) {
     const scope = this.settings.callbackScope(authorization);
-    const owner = { tenantId: scope.tenantId, workspaceId: scope.workspaceId, invoiceId: refId };
+    const owner = {
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      invoiceId: refId.toLowerCase(),
+    };
     await this.uow.withinTransaction(async (tx) => {
       const record = await this.records.get(owner, tx);
       if (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SaxesParser } from "saxes";
 import {
   VietnameseEInvoiceProviderPort,
   VietnameseEInvoiceProviderUncertain,
@@ -11,6 +12,33 @@ const codedInvoiceQuery = "invoiceWithCode=true&invoiceCalcu=false";
 const maxResponseBytes = 2 * 1024 * 1024;
 const safeCode = z.string().regex(/^[A-Za-z0-9:_-]{1,80}$/);
 const providerReference = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
+
+function isCompleteInvoiceXml(xml: string): boolean {
+  const parser = new SaxesParser({ xmlns: true });
+  let depth = 0;
+  let invoiceRoot = false;
+  let hasSignature = false;
+  parser.on("doctype", () => {
+    throw new VietnameseEInvoiceProviderUncertain();
+  });
+  parser.on("opentag", (element) => {
+    depth++;
+    if (depth === 1) {
+      invoiceRoot = element.local === "HDon";
+    } else if (element.local === "Signature") {
+      hasSignature = true;
+    }
+  });
+  parser.on("closetag", () => {
+    depth--;
+  });
+  try {
+    parser.write(xml).close();
+    return invoiceRoot && hasSignature;
+  } catch {
+    return false;
+  }
+}
 const rejectedDocumentCodes = new Set([
   "invalidtaxcode",
   "invalidinvno",
@@ -230,9 +258,7 @@ export class MisaVietnameseEInvoiceProviderAdapter extends VietnameseEInvoicePro
       row.TransactionID !== transactionId ||
       row.ErrorCode ||
       !xml ||
-      !/^\s*(?:<\?xml[^?]*\?>\s*)?<(?:[\w.-]+:)?HDon(?:\s|>)/u.test(xml) ||
-      !/<(?:[\w.-]+:)?Signature(?:\s|>)/u.test(xml) ||
-      /<!DOCTYPE|<!ENTITY/i.test(xml)
+      !isCompleteInvoiceXml(xml)
     ) {
       throw new VietnameseEInvoiceProviderUncertain();
     }

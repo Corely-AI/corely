@@ -72,6 +72,7 @@ export type VietnameseEInvoiceStatus = z.infer<typeof VietnameseEInvoiceStatusSc
 
 export const VietnameseEInvoiceViewSchema = z.object({
   canIssue: z.boolean(),
+  canResume: z.boolean().optional(),
   settings: VietnameseEInvoiceSettingsSchema,
   record: VietnameseEInvoiceStatusSchema.nullable(),
   review: z

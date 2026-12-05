@@ -213,4 +213,22 @@ describe("MISA Vietnam HSM sandbox wire contract", () => {
       ],
     });
   });
+
+  it("rejects unfinished and unsigned invoice XML and accepts the original complete bytes", async () => {
+    const downloads = [
+      '<?xml version="1.0"?><HDon><Signature>',
+      "<HDon><TTChung/></HDon><!-- <Signature> is not an element -->",
+      "<!DOCTYPE HDon><HDon><Signature>Mẫu</Signature></HDon>",
+      xml,
+    ];
+    const { adapter } = await provider(
+      downloads.map((data) => ({ json: { success: true, data: [{ TransactionID: tx, data }] } }))
+    );
+    for (const _invalid of downloads.slice(0, -1)) {
+      await expect(adapter.downloadXml(tx)).rejects.toThrow(
+        "Reconcile with the original reference"
+      );
+    }
+    await expect(adapter.downloadXml(tx)).resolves.toEqual(Buffer.from(xml, "utf8"));
+  });
 });

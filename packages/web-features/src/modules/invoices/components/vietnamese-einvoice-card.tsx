@@ -32,17 +32,27 @@ import { invoiceActionError } from "../utils/invoice-action-error";
 import { downloadInvoiceFile } from "../utils/invoice-export";
 import { VietnameseEInvoiceReviewDialog } from "./vietnamese-einvoice-review-dialog";
 
+const providerPollIntervalMs = 3_000;
+const providerPollWindowMs = 60_000;
+
 export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   const { t } = useTranslation();
   const api = useInvoicesApi();
   const queryClient = useQueryClient();
   const queryKey = useInvoiceKeys("vietnamese-einvoice").detail(invoice.id);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [pollUntil, setPollUntil] = useState(() => Date.now() + providerPollWindowMs);
   const submitKey = useRef<string | undefined>(undefined);
   const view = useQuery({
     queryKey,
     queryFn: ({ signal }) => api.getVietnameseEInvoice(invoice.id, signal),
     retry: false,
+    refetchInterval: ({ state }) => {
+      const current = state.data?.record;
+      const processing =
+        current?.status === "SUBMITTED" || (current?.status === "ACCEPTED" && !current.xml);
+      return processing && Date.now() < pollUntil ? providerPollIntervalMs : false;
+    },
   });
   const updateView = (data: VietnameseEInvoiceView) => queryClient.setQueryData(queryKey, data);
   const review = useMutation({
@@ -51,6 +61,8 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
     onSuccess: (data) => {
       updateView(data);
       setReviewOpen(false);
+      submitKey.current = undefined;
+      submit.reset();
     },
     onError: () => {
       void view.refetch();
@@ -59,7 +71,10 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   const submit = useMutation({
     mutationFn: () =>
       api.submitVietnameseEInvoice(invoice.id, (submitKey.current ??= crypto.randomUUID())),
-    onSuccess: updateView,
+    onSuccess: (data) => {
+      updateView(data);
+      setPollUntil(Date.now() + providerPollWindowMs);
+    },
     onError: () => {
       void view.refetch();
     },
@@ -68,6 +83,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
     mutationFn: (retryUnseen: boolean) => api.reconcileVietnameseEInvoice(invoice.id, retryUnseen),
     onSuccess: (data) => {
       updateView(data);
+      setPollUntil(Date.now() + providerPollWindowMs);
       submit.reset();
     },
   });
@@ -85,17 +101,22 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
 
   const data = view.data;
   const record = data?.record;
+  const eligibility = data?.review;
   const displayStatus = record?.replacedByInvoiceId
     ? "REPLACED"
-    : (record?.status ?? "NEEDS_REVIEW");
-  const eligibility = data?.review;
+    : eligibility
+      ? "NEEDS_REVIEW"
+      : (record?.status ?? "NEEDS_REVIEW");
   const canSend = data?.canIssue && data.settings.enabled && data.settings.providerAvailable;
   const canReconcile =
     data?.canIssue &&
     data.settings.providerAvailable &&
     (record?.status === "SUBMITTED" || (record?.status === "ACCEPTED" && !record.xml));
   const canRetryUnseen =
-    canSend && record?.status === "SUBMITTED" && record.lastProviderCode === "AWAITING_PROVIDER";
+    canSend &&
+    !data.canResume &&
+    record?.status === "SUBMITTED" &&
+    record.lastProviderCode === "AWAITING_PROVIDER";
   const pending = review.isPending || submit.isPending || reconcile.isPending;
 
   return (
@@ -143,9 +164,14 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                 {t("invoices.vietnameseEInvoice.providerUnavailable")}
               </p>
             )}
-            {!record && eligibility && !eligibility.eligible && (
+            {eligibility && !eligibility.eligible && (
               <p role="status" className="text-sm text-muted-foreground">
                 {eligibility.reason ?? t("invoices.vietnameseEInvoice.ineligible")}
+              </p>
+            )}
+            {record && eligibility?.eligible && (
+              <p className="text-sm text-muted-foreground">
+                {t("invoices.vietnameseEInvoice.reviewAgain")}
               </p>
             )}
             {record && <VietnameseEInvoiceRecord record={record} />}
@@ -154,7 +180,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                 {t("invoices.vietnameseEInvoice.xmlPending")}
               </p>
             )}
-            {submit.isError && (
+            {submit.isError && !eligibility && (
               <p role="alert" className="text-sm text-destructive">
                 {t("invoices.vietnameseEInvoice.submitFailed")}
               </p>
@@ -170,7 +196,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
               </p>
             )}
             <div className="flex flex-wrap gap-2 empty:hidden">
-              {canSend && !record && eligibility?.eligible && (
+              {canSend && eligibility?.eligible && (
                 <Button
                   variant="outline"
                   disabled={pending}
@@ -182,7 +208,7 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                   {t("invoices.vietnameseEInvoice.openReview")}
                 </Button>
               )}
-              {canSend && record?.status === "REVIEWED" && (
+              {canSend && record?.status === "REVIEWED" && !eligibility && (
                 <VietnameseEInvoiceConfirmation
                   action="submit"
                   disabled={pending}
@@ -204,6 +230,11 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                   disabled={pending}
                   onConfirm={() => reconcile.mutate(true)}
                 />
+              )}
+              {canSend && data.canResume && (
+                <Button variant="outline" disabled={pending} onClick={() => reconcile.mutate(true)}>
+                  {t("invoices.vietnameseEInvoice.resumeSubmission")}
+                </Button>
               )}
               {record?.xml && (
                 <Button

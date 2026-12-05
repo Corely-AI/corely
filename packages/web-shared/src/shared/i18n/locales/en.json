@@ -2342,6 +2342,8 @@
         "REPLACED": "Replaced"
       },
       "openReview": "Review for submission",
+      "reviewAgain": "The invoice or its series changed. Review it again before submitting.",
+      "resumeSubmission": "Resume submission",
       "reviewTitle": "Review electronic invoice",
       "reviewSummary": "Invoice {{number}} · {{total}}",
       "paymentMethod": "Payment method",

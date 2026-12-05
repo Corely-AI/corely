@@ -44,8 +44,15 @@ describe.skipIf(!run)("Vietnamese e-invoice review and outbox in PostgreSQL", ()
   ];
   let prisma: PrismaService;
   let workflow: VietnameseEInvoiceWorkflowService;
+  let records: PrismaVietnameseEInvoiceRecordsAdapter;
+  let transactions: PrismaUnitOfWork;
+  const callbackSecret = "synthetic-callback-secret-with-adequate-length";
 
   beforeAll(async () => {
+    const target = new URL(database!);
+    if (!["127.0.0.1", "localhost"].includes(target.hostname) || target.searchParams.has("host")) {
+      throw new Error("VIETNAMESE_EINVOICE_TEST_DATABASE_URL must be a dedicated local test DB");
+    }
     vi.stubEnv("DATABASE_URL", database);
     prisma = new PrismaService();
     await prisma.tenant.create({ data: { id: tenantId, name: "Fixture tenant", slug: tenantId } });
@@ -149,7 +156,7 @@ describe.skipIf(!run)("Vietnamese e-invoice review and outbox in PostgreSQL", ()
       MISA_EINVOICE_SANDBOX_WORKSPACE_ID: workspaceId,
       MISA_EINVOICE_SANDBOX_TOKEN: "synthetic",
       MISA_EINVOICE_SANDBOX_TAX_CODE: "0000000000",
-      MISA_EINVOICE_SANDBOX_CALLBACK_SECRET: "synthetic-callback-secret-with-adequate-length",
+      MISA_EINVOICE_SANDBOX_CALLBACK_SECRET: callbackSecret,
     };
     const settings = new VietnameseEInvoiceSettingsService(
       workspaces,
@@ -162,12 +169,14 @@ describe.skipIf(!run)("Vietnamese e-invoice review and outbox in PostgreSQL", ()
       provider,
       { getValue: (key) => sandbox[key] as Env[typeof key] }
     );
+    records = new PrismaVietnameseEInvoiceRecordsAdapter(prisma, new PrismaExtKvAdapter(prisma));
+    transactions = new PrismaUnitOfWork(prisma);
     workflow = new VietnameseEInvoiceWorkflowService(
       invoices,
-      new PrismaVietnameseEInvoiceRecordsAdapter(prisma, new PrismaExtKvAdapter(prisma)),
+      records,
       settings,
       { stage: vi.fn(), register: vi.fn(), read: vi.fn() },
-      new PrismaUnitOfWork(prisma),
+      transactions,
       new PrismaAuditAdapter(prisma),
       new PrismaOutboxAdapter(prisma),
       new FixedClock(today)
@@ -182,7 +191,7 @@ describe.skipIf(!run)("Vietnamese e-invoice review and outbox in PostgreSQL", ()
       await prisma.invoice.deleteMany({ where: { tenantId: workspaceId } });
       await prisma.workspace.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
-      await prisma.$disconnect();
+      await prisma.onModuleDestroy();
     }
     vi.unstubAllEnvs();
   });
@@ -213,17 +222,64 @@ describe.skipIf(!run)("Vietnamese e-invoice review and outbox in PostgreSQL", ()
       workflow.review(scope, userId, request, true),
       workflow.review(scope, userId, request, true),
     ]);
+    expect(
+      await prisma.auditLog.count({ where: { tenantId, action: "invoice.vn-einvoice.reviewed" } })
+    ).toBe(1);
+    await workflow.configure(scope, userId, { enabled: true, series: "1C26TXY", legalEntityId });
+    await expect(workflow.dispatch(scope, userId, "submit", true)).rejects.toThrow(
+      "changed after review"
+    );
+    const updated = await workflow.getView(scope, true);
+    expect(updated.record?.refId).toBe(invoiceId);
+    expect(updated.review?.eligible).toBe(true);
+    expect(updated.review?.fingerprint).not.toBe(request.fingerprint);
+    const refreshedRequest = { ...request, fingerprint: updated.review!.fingerprint };
+    await Promise.all([
+      workflow.review(scope, userId, refreshedRequest, true),
+      workflow.review(scope, userId, refreshedRequest, true),
+    ]);
     const results = await Promise.all([
       workflow.dispatch(scope, userId, "submit", true),
       workflow.dispatch(scope, userId, "submit", true),
     ]);
     expect(results.map((result) => result.record?.status)).toEqual(["SUBMITTED", "SUBMITTED"]);
     expect(results[0].record?.refId).toBe(invoiceId);
+    await expect(
+      workflow.review(scope, userId, { ...refreshedRequest, paymentMethod: "CASH" }, true)
+    ).rejects.toThrow("already has a reviewed electronic document");
     expect(
       await prisma.auditLog.count({ where: { tenantId, action: "invoice.vn-einvoice.reviewed" } })
-    ).toBe(1);
+    ).toBe(2);
     expect(
       await prisma.outboxEvent.count({ where: { tenantId, eventType: VIETNAMESE_EINVOICE_JOB } })
     ).toBe(1);
+    expect(results[0].canResume).toBe(true);
+    await workflow.dispatch(scope, userId, "retry", true);
+    const queued = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: VIETNAMESE_EINVOICE_JOB },
+    });
+    expect(queued.map(({ payloadJson }) => JSON.parse(payloadJson))).toEqual([
+      expect.objectContaining({ action: "submit" }),
+      expect.objectContaining({ action: "submit" }),
+    ]);
+    await transactions.withinTransaction(async (tx) => {
+      await records.lock(scope, tx);
+      const submitted = await records.get(scope, tx);
+      if (!submitted) {
+        throw new Error("Missing test submission record");
+      }
+      await records.save(
+        scope,
+        { ...submitted, attemptCount: 1, lastAttemptAt: today.toISOString() },
+        tx
+      );
+    });
+    await workflow.notification(`Bearer ${callbackSecret}`, invoiceId.toUpperCase());
+    const reconciled = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: VIETNAMESE_EINVOICE_JOB },
+    });
+    expect(reconciled.map(({ payloadJson }) => JSON.parse(payloadJson))).toEqual(
+      expect.arrayContaining([expect.objectContaining({ action: "reconcile" })])
+    );
   });
 });

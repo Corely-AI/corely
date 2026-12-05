@@ -30,6 +30,13 @@ import {
 import { VietnameseEInvoiceSettingsService } from "./vietnamese-einvoice-settings.service";
 
 const retryIntervalMs = 60_000;
+type Attempt = Pick<VietnameseEInvoiceRecord, "attemptCount" | "lastAttemptAt">;
+type LookupObservation = Attempt & { startedAt: number };
+type SubmissionClaim = { previous: Attempt; current: VietnameseEInvoiceRecord };
+
+const sameAttempt = (observed: Attempt, current: Attempt) =>
+  observed.attemptCount === current.attemptCount &&
+  observed.lastAttemptAt === current.lastAttemptAt;
 
 @Injectable()
 export class VietnameseEInvoiceWorkerService {
@@ -47,50 +54,55 @@ export class VietnameseEInvoiceWorkerService {
 
   async process(owner: VietnameseEInvoiceOwner, action: "submit" | "reconcile" | "retry") {
     let record = await this.records.get(owner);
-    if (
-      !record ||
-      record.status.xml ||
-      !this.settings.available(owner, record.payload.seller.taxCode)
-    ) {
+    if (!record || record.status.xml) {
       return;
     }
-    if (record.status.status === "ACCEPTED") {
-      await this.archive(owner, record);
-      return;
-    }
-    if (record.status.status !== "SUBMITTED") {
-      return;
-    }
-
-    if (action === "submit" && record.attemptCount === 0) {
-      const attempt = await this.claim(owner, false);
-      if (!attempt) {
+    if (record.status.status === "SUBMITTED" && record.attemptCount === 0) {
+      if (action !== "submit") {
         return;
       }
-      record = await this.applyResult(owner, await this.provider.submit(attempt.payload));
-      if (record.status.status === "REJECTED") {
+      const claim = await this.claim(owner);
+      if (!claim) {
+        return;
+      }
+      record = await this.send(owner, claim);
+      if (!record) {
         return;
       }
     }
-
-    let providerResult = await this.provider.lookup(record.status.refId);
-    if (action === "retry" && providerResult.status === "NOT_VISIBLE") {
-      const attempt = await this.claim(owner, true);
-      if (attempt) {
-        record = await this.applyResult(owner, await this.provider.submit(attempt.payload));
-        if (record.status.status === "REJECTED") {
-          return;
-        }
-        providerResult = await this.provider.lookup(record.status.refId);
-      }
+    if (record.status.status === "SUBMITTED") {
+      record = await this.reconcile(owner, record, action === "retry");
     }
-    record = await this.applyResult(owner, providerResult);
     if (record.status.status === "ACCEPTED") {
       await this.archive(owner, record);
     }
   }
 
-  private claim(owner: VietnameseEInvoiceOwner, retry: boolean) {
+  private async reconcile(
+    owner: VietnameseEInvoiceOwner,
+    record: VietnameseEInvoiceRecord,
+    retry: boolean
+  ) {
+    const observed = {
+      attemptCount: record.attemptCount,
+      lastAttemptAt: record.lastAttemptAt,
+      startedAt: this.clock.now().getTime(),
+    };
+    const providerResult = await this.lookup(owner, record);
+    if (retry && providerResult.status === "NOT_VISIBLE") {
+      const claim = await this.claim(owner, observed);
+      if (claim) {
+        const sent = await this.send(owner, claim);
+        if (sent?.status.status === "SUBMITTED") {
+          return this.applyResult(owner, await this.lookup(owner, sent), sent);
+        }
+        return sent ?? record;
+      }
+    }
+    return this.applyResult(owner, providerResult, observed);
+  }
+
+  private claim(owner: VietnameseEInvoiceOwner, observed?: LookupObservation) {
     return this.uow.withinTransaction(async (tx) => {
       await this.records.lock(owner, tx);
       const record = await this.records.get(owner, tx);
@@ -103,16 +115,27 @@ export class VietnameseEInvoiceWorkerService {
         settings.series !== record.payload.series ||
         record.status.status !== "SUBMITTED" ||
         record.transactionId ||
-        !this.settings.available(owner, record.payload.seller.taxCode) ||
-        (!retry && record.attemptCount > 0) ||
-        record.attemptCount >= 2 ||
-        (record.lastAttemptAt && now.getTime() - Date.parse(record.lastAttemptAt) < retryIntervalMs)
+        record.attemptCount >= 2
       ) {
+        return null;
+      }
+      if (observed) {
+        const attemptedAt = Date.parse(record.lastAttemptAt ?? "");
+        if (
+          record.attemptCount === 0 ||
+          !sameAttempt(observed, record) ||
+          !Number.isFinite(attemptedAt) ||
+          observed.startedAt - attemptedAt < retryIntervalMs
+        ) {
+          return null;
+        }
+      } else if (record.attemptCount !== 0) {
         return null;
       }
       const invoice = await this.invoices.findById(owner.workspaceId, owner.invoiceId, tx);
       if (
-        !invoice ||
+        !invoice?.number ||
+        invoice.status === "DRAFT" ||
         invoice.status === "CANCELED" ||
         invoice.legalEntityId !== record.legalEntityId
       ) {
@@ -126,6 +149,7 @@ export class VietnameseEInvoiceWorkerService {
         }
         return null;
       }
+      this.requireProviderAvailable(owner, record);
       const next = {
         ...record,
         attemptCount: record.attemptCount + 1,
@@ -133,18 +157,77 @@ export class VietnameseEInvoiceWorkerService {
       };
       await this.records.save(owner, next, tx);
       await this.log(owner, record, "provider-attempted", { attempt: next.attemptCount }, tx);
-      return next;
+      return { previous: record, current: next };
     });
   }
 
-  private applyResult(owner: VietnameseEInvoiceOwner, result: VietnameseEInvoiceProviderResult) {
+  private async send(owner: VietnameseEInvoiceOwner, claim: SubmissionClaim) {
+    const { current, previous } = claim;
+    try {
+      this.requireProviderAvailable(owner, current);
+      assertVietnameseEInvoiceTiming(current.payload.issueDate, this.clock.now());
+    } catch (error) {
+      const dateElapsed = error instanceof ValidationError;
+      await this.uow.withinTransaction(async (tx) => {
+        await this.records.lock(owner, tx);
+        const record = await this.records.get(owner, tx);
+        if (record?.status.status !== "SUBMITTED" || !sameAttempt(current, record)) {
+          return;
+        }
+        await this.records.save(
+          owner,
+          {
+            ...record,
+            attemptCount: previous.attemptCount,
+            lastAttemptAt: previous.lastAttemptAt,
+          },
+          tx
+        );
+        await this.log(
+          owner,
+          record,
+          "provider-request-skipped",
+          {
+            reason: dateElapsed ? "ISSUE_DATE_PASSED" : "PROVIDER_UNAVAILABLE",
+            attempt: current.attemptCount,
+          },
+          tx
+        );
+      });
+      if (!dateElapsed) {
+        throw error;
+      }
+      return null;
+    }
+    return this.applyResult(owner, await this.provider.submit(current.payload), current);
+  }
+
+  private lookup(owner: VietnameseEInvoiceOwner, record: VietnameseEInvoiceRecord) {
+    this.requireProviderAvailable(owner, record);
+    return this.provider.lookup(record.status.refId);
+  }
+
+  private requireProviderAvailable(
+    owner: VietnameseEInvoiceOwner,
+    record: VietnameseEInvoiceRecord
+  ) {
+    if (!this.settings.available(owner, record.payload.seller.taxCode)) {
+      throw new VietnameseEInvoiceProviderUncertain();
+    }
+  }
+
+  private applyResult(
+    owner: VietnameseEInvoiceOwner,
+    result: VietnameseEInvoiceProviderResult,
+    observed: Attempt
+  ) {
     return this.uow.withinTransaction(async (tx) => {
       await this.records.lock(owner, tx);
       const current = await this.records.get(owner, tx);
       if (!current) {
         throw new VietnameseEInvoiceProviderUncertain();
       }
-      if (current.status.status !== "SUBMITTED") {
+      if (current.status.status !== "SUBMITTED" || !sameAttempt(observed, current)) {
         return current;
       }
       const lastCheckedAt = this.clock.now().toISOString();
@@ -221,6 +304,7 @@ export class VietnameseEInvoiceWorkerService {
     if (!authority || record.status.xml) {
       return;
     }
+    this.requireProviderAvailable(owner, record);
     const bytes = await this.provider.downloadXml(authority.transactionId);
     const digest = sha256(bytes);
     const number = getVietnameseElectronicInvoiceNumber(bytes);

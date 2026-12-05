@@ -48,6 +48,7 @@ export function buildVietnameseEInvoicePayload(
   if (
     invoice.currency !== "VND" ||
     !invoice.issuedAt ||
+    !invoice.number ||
     !invoice.invoiceDate ||
     series.slice(2, 4) !== invoice.invoiceDate.slice(2, 4) ||
     invoice.status === "CANCELED" ||

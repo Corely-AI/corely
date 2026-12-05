@@ -2322,6 +2322,8 @@
         "REPLACED": "Đã được thay thế"
       },
       "openReview": "Rà soát trước khi gửi",
+      "reviewAgain": "Thông tin hoặc ký hiệu hóa đơn đã thay đổi. Hãy rà soát lại trước khi gửi.",
+      "resumeSubmission": "Tiếp tục gửi hóa đơn",
       "reviewTitle": "Rà soát hóa đơn điện tử",
       "reviewSummary": "Hóa đơn {{number}} · {{total}}",
       "paymentMethod": "Phương thức thanh toán",
