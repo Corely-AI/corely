@@ -39,10 +39,6 @@ const setupFormSchema = z.object({
   template: z.enum(["minimal", "freelancer", "smallBusiness", "standard", "vnTt133", "deSkr03"]),
 });
 
-const currentYear = new Date().getFullYear();
-// Later fiscal years open automatically when the first entry is posted in them.
-const germanFiscalYears = [currentYear - 1, currentYear];
-
 type SetupFormData = z.infer<typeof setupFormSchema>;
 
 /**
@@ -56,7 +52,15 @@ export const SetupWizard: FC = () => {
   const permissions = useEffectivePermissions();
   const setupMutation = useSetupAccounting();
   const [confirmedEntityId, setConfirmedEntityId] = useState<string>();
-  const [germanFiscalYear, setGermanFiscalYear] = useState(currentYear);
+  // Derived on every render so the choices follow a year rollover while the app stays open.
+  // Later fiscal years open automatically when the first entry is posted in them.
+  const currentYear = new Date().getFullYear();
+  const germanFiscalYears = [currentYear - 1, currentYear];
+  const [pickedGermanFiscalYear, setGermanFiscalYear] = useState<number>();
+  const germanFiscalYear =
+    pickedGermanFiscalYear !== undefined && germanFiscalYears.includes(pickedGermanFiscalYear)
+      ? pickedGermanFiscalYear
+      : currentYear;
 
   const form = useForm<SetupFormData>({
     resolver: zodResolver(setupFormSchema),

@@ -3,6 +3,7 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   type AuditPort,
+  type UnitOfWorkPort,
 } from "@corely/kernel";
 import type { VendorBillRepositoryPort } from "../ports/vendor-bill-repository.port";
 import type { BillPaymentRepositoryPort } from "../ports/bill-payment-repository.port";
@@ -23,5 +24,6 @@ export type PaymentDeps = {
   accounting: AccountingApplication;
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
+  unitOfWork?: UnitOfWorkPort;
   workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };

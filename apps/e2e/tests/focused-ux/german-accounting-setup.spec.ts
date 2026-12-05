@@ -27,6 +27,7 @@ const accounts: LedgerAccountDto[] = [
   tenantId: "tenant-a",
   code,
   name,
+  description: null,
   type: type as LedgerAccountDto["type"],
   isActive: true,
   isSystem: true,

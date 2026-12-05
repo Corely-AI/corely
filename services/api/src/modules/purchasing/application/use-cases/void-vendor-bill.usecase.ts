@@ -3,6 +3,8 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
   err,
@@ -10,7 +12,12 @@ import {
   RequireTenant,
 } from "@corely/kernel";
 import type { VoidVendorBillInput, VoidVendorBillOutput } from "@corely/contracts";
+import type { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
+import {
+  purchasingLedgerContext,
+  withPurchasingLedgerTransaction,
+} from "../statutory-ledger-context";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
 
 @RequireTenant()
@@ -37,6 +44,13 @@ export class VoidVendorBillUseCase extends BaseUseCase<VoidVendorBillInput, Void
       return err(new NotFoundError("Vendor bill not found"));
     }
 
+    if (vendorBill.status === "POSTED" && vendorBill.postedJournalEntryId) {
+      const corrected = await this.voidByReversal(vendorBill, input, ctx);
+      if (corrected) {
+        return corrected;
+      }
+    }
+
     const now = this.services.clock.now();
     try {
       vendorBill.void(now, now);
@@ -54,5 +68,90 @@ export class VoidVendorBillUseCase extends BaseUseCase<VoidVendorBillInput, Void
     });
 
     return ok({ vendorBill: toVendorBillDto(vendorBill) });
+  }
+
+  /**
+   * Purchasing-owned correction for a posted, unpaid bill on a statutory ledger: reverses the
+   * source-managed bill journal and voids the bill in one transaction. Returns null when the
+   * tenant has no statutory ledger, so the existing rule (posted bills cannot be voided) applies.
+   */
+  private async voidByReversal(
+    vendorBill: VendorBillAggregate,
+    input: VoidVendorBillInput,
+    ctx: UseCaseContext
+  ): Promise<Result<VoidVendorBillOutput, UseCaseError> | null> {
+    const ledgerCtx = await purchasingLedgerContext(ctx, this.services);
+    if (!ledgerCtx) {
+      return err(
+        new ForbiddenError("This workspace does not belong to the accounting legal entity.")
+      );
+    }
+    if (ledgerCtx === ctx) {
+      return null;
+    }
+    if (!input.reason) {
+      return err(new ValidationError("Enter the correction reason to reverse this posted bill."));
+    }
+    const tenantId = ctx.tenantId!;
+    const userId = ctx.userId!;
+    const now = this.services.clock.now();
+    const reversalDate = input.reversalDate ?? now.toISOString().slice(0, 10);
+    const reason = input.reason;
+
+    const output = await withPurchasingLedgerTransaction(
+      ctx,
+      ledgerCtx,
+      this.services.unitOfWork,
+      async (ledger, tx) => {
+        const bill = await this.services.repo.findById(
+          tenantId,
+          vendorBill.id,
+          ctx.workspaceId,
+          tx
+        );
+        const journalEntryId = bill?.postedJournalEntryId;
+        if (!bill || bill.status !== "POSTED" || !journalEntryId) {
+          throw new ConflictError("The vendor bill changed. Reload it before correcting it.");
+        }
+        if (bill.payments.length > 0) {
+          throw new ConflictError("Bills with recorded payments cannot be corrected by reversal.");
+        }
+        const reversed = await this.services.accounting.reverseJournalEntry.execute(
+          {
+            entryId: journalEntryId,
+            reversalDate,
+            reversalMemo: `Correction of vendor bill ${bill.billNumber ?? bill.id}: ${reason}`,
+          },
+          ledger
+        );
+        if ("error" in reversed) {
+          throw reversed.error;
+        }
+        try {
+          bill.voidPostedByReversal(now, now);
+        } catch (error) {
+          throw new ValidationError((error as Error).message);
+        }
+        await this.services.repo.save(tenantId, bill, tx);
+        await this.services.audit.log(
+          {
+            tenantId,
+            userId,
+            action: "purchasing.bill.voided",
+            entityType: "VendorBill",
+            entityId: bill.id,
+            metadata: {
+              journalEntryId,
+              reversalEntryId: reversed.value.reversalEntry.id,
+              reversalDate,
+              reason,
+            },
+          },
+          tx
+        );
+        return { vendorBill: toVendorBillDto(bill) };
+      }
+    );
+    return ok(output);
   }
 }

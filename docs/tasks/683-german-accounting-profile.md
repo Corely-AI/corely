@@ -13,7 +13,7 @@ A German company keeping double-entry books (GmbH, UG, e.K.) can bind a fresh le
 - **Access.** `AccountingAccessGuard` accepts German setup only for a `COMPANY` legal entity in `DE` using `EUR`, resolved from the authorized workspace. The request body never chooses the entity.
 - **Controls.** The existing profile-wide controls apply unchanged: legal-entity isolation, draft revisions, correction by reversal and confirmed reopen. Opening balances accept EUR amounts with up to two decimals and `Soll`/`Haben` labels, and post an _Eröffnungsbilanz_ migration journal.
 - **Later fiscal years.** The first posting dated in a later calendar year (up to next year) opens that year's twelve periods inside the ledger transaction and writes `accounting.fiscal-year.opened`. Dates before the confirmed first fiscal year stay rejected.
-- **Purchasing.** Standard vendor-bill posting and bill payments on a German ledger carry the verified workspace legal entity; a workspace of another entity is refused.
+- **Purchasing.** Standard vendor-bill posting and bill payments on a German ledger carry the verified workspace legal entity; a workspace of another entity is refused. The journal, the bill or payment, the audit entry and the replay result commit in one transaction, so a posting refused in a closed month leaves no draft behind and a failed payment cannot be posted twice on retry. A posted, unpaid bill is corrected by voiding it with a reason (`POST /purchasing/vendor-bills/:id/void` with `reason` and optional `reversalDate`), which reverses its journal. Bills with payments have no correction path yet.
 - **Vietnamese-only flows.** VND sales posting, supplier VAT posting, the TT133 close report, Vietnamese VAT profiles and the e-invoice cards now check `jurisdiction === "VN"`. They neither run nor appear for German ledgers.
 - **SKR03 system accounts.** Cash 1000, Bank 1200, AR 1400, InputVat 1576, AP 1600, OutputVat 1776, OwnersEquity 0800, RetainedEarnings 0860, Revenue 8400, OperatingExpense 4900, COGS 3200, Inventory 3980. The 7 % VAT accounts, common expense accounts and 9000 are included without system keys.
 
@@ -22,7 +22,7 @@ A German company keeping double-entry books (GmbH, UG, e.K.) can bind a fresh le
 These are hypotheses for follow-up tickets, not commitments:
 
 - Automatic invoice and vendor-bill postings with German VAT (19 % / 7 %, reverse charge, Kleinunternehmer).
-- DATEV export, SKR04, E-Bilanz and UStVA reconciliation from the ledger. Filing remains in the Tax module (DE pack, ERiC).
+- DATEV export, SKR04, E-Bilanz and UStVA reconciliation from the ledger. Tax Center prepares VAT returns but does not file them from this profile: users file separately (ELSTER or their tax adviser) and record the submission in Tax Center.
 - Non-calendar fiscal years and EÜR for freelancers.
 - GoBD certification or a tax adviser's sign-off. None is claimed.
 
