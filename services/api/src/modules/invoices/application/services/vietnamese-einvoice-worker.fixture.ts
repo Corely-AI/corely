@@ -1,5 +1,10 @@
 import { vi } from "vitest";
-import { NoopLogger, type TransactionContext, type UnitOfWorkPort } from "@corely/kernel";
+import {
+  NoopLogger,
+  parseLocalDate,
+  type TransactionContext,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import { InvoiceAggregate } from "../../domain/invoice.aggregate";
 import { FakeInvoiceRepository } from "../../testkit/fakes/fake-invoice-repo";
 import type { VietnameseEInvoiceProviderInput } from "../ports/vietnamese-einvoice-provider.port";
@@ -103,7 +108,7 @@ export function fakeRuntime() {
         number: `SYNTHETIC-${index + 1}`,
         status: "ISSUED",
         currency: "VND",
-        invoiceDate: body.issueDate,
+        invoiceDate: parseLocalDate(body.issueDate),
         createdAt: initialDate,
         updatedAt: initialDate,
         customerPartyId: "synthetic-buyer",

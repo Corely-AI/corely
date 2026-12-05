@@ -163,7 +163,7 @@ export class CancelInvoiceUseCase extends BaseUseCase<CancelInvoiceInput, Cancel
                   );
                 }
                 currentInvoice.releasedRejectedCorrectionAt = changedAt;
-              } else if (replacement) {
+              } else if (replacement && "xmlSha256" in replacement) {
                 if (
                   !record ||
                   !userId ||

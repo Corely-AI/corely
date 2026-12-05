@@ -1,3 +1,4 @@
+import { normalizeError } from "@corely/api-client";
 import { useTranslation } from "react-i18next";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
@@ -207,7 +208,7 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
 
               {recordPayment.isError && (
                 <p role="alert" className="text-sm text-destructive">
-                  {recordPayment.error.message}
+                  {normalizeError(recordPayment.error).detail}
                 </p>
               )}
               <Button

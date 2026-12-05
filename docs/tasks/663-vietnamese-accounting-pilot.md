@@ -14,7 +14,7 @@ The invoice detail retains the sales posting trace and electronic-invoice status
 
 - Journal confirmation binds to the draft revision shown to the accountant. Reopening checks the specific period close under review. Vietnamese reports read one database snapshot and identify approved opening imports and their reversals separately from regular postings.
 - Supplier bills retain their reviewed amount basis and classification through draft, posting, and payment. The wide-money switch gates new out-of-range values. Previously saved wide values remain readable and unchanged values can be retained during a pause.
-- The invoice records its amount scale when it is issued for the pilot. Replacement preparation checks provider availability, and a definitively rejected replacement can be reversed while retaining its issuance record. The original authority proof remains available. [MISA sandbox workflow](668-vietnam-einvoice-misa.md)
+- New VND invoices retain their amount scale through issuance. Replacement preparation checks provider availability, and a definitively rejected replacement can be reversed while retaining its issuance record. The original authority proof remains available. [MISA sandbox workflow](668-vietnam-einvoice-misa.md)
 - Cash-basis EÜR counts the portion of net sales actually collected during the period. Allocations use cumulative receipts so installments across years add up to the original net. Tax profile reads select the latest applicable revision, and tax snapshots can retain wide totals through additive storage.
 
 ## Verification
@@ -24,5 +24,11 @@ The invoice detail retains the sales posting trace and electronic-invoice status
 - Chromium ran the real Backoffice on synthetic HTTP responses in English, Vietnamese and German. Desktop checks covered setup, chart, balanced draft, posting, closed trial balance and tracing the account to a journal. The 390 × 844 phone checks covered the contextual Docs link, the open-period message and denied journal creation. The guide images are committed under [Accounting screenshots](../../docs-site/images/accounting). [Phone Docs link](663-assets/accounting-guide-mobile.png)
 
 - The local Mintlify preview served all nine guide pages, their 18 images, and the linked workflows. The Windows Mintlify link scanner flags localized routes that resolve in the preview.
+
+### Review verification
+
+- All 27 migrations applied to fresh disposable PostgreSQL databases. The focused suites passed 107 Accounting, Purchasing, Invoices, and Tax tests. The Nest dependency smoke checks passed 13 tests, including compilation of the full application graph. The locale check covered 140 manual pages in ten languages.
+- Chromium verified journal reconfirmation, period close retry and reviewed reopen, setup recovery, and trial balance drill-down. The production Backoffice was exercised in English, German, and Vietnamese. [Journal reconfirmation](663-assets/accounting-journal-review-conflict.png) · [Period retry](663-assets/accounting-period-retry-desktop.png) · [Journal setup recovery](663-assets/accounting-journal-setup-retry-mobile.png) · [Reports retry](663-assets/accounting-reports-retry-desktop.png) · [TT133 setup](663-assets/accounting-tt133-without-menu-desktop.png)
+- Chromium verified that a supplier VAT conflict retains the entered reason and that a changed VND amount basis blocks the save while preserving the amount. The Vietnamese phone fixture verified recovery of a rejected replacement and the link to its original invoice using synthetic provider responses. [Supplier VAT conflict](663-assets/purchasing-vat-review-conflict-vi-mobile.png) · [VND amount basis](663-assets/purchasing-stale-vnd-basis-vi-desktop.png) · [Rejected replacement recovery](663-assets/invoice-replacement-recovery-vi-mobile.png)
 
 Live MISA sandbox acceptance and the pilot accountant’s month-end reconciliation remain pending.

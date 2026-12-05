@@ -160,38 +160,36 @@ function PeriodChangeDialog({
       ]);
       const idempotencyKey = requests.get(intent) ?? createIdempotencyKey();
       requests.set(intent, idempotencyKey);
-      change.mutate(
-        {
-          periodId: period.id,
-          reason: confirmedReason,
-          idempotencyKey,
-          expectedClosedAt: period.closedAt ?? undefined,
+      const request = { periodId: period.id, reason: confirmedReason, idempotencyKey };
+      const handlers = {
+        onSuccess: () => {
+          requests.delete(intent);
+          onDismiss();
         },
-        {
-          onSuccess: () => {
-            requests.delete(intent);
-            onDismiss();
-          },
-          onError: (error) => {
-            void refresh().then((currentPeriod) => {
-              if (currentPeriod && currentPeriod.updatedAt !== period.updatedAt) {
-                requests.delete(intent);
-                onDismiss();
-              }
-            });
-            if (
-              "status" in error &&
-              typeof error.status === "number" &&
-              [400, 401, 403, 404, 409, 422].includes(error.status)
-            ) {
+        onError: (error: Error) => {
+          void refresh().then((currentPeriod) => {
+            if (currentPeriod && currentPeriod.updatedAt !== period.updatedAt) {
               requests.delete(intent);
-              if (error.status === 409) {
-                onDismiss();
-              }
+              onDismiss();
             }
-          },
-        }
-      );
+          });
+          if (
+            "status" in error &&
+            typeof error.status === "number" &&
+            [400, 401, 403, 404, 409, 422].includes(error.status)
+          ) {
+            requests.delete(intent);
+            if (error.status === 409) {
+              onDismiss();
+            }
+          }
+        },
+      };
+      if (action === "close") {
+        close.mutate(request, handlers);
+      } else {
+        reopen.mutate({ ...request, expectedClosedAt: period.closedAt ?? undefined }, handlers);
+      }
     }
   };
 

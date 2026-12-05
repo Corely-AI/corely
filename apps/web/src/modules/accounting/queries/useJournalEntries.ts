@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { normalizeError } from "@corely/api-client";
 import { accountingApi } from "@/lib/accounting-api";
 import { accountingQueryKeys } from "./accounting.queryKeys";
 import type {
@@ -108,7 +109,9 @@ export function usePostJournalEntry() {
       void queryClient.invalidateQueries({ queryKey: accountingQueryKeys.reports.all() });
     },
     onError: (error: Error, { entryId }) => {
-      toast.error(t("accounting.toasts.journalEntryPostFailed", { message: error.message }));
+      toast.error(
+        t("accounting.toasts.journalEntryPostFailed", { message: normalizeError(error).detail })
+      );
       void queryClient.invalidateQueries({
         queryKey: accountingQueryKeys.journalEntries.detail(entryId),
       });

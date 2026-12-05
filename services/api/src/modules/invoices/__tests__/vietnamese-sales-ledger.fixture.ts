@@ -31,8 +31,8 @@ import {
 import { AccountingLedgerQueries } from "../../accounting/public";
 import { PrismaCatalogRepositoryAdapter } from "../../catalog/infrastructure/adapters/prisma-catalog-repository.adapter";
 import { PrismaInventoryLotRepository } from "../../inventory/infrastructure/adapters/prisma-inventory-lot-repository.adapter";
-import { DEPackV1 } from "../../tax/application/services/jurisdictions/de-pack.v1";
 import { VietnameseVatPilotPack } from "../../tax/application/services/jurisdictions/vietnamese-vat-pilot.pack";
+import { DEPackV1Adapter } from "../../tax/infrastructure/packs/de/v1/de-pack-v1.adapter";
 import { TaxEngineService } from "../../tax/application/services/tax-engine.service";
 import { InMemoryJurisdictionPackRegistry } from "../../tax/domain/ports/jurisdiction-pack-registry.port";
 import { PrismaTaxProfileRepoAdapter } from "../../tax/infrastructure/prisma/prisma-tax-profile-repo.adapter";
@@ -172,7 +172,7 @@ export async function vietnameseSalesLedgerFixture(
   const registry = new InMemoryJurisdictionPackRegistry();
   registry.register(new VietnameseVatPilotPack());
   registry.register(
-    new DEPackV1(new PrismaTaxCodeRepoAdapter(prisma), new PrismaTaxRateRepoAdapter(prisma))
+    new DEPackV1Adapter(new PrismaTaxCodeRepoAdapter(prisma), new PrismaTaxRateRepoAdapter(prisma))
   );
   const taxProfiles = new PrismaTaxProfileRepoAdapter(prisma);
   if (issuerCountry === "DE") {

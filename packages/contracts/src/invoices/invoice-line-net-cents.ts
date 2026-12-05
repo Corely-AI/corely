@@ -5,7 +5,7 @@ export function invoiceDocumentAmountScale(invoice: {
   currency: string;
   documentAmountScale?: number | null;
   taxSnapshot?: unknown;
-  lines: Array<{ unitPriceMinor?: bigint | number | null; unitPriceCents: number }>;
+  lines: ReadonlyArray<{ unitPriceMinor?: number | { toString(): string } | null }>;
 }): 0 | 2 {
   if (invoice.currency !== "VND") {
     return 2;
