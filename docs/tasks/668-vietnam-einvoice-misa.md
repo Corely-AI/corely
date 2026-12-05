@@ -20,7 +20,7 @@ The provider handles HSM signing and the authority request. The pilot covers dom
 
 If the invoice or series changes before submission, an authorized issuer can review the new details on the original issue date. The new confirmation keeps the same provider reference. Records already queued for submission keep their confirmed details.
 
-A queued submission that never reached MISA can be resumed after enabling submissions again. Once a provider attempt is recorded, ordinary cancellation is blocked while the outcome is unresolved or accepted. Resolve the outcome and use the electronic correction flow as applicable. A replacement must have its issued Corely invoice number. The database enforces at most one numbered correction per original, including retained canceled records.
+A queued submission that never reached MISA can be resumed after enabling submissions again. Once a provider attempt is recorded, ordinary cancellation is blocked while the outcome is unresolved or accepted. Resolve the outcome first. For an accepted, unsettled invoice with the archived XML available, an issuer who can also cancel invoices can select **Prepare replacement**. Enter the accounting reversal date and reason. Corely records the decision and cancels the internal invoice so you can create its correction draft. The accepted MISA record and original XML remain available. A replacement must have its issued Corely invoice number. The database enforces at most one numbered correction per original, including retained canceled records.
 
 Before removing or changing sandbox credentials or scope, finish reconciliation and capture the accepted XML. Recovery builds serving retained XML must keep the Documents restriction for the Vietnamese archive so generic tenant-level downloads cannot bypass the invoice’s workspace and legal-entity checks.
 
@@ -42,5 +42,6 @@ Chromium used Vietnamese copy and the `Asia/Ho_Chi_Minh` time zone at 1440 × 98
 - The issued invoice stayed pending during the first lookup. The retry used the existing submission through reconciliation. [Submitted](668-assets/e-invoice-submitted-desktop.png)
 - Acceptance displayed the authority and provider references plus the XML digest. The downloaded file matched the synthetic original bytes. [Accepted](668-assets/e-invoice-accepted-desktop.png)
 - The narrow viewport showed the recorded rejection and its provider code. An invoice reader saw a read-only status. [Rejected on mobile](668-assets/e-invoice-rejected-mobile.png)
+- The issuer entered the reversal date and reason to prepare an accepted invoice for replacement. The original XML remained available after preparation. [Prepare replacement](668-assets/e-invoice-prepare-replacement-desktop.png)
 - The original retained its XML download, showed its replaced status and linked to the accepted replacement. The replacement linked back to the original. [Replaced](668-assets/e-invoice-replaced-desktop.png)
 - The Accounting setup manager set the company’s sandbox series and paused submissions. An accounting reader saw the standard dashboard. [Provider settings](668-assets/e-invoice-provider-settings-desktop.png)

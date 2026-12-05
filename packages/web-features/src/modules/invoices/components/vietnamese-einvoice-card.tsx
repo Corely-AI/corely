@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type {
   InvoiceDto,
+  VietnameseEInvoicePrepareReplacementInput,
   VietnameseEInvoiceReviewInput,
   VietnameseEInvoiceView,
 } from "@corely/contracts";
@@ -31,6 +32,7 @@ import { useInvoiceKeys, useInvoiceRuntime, useInvoicesApi } from "../invoice-ru
 import { invoiceActionError } from "../utils/invoice-action-error";
 import { downloadInvoiceFile } from "../utils/invoice-export";
 import { VietnameseEInvoiceReviewDialog } from "./vietnamese-einvoice-review-dialog";
+import { VietnameseEInvoiceReplacementDialog } from "./vietnamese-einvoice-replacement-dialog";
 
 const providerPollIntervalMs = 3_000;
 const providerPollWindowMs = 60_000;
@@ -39,8 +41,10 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
   const { t } = useTranslation();
   const api = useInvoicesApi();
   const queryClient = useQueryClient();
+  const invoiceKeys = useInvoiceKeys();
   const queryKey = useInvoiceKeys("vietnamese-einvoice").detail(invoice.id);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [replacementOpen, setReplacementOpen] = useState(false);
   const [pollUntil, setPollUntil] = useState(() => Date.now() + providerPollWindowMs);
   const submitKey = useRef<string | undefined>(undefined);
   const view = useQuery({
@@ -94,6 +98,17 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
       downloadInvoiceFile(xml, `hoa-don-${suffix}.xml`);
     },
   });
+  const prepareReplacement = useMutation({
+    mutationFn: (input: VietnameseEInvoicePrepareReplacementInput) =>
+      api.prepareVietnameseEInvoiceReplacement(invoice.id, input),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: invoiceKeys.all() }),
+        queryClient.invalidateQueries({ queryKey }),
+      ]);
+      setReplacementOpen(false);
+    },
+  });
 
   if (view.error && "status" in view.error && view.error.status === 404) {
     return null;
@@ -117,7 +132,8 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
     !data.canResume &&
     record?.status === "SUBMITTED" &&
     record.lastProviderCode === "AWAITING_PROVIDER";
-  const pending = review.isPending || submit.isPending || reconcile.isPending;
+  const pending =
+    review.isPending || submit.isPending || reconcile.isPending || prepareReplacement.isPending;
 
   return (
     <Card>
@@ -236,6 +252,18 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
                   {t("invoices.vietnameseEInvoice.resumeSubmission")}
                 </Button>
               )}
+              {data.canPrepareReplacement && (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    prepareReplacement.reset();
+                    setReplacementOpen(true);
+                  }}
+                >
+                  {t("invoices.vietnameseEInvoice.prepareReplacement")}
+                </Button>
+              )}
               {record?.xml && (
                 <Button
                   variant="outline"
@@ -262,6 +290,21 @@ export function VietnameseEInvoiceCard({ invoice }: { invoice: InvoiceDto }) {
           }
           onClose={() => setReviewOpen(false)}
           onReview={(input) => review.mutate(input)}
+        />
+      )}
+      {replacementOpen && (
+        <VietnameseEInvoiceReplacementDialog
+          pending={prepareReplacement.isPending}
+          error={
+            prepareReplacement.error
+              ? invoiceActionError(
+                  prepareReplacement.error,
+                  t("invoices.vietnameseEInvoice.prepareReplacementFailed")
+                )
+              : undefined
+          }
+          onDismiss={() => setReplacementOpen(false)}
+          onPrepare={(input) => prepareReplacement.mutate(input)}
         />
       )}
     </Card>

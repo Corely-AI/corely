@@ -29,10 +29,15 @@ import type {
   InvoiceAppointmentSuggestion,
   InvoiceAppointmentSuggestionInput,
   VietnameseVatProfile,
+  VietnameseEInvoicePrepareReplacementInput,
   VietnameseEInvoiceReviewInput,
   VietnameseEInvoiceSettingsInput,
 } from "@corely/contracts";
-import { VietnameseEInvoiceSettingsSchema, VietnameseEInvoiceViewSchema } from "@corely/contracts";
+import {
+  CancelInvoiceOutputSchema,
+  VietnameseEInvoiceSettingsSchema,
+  VietnameseEInvoiceViewSchema,
+} from "@corely/contracts";
 import { apiClient } from "./api-client";
 import type { FeatureHttpClient } from "../session/feature-http-client";
 import { buildListQuery } from "./api-query-utils";
@@ -85,6 +90,17 @@ export class InvoicesApi {
       retryUnseen ? { retryUnseen: true } : {}
     );
     return VietnameseEInvoiceViewSchema.parse(data);
+  }
+
+  async prepareVietnameseEInvoiceReplacement(
+    id: string,
+    input: VietnameseEInvoicePrepareReplacementInput
+  ) {
+    const data = await this.http.post(
+      `/invoices/${encodeURIComponent(id)}/vietnam-einvoice/prepare-replacement`,
+      input
+    );
+    return CancelInvoiceOutputSchema.parse(data).invoice;
   }
 
   async downloadVietnameseEInvoiceXml(id: string): Promise<Blob> {
