@@ -62,7 +62,7 @@ export class ListTaxFilingItemsUseCase extends BaseUseCase<
       report.periodStart,
       report.periodEnd,
       sourceType,
-      sourceType === "EXPENSE" ? undefined : { invoiceDateMode }
+      { invoiceDateMode, currency: report.currency }
     );
 
     let rows = snapshots.map((snap) => this.mapSnapshotToRow(snap));

@@ -7,10 +7,11 @@ import type { Prisma } from "@prisma/client";
 export class FilingInvoiceQuery {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listForVat(workspaceId: string, periodStart: Date, periodEnd: Date) {
+  async listForVat(workspaceId: string, periodStart: Date, periodEnd: Date, currency: string) {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId: workspaceId,
+        currency: { equals: currency, mode: "insensitive" },
         OR: [
           {
             invoiceDate: { gte: periodStart, lte: periodEnd },
@@ -32,10 +33,11 @@ export class FilingInvoiceQuery {
     return invoices.map(decodeFilingInvoiceAmounts);
   }
 
-  async listPaid(workspaceId: string) {
+  async listPaid(workspaceId: string, currency: string) {
     const invoices = await this.prisma.invoice.findMany({
       where: {
         tenantId: workspaceId,
+        currency: { equals: currency, mode: "insensitive" },
         status: "PAID",
         payments: {
           some: {},

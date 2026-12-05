@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import type {
   SourceTaxSnapshotInput,
   SourceTaxSnapshotWriter,
@@ -9,9 +10,9 @@ import type {
 export class PrismaSourceTaxSnapshotWriter implements SourceTaxSnapshotWriter {
   constructor(private readonly prisma: PrismaService) {}
 
-  async upsert(input: SourceTaxSnapshotInput): Promise<void> {
+  async upsert(input: SourceTaxSnapshotInput, tx?: TransactionContext): Promise<void> {
     const { tenantId, sourceType, sourceId, breakdownJson = "{}", ...amounts } = input;
-    await this.prisma.taxSnapshot.upsert({
+    await getPrismaClient(this.prisma, tx).taxSnapshot.upsert({
       where: { tenantId_sourceType_sourceId: { tenantId, sourceType, sourceId } },
       update: amounts,
       create: {
