@@ -2844,6 +2844,18 @@
       "periodCloseFailed": "Falha ao fechar período: {{message}}",
       "periodReopened": "Período {{name}} reaberto com sucesso",
       "periodReopenFailed": "Falha ao reabrir período: {{message}}"
+    },
+    "germanProfile": {
+      "title": "Contabilidade alemã (SKR03)",
+      "description": "Utilize o plano de contas DATEV SKR03 para uma empresa alemã com contabilidade em EUR.",
+      "unavailable": "Este perfil requer que a Contabilidade esteja ativada para uma empresa alemã que utiliza EUR.",
+      "fiscalYear": "Exercício",
+      "fixedSettings": "EUR · O exercício {{year}} começa a 1 de janeiro · Bloqueio de períodos ativado",
+      "confirmAccountant": "O contabilista ou consultor fiscal da empresa confirmou a contabilidade em partidas dobradas com SKR03 para o exercício {{year}}.",
+      "next": "O Corely cria o plano SKR03 e os períodos mensais de {{year}}. Em seguida, reveja e aprove os saldos de abertura.",
+      "openingDescription": "Reveja e lance o balanço de abertura (Eröffnungsbilanz) da contabilidade alemã.",
+      "openingDenied": "Os saldos de abertura estão disponíveis para contabilistas com permissão de configuração na contabilidade alemã ativa.",
+      "importHint": "Cole linhas separadas por tabulações da sua folha de cálculo, sem cabeçalho. Os montantes são valores positivos em euros com até duas casas decimais e sem separadores de milhares."
     }
   },
   "auth": {

@@ -12,6 +12,7 @@ import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotenc
 import type { AccountingApplication } from "../../../accounting/application/accounting.application";
 import type { VendorBillLineItem } from "../../domain/purchasing.types";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
+import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 
 export type VendorBillDeps = {
   logger: LoggerPort;
@@ -25,6 +26,7 @@ export type VendorBillDeps = {
   accounting: AccountingApplication;
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
+  workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };
 
 export const resolveAccountForLine = async (params: {

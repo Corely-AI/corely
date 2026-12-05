@@ -67,9 +67,11 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       supplierQuery: PrismaSupplierQueryAdapter,
       accounting: AccountingApplication,
       audit: AuditPort,
-      vietnamesePosting: VietnameseVendorBillPosting
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort
     ) =>
       new UseCase({
+        workspaces,
         logger: new NestLoggerAdapter(),
         repo,
         settingsRepo,
@@ -93,6 +95,7 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       AccountingApplication,
       AUDIT_PORT,
       VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
     ],
   };
 }
@@ -161,9 +164,11 @@ export const purchasingBillProviders: Provider[] = [
       clock: ClockPort,
       accounting: AccountingApplication,
       audit: AuditPort,
-      vietnamesePosting: VietnameseVendorBillPosting
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort
     ) =>
       new RecordBillPaymentUseCase({
+        workspaces,
         logger: new NestLoggerAdapter(),
         billRepo,
         paymentRepo,
@@ -185,6 +190,7 @@ export const purchasingBillProviders: Provider[] = [
       AccountingApplication,
       AUDIT_PORT,
       VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
     ],
   },
   {

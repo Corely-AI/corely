@@ -153,7 +153,11 @@ export class VietnamesePeriodReportService {
   private async build(periodId: string, scope: Scope, tx: TransactionContext) {
     const settings = await this.settings.findByTenant(scope.tenantId, tx);
     const profile = settings?.reportingProfile;
-    if (profile?.legalEntityId !== scope.legalEntityId || settings?.baseCurrency !== "VND") {
+    if (
+      profile?.jurisdiction !== "VN" ||
+      profile.legalEntityId !== scope.legalEntityId ||
+      settings?.baseCurrency !== "VND"
+    ) {
       throw new ForbiddenError(
         "The verified Vietnamese legal entity must own the reporting ledger."
       );

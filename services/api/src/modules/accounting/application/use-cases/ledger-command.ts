@@ -8,7 +8,9 @@ import {
   type UseCaseError,
 } from "@corely/kernel";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
+import type { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
 import type { AccountingSettingsAggregate } from "../../domain/accounting-settings.aggregate";
+import { createProfileYearPeriods } from "../../domain/profile-periods";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 
 type LedgerCommandScope = {
@@ -95,15 +97,58 @@ export async function assertOpenPostingPeriod(
   if (!scope.settings.reportingProfile && !scope.settings.periodLockingEnabled) {
     return;
   }
-  const period = await deps.periodRepo.findPeriodContainingDate(
-    scope.tenantId,
-    postingDate,
-    scope.tx
-  );
+  const period =
+    (await deps.periodRepo.findPeriodContainingDate(scope.tenantId, postingDate, scope.tx)) ??
+    (await openNextGermanFiscalYear(deps, scope, postingDate));
   if (!period) {
     throw new ValidationError("No period found for posting date");
   }
   if (period.status === "Closed") {
     throw new ValidationError("The posting period is closed.");
   }
+}
+
+/**
+ * German ledgers keep running after their first fiscal year. When a posting date falls in a later
+ * calendar year that has no periods yet, open that year inside the ledger transaction. Years before
+ * the confirmed first fiscal year, or beyond next calendar year, stay closed to postings.
+ */
+async function openNextGermanFiscalYear(
+  deps: LedgerCommandDeps,
+  scope: LedgerCommandScope,
+  postingDate: string
+): Promise<AccountingPeriodAggregate | null> {
+  const profile = scope.settings.reportingProfile;
+  const year = Number(postingDate.slice(0, 4));
+  const now = deps.clock.now();
+  if (
+    profile?.jurisdiction !== "DE" ||
+    !Number.isInteger(year) ||
+    year <= profile.fiscalYear ||
+    year > now.getUTCFullYear() + 1
+  ) {
+    return null;
+  }
+  const periods = createProfileYearPeriods({
+    tenantId: scope.tenantId,
+    jurisdiction: profile.jurisdiction,
+    year,
+    newId: () => deps.idGenerator.newId(),
+    now,
+  });
+  for (const period of periods) {
+    await deps.periodRepo.save(period, scope.tx);
+  }
+  await deps.audit.log(
+    {
+      tenantId: scope.tenantId,
+      userId: scope.userId,
+      action: "accounting.fiscal-year.opened",
+      entityType: "AccountingSettings",
+      entityId: scope.settings.id,
+      metadata: { fiscalYear: year, legalEntityId: profile.legalEntityId },
+    },
+    scope.tx
+  );
+  return periods.find((p) => p.startDate <= postingDate && postingDate <= p.endDate) ?? null;
 }

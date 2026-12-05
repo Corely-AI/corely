@@ -41,7 +41,11 @@ export function VietnamesePeriodReportPage() {
   if (setup.isLoading || permissions.isLoading) {
     return <PageLoadingSkeleton variant="detail" />;
   }
-  if (!activeWorkspace || profile?.legalEntityId !== activeWorkspace.legalEntityId || !profile) {
+  if (
+    !activeWorkspace ||
+    profile?.jurisdiction !== "VN" ||
+    profile.legalEntityId !== activeWorkspace.legalEntityId
+  ) {
     return (
       <p className="container py-8" role="alert">
         {t("accounting.operations.accessDenied")}

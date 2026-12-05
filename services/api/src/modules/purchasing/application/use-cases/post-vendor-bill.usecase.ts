@@ -5,6 +5,7 @@ import {
   type UseCaseError,
   ConflictError,
   NotFoundError,
+  ForbiddenError,
   ValidationError,
   err,
   ok,
@@ -19,6 +20,7 @@ import type {
 import { PurchasingSettingsAggregate } from "../../domain/settings.aggregate";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import { getIdempotentResult, storeIdempotentResult } from "./idempotency";
+import { purchasingLedgerContext } from "../statutory-ledger-context";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
 import { resolveAccountForLine } from "./purchasing-bill.deps";
 
@@ -85,7 +87,7 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
 
     if (currency === "VND") {
       const ledger = await this.services.accounting.getSetupStatus.getStatus(tenantId);
-      if (ledger.settings?.reportingProfile) {
+      if (ledger.settings?.reportingProfile?.jurisdiction === "VN") {
         return err(new ConflictError("Use Vietnamese supplier posting for this pilot bill."));
       }
     }
@@ -129,6 +131,13 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       debitBuckets.set(resolved, (debitBuckets.get(resolved) ?? 0) + amount);
     }
 
+    const ledgerCtx = await purchasingLedgerContext(ctx, this.services);
+    if (!ledgerCtx) {
+      return err(
+        new ForbiddenError("This workspace does not belong to the accounting legal entity.")
+      );
+    }
+
     const createInput: CreateJournalEntryInput = {
       postingDate: billDate,
       memo: `Vendor Bill ${vendorBill.billNumber ?? vendorBill.id} posted`,
@@ -151,7 +160,10 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       sourceRef: vendorBill.billNumber ?? undefined,
     };
 
-    const created = await this.services.accounting.createJournalEntry.execute(createInput, ctx);
+    const created = await this.services.accounting.createJournalEntry.execute(
+      createInput,
+      ledgerCtx
+    );
     if ("error" in created) {
       return err(created.error);
     }
@@ -159,7 +171,7 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
     const postInput: PostJournalEntryInput = {
       entryId: created.value.entry.id,
     };
-    const posted = await this.services.accounting.postJournalEntry.execute(postInput, ctx);
+    const posted = await this.services.accounting.postJournalEntry.execute(postInput, ledgerCtx);
     if ("error" in posted) {
       return err(posted.error);
     }

@@ -2903,6 +2903,18 @@
       "openingApproved": "Opening balances posted",
       "approvalReference": "Journal entry reference {{id}}"
     },
+    "germanProfile": {
+      "title": "German ledger (SKR03)",
+      "description": "Use the DATEV SKR03 chart of accounts for a German company bookkeeping in EUR.",
+      "unavailable": "This profile requires Accounting to be enabled for a German company using EUR.",
+      "fiscalYear": "Fiscal year",
+      "fixedSettings": "EUR · Fiscal year {{year}} starts on 1 January · Period locking enabled",
+      "confirmAccountant": "The company’s accountant or tax adviser confirmed double-entry bookkeeping with SKR03 for fiscal year {{year}}.",
+      "next": "Corely creates the SKR03 chart and monthly periods for {{year}}. Next, review and approve the opening balances.",
+      "openingDescription": "Review and post the opening balance sheet (Eröffnungsbilanz) for the German ledger.",
+      "openingDenied": "Opening balances are available to accountants with setup permission on the active German ledger.",
+      "importHint": "Paste tab-separated rows from your spreadsheet without a header. Amounts are positive euro values with up to two decimals and no thousands separators."
+    },
     "entryStatus": {
       "draft": "Draft",
       "posted": "Posted",
