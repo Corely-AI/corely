@@ -5,6 +5,7 @@ import type {
   PurchaseOrderTotals,
   BillPayment,
 } from "./purchasing.types";
+import { activeBillPayments } from "./purchasing.types";
 
 type LineItemAmount = {
   quantity: number;
@@ -39,7 +40,10 @@ export const calculateVendorBillTotals = (
     throw new ValidationError("VND supplier lines require whole quantities and whole-đồng prices.");
   }
   const base = calculatePurchaseOrderTotals(lineItems);
-  const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const paidCents = activeBillPayments(payments).reduce(
+    (sum, payment) => sum + payment.amountCents,
+    0
+  );
   if (
     amountScale === 0 &&
     (!Number.isSafeInteger(base.totalCents) || !Number.isSafeInteger(paidCents))

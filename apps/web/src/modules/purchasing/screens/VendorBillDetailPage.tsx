@@ -3,7 +3,16 @@ import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-l
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Save, Check, Upload, CreditCard, XCircle, ExternalLink } from "lucide-react";
+import {
+  ArrowLeft,
+  Save,
+  Check,
+  Upload,
+  CreditCard,
+  XCircle,
+  ExternalLink,
+  Undo2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { Button } from "@corely/ui";
@@ -18,6 +27,10 @@ import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-car
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import {
+  VendorBillCorrectionStatus,
+  type VendorBillCorrection,
+} from "../components/vendor-bill-correction-dialog";
 import {
   canRecordVendorBillPayment,
   formatVendorBillMoney,
@@ -45,6 +58,7 @@ export default function VendorBillDetailPage() {
     currency: "",
   });
   const [dirty, setDirty] = useState(false);
+  const [correction, setCorrection] = useState<VendorBillCorrection | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: billQueryKey,
@@ -204,6 +218,9 @@ export default function VendorBillDetailPage() {
       data.totals.totalCents > 0
     );
   const supplierOptions = suppliers?.suppliers ?? [];
+  // Posted bills on a statutory ledger are corrected by reversal: payments first, then the bill.
+  const correctable = canWrite && data.correctionByReversal === true;
+  const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
@@ -263,6 +280,16 @@ export default function VendorBillDetailPage() {
               {t("purchasing.actions.recordPayment")}
             </Button>
           )}
+          {correctable && data.status === "POSTED" && !hasActivePayments && (
+            <Button
+              variant="ghost"
+              disabled={pending}
+              onClick={() => setCorrection({ kind: "bill" })}
+            >
+              <Undo2 className="h-4 w-4" />
+              {t("purchasing.vendorBills.correction.correctBill")}
+            </Button>
+          )}
           {canWrite && (data.status === "DRAFT" || data.status === "APPROVED") && (
             <Button variant="ghost" disabled={pending} onClick={() => voidBill.mutate()}>
               <XCircle className="h-4 w-4" />
@@ -292,6 +319,17 @@ export default function VendorBillDetailPage() {
           onRetry={() => void moneyBasis.refetch()}
         />
       )}
+      <VendorBillCorrectionStatus
+        bill={data}
+        paymentsFirst={correctable && hasActivePayments}
+        correction={correction}
+        onClose={(corrected) => {
+          setCorrection(null);
+          if (corrected) {
+            void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] });
+          }
+        }}
+      />
       {importedDraft && (dirty || !savedBillComplete) && (
         <p className="text-sm text-muted-foreground">{t("purchasing.invoiceEmail.reviewHint")}</p>
       )}
@@ -447,6 +485,11 @@ export default function VendorBillDetailPage() {
           <VendorBillSettlement
             bill={data}
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}
+            onReversePayment={
+              correctable && !pending
+                ? (paymentId) => setCorrection({ kind: "payment", paymentId })
+                : undefined
+            }
           />
         </div>
       </div>

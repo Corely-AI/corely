@@ -3665,6 +3665,24 @@
       "promptPo": "Redigere un ordine di acquisto per 50 laptop da Dell",
       "promptPoLabel": "Progetto di PO",
       "placeholder": "Chiedi qualsiasi cosa all'assistente agli acquisti..."
+    },
+    "vendorBills": {
+      "correction": {
+        "correctBill": "Correggi fattura",
+        "correctBillTitle": "Correggi fattura registrata",
+        "correctBillDescription": "La registrazione della fattura viene stornata alla data di storno e la fattura viene annullata. La registrazione originale resta nel libro giornale.",
+        "correctBillConfirm": "Storna e annulla",
+        "reversePayment": "Storna pagamento",
+        "reversePaymentTitle": "Storna pagamento",
+        "reversePaymentDescription": "La registrazione del pagamento viene stornata alla data di storno e l'importo torna dovuto. Il pagamento resta registrato come stornato.",
+        "reversePaymentConfirm": "Storna pagamento",
+        "reversalDate": "Data di storno",
+        "reason": "Motivo",
+        "reasonPlaceholder": "Ad esempio: il fornitore ha emesso una nota di credito",
+        "paymentsFirst": "Per correggere questa fattura, storna prima i suoi pagamenti.",
+        "reversed": "Stornato",
+        "reversalJournal": "Registrazione di storno"
+      }
     }
   },
   "workspace": {

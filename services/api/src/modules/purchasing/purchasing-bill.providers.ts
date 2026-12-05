@@ -37,6 +37,7 @@ import { GetVendorBillUseCase } from "./application/use-cases/get-vendor-bill.us
 import { ListVendorBillsUseCase } from "./application/use-cases/list-vendor-bills.usecase";
 import { RecordBillPaymentUseCase } from "./application/use-cases/record-bill-payment.usecase";
 import { ListBillPaymentsUseCase } from "./application/use-cases/list-bill-payments.usecase";
+import { ReverseBillPaymentUseCase } from "./application/use-cases/reverse-bill-payment.usecase";
 import { GetPurchasingSettingsUseCase } from "./application/use-cases/get-purchasing-settings.usecase";
 import { UpdatePurchasingSettingsUseCase } from "./application/use-cases/update-purchasing-settings.usecase";
 import { ListAccountMappingsUseCase } from "./application/use-cases/list-account-mappings.usecase";
@@ -200,6 +201,49 @@ export const purchasingBillProviders: Provider[] = [
     ],
   },
   {
+    provide: ReverseBillPaymentUseCase,
+    useFactory: (
+      billRepo: PrismaVendorBillRepository,
+      paymentRepo: PrismaBillPaymentRepository,
+      settingsRepo: PrismaPurchasingSettingsRepository,
+      idempotency: IdempotencyStoragePort,
+      idGen: IdGeneratorPort,
+      clock: ClockPort,
+      accounting: AccountingApplication,
+      audit: AuditPort,
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort,
+      unitOfWork: UnitOfWorkPort
+    ) =>
+      new ReverseBillPaymentUseCase({
+        workspaces,
+        unitOfWork,
+        logger: new NestLoggerAdapter(),
+        billRepo,
+        paymentRepo,
+        settingsRepo,
+        idempotency,
+        idGenerator: idGen,
+        clock,
+        accounting,
+        audit,
+        vietnamesePosting,
+      }),
+    inject: [
+      VENDOR_BILL_REPO,
+      BILL_PAYMENT_REPO,
+      PURCHASING_SETTINGS_REPO,
+      IDEMPOTENCY_STORAGE_PORT_TOKEN,
+      ID_GENERATOR_TOKEN,
+      CLOCK_PORT_TOKEN,
+      AccountingApplication,
+      AUDIT_PORT,
+      VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
+      UNIT_OF_WORK,
+    ],
+  },
+  {
     provide: ListBillPaymentsUseCase,
     useFactory: (
       billRepo: PrismaVendorBillRepository,
@@ -254,6 +298,7 @@ export const purchasingBillProviders: Provider[] = [
       listVendorBills: ListVendorBillsUseCase,
       recordBillPayment: RecordBillPaymentUseCase,
       listBillPayments: ListBillPaymentsUseCase,
+      reverseBillPayment: ReverseBillPaymentUseCase,
       getSettings: GetPurchasingSettingsUseCase,
       updateSettings: UpdatePurchasingSettingsUseCase,
       listAccountMappings: ListAccountMappingsUseCase,
@@ -280,6 +325,7 @@ export const purchasingBillProviders: Provider[] = [
         listVendorBills,
         recordBillPayment,
         listBillPayments,
+        reverseBillPayment,
         getSettings,
         updateSettings,
         listAccountMappings,
@@ -306,6 +352,7 @@ export const purchasingBillProviders: Provider[] = [
       ListVendorBillsUseCase,
       RecordBillPaymentUseCase,
       ListBillPaymentsUseCase,
+      ReverseBillPaymentUseCase,
       GetPurchasingSettingsUseCase,
       UpdatePurchasingSettingsUseCase,
       ListAccountMappingsUseCase,

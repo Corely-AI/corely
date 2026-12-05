@@ -44,7 +44,8 @@ export class VoidVendorBillUseCase extends BaseUseCase<VoidVendorBillInput, Void
       return err(new NotFoundError("Vendor bill not found"));
     }
 
-    if (vendorBill.status === "POSTED" && vendorBill.postedJournalEntryId) {
+    const posted = ["POSTED", "PARTIALLY_PAID", "PAID"].includes(vendorBill.status);
+    if (posted && vendorBill.postedJournalEntryId) {
       const corrected = await this.voidByReversal(vendorBill, input, ctx);
       if (corrected) {
         return corrected;
@@ -71,7 +72,8 @@ export class VoidVendorBillUseCase extends BaseUseCase<VoidVendorBillInput, Void
   }
 
   /**
-   * Purchasing-owned correction for a posted, unpaid bill on a statutory ledger: reverses the
+   * Purchasing-owned correction for a posted bill on a statutory ledger whose payments (if any)
+   * have all been reversed (see ReverseBillPaymentUseCase): reverses the
    * source-managed bill journal and voids the bill in one transaction. Returns null when the
    * tenant has no statutory ledger, so the existing rule (posted bills cannot be voided) applies.
    */
@@ -110,11 +112,11 @@ export class VoidVendorBillUseCase extends BaseUseCase<VoidVendorBillInput, Void
           tx
         );
         const journalEntryId = bill?.postedJournalEntryId;
+        if (bill?.hasActivePayments()) {
+          throw new ConflictError("Reverse the bill's payments before correcting the bill.");
+        }
         if (!bill || bill.status !== "POSTED" || !journalEntryId) {
           throw new ConflictError("The vendor bill changed. Reload it before correcting it.");
-        }
-        if (bill.payments.length > 0) {
-          throw new ConflictError("Bills with recorded payments cannot be corrected by reversal.");
         }
         const reversed = await this.services.accounting.reverseJournalEntry.execute(
           {

@@ -3670,6 +3670,24 @@
       "promptPo": "Przygotuj zamówienie zakupu na 50 laptopów firmy Dell",
       "promptPoLabel": "Projekt PO",
       "placeholder": "Zapytaj asystenta ds. zakupów o wszystko..."
+    },
+    "vendorBills": {
+      "correction": {
+        "correctBill": "Skoryguj fakturę",
+        "correctBillTitle": "Skoryguj zaksięgowaną fakturę",
+        "correctBillDescription": "Księgowanie faktury zostanie wystornowane w dniu storna, a faktura unieważniona. Pierwotny zapis pozostaje w dzienniku.",
+        "correctBillConfirm": "Wystornuj i unieważnij",
+        "reversePayment": "Wystornuj płatność",
+        "reversePaymentTitle": "Wystornuj płatność",
+        "reversePaymentDescription": "Księgowanie płatności zostanie wystornowane w dniu storna, a kwota znów będzie należna. Płatność pozostaje w rejestrze jako wystornowana.",
+        "reversePaymentConfirm": "Wystornuj płatność",
+        "reversalDate": "Data storna",
+        "reason": "Powód",
+        "reasonPlaceholder": "Na przykład: dostawca wystawił fakturę korygującą",
+        "paymentsFirst": "Aby skorygować tę fakturę, najpierw wystornuj jej płatności.",
+        "reversed": "Wystornowano",
+        "reversalJournal": "Zapis storna"
+      }
     }
   },
   "workspace": {

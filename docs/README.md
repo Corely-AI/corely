@@ -18,6 +18,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 - [Corely user guides](../docs-site/README.md) serve as the source for the public manual in all ten app languages.
 - [Accounting user manual and pilot integration](./tasks/663-vietnamese-accounting-pilot.md)
 - [German accounting profile (SKR03)](./tasks/683-german-accounting-profile.md) — EUR ledger setup for German companies and its limits
+- [Correcting posted vendor bills on a statutory ledger](./tasks/686-vendor-bill-corrections.md) — payment reversal and void with a reason
 
 ## Engineering workflow
 

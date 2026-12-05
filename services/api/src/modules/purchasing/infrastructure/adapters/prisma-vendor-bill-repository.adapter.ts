@@ -281,6 +281,9 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       recordedAt: payment.recordedAt,
       recordedByUserId: payment.recordedByUserId ?? null,
       journalEntryId: payment.journalEntryId ?? null,
+      reversedAt: payment.reversedAt ?? null,
+      reversalJournalEntryId: payment.reversalJournalEntryId ?? null,
+      reversalReason: payment.reversalReason ?? null,
     }));
 
     return new VendorBillAggregate({

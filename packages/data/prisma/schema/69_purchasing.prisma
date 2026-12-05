@@ -163,6 +163,10 @@ model BillPayment {
   recordedAt       DateTime          @default(now()) @db.Timestamptz(6)
   recordedByUserId String?
   journalEntryId   String?
+  /// Set when Purchasing reversed the payment journal to correct a statutory ledger.
+  reversedAt             DateTime? @db.Timestamptz(6)
+  reversalJournalEntryId String?
+  reversalReason         String?   @db.VarChar(300)
 
   vendorBill VendorBill @relation(fields: [vendorBillId], references: [id], onDelete: Cascade)
 

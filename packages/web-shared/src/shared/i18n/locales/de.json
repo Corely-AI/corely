@@ -4594,6 +4594,22 @@
       "emptyDescription": "Erstelle eine Rechnung oder leite eine Rechnung per E-Mail weiter.",
       "columns": {
         "number": "Rechnungsnummer"
+      },
+      "correction": {
+        "correctBill": "Rechnung korrigieren",
+        "correctBillTitle": "Gebuchte Rechnung korrigieren",
+        "correctBillDescription": "Die Buchung der Rechnung wird zum Stornodatum storniert und die Rechnung ungültig gemacht. Die ursprüngliche Buchung bleibt im Journal.",
+        "correctBillConfirm": "Stornieren und ungültig machen",
+        "reversePayment": "Zahlung stornieren",
+        "reversePaymentTitle": "Zahlung stornieren",
+        "reversePaymentDescription": "Die Zahlungsbuchung wird zum Stornodatum storniert und der Betrag ist wieder offen. Die Zahlung bleibt als storniert erhalten.",
+        "reversePaymentConfirm": "Zahlung stornieren",
+        "reversalDate": "Stornodatum",
+        "reason": "Grund",
+        "reasonPlaceholder": "Zum Beispiel: Der Lieferant hat eine Gutschrift ausgestellt",
+        "paymentsFirst": "Storniere zuerst die Zahlungen, um diese Rechnung zu korrigieren.",
+        "reversed": "Storniert",
+        "reversalJournal": "Stornobuchung"
       }
     },
     "fields": {

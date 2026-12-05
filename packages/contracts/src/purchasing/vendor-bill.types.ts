@@ -50,6 +50,10 @@ export const BillPaymentSchema = z.object({
   recordedAt: utcInstantSchema,
   recordedByUserId: z.string().nullable().optional(),
   journalEntryId: z.string().nullable().optional(),
+  /** Set when Purchasing reversed the payment journal; a reversed payment no longer counts. */
+  reversedAt: utcInstantSchema.nullable().optional(),
+  reversalJournalEntryId: z.string().nullable().optional(),
+  reversalReason: z.string().nullable().optional(),
 });
 export type BillPaymentDto = z.infer<typeof BillPaymentSchema>;
 
@@ -82,5 +86,11 @@ export const VendorBillDtoSchema = z.object({
   payments: z.array(BillPaymentSchema).optional(),
   possibleDuplicateOfBillId: z.string().nullable().optional(),
   duplicateScore: z.number().min(0).max(1).nullable().optional(),
+  /**
+   * True when the bill is posted on a statutory ledger owned by this workspace, so it is corrected
+   * by reversing its journals (void with a reason, reverse payment) instead of being edited.
+   * Only returned by the vendor-bill detail read.
+   */
+  correctionByReversal: z.boolean().optional(),
 });
 export type VendorBillDto = z.infer<typeof VendorBillDtoSchema>;

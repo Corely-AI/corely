@@ -3665,6 +3665,24 @@
       "promptPo": "Rédiger un bon de commande pour 50 ordinateurs portables de Dell",
       "promptPoLabel": "Brouillon de bon de commande",
       "placeholder": "Demandez n'importe quoi à l'assistante d'achat..."
+    },
+    "vendorBills": {
+      "correction": {
+        "correctBill": "Corriger la facture",
+        "correctBillTitle": "Corriger une facture comptabilisée",
+        "correctBillDescription": "L'écriture de la facture est contrepassée à la date d'extourne et la facture est annulée. L'écriture d'origine reste dans le journal.",
+        "correctBillConfirm": "Contrepasser et annuler",
+        "reversePayment": "Contrepasser le paiement",
+        "reversePaymentTitle": "Contrepasser le paiement",
+        "reversePaymentDescription": "L'écriture du paiement est contrepassée à la date d'extourne et le montant redevient dû. Le paiement reste enregistré comme contrepassé.",
+        "reversePaymentConfirm": "Contrepasser le paiement",
+        "reversalDate": "Date d'extourne",
+        "reason": "Motif",
+        "reasonPlaceholder": "Par exemple : le fournisseur a émis un avoir",
+        "paymentsFirst": "Pour corriger cette facture, contrepassez d'abord ses paiements.",
+        "reversed": "Contrepassé",
+        "reversalJournal": "Écriture d'extourne"
+      }
     }
   },
   "workspace": {

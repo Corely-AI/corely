@@ -29,6 +29,7 @@ import { PostVendorBillUseCase } from "../application/use-cases/post-vendor-bill
 import type { VendorBillDeps } from "../application/use-cases/purchasing-bill.deps";
 import type { PaymentDeps } from "../application/use-cases/purchasing-payment.deps";
 import { RecordBillPaymentUseCase } from "../application/use-cases/record-bill-payment.usecase";
+import { ReverseBillPaymentUseCase } from "../application/use-cases/reverse-bill-payment.usecase";
 import { VoidVendorBillUseCase } from "../application/use-cases/void-vendor-bill.usecase";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { PurchasingSettingsAggregate } from "../domain/settings.aggregate";
@@ -63,7 +64,7 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     vi.stubEnv("DATABASE_URL", database);
     prisma = new PrismaService();
     await prisma.$connect();
-  });
+  }, 30_000);
 
   afterAll(async () => {
     const where = { tenantId };
@@ -83,7 +84,7 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     vi.unstubAllEnvs();
   });
 
-  it("posts, pays and corrects German bills atomically", async () => {
+  it("posts, pays, reverses payments and corrects German bills atomically", async () => {
     const uow = new PrismaUnitOfWork(prisma);
     const accountingDeps = {
       uow,
@@ -187,6 +188,7 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     const post = new PostVendorBillUseCase(billDeps);
     const pay = new RecordBillPaymentUseCase(paymentDeps);
     const voidBill = new VoidVendorBillUseCase(billDeps);
+    const reversePayment = new ReverseBillPaymentUseCase(paymentDeps);
 
     const createBill = async (billNumber: string, billDate: string) => {
       const bill = VendorBillAggregate.createDraft({
@@ -283,15 +285,97 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     expect(original.reversedByEntryId).toBeTruthy();
     expect(await journals()).toBe(4);
 
-    // Paid bills stay posted; their payments have no correction path yet.
+    // A paid bill is corrected by reversing its payments first; Accounting cannot reverse them.
+    const paymentId = paid.vendorBill.payments![0]!.id;
+    const paymentJournalId = paid.vendorBill.payments![0]!.journalEntryId!;
     expect(
       await voidBill.execute(
         { vendorBillId: novemberBill.id, reason: "Supplier issued a credit note" },
         context
       )
-    ).toMatchObject({ error: {} });
-    expect((await billRepo.findById(tenantId, novemberBill.id, workspaceId))?.status).toBe(
-      "PARTIALLY_PAID"
+    ).toMatchObject({
+      error: { message: "Reverse the bill's payments before correcting the bill." },
+    });
+    expect(
+      await new ReverseJournalEntryUseCase(accountingDeps).execute(
+        { entryId: paymentJournalId, reversalDate: "2026-12-01", reversalMemo: "Direct" },
+        accountingContext
+      )
+    ).toMatchObject({ error: { message: "This journal entry is managed by Purchasing." } });
+    expect(await journals()).toBe(4);
+
+    const reversal = {
+      vendorBillId: novemberBill.id,
+      paymentId,
+      reason: "Payment was booked to the wrong bill",
+      idempotencyKey: "de-payment-reversal-1",
+    };
+    // A reversal dated in a closed month, or a failed persistence step, leaves nothing behind.
+    const closedAgain = unwrap(
+      await new ClosePeriodUseCase(accountingDeps).execute(
+        { periodId: november!.id, reason: "Closed fixture month again" },
+        accountingContext
+      )
     );
-  });
+    expect(closedAgain.period.status).toBe("Closed");
+    expect(
+      await reversePayment.execute({ ...reversal, reversalDate: "2026-11-28" }, context)
+    ).toMatchObject({ error: { message: "The posting period is closed." } });
+    const failReversalAudit = vi
+      .spyOn(audit, "log")
+      .mockRejectedValueOnce(new Error("Fixture reversal audit failure"));
+    await expect(reversePayment.execute(reversal, context)).rejects.toThrow(/audit failure/);
+    failReversalAudit.mockRestore();
+    expect(await journals()).toBe(4);
+    expect(
+      (await prisma.journalEntry.findUniqueOrThrow({ where: { id: paymentJournalId } }))
+        .reversedByEntryId
+    ).toBeNull();
+    expect((await paymentRepo.findById(tenantId, paymentId))?.reversedAt).toBeNull();
+
+    const reopened = unwrap(await reversePayment.execute(reversal, context));
+    expect(unwrap(await reversePayment.execute(reversal, context))).toEqual(reopened);
+    expect(reopened.vendorBill).toMatchObject({
+      status: "POSTED",
+      totals: { paidCents: 0, dueCents: 11_900 },
+    });
+    expect(reopened.vendorBill.payments).toEqual([
+      expect.objectContaining({
+        id: paymentId,
+        reversalReason: "Payment was booked to the wrong bill",
+        reversalJournalEntryId: expect.any(String),
+        reversedAt: now.toISOString(),
+      }),
+    ]);
+    expect(
+      (await prisma.journalEntry.findUniqueOrThrow({ where: { id: paymentJournalId } }))
+        .reversedByEntryId
+    ).toBe(reopened.vendorBill.payments![0]!.reversalJournalEntryId);
+    expect(await journals()).toBe(5);
+    expect(
+      await reversePayment.execute({ ...reversal, idempotencyKey: undefined }, context)
+    ).toMatchObject({ error: { code: "CONFLICT" } });
+    expect(
+      await prisma.auditLog.count({
+        where: { tenantId, action: "purchasing.bill.payment.reversed", entityId: novemberBill.id },
+      })
+    ).toBe(1);
+
+    // With every payment reversed, the bill itself is corrected by reversal.
+    const voided = unwrap(
+      await voidBill.execute(
+        { vendorBillId: novemberBill.id, reason: "Supplier issued a credit note" },
+        context
+      )
+    );
+    expect(voided.vendorBill.status).toBe("VOID");
+    expect(
+      (
+        await prisma.journalEntry.findUniqueOrThrow({
+          where: { id: posted.vendorBill.postedJournalEntryId! },
+        })
+      ).reversedByEntryId
+    ).toBeTruthy();
+    expect(await journals()).toBe(6);
+  }, 60_000);
 });

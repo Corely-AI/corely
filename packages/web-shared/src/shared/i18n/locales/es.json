@@ -3665,6 +3665,24 @@
       "promptPo": "Redactar una orden de compra para 50 computadoras portátiles de Dell",
       "promptPoLabel": "Borrador de orden de compra",
       "placeholder": "Pregúntale cualquier cosa al asistente de compras..."
+    },
+    "vendorBills": {
+      "correction": {
+        "correctBill": "Corregir factura",
+        "correctBillTitle": "Corregir factura contabilizada",
+        "correctBillDescription": "El asiento de la factura se revierte en la fecha de reversión y la factura se anula. El asiento original permanece en el libro.",
+        "correctBillConfirm": "Revertir y anular",
+        "reversePayment": "Revertir pago",
+        "reversePaymentTitle": "Revertir pago",
+        "reversePaymentDescription": "El asiento del pago se revierte en la fecha de reversión y el importe vuelve a estar pendiente. El pago queda registrado como revertido.",
+        "reversePaymentConfirm": "Revertir pago",
+        "reversalDate": "Fecha de reversión",
+        "reason": "Motivo",
+        "reasonPlaceholder": "Por ejemplo: el proveedor emitió una nota de crédito",
+        "paymentsFirst": "Para corregir esta factura, revierta primero sus pagos.",
+        "reversed": "Revertido",
+        "reversalJournal": "Asiento de reversión"
+      }
     }
   },
   "workspace": {

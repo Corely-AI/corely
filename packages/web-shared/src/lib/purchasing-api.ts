@@ -26,6 +26,8 @@ import type {
   ApproveVendorBillOutput,
   PostVendorBillOutput,
   VoidVendorBillOutput,
+  ReverseBillPaymentInput,
+  ReverseBillPaymentOutput,
   ListVendorBillsInput,
   ListVendorBillsOutput,
   RecordBillPaymentInput,
@@ -297,12 +299,19 @@ export class PurchasingApi {
     return result.vendorBill;
   }
 
-  async voidVendorBill(vendorBillId: string): Promise<VendorBillDto> {
+  /**
+   * Voids a draft or approved bill. For a posted bill on a statutory ledger, pass a correction
+   * `reason` (and optionally `reversalDate`): the bill journal is reversed and the bill voided.
+   */
+  async voidVendorBill(
+    vendorBillId: string,
+    correction?: { reason: string; reversalDate?: string; idempotencyKey?: string }
+  ): Promise<VendorBillDto> {
     const result = await apiClient.post<VoidVendorBillOutput>(
       `/purchasing/vendor-bills/${vendorBillId}/void`,
-      {},
+      correction ? { reason: correction.reason, reversalDate: correction.reversalDate } : {},
       {
-        idempotencyKey: apiClient.generateIdempotencyKey(),
+        idempotencyKey: correction?.idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),
       }
     );
@@ -363,6 +372,20 @@ export class PurchasingApi {
       input,
       {
         idempotencyKey: input.idempotencyKey || apiClient.generateIdempotencyKey(),
+        correlationId: apiClient.generateCorrelationId(),
+      }
+    );
+    return result.vendorBill;
+  }
+
+  /** Reverses a recorded payment on a statutory ledger and makes its amount due again. */
+  async reverseBillPayment(input: ReverseBillPaymentInput): Promise<VendorBillDto> {
+    const { vendorBillId, paymentId, idempotencyKey, ...body } = input;
+    const result = await apiClient.post<ReverseBillPaymentOutput>(
+      `/purchasing/vendor-bills/${vendorBillId}/payments/${paymentId}/reverse`,
+      body,
+      {
+        idempotencyKey: idempotencyKey || apiClient.generateIdempotencyKey(),
         correlationId: apiClient.generateCorrelationId(),
       }
     );
