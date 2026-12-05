@@ -17,6 +17,8 @@ import {
 import { FixedClock, NoopLogger, unwrap } from "@corely/kernel";
 import { PrismaPartyQueryAdapter } from "../../party/infrastructure/prisma/prisma-party-query.adapter";
 import { SetupAccountingUseCase } from "../application/use-cases/setup-accounting.usecase";
+import { CreateJournalEntryUseCase } from "../application/use-cases/create-journal-entry.usecase";
+import { PostJournalEntryUseCase } from "../application/use-cases/post-journal-entry.usecase";
 import { UpdateAccountingSettingsUseCase } from "../application/use-cases/update-accounting-settings.usecase";
 import {
   PrismaAccountingPeriodRepository,
@@ -131,6 +133,8 @@ describe.skipIf(!enabled)("German Accounting setup in PostgreSQL", () => {
       AR: "1400",
       AP: "1600",
       InputVat: "1576",
+      COGS: "3200",
+      Inventory: "3980",
       OutputVat: "1776",
       Revenue: "8400",
       OperatingExpense: "4900",
@@ -253,5 +257,62 @@ describe.skipIf(!enabled)("German Accounting setup in PostgreSQL", () => {
     });
     expect(entry).toMatchObject({ status: "Posted", memo: "Eröffnungsbilanz" });
     expect(entry.lines.every((line) => line.currency === "EUR")).toBe(true);
+  });
+
+  it("opens the next fiscal year on first posting and keeps earlier years closed", async () => {
+    const { ctx, input } = fixture(2025);
+    const ledger = unwrap(await new SetupAccountingUseCase(repositories()).execute(input, ctx));
+    const bank = ledger.accounts.find((account) => account.systemAccountKey === "Bank");
+    const capital = ledger.accounts.find((account) => account.systemAccountKey === "OwnersEquity");
+    if (!bank || !capital) {
+      throw new Error("Expected SKR03 bank and capital accounts");
+    }
+    const uow = new PrismaUnitOfWork(prisma);
+    const deps = {
+      ...repositories(),
+      uow,
+      commands: new PrismaIdempotencyAdapter(prisma),
+      ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, uow),
+      entryRepo: new PrismaJournalEntryRepository(prisma),
+    };
+    const draft = (postingDate: string) =>
+      new CreateJournalEntryUseCase(deps).execute(
+        {
+          postingDate,
+          memo: "Einlage",
+          lines: [
+            { ledgerAccountId: bank.id, direction: "Debit", amountCents: 10_000, currency: "EUR" },
+            {
+              ledgerAccountId: capital.id,
+              direction: "Credit",
+              amountCents: 10_000,
+              currency: "EUR",
+            },
+          ],
+        },
+        ctx
+      );
+    const created = unwrap(await draft("2026-02-10"));
+    const posted = unwrap(
+      await new PostJournalEntryUseCase(deps).execute({ entryId: created.entry.id }, ctx)
+    );
+    expect(posted.entry.status).toBe("Posted");
+
+    const where = { tenantId: ctx.tenantId };
+    expect(await prisma.accountingPeriod.count({ where })).toBe(24);
+    expect(
+      await prisma.accountingPeriod.findFirst({
+        where: { ...where, startDate: new Date("2026-02-01") },
+      })
+    ).toMatchObject({ name: "Februar 2026", fiscalYearId: "FY2026" });
+    expect(
+      await prisma.auditLog.count({ where: { ...where, action: "accounting.fiscal-year.opened" } })
+    ).toBe(1);
+
+    const early = unwrap(await draft("2024-12-31"));
+    expect(
+      await new PostJournalEntryUseCase(deps).execute({ entryId: early.entry.id }, ctx)
+    ).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(await prisma.accountingPeriod.count({ where })).toBe(24);
   });
 });

@@ -10,6 +10,7 @@ import type { PurchasingSettingsRepositoryPort } from "../ports/settings-reposit
 import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotency-storage.port";
 import type { AccountingApplication } from "../../../accounting/application/accounting.application";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
+import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 
 export type PaymentDeps = {
   logger: LoggerPort;
@@ -22,4 +23,5 @@ export type PaymentDeps = {
   accounting: AccountingApplication;
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
+  workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };

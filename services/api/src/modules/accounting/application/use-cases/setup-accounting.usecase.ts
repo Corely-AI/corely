@@ -34,7 +34,8 @@ import { LedgerAccountAggregate } from "../../domain/ledger-account.aggregate";
 import { AccountingPeriodAggregate } from "../../domain/accounting-period.aggregate";
 import { getCoaTemplate } from "../../domain/coa-templates";
 import { VIETNAMESE_TT133_SERVICE_CHART } from "../../domain/vietnamese-tt133-chart";
-import { GERMAN_SKR03_SERVICE_CHART, germanPeriodName } from "../../domain/german-skr03-chart";
+import { GERMAN_SKR03_SERVICE_CHART } from "../../domain/german-skr03-chart";
+import { createProfileYearPeriods } from "../../domain/profile-periods";
 import type { TemplateAccount } from "../../domain/accounting.types";
 
 const PROFILE_CHART: Record<
@@ -43,14 +44,6 @@ const PROFILE_CHART: Record<
 > = {
   VN: VIETNAMESE_TT133_SERVICE_CHART,
   DE: GERMAN_SKR03_SERVICE_CHART,
-};
-
-const PROFILE_PERIOD_NAME: Record<
-  AccountingReportingProfile["jurisdiction"],
-  (year: number, monthIndex: number) => string
-> = {
-  VN: (year, monthIndex) => `Tháng ${monthIndex + 1}/${year}`,
-  DE: germanPeriodName,
 };
 
 const PROFILE_ACTIVATION_AUDIT: Record<AccountingReportingProfile["jurisdiction"], string> = {
@@ -116,7 +109,13 @@ export class SetupAccountingUseCase extends BaseUseCase<
       })
     );
     const periods = reportingProfile
-      ? this.generateProfilePeriods(tenantId, reportingProfile, now)
+      ? createProfileYearPeriods({
+          tenantId,
+          jurisdiction: reportingProfile.jurisdiction,
+          year: reportingProfile.fiscalYear,
+          newId: () => this.deps.idGenerator.newId(),
+          now,
+        })
       : this.generatePeriodsForCurrentYear(tenantId, input.fiscalYearStartMonthDay, now);
 
     const created = await this.deps.uow.withinTransaction(async (tx) => {
@@ -263,26 +262,6 @@ export class SetupAccountingUseCase extends BaseUseCase<
       periods: periods.map(mapPeriodToDto),
       accounts: accounts.accounts.map(mapAccountToDto),
     };
-  }
-
-  private generateProfilePeriods(
-    tenantId: string,
-    profile: AccountingReportingProfile,
-    now: Date
-  ): AccountingPeriodAggregate[] {
-    const year = profile.fiscalYear;
-    const periodName = PROFILE_PERIOD_NAME[profile.jurisdiction];
-    return Array.from({ length: 12 }, (_, month) =>
-      AccountingPeriodAggregate.create({
-        id: this.deps.idGenerator.newId(),
-        tenantId,
-        fiscalYearId: `FY${year}`,
-        name: periodName(year, month),
-        startDate: new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10),
-        endDate: new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10),
-        now,
-      })
-    );
   }
 
   private generatePeriodsForCurrentYear(

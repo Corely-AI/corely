@@ -40,7 +40,8 @@ const setupFormSchema = z.object({
 });
 
 const currentYear = new Date().getFullYear();
-const germanFiscalYears = [currentYear - 1, currentYear, currentYear + 1];
+// Later fiscal years open automatically when the first entry is posted in them.
+const germanFiscalYears = [currentYear - 1, currentYear];
 
 type SetupFormData = z.infer<typeof setupFormSchema>;
 

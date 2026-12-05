@@ -6,6 +6,7 @@ import {
   ConflictError,
   ValidationError,
   NotFoundError,
+  ForbiddenError,
   err,
   ok,
   parseLocalDate,
@@ -20,6 +21,7 @@ import type {
 import { PurchasingSettingsAggregate } from "../../domain/settings.aggregate";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import { getIdempotentResult, storeIdempotentResult } from "./idempotency";
+import { purchasingLedgerContext } from "../statutory-ledger-context";
 import type { PaymentDeps } from "./purchasing-payment.deps";
 import type { BillPayment } from "../../domain/purchasing.types";
 
@@ -132,6 +134,13 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       journalEntryId: null,
     };
 
+    const ledgerCtx = await purchasingLedgerContext(ctx, this.services);
+    if (!ledgerCtx) {
+      return err(
+        new ForbiddenError("This workspace does not belong to the accounting legal entity.")
+      );
+    }
+
     const createInput: CreateJournalEntryInput = {
       postingDate: paymentDate,
       memo: `Payment for Vendor Bill ${vendorBill.billNumber ?? vendorBill.id}`,
@@ -154,12 +163,15 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       sourceRef: vendorBill.billNumber ?? undefined,
     };
 
-    const created = await this.services.accounting.createJournalEntry.execute(createInput, ctx);
+    const created = await this.services.accounting.createJournalEntry.execute(
+      createInput,
+      ledgerCtx
+    );
     if ("error" in created) {
       return err(created.error);
     }
     const postInput: PostJournalEntryInput = { entryId: created.value.entry.id };
-    const posted = await this.services.accounting.postJournalEntry.execute(postInput, ctx);
+    const posted = await this.services.accounting.postJournalEntry.execute(postInput, ledgerCtx);
     if ("error" in posted) {
       return err(posted.error);
     }

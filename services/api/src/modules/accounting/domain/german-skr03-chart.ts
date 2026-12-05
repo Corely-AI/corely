@@ -40,6 +40,10 @@ export const GERMAN_SKR03_SERVICE_CHART: readonly TemplateAccount[] = [
   { code: "1776", name: "Umsatzsteuer 19 %", type: "Liability", systemAccountKey: "OutputVat" },
   { code: "1780", name: "Umsatzsteuer-Vorauszahlungen", type: "Liability" },
 
+  // Klasse 3 – Wareneingangs- und Bestandskonten
+  { code: "3200", name: "Wareneingang", type: "Expense", systemAccountKey: "COGS" },
+  { code: "3980", name: "Bestand Waren", type: "Asset", systemAccountKey: "Inventory" },
+
   // Klasse 4 – Betriebliche Aufwendungen
   { code: "4210", name: "Miete (unbewegliche Wirtschaftsgüter)", type: "Expense" },
   { code: "4360", name: "Versicherungen", type: "Expense" },

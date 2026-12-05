@@ -15,7 +15,8 @@ import {
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 const now = "2026-12-01T09:30:00.000Z";
-const year = new Date().getFullYear();
+const fixedNow = new Date("2026-06-15T10:00:00.000Z");
+const year = fixedNow.getUTCFullYear();
 const legalEntityId = "legal-workspace-a";
 
 const accounts: LedgerAccountDto[] = [
@@ -139,6 +140,7 @@ test("a German company activates the SKR03 ledger and reviews an EUR opening bal
     localStorage.setItem("Corely One ERP-language", language);
     localStorage.setItem("Corely One ERP-theme", JSON.stringify({ state: { theme: "light" } }));
   }, locale);
+  await page.clock.setFixedTime(fixedNow);
   const setupRequests = await germanAccountingTransport(page);
   await page.setViewportSize(
     locale === "vi" ? { width: 390, height: 844 } : { width: 1440, height: 1100 }

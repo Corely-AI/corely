@@ -25,6 +25,8 @@ describe("German SKR03 service chart", () => {
       RetainedEarnings: "0860:Equity",
       Revenue: "8400:Income",
       OperatingExpense: "4900:Expense",
+      COGS: "3200:Expense",
+      Inventory: "3980:Asset",
     });
   });
 
