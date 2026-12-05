@@ -151,5 +151,15 @@ describe.skipIf(!database)("Vietnamese supplier VAT review with PostgreSQL", () 
     await expect(
       service.record(id, { ...input, reason: "Different decision" }, context)
     ).rejects.toThrow(/fixed after posting/);
+
+    await prisma.vendorBill.update({
+      where: { id },
+      data: { status: "APPROVED", amountScale: null, updatedAt: at },
+    });
+    await expect(service.get(id, context)).resolves.toMatchObject({ review: approved });
+    await expect(service.record(id, input, context)).resolves.toEqual(approved);
+    await expect(
+      service.record(id, { ...input, expectedVersion: 1, reason: "New decision" }, context)
+    ).rejects.toThrow(/whole-đồng/);
   });
 });

@@ -23,10 +23,13 @@ import {
   PrismaLedgerAccountRepository,
 } from "../../accounting/infrastructure/adapters/prisma-accounting-repository.adapter";
 import { VietnameseVendorBillPosting } from "../application/vietnamese-vendor-bill-posting";
+import type { VendorBillDeps } from "../application/use-cases/purchasing-bill.deps";
+import type { PaymentDeps } from "../application/use-cases/purchasing-payment.deps";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { PrismaBillPaymentRepository } from "../infrastructure/adapters/prisma-bill-payment-repository.adapter";
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { PrismaVendorBillVatBasisAdapter } from "../infrastructure/adapters/prisma-vendor-bill-vat-basis.adapter";
+import { registerVietnameseVendorBillDraftCases } from "./vietnamese-vendor-bill-draft.cases";
 
 const database = process.env.VENDOR_BILL_POSTING_TEST_DATABASE_URL;
 const context = { tenantId: randomUUID(), workspaceId: randomUUID(), userId: randomUUID() };
@@ -43,7 +46,8 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
     const target = new URL(database!);
     if (
       !["127.0.0.1", "localhost"].includes(target.hostname) ||
-      !/^\/corely_vendor_bill_posting_test(?:_\w+)?$/.test(target.pathname)
+      !/^\/corely_vendor_bill_posting_test(?:_\w+)?$/.test(target.pathname) ||
+      target.searchParams.has("host")
     ) {
       throw new Error(
         "VENDOR_BILL_POSTING_TEST_DATABASE_URL must point to a dedicated local test database"
@@ -308,7 +312,20 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
       )
     );
     const final = { ...first, amountCents: 2_800_000_001, idempotencyKey: "test-payment-final" };
+    const journalIds = () =>
+      prisma.journalEntry.findMany({
+        where: { tenantId },
+        select: { id: true },
+        orderBy: { id: "asc" },
+      });
+    const beforeClosedAttempt = await journalIds();
+    const paymentsBeforeClosedAttempt = await payments.listByBill(tenantId, bill.id);
     await expect(posting.recordPayment(final, scope, context)).rejects.toThrow(/closed/);
+    expect(await journalIds()).toEqual(beforeClosedAttempt);
+    expect(await payments.listByBill(tenantId, bill.id)).toEqual(paymentsBeforeClosedAttempt);
+    expect((await billRepo.findById(tenantId, bill.id, workspaceId))?.totals.dueCents).toBe(
+      2_800_000_001
+    );
     const settled = await posting.recordPayment(
       { ...final, paymentDate: "2026-12-01" },
       scope,
@@ -319,11 +336,31 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
       amountScale: 0,
       totals: { dueCents: 0, paidCents: 5_000_000_001 },
     });
-    expect(
-      (await payments.listByBill(tenantId, bill.id))
-        .map((item) => item.amountCents)
-        .sort((a, b) => a - b)
-    ).toEqual([100_000_000, 2_100_000_000, 2_800_000_001]);
+    const settledPayments = await payments.listByBill(tenantId, bill.id);
+    expect(settledPayments.map((item) => item.amountCents).sort((a, b) => a - b)).toEqual([
+      100_000_000, 2_100_000_000, 2_800_000_001,
+    ]);
+    for (const payment of settledPayments) {
+      const journal = await accountingDeps.entryRepo.findById(tenantId, payment.journalEntryId!);
+      expect(journal).toMatchObject({
+        status: "Posted",
+        sourceType: "BillPayment",
+        sourceId: payment.id,
+      });
+      expect(
+        journal?.lines.map((line) => [
+          codesById.get(line.ledgerAccountId),
+          line.direction,
+          line.amountCents,
+        ])
+      ).toEqual(
+        expect.arrayContaining([
+          ["331", "Debit", payment.amountCents],
+          ["1121", "Credit", payment.amountCents],
+        ])
+      );
+      expect(journal?.lines).toHaveLength(2);
+    }
     const storedPayments = await prisma.billPayment.findMany({ where: { vendorBillId: bill.id } });
     expect(
       storedPayments.map(({ amountCents, amountMinor }) => [amountCents, amountMinor?.toString()])
@@ -382,6 +419,16 @@ describe.skipIf(!database)("Vietnamese supplier ledger with PostgreSQL", () => {
       lineItems: draft.lineItems,
     });
   });
+
+  registerVietnameseVendorBillDraftCases(() => ({
+    prisma,
+    context,
+    legalEntityId,
+    supplierPartyId,
+    now,
+    clock,
+    ids,
+  }));
 
   it("reads legacy bill and payment amounts through every purchasing projection", async () => {
     vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
