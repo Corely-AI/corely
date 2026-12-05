@@ -354,7 +354,8 @@ export class VietnameseEInvoiceWorkflowService {
     if (!record?.status.xml || record.legalEntityId !== entity.legalEntityId) {
       throw new NotFoundError("The accepted provider XML is not yet available.");
     }
-    return this.readVerifiedArchive(owner, record.status.xml);
+    const { bytes } = await this.readVerifiedArchive(owner, record.status.xml);
+    return bytes;
   }
 
   async verifyOriginalForReplacement(owner: VietnameseEInvoiceOwner) {
@@ -382,19 +383,20 @@ export class VietnameseEInvoiceWorkflowService {
         throw new ConflictError("Enable the verified MISA sandbox before preparing a replacement.");
       }
     }
-    await this.readVerifiedArchive(owner, record.status.xml);
-    return { legalEntityId: entity.legalEntityId, xmlSha256: record.status.xml.sha256 };
+    const { digest } = await this.readVerifiedArchive(owner, record.status.xml);
+    return { legalEntityId: entity.legalEntityId, xmlSha256: digest };
   }
 
   private async readVerifiedArchive(
     owner: VietnameseEInvoiceOwner,
-    archive: { sha256: string; sizeBytes: number }
+    archive: { sha256?: string; sizeBytes?: number }
   ) {
+    const { sha256: digest, sizeBytes } = archive;
     const bytes = await this.xml.read(owner);
-    if (!bytes || bytes.byteLength !== archive.sizeBytes || sha256(bytes) !== archive.sha256) {
+    if (!digest || !bytes || bytes.byteLength !== sizeBytes || sha256(bytes) !== digest) {
       throw new ConflictError("The archived XML did not pass its integrity check.");
     }
-    return bytes;
+    return { bytes, digest };
   }
 
   private async requireInvoice(
