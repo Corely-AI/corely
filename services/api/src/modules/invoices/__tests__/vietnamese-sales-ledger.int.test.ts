@@ -25,6 +25,9 @@ describe.skipIf(!enabled)("Vietnamese invoice and journal transactions", () => {
   afterAll(async () => {
     const tenantId = { in: tenantIds };
     try {
+      await prisma.idempotencyKey.deleteMany({
+        where: { OR: tenantIds.map((id) => ({ key: { contains: id } })) },
+      });
       await prisma.invoice.deleteMany({ where: { tenantId: { in: workspaceIds } } });
       await prisma.journalEntry.deleteMany({ where: { tenantId } });
       await prisma.ledgerAccount.deleteMany({ where: { tenantId } });
