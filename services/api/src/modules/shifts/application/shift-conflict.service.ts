@@ -16,10 +16,12 @@ import {
 import {
   SHIFTS_STAFF_AVAILABILITY,
   type ShiftsStaffAvailabilityPort,
+  type ShiftsStaffAvailabilityFact,
 } from "./ports/shifts-staff-availability.port";
 import { SHIFTS_STAFF_DIRECTORY, type ShiftsStaffDirectoryPort } from "./ports/shifts-staff.port";
 
 const dayMs = 86_400_000;
+const maxPeopleRanges = 600;
 const windowOf = (shift: Pick<PlannedShift, "startsAt" | "endsAt">): TimeWindow => ({
   startAt: shift.startsAt,
   endAt: shift.endsAt,
@@ -85,14 +87,35 @@ export class ShiftConflictService {
       if (!staff) {
         continue;
       }
-      const lookup = await this.availability.forStaff(scope, staffId, boundedRanges(windows), tx);
+      const ranges = boundedRanges(windows);
+      const lookups: ShiftsStaffAvailabilityFact[] = [
+        await this.availability.forStaff(scope, staffId, ranges.slice(0, maxPeopleRanges), tx),
+      ];
+      for (let index = maxPeopleRanges; index < ranges.length; index += maxPeopleRanges) {
+        lookups.push(
+          await this.availability.forStaff(
+            scope,
+            staffId,
+            ranges.slice(index, index + maxPeopleRanges),
+            tx
+          )
+        );
+      }
+      const blocks = new Map(
+        lookups.flatMap((lookup) =>
+          lookup.unavailableBlocks.map(
+            (block) =>
+              [JSON.stringify([block.sourceId, block.startAt, block.endAt]), block] as const
+          )
+        )
+      );
       facts.set(staffId, {
         staffId,
         active: !staff.archivedAt,
-        patternConfigured: lookup.patternConfigured,
-        workingWindows: lookup.workingWindows,
-        effectiveWindows: lookup.effectiveWindows,
-        unavailableBlocks: lookup.unavailableBlocks,
+        patternConfigured: lookups.some((lookup) => lookup.patternConfigured),
+        workingWindows: mergeWindows(lookups.flatMap((lookup) => lookup.workingWindows)),
+        effectiveWindows: mergeWindows(lookups.flatMap((lookup) => lookup.effectiveWindows)),
+        unavailableBlocks: [...blocks.values()],
       });
     }
     return facts;

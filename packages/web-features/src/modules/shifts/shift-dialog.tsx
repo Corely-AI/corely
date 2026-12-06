@@ -33,6 +33,7 @@ export function ShiftDialog({
   busy,
   error,
   onSave,
+  onChange,
   onClose,
   onReload,
   canSave,
@@ -47,6 +48,7 @@ export function ShiftDialog({
   busy: boolean;
   error: ShiftsErrorKind | "";
   onSave: (values: PlannedShiftInput) => void;
+  onChange?: () => void;
   onClose: () => void;
   onReload: () => void;
   canSave: boolean;
@@ -97,7 +99,7 @@ export function ShiftDialog({
             {t.timezone}: {period.timezone} · {t.version} {latestVersion}
           </DialogDescription>
         </DialogHeader>
-        <form id="shift-form" onSubmit={submit} noValidate>
+        <form id="shift-form" onSubmit={submit} onChange={onChange} noValidate>
           <fieldset disabled={busy || !canSave} className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1 sm:col-span-2">
               <Label htmlFor="shift-date">{t.date}</Label>

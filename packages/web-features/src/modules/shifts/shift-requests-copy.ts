@@ -42,7 +42,9 @@ function errorCode(error: unknown): string {
 /** Maps a failed proposal to staff-facing copy; Shifts reasons stay coarse. */
 export function proposalError(t: ShiftRequestsCopy, error: unknown): string {
   if (error instanceof ShiftRequestNotSubmitted) {
-    return t.errorDraftSaved;
+    return errorCode(error.failure) === OperationalRequestRoutingMissingCode
+      ? `${t.errorDraftSaved} ${t.errorRouting}`
+      : t.errorDraftSaved;
   }
   const code = errorCode(error);
   if (code === OperationalRequestRoutingMissingCode) {

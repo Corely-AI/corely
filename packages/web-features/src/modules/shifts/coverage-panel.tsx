@@ -19,8 +19,7 @@ import { formatCivilDate, formatInstant, statusOf } from "./shifts-copy";
 
 type Open =
   | { kind: "assign"; shiftId: string }
-  | { kind: "requirements" }
-  | { kind: "eligibility" };
+  | { kind: "requirements" | "eligibility"; period: RosterPeriodView };
 
 /**
  * Coverage gaps, conflicts and open shifts of the working draft, evaluated by the server with
@@ -46,7 +45,7 @@ export function CoveragePanel({
   onDenied: () => void;
 }) {
   const t = coverageCopy(locale);
-  const [coverage, setCoverage] = useState<RosterCoverage>();
+  const [loadedCoverage, setCoverage] = useState<RosterCoverage>();
   const [loadError, setLoadError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [open, setOpen] = useState<Open | null>(null);
@@ -81,6 +80,10 @@ export function CoveragePanel({
     () => new Map(period.shifts.map((shift) => [shift.id, shift])),
     [period.shifts]
   );
+  const coverage =
+    loadedCoverage?.periodId === period.id && loadedCoverage.periodVersion === period.version
+      ? loadedCoverage
+      : undefined;
   const canManage = period.access.canManage && period.status !== "ARCHIVED";
   const openShifts = period.shifts.filter((shift) => !shift.staffId);
 
@@ -144,7 +147,7 @@ export function CoveragePanel({
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setOpen({ kind: "requirements" })}
+                onClick={() => setOpen({ kind: "requirements", period })}
               >
                 {t.editRequirements}
               </Button>
@@ -152,7 +155,7 @@ export function CoveragePanel({
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setOpen({ kind: "eligibility" })}
+                onClick={() => setOpen({ kind: "eligibility", period })}
               >
                 {t.editEligibility}
               </Button>
@@ -359,13 +362,16 @@ export function CoveragePanel({
       )}
       {open?.kind === "requirements" && (
         <CoverageRequirementsDialog
-          period={period}
+          period={open.period}
           t={t}
           locale={locale}
           busy={busy}
           error={settingsError}
           onSave={(requirements: CoverageRequirementInput[]) =>
-            void saveSettings("/coverage-requirements", { version: period.version, requirements })
+            void saveSettings("/coverage-requirements", {
+              version: open.period.version,
+              requirements,
+            })
           }
           onClose={() => {
             setOpen(null);
@@ -375,13 +381,13 @@ export function CoveragePanel({
       )}
       {open?.kind === "eligibility" && (
         <EligibilityDialog
-          period={period}
+          period={open.period}
           staff={staff}
           t={t}
           busy={busy}
           error={settingsError}
           onSave={(eligibility: ShiftEligibility[]) =>
-            void saveSettings("/eligibility", { version: period.version, eligibility })
+            void saveSettings("/eligibility", { version: open.period.version, eligibility })
           }
           onClose={() => {
             setOpen(null);

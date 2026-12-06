@@ -77,8 +77,12 @@ export class RosterBookingExceptionsUseCase {
     );
     for (const link of linked) {
       const commitments = (
-        await this.booking.commitments(auth.scope, link.resourceId ?? "", from)
-      ).filter((commitment) => Date.parse(commitment.startAt) < to.getTime());
+        await this.booking.commitments(auth.scope, link.resourceId ?? "", now)
+      ).filter(
+        (commitment) =>
+          Date.parse(commitment.startAt) < to.getTime() &&
+          Date.parse(commitment.endAt) > from.getTime()
+      );
       if (commitments.length === 0) {
         continue;
       }

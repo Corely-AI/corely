@@ -157,6 +157,10 @@ Keyboard-only and screen-reader passes were not performed.
     or to an archived profile, gets no reservable time.
   - The legacy Booking availability endpoint does not apply the policy; booking,
     hold and move writes still check it.
+  - If a new publication removes coverage for an active hold, Booking refuses
+    confirmation while the slot is outside published shifts. The hold stays
+    active after the refusal and expires at its original time. It can be retried
+    if coverage returns before expiry and appears as a booking exception while live.
 - Open: pilot demand and observed coverage evidence (#335/#337), SHIFT-02
   coverage gaps and their publish warning, SHIFT-04 claims and swaps (can reuse
   `publishInTransaction` and the notifier from `shifts/public`).

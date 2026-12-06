@@ -221,6 +221,7 @@ export class ShiftChangeRequestsService {
         now,
       });
       const changed = applyShiftRequest(current, assignments, now);
+      await this.directory.lock(auth.scope, tx);
       const accepted: string[] = [];
       for (const assignment of assignments) {
         // Same SHIFT-02 rules as a manager assignment, evaluated on the changed roster so an

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { publicationFixture, type PublicationFixture } from "./publication-fixture";
@@ -41,6 +41,9 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
     process.env.DATABASE_URL = url!;
     prisma = new PrismaService();
     await prisma.$connect();
+  });
+
+  beforeEach(async () => {
     f = await publicationFixture(prisma);
     periodId = (await f.createPeriod()).id;
     await f.addShift(periodId, {
@@ -53,8 +56,11 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
     await f.publish(periodId);
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await f?.cleanup();
+  });
+
+  afterAll(async () => {
     await prisma?.$disconnect();
   });
 
@@ -111,6 +117,7 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
   });
 
   it("never lets draft roster changes change reservable slots", async () => {
+    await f.setPolicy("PUBLISHED_SHIFTS");
     await f.addShift(periodId, {
       date: "2026-12-07",
       startTime: "15:00",
@@ -133,6 +140,15 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
   });
 
   it("reports existing bookings outside the new publication as exceptions without cancelling them", async () => {
+    await f.setPolicy("PUBLISHED_SHIFTS");
+    await f.addShift(periodId, {
+      date: "2026-12-07",
+      startTime: "15:00",
+      endTime: "18:00",
+      label: "Late desk",
+      staffId: f.lena.id,
+    });
+    await f.publish(periodId);
     const bookingId = randomUUID();
     // Created while it fit; a later publication removes the covering shift.
     await prisma.booking.create({
@@ -190,7 +206,36 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
     );
   });
 
+  it("reports active holds on future roster dates even when they expire before the shift", async () => {
+    const [startAt, endAt] = monday("14:30", "15:30");
+    const hold = {
+      tenantId: f.tenantA,
+      workspaceId: f.workspaceA,
+      resourceIds: [f.resourceId],
+      startAt,
+      endAt,
+    };
+    const active = await prisma.bookingHold.create({
+      data: { ...hold, expiresAt: at("2026-12-05T10:30:00Z") },
+    });
+    await prisma.bookingHold.create({
+      data: { ...hold, expiresAt: at("2026-12-05T09:30:00Z") },
+    });
+    await prisma.bookingHold.create({
+      data: {
+        ...hold,
+        startAt: at("2026-12-06T14:30:00Z"),
+        endAt: at("2026-12-06T15:30:00Z"),
+        expiresAt: at("2026-12-05T10:30:00Z"),
+      },
+    });
+    expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([
+      expect.objectContaining({ kind: "hold", commitmentId: active.id }),
+    ]);
+  });
+
   it("ignores the policy when Shifts is disabled for the tenant", async () => {
+    await f.setPolicy("PUBLISHED_SHIFTS");
     await retryWriteConflict(() =>
       f.entitlementService.updateAppEnablement(f.tenantA, "shifts", false, f.users.manager)
     );

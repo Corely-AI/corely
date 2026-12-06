@@ -49,6 +49,7 @@ describe("My shifts", () => {
       expect(card.className).not.toMatch(/(^|\s)(w-\[|min-w-\[)/);
     }
     fireEvent.click(screen.getByRole("button", { name: /Later/ }));
+    expect(screen.queryByText("Front desk")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(client.myShifts).toHaveBeenLastCalledWith(
         { from: "2026-12-21", to: "2027-01-03" },

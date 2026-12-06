@@ -36,7 +36,7 @@ export function MyShifts({
   const [swapping, setSwapping] = useState<{ periodId: string; shift: MyShift }>();
   const [from, setFrom] = useState(today);
   const to = shiftCivilDate(from, rangeDays - 1);
-  const [view, setView] = useState<MyShiftsView>();
+  const [loadedView, setView] = useState<MyShiftsView>();
   const [error, setError] = useState<"" | "denied" | "failed">("");
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
@@ -87,11 +87,16 @@ export function MyShifts({
       setPrefStatus("saved");
     } catch {
       setPrefStatus("failed");
+      await client
+        .myPreferences(new AbortController().signal)
+        .then(setPreferences)
+        .catch(() => undefined);
     } finally {
       saving.current = false;
     }
   }
 
+  const view = loadedView?.from === from && loadedView.to === to ? loadedView : undefined;
   const shifts = (view?.periods ?? [])
     .flatMap((period) => period.shifts.map((shift) => ({ shift, period })))
     .sort((first, second) => first.shift.startsAt.localeCompare(second.shift.startsAt));
@@ -110,7 +115,10 @@ export function MyShifts({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setFrom((current) => shiftCivilDate(current, -rangeDays))}
+          onClick={() => {
+            setSwapping(undefined);
+            setFrom((current) => shiftCivilDate(current, -rangeDays));
+          }}
         >
           ← {t.earlier}
         </Button>
@@ -120,13 +128,16 @@ export function MyShifts({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setFrom((current) => shiftCivilDate(current, rangeDays))}
+          onClick={() => {
+            setSwapping(undefined);
+            setFrom((current) => shiftCivilDate(current, rangeDays));
+          }}
         >
           {t.later} →
         </Button>
       </nav>
 
-      {loading && !view ? (
+      {!view && (loading || !error) ? (
         <LoadingSkeleton variant="list" label={t.loading} />
       ) : error ? (
         <div role="alert" className="space-y-3 rounded-md border p-3 text-sm">

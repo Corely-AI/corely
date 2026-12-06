@@ -74,6 +74,7 @@ export function AssignDialog({
     // A new roster version means fresh rules: earlier rejections no longer apply.
     setFailure("");
     setRejection(null);
+    setAcknowledged(false);
     coverageClient
       .candidates(period.id, shift.id, controller.signal)
       .then((value) => !controller.signal.aborted && setList(value))

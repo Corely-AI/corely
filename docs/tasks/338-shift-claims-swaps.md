@@ -157,8 +157,12 @@ Keyboard-only and screen-reader passes were not performed.
   - `POST /operational-requests/:id/apply` accepts a body without `timezone` for
     shift kinds.
   - Request responses gain an optional `shiftChange`.
-  - No migration. Rollback is reverting the commits. Stored shift requests would
-    then fail to parse as known kinds, so withdraw them before reverting.
+  - No migration. Before reverting to a build without shift request support, stop
+    writes of shift requests and back up their records. Archive and remove every
+    stored `SHIFT_CLAIM` and `SHIFT_SWAP` record through the Requests persistence
+    owner, or convert the complete records to a format accepted by the rollback
+    build. Verify that no stored record retains either kind and that the previous
+    build can read Requests before resuming traffic. Withdrawal preserves the kind.
 - Translations: staff copy covers all ten Corely locales. EN, DE and VI were
   reviewed. ES, FR, IT, PL, PT-PT, RU and TR are machine-drafted. Requests copy
   exists only in EN, DE and VI, as before.

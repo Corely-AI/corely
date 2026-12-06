@@ -34,6 +34,7 @@ export interface StaffShiftAvailability {
 
 const dayMs = 86_400_000;
 const maxRanges = 600;
+const maxSpanMs = 62 * dayMs;
 
 function mergeRanges(ranges: readonly AvailabilityWindow[]): AvailabilityWindow[] {
   const sorted = ranges
@@ -48,10 +49,16 @@ function mergeRanges(ranges: readonly AvailabilityWindow[]): AvailabilityWindow[
       merged.push({ ...range });
     }
   }
-  return merged.map(({ start, end }) => ({
-    startAt: new Date(start).toISOString(),
-    endAt: new Date(end).toISOString(),
-  }));
+  return merged.flatMap(({ start, end }) => {
+    const parts: AvailabilityWindow[] = [];
+    for (let cursor = start; cursor < end; cursor += maxSpanMs) {
+      parts.push({
+        startAt: new Date(cursor).toISOString(),
+        endAt: new Date(Math.min(cursor + maxSpanMs, end)).toISOString(),
+      });
+    }
+    return parts;
+  });
 }
 
 function clip(windows: AvailabilityWindow[], range: AvailabilityWindow): AvailabilityWindow[] {
@@ -105,7 +112,7 @@ export class StaffShiftAvailabilityLookup {
     }
     for (const range of ranges) {
       const span = Date.parse(range.endAt) - Date.parse(range.startAt);
-      if (!(span > 0) || span > 62 * dayMs) {
+      if (!(span > 0) || span > maxSpanMs) {
         throw new BadRequestException("Availability ranges must be positive and at most 62 days");
       }
     }

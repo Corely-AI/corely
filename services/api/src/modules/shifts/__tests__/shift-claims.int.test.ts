@@ -91,18 +91,73 @@ describe.skipIf(!url)("Shift claims through Requests (PostgreSQL)", { timeout: 6
     await get(`/shifts/me/swap-options?periodId=${periodId}&shiftId=${ids.ben}`).expect(404);
   });
 
-  it("rejects claims of assigned shifts or against an outdated publication when submitted", async () => {
+  it("refuses a published assignment at draft creation", async () => {
     await expect(f.propose(claimDraft(periodId, ids.lena))).rejects.toMatchObject({
       status: 409,
       response: { code: "Shifts:SHIFT_UNAVAILABLE" },
     });
-    await expect(f.propose(claimDraft(periodId, ids.open, 2))).rejects.toMatchObject({
+  });
+
+  it("rechecks Shifts permission on submission after Requests has authorized the same linked actor", async () => {
+    const context = f.ctx("viewer");
+    const draft = await f.requests.command(
+      "create",
+      "",
+      claimDraft(periodId, ids.spare),
+      f.key(),
+      context
+    );
+    const membership = await prisma.membership.findFirstOrThrow({
+      where: { tenantId: f.tenantA, userId: f.users.viewer },
+    });
+    const grant = await prisma.rolePermissionGrant.findFirstOrThrow({
+      where: { tenantId: f.tenantA, roleId: membership.roleId, permissionKey: "shifts.self.read" },
+    });
+    await prisma.rolePermissionGrant.delete({ where: { id: grant.id } });
+    const submit = () =>
+      f.requests.command("submit", draft.id, { version: draft.version }, f.key(), context);
+    try {
+      await expect(submit()).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await prisma.rolePermissionGrant.create({ data: grant });
+    }
+    await expect(submit()).resolves.toMatchObject({ status: "SUBMITTED" });
+  });
+
+  it("refuses submission of a valid draft after its shift is assigned and republished", async () => {
+    const separatePeriod = (await f.createPeriod("Submission validation")).id;
+    const initial = await f.addShift(
+      separatePeriod,
+      shift("Separate shift", "2026-12-12", "09:00", "13:00")
+    );
+    const target = initial.shifts[0];
+    await f.publish(separatePeriod);
+    const context = f.ctx("staff");
+    const draft = await f.requests.command(
+      "create",
+      "",
+      claimDraft(separatePeriod, target.id),
+      f.key(),
+      context
+    );
+    const period = await f.periods.detail(separatePeriod, f.ctx());
+    await f.shifts.update(
+      separatePeriod,
+      target.id,
+      {
+        version: period.version,
+        shift: shift("Separate shift", "2026-12-12", "09:00", "13:00", f.ben.id),
+        acknowledgeWarnings: true,
+      },
+      f.key(),
+      f.ctx()
+    );
+    await f.publish(separatePeriod);
+    await expect(
+      f.requests.command("submit", draft.id, { version: draft.version }, f.key(), context)
+    ).rejects.toMatchObject({
       status: 409,
       response: { code: "Shifts:ROSTER_CHANGED" },
-    });
-    // Without shifts.self.read nobody can propose (Requests permission alone is not enough).
-    await expect(f.propose(claimDraft(periodId, ids.open), "planner")).rejects.toMatchObject({
-      status: 403,
     });
   });
 
@@ -149,6 +204,9 @@ describe.skipIf(!url)("Shift claims through Requests (PostgreSQL)", { timeout: 6
     // Replaying the winning approval returns the stored result without publishing again.
     const replay = await f.decide(winner.id, winner.version - 1, "APPROVE", null, keys[winner.id]);
     expect(replay).toMatchObject({ version: winner.version, application: { status: "APPLIED" } });
+    expect((await f.publishedEvents()).filter((event) => event.periodId === periodId)).toEqual(
+      events
+    );
     // The loser's retry still fails; its history is kept, nothing is published.
     const retried: OperationalRequest = await f.requests.applyApprovedAbsence(
       loser.id,
@@ -161,6 +219,10 @@ describe.skipIf(!url)("Shift claims through Requests (PostgreSQL)", { timeout: 6
       review: [{ action: "SUBMIT" }, { action: "APPROVE" }],
     });
     expect((await f.periods.detail(periodId, f.ctx())).publishedVersion).toBe(2);
+    expect((await f.publishedEvents()).filter((event) => event.periodId === periodId)).toEqual(
+      events
+    );
+    expect(winner.shiftChange).toMatchObject({ state: "available", currentVersion: null });
 
     // Notifications: the published-roster handler tells the winner once.
     const payload = { workspaceId: f.workspaceA, periodId, version: 2 };

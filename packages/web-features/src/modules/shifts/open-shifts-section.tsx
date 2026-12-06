@@ -24,7 +24,7 @@ export function OpenShiftsSection({
   locale: string;
 }) {
   const t = shiftRequestsCopy(locale);
-  const [list, setList] = useState<ClaimableShiftList>();
+  const [loadedList, setList] = useState<ClaimableShiftList>();
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [claimed, setClaimed] = useState<ReadonlySet<string>>(new Set());
@@ -32,6 +32,8 @@ export function OpenShiftsSection({
 
   useEffect(() => {
     const controller = new AbortController();
+    setList(undefined);
+    setSelected(undefined);
     setFailed(false);
     client
       .openShifts({ from, to }, controller.signal)
@@ -58,6 +60,7 @@ export function OpenShiftsSection({
     }
   }
 
+  const list = loadedList?.from === from && loadedList.to === to ? loadedList : undefined;
   if (list && !list.linked) {
     return null;
   }

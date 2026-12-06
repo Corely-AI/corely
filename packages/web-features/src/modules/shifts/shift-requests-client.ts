@@ -61,7 +61,7 @@ export function createShiftRequestsClient(api: Pick<ApiClient, "request">, works
      */
     async propose(draft: ShiftRequestDraft, key: string): Promise<OperationalRequest> {
       const created = OperationalRequestSchema.parse(
-        await post("/operational-requests", draft, `${key}:create`)
+        await post("/operational-requests", draft, `${key}-create`)
       );
       if (created.status !== "DRAFT") {
         return created;
@@ -71,7 +71,7 @@ export function createShiftRequestsClient(api: Pick<ApiClient, "request">, works
           await post(
             `/operational-requests/${encodeURIComponent(created.id)}/submit`,
             { version: created.version },
-            `${key}:submit`
+            `${key}-submit`
           )
         );
       } catch (failure) {

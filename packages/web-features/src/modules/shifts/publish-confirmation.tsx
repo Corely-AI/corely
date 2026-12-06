@@ -54,6 +54,8 @@ export function PublishConfirmation({
   useEffect(() => {
     const controller = new AbortController();
     setFailed(false);
+    setPreview(undefined);
+    setGaps(undefined);
     client
       .publishPreview(periodId, controller.signal)
       .then((result) => !controller.signal.aborted && setPreview(result))

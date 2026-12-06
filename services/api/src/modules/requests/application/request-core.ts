@@ -270,7 +270,10 @@ export class RequestCore {
         canApply: reviewer && canApplyRecord(record),
       },
       procedure,
-      shiftChange,
+      shiftChange:
+        record.application?.status === "APPLIED" && shiftChange?.state === "available"
+          ? { ...shiftChange, currentVersion: null }
+          : shiftChange,
     };
   }
 }

@@ -88,19 +88,21 @@ export class PlannedShiftsUseCase {
         const shift = planShift(current, shiftFields(input.shift), randomUUID());
         await this.staff.assertAssignable(auth.scope, shift.staffId ? [shift.staffId] : [], tx);
         const period = addShifts(current, [shift], changeContext(this.clock).now);
-        if (shift.staffId) {
-          // SHIFT-02: a staffed shift passes the same conflict rules as the assign command.
-          await this.conflicts.assertAssignment(
-            auth.scope,
-            period,
-            shift,
-            shift.staffId,
-            input.acknowledgeWarnings ?? false,
-            tx
-          );
-        }
+        // Staffed shifts pass the same conflict rules as the assign command.
+        const accepted = shift.staffId
+          ? await this.conflicts.assertAssignment(
+              auth.scope,
+              period,
+              shift,
+              shift.staffId,
+              input.acknowledgeWarnings ?? false,
+              tx
+            )
+          : [];
         await this.repo.savePeriod(auth.scope, period, tx);
-        await this.recordChange(auth, period.id, period.version, "added", shift, tx);
+        await this.recordChange(auth, period.id, period.version, "added", shift, tx, {
+          acknowledgedWarnings: accepted.map((conflict) => conflict.code),
+        });
         return { result: toRosterView(period, auth), reference: { kind: "period", id: periodId } };
       },
     });
@@ -136,19 +138,23 @@ export class PlannedShiftsUseCase {
           shift.startsAt !== previous.startsAt ||
           shift.endsAt !== previous.endsAt ||
           shift.label !== previous.label;
-        if (shift.staffId && (shift.staffId !== previous.staffId || moved)) {
-          // SHIFT-02: reassigning or moving a staffed shift re-runs the conflict rules.
-          await this.conflicts.assertAssignment(
-            auth.scope,
-            period,
-            shift,
-            shift.staffId,
-            input.acknowledgeWarnings ?? false,
-            tx
-          );
-        }
+        // Reassigning or moving a staffed shift re-runs the conflict rules.
+        const accepted =
+          shift.staffId && (shift.staffId !== previous.staffId || moved)
+            ? await this.conflicts.assertAssignment(
+                auth.scope,
+                period,
+                shift,
+                shift.staffId,
+                input.acknowledgeWarnings ?? false,
+                tx
+              )
+            : [];
         await this.repo.savePeriod(auth.scope, period, tx);
-        await this.recordChange(auth, period.id, period.version, "updated", shift, tx, previous);
+        await this.recordChange(auth, period.id, period.version, "updated", shift, tx, {
+          previousStaffId: previous.staffId,
+          acknowledgedWarnings: accepted.map((conflict) => conflict.code),
+        });
         return { result: toRosterView(period, auth), reference: { kind: "period", id: periodId } };
       },
     });
@@ -246,7 +252,7 @@ export class PlannedShiftsUseCase {
     change: ShiftChange,
     shift: PlannedShift,
     tx: TransactionContext,
-    previous?: PlannedShift
+    details?: { previousStaffId?: string | null; acknowledgedWarnings: string[] }
   ) {
     return recordShiftsAudit(
       this.audit,
@@ -261,7 +267,7 @@ export class PlannedShiftsUseCase {
           shiftId: shift.id,
           date: shift.date,
           staffId: shift.staffId,
-          ...(previous ? { previousStaffId: previous.staffId } : {}),
+          ...details,
         },
       },
       tx

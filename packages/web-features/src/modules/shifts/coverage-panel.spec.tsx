@@ -292,6 +292,28 @@ describe("Coverage panel", () => {
     expect(periodCommand.mock.calls[0][2]).not.toHaveProperty("acknowledgeWarnings");
   });
 
+  it("requires a fresh warning after edited shift values are saved", async () => {
+    const periodCommand = vi
+      .fn<ShiftsClient["periodCommand"]>()
+      .mockRejectedValueOnce({
+        status: 409,
+        body: { code: "Shifts:WARNINGS_UNACKNOWLEDGED", data: { conflicts: [outside] } },
+      })
+      .mockResolvedValueOnce(rosterView({ version: 4 }));
+    setup(mockClient({ periodCommand }), coverageClient());
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit shift" }))[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Save shift" }));
+    const acknowledge = { name: "Acknowledge warnings and save" };
+    expect(await dialog.findByRole("button", acknowledge)).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText(/^End/), { target: { value: "16:00" } });
+    expect(dialog.queryByRole("button", acknowledge)).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Save shift" }));
+    await waitFor(() => expect(periodCommand).toHaveBeenCalledTimes(2));
+    expect(periodCommand.mock.calls[1][2]).toMatchObject({ shift: { endTime: "16:00" } });
+    expect(periodCommand.mock.calls[1][2]).not.toHaveProperty("acknowledgeWarnings");
+  });
+
   it("offers a retry when coverage cannot be checked", async () => {
     const check = vi
       .fn<ShiftsCoverageClient["coverage"]>()

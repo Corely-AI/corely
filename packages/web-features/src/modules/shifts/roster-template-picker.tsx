@@ -16,7 +16,9 @@ export function RosterTemplatePicker({
   onApply: (template: ShiftTemplate) => void;
 }) {
   const [selected, setSelected] = useState("");
-  const templateId = selected || templates[0]?.id || "";
+  const templateId = templates.some((template) => template.id === selected)
+    ? selected
+    : (templates[0]?.id ?? "");
   return (
     <section aria-labelledby="apply-template" className="space-y-2 rounded-md border p-3">
       <h2 id="apply-template" className="font-semibold">

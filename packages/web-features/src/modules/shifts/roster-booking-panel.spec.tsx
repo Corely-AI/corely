@@ -94,6 +94,16 @@ describe("Roster booking panel", () => {
     expect(await screen.findByText(/Không có lịch hẹn hiện tại/)).toBeInTheDocument();
   });
 
+  it("keeps the policy editable when booking exceptions fail", async () => {
+    setup(mockPublicationClient({ bookingExceptions: vi.fn().mockRejectedValue({ status: 503 }) }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Booking exceptions could not be loaded."
+    );
+    const select = await screen.findByRole("combobox");
+    expect(select).toHaveValue("PUBLISHED_SHIFTS");
+    expect(select).toBeEnabled();
+  });
+
   it("asks to publish before checking bookings", async () => {
     setup(
       mockPublicationClient({

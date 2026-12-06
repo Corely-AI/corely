@@ -41,18 +41,26 @@ export function formatRange(
     month: "short",
     timeZone: timezone,
   });
-  const time = new Intl.DateTimeFormat(locale, {
+  const timeOptions: Intl.DateTimeFormatOptions = {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
     timeZone: timezone,
-  });
+  };
+  const time = new Intl.DateTimeFormat(locale, timeOptions);
   const start = new Date(startAt);
   const end = new Date(endAt);
+  const offsetTime = new Intl.DateTimeFormat(locale, {
+    ...timeOptions,
+    timeZoneName: "shortOffset",
+  });
+  const offset = (date: Date) =>
+    offsetTime.formatToParts(date).find((part) => part.type === "timeZoneName")?.value;
+  const rangeTime = offset(start) === offset(end) ? time : offsetTime;
   const sameDay = day.format(start) === day.format(end);
   return sameDay
-    ? `${day.format(start)} ${time.format(start)}–${time.format(end)}`
-    : `${day.format(start)} ${time.format(start)} – ${day.format(end)} ${time.format(end)}`;
+    ? `${day.format(start)} ${rangeTime.format(start)}–${rangeTime.format(end)}`
+    : `${day.format(start)} ${rangeTime.format(start)} – ${day.format(end)} ${rangeTime.format(end)}`;
 }
 
 export type AssignmentRejection = {

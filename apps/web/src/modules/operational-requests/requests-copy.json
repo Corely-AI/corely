@@ -121,7 +121,7 @@
     "shiftApplicationRejected": "Shifts could not apply this request. The request and its history are kept.",
     "shiftReasonSHIFT_UNAVAILABLE": "The shift is no longer open, no longer assigned as requested, or has started.",
     "shiftReasonROSTER_CHANGED": "The roster was republished after the request was made.",
-    "shiftReasonUNPUBLISHED_DRAFT_CHANGES": "The roster has unpublished draft changes. Publish or undo them, then retry.",
+    "shiftReasonUNPUBLISHED_DRAFT_CHANGES": "The roster has unpublished draft changes. Undo the draft changes and try again. If you publish them, submit a new request.",
     "shiftReasonASSIGNMENT_BLOCKED": "A blocking conflict or eligibility rule prevents this assignment.",
     "shiftReasonNOT_PERMITTED": "You need roster manage and publish access to apply this request."
   },
@@ -247,7 +247,7 @@
     "shiftApplicationRejected": "Schichten konnte diese Anfrage nicht anwenden. Anfrage und Verlauf bleiben erhalten.",
     "shiftReasonSHIFT_UNAVAILABLE": "Die Schicht ist nicht mehr offen, nicht mehr wie angefragt zugewiesen oder hat bereits begonnen.",
     "shiftReasonROSTER_CHANGED": "Der Dienstplan wurde nach der Anfrage neu veröffentlicht.",
-    "shiftReasonUNPUBLISHED_DRAFT_CHANGES": "Der Dienstplan hat unveröffentlichte Entwurfsänderungen. Veröffentlichen oder verwerfen Sie sie und versuchen Sie es erneut.",
+    "shiftReasonUNPUBLISHED_DRAFT_CHANGES": "Der Dienstplan hat unveröffentlichte Entwurfsänderungen. Verwerfen Sie die Entwurfsänderungen und versuchen Sie es erneut. Wenn Sie die Änderungen veröffentlichen, reichen Sie einen neuen Antrag ein.",
     "shiftReasonASSIGNMENT_BLOCKED": "Ein blockierender Konflikt oder eine Eignungsregel verhindert diese Zuweisung.",
     "shiftReasonNOT_PERMITTED": "Zum Anwenden benötigen Sie Rechte zum Verwalten und Veröffentlichen von Dienstplänen."
   },
@@ -373,7 +373,7 @@
     "shiftApplicationRejected": "Ca làm việc không thể áp dụng yêu cầu này. Yêu cầu và lịch sử được giữ lại.",
     "shiftReasonSHIFT_UNAVAILABLE": "Ca không còn trống, không còn được phân công như yêu cầu, hoặc đã bắt đầu.",
     "shiftReasonROSTER_CHANGED": "Lịch ca đã được công bố lại sau khi tạo yêu cầu.",
-    "shiftReasonUNPUBLISHED_DRAFT_CHANGES": "Lịch ca có thay đổi nháp chưa công bố. Hãy công bố hoặc hoàn tác rồi thử lại.",
+    "shiftReasonUNPUBLISHED_DRAFT_CHANGES": "Lịch ca có thay đổi nháp chưa công bố. Hãy hoàn tác các thay đổi nháp rồi thử lại. Nếu công bố thay đổi, hãy gửi yêu cầu mới.",
     "shiftReasonASSIGNMENT_BLOCKED": "Một xung đột chặn hoặc quy tắc đủ điều kiện ngăn việc phân công này.",
     "shiftReasonNOT_PERMITTED": "Bạn cần quyền quản lý và công bố lịch ca để áp dụng yêu cầu này."
   }

@@ -120,6 +120,23 @@ describe("StaffShiftAvailabilityLookup (neutral People facts for Shifts)", () =>
     expect(JSON.stringify(result)).not.toMatch(/Private|Confidential|reason|notes|full-day/);
   });
 
+  it("evaluates working windows when adjacent ranges span more than 62 days", async () => {
+    const result = await lookup({
+      version: 1,
+      plans: [
+        { revision: 1, startsAt: "2025-12-31T23:00:00.000Z", endsAt: null, pattern: pattern() },
+      ],
+    }).forStaff(scope, "anna", [
+      { startAt: "2026-01-01T00:00:00.000Z", endAt: "2026-02-01T00:00:00.000Z" },
+      { startAt: "2026-02-01T00:00:00.000Z", endAt: "2026-03-01T00:00:00.000Z" },
+      { startAt: "2026-03-01T00:00:00.000Z", endAt: "2026-03-31T00:00:00.000Z" },
+    ]);
+    expect(result.workingWindows).toContainEqual({
+      startAt: "2026-03-28T21:00:00.000Z",
+      endAt: "2026-03-29T04:00:00.000Z",
+    });
+  });
+
   it("rejects unbounded or inverted ranges", async () => {
     const people = lookup({ version: 0, plans: [] });
     await expect(

@@ -180,13 +180,13 @@ describe("Shift requests client", () => {
       1,
       "/operational-requests",
       expect.objectContaining({ method: "POST", body: JSON.stringify(claimDraft) }),
-      expect.objectContaining({ idempotencyKey: "key-1:create" })
+      expect.objectContaining({ idempotencyKey: "key-1-create" })
     );
     expect(request).toHaveBeenNthCalledWith(
       2,
       `/operational-requests/${requestId}/submit`,
       expect.objectContaining({ body: JSON.stringify({ version: 1 }) }),
-      expect.objectContaining({ idempotencyKey: "key-1:submit" })
+      expect.objectContaining({ idempotencyKey: "key-1-submit" })
     );
     await expect(client.propose(claimDraft, "key-2")).rejects.toMatchObject({
       name: "ShiftRequestNotSubmitted",

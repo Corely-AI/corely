@@ -64,9 +64,12 @@ export function RosterDetail({
   const [publishing, setPublishing] = useState(false);
   const keys = useRef(new Map<string, string>());
   const lastShift = useRef<PlannedShiftInput | null>(null);
+  const rosterLoad = useRef<AbortController>();
   const heading = useRef<HTMLHeadingElement>(null);
   const [issue, setIssue] = useState<AssignmentRejection | null>(null);
   const denyAccess = useCallback(() => {
+    rosterLoad.current?.abort();
+    setLoading(false);
     setData(undefined);
     setEditing(null);
     setError("denied");
@@ -74,6 +77,7 @@ export function RosterDetail({
 
   useEffect(() => {
     const controller = new AbortController();
+    rosterLoad.current = controller;
     const { signal } = controller;
     setLoading(true);
     setError("");
@@ -95,17 +99,24 @@ export function RosterDetail({
         }
       })
       .finally(() => !signal.aborted && setLoading(false));
-    return () => controller.abort();
+    return () => rosterLoad.current?.abort();
   }, [client, periodId, revision]);
 
   async function reloadShift() {
     setBusy(true);
+    rosterLoad.current?.abort();
+    const controller = new AbortController();
+    rosterLoad.current = controller;
+    const { signal } = controller;
+    setLoading(false);
     try {
-      const signal = new AbortController().signal;
       const [period, staff] = await Promise.all([
         client.period(periodId, signal),
         client.staff(signal),
       ]);
+      if (signal.aborted) {
+        return;
+      }
       setData((current) => current && { ...current, period, staff: staff.items });
       if (editing?.shift && !period.shifts.some((shift) => shift.id === editing.shift?.id)) {
         setError("notFound");
@@ -113,10 +124,12 @@ export function RosterDetail({
         setError("");
       }
     } catch (failure: unknown) {
+      if (signal.aborted) {
+        return;
+      }
       const kind = commandErrorKind(failure);
       if (kind === "denied" || kind === "notFound") {
-        setData(undefined);
-        setEditing(null);
+        denyAccess();
         setError(kind);
       }
     } finally {
@@ -154,8 +167,7 @@ export function RosterDetail({
       }
       const kind = commandErrorKind(failure);
       if (kind === "denied" || kind === "notFound") {
-        setData(undefined);
-        setEditing(null);
+        denyAccess();
         setConfirm(undefined);
         keys.current.clear();
       }
@@ -464,6 +476,7 @@ export function RosterDetail({
             setError("");
             setIssue(null);
           }}
+          onChange={() => setIssue(null)}
           onSave={(values) => {
             lastShift.current = values;
             saveShift(values);
