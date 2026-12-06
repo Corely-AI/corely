@@ -213,6 +213,32 @@ const mapProviderEvent = (row: any): CoachingPaymentProviderEventRecord => ({
 @Injectable()
 export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngagementRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
+  async lockInvoiceIssuance(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    tx: TransactionContext
+  ): Promise<void> {
+    const key = JSON.stringify([
+      "coaching.invoice",
+      scope.tenantId,
+      scope.workspaceId,
+      scope.engagementId,
+    ]);
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+  }
+
+  async linkIssuedInvoice(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    invoiceId: string,
+    updatedAt: Date,
+    tx: TransactionContext
+  ): Promise<void> {
+    await getPrismaClient(this.prisma, tx).coachingEngagement.update({
+      where: { id: scope.engagementId, tenantId: scope.tenantId, workspaceId: scope.workspaceId },
+      data: { invoiceId, updatedAt },
+    });
+  }
+
   nativeAgreementEvent(
     tenantId: string,
     workspaceId: string,

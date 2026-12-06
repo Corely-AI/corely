@@ -5,4 +5,5 @@ export {
   DeliverSignInvitationUseCase,
   ExpireSignRequestsUseCase,
   FinalizeSignRequestUseCase,
+  SendSignRequestUseCase,
 } from "../application/use-cases";

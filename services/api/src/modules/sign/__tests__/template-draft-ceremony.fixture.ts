@@ -100,9 +100,30 @@ export async function completeFixtureCeremony(
       coachUserId: f.ctx.userId,
     },
   });
+  const recipientPort = Number(process.env.SIGN_E2E_RECIPIENT_PORT ?? 48269);
+  process.env.SIGN_PUBLIC_ORIGIN = `http://127.0.0.1:${recipientPort}`;
+  process.env.SIGN_DELIVERY_KEY = createHash("sha256").update(randomUUID()).digest("hex");
+  const ceremonies = new PrismaCeremonyRepository(db);
+  const transitions = new CeremonyTransitionsService(
+    ceremonies,
+    invitationSecrets,
+    f.audit,
+    f.outbox
+  );
+  const requestAccess = new SignRequestAccessService(access, ceremonies);
+  const sendSignRequest = new SendSignRequestUseCase(
+    transitions,
+    invitationSecrets,
+    new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(db)),
+    ceremonies,
+    templates,
+    uow,
+    requestAccess
+  );
   const coaching = new NativeCoachingAgreements(
     new PrismaCoachingEngagementRepositoryAdapter(db),
     createSignRequestDraft,
+    sendSignRequest,
     {
       getCustomerBillingSnapshot: async () => ({
         partyId: "fixture",
@@ -131,26 +152,6 @@ export async function completeFixtureCeremony(
     []
   );
   expect(await createSignRequestDraft.execute(f.ctx, input, requestKey)).toEqual(req);
-  const recipientPort = Number(process.env.SIGN_E2E_RECIPIENT_PORT ?? 48269);
-  process.env.SIGN_PUBLIC_ORIGIN = `http://127.0.0.1:${recipientPort}`;
-  process.env.SIGN_DELIVERY_KEY = createHash("sha256").update(randomUUID()).digest("hex");
-  const ceremonies = new PrismaCeremonyRepository(db);
-  const transitions = new CeremonyTransitionsService(
-    ceremonies,
-    invitationSecrets,
-    f.audit,
-    f.outbox
-  );
-  const requestAccess = new SignRequestAccessService(access, ceremonies);
-  const sendSignRequest = new SendSignRequestUseCase(
-    transitions,
-    invitationSecrets,
-    new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(db)),
-    ceremonies,
-    templates,
-    uow,
-    requestAccess
-  );
   const getSignRequestProgress = new GetSignRequestProgressUseCase(ceremonies, uow, requestAccess);
   const voidSignRequest = new VoidSignRequestUseCase(transitions, ceremonies, uow, requestAccess);
   const expireSignRequests = new ExpireSignRequestsUseCase(transitions, ceremonies, uow);
