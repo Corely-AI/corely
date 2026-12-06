@@ -322,8 +322,10 @@ The outbox payload keeps `{workspaceId, periodId, version}` and adds
 `affectedStaffIds`. `GET /periods/:id/publish-preview` returns the same summary
 for the current draft against the latest publication without writing anything.
 
-Publishing does **not** warn about coverage gaps yet. Coverage is SHIFT-02, and
-the two are wired together when both branches are integrated.
+The publish confirmation also reads SHIFT-02 coverage (`GET /periods/:id/coverage`)
+when the user may see it and shows gaps and shifts with blocking conflicts as a
+warning. The warning does not block publishing, and the server does not enforce
+coverage on publish.
 
 ### Notifications (`shifts.roster.published` handler)
 
@@ -432,3 +434,120 @@ choice. No other person's shifts, names or open shifts are exposed.
 inside an existing transaction, for example after an approved swap),
 `ShiftsPublicationNotifier`, `publicationNotificationKey`,
 `ShiftsPublishedSchedule`, `currentShiftsSettings` and the diff helpers.
+
+## SHIFT-04: open-shift claims and manager-reviewed swaps
+
+[SHIFT-04 / #338](https://github.com/Corely-AI/corely/issues/338) lets staff ask
+for roster changes through Requests. Requests owns the request record, routing,
+review history and audit of the request. Shifts owns every roster rule and the
+roster write. Neither reads the other's storage. It adds no table, schema or
+migration.
+
+### Request kinds and drafts
+
+`SHIFT_CLAIM` and `SHIFT_SWAP` are Requests kinds
+(`packages/contracts/src/shifts/shift-requests.schema.ts`). Drafts carry only
+references, never a reason or personnel detail:
+
+| Kind          | Draft fields                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------- |
+| `SHIFT_CLAIM` | `periodId`, `shiftId`, `publicationVersion`                                                           |
+| `SHIFT_SWAP`  | the same, plus `counterpartStaffId` and optional `counterpartShiftId` (an exchange; null = hand over) |
+
+`publicationVersion` is the published roster the requester saw.
+
+- **Claim:** the shift must be open in that publication.
+- **Swap:** the shift must be the requester's own. With `counterpartShiftId`, the
+  counterpart's shift must be theirs; the requester takes it in return.
+- **Both:** every new assignee must be eligible for the position, and shifts that
+  already started cannot be requested.
+
+### Proposing (staff)
+
+| Endpoint                                       | Permission         | Returns                                                                                                                                                |
+| ---------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /shifts/me/open-shifts?from&to`           | `shifts.self.read` | Open shifts of latest publications that the caller is eligible for, not started and free of blocking conflicts for the caller; soft ones as `warnings` |
+| `GET /shifts/me/swap-options?periodId&shiftId` | `shifts.self.read` | Active, eligible colleagues for one of the caller's upcoming published shifts, with their shifts in the same period that the caller is eligible for    |
+
+The range rules match `GET /shifts/me`: 28 days by default, at most 62.
+Swap options show colleagues' published shifts in the same period. They never
+show absences or working patterns. Those are checked when the manager approves.
+A shift that is not the caller's upcoming published shift returns 404.
+
+Staff create and submit the request through the existing
+`/operational-requests` endpoints. On create, save and submit, Requests calls
+`ShiftChangeRequestsService.validateProposal`. It requires `shifts.self.read` and
+rejects with 409 `Shifts:SHIFT_UNAVAILABLE`, `Shifts:ROSTER_CHANGED` or
+`Shifts:ASSIGNMENT_BLOCKED`. Routing uses the Requests approval policy per kind.
+Without a configured reviewer, submit fails with `REQUEST_REVIEWER_UNAVAILABLE`.
+A resubmission after **Return** is checked again. If the roster was republished
+meanwhile, the requester starts a new request.
+
+### Approval applies the change
+
+Approving a shift request applies it in the **same transaction** as the decision.
+`RequestReviewFlow` calls the Shifts public port `REQUEST_SHIFT_CHANGES`
+(`ShiftChangeRequestsService.applyApproved`). The reviewer needs
+`shifts.roster.read`, `shifts.roster.manage` and `shifts.roster.publish`.
+
+Lock order: Requests workspace lock, then the Shifts workspace lock, then any
+People lock taken by the conflict lookups. The applier:
+
+1. Takes the Shifts lock and checks the replay key
+   `["shift-request", requestId, requestVersion]`. A replay returns the earlier
+   result without publishing again.
+2. Refuses the change when the period is archived (`SHIFT_UNAVAILABLE`), when the
+   latest publication is not the requested one (`ROSTER_CHANGED`), or when the
+   working draft has unpublished edits (`UNPUBLISHED_DRAFT_CHANGES`). Publishing
+   would otherwise release changes nobody reviewed.
+3. Rechecks the proposal against the working draft: open or assigned state,
+   eligibility, not started.
+4. Applies the assignments and runs the SHIFT-02 rules on the changed roster
+   (`ShiftConflictService.assertAssignment`). Blocking conflicts refuse the change
+   (`ASSIGNMENT_BLOCKED`). The approval acknowledges soft warnings, and the audit
+   records them.
+5. Publishes through `RosterPublicationsUseCase.publishInTransaction`. The change
+   summary, `shifts.roster.published` event and staff notifications follow
+   SHIFT-03, so each affected person is notified once per version.
+6. Writes audit `shifts.request.applied`
+   (`{requestId, requestVersion, kind, shiftIds, publishedVersion, acceptedWarnings}`).
+
+Competing approvals serialize on the Shifts lock. For two claims of one open
+shift, exactly one finds it open. The other is refused.
+
+A refusal rolls the decision back. Requests then records the approval with
+`application: {status: "FAILED", failure: "REJECTED_BY_SHIFTS", shiftsReason}` in
+a second transaction, so the review history is kept. 403 maps to
+`NOT_PERMITTED`. Other failures are `TEMPORARILY_UNAVAILABLE`. The reviewer can
+retry (`POST /operational-requests/:id/apply` without a time zone). A retry
+succeeds only if the refusal no longer applies. For example, a claim whose
+shift was taken stays refused.
+
+The request detail includes `shiftChange`, which Shifts describes. It holds the
+roster name and time zone, the requested and current publication versions, the
+affected shifts, and the requester and counterpart display names. It is
+`{state: "unavailable"}` when Shifts is disabled or the period is gone.
+
+### Decisions and limits
+
+- **No in-app counterpart consent.** The issue does not require it. The manager's
+  review is the control, and the counterpart learns about the change through the
+  publication notification. Add consent if pilots ask for it.
+- **Stale requests are not rebased.** A republished roster refuses older requests
+  instead of applying them to a roster the requester did not see.
+- **No private data.** Drafts, audits and refusals carry no reason, absence detail
+  or employment decision. Reviewer notes stay in the Requests history only.
+
+### Web
+
+- `/shifts/me` gains **Open shifts you can take** and **Request swap** (colleague
+  plus optional return shift). Both create and submit a request with an
+  `Idempotency-Key` that stays the same for each proposal. A draft that was
+  created but not submitted links to the request.
+  Copy: `locales/shift-requests-copy.json` (10 locales, machine-drafted).
+- Requests detail: a read-only shift summary and a republished-roster notice.
+  Approval explains that the change is published immediately. A refusal shows the
+  Shifts reason, and the retry needs no time zone. The Requests template picker
+  does not offer shift kinds.
+- Publish confirmation (SHIFT-03) now also shows SHIFT-02 coverage gaps and
+  shifts with blocking conflicts as a non-blocking warning.

@@ -168,15 +168,6 @@ export function MyShifts({
                               </Badge>
                             )}
                           </div>
-                          {requests && shift.date >= today && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setSwapping({ periodId: period.periodId, shift })}
-                            >
-                              {requestCopy.swap}
-                            </Button>
-                          )}
                           <p className="break-words text-sm">{shift.label}</p>
                           {shift.note && (
                             <p className="break-words text-sm text-muted-foreground">
@@ -186,6 +177,16 @@ export function MyShifts({
                           <p className="text-xs text-muted-foreground">
                             {period.name} · {period.timezone}
                           </p>
+                          {requests && shift.date >= today && (
+                            <Button
+                              className="mt-1"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSwapping({ periodId: period.periodId, shift })}
+                            >
+                              {requestCopy.swap}
+                            </Button>
+                          )}
                         </li>
                       ))}
                   </ul>
