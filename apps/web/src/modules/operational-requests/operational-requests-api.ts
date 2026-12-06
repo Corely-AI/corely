@@ -95,10 +95,10 @@ export function createRequestsClient(workspaceId: string) {
         await write(`${path(id)}/decision`, "POST", { version, decision, note }, key)
       );
     },
-    async apply(id: string, version: number, timezone: string, key: string) {
-      return OperationalRequestSchema.parse(
-        await write(`${path(id)}/apply`, "POST", { version, timezone }, key)
-      );
+    /** `timezone` is required for absences; shift claims and swaps are applied without one. */
+    async apply(id: string, version: number, timezone: string | null, key: string) {
+      const body = timezone === null ? { version } : { version, timezone };
+      return OperationalRequestSchema.parse(await write(`${path(id)}/apply`, "POST", body, key));
     },
     async attach(id: string, version: number, file: File, base64: string, key: string) {
       return OperationalRequestSchema.parse(
