@@ -18,21 +18,24 @@ export default function CoachingDebriefPage() {
   const token = hash.slice(1);
   const [submitted, setSubmitted] = useState(false);
   const path =
-    defaultApiBaseUrl +
-    "/coaching/public/debrief/" +
-    encodeURIComponent(sessionId ?? "") +
-    "/" +
-    encodeURIComponent(token);
+    defaultApiBaseUrl.replace(/\/$/, "") +
+    "/coaching/public/debrief-form/" +
+    encodeURIComponent(sessionId ?? "");
   const available = Boolean(sessionId) && /^[a-zA-Z0-9_-]+$/.test(token);
   const form = useQuery({
     queryKey: ["coaching-debrief", sessionId, token],
     queryFn: async ({ signal }) => {
-      const response = await fetch(path, {
+      const response = await fetch(path + "/view", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
         signal,
         cache: "no-store",
         referrerPolicy: "no-referrer",
       });
-      if (!response.ok) throw new Error("Debrief unavailable");
+      if (!response.ok) {
+        throw new Error("Debrief unavailable");
+      }
       return GetCoachingDebriefFormOutputSchema.parse(await response.json()).questionnaire;
     },
     enabled: available,
@@ -57,14 +60,16 @@ export default function CoachingDebriefPage() {
           ];
         })
       );
-      const response = await fetch(path, {
+      const response = await fetch(path + "/submit", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ token, answers }),
         cache: "no-store",
         referrerPolicy: "no-referrer",
       });
-      if (!response.ok) throw new Error("Debrief submission failed");
+      if (!response.ok) {
+        throw new Error("Debrief submission failed");
+      }
     },
     onSuccess: () => setSubmitted(true),
   });
