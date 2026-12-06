@@ -14,3 +14,9 @@ Chromium rendered the public Backoffice route with synthetic API responses. The 
 The six focused webhook checks cover mismatched session, price, currency, merchant and engagement, and redelivery if the event arrives before the checkout session is stored. The browser check used Stripe and email fixtures.
 
 The PostgreSQL contention check ran against a migrated disposable database. Two connections competed for the same slot and only one hold was created. The test also verified workspace isolation and a replacement reservation after cancellation.
+
+### Checkout review follow-up
+
+Chromium replayed a checkout conflict at 390 × 844 and confirmed the retry kept the same key. An expired verification link cleared the browser token and reopened the form. A fresh link allowed checkout to continue. The slot displayed the 10:15 session start and kept the 10:00 reservation start in the checkout request. The page stayed on checkout after a malformed provider response and followed the valid HTTPS response. This run used synthetic API responses.
+
+[Mobile re-verification and buffered session time](699-assets/checkout-reverify-mobile.png)

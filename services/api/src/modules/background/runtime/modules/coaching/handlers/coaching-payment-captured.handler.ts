@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import {
   CoachingBookingCheckoutStore,
   NativeCoachingAgreements,
@@ -118,11 +118,18 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
         hold.expiresAt > now &&
         new Date(checkout.signatureDeadline) > now;
       const bookingWorkflow = awaitingSignature
-        ? this.agreements.sendPaid({
-            ...scope,
-            ...checkout,
-            approvedByUserId: checkout.authorizedByUserId,
-          })
+        ? this.agreements
+            .sendPaid({
+              ...scope,
+              ...checkout,
+              approvedByUserId: checkout.authorizedByUserId,
+            })
+            .catch(async (error: unknown) => {
+              if (!(error instanceof ForbiddenException)) {
+                throw error;
+              }
+              await this.resolution.releaseUnsendableAgreement(scope);
+            })
         : this.resolution.resolve(scope);
       for (const result of await Promise.allSettled([issue, bookingWorkflow])) {
         if (result.status === "rejected") {

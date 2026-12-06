@@ -4,6 +4,12 @@ import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
 import { PaidCoachingDebriefSchema, PaidCoachingPreparationSchema } from "@corely/contracts";
 
+export const coachingBookingCheckoutNamespace = {
+  moduleId: "coaching-engagements",
+  scopePrefix: "workspace:",
+  scopeSuffix: ":booking-checkout",
+};
+
 const checkoutSchema = z.object({
   bookingHoldId: z.string().min(1),
   serviceOfferingId: z.string().min(1),
@@ -45,6 +51,22 @@ export class CoachingBookingCheckoutStore {
     return entry ? (checkoutSchema.parse(entry.value) as CoachingBookingCheckout) : null;
   }
 
+  async getByEngagements(scope: Omit<CheckoutScope, "engagementId">, engagementIds: string[]) {
+    if (!engagementIds.length) {
+      return new Map<string, CoachingBookingCheckout>();
+    }
+    const { tenantId, moduleId, scope: namespace } = this.key({ ...scope, engagementId: "" });
+    const entries = await this.storage.list({
+      tenantId,
+      moduleId,
+      scope: namespace,
+      keys: engagementIds,
+    });
+    return new Map(
+      entries.map(({ key, value }) => [key, checkoutSchema.parse(value) as CoachingBookingCheckout])
+    );
+  }
+
   async save(
     scope: CheckoutScope,
     checkout: CoachingBookingCheckout,
@@ -59,8 +81,11 @@ export class CoachingBookingCheckoutStore {
   private key({ tenantId, workspaceId, engagementId }: CheckoutScope) {
     return {
       tenantId,
-      moduleId: "coaching-engagements",
-      scope: "workspace:" + workspaceId + ":booking-checkout",
+      moduleId: coachingBookingCheckoutNamespace.moduleId,
+      scope:
+        coachingBookingCheckoutNamespace.scopePrefix +
+        workspaceId +
+        coachingBookingCheckoutNamespace.scopeSuffix,
       key: engagementId,
     };
   }

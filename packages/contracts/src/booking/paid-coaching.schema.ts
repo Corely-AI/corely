@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { CoachingQuestionnaireTemplateSchema } from "../coaching/coaching.types";
+import {
+  CoachingPaymentStatusSchema,
+  CoachingQuestionnaireTemplateSchema,
+  type CoachingQuestionnaireTemplate,
+} from "../coaching/coaching.types";
+import { BookingHoldStatusSchema } from "./booking.types";
+import {
+  PublicBookingAvailabilityOutputSchema,
+  PublicBookingTimeSlotSchema,
+} from "./public-booking.schema";
 
 export const PaidCoachingPreparationSchema = z
   .object({
@@ -87,3 +96,62 @@ export const PaidCoachingServiceSnapshotSchema = ApprovedPaidCoachingPolicySchem
 });
 
 export type PaidCoachingServiceSnapshot = z.infer<typeof PaidCoachingServiceSnapshotSchema>;
+
+const hasRequiredOptions = (template: CoachingQuestionnaireTemplate) =>
+  template.questions.every(
+    (question) =>
+      !question.required ||
+      !["single_select", "multi_select"].includes(question.type) ||
+      (question.options.length > 0 && question.options.every((option) => option.value.trim()))
+  );
+
+export const SavePaidCoachingPolicySchema = PaidCoachingPolicySchema.superRefine((policy, ctx) => {
+  for (const kind of ["prep", "debrief"] as const) {
+    const template = policy[kind]?.template;
+    if (template && !hasRequiredOptions(template)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [kind, "template", "questions"],
+        message: "Required choice questions need nonempty options.",
+      });
+    }
+  }
+});
+
+export const PaidCoachingOfferOutputSchema = z.object({
+  name: z.string(),
+  currency: z.string(),
+  priceCents: z.number().int().positive(),
+  durationMinutes: z.number().int().positive(),
+  signatureDeadlineMinutesBeforeStart: z.number().int().positive(),
+  refundPolicy: z.literal("FULL_REFUND"),
+});
+
+export const PaidCoachingAvailabilityOutputSchema = PublicBookingAvailabilityOutputSchema.extend({
+  timeSlots: z.array(PublicBookingTimeSlotSchema.extend({ sessionStartAt: z.string().datetime() })),
+});
+
+export const PaidCoachingCheckoutOutputSchema = z.object({
+  engagementId: z.string().min(1),
+  paymentId: z.string().min(1),
+  checkoutUrl: z
+    .string()
+    .url()
+    .refine((value) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password;
+      } catch {
+        return false;
+      }
+    }, "Expected an HTTPS checkout URL."),
+});
+
+export const PaidCoachingReceiptOutputSchema = z.object({
+  paymentStatus: z.union([CoachingPaymentStatusSchema, z.literal("refunded")]),
+  bookingStatus: BookingHoldStatusSchema,
+  signatureDeadline: z.string().datetime(),
+  refundStatus: z.enum(["requested", "completed", "needs_attention"]).nullish(),
+});
+
+export const PaidCoachingVerificationOutputSchema = z.object({ sent: z.boolean() });

@@ -8,6 +8,7 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   type Result,
+  type UnitOfWorkPort,
   type UseCaseContext,
   type UseCaseError,
   err,
@@ -36,6 +37,7 @@ export class RefundCoachingPaymentUseCase extends BaseUseCase<
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
       audit: AuditPort;
+      uow: UnitOfWorkPort;
       checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">;
     }
   ) {
@@ -79,7 +81,11 @@ export class RefundCoachingPaymentUseCase extends BaseUseCase<
       ? await this.deps.repo.findPaymentById(ctx.tenantId, input.paymentId)
       : await this.deps.repo.findLatestPaymentByEngagement(ctx.tenantId, engagement.id);
 
-    if (!payment || payment.engagementId !== engagement.id) {
+    if (
+      !payment ||
+      payment.engagementId !== engagement.id ||
+      (payment.workspaceId && payment.workspaceId !== ctx.workspaceId)
+    ) {
       return err(new ValidationError("Payment not found"));
     }
     if (payment.status !== "captured" || !payment.providerPaymentRef) {
@@ -87,53 +93,100 @@ export class RefundCoachingPaymentUseCase extends BaseUseCase<
     }
 
     const provider = this.deps.paymentProviders.get(payment.provider);
+    const retryAfter = payment.failureCode === "refund_failed" ? payment.providerRefundRef : null;
+    const amountCents = input.amountCents ?? payment.amountCents;
+    const refundKey = "coaching-manual-refund:" + payment.id + ":" + amountCents;
     const refund = await provider.refundPayment({
       paymentRef: payment.providerPaymentRef,
-      amountCents: input.amountCents,
+      amountCents,
       reason: input.reason,
+      idempotencyKey: retryAfter ? refundKey + ":after:" + retryAfter : refundKey,
+      refundRef: retryAfter ? undefined : (payment.providerRefundRef ?? undefined),
     });
 
-    const now = this.deps.clock.now();
-    const refundedAmountCents =
-      refund.refundedAmountCents ?? input.amountCents ?? payment.amountCents;
-    const updatedPayment = await this.deps.repo.updatePayment({
-      ...payment,
-      status: "refunded",
-      refundedAmountCents,
-      providerRefundRef: refund.refundRef,
-      refundedAt: now,
-      updatedAt: now,
-    });
-
-    await this.deps.repo.createTimelineEntry({
-      id: this.deps.idGenerator.newId(),
-      tenantId: ctx.tenantId,
-      workspaceId: engagement.workspaceId,
+    const scope = {
+      tenantId: engagement.tenantId,
+      workspaceId: ctx.workspaceId,
       engagementId: engagement.id,
-      eventType: COACHING_EVENTS.PAYMENT_REFUNDED,
-      stateFrom: engagement.status,
-      stateTo: engagement.status,
-      actorUserId: ctx.userId ?? null,
-      metadata: {
-        paymentId: updatedPayment.id,
-        refundRef: updatedPayment.providerRefundRef,
-        refundedAmountCents: updatedPayment.refundedAmountCents,
-      },
-      occurredAt: now,
-      createdAt: now,
-    });
-    await this.deps.audit.log({
-      tenantId: ctx.tenantId,
-      userId: ctx.userId ?? "system",
-      action: "coaching.payment.refunded",
-      entityType: "CoachingPayment",
-      entityId: updatedPayment.id,
-      metadata: {
-        engagementId: engagement.id,
-        refundRef: updatedPayment.providerRefundRef,
-      },
-    });
+    };
+    return this.deps.uow.withinTransaction(async (tx) => {
+      await this.deps.repo.lockInvoiceIssuance(scope, tx);
+      const current = await this.deps.repo.findPaymentById(scope.tenantId, payment.id, tx);
+      if (current?.status === "refunded") {
+        return ok({ payment: toCoachingPaymentDto(current) });
+      }
+      if (
+        current?.status !== "captured" ||
+        current.providerRefundRef !== payment.providerRefundRef ||
+        current.failureCode !== payment.failureCode
+      ) {
+        return err(new ConflictError("The payment changed during refund processing"));
+      }
 
-    return ok({ payment: toCoachingPaymentDto(updatedPayment) });
+      const now = this.deps.clock.now();
+      if (refund.outcome !== "succeeded") {
+        const updated = await this.deps.repo.updatePayment(
+          {
+            ...current,
+            providerRefundRef: refund.refundRef,
+            failureCode: refund.outcome === "failed" ? "refund_failed" : "refund_requested",
+            updatedAt: now,
+          },
+          tx
+        );
+        return refund.outcome === "failed"
+          ? err(new ConflictError("The payment provider did not complete the refund"))
+          : ok({ payment: toCoachingPaymentDto(updated) });
+      }
+
+      const updatedPayment = await this.deps.repo.updatePayment(
+        {
+          ...current,
+          status: "refunded",
+          refundedAmountCents: refund.refundedAmountCents ?? amountCents,
+          providerRefundRef: refund.refundRef,
+          failureCode: null,
+          failureMessage: null,
+          refundedAt: now,
+          updatedAt: now,
+        },
+        tx
+      );
+
+      await this.deps.repo.createTimelineEntry(
+        {
+          id: this.deps.idGenerator.newId(),
+          ...scope,
+          eventType: COACHING_EVENTS.PAYMENT_REFUNDED,
+          stateFrom: engagement.status,
+          stateTo: engagement.status,
+          actorUserId: ctx.userId ?? null,
+          metadata: {
+            paymentId: updatedPayment.id,
+            refundRef: updatedPayment.providerRefundRef,
+            refundedAmountCents: updatedPayment.refundedAmountCents,
+          },
+          occurredAt: now,
+          createdAt: now,
+        },
+        tx
+      );
+      await this.deps.audit.log(
+        {
+          tenantId: scope.tenantId,
+          userId: ctx.userId ?? "system",
+          action: "coaching.payment.refunded",
+          entityType: "CoachingPayment",
+          entityId: updatedPayment.id,
+          metadata: {
+            engagementId: engagement.id,
+            refundRef: updatedPayment.providerRefundRef,
+          },
+        },
+        tx
+      );
+
+      return ok({ payment: toCoachingPaymentDto(updatedPayment) });
+    });
   }
 }

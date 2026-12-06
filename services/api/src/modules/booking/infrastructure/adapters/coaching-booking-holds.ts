@@ -100,8 +100,67 @@ export class CoachingBookingHolds {
         holdId: scope.holdId,
         status: "CONFIRMED",
       },
-      select: { id: true },
+      select: { id: true, startAt: true, endAt: true },
     });
+  }
+
+  async lockConfirmedAppointment(scope: CoachingHoldScope, tx: TransactionContext) {
+    const hold = await this.get(scope, tx);
+    if (hold?.status !== "CONFIRMED" || !hold.confirmedBookingId) {
+      return null;
+    }
+    await this.bookings.lockMutation(scope.tenantId, hold.confirmedBookingId, tx);
+    const booking = await this.getConfirmedBooking(scope, tx);
+    return booking ? { hold, booking } : null;
+  }
+
+  async listAppointments(scope: {
+    tenantId: string;
+    workspaceId: string;
+    clientPartyId: string;
+    holdIds: string[];
+  }) {
+    if (!scope.holdIds.length) {
+      return [];
+    }
+    const { tenantId, moduleId, scope: namespace } = this.key({ ...scope, holdId: "" });
+    const markers = await this.storage.list({
+      tenantId,
+      moduleId,
+      scope: namespace,
+      keys: scope.holdIds,
+    });
+    if (!markers.length) {
+      return [];
+    }
+    const holds = await this.prisma.bookingHold.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        bookedByPartyId: scope.clientPartyId,
+        id: { in: markers.map(({ key }) => key) },
+      },
+      select: {
+        id: true,
+        status: true,
+        startAt: true,
+        endAt: true,
+        expiresAt: true,
+        confirmedBookingId: true,
+        confirmedBookings: {
+          where: {
+            tenantId: scope.tenantId,
+            workspaceId: scope.workspaceId,
+            bookedByPartyId: scope.clientPartyId,
+          },
+          select: { id: true, status: true, startAt: true, endAt: true },
+        },
+      },
+    });
+    return holds.map(({ confirmedBookings, ...hold }) => ({
+      ...hold,
+      booking: confirmedBookings.find(({ id }) => id === hold.confirmedBookingId) ?? null,
+    }));
   }
 
   async extend(scope: CoachingHoldScope, expiresAt: Date, transaction: TransactionContext) {

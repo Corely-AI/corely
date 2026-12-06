@@ -21,7 +21,7 @@ export const CoachingClientAppointmentSchema = z.object({
     "released",
     "completed",
   ]),
-  paymentStatus: CoachingPaymentStatusSchema,
+  paymentStatus: CoachingPaymentStatusSchema.or(z.literal("refunded")),
   signatureDeadline: utcInstantSchema.nullable(),
   bookingId: z.string().nullable(),
   invoiceId: z.string().nullable(),

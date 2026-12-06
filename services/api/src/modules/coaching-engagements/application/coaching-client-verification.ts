@@ -11,11 +11,11 @@ import { PrismaExtKvAdapter } from "@corely/data";
 import {
   CLOCK_PORT_TOKEN,
   EMAIL_SENDER_PORT,
-  TRANSACTIONAL_IDEMPOTENCY_PORT,
+  UNIT_OF_WORK,
   isErr,
   type ClockPort,
   type EmailSenderPort,
-  type TransactionalIdempotencyPort,
+  type UnitOfWorkPort,
 } from "@corely/kernel";
 import { PartyApplication, VerifiedCustomerLookup } from "../../party/public";
 import { z } from "zod";
@@ -27,7 +27,6 @@ const challengeSchema = z.object({
   name: z.string().min(1),
   expiresAt: z.number(),
 });
-const bindingSchema = z.object({ partyId: z.string().min(1) });
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 @Injectable()
@@ -38,8 +37,7 @@ export class CoachingClientVerification {
     private readonly customers: VerifiedCustomerLookup,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(EMAIL_SENDER_PORT) private readonly emailSender: EmailSenderPort,
-    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
-    private readonly commands: TransactionalIdempotencyPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
   ) {}
 
   async request(
@@ -85,7 +83,12 @@ export class CoachingClientVerification {
     });
   }
 
-  async verify(scope: ClientScope, serviceOfferingId: string, token: string) {
+  async verify(
+    scope: ClientScope,
+    serviceOfferingId: string,
+    token: string,
+    options: { createCustomer: boolean } = { createCustomer: true }
+  ) {
     const entry = await this.storage.get(this.key(scope, "verification", digest(token)));
     const challenge = entry ? challengeSchema.parse(entry.value) : null;
     if (
@@ -95,37 +98,32 @@ export class CoachingClientVerification {
     ) {
       throw new ForbiddenException("The verification link is invalid or expired");
     }
-    const key = this.key(scope, "verified-client", digest(challenge.email));
-    const identity = await this.commands.runTransactional(
-      JSON.stringify(["coaching.verified-client", scope.tenantId, scope.workspaceId, key.key]),
-      async (tx) => {
-        const existing = await this.storage.get(key, tx);
-        if (existing) {
-          return bindingSchema.parse(existing.value);
-        }
-        const matches = await this.customers.findExactMatches(scope.tenantId, challenge.email, tx);
-        if (matches.length > 1) {
-          throw new ConflictException(
-            "The email is associated with more than one customer. Contact your coach to resolve the account."
-          );
-        }
-        if (matches[0]) {
-          const binding = { partyId: matches[0].id };
-          await this.storage.set({ ...key, value: binding }, tx);
-          return binding;
-        }
-        const customer = await this.parties.createCustomer.execute(
-          { displayName: challenge.name, email: challenge.email },
-          { ...scope, transaction: tx }
-        );
-        if (isErr(customer)) {
-          throw customer.error;
-        }
-        const binding = { partyId: customer.value.customer.id };
-        await this.storage.set({ ...key, value: binding }, tx);
-        return binding;
+    const identity = await this.uow.withinTransaction(async (tx) => {
+      await this.customers.lockEmail(scope.tenantId, challenge.email, tx);
+      if (challenge.expiresAt <= this.clock.now().getTime()) {
+        throw new ForbiddenException("The verification link is invalid or expired");
       }
-    );
+      const matches = await this.customers.findExactMatches(scope.tenantId, challenge.email, tx);
+      if (matches.length > 1) {
+        throw new ConflictException(
+          "The email is associated with more than one customer. Contact your coach to resolve the account."
+        );
+      }
+      if (matches[0]) {
+        return { partyId: matches[0].id };
+      }
+      if (!options.createCustomer) {
+        throw new ForbiddenException();
+      }
+      const customer = await this.parties.createCustomer.execute(
+        { displayName: challenge.name, email: challenge.email },
+        { ...scope, transaction: tx }
+      );
+      if (isErr(customer)) {
+        throw customer.error;
+      }
+      return { partyId: customer.value.customer.id };
+    });
     return { ...identity, name: challenge.name, email: challenge.email };
   }
 

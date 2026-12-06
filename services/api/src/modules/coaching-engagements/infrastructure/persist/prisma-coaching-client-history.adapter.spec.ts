@@ -5,7 +5,7 @@ import { PrismaCoachingClientHistoryAdapter } from "./prisma-coaching-client-his
 
 vi.mock("../../../booking/public", () => ({ CoachingBookingHolds: class {} }));
 
-const now = new Date("2026-12-01T10:00:00Z");
+const now = new Date("2026-12-11T10:00:00Z");
 const context = {
   tenantId: "tenant",
   workspaceId: "workspace",
@@ -14,8 +14,8 @@ const context = {
 };
 const next = {
   id: "session-new",
-  startAt: new Date("2026-12-04T10:00:00Z"),
-  endAt: new Date("2026-12-04T11:00:00Z"),
+  startAt: new Date("2026-12-10T10:15:00Z"),
+  endAt: new Date("2026-12-10T11:00:00Z"),
   status: "scheduled",
   engagement: {
     id: "engagement-new",
@@ -24,138 +24,177 @@ const next = {
     paymentStatus: "captured",
     offer: { titleJson: { en: "Strategy session" }, localeDefault: "en" },
     invoiceId: "invoice",
+    payments: [],
     timeline: [{ metadataJson: { requestId: "sign-request" } }],
   },
 };
+const checkout = { bookingHoldId: "hold", signatureDeadline: "2026-12-09T10:00:00Z" };
+const hold = {
+  id: "hold",
+  status: "CONFIRMED",
+  confirmedBookingId: "booking",
+  startAt: new Date("2026-12-10T10:00:00Z"),
+  endAt: new Date("2026-12-10T11:10:00Z"),
+  booking: {
+    id: "booking",
+    status: "CONFIRMED",
+    startAt: new Date("2026-12-12T10:00:00Z"),
+    endAt: new Date("2026-12-12T11:10:00Z"),
+  },
+};
+function laterSession(hour: number, minute = 0) {
+  return {
+    ...next,
+    id: `session-${hour}:${minute}`,
+    startAt: new Date(Date.UTC(2026, 11, 12, hour, minute)),
+    endAt: new Date(Date.UTC(2026, 11, 12, hour + 1, minute)),
+    engagement: { ...next.engagement, id: `engagement-${hour}:${minute}` },
+  };
+}
 
 function setup() {
-  const findFirst = vi.fn();
-  const findMany = vi.fn();
-  const prisma = { coachingSession: { findFirst, findMany } } as unknown as PrismaService;
-  const getByEngagement = vi.fn().mockResolvedValue(null);
-  const get = vi.fn().mockResolvedValue(null);
+  const findMany = vi.fn().mockResolvedValue([]);
+  const prisma = { coachingSession: { findMany } } as unknown as PrismaService;
+  const getByEngagements = vi.fn().mockResolvedValue(new Map());
+  const listAppointments = vi.fn().mockResolvedValue([]);
+  const getNotes = vi.fn().mockResolvedValue(null);
   const history = new GetCoachingClientHistoryUseCase(
     new PrismaCoachingClientHistoryAdapter(
       prisma,
-      { getByEngagement } as unknown as ConstructorParameters<
+      { getByEngagements } as unknown as ConstructorParameters<
         typeof PrismaCoachingClientHistoryAdapter
       >[1],
-      { get } as unknown as ConstructorParameters<typeof PrismaCoachingClientHistoryAdapter>[2],
-      { get: vi.fn().mockResolvedValue(null) } as unknown as ExtKvPort
+      { listAppointments } as unknown as ConstructorParameters<
+        typeof PrismaCoachingClientHistoryAdapter
+      >[2],
+      { get: getNotes } as unknown as ExtKvPort
     ),
     { now: () => now }
   );
-  return { history, findFirst, findMany, getByEngagement, get };
+  return { history, findMany, getByEngagements, listAppointments, getNotes };
 }
 
 describe("coaching client history", () => {
-  it("uses the signed-in coach and workspace for both appointment queries", async () => {
-    const { history, findFirst, findMany } = setup();
-    findFirst.mockResolvedValue(next);
-    findMany.mockResolvedValue([{ ...next, id: "session-past", status: "completed" }, next]);
-    const result = await history.execute("party", 2, context);
-
-    const scope = {
-      tenantId: "tenant",
-      workspaceId: "workspace",
-      engagement: {
-        tenantId: "tenant",
-        workspaceId: "workspace",
-        coachUserId: "coach",
-        clientPartyId: "party",
-        archivedAt: null,
-      },
-    };
-    expect(findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { ...scope, startAt: { gte: now }, status: "scheduled" } })
-    );
+  it("uses the signed-in coach and workspace for the appointment query and scopes private note reads", async () => {
+    const { history, findMany, getByEngagements, getNotes } = setup();
+    findMany.mockResolvedValue([
+      { ...next, id: "session-past", status: "completed" },
+      laterSession(11),
+    ]);
+    getNotes.mockResolvedValue({ value: "private coach note" });
+    const result = await history.execute("party", 1, context);
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: scope, skip: 20, take: 21 })
+      expect.objectContaining({
+        where: {
+          tenantId: "tenant",
+          workspaceId: "workspace",
+          engagement: {
+            tenantId: "tenant",
+            workspaceId: "workspace",
+            coachUserId: "coach",
+            clientPartyId: "party",
+            archivedAt: null,
+          },
+        },
+      })
     );
+    expect(getByEngagements).toHaveBeenCalledWith(
+      { tenantId: "tenant", workspaceId: "workspace" },
+      ["engagement-new", "engagement-11:0"]
+    );
+    expect(getNotes).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({
       value: {
-        nextAppointment: {
-          sessionId: "session-new",
-          status: "awaiting_signature",
-          signRequestId: "sign-request",
-        },
+        nextAppointment: { sessionId: "session-11:0" },
         appointments: [
-          { sessionId: "session-past", status: "completed" },
-          { sessionId: "session-new" },
+          { sessionId: "session-11:0", privateNote: null },
+          { sessionId: "session-past", status: "completed", privateNote: "private coach note" },
         ],
       },
     });
   });
 
-  it("uses canonical Booking status, booking ID, and the checkout signature deadline", async () => {
-    const { history, findFirst, findMany, getByEngagement, get } = setup();
-    findFirst.mockResolvedValue(next);
-    findMany.mockResolvedValue([next]);
-    getByEngagement.mockResolvedValue({
-      bookingHoldId: "hold",
-      signatureDeadline: "2026-12-03T10:00:00Z",
-    });
-    get.mockResolvedValue({ status: "CONFIRMED", confirmedBookingId: "booking" });
+  it("excludes a cancelled Booking from upcoming while preserving its historical source link", async () => {
+    const { history, findMany, getByEngagements, listAppointments } = setup();
+    findMany.mockResolvedValue([next, laterSession(11)]);
+    getByEngagements.mockResolvedValue(new Map([[next.engagement.id, checkout]]));
+    listAppointments.mockResolvedValue([
+      { ...hold, booking: { ...hold.booking, status: "CANCELLED" } },
+    ]);
     const result = await history.execute("party", 1, context);
-    expect(get).toHaveBeenCalledTimes(1);
-    expect(get).toHaveBeenCalledWith({
+    expect(listAppointments).toHaveBeenCalledWith({
       tenantId: "tenant",
       workspaceId: "workspace",
-      holdId: "hold",
+      clientPartyId: "party",
+      holdIds: ["hold"],
     });
     expect(result).toMatchObject({
       value: {
-        nextAppointment: {
-          status: "confirmed",
-          bookingId: "booking",
-          signatureDeadline: "2026-12-03T10:00:00Z",
-        },
+        nextAppointment: { sessionId: "session-11:0" },
+        appointments: [
+          { sessionId: "session-11:0" },
+          { sessionId: next.id, status: "released", bookingId: "booking" },
+        ],
       },
-    });
-    get.mockResolvedValue({ status: "EXPIRED", confirmedBookingId: null });
-    findFirst.mockReset().mockResolvedValueOnce(next).mockResolvedValueOnce(null);
-    expect(await history.execute("party", 1, context)).toMatchObject({
-      value: { nextAppointment: null, appointments: [{ status: "released" }] },
     });
   });
 
-  it("finds the next appointment after a released Booking hold", async () => {
-    const { history, findFirst, findMany, getByEngagement, get } = setup();
-    const later = { ...next, id: "session-later", engagement: { ...next.engagement, id: "later" } };
-    findFirst.mockResolvedValueOnce(next).mockResolvedValueOnce(later);
-    findMany.mockResolvedValue([next, later]);
-    getByEngagement.mockImplementation(async ({ engagementId }) =>
-      engagementId === next.engagement.id
-        ? { bookingHoldId: "released", signatureDeadline: "2026-12-03T10:00:00Z" }
-        : null
-    );
-    get.mockResolvedValue({ status: "EXPIRED" });
-
-    expect(await history.execute("party", 1, context)).toMatchObject({
-      value: {
-        nextAppointment: { sessionId: "session-later" },
-        appointments: [{ sessionId: next.id, status: "released" }, { sessionId: later.id }],
-      },
-    });
-    expect(findFirst.mock.calls[1][0].where.OR).toEqual([
-      { startAt: { gt: next.startAt } },
-      { startAt: next.startAt, id: { gt: next.id } },
+  it("orders and paginates by canonical rescheduled time, preserving the original session buffers", async () => {
+    const { history, findMany, getByEngagements, listAppointments } = setup();
+    findMany.mockResolvedValue([
+      next,
+      ...Array.from({ length: 20 }, (_, minute) => laterSession(11, minute)),
     ]);
+    getByEngagements.mockResolvedValue(new Map([[next.engagement.id, { ...checkout, prep: {} }]]));
+    listAppointments.mockResolvedValue([hold]);
+    const result = await history.execute("party", 2, context);
+    expect(result).toMatchObject({
+      value: {
+        nextAppointment: {
+          sessionId: next.id,
+          status: "preparation_due",
+          startAt: "2026-12-12T10:15:00.000Z",
+          endAt: "2026-12-12T11:00:00.000Z",
+          bookingId: "booking",
+        },
+        appointments: [{ sessionId: next.id, startAt: "2026-12-12T10:15:00.000Z" }],
+        hasNextPage: false,
+      },
+    });
   });
 
-  it("returns an empty result without exposing another coach's appointments", async () => {
-    const { history, findFirst, findMany } = setup();
-    findFirst.mockResolvedValue(null);
-    findMany.mockResolvedValue([]);
-    const result = await history.execute("party", 1, { ...context, userId: "other-coach" });
-    expect(result).toMatchObject({ value: { nextAppointment: null, appointments: [] } });
+  it("shows a full refund on a still-confirmed appointment independently of engagement state", async () => {
+    const { history, findMany, getByEngagements, listAppointments } = setup();
+    const payment = {
+      tenantId: "tenant",
+      workspaceId: "workspace",
+      sessionId: next.id,
+      amountCents: 15000,
+      refundedAmountCents: 15000,
+    };
+    findMany.mockResolvedValue([
+      { ...next, engagement: { ...next.engagement, payments: [payment] } },
+    ]);
+    getByEngagements.mockResolvedValue(new Map([[next.engagement.id, checkout]]));
+    listAppointments.mockResolvedValue([hold]);
+    expect(await history.execute("party", 1, context)).toMatchObject({
+      value: { nextAppointment: { status: "confirmed", paymentStatus: "refunded" } },
+    });
+    payment.refundedAmountCents = 100;
+    expect(await history.execute("party", 1, context)).toMatchObject({
+      value: { nextAppointment: { status: "confirmed", paymentStatus: "captured" } },
+    });
   });
 
-  it("does not query without a trusted workspace and actor", async () => {
-    const { history, findFirst, findMany } = setup();
-    const result = await history.execute("party", 1, { ...context, userId: undefined });
-    expect(result).toMatchObject({ error: expect.anything() });
-    expect(findFirst).not.toHaveBeenCalled();
+  it("keeps empty or unauthorized lookups free of client information", async () => {
+    const { history, findMany, getNotes } = setup();
+    expect(await history.execute("party", 1, { ...context, userId: undefined })).toMatchObject({
+      error: expect.anything(),
+    });
     expect(findMany).not.toHaveBeenCalled();
+    expect(await history.execute("party", 1, { ...context, userId: "other-coach" })).toMatchObject({
+      value: { nextAppointment: null, appointments: [] },
+    });
+    expect(getNotes).not.toHaveBeenCalled();
   });
 });

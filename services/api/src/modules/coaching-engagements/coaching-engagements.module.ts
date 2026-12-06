@@ -85,6 +85,7 @@ import { CoachingClientHistoryController } from "./http/coaching-client-history.
 import { PrismaCoachingClientHistoryAdapter } from "./infrastructure/persist/prisma-coaching-client-history.adapter";
 import { GetCoachingClientHistoryUseCase } from "./application/use-cases/get-coaching-client-history.usecase";
 import { ClientDocumentBundle } from "./application/client-document-bundle";
+import { ClientDocumentGrantStore } from "./infrastructure/persist/client-document-grant.store";
 import { ClientDocumentBundleController } from "./http/client-document-bundle.controller";
 
 @Module({
@@ -122,6 +123,7 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
       inject: [PrismaCoachingClientHistoryAdapter, CLOCK_PORT_TOKEN],
     },
     ClientDocumentBundle,
+    ClientDocumentGrantStore,
     { provide: PublicCoachingScopeQuery, useClass: PrismaPublicCoachingScopeQuery },
     NativeCoachingAgreements,
     CoachingSignedAgreement,

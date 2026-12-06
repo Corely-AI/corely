@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProcessCoachingPaymentWebhookUseCase } from "./process-coaching-payment-webhook.usecase";
+import { mock } from "vitest-mock-extended";
 import type { CoachingPaymentProviderWebhookEvent } from "../ports/coaching-payment-provider.port";
 
 vi.mock("../../../booking/public", () => ({ CoachingBookingHolds: class {} }));
@@ -20,7 +21,8 @@ const captured = {
 
 function fixture(
   event: Partial<CoachingPaymentProviderWebhookEvent> = {},
-  checkoutSessionId: string | null = "checkout"
+  checkoutSessionId: string | null = "checkout",
+  paymentRef: string | null = "intent"
 ) {
   const payment = {
     id: "payment",
@@ -29,34 +31,45 @@ function fixture(
     engagementId: "engagement",
     provider: "stripe",
     providerCheckoutSessionId: checkoutSessionId,
-    providerPaymentRef: "intent",
+    providerPaymentRef: paymentRef,
     amountCents: 8500,
     currency: "EUR",
   };
   const withinTransaction = vi.fn();
-  const repo = { findPaymentById: vi.fn().mockResolvedValue(payment) };
+  const repo = mock<Dependencies[2]>();
+  repo.findPaymentById.mockResolvedValue({
+    ...mock<NonNullable<Awaited<ReturnType<Dependencies[2]["findPaymentById"]>>>>(),
+    ...payment,
+  });
+  const checkoutPayments = mock<Dependencies[0]>();
+  const holds = mock<Dependencies[10]>();
+  const outbox = mock<Dependencies[7]>();
   const checkout = { getByEngagement: vi.fn().mockResolvedValue({ bookingHoldId: "hold" }) };
   const provider = {
     getByWebhook: () => ({ verifyAndParseWebhook: async () => ({ ...captured, ...event }) }),
   };
   const bookingResolution = { reconcileProviderRefund: vi.fn() };
   const useCase = new ProcessCoachingPaymentWebhookUseCase(
-    {} as Dependencies[0],
+    checkoutPayments,
     { info: vi.fn() },
-    repo as unknown as Dependencies[2],
+    repo,
     provider as unknown as Dependencies[3],
     { newId: () => "id" },
     { now: () => new Date() },
     { log: vi.fn() },
-    { enqueue: vi.fn() },
+    outbox,
     { withinTransaction },
     checkout as unknown as Dependencies[9],
-    {} as Dependencies[10],
+    holds,
     bookingResolution as unknown as Dependencies[11]
   );
   return {
     withinTransaction,
     bookingResolution,
+    checkout,
+    checkoutPayments,
+    repo,
+    outbox,
     execute: () => useCase.execute("stripe", Buffer.alloc(0)),
   };
 }
@@ -72,6 +85,52 @@ describe("paid booking capture validation", () => {
     const request = fixture(event);
     await request.execute();
     expect(request.withinTransaction).not.toHaveBeenCalled();
+  });
+
+  it("claims a matching capture and hands it off within the reconciliation transaction", async () => {
+    const { execute, checkoutPayments, repo, outbox, withinTransaction } = fixture();
+    const tx = mock<Parameters<Parameters<Dependencies[8]["withinTransaction"]>[0]>[0]>();
+    withinTransaction.mockImplementation(async (run) => run(tx));
+    checkoutPayments.claimBookingPaymentCapture.mockResolvedValueOnce(true);
+    type Engagement = NonNullable<Awaited<ReturnType<typeof repo.findEngagementById>>>;
+    const engagement = {
+      ...mock<Engagement>(),
+      id: captured.engagementId,
+      workspaceId: "workspace",
+      offer: { ...mock<Engagement["offer"]>(), paymentRequired: true, prepFormTemplate: null },
+    };
+    repo.findEngagementById.mockResolvedValue(engagement);
+    repo.updateEngagement.mockResolvedValue(engagement);
+    repo.updatePayment.mockImplementation(async (payment) => payment);
+
+    await execute();
+    await execute();
+
+    expect(repo.lockInvoiceIssuance).toHaveBeenCalledWith(
+      { tenantId: "tenant", workspaceId: "workspace", engagementId: "engagement" },
+      tx
+    );
+    expect(checkoutPayments.claimBookingPaymentCapture).toHaveBeenCalledWith(
+      "tenant",
+      "payment",
+      tx
+    );
+    expect(outbox.enqueue).toHaveBeenCalledTimes(1);
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: "coaching.payment.captured" }),
+      tx
+    );
+  });
+
+  it("does not allow expiration of a legacy checkout to change the engagement", async () => {
+    const { execute, checkout, repo } = fixture({
+      eventType: "checkout.session.expired",
+      status: "failed",
+    });
+    checkout.getByEngagement.mockResolvedValue(null);
+    await execute();
+    expect(repo.updatePayment).not.toHaveBeenCalled();
+    expect(repo.updateEngagement).not.toHaveBeenCalled();
   });
 
   it("requests redelivery while the trusted checkout is being registered", async () => {
@@ -95,13 +154,34 @@ describe("paid booking provider refund validation", () => {
     );
   });
 
-  it("leaves a partial refund for separate accounting reconciliation", async () => {
-    const { execute, bookingResolution } = fixture({
-      status: "refunded",
-      refundedAmountCents: 1,
-      refundRef: "refund",
-    });
+  it("hands off a full provider refund even before the capture reference is recorded", async () => {
+    const { execute, bookingResolution } = fixture(
+      {
+        status: "refunded",
+        refundedAmountCents: 8500,
+        refundRef: "refund",
+      },
+      "checkout",
+      null
+    );
     await execute();
-    expect(bookingResolution.reconcileProviderRefund).not.toHaveBeenCalled();
+    expect(bookingResolution.reconcileProviderRefund).toHaveBeenCalledWith(
+      { tenantId: "tenant", workspaceId: "workspace", engagementId: "engagement" },
+      { paymentId: "payment", paymentRef: "intent", refundRef: "refund", amountCents: 8500 }
+    );
   });
+
+  it.each([{ refundedAmountCents: 1 }, { currency: "usd" }])(
+    "leaves a partial or mismatched refund for separate accounting reconciliation %j",
+    async (overrides) => {
+      const { execute, bookingResolution } = fixture({
+        status: "refunded",
+        refundedAmountCents: 8500,
+        refundRef: "refund",
+        ...overrides,
+      });
+      await execute();
+      expect(bookingResolution.reconcileProviderRefund).not.toHaveBeenCalled();
+    }
+  );
 });

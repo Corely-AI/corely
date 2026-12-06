@@ -341,6 +341,6 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
       ],
     },
   ],
-  exports: [OutboxPollerService],
+  exports: [OutboxPollerService, PaidCoachingExpiryRunner],
 })
 export class OutboxModule {}

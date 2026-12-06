@@ -66,7 +66,10 @@ export class PrepFormDispatchService {
     if (access.kind === "unavailable") {
       return "skipped";
     }
-    if (!engagement.offer.prepFormTemplate || session.status !== "scheduled") {
+    if (
+      session.status !== "scheduled" ||
+      (access.kind === "legacy" && !engagement.offer.prepFormTemplate)
+    ) {
       return "skipped";
     }
     if (engagement.offer.paymentRequired && engagement.paymentStatus !== "captured") {
@@ -78,7 +81,9 @@ export class PrepFormDispatchService {
 
     const dueAt = resolvePrepDueAt(
       session.startAt,
-      engagement.offer.prepFormSendHoursBeforeSession ?? 0
+      access.kind === "confirmed"
+        ? access.config.hoursBeforeSession
+        : engagement.offer.prepFormSendHoursBeforeSession
     );
     if (access.kind === "confirmed" && now >= session.startAt) {
       return "skipped";

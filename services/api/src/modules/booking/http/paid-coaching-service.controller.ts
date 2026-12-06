@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Header, Param, Put, Req, UseGuards } from "@nestjs/common";
-import { PaidCoachingPolicySchema } from "@corely/contracts";
+import { SavePaidCoachingPolicySchema } from "@corely/contracts";
 import { RequireTenant } from "@corely/kernel";
 import type { Request } from "express";
 import { buildUseCaseContext } from "../../../shared/http/usecase-mappers";
@@ -27,7 +27,7 @@ export class PaidCoachingServiceController {
   @Put()
   @Header("Cache-Control", "private, no-store")
   async put(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) {
-    const policy = PaidCoachingPolicySchema.parse(body);
+    const policy = SavePaidCoachingPolicySchema.parse(body);
     return { policy: await this.services.put(buildUseCaseContext(request), id, policy) };
   }
 }

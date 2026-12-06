@@ -2,7 +2,7 @@ import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import {
   templateToQuestionText,
   toQuestionnaireTemplate,
-} from "../../coaching-engagements/lib/questionnaire-draft";
+} from "@/shared/lib/coaching-questionnaire-draft";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -234,12 +234,19 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
     }
     const { hoursBeforeSession, emailSubject, emailBody, meetingUrl, templateTitle, questions } =
       prepDraft;
+    const savedTemplate = policy.data?.policy?.prep?.template;
+    const savedTitle = savedTemplate?.title.en ?? Object.values(savedTemplate?.title ?? {})[0];
     const prep = PaidCoachingPreparationSchema.safeParse({
       hoursBeforeSession,
       emailSubject,
       emailBody,
       meetingUrl,
-      template: toQuestionnaireTemplate(templateTitle.trim(), "en", questions),
+      template:
+        savedTemplate &&
+        templateTitle.trim() === savedTitle?.trim() &&
+        questions === templateToQuestionText(savedTemplate, "en")
+          ? savedTemplate
+          : toQuestionnaireTemplate(templateTitle.trim(), "en", questions),
     });
     if (!templateTitle.trim() || !prep.success) {
       form.setError("prep", { type: "validate" });

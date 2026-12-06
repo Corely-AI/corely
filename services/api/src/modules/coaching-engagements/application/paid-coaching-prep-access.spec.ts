@@ -1,6 +1,8 @@
 import { NotFoundException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { PaidCoachingPrepAccess } from "./paid-coaching-prep-access";
+import { GetCoachingPrepFormUseCase } from "./use-cases/get-coaching-prep-form.usecase";
+import { mock } from "vitest-mock-extended";
 
 const scope = { tenantId: "tenant", workspaceId: "workspace", engagementId: "engagement" };
 const config = {
@@ -57,6 +59,30 @@ describe("paid coaching preparation access", () => {
     );
     getConfirmedBooking.mockResolvedValue(null);
     expect(await service.resolve(scope)).toEqual({ kind: "unavailable" });
+  });
+
+  it("keeps serving the originally booked questionnaire when the offer template is cleared", async () => {
+    const { service, getByEngagement } = fixture();
+    const repo = mock<ConstructorParameters<typeof GetCoachingPrepFormUseCase>[0]["repo"]>();
+    repo.findSessionByPrepTokenHash.mockResolvedValue({
+      ...scope,
+      id: "session",
+      engagement: { id: scope.engagementId, locale: "en", offer: { prepFormTemplate: null } },
+    } as NonNullable<Awaited<ReturnType<typeof repo.findSessionByPrepTokenHash>>>);
+    const getForm = new GetCoachingPrepFormUseCase({ prepAccess: service, repo, logger: mock() });
+
+    await expect(
+      getForm.execute({ sessionId: "session", token: "token" }, scope)
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { questionnaire: { title: "Preparation" } },
+    });
+    getByEngagement.mockResolvedValue(null);
+    await expect(
+      getForm.execute({ sessionId: "session", token: "token" }, scope)
+    ).resolves.toMatchObject({
+      ok: false,
+    });
   });
 
   it("lets only the assigned coach download the matching client's preparation document", async () => {

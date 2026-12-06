@@ -3354,12 +3354,37 @@
       "errorDesc": "Chúng tôi gặp lỗi khi tải hồ sơ này."
     }
   },
+  "coachingDocuments": {
+    "title": "Tài liệu buổi coaching",
+    "loading": "Đang tải tài liệu của bạn…",
+    "expired": "Liên kết này không khả dụng hoặc đã hết hạn. Hãy yêu cầu liên kết mới bên dưới.",
+    "available": "Tài liệu có sẵn",
+    "preparing": "Tài liệu của bạn đang được chuẩn bị. Hãy quay lại sau.",
+    "downloadBundle": "Tải bộ tài liệu PDF",
+    "download": "Tải xuống",
+    "downloadNamed": "Tải {{document}}",
+    "downloadError": "Không thể tải xuống. Hãy thử lại hoặc yêu cầu liên kết mới.",
+    "requestNewLink": "Yêu cầu liên kết mới",
+    "emailInstructions": "Nhập địa chỉ email bạn đã dùng để đặt buổi coaching.",
+    "emailLabel": "Địa chỉ email",
+    "sendLink": "Gửi liên kết qua email",
+    "sent": "Nếu email này khớp với lượt đặt, bạn sẽ sớm nhận được liên kết.",
+    "sendError": "Không gửi được yêu cầu. Hãy thử lại sau.",
+    "kinds": {
+      "invoice": "Hóa đơn",
+      "agreement": "Thỏa thuận đã ký",
+      "preparation": "Câu trả lời chuẩn bị",
+      "debrief": "Câu trả lời sau buổi coaching"
+    }
+  },
   "crm": {
     "coaching": {
+      "refunded": "Đã hoàn tiền",
       "complete": "Hoàn thành buổi huấn luyện",
       "privateNote": "Ghi chú riêng tư",
       "privateNoteHelp": "Chỉ huấn luyện viên được chỉ định có thể đọc ghi chú này.",
       "debrief": {
+        "chooseAtLeastOne": "Chọn ít nhất một câu trả lời.",
         "pending": "Chờ phản hồi sau buổi",
         "submitted": "Đã gửi phản hồi",
         "send": "Gửi phản hồi",

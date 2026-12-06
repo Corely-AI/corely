@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -17,6 +17,7 @@ export default function CoachingDebriefPage() {
   const { hash } = useLocation();
   const token = hash.slice(1);
   const [submitted, setSubmitted] = useState(false);
+  const [missingChoices, setMissingChoices] = useState<string[]>([]);
   const path =
     defaultApiBaseUrl.replace(/\/$/, "") +
     "/coaching/public/debrief-form/" +
@@ -90,16 +91,31 @@ export default function CoachingDebriefPage() {
             className="space-y-5"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!send.isPending) {
-                send.mutate({
-                  data: new FormData(event.currentTarget),
-                  questions: form.data.questions,
-                });
+              if (send.isPending) {
+                return;
+              }
+              const data = new FormData(event.currentTarget);
+              const missing = form.data.questions
+                .filter(
+                  (question) =>
+                    question.type === "multi_select" && question.required && !data.has(question.key)
+                )
+                .map((question) => question.key);
+              setMissingChoices(missing);
+              if (!missing.length) {
+                send.mutate({ data, questions: form.data.questions });
               }
             }}
           >
             {form.data.questions.map((question) => (
-              <QuestionField key={question.key} question={question} />
+              <QuestionField
+                key={question.key}
+                question={question}
+                missingChoice={missingChoices.includes(question.key)}
+                onChoice={() =>
+                  setMissingChoices((missing) => missing.filter((key) => key !== question.key))
+                }
+              />
             ))}
             {send.isError && <p role="alert">{t("common.error")}</p>}
             <Button type="submit" disabled={send.isPending}>
@@ -112,22 +128,47 @@ export default function CoachingDebriefPage() {
   );
 }
 
-function QuestionField({ question }: { question: Question }) {
+function QuestionField({
+  question,
+  missingChoice,
+  onChoice,
+}: {
+  question: Question;
+  missingChoice: boolean;
+  onChoice: () => void;
+}) {
   const { t } = useTranslation();
+  const choiceErrorId = useId();
   const field = { name: question.key, required: question.required };
   if (question.type === "multi_select") {
     return (
-      <fieldset className="space-y-2">
+      <fieldset
+        className="space-y-2"
+        aria-invalid={missingChoice || undefined}
+        aria-describedby={missingChoice ? choiceErrorId : undefined}
+      >
         <legend>{question.labelResolved}</legend>
         {question.helpTextResolved && (
           <p className="text-sm text-muted-foreground">{question.helpTextResolved}</p>
         )}
         {question.optionsResolved.map((option) => (
           <label key={option.value} className="flex items-center gap-2">
-            <input type="checkbox" name={question.key} value={option.value} />
+            <input
+              type="checkbox"
+              name={question.key}
+              value={option.value}
+              onChange={(event) => {
+                if (event.currentTarget.checked) onChoice();
+              }}
+            />
             {option.labelResolved}
           </label>
         ))}
+        {missingChoice && (
+          <p role="alert" id={choiceErrorId}>
+            {t("crm.coaching.debrief.chooseAtLeastOne")}
+          </p>
+        )}
       </fieldset>
     );
   }

@@ -87,24 +87,24 @@ export class BookCoachingEngagementUseCase extends BaseUseCase<
       sessionEndAt.getTime() + input.offer.bookingRules.bufferAfterMinutes * 60 * 1000
     );
 
-    const [hasSessionConflict, hasHoldConflict] = bookingTransaction
-      ? [false, false]
-      : await Promise.all([
-          this.deps.repo.hasCoachSessionConflict(
-            ctx.tenantId,
-            input.coachUserId,
-            bufferedStartAt,
-            bufferedEndAt
-          ),
-          this.deps.repo.hasActiveHoldConflict(
-            ctx.tenantId,
-            input.coachUserId,
-            bufferedStartAt,
-            bufferedEndAt,
-            now,
-            input.bookingHoldId ? { excludeHoldId: input.bookingHoldId } : undefined
-          ),
-        ]);
+    const hasSessionConflict = await this.deps.repo.hasCoachSessionConflict(
+      ctx.tenantId,
+      input.coachUserId,
+      bufferedStartAt,
+      bufferedEndAt,
+      undefined,
+      bookingTransaction
+    );
+    const hasHoldConflict =
+      !bookingTransaction &&
+      (await this.deps.repo.hasActiveHoldConflict(
+        ctx.tenantId,
+        input.coachUserId,
+        bufferedStartAt,
+        bufferedEndAt,
+        now,
+        input.bookingHoldId ? { excludeHoldId: input.bookingHoldId } : undefined
+      ));
     if (hasSessionConflict || hasHoldConflict) {
       return err(new ValidationError("Selected slot is no longer available"));
     }

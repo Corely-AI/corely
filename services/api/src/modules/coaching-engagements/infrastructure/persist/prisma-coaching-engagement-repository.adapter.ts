@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import { type TransactionContext } from "@corely/kernel";
 import { getPrismaClient } from "@corely/data";
+import { coachingBookingCheckoutNamespace } from "./coaching-booking-checkout.store";
 import {
   type CoachingEngagementRepositoryPort,
   type CoachingListResult,
@@ -263,20 +264,29 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
       : null;
   }
 
-  async findDuePaidBookings(now: Date, limit: number) {
+  async findDuePaidBookings(now: Date, limit: number, afterEngagementId: string | null = null) {
     return this.prisma.$queryRaw<{ tenantId: string; workspaceId: string; engagementId: string }[]>`
       SELECT e."tenantId", e."workspaceId", e.id AS "engagementId"
       FROM crm."CoachingEngagement" e
       JOIN ext."ExtKv" k
         ON k."tenantId" = e."tenantId"
-        AND k."moduleId" = 'coaching-engagements'
-        AND k.scope = 'workspace:' || e."workspaceId" || ':booking-checkout'
+        AND k."moduleId" = ${coachingBookingCheckoutNamespace.moduleId}
+        AND k.scope = ${coachingBookingCheckoutNamespace.scopePrefix} || e."workspaceId" || ${coachingBookingCheckoutNamespace.scopeSuffix}
         AND k.key = e.id
       WHERE e."archivedAt" IS NULL
-        AND e."paymentStatus" = 'captured'
-        AND e."contractStatus" = 'pending'
-        AND (k.value ->> 'signatureDeadline')::timestamptz <= ${now}
-      ORDER BY e."updatedAt", e.id
+        AND (${afterEngagementId}::text IS NULL OR e.id > ${afterEngagementId})
+        AND (
+          (e."paymentStatus" = 'captured' AND e."contractStatus" = 'pending'
+            AND (k.value ->> 'signatureDeadline')::timestamptz <= ${now})
+          OR (e."paymentStatus" = 'pending'
+            AND (k.value ->> 'checkoutExpiresAt')::timestamptz <= ${now}
+            AND EXISTS (
+              SELECT 1 FROM crm."CoachingSession" s
+              WHERE s."engagementId" = e.id AND s."tenantId" = e."tenantId"
+                AND s."workspaceId" = e."workspaceId" AND s.status = 'scheduled'
+            ))
+        )
+      ORDER BY e.id
       LIMIT ${limit}
     `;
   }

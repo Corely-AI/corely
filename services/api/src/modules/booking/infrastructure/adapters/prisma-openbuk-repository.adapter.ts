@@ -317,13 +317,13 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
     const existing = old ? OpenBukStudioSchema.parse(old.value) : null;
     const serviceId = existing?.serviceId ?? randomUUID();
     const staffId = existing?.staffId ?? randomUUID();
-    await this.lock(scope, staffId, tx);
     const keepPrivate = await this.guardPaidCoachingUpdate(
       scope,
       serviceId,
       { priceCents: input.priceCents, currency: input.currency },
       tx
     );
+    await this.lock(scope, staffId, tx);
     await writePrimaryStudioRecords({
       client: getPrismaClient(this.prisma, tx),
       scope,

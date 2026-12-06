@@ -23,22 +23,34 @@ async function fixture(savedGrant = grant) {
     debriefDocumentId: "debrief",
     coachNoteDocumentId: "note",
   };
-  const checkout = { getByEngagement: vi.fn().mockResolvedValue({ clientPartyId: "client" }) };
+  const checkout = {
+    getByEngagement: vi
+      .fn()
+      .mockResolvedValue({ clientPartyId: "client", clientEmail: "client@example.test" }),
+  };
   const repository = {
     findEngagementById: vi
       .fn()
       .mockResolvedValue({ clientPartyId: "client", invoiceId: "invoice" }),
     listSessions: vi.fn().mockResolvedValue({ items: [session], total: 1 }),
   };
+  let state: unknown = savedGrant;
   const storage = {
     get: vi
       .fn()
       .mockImplementation(async (key) =>
-        key.key === scope.engagementId && key.scope.includes("workspace:workspace:")
-          ? { value: savedGrant }
-          : null
+        key.engagementId === scope.engagementId &&
+        key.tenantId === scope.tenantId &&
+        key.workspaceId === scope.workspaceId
+          ? state
+          : undefined
       ),
+    withLock: vi.fn().mockImplementation(async (_scope, run) => run({})),
+    save: vi.fn().mockImplementation(async (_scope, next) => {
+      state = next;
+    }),
   };
+  const email = { sendEmail: vi.fn() };
   const documents = {
     proxyDownload: {
       execute: vi.fn().mockResolvedValue(ok({ contentType: "application/pdf", buffer: bytes })),
@@ -68,9 +80,9 @@ async function fixture(savedGrant = grant) {
     invoice as unknown as Dependencies[5],
     agreement as unknown as Dependencies[6],
     { now: () => now },
-    { sendEmail: vi.fn() }
+    email
   );
-  return { bundle, documents, invoice, agreement, session };
+  return { bundle, documents, invoice, agreement, session, storage, email };
 }
 
 describe("client document allowlist", () => {
@@ -84,6 +96,47 @@ describe("client document allowlist", () => {
     expect(agreement.read).not.toHaveBeenCalled();
     expect(documents.proxyDownload.execute).toHaveBeenCalledTimes(1);
     expect(documents.proxyDownload.execute).toHaveBeenCalledWith({ documentId: "prep" }, scope);
+  });
+
+  it("keeps preparation and debrief available when Sign storage fails", async () => {
+    const { bundle, agreement } = await fixture();
+    agreement.read.mockRejectedValue(new Error("Sign storage is unavailable"));
+    await expect(bundle.list(scope, token)).resolves.toEqual(["preparation", "debrief"]);
+    const combined = await bundle.download(scope, token, "bundle");
+    expect(await PDFDocument.load(combined.bytes).then((pdf) => pdf.getPageCount())).toBe(2);
+  });
+
+  it("retries failed email with the same grant and leaves the prior link usable until success", async () => {
+    const { bundle, email, storage } = await fixture();
+    const url = new URL("https://example.test/booking/documents");
+    email.sendEmail.mockRejectedValue(new Error("Email provider is unavailable"));
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await expect(bundle.sendLink(scope, "client@example.test", url)).rejects.toThrow(
+        "Email provider is unavailable"
+      );
+      await expect(bundle.list(scope, token)).resolves.toContain("preparation");
+    }
+    expect(storage.save).toHaveBeenCalledTimes(1);
+    const first = email.sendEmail.mock.calls[0][0];
+    const issuedToken = first.text.split("#").at(-1);
+    await expect(bundle.list(scope, issuedToken)).rejects.toMatchObject({ status: 404 });
+
+    email.sendEmail.mockResolvedValue({ provider: "test", providerMessageId: "message" });
+    await bundle.sendLink(
+      scope,
+      "client@example.test",
+      new URL("https://example.test/booking/changed-slug")
+    );
+    expect(email.sendEmail.mock.calls.map(([message]) => message.idempotencyKey)).toEqual(
+      Array(5).fill(first.idempotencyKey)
+    );
+    expect(email.sendEmail.mock.calls[4][0].text).toBe(first.text);
+    expect(storage.save).toHaveBeenCalledTimes(2);
+    const active = storage.save.mock.calls[1][1];
+    expect(active.pending).toBeUndefined();
+    expect(active.rate.count).toBe(1);
+    await expect(bundle.list(scope, issuedToken)).resolves.toContain("preparation");
+    await expect(bundle.list(scope, token)).rejects.toMatchObject({ status: 404 });
   });
 
   it("uses the current submitted document, skipping staff notes and an invoice belonging to another client", async () => {

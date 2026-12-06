@@ -14,3 +14,4 @@ export {
 } from "../application/ports/user-repository.port";
 export { ActiveTenantQuery } from "../infrastructure/prisma-active-tenant.query";
 export { PortalIdentityQuery } from "../infrastructure/portal-identity-query";
+export { RbacGuard, RequirePermission } from "../adapters/http/rbac.guard";

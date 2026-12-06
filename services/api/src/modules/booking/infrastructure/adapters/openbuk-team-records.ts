@@ -56,16 +56,19 @@ export async function writeTeamRecords({
   if (!validate(input.staff, staffRows) || !validate(input.services, serviceRows)) {
     throw new BadRequestException("Select booking records from this studio");
   }
-  for (const id of input.staff.map((staff) => staff.id).sort()) {
-    await lock(id);
-  }
-  for (const service of [...input.services].sort((left, right) => (left.id < right.id ? -1 : 1))) {
-    await lock(`service:${service.id}`);
+  const services = [...input.services].sort((left, right) => left.id.localeCompare(right.id));
+  for (const service of services) {
     await guardPaidCoachingUpdate(service.id, {
       isActive: service.active,
       priceCents:
         service.id === config.serviceId && !service.create ? undefined : service.priceCents,
     });
+  }
+  for (const id of input.staff.map((staff) => staff.id).sort()) {
+    await lock(id);
+  }
+  for (const service of services) {
+    await lock(`service:${service.id}`);
   }
   try {
     for (const member of input.staff) {

@@ -5,7 +5,7 @@ import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import {
   templateToQuestionText,
   toQuestionnaireTemplate,
-} from "@/modules/coaching-engagements/lib/questionnaire-draft";
+} from "@/shared/lib/coaching-questionnaire-draft";
 
 export interface DebriefSettingsDraft {
   enabled: boolean;

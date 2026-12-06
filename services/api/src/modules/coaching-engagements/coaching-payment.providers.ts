@@ -3,6 +3,8 @@ import {
   AUDIT_PORT,
   CLOCK_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
@@ -101,7 +103,8 @@ export const paymentProviders: Provider[] = [
       clock: ClockPort,
       audit: AuditPort,
       logger: NestLoggerAdapter,
-      checkouts: CoachingBookingCheckoutStore
+      checkouts: CoachingBookingCheckoutStore,
+      uow: UnitOfWorkPort
     ) =>
       new RefundCoachingPaymentUseCase({
         logger,
@@ -111,6 +114,7 @@ export const paymentProviders: Provider[] = [
         clock,
         audit,
         checkouts,
+        uow,
       }),
     inject: [
       PrismaCoachingEngagementRepositoryAdapter,
@@ -120,6 +124,7 @@ export const paymentProviders: Provider[] = [
       AUDIT_PORT,
       NestLoggerAdapter,
       CoachingBookingCheckoutStore,
+      UNIT_OF_WORK,
     ],
   },
   {

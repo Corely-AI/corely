@@ -3379,12 +3379,37 @@
       "errorDesc": "We encountered an error loading this portfolio."
     }
   },
+  "coachingDocuments": {
+    "title": "Coaching session documents",
+    "loading": "Loading your documents…",
+    "expired": "This link is unavailable or has expired. Request a fresh link below.",
+    "available": "Available documents",
+    "preparing": "Your session documents are still being prepared. Check again later.",
+    "downloadBundle": "Download PDF bundle",
+    "download": "Download",
+    "downloadNamed": "Download {{document}}",
+    "downloadError": "The download failed. Try again or request a fresh link.",
+    "requestNewLink": "Request a fresh link",
+    "emailInstructions": "Enter the email address you used to book this session.",
+    "emailLabel": "Email address",
+    "sendLink": "Email me a link",
+    "sent": "If this email matches the booking, a link will arrive shortly.",
+    "sendError": "The request failed. Try again shortly.",
+    "kinds": {
+      "invoice": "Invoice",
+      "agreement": "Original signed agreement",
+      "preparation": "Preparation answers",
+      "debrief": "Debrief answers"
+    }
+  },
   "crm": {
     "coaching": {
+      "refunded": "Payment refunded",
       "complete": "Complete session",
       "privateNote": "Private session note",
       "privateNoteHelp": "Only the assigned coach can read this note.",
       "debrief": {
+        "chooseAtLeastOne": "Choose at least one answer.",
         "pending": "Debrief pending",
         "submitted": "Debrief submitted",
         "send": "Submit debrief",

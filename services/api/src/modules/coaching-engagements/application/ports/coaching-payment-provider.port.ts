@@ -52,7 +52,7 @@ export interface CoachingPaymentProviderPort {
   }): Promise<{
     refundRef: string;
     refundedAmountCents: number | null;
-    outcome?: "pending" | "succeeded" | "failed";
+    outcome: "pending" | "succeeded" | "failed";
   }>;
 
   verifyAndParseWebhook(input: {

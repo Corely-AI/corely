@@ -1,6 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { PrismaExtKvAdapter } from "@corely/data";
 import {
   CLOCK_PORT_TOKEN,
   EMAIL_SENDER_PORT,
@@ -16,12 +15,28 @@ import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching
 import { CoachingSignedAgreement } from "./paid-coaching-booking-resolution";
 import { combineCoachingPdfs, clientPdfNames, type ClientPdfKind } from "./combine-coaching-pdfs";
 
-type BookingScope = { tenantId: string; workspaceId: string; engagementId: string };
+import {
+  ClientDocumentGrantStore,
+  type ClientDocumentScope,
+} from "../infrastructure/persist/client-document-grant.store";
 const grantSchema = z.object({
   partyId: z.string(),
   hash: z.string().regex(/^[a-f0-9]{64}$/),
   expiresAt: z.number(),
 });
+const grantStateSchema = z.object({
+  active: grantSchema.optional(),
+  pending: grantSchema.extend({ href: z.string().url() }).optional(),
+  rate: z.object({ window: z.number().int(), count: z.number().int().nonnegative() }).optional(),
+});
+function grantState(value: unknown): z.infer<typeof grantStateSchema> {
+  const legacy = grantSchema.safeParse(value);
+  if (legacy.success) {
+    return { active: legacy.data };
+  }
+  const state = grantStateSchema.safeParse(value);
+  return state.success ? state.data : {};
+}
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const grantDurationMs = 30 * 60_000;
 const allKinds = ["invoice", "agreement", "preparation", "debrief"] as const;
@@ -31,7 +46,7 @@ export class ClientDocumentBundle {
   constructor(
     private readonly checkout: CoachingBookingCheckoutStore,
     private readonly coaching: PrismaCoachingEngagementRepositoryAdapter,
-    private readonly storage: PrismaExtKvAdapter,
+    private readonly grants: ClientDocumentGrantStore,
     private readonly documents: DocumentsApplication,
     private readonly invoices: InvoicesApplication,
     private readonly invoicePdf: ReadStoredInvoicePdfUseCase,
@@ -40,46 +55,61 @@ export class ClientDocumentBundle {
     @Inject(EMAIL_SENDER_PORT) private readonly email: EmailSenderPort
   ) {}
 
-  async sendLink(scope: BookingScope, email: string, url: URL) {
+  async sendLink(scope: ClientDocumentScope, email: string, url: URL) {
     const checkout = await this.checkout.getByEngagement(scope);
     if (!checkout || checkout.clientEmail.toLowerCase() !== email.toLowerCase()) {
       return;
     }
-    const key = this.grantKey(scope);
-    if (
-      !(await this.storage.claimFixedWindow(
-        { ...key, scope: key.scope + ":rate" },
-        4,
-        grantDurationMs
-      ))
-    ) {
+    const delivery = await this.grants.withLock(scope, async (tx) => {
+      const state = grantState(await this.grants.get(scope, tx));
+      const now = this.clock.now().getTime();
+      if (state.pending?.partyId === checkout.clientPartyId && state.pending.expiresAt > now) {
+        return state.pending;
+      }
+      const window = Math.floor(now / grantDurationMs);
+      const used = state.rate?.window === window ? state.rate.count : 0;
+      if (used >= 4) {
+        return undefined;
+      }
+      const token = randomBytes(32).toString("hex");
+      const link = new URL(url);
+      link.hash = token;
+      const pending = {
+        hash: hash(token),
+        partyId: checkout.clientPartyId,
+        expiresAt: now + grantDurationMs,
+        href: link.href,
+      };
+      await this.grants.save(scope, { ...state, pending, rate: { window, count: used + 1 } }, tx);
+      return pending;
+    });
+    if (!delivery) {
       return;
     }
-    const token = randomBytes(32).toString("hex");
-    const digest = hash(token);
-    await this.storage.set({
-      ...key,
-      value: {
-        hash: digest,
-        partyId: checkout.clientPartyId,
-        expiresAt: this.clock.now().getTime() + grantDurationMs,
-      },
-    });
-    url.hash = token;
+
     await this.email.sendEmail({
       tenantId: scope.tenantId,
       to: [checkout.clientEmail],
       subject: "Your coaching session documents",
-      text: "Open the link to download your documents. This link expires in 30 minutes.\n\n" + url,
-      idempotencyKey: "coaching-documents:" + digest,
+      text:
+        "Open the link to download your documents. This link expires in 30 minutes.\n\n" +
+        delivery.href,
+      idempotencyKey: "coaching-documents:" + delivery.hash,
+    });
+    await this.grants.withLock(scope, async (tx) => {
+      const state = grantState(await this.grants.get(scope, tx));
+      if (state.pending?.hash === delivery.hash) {
+        const active = grantSchema.parse(delivery);
+        await this.grants.save(scope, state.rate ? { active, rate: state.rate } : { active }, tx);
+      }
     });
   }
 
-  async list(scope: BookingScope, token: string) {
+  async list(scope: ClientDocumentScope, token: string) {
     return (await this.available(scope, token)).map(({ kind }) => kind);
   }
 
-  async download(scope: BookingScope, token: string, kind: ClientPdfKind | "bundle") {
+  async download(scope: ClientDocumentScope, token: string, kind: ClientPdfKind | "bundle") {
     const files = await this.available(scope, token, kind === "bundle" ? allKinds : [kind]);
     if (kind === "bundle" && files.length) {
       return {
@@ -95,24 +125,24 @@ export class ClientDocumentBundle {
   }
 
   private async available(
-    scope: BookingScope,
+    scope: ClientDocumentScope,
     token: string,
     kinds: readonly ClientPdfKind[] = allKinds
   ) {
     const [entry, checkout, engagement] = await Promise.all([
-      this.storage.get(this.grantKey(scope)),
+      this.grants.get(scope),
       this.checkout.getByEngagement(scope),
       this.coaching.findEngagementById(scope.tenantId, scope.workspaceId, scope.engagementId),
     ]);
-    const grant = grantSchema.safeParse(entry?.value);
+    const grant = grantState(entry).active;
     if (
-      !grant.success ||
-      grant.data.expiresAt <= this.clock.now().getTime() ||
-      !timingSafeEqual(Buffer.from(grant.data.hash, "hex"), Buffer.from(hash(token), "hex")) ||
+      !grant ||
+      grant.expiresAt <= this.clock.now().getTime() ||
+      !timingSafeEqual(Buffer.from(grant.hash, "hex"), Buffer.from(hash(token), "hex")) ||
       !checkout ||
       !engagement ||
-      checkout.clientPartyId !== grant.data.partyId ||
-      engagement.clientPartyId !== grant.data.partyId
+      checkout.clientPartyId !== grant.partyId ||
+      engagement.clientPartyId !== grant.partyId
     ) {
       throw new NotFoundException("This document link is unavailable. Request a fresh link.");
     }
@@ -121,20 +151,25 @@ export class ClientDocumentBundle {
       kinds.includes("preparation") || kinds.includes("debrief")
         ? this.findBookedSession(scope)
         : Promise.resolve(undefined);
-    const partyId = grant.data.partyId;
+    const partyId = grant.partyId;
     const read = {
       invoice: () => this.readInvoice(scope, engagement.invoiceId, partyId),
       agreement: () => this.agreement.read(scope),
       preparation: async () => this.readSubmission(scope, (await session)?.prepDocumentId),
       debrief: async () => this.readSubmission(scope, (await session)?.debriefDocumentId),
     };
-    const candidates = await Promise.all(
+    const candidates = await Promise.allSettled(
       kinds.map(async (kind) => ({ kind, bytes: await read[kind]() }))
     );
-    return candidates.flatMap(({ kind, bytes }) => (bytes ? [{ kind, bytes }] : []));
+    return candidates.flatMap((result) => {
+      if (result.status !== "fulfilled" || !result.value.bytes) {
+        return [];
+      }
+      return [{ kind: result.value.kind, bytes: result.value.bytes }];
+    });
   }
 
-  private async findBookedSession(scope: BookingScope) {
+  private async findBookedSession(scope: ClientDocumentScope) {
     const sessions = await this.coaching.listSessions(
       scope.tenantId,
       scope.workspaceId,
@@ -144,7 +179,7 @@ export class ClientDocumentBundle {
     return sessions.total === 1 ? sessions.items[0] : undefined;
   }
 
-  private async readInvoice(scope: BookingScope, invoiceId: string | null, partyId: string) {
+  private async readInvoice(scope: ClientDocumentScope, invoiceId: string | null, partyId: string) {
     if (!invoiceId) {
       return null;
     }
@@ -167,7 +202,7 @@ export class ClientDocumentBundle {
     }
   }
 
-  private async readSubmission(scope: BookingScope, documentId?: string | null) {
+  private async readSubmission(scope: ClientDocumentScope, documentId?: string | null) {
     if (!documentId) {
       return null;
     }
@@ -176,14 +211,5 @@ export class ClientDocumentBundle {
       return null;
     }
     return result.value.buffer;
-  }
-
-  private grantKey(scope: BookingScope) {
-    return {
-      tenantId: scope.tenantId,
-      moduleId: "coaching-engagements",
-      scope: "workspace:" + scope.workspaceId + ":client-documents",
-      key: scope.engagementId,
-    };
   }
 }

@@ -1,10 +1,7 @@
 import type { PaidCoachingPrepAccess } from "../paid-coaching-prep-access";
 import { areCoachingAnswersValid } from "../../domain/prep-answers";
 import {
-  AUDIT_PORT,
   BaseUseCase,
-  OUTBOX_PORT,
-  UNIT_OF_WORK,
   ValidationError,
   type AuditPort,
   type ClockPort,
@@ -13,9 +10,11 @@ import {
   type OutboxPort,
   type Result,
   type UnitOfWorkPort,
+  type TransactionContext,
   type UseCaseContext,
   type UseCaseError,
   err,
+  isErr,
   ok,
 } from "@corely/kernel";
 import {
@@ -37,7 +36,9 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
   constructor(
     private readonly deps: {
       logger: LoggerPort;
-      repo: CoachingEngagementRepositoryPort;
+      repo: CoachingEngagementRepositoryPort & {
+        lockSession(tenantId: string, sessionId: string, tx: TransactionContext): Promise<void>;
+      };
       prepAccess: PaidCoachingPrepAccess;
       artifactService: CoachingArtifactService;
       idGenerator: IdGeneratorPort;
@@ -47,7 +48,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
       uow: UnitOfWorkPort;
     }
   ) {
-    super({ logger: deps.logger, uow: deps.uow });
+    super({ logger: deps.logger });
   }
 
   protected async handle(
@@ -59,18 +60,8 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
     }
     const { tenantId, workspaceId } = ctx;
     const tokenHash = hashCoachingAccessToken(input.token);
-    return this.uow!.withinTransaction(async (tx) => {
-      const initial = await this.deps.repo.findSessionByPrepTokenHash(
-        tenantId,
-        input.sessionId,
-        tokenHash,
-        tx
-      );
-      if (!initial || initial.workspaceId !== workspaceId) {
-        return err(new ValidationError("Invalid prep form token"));
-      }
-      const scope = { tenantId, workspaceId, engagementId: initial.engagementId };
-      await this.deps.prepAccess.lock(scope, tx);
+    const now = this.deps.clock.now();
+    const readSubmission = async (tx?: TransactionContext) => {
       const session = await this.deps.repo.findSessionByPrepTokenHash(
         tenantId,
         input.sessionId,
@@ -80,98 +71,129 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
       if (!session || session.workspaceId !== workspaceId) {
         return err(new ValidationError("Invalid prep form token"));
       }
-      const access = await this.deps.prepAccess.resolve(scope, tx);
-      if (access.kind === "unavailable") {
+      const access = await this.deps.prepAccess.resolve(
+        { tenantId, workspaceId, engagementId: session.engagementId },
+        tx
+      );
+      if (
+        access.kind === "unavailable" ||
+        (access.kind === "legacy" && !session.engagement.offer.prepFormTemplate)
+      ) {
         return err(new ValidationError("Prep form not available"));
       }
-      if (session.prepSubmittedAt && session.prepDocumentId) {
-        return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
-      }
       if (
+        !(session.prepSubmittedAt && session.prepDocumentId) &&
         access.kind === "confirmed" &&
         (session.status !== "scheduled" ||
-          this.deps.clock.now() >= session.startAt ||
+          now >= session.startAt ||
           !areCoachingAnswersValid(access.config.template.questions, input.answers))
       ) {
         return err(new ValidationError("Check the answers and submit before the session starts."));
       }
-
-      const now = this.deps.clock.now();
-      const document = await this.deps.artifactService.createPdfArtifact({
-        tenantId: ctx.tenantId,
-        title: `Coaching Prep Response ${session.id}`,
-        objectPath: `engagements/${session.engagement.id}/sessions/${session.id}/prep`,
+      return ok(session);
+    };
+    const initial = await readSubmission();
+    if (isErr(initial)) {
+      return initial;
+    }
+    const candidate = initial.value;
+    if (candidate.prepSubmittedAt && candidate.prepDocumentId) {
+      return ok({ submitted: true as const, session: toCoachingSessionDto(candidate) });
+    }
+    return this.deps.artifactService.withStagedPdfArtifact(
+      {
+        tenantId,
+        workspaceId,
+        title: `Coaching Prep Response ${candidate.id}`,
+        objectPath: `engagements/${candidate.engagement.id}/sessions/${candidate.id}/prep`,
         links: [
-          { entityType: "COACHING_ENGAGEMENT", entityId: session.engagement.id },
-          { entityType: "COACHING_SESSION", entityId: session.id },
-          { entityType: "PARTY", entityId: session.engagement.clientPartyId },
+          { entityType: "COACHING_ENGAGEMENT", entityId: candidate.engagement.id },
+          { entityType: "COACHING_SESSION", entityId: candidate.id },
+          { entityType: "PARTY", entityId: candidate.engagement.clientPartyId },
         ],
         bytes: buildSimplePdf([
-          `Prep response for session ${session.id}`,
+          `Prep response for session ${candidate.id}`,
           `Submitted by: ${input.submittedByName ?? "Unknown"}`,
           `Submitted at: ${now.toISOString()}`,
           ...Object.entries(input.answers).map(
             ([key, value]) => `${key}: ${JSON.stringify(value)}`
           ),
         ]),
-      });
+      },
+      (document) =>
+        this.deps.uow.withinTransaction(async (tx) => {
+          await this.deps.prepAccess.lock(
+            { tenantId, workspaceId, engagementId: candidate.engagementId },
+            tx
+          );
+          await this.deps.repo.lockSession(tenantId, input.sessionId, tx);
+          const current = await readSubmission(tx);
+          if (isErr(current)) {
+            return current;
+          }
+          const session = current.value;
+          if (session.prepSubmittedAt && session.prepDocumentId) {
+            return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
+          }
+          await document.persist(tx);
 
-      const previousStatus = session.engagement.status;
-      session.prepSubmittedAt = now;
-      session.prepDocumentId = document.documentId;
-      session.updatedAt = now;
-      session.engagement.status = resolveGatedStatus(session.engagement.offer, {
-        paymentStatus: session.engagement.paymentStatus,
-        contractStatus: session.engagement.contractStatus,
-        prepRequired: true,
-        prepSubmitted: true,
-      });
-      session.engagement.updatedAt = now;
+          const previousStatus = session.engagement.status;
+          session.prepSubmittedAt = now;
+          session.prepDocumentId = document.documentId;
+          session.updatedAt = now;
+          session.engagement.status = resolveGatedStatus(session.engagement.offer, {
+            paymentStatus: session.engagement.paymentStatus,
+            contractStatus: session.engagement.contractStatus,
+            prepRequired: true,
+            prepSubmitted: true,
+          });
+          session.engagement.updatedAt = now;
 
-      await this.deps.repo.updateSession(session, tx);
-      await this.deps.repo.updateEngagement(session.engagement, tx);
-      await this.deps.repo.createTimelineEntry(
-        {
-          id: this.deps.idGenerator.newId(),
-          tenantId: ctx.tenantId!,
-          workspaceId: ctx.workspaceId!,
-          engagementId: session.engagement.id,
-          eventType: COACHING_EVENTS.PREP_FORM_SUBMITTED,
-          stateFrom: previousStatus,
-          stateTo: session.engagement.status,
-          actorUserId: null,
-          metadata: { sessionId: session.id, documentId: document.documentId },
-          occurredAt: now,
-          createdAt: now,
-        },
-        tx
-      );
-      await this.deps.audit.log(
-        {
-          tenantId: ctx.tenantId!,
-          userId: "public",
-          action: "coaching.prep.submitted",
-          entityType: "CoachingSession",
-          entityId: session.id,
-          metadata: { documentId: document.documentId },
-        },
-        tx
-      );
-      await this.deps.outbox.enqueue(
-        {
-          tenantId: ctx.tenantId!,
-          eventType: COACHING_EVENTS.PREP_FORM_SUBMITTED,
-          correlationId: ctx.correlationId,
-          payload: {
-            workspaceId: ctx.workspaceId!,
-            engagementId: session.engagement.id,
-            sessionId: session.id,
-            documentId: document.documentId,
-          },
-        },
-        tx
-      );
-      return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
-    });
+          await this.deps.repo.updateSession(session, tx);
+          await this.deps.repo.updateEngagement(session.engagement, tx);
+          await this.deps.repo.createTimelineEntry(
+            {
+              id: this.deps.idGenerator.newId(),
+              tenantId,
+              workspaceId,
+              engagementId: session.engagement.id,
+              eventType: COACHING_EVENTS.PREP_FORM_SUBMITTED,
+              stateFrom: previousStatus,
+              stateTo: session.engagement.status,
+              actorUserId: null,
+              metadata: { sessionId: session.id, documentId: document.documentId },
+              occurredAt: now,
+              createdAt: now,
+            },
+            tx
+          );
+          await this.deps.audit.log(
+            {
+              tenantId,
+              userId: "public",
+              action: "coaching.prep.submitted",
+              entityType: "CoachingSession",
+              entityId: session.id,
+              metadata: { documentId: document.documentId },
+            },
+            tx
+          );
+          await this.deps.outbox.enqueue(
+            {
+              tenantId,
+              eventType: COACHING_EVENTS.PREP_FORM_SUBMITTED,
+              correlationId: ctx.correlationId,
+              payload: {
+                workspaceId,
+                engagementId: session.engagement.id,
+                sessionId: session.id,
+                documentId: document.documentId,
+              },
+            },
+            tx
+          );
+          return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
+        })
+    );
   }
 }

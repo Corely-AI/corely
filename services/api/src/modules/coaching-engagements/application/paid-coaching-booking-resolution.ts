@@ -70,8 +70,8 @@ export class PaidCoachingBookingResolution {
     }
   }
 
-  due() {
-    return this.repo.findDuePaidBookings(this.clock.now(), 100);
+  due(limit: number, afterEngagementId: string | null) {
+    return this.repo.findDuePaidBookings(this.clock.now(), limit, afterEngagementId);
   }
 
   resolve(scope: Scope, completedRequestId?: string) {
@@ -82,10 +82,15 @@ export class PaidCoachingBookingResolution {
     return this.reconcile(scope, undefined, providerRefund);
   }
 
+  releaseUnsendableAgreement(scope: Scope) {
+    return this.reconcile(scope, undefined, undefined, true);
+  }
+
   private async reconcile(
     scope: Scope,
     completedRequestId?: string,
-    providerRefund?: ProviderRefund
+    providerRefund?: ProviderRefund,
+    releaseWithoutAgreement = false
   ) {
     const { tenantId, workspaceId, engagementId } = scope;
     await this.uow.withinTransaction(async (tx) => {
@@ -101,23 +106,62 @@ export class PaidCoachingBookingResolution {
         tx
       );
       if (
+        !providerRefund &&
+        !completedRequestId &&
+        engagement?.paymentStatus === "pending" &&
+        engagement.clientPartyId === checkout.clientPartyId &&
+        new Date(checkout.checkoutExpiresAt) <= this.clock.now()
+      ) {
+        const payment = await this.repo.findLatestPaymentByEngagement(tenantId, engagementId, tx);
+        if (
+          payment?.status === "pending" &&
+          payment.workspaceId === workspaceId &&
+          payment.sessionId
+        ) {
+          const session = await this.repo.findSessionById(
+            tenantId,
+            workspaceId,
+            payment.sessionId,
+            tx
+          );
+          if (session?.engagementId === engagementId && session.status === "scheduled") {
+            await this.holds.cancel({ tenantId, workspaceId, holdId: checkout.bookingHoldId }, tx);
+            await this.repo.updateSession(
+              { ...session, status: "cancelled", updatedAt: this.clock.now() },
+              tx
+            );
+          }
+        }
+        // Keep the provider payment open for a late capture or refund, even if checkout creation timed out.
+        return;
+      }
+      if (
         !engagement ||
-        (!providerRefund && engagement.contractStatus !== "pending") ||
-        engagement.paymentStatus !== "captured" ||
+        (!providerRefund &&
+          (engagement.contractStatus !== "pending" || engagement.paymentStatus !== "captured")) ||
         engagement.clientPartyId !== checkout.clientPartyId
       ) {
         return;
       }
       const payment = await this.repo.findLatestPaymentByEngagement(tenantId, engagementId, tx);
-      if (!payment || payment.workspaceId !== workspaceId || payment.status !== "captured") {
+      if (
+        !payment ||
+        payment.workspaceId !== workspaceId ||
+        (payment.status === "refunded" && payment.refundedAmountCents === payment.amountCents)
+      ) {
         return;
       }
-      if (
-        providerRefund &&
-        (providerRefund.paymentId !== payment.id ||
-          providerRefund.paymentRef !== payment.providerPaymentRef ||
-          providerRefund.amountCents !== payment.amountCents)
-      ) {
+      if (providerRefund) {
+        // A signed provider refund can precede the capture event for this same payment.
+        if (
+          providerRefund.paymentId !== payment.id ||
+          (payment.providerPaymentRef &&
+            providerRefund.paymentRef !== payment.providerPaymentRef) ||
+          providerRefund.amountCents !== payment.amountCents
+        ) {
+          return;
+        }
+      } else if (payment.status !== "captured") {
         return;
       }
       if (providerRefund && engagement.contractStatus !== "pending") {
@@ -138,7 +182,10 @@ export class PaidCoachingBookingResolution {
         { ...scope, bookingHoldId: checkout.bookingHoldId },
         tx
       );
-      if (completedRequestId && requestId !== completedRequestId) {
+      if (
+        (completedRequestId && requestId !== completedRequestId) ||
+        (releaseWithoutAgreement && (requestId || hold?.status === "CONFIRMED"))
+      ) {
         return;
       }
       const agreement =
@@ -147,7 +194,7 @@ export class PaidCoachingBookingResolution {
           : null;
       const now = this.clock.now();
       const resolution =
-        providerRefund && hold?.status !== "CONFIRMED"
+        (providerRefund || releaseWithoutAgreement) && hold?.status !== "CONFIRMED"
           ? "release"
           : resolvePaidBooking({
               now,
@@ -274,22 +321,26 @@ export class PaidCoachingBookingResolution {
     ) {
       return;
     }
+    const retryAfter = payment.failureCode === "refund_failed" ? payment.providerRefundRef : null;
+    const refundKey = "coaching-booking-release:" + payment.id;
     const refund = await this.providers
       .get(payment.provider)
       .refundPayment({
         paymentRef: payment.providerPaymentRef,
         amountCents: payment.amountCents,
         reason: "Coaching booking released before confirmation",
-        idempotencyKey: "coaching-booking-release:" + payment.id,
-        refundRef: payment.providerRefundRef ?? undefined,
+        idempotencyKey: retryAfter ? refundKey + ":after:" + retryAfter : refundKey,
+        refundRef: retryAfter ? undefined : (payment.providerRefundRef ?? undefined),
       })
       .catch(async (error: unknown) => {
-        await this.updateRefundAttention(scope, payment.id, "refund_needs_attention");
+        if (!retryAfter) {
+          await this.updateRefundAttention(scope, payment, "refund_needs_attention");
+        }
         throw error;
       });
     if (refund.outcome === "failed" || refund.outcome === "pending") {
-      const status = refund.outcome === "failed" ? "refund_needs_attention" : "refund_requested";
-      await this.updateRefundAttention(scope, payment.id, status, refund.refundRef);
+      const status = refund.outcome === "failed" ? "refund_failed" : "refund_requested";
+      await this.updateRefundAttention(scope, payment, status, refund.refundRef);
       throw new Error("Coaching refund status: " + refund.outcome);
     }
 
@@ -315,7 +366,8 @@ export class PaidCoachingBookingResolution {
   private async persistRefund(
     scope: Scope,
     payment: CoachingPaymentRecord,
-    receipt: Pick<ProviderRefund, "refundRef" | "amountCents">,
+    receipt: Pick<ProviderRefund, "refundRef" | "amountCents"> &
+      Partial<Pick<ProviderRefund, "paymentRef">>,
     engagement: Pick<CoachingEngagementRecord, "invoiceId" | "status">,
     tx: TransactionContext
   ) {
@@ -325,6 +377,7 @@ export class PaidCoachingBookingResolution {
       {
         ...payment,
         status: "refunded",
+        providerPaymentRef: receipt.paymentRef ?? payment.providerPaymentRef,
         refundedAmountCents: receipt.amountCents,
         providerRefundRef: refundRef,
         failureCode: null,
@@ -367,14 +420,18 @@ export class PaidCoachingBookingResolution {
 
   private async updateRefundAttention(
     scope: Scope,
-    paymentId: string,
-    failureCode: "refund_needs_attention" | "refund_requested",
+    payment: CoachingPaymentRecord,
+    failureCode: "refund_needs_attention" | "refund_requested" | "refund_failed",
     providerRefundRef?: string
   ) {
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lockInvoiceIssuance(scope, tx);
-      const current = await this.repo.findPaymentById(scope.tenantId, paymentId, tx);
-      if (current?.status !== "captured") {
+      const current = await this.repo.findPaymentById(scope.tenantId, payment.id, tx);
+      if (
+        current?.status !== "captured" ||
+        current.providerRefundRef !== payment.providerRefundRef ||
+        current.failureCode !== payment.failureCode
+      ) {
         return;
       }
       await this.repo.updatePayment(

@@ -38,7 +38,8 @@ export const buildDefaultRoleGrants = (
       (key.endsWith(".read") ||
         key === "tasks.own.update" ||
         key === "people.self.update" ||
-        key === "requests.own.submit") &&
+        key === "requests.own.submit" ||
+        key === "coaching.sessions.manage") &&
       !key.startsWith("settings.") &&
       !sensitiveKeys.has(key)
   );

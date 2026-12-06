@@ -4,6 +4,7 @@ import type {
   CoachingEngagementRecord,
   CoachingOfferRecord,
   CoachingPaymentRecord,
+  CoachingSessionRecord,
 } from "../domain/coaching.types";
 import {
   PAID_BOOKING_CONFIRMATION_EMAIL,
@@ -98,6 +99,7 @@ function fixture() {
       serviceOfferingId: "service",
       authorizedByUserId: "approver",
       signatureDeadline: deadline.toISOString(),
+      checkoutExpiresAt: new Date("2030-07-14T08:00:00Z").toISOString(),
     })
   );
   holds.get.mockResolvedValue(hold);
@@ -136,6 +138,40 @@ function fixture() {
 }
 
 describe("paid booking workflow", () => {
+  it("expires an unpaid preparation without closing the payment to later provider events", async () => {
+    const { service, repo, engagement, holds, payment, outbox, tx } = fixture();
+    engagement.paymentStatus = "pending";
+    payment.status = "pending";
+    payment.providerCheckoutSessionId = null;
+    repo.findSessionById.mockResolvedValue(
+      mock<CoachingSessionRecord>({
+        id: "session",
+        engagementId: scope.engagementId,
+        status: "scheduled",
+      })
+    );
+
+    await service.resolve(scope);
+
+    expect(holds.cancel).toHaveBeenCalledWith(holdScope, tx);
+    expect(repo.updateSession).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "cancelled" }),
+      tx
+    );
+    expect(repo.updatePayment).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("releases a captured reservation that can no longer send an agreement", async () => {
+    const { service, repo, outbox } = fixture();
+    repo.findPaidBookingAgreement.mockResolvedValue(null);
+    await service.releaseUnsendableAgreement(scope);
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: PAID_BOOKING_RELEASED }),
+      expect.anything()
+    );
+  });
+
   it("waits for the sealed PDF and confirms one canonical booking on replay", async () => {
     const { service, booking, sign, outbox, engagement, tx } = fixture();
     sign.workflowSnapshot.mockResolvedValue({
@@ -239,6 +275,84 @@ describe("paid booking workflow", () => {
     sign.workflowSnapshot.mockResolvedValue({ acceptedAt: receivedBeforeDeadline, artifactSha256 });
     await service.resolve(scope, requestId);
     expect(booking.confirmCoachingHold).not.toHaveBeenCalled();
+  });
+
+  it("records a full refund before capture and releases it without sending a payment event", async () => {
+    const { service, repo, holds, payment, engagement, outbox, tx } = fixture();
+    payment.providerPaymentRef = null;
+    payment.status = "pending";
+    engagement.paymentStatus = "pending";
+    await service.reconcileProviderRefund(scope, {
+      paymentId: payment.id,
+      paymentRef: "early-intent",
+      refundRef: "provider-refund",
+      amountCents: payment.amountCents,
+    });
+    expect(repo.lockInvoiceIssuance).toHaveBeenCalledWith(scope, tx);
+    expect(holds.cancel).toHaveBeenCalledWith(holdScope, tx);
+    expect(payment).toMatchObject({ status: "refunded", providerPaymentRef: "early-intent" });
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("releases a captured reservation that can no longer issue a signing request", async () => {
+    const { service, repo, holds, outbox, tx } = fixture();
+    repo.findPaidBookingAgreement.mockResolvedValueOnce(requestId).mockResolvedValue(null);
+    await service.releaseUnsendableAgreement(scope);
+    expect(holds.cancel).not.toHaveBeenCalled();
+
+    await service.releaseUnsendableAgreement(scope);
+    expect(holds.cancel).toHaveBeenCalledWith(holdScope, tx);
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: PAID_BOOKING_RELEASED }),
+      tx
+    );
+  });
+
+  it("retries a terminal refund under a new stable key and polls pending references", async () => {
+    const { service, holds, providers, engagement, payment, hold } = fixture();
+    engagement.contractStatus = "failed";
+    payment.failureCode = null;
+    payment.providerRefundRef = null;
+    holds.get.mockResolvedValue({ ...hold, status: "CANCELLED" });
+    const provider = mock<ReturnType<Deps[10]["get"]>>();
+    provider.refundPayment
+      .mockResolvedValueOnce({
+        refundRef: "old-refund",
+        refundedAmountCents: 8500,
+        outcome: "failed",
+      })
+      .mockRejectedValueOnce(new Error("network timeout"))
+      .mockResolvedValueOnce({
+        refundRef: "new-refund",
+        refundedAmountCents: 8500,
+        outcome: "pending",
+      })
+      .mockResolvedValueOnce({
+        refundRef: "new-refund",
+        refundedAmountCents: 8500,
+        outcome: "succeeded",
+      });
+    providers.get.mockReturnValue(provider);
+
+    await expect(service.refund(scope, payment.id)).rejects.toThrow("failed");
+    await expect(service.refund(scope, payment.id)).rejects.toThrow("network timeout");
+    await expect(service.refund(scope, payment.id)).rejects.toThrow("pending");
+    await service.refund(scope, payment.id);
+    await service.refund(scope, payment.id);
+
+    expect(provider.refundPayment.mock.calls.map(([params]) => params.idempotencyKey)).toEqual([
+      "coaching-booking-release:payment",
+      "coaching-booking-release:payment:after:old-refund",
+      "coaching-booking-release:payment:after:old-refund",
+      "coaching-booking-release:payment",
+    ]);
+    expect(provider.refundPayment.mock.calls.map(([params]) => params.refundRef)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      "new-refund",
+    ]);
+    expect(payment.status).toBe("refunded");
   });
 
   it("ignores completion for a request outside the canonical hold binding", async () => {

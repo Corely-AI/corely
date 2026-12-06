@@ -3343,12 +3343,37 @@
       "errorDesc": "Beim Laden dieses Portfolios ist ein Fehler aufgetreten."
     }
   },
+  "coachingDocuments": {
+    "title": "Dokumente zum Coaching-Termin",
+    "loading": "Deine Dokumente werden geladen …",
+    "expired": "Dieser Link ist nicht verfügbar oder abgelaufen. Fordere unten einen neuen Link an.",
+    "available": "Verfügbare Dokumente",
+    "preparing": "Deine Dokumente werden noch vorbereitet. Schau später erneut nach.",
+    "downloadBundle": "PDF-Paket herunterladen",
+    "download": "Herunterladen",
+    "downloadNamed": "{{document}} herunterladen",
+    "downloadError": "Der Download ist fehlgeschlagen. Versuche es erneut oder fordere einen neuen Link an.",
+    "requestNewLink": "Neuen Link anfordern",
+    "emailInstructions": "Gib die E-Mail-Adresse ein, mit der du den Termin gebucht hast.",
+    "emailLabel": "E-Mail-Adresse",
+    "sendLink": "Link per E-Mail senden",
+    "sent": "Wenn diese E-Mail-Adresse zur Buchung passt, erhältst du in Kürze einen Link.",
+    "sendError": "Die Anfrage ist fehlgeschlagen. Versuche es in Kürze erneut.",
+    "kinds": {
+      "invoice": "Rechnung",
+      "agreement": "Unterzeichnete Vereinbarung",
+      "preparation": "Antworten zur Vorbereitung",
+      "debrief": "Antworten zur Nachbereitung"
+    }
+  },
   "crm": {
     "coaching": {
+      "refunded": "Zahlung erstattet",
       "complete": "Termin abschließen",
       "privateNote": "Private Terminnotiz",
       "privateNoteHelp": "Nur der zugewiesene Coach kann diese Notiz lesen.",
       "debrief": {
+        "chooseAtLeastOne": "Wähle mindestens eine Antwort aus.",
         "pending": "Nachbereitung ausstehend",
         "submitted": "Nachbereitung eingereicht",
         "send": "Nachbereitung absenden",

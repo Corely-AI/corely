@@ -8,6 +8,7 @@ import type {
   CoachingClientHistoryRepository,
   CoachingClientHistoryScope,
 } from "../../application/use-cases/get-coaching-client-history.usecase";
+import { coachingSessionTimes } from "../../application/coaching-session-times";
 import { coachingSessionStorage } from "../../application/coaching-session-private-storage";
 
 const pageSize = 20;
@@ -25,6 +26,17 @@ const appointmentSelection = {
       status: true,
       paymentStatus: true,
       invoiceId: true,
+      payments: {
+        where: { status: { in: ["captured", "refunded"] } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          tenantId: true,
+          workspaceId: true,
+          sessionId: true,
+          amountCents: true,
+          refundedAmountCents: true,
+        },
+      },
       offer: { select: { titleJson: true, localeDefault: true, debriefTemplateJson: true } },
       timeline: {
         where: { eventType: "coaching.agreement.prepared" },
@@ -46,26 +58,45 @@ const jsonText = (value: Prisma.JsonValue | undefined, field: string) => {
   return typeof entry === "string" && entry.trim() ? entry : null;
 };
 
+type HoldAppointment = Awaited<ReturnType<CoachingBookingHolds["listAppointments"]>>[number];
 type BookingRefs = {
-  hold: Awaited<ReturnType<CoachingBookingHolds["get"]>>;
+  hold: HoldAppointment | undefined;
   signatureDeadline: string | null;
-  prepRequired?: boolean;
+  prepRequired: boolean;
+  hasCheckout: boolean;
 };
 
 function mapAppointment(
   appointment: Appointment,
   refs: BookingRefs,
-  privateNote: string | null
+  scope: CoachingClientHistoryScope,
+  now: Date
 ): CoachingClientAppointment {
   const { engagement } = appointment;
+  const { hold } = refs;
+  const booking = hold?.booking;
+  const times = booking && hold ? coachingSessionTimes(appointment, hold, booking) : appointment;
+  const matchingPayments = engagement.payments.filter(
+    (payment) => payment.tenantId === scope.tenantId && payment.workspaceId === scope.workspaceId
+  );
+  const payment =
+    matchingPayments.find(({ sessionId }) => sessionId === appointment.id) ??
+    matchingPayments.find(({ sessionId }) => sessionId === null);
+  const refunded = Boolean(
+    payment && payment.amountCents > 0 && payment.refundedAmountCents >= payment.amountCents
+  );
   let status: CoachingClientAppointment["status"] = "confirmed";
   if (
     appointment.status === "cancelled" ||
-    refs.hold?.status === "CANCELLED" ||
-    refs.hold?.status === "EXPIRED"
+    (refs.hasCheckout && !hold) ||
+    hold?.status === "CANCELLED" ||
+    hold?.status === "EXPIRED" ||
+    (hold?.status === "ACTIVE" && hold.expiresAt <= now) ||
+    (hold?.status === "CONFIRMED" &&
+      (!booking || !["CONFIRMED", "COMPLETED"].includes(booking.status)))
   ) {
     status = "released";
-  } else if (appointment.status === "completed") {
+  } else if (appointment.status === "completed" || booking?.status === "COMPLETED") {
     status = "completed";
   } else if (refs.hold?.status === "CONFIRMED") {
     status = refs.prepRequired
@@ -86,16 +117,16 @@ function mapAppointment(
       jsonText(engagement.offer.titleJson, engagement.locale) ??
       jsonText(engagement.offer.titleJson, engagement.offer.localeDefault) ??
       "Coaching",
-    startAt: appointment.startAt.toISOString(),
-    endAt: appointment.endAt.toISOString(),
+    startAt: times.startAt.toISOString(),
+    endAt: times.endAt.toISOString(),
     status,
-    paymentStatus: engagement.paymentStatus,
-    bookingId: refs.hold?.confirmedBookingId ?? null,
+    paymentStatus: refunded ? "refunded" : engagement.paymentStatus,
+    bookingId: booking?.id ?? null,
     signatureDeadline: refs.signatureDeadline,
     invoiceId: engagement.invoiceId,
     ...(appointment.prepDocumentId && { hasPreparationResponse: true }),
     signRequestId: jsonText(engagement.timeline[0]?.metadataJson, "requestId"),
-    privateNote,
+    privateNote: null,
     debriefStatus: appointment.debriefSubmittedAt
       ? "submitted"
       : appointment.status === "completed" && engagement.offer.debriefTemplateJson
@@ -125,90 +156,66 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
       engagement: { tenantId, workspaceId, coachUserId, clientPartyId, archivedAt: null },
     } satisfies Prisma.CoachingSessionWhereInput;
 
-    const appointments = this.prisma.coachingSession.findMany({
+    const rows = await this.prisma.coachingSession.findMany({
       where,
-      orderBy: [{ startAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * pageSize,
-      take: pageSize + 1,
       select: appointmentSelection,
     });
-
-    const refs = new Map<string, Promise<BookingRefs>>();
-    const withRefs = async (appointment: Appointment) => {
-      const engagementId = appointment.engagement.id;
-      let lookup = refs.get(engagementId);
-      if (!lookup) {
-        lookup = this.getBookingRefs(tenantId, workspaceId, engagementId);
-        refs.set(engagementId, lookup);
-      }
-      const [bookingRefs, note] = await Promise.all([
-        lookup,
-        appointment.status === "completed"
-          ? this.privateStorage.get(
-              coachingSessionStorage(tenantId, workspaceId, appointment.id, "notes")
-            )
-          : null,
-      ]);
-      return mapAppointment(
-        appointment,
-        bookingRefs,
-        typeof note?.value === "string" ? note.value : null
-      );
-    };
-    const nextAppointment = async () => {
-      let after: { startAt: Date; id: string } | undefined;
-      while (true) {
-        const next = await this.prisma.coachingSession.findFirst({
-          where: {
-            ...where,
-            startAt: { gte: now },
-            status: "scheduled",
-            ...(after && {
-              OR: [
-                { startAt: { gt: after.startAt } },
-                { startAt: after.startAt, id: { gt: after.id } },
-              ],
-            }),
-          },
-          orderBy: [{ startAt: "asc" }, { id: "asc" }],
-          select: appointmentSelection,
-        });
-        if (!next) {
-          return null;
-        }
-        const appointment = await withRefs(next);
-        if (appointment.status !== "released") {
-          return appointment;
-        }
-        after = { startAt: next.startAt, id: next.id };
-      }
-    };
-    const [upcoming, pageRows] = await Promise.all([nextAppointment(), appointments]);
-    return {
-      nextAppointment: upcoming,
-      appointments: await Promise.all(pageRows.slice(0, pageSize).map(withRefs)),
-      hasNextPage: pageRows.length > pageSize,
-    };
-  }
-
-  private async getBookingRefs(
-    tenantId: string,
-    workspaceId: string,
-    engagementId: string
-  ): Promise<BookingRefs> {
-    const checkout = await this.checkouts.getByEngagement({ tenantId, workspaceId, engagementId });
-    if (!checkout) {
-      return { hold: null, signatureDeadline: null };
-    }
-    const hold = await this.bookingHolds.get({
+    const checkouts = await this.checkouts.getByEngagements({ tenantId, workspaceId }, [
+      ...new Set(rows.map(({ engagement }) => engagement.id)),
+    ]);
+    const holds = await this.bookingHolds.listAppointments({
       tenantId,
       workspaceId,
-      holdId: checkout.bookingHoldId,
+      clientPartyId,
+      holdIds: [...new Set([...checkouts.values()].map(({ bookingHoldId }) => bookingHoldId))],
     });
+    const byId = new Map(holds.map((hold) => [hold.id, hold]));
+    const appointments = rows.map((row) => {
+      const checkout = checkouts.get(row.engagement.id);
+      return mapAppointment(
+        row,
+        {
+          hold: checkout ? byId.get(checkout.bookingHoldId) : undefined,
+          signatureDeadline: checkout?.signatureDeadline ?? null,
+          prepRequired: Boolean(checkout?.prep),
+          hasCheckout: Boolean(checkout),
+        },
+        scope,
+        now
+      );
+    });
+    // Canonical Booking times can move a session across the date or page boundary.
+    appointments.sort(
+      (left, right) =>
+        left.startAt.localeCompare(right.startAt) || left.sessionId.localeCompare(right.sessionId)
+    );
+    const upcomingCutoff = now.toISOString();
+    const nextAppointment =
+      appointments.find(
+        (appointment) =>
+          appointment.startAt >= upcomingCutoff &&
+          !["completed", "released"].includes(appointment.status)
+      ) ?? null;
+    const from = (page - 1) * pageSize;
+    const pageRows = appointments.reverse().slice(from, from + pageSize);
+    const completed = new Set(
+      rows.filter(({ status }) => status === "completed").map(({ id }) => id)
+    );
+    const items = await Promise.all(
+      pageRows.map(async (appointment) => {
+        if (!completed.has(appointment.sessionId)) {
+          return appointment;
+        }
+        const note = await this.privateStorage.get(
+          coachingSessionStorage(tenantId, workspaceId, appointment.sessionId, "notes")
+        );
+        return { ...appointment, privateNote: typeof note?.value === "string" ? note.value : null };
+      })
+    );
     return {
-      hold,
-      signatureDeadline: checkout.signatureDeadline,
-      prepRequired: Boolean(checkout.prep),
+      nextAppointment,
+      appointments: items,
+      hasNextPage: appointments.length > from + pageSize,
     };
   }
 }

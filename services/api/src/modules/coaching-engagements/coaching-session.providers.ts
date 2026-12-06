@@ -1,3 +1,4 @@
+import { CoachingBookingHolds } from "../booking/public";
 import { PaidCoachingPrepAccess } from "./application/paid-coaching-prep-access";
 import type { Provider } from "@nestjs/common";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
@@ -76,6 +77,7 @@ export const sessionProviders: Provider[] = [
       repo: PrismaCoachingEngagementRepositoryAdapter,
       privateStorage: ExtKvPort,
       checkouts: CoachingBookingCheckoutStore,
+      bookings: CoachingBookingHolds,
       idGenerator: IdGeneratorPort,
       clock: ClockPort,
       audit: AuditPort,
@@ -88,6 +90,7 @@ export const sessionProviders: Provider[] = [
         repo,
         privateStorage,
         checkouts,
+        bookings,
         idGenerator,
         clock,
         audit,
@@ -98,6 +101,7 @@ export const sessionProviders: Provider[] = [
       PrismaCoachingEngagementRepositoryAdapter,
       EXT_KV_PORT,
       CoachingBookingCheckoutStore,
+      CoachingBookingHolds,
       ID_GENERATOR_TOKEN,
       CLOCK_PORT_TOKEN,
       AUDIT_PORT,

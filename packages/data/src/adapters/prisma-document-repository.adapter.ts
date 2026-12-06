@@ -1,7 +1,8 @@
 import { isRestrictedDocumentId } from "@corely/domain";
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { type DocumentRepoPort } from "@corely/kernel";
+import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
+import type { DocumentRepoPort, TransactionContext } from "@corely/kernel";
 import {
   DocumentAggregate,
   FileEntity,
@@ -45,9 +46,9 @@ const mapDocument = (row: any): DocumentAggregate =>
 export class PrismaDocumentRepoAdapter implements DocumentRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(document: DocumentAggregate): Promise<void> {
+  async create(document: DocumentAggregate, tx?: TransactionContext): Promise<void> {
     if (isRestrictedDocumentId(document.id)) throw new Error("Restricted document");
-    await this.prisma.document.create({
+    await getPrismaClient(this.prisma, tx).document.create({
       data: {
         id: document.id,
         tenantId: document.tenantId,

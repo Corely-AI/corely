@@ -10,6 +10,8 @@ import {
   OUTBOX_PORT,
   ID_GENERATOR_TOKEN,
   CLOCK_PORT_TOKEN,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type ClockPort,
   type EmailSenderPort,
   type IdGeneratorPort,
@@ -38,7 +40,8 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     private readonly env: EnvService,
     private readonly prepAccess: PaidCoachingPrepAccess,
-    @Inject(USER_REPOSITORY_TOKEN) private readonly users: UserRepositoryPort
+    @Inject(USER_REPOSITORY_TOKEN) private readonly users: UserRepositoryPort,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -76,29 +79,79 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
         return;
       }
 
+      const scope = {
+        tenantId: event.tenantId,
+        workspaceId: payload.workspaceId,
+        engagementId: session.engagementId,
+      };
+      const ready = await this.uow.withinTransaction(async (tx) => {
+        await this.prepAccess.lock(scope, tx);
+        await this.repo.lockSession(event.tenantId, payload.sessionId, tx);
+        const current = await this.repo.findSessionById(
+          event.tenantId,
+          payload.workspaceId,
+          payload.sessionId,
+          tx
+        );
+        const authorization = await this.prepAccess.resolve(scope, tx);
+        if (
+          !current ||
+          current.status !== "scheduled" ||
+          !current.prepSubmittedAt ||
+          current.prepDocumentId !== payload.documentId ||
+          current.engagement.paymentStatus !== "captured" ||
+          current.engagement.contractStatus !== "signed" ||
+          authorization.kind !== "confirmed"
+        ) {
+          return null;
+        }
+        const meetingLink = await maybeIssueMeetingLink({
+          baseUrl: this.env.API_BASE_URL ?? "http://localhost:3000",
+          configuredMeetingLink: authorization.config.meetingUrl,
+          repo: this.repo,
+          outbox: this.outbox,
+          idGenerator: this.idGenerator,
+          clock: this.clock,
+          tenantId: event.tenantId,
+          workspaceId: payload.workspaceId,
+          correlationId: event.correlationId,
+          engagement: current.engagement,
+          session: current,
+          tx,
+        });
+        return {
+          meetingLink,
+          clientEmail: authorization.clientEmail,
+          coachUserId: authorization.coachUserId,
+        };
+      });
+      if (!ready) {
+        return;
+      }
+
       const clientMessage = buildEmailMessage({
         heading: "Your coaching session is ready",
         body: ["Your coach has received the preparation questionnaire."],
         ctaLabel: "Join your coaching session",
-        ctaUrl: access.config.meetingUrl,
+        ctaUrl: ready.meetingLink,
       });
       await this.emailSender.sendEmail({
         tenantId: event.tenantId,
-        to: [access.clientEmail],
+        to: [ready.clientEmail],
         subject: "Your coaching session is ready",
         ...clientMessage,
         idempotencyKey: "coaching-meeting:" + session.id,
       });
-      const coach = await this.users.findById(access.coachUserId);
+      const coach = await this.users.findById(ready.coachUserId);
       if (coach?.isActive()) {
         const coachMessage = buildEmailMessage({
           heading: "Coaching preparation received",
           body: [
             "The client completed their pre-session questionnaire. Review their answers in Backoffice.",
           ],
-          ctaLabel: "View coaching engagement",
+          ctaLabel: "View client in CRM",
           ctaUrl: new URL(
-            "/coaching/engagements/" + encodeURIComponent(session.engagementId),
+            "/crm/contacts/" + encodeURIComponent(session.engagement.clientPartyId),
             this.env.WEB_BASE_URL ?? "http://localhost:5173"
           ).toString(),
         });

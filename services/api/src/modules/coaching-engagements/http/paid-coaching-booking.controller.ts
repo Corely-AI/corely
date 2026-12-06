@@ -14,6 +14,10 @@ import { EnvService } from "@corely/config";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "@corely/kernel";
 import {
   GetPaidCoachingReceiptSchema,
+  PaidCoachingAvailabilityOutputSchema,
+  PaidCoachingOfferOutputSchema,
+  PaidCoachingReceiptOutputSchema,
+  PaidCoachingCheckoutOutputSchema,
   PublicBookingAvailabilityInputSchema,
   RequestCoachingBookingVerificationSchema,
   RequestPaidCoachingReceiptVerificationSchema,
@@ -51,14 +55,14 @@ export class PaidCoachingBookingController {
   @Header("Cache-Control", "no-store")
   async service(@Param("serviceId") serviceId: string, @Req() req: ContextAwareRequest) {
     const { service } = await this.resolve(serviceId, req);
-    return {
+    return PaidCoachingOfferOutputSchema.parse({
       name: service.serviceName,
       currency: service.currency,
       priceCents: service.priceCents,
       durationMinutes: service.durationMinutes,
       signatureDeadlineMinutesBeforeStart: service.signatureDeadlineMinutesBeforeStart,
       refundPolicy: service.refundPolicy,
-    };
+    });
   }
 
   @Get("availability")
@@ -79,10 +83,17 @@ export class PaidCoachingBookingController {
         service.signatureDeadlineMinutesBeforeStart,
         now
       ) !== null;
-    return {
+    return PaidCoachingAvailabilityOutputSchema.parse({
       ...slots,
-      timeSlots: slots.timeSlots.filter((slot) => isEligible(slot.startAt)),
-    };
+      timeSlots: slots.timeSlots
+        .filter((slot) => isEligible(slot.startAt))
+        .map((slot) => ({
+          ...slot,
+          sessionStartAt: new Date(
+            Date.parse(slot.startAt) + service.bufferBeforeMinutes * 60_000
+          ).toISOString(),
+        })),
+    });
   }
 
   @Post("verify-email")
@@ -115,7 +126,7 @@ export class PaidCoachingBookingController {
   ) {
     const { service, scope } = await this.resolve(serviceId, req);
     const input = StartPaidCoachingBookingSchema.parse(body);
-    return this.checkout.execute({
+    const checkout = await this.checkout.execute({
       scope,
       service,
       startAt: new Date(input.startAt),
@@ -123,6 +134,7 @@ export class PaidCoachingBookingController {
       idempotencyKey: input.idempotencyKey,
       receiptUrl: this.entryUrl(req, serviceId),
     });
+    return PaidCoachingCheckoutOutputSchema.parse(checkout);
   }
 
   @Post("receipt/verify-email")
@@ -161,12 +173,13 @@ export class PaidCoachingBookingController {
       throw new NotFoundException();
     }
     const input = GetPaidCoachingReceiptSchema.parse(body);
-    return this.checkout.receipt(
+    const receipt = await this.checkout.receipt(
       { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
       serviceId,
       input.engagementId,
       input.verificationToken
     );
+    return { ...receipt, ...PaidCoachingReceiptOutputSchema.parse(receipt) };
   }
 
   private entryUrl(req: ContextAwareRequest, serviceId: string) {

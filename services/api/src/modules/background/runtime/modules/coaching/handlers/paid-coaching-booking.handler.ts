@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "@corely/kernel";
 import { EnvService } from "@corely/config";
 import { z } from "zod";
@@ -22,11 +21,14 @@ const scopeSchema = z.object({ workspaceId: z.string().min(1), engagementId: z.s
 export class PaidCoachingExpiryRunner {
   private readonly logger = new Logger(PaidCoachingExpiryRunner.name);
 
+  private afterEngagementId: string | null = null;
+
   constructor(private readonly resolution: PaidCoachingBookingResolution) {}
 
-  @Cron(CronExpression.EVERY_MINUTE)
-  async expire() {
-    const due = await this.resolution.due();
+  async expire(limit: number) {
+    const batchSize = Math.min(100, limit);
+    const due = await this.resolution.due(batchSize, this.afterEngagementId);
+    this.afterEngagementId = due.length === batchSize ? (due.at(-1)?.engagementId ?? null) : null;
     for (const scope of due) {
       try {
         await this.resolution.resolve(scope);

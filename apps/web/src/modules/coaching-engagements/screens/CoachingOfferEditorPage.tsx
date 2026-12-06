@@ -1,4 +1,7 @@
-import { templateToQuestionText, toQuestionnaireTemplate } from "../lib/questionnaire-draft";
+import {
+  templateToQuestionText,
+  toQuestionnaireTemplate,
+} from "@/shared/lib/coaching-questionnaire-draft";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";

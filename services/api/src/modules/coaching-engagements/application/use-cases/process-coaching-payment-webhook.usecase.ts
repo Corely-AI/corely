@@ -37,7 +37,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
   constructor(
     private readonly checkoutPayments: CoachingBookingPaymentStore,
     @Inject("coaching-engagements/logger")
-    private readonly logger: { info: (...args: any[]) => void },
+    private readonly logger: { info: (message: string, value: string) => void },
     @Inject("coaching-engagements/repo")
     private readonly repo: CoachingEngagementRepositoryPort,
     @Inject("coaching-engagements/payment-provider-registry")
@@ -84,7 +84,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
         parsed.providerAccount ||
         parsed.engagementId !== payment.engagementId ||
         !parsed.paymentRef ||
-        parsed.paymentRef !== payment.providerPaymentRef ||
+        parsed.currency?.toUpperCase() !== payment.currency.toUpperCase() ||
         parsed.refundedAmountCents !== payment.amountCents
       ) {
         return;
@@ -107,6 +107,9 @@ export class ProcessCoachingPaymentWebhookUseCase {
       return;
     }
 
+    if (parsed.eventType === "checkout.session.expired") {
+      return;
+    }
     const inserted = await this.repo.createProviderEventIfAbsent({
       id: this.idGenerator.newId(),
       tenantId: parsed.tenantId,
@@ -177,7 +180,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
     };
     const now = this.clock.now();
     await this.uow.withinTransaction(async (tx) => {
-      // Payment is the serialization point, including distinct provider events for one checkout.
+      await this.repo.lockInvoiceIssuance({ tenantId, workspaceId, engagementId }, tx);
       if (!(await this.checkoutPayments.claimBookingPaymentCapture(tenantId, payment.id, tx))) {
         return;
       }
@@ -236,6 +239,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
       return;
     }
     await this.uow.withinTransaction(async (tx) => {
+      await this.repo.lockInvoiceIssuance({ tenantId, workspaceId, engagementId }, tx);
       if (!(await this.checkoutPayments.claimBookingPaymentCapture(tenantId, payment.id, tx))) {
         return;
       }
@@ -350,7 +354,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
 
   private async handleFailed(
     tenantId: string,
-    engagement: CoachingEngagementRecord & { offer: any },
+    engagement: CoachingEngagementRecord & { offer: CoachingOfferRecord },
     payment: CoachingPaymentRecord,
     parsed: CoachingPaymentProviderWebhookEvent,
     tx?: TransactionContext
@@ -439,7 +443,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
 
   private async handleRefunded(
     tenantId: string,
-    engagement: CoachingEngagementRecord & { offer: any },
+    engagement: CoachingEngagementRecord & { offer: CoachingOfferRecord },
     payment: CoachingPaymentRecord,
     parsed: CoachingPaymentProviderWebhookEvent
   ) {

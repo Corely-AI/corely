@@ -22,6 +22,8 @@ import {
 } from "@corely/contracts";
 import { resolvePostSessionStatus } from "../../domain/coaching-state.machine";
 import type { ExtKvPort } from "@corely/data";
+import type { CoachingBookingHolds } from "../../../booking/public";
+import { coachingSessionTimes } from "../coaching-session-times";
 import type { CoachingBookingCheckoutStore } from "../../infrastructure/persist/coaching-booking-checkout.store";
 import { coachingSessionStorage } from "../coaching-session-private-storage";
 import { toCoachingEngagementDto, toCoachingSessionDto } from "../mappers/coaching-dto.mapper";
@@ -39,6 +41,7 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
       };
       privateStorage: ExtKvPort;
       checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">;
+      bookings: Pick<CoachingBookingHolds, "lockConfirmedAppointment">;
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
       audit: AuditPort;
@@ -82,8 +85,23 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
         return err(new ConflictError("Only confirmed scheduled sessions can be completed"));
       }
 
+      const checkout = await this.deps.checkouts.getByEngagement(
+        { tenantId, workspaceId, engagementId: session.engagement.id },
+        tx
+      );
+      let startAt = session.startAt;
+      if (checkout) {
+        const appointment = await this.deps.bookings.lockConfirmedAppointment(
+          { tenantId, workspaceId, holdId: checkout.bookingHoldId },
+          tx
+        );
+        if (!appointment) {
+          return err(new ConflictError("Only confirmed scheduled sessions can be completed"));
+        }
+        startAt = coachingSessionTimes(session, appointment.hold, appointment.booking).startAt;
+      }
       const now = this.deps.clock.now();
-      if (session.startAt > now) {
+      if (startAt > now) {
         return err(new ConflictError("The scheduled session has not started"));
       }
       const previousStatus = session.engagement.status;
@@ -104,10 +122,6 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
       }
       let debriefDueAt: string | undefined;
       if (session.engagement.offer.debriefTemplate) {
-        const checkout = await this.deps.checkouts.getByEngagement(
-          { tenantId, workspaceId, engagementId: session.engagement.id },
-          tx
-        );
         debriefDueAt = new Date(
           now.getTime() + (checkout?.debrief?.delayMinutes ?? 20) * 60_000
         ).toISOString();

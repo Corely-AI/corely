@@ -40,11 +40,7 @@ export class GetCoachingPrepFormUseCase extends BaseUseCase<
       input.sessionId,
       hashCoachingAccessToken(input.token)
     );
-    if (
-      !session ||
-      session.workspaceId !== ctx.workspaceId ||
-      !session.engagement.offer.prepFormTemplate
-    ) {
+    if (!session || session.workspaceId !== ctx.workspaceId) {
       return err(new ValidationError("Prep form not available"));
     }
 
@@ -53,7 +49,13 @@ export class GetCoachingPrepFormUseCase extends BaseUseCase<
       workspaceId: session.workspaceId,
       engagementId: session.engagementId,
     });
-    if (access.kind === "unavailable") {
+    const template =
+      access.kind === "confirmed"
+        ? access.config.template
+        : access.kind === "legacy"
+          ? session.engagement.offer.prepFormTemplate
+          : null;
+    if (!template) {
       return err(new ValidationError("Prep form not available"));
     }
     return ok({
@@ -61,10 +63,7 @@ export class GetCoachingPrepFormUseCase extends BaseUseCase<
         sessionId: session.id,
         engagementId: session.engagement.id,
         locale: session.engagement.locale,
-        template:
-          access.kind === "confirmed"
-            ? access.config.template
-            : session.engagement.offer.prepFormTemplate,
+        template,
       }),
     });
   }

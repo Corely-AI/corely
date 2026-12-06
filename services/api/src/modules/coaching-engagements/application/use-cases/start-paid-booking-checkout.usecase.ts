@@ -14,7 +14,9 @@ import {
   type ClockPort,
   type IdGeneratorPort,
   type TransactionalIdempotencyPort,
+  type TransactionContext,
 } from "@corely/kernel";
+import { GetPublishedSingleSignerTemplateUseCase } from "../../../sign/public";
 import { CoachingOfferInputSchema } from "@corely/contracts";
 import {
   CoachingBookingHolds,
@@ -40,6 +42,7 @@ export class StartPaidBookingCheckoutUseCase {
     private readonly checkoutPayments: CoachingBookingPaymentStore,
     private readonly holds: CoachingBookingHolds,
     private readonly serviceQuery: GetPaidCoachingServiceUseCase,
+    private readonly signTemplates: GetPublishedSingleSignerTemplateUseCase,
     private readonly availability: LegacyPublicBookingAvailabilityUseCase,
     private readonly verification: CoachingClientVerification,
     private readonly book: BookCoachingEngagementUseCase,
@@ -61,6 +64,7 @@ export class StartPaidBookingCheckoutUseCase {
   }) {
     const { scope, service, startAt, verificationToken, idempotencyKey, receiptUrl } = params;
     const client = await this.verification.verify(scope, service.serviceId, verificationToken);
+    let checkedApproval = false;
     const prepared = await this.commands.runTransactional(
       JSON.stringify([
         "coaching.checkout",
@@ -81,6 +85,17 @@ export class StartPaidBookingCheckoutUseCase {
             "The coaching offer changed. Reload the page before booking."
           );
         }
+        await this.requireSigningApproval(
+          scope,
+          {
+            authorizedByUserId: currentService.approvedByUserId,
+            signTemplateId: currentService.signTemplateId,
+            signTemplateRevision: currentService.signTemplateRevision,
+            signRoleId: currentService.signRoleId,
+          },
+          tx
+        );
+        checkedApproval = true;
         const now = this.clock.now();
         const window = resolvePaidCoachingWindow(
           startAt,
@@ -234,6 +249,9 @@ export class StartPaidBookingCheckoutUseCase {
     if (payment.status !== "pending") {
       throw new ConflictException("This payment is already processed");
     }
+    if (!checkedApproval) {
+      await this.requireSigningApproval(scope, checkout);
+    }
     if (payment.providerCheckoutUrl) {
       return { ...prepared, checkoutUrl: payment.providerCheckoutUrl };
     }
@@ -252,7 +270,38 @@ export class StartPaidBookingCheckoutUseCase {
       cancelUrl: receiptUrl.toString(),
     });
     await this.checkoutPayments.recordBookingCheckoutSession(scope.tenantId, payment.id, result);
+    if (new Date(checkout.checkoutExpiresAt) <= this.clock.now()) {
+      throw new ConflictException("The coaching checkout has expired");
+    }
     return { ...prepared, checkoutUrl: result.checkoutUrl };
+  }
+
+  private async requireSigningApproval(
+    scope: Scope,
+    approval: Pick<
+      CoachingBookingCheckout,
+      "authorizedByUserId" | "signTemplateId" | "signTemplateRevision" | "signRoleId"
+    >,
+    tx?: TransactionContext
+  ) {
+    try {
+      const { roleId } = await this.signTemplates.execute(
+        { ...scope, userId: approval.authorizedByUserId },
+        approval.signTemplateId,
+        approval.signTemplateRevision,
+        tx
+      );
+      if (roleId === approval.signRoleId) {
+        return;
+      }
+    } catch (error) {
+      if (!(error instanceof ForbiddenException || error instanceof ConflictException)) {
+        throw error;
+      }
+    }
+    throw new ConflictException(
+      "Corely Sign approval must be renewed before this service can accept payments."
+    );
   }
 
   async requestReceiptVerification(
@@ -286,7 +335,9 @@ export class StartPaidBookingCheckoutUseCase {
     engagementId: string,
     verificationToken: string
   ) {
-    const client = await this.verification.verify(scope, serviceOfferingId, verificationToken);
+    const client = await this.verification.verify(scope, serviceOfferingId, verificationToken, {
+      createCustomer: false,
+    });
     const checkout = await this.store.getByEngagement({ ...scope, engagementId });
     const engagement = await this.repository.findEngagementById(
       scope.tenantId,
@@ -302,22 +353,33 @@ export class StartPaidBookingCheckoutUseCase {
       throw new ForbiddenException();
     }
     const hold = await this.holds.get({ ...scope, holdId: checkout.bookingHoldId });
-    const payment =
-      engagement.contractStatus === "failed"
-        ? await this.repository.findLatestPaymentByEngagement(scope.tenantId, engagementId)
-        : null;
-    const refundStatus = !payment
-      ? null
-      : payment.status === "refunded"
-        ? "completed"
-        : payment.failureCode === "refund_needs_attention"
-          ? "needs_attention"
-          : "requested";
+    const latest = await this.repository.findLatestPaymentByEngagement(
+      scope.tenantId,
+      engagementId
+    );
+    const payment = latest?.workspaceId === scope.workspaceId ? latest : null;
+    const fullyRefunded =
+      payment?.status === "refunded" && payment.refundedAmountCents === payment.amountCents;
+    const refundNeedsAttention =
+      payment?.failureCode === "refund_needs_attention" || payment?.failureCode === "refund_failed";
+    const refundRequested =
+      payment?.status === "captured" &&
+      (engagement.contractStatus === "failed" || Boolean(payment.providerRefundRef));
+    const refundStatus = fullyRefunded
+      ? "completed"
+      : refundNeedsAttention
+        ? "needs_attention"
+        : refundRequested
+          ? "requested"
+          : null;
     return {
       refundStatus,
-      paymentStatus: engagement.paymentStatus,
+      paymentStatus: fullyRefunded ? "refunded" : engagement.paymentStatus,
       engagementStatus: engagement.status,
-      bookingStatus: hold?.status ?? "EXPIRED",
+      bookingStatus:
+        hold?.status === "ACTIVE" && hold.expiresAt <= this.clock.now()
+          ? "EXPIRED"
+          : (hold?.status ?? "EXPIRED"),
       signatureDeadline: checkout.signatureDeadline,
       expiresAt: checkout.checkoutExpiresAt,
     };

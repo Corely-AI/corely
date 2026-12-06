@@ -7,7 +7,10 @@ import {
   ManagePaidCoachingServiceUseCase,
 } from "./application/use-cases/paid-coaching-service.usecase";
 import { PaidCoachingPolicyStore } from "./infrastructure/adapters/paid-coaching-policy.store";
-import { PAID_COACHING_POLICY_STORE } from "./application/ports/paid-coaching-policy.port";
+import {
+  PAID_COACHING_POLICY_STORE,
+  type PaidCoachingPolicyPort,
+} from "./application/ports/paid-coaching-policy.port";
 import { PaidCoachingServiceController } from "./http/paid-coaching-service.controller";
 import { PlatformModule } from "../platform/platform.module";
 import { PeopleModule } from "../people/people.module";
@@ -60,10 +63,14 @@ import {
   BOOKING_REPOSITORY,
   HOLD_REPOSITORY,
   AVAILABILITY_RULE_REPOSITORY,
+  type BookingRepositoryPort,
+  type ServiceRepositoryPort,
 } from "./application/ports/booking-repo.ports";
 import { BOOKING_NOTIFICATION_PORT } from "./application/ports/booking-notification.port";
 import {
   AUDIT_PORT,
+  type AuditPort,
+  type UnitOfWorkPort,
   OUTBOX_PORT,
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
@@ -220,8 +227,14 @@ import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking
     },
     {
       provide: UpdateServiceOfferingUseCase,
-      useFactory: (repo, audit, bookings, policies, uow, access) =>
-        new UpdateServiceOfferingUseCase(repo, audit, bookings, policies, uow, access),
+      useFactory: (
+        repo: ServiceRepositoryPort,
+        audit: AuditPort,
+        bookings: BookingRepositoryPort,
+        policies: PaidCoachingPolicyPort,
+        uow: UnitOfWorkPort,
+        access: BookingSourceAccess
+      ) => new UpdateServiceOfferingUseCase(repo, audit, bookings, policies, uow, access),
       inject: [
         SERVICE_REPOSITORY,
         AUDIT_PORT,
@@ -243,8 +256,13 @@ import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking
     },
     {
       provide: DeleteServiceOfferingUseCase,
-      useFactory: (repo, audit, bookings, policies, uow) =>
-        new DeleteServiceOfferingUseCase(repo, audit, bookings, policies, uow),
+      useFactory: (
+        repo: ServiceRepositoryPort,
+        audit: AuditPort,
+        bookings: BookingRepositoryPort,
+        policies: PaidCoachingPolicyPort,
+        uow: UnitOfWorkPort
+      ) => new DeleteServiceOfferingUseCase(repo, audit, bookings, policies, uow),
       inject: [
         SERVICE_REPOSITORY,
         AUDIT_PORT,

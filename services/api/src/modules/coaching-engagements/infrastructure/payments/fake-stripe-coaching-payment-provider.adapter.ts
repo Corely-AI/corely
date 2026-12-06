@@ -26,7 +26,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
   private refundSequence = 0;
   private readonly refunds = new Map<
     string,
-    { refundRef: string; refundedAmountCents: number | null }
+    { refundRef: string; refundedAmountCents: number | null; outcome: "succeeded" }
   >();
   private readonly failNextOperations = new Set<CoachingPaymentProviderOperation>();
 
@@ -71,7 +71,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
     amountCents?: number;
     reason?: string;
     idempotencyKey?: string;
-  }): Promise<{ refundRef: string; refundedAmountCents: number | null }> {
+  }): Promise<{ refundRef: string; refundedAmountCents: number | null; outcome: "succeeded" }> {
     const replay = input.idempotencyKey ? this.refunds.get(input.idempotencyKey) : undefined;
     if (replay) {
       return replay;
@@ -80,6 +80,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
     const refund = {
       refundRef: `re_fake_${++this.refundSequence}`,
       refundedAmountCents: input.amountCents ?? null,
+      outcome: "succeeded" as const,
     };
     if (input.idempotencyKey) {
       this.refunds.set(input.idempotencyKey, refund);

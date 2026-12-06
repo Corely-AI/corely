@@ -94,6 +94,7 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
             <div className="space-y-2">
               <Label htmlFor="coaching-private-note">{t("crm.coaching.privateNote")}</Label>
               <Textarea
+                disabled={complete.isPending}
                 id="coaching-private-note"
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
@@ -200,6 +201,9 @@ function Appointment({
         <p className="font-medium break-words">{appointment.title}</p>
         <Badge variant="outline">{t("crm.coaching.status." + appointment.status)}</Badge>
       </div>
+      {appointment.paymentStatus === "refunded" && (
+        <p className="text-sm">{t("crm.coaching.refunded")}</p>
+      )}
       {appointment.debriefStatus && (
         <p className="text-sm">{t("crm.coaching.debrief." + appointment.debriefStatus)}</p>
       )}

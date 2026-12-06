@@ -6,6 +6,12 @@ import { type TransactionContext } from "@corely/kernel";
 export class VerifiedCustomerLookup {
   constructor(private readonly prisma: PrismaService) {}
 
+  async lockEmail(tenantId: string, address: string, tx: TransactionContext): Promise<void> {
+    const key = JSON.stringify(["party.verified-customer-email", tenantId, address.toLowerCase()]);
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+  }
+
   async findExactMatches(tenantId: string, address: string, tx: TransactionContext) {
     return getPrismaClient(this.prisma, tx).party.findMany({
       where: {

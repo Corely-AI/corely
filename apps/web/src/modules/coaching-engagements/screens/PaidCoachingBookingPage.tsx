@@ -2,16 +2,14 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Input, Label } from "@corely/ui";
-import { PublicBookingAvailabilityOutputSchema } from "@corely/contracts";
+import {
+  PaidCoachingAvailabilityOutputSchema,
+  PaidCoachingOfferOutputSchema,
+  PaidCoachingReceiptOutputSchema,
+  PaidCoachingCheckoutOutputSchema,
+  PaidCoachingVerificationOutputSchema,
+} from "@corely/contracts";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
-
-type Service = {
-  name: string;
-  currency: string;
-  priceCents: number;
-  durationMinutes: number;
-  signatureDeadlineMinutesBeforeStart: number;
-};
 
 const tomorrow = () => new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
 const formatTime = (instant: Date) =>
@@ -20,7 +18,17 @@ const formatTime = (instant: Date) =>
     timeStyle: "short",
   }).format(instant);
 
-async function request<T>(path: string, input?: unknown): Promise<T> {
+class CoachingRequestError extends Error {
+  constructor(readonly status: number) {
+    super("This coaching service or slot is unavailable.");
+  }
+}
+
+async function request<T>(
+  schema: { parse(value: unknown): T },
+  path: string,
+  input?: unknown
+): Promise<T> {
   const result = await fetch(
     path,
     input === undefined
@@ -32,9 +40,9 @@ async function request<T>(path: string, input?: unknown): Promise<T> {
         }
   );
   if (!result.ok) {
-    throw new Error("This coaching service or slot is unavailable.");
+    throw new CoachingRequestError(result.status);
   }
-  return result.json() as Promise<T>;
+  return schema.parse(await result.json());
 }
 
 export default function PaidCoachingBookingPage() {
@@ -42,7 +50,8 @@ export default function PaidCoachingBookingPage() {
   const [params] = useSearchParams();
   const receipt = params.get("receipt");
   const scope = "coaching-checkout:" + workspaceSlug + ":" + serviceId;
-  const [token] = useState(() => {
+  const [verificationExpired, setVerificationExpired] = useState(false);
+  const [token, setToken] = useState(() => {
     const fragment = window.location.hash.slice(1);
     if (/^[0-9a-f]{64}$/.test(fragment)) {
       sessionStorage.setItem(scope, fragment);
@@ -63,7 +72,7 @@ export default function PaidCoachingBookingPage() {
     encodeURIComponent(serviceId);
   const service = useQuery({
     queryKey: [scope, "service"],
-    queryFn: () => request<Service>(endpoint),
+    queryFn: () => request(PaidCoachingOfferOutputSchema, endpoint),
     enabled: !receipt,
   });
   const availability = useQuery({
@@ -73,35 +82,44 @@ export default function PaidCoachingBookingPage() {
       const from = new Date(day + "T00:00:00.000Z");
       const to = new Date(from.getTime() + 24 * 60 * 60_000);
       const query = new URLSearchParams({ from: from.toISOString(), to: to.toISOString(), day });
-      return PublicBookingAvailabilityOutputSchema.parse(
-        await request(endpoint + "/availability?" + query)
-      );
+      return request(PaidCoachingAvailabilityOutputSchema, endpoint + "/availability?" + query);
     },
   });
   const verify = useMutation({
-    mutationFn: () => request(endpoint + "/verify-email", { name, email }),
+    mutationFn: () =>
+      request(PaidCoachingVerificationOutputSchema, endpoint + "/verify-email", { name, email }),
   });
   const verifyReceipt = useMutation({
-    mutationFn: () => request(endpoint + "/receipt/verify-email", { engagementId: receipt, email }),
+    mutationFn: () =>
+      request(PaidCoachingVerificationOutputSchema, endpoint + "/receipt/verify-email", {
+        engagementId: receipt,
+        email,
+      }),
   });
   const checkout = useMutation({
     mutationFn: () =>
-      request<{ checkoutUrl: string }>(endpoint + "/checkout", {
+      request(PaidCoachingCheckoutOutputSchema, endpoint + "/checkout", {
         ...slot,
         verificationToken: token,
       }),
     onSuccess: ({ checkoutUrl }) => window.location.assign(checkoutUrl),
+    onError: (error) => {
+      if (error instanceof CoachingRequestError && error.status === 403) {
+        sessionStorage.removeItem(scope);
+        setToken("");
+        verify.reset();
+        setVerificationExpired(true);
+      }
+    },
   });
   const current = useQuery({
     queryKey: [scope, "receipt", receipt],
     enabled: Boolean(receipt && token),
     queryFn: () =>
-      request<{
-        paymentStatus: string;
-        bookingStatus: string;
-        signatureDeadline: string;
-        refundStatus?: "requested" | "completed" | "needs_attention" | null;
-      }>(endpoint + "/receipt", { engagementId: receipt, verificationToken: token }),
+      request(PaidCoachingReceiptOutputSchema, endpoint + "/receipt", {
+        engagementId: receipt,
+        verificationToken: token,
+      }),
     refetchInterval: (query) => {
       const result = query.state.data;
       if (!result) {
@@ -166,7 +184,9 @@ export default function PaidCoachingBookingPage() {
           {current.data && (
             <p role="status">
               {current.data.bookingStatus === "CONFIRMED"
-                ? "Your booking is confirmed."
+                ? current.data.refundStatus === "completed"
+                  ? "Your booking is confirmed. Your payment has been refunded."
+                  : "Your booking is confirmed."
                 : current.data.paymentStatus === "captured"
                   ? current.data.bookingStatus === "ACTIVE"
                     ? Date.parse(current.data.signatureDeadline) <= Date.now()
@@ -180,7 +200,9 @@ export default function PaidCoachingBookingPage() {
                         ? "Your slot was released. Contact your coach for an update on the refund."
                         : "Your slot was released. We’re processing your full refund."
                   : current.data.paymentStatus === "pending"
-                    ? "Waiting for payment confirmation."
+                    ? current.data.bookingStatus === "ACTIVE"
+                      ? "Waiting for payment confirmation."
+                      : "Your reservation has expired. We’ll show any payment update here."
                     : current.data.paymentStatus === "refunded"
                       ? "Your hold has been released and your payment has been refunded."
                       : "Payment status: " + current.data.paymentStatus + "."}
@@ -232,7 +254,7 @@ export default function PaidCoachingBookingPage() {
                       setSlot({ startAt: time.startAt, idempotencyKey: crypto.randomUUID() })
                     }
                   >
-                    {formatTime(new Date(time.startAt))}
+                    {formatTime(new Date(time.sessionStartAt))}
                   </Button>
                 ))}
               </div>
@@ -247,6 +269,9 @@ export default function PaidCoachingBookingPage() {
                   )}
                   . An unsigned booking is released and refunded in full.
                 </p>
+              )}
+              {verificationExpired && !verify.isSuccess && (
+                <p role="status">Request a fresh verification link to continue.</p>
               )}
               {token ? (
                 <Button disabled={!slot || checkout.isPending} onClick={() => checkout.mutate()}>
@@ -286,7 +311,7 @@ export default function PaidCoachingBookingPage() {
                   </Button>
                 </form>
               )}
-              {(verify.isError || checkout.isError) && (
+              {(verify.isError || (token && checkout.isError)) && (
                 <p role="alert">
                   We couldn’t continue. Check the email link and choose an available time.
                 </p>
