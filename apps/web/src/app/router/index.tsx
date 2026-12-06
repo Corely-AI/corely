@@ -78,7 +78,7 @@ export const Router = () => (
         }
       />
       <Route
-        path="/coaching/prep/:sessionId/:token"
+        path="/coaching/prep/:sessionId/:legacyToken?"
         element={
           <React.Suspense fallback={<PageLoadingSkeleton />}>
             <PaidCoachingPreparationPage />
