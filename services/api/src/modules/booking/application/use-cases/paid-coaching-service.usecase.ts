@@ -13,6 +13,8 @@ import {
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
+  CLOCK_PORT_TOKEN,
+  type ClockPort,
   UNIT_OF_WORK,
   type AuditPort,
   type TransactionContext,
@@ -28,6 +30,8 @@ import {
 } from "../ports/paid-coaching-policy.port";
 import {
   BOOKING_REPOSITORY,
+  HOLD_REPOSITORY,
+  type HoldRepositoryPort,
   RESOURCE_REPOSITORY,
   SERVICE_REPOSITORY,
   type BookingRepositoryPort,
@@ -65,8 +69,19 @@ export class GetPaidCoachingServiceUseCase {
   constructor(
     @Inject(SERVICE_REPOSITORY) private readonly services: ServiceRepositoryPort,
     @Inject(RESOURCE_REPOSITORY) private readonly resources: ResourceRepositoryPort,
-    @Inject(PAID_COACHING_POLICY_STORE) private readonly policies: PaidCoachingPolicyPort
+    @Inject(PAID_COACHING_POLICY_STORE) private readonly policies: PaidCoachingPolicyPort,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepositoryPort
   ) {}
+
+  async lockForCheckout(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    tx: TransactionContext
+  ) {
+    await this.bookings.lockMutation(tenantId, paidCoachingServiceLock(serviceId), tx);
+    return this.execute(tenantId, workspaceId, serviceId, tx);
+  }
 
   async execute(
     tenantId: string,
@@ -102,7 +117,9 @@ export class ManagePaidCoachingServiceUseCase {
     private readonly access: BookingSourceAccess,
     private readonly signTemplates: GetPublishedSingleSignerTemplateUseCase,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
-    @Inject(AUDIT_PORT) private readonly audit: AuditPort
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(HOLD_REPOSITORY) private readonly holds: HoldRepositoryPort,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
   async get(context: UseCaseContext, serviceId: string) {
@@ -169,6 +186,42 @@ export class ManagePaidCoachingServiceUseCase {
         tx
       );
       return approved;
+    });
+  }
+
+  async restoreStandard(context: UseCaseContext, serviceId: string): Promise<null> {
+    return this.uow.withinTransaction(async (tx) => {
+      const current = await this.requireService(context, serviceId, tx);
+      await this.bookings.lockMutation(current.tenantId, paidCoachingServiceLock(serviceId), tx);
+      const { tenantId, workspaceId } = await this.requireService(context, serviceId, tx);
+      const actorId = context.userId;
+      if (!actorId) {
+        throw new ForbiddenException();
+      }
+      if (!(await this.policies.get(tenantId, workspaceId, serviceId, tx))) {
+        return null;
+      }
+      if (
+        await this.holds.hasActiveForService(tenantId, workspaceId, serviceId, this.clock.now(), tx)
+      ) {
+        throw new ConflictException(
+          "PaidCoaching:ActiveReservations",
+          "Wait until pending reservations are confirmed, cancelled or expire before restoring standard booking."
+        );
+      }
+      await this.policies.restoreStandard(tenantId, workspaceId, serviceId, tx);
+      await this.audit.log(
+        {
+          tenantId,
+          userId: actorId,
+          action: "booking.service.paid_coaching_restored",
+          entityType: "BookingServiceOffering",
+          entityId: serviceId,
+          metadata: { workspaceId },
+        },
+        tx
+      );
+      return null;
     });
   }
 

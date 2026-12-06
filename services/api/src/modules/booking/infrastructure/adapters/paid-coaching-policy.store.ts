@@ -5,7 +5,10 @@ import {
 } from "@corely/contracts";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
+import { z } from "zod";
 import type { PaidCoachingPolicyPort } from "../../application/ports/paid-coaching-policy.port";
+
+const restoredStandardSchema = z.object({ restoredToStandard: z.literal(true) }).strict();
 
 @Injectable()
 export class PaidCoachingPolicyStore implements PaidCoachingPolicyPort {
@@ -17,7 +20,31 @@ export class PaidCoachingPolicyStore implements PaidCoachingPolicyPort {
 
   async get(tenantId: string, workspaceId: string, serviceId: string, tx?: TransactionContext) {
     const entry = await this.kv.get(this.key(tenantId, workspaceId, serviceId), tx);
-    return entry ? ApprovedPaidCoachingPolicySchema.parse(entry.value) : null;
+    if (!entry || restoredStandardSchema.safeParse(entry.value).success) {
+      return null;
+    }
+    return ApprovedPaidCoachingPolicySchema.parse(entry.value);
+  }
+
+  async hasHistory(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    tx: TransactionContext
+  ) {
+    return Boolean(await this.kv.get(this.key(tenantId, workspaceId, serviceId), tx));
+  }
+
+  async restoreStandard(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    tx: TransactionContext
+  ) {
+    await this.kv.set(
+      { ...this.key(tenantId, workspaceId, serviceId), value: { restoredToStandard: true } },
+      tx
+    );
   }
 
   async set(

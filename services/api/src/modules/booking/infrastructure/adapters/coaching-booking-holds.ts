@@ -1,6 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { EXT_KV_PORT, PrismaService, getPrismaClient, type ExtKvPort } from "@corely/data";
 import { CLOCK_PORT_TOKEN, type ClockPort, type TransactionContext } from "@corely/kernel";
+import {
+  BOOKING_REPOSITORY,
+  type BookingRepositoryPort,
+} from "../../application/ports/booking-repo.ports";
+import { paidCoachingServiceLock } from "../../application/ports/paid-coaching-policy.port";
 import { BookingHold } from "../../domain/booking.entities";
 import { PrismaHoldRepoAdapter } from "./prisma-hold-repo.adapter";
 
@@ -27,7 +32,8 @@ export class CoachingBookingHolds {
     private readonly prisma: PrismaService,
     @Inject(EXT_KV_PORT) private readonly storage: ExtKvPort,
     private readonly holds: PrismaHoldRepoAdapter,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepositoryPort
   ) {}
 
   async create(input: ReserveCoachingSlot, transaction: TransactionContext) {
@@ -82,9 +88,15 @@ export class CoachingBookingHolds {
   }
 
   async extend(scope: CoachingHoldScope, expiresAt: Date, transaction: TransactionContext) {
-    if (!(await this.storage.get(this.key(scope), transaction))) {
+    const hold = await this.get(scope, transaction);
+    if (!hold?.serviceOfferingId) {
       return false;
     }
+    await this.bookings.lockMutation(
+      scope.tenantId,
+      paidCoachingServiceLock(hold.serviceOfferingId),
+      transaction
+    );
     const now = this.clock.now();
     const result = await getPrismaClient(this.prisma, transaction).bookingHold.updateMany({
       where: {
