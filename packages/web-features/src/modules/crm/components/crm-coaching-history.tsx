@@ -7,7 +7,19 @@ import {
   CoachingPrepDownloadSchema,
   type CoachingClientAppointment,
 } from "@corely/contracts";
-import { Badge, Button, LoadingSkeleton } from "@corely/ui";
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Label,
+  LoadingSkeleton,
+  Textarea,
+} from "@corely/ui";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
@@ -16,7 +28,10 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
   const { t } = useTranslation();
   const { key, permissions } = useCrmSearchScope();
   const [page, setPage] = useState(1);
+  const [completion, setCompletion] = useState<CoachingClientAppointment | null>(null);
+  const [notes, setNotes] = useState("");
   const allowed = hasPermission(permissions.data?.permissions, "coaching.engagements.read");
+  const canComplete = hasPermission(permissions.data?.permissions, "coaching.sessions.manage");
   const history = useQuery({
     queryKey: key("coaching", clientPartyId, page),
     queryFn: async ({ signal }) =>
@@ -30,6 +45,22 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
     enabled: allowed,
     meta: { persist: false },
   });
+  const complete = useMutation({
+    mutationFn: (sessionId: string) =>
+      apiClient.post("/coaching-sessions/" + encodeURIComponent(sessionId) + "/complete", {
+        notes,
+      }),
+    onSuccess: async () => {
+      setCompletion(null);
+      setNotes("");
+      await history.refetch();
+    },
+  });
+  function openCompletion(appointment: CoachingClientAppointment) {
+    complete.reset();
+    setNotes("");
+    setCompletion(appointment);
+  }
 
   if (!allowed) {
     return null;
@@ -40,6 +71,44 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
       aria-label={t("crm.coaching.title")}
     >
       <h2 className="text-lg font-semibold">{t("crm.coaching.title")}</h2>
+      <Dialog
+        open={completion !== null}
+        onOpenChange={(open) => {
+          if (!open && !complete.isPending) {
+            setCompletion(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("crm.coaching.complete")}</DialogTitle>
+            <DialogDescription>{t("crm.coaching.privateNoteHelp")}</DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (completion && !complete.isPending) complete.mutate(completion.sessionId);
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="coaching-private-note">{t("crm.coaching.privateNote")}</Label>
+              <Textarea
+                id="coaching-private-note"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                maxLength={8000}
+              />
+            </div>
+            {complete.isError && <p role="alert">{t("common.error")}</p>}
+            <DialogFooter>
+              <Button type="submit" disabled={complete.isPending}>
+                {t("crm.coaching.complete")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       {history.isPending && <LoadingSkeleton variant="cards" label={t("common.loading")} />}
       {history.isError && (
         <div className="space-y-2" role="alert">
@@ -69,7 +138,11 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
               <ul className="space-y-2">
                 {history.data.appointments.map((appointment) => (
                   <li key={appointment.sessionId}>
-                    <Appointment clientPartyId={clientPartyId} appointment={appointment} />
+                    <Appointment
+                      clientPartyId={clientPartyId}
+                      appointment={appointment}
+                      onComplete={canComplete ? openCompletion : undefined}
+                    />
                   </li>
                 ))}
               </ul>
@@ -98,9 +171,11 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
 function Appointment({
   appointment,
   clientPartyId,
+  onComplete,
 }: {
   appointment: CoachingClientAppointment;
   clientPartyId: string;
+  onComplete?: (value: CoachingClientAppointment) => void;
 }) {
   const { t, i18n } = useTranslation();
   const response = useMutation({
@@ -125,6 +200,21 @@ function Appointment({
         <p className="font-medium break-words">{appointment.title}</p>
         <Badge variant="outline">{t("crm.coaching.status." + appointment.status)}</Badge>
       </div>
+      {appointment.debriefStatus && (
+        <p className="text-sm">{t("crm.coaching.debrief." + appointment.debriefStatus)}</p>
+      )}
+      {appointment.privateNote && (
+        <p className="whitespace-pre-wrap break-words text-sm">
+          <strong>{t("crm.coaching.privateNote")}</strong> {appointment.privateNote}
+        </p>
+      )}
+      {onComplete &&
+        ["confirmed", "preparation_due", "ready_for_session"].includes(appointment.status) &&
+        new Date(appointment.startAt).getTime() <= Date.now() && (
+          <Button type="button" variant="outline" onClick={() => onComplete(appointment)}>
+            {t("crm.coaching.complete")}
+          </Button>
+        )}
       <time className="block text-sm text-muted-foreground" dateTime={appointment.startAt}>
         {formatDate(appointment.startAt)}
       </time>

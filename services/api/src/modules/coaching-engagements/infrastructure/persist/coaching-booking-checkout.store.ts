@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
-import { PaidCoachingPreparationSchema } from "@corely/contracts";
+import { PaidCoachingDebriefSchema, PaidCoachingPreparationSchema } from "@corely/contracts";
 
 const checkoutSchema = z.object({
   bookingHoldId: z.string().min(1),
@@ -19,10 +19,13 @@ const checkoutSchema = z.object({
   checkoutExpiresAt: z.string().datetime(),
   signatureDeadline: z.string().datetime(),
   prep: PaidCoachingPreparationSchema.optional(),
+  debrief: PaidCoachingDebriefSchema.optional(),
 });
 
-export type CoachingBookingCheckout = Required<Omit<z.infer<typeof checkoutSchema>, "prep">> &
-  Pick<z.infer<typeof checkoutSchema>, "prep">;
+export type CoachingBookingCheckout = Required<
+  Omit<z.infer<typeof checkoutSchema>, "prep" | "debrief">
+> &
+  Pick<z.infer<typeof checkoutSchema>, "prep" | "debrief">;
 
 interface CheckoutScope {
   tenantId: string;

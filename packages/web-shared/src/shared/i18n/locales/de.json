@@ -3345,6 +3345,19 @@
   },
   "crm": {
     "coaching": {
+      "complete": "Termin abschließen",
+      "privateNote": "Private Terminnotiz",
+      "privateNoteHelp": "Nur der zugewiesene Coach kann diese Notiz lesen.",
+      "debrief": {
+        "pending": "Nachbereitung ausstehend",
+        "submitted": "Nachbereitung eingereicht",
+        "send": "Nachbereitung absenden",
+        "thankYou": "Ihre Antworten wurden gesendet.",
+        "unavailable": "Dieses Formular ist nicht verfügbar.",
+        "choose": "Antwort auswählen",
+        "yes": "Ja",
+        "no": "Nein"
+      },
       "title": "Coaching",
       "next": "Nächster Termin",
       "empty": "Für diese Person gibt es keine Coaching-Termine.",
@@ -5386,6 +5399,13 @@
       "checkout-link": "Buchungslink für Kunden",
       "checkout-copy": "Link kopieren",
       "checkout-copied": "Kopiert",
+      "debrief-title": "Nachbesprechung",
+      "debrief-enabled": "Nachbesprechung nach Abschluss senden",
+      "debrief-questions": "Fragen (eine pro Zeile)",
+      "debrief-delay": "Minuten nach Abschluss",
+      "debrief-subject": "E-Mail-Betreff",
+      "debrief-body": "E-Mail-Nachricht",
+      "debrief-invalid": "Gib 1 bis 20 Fragen, die Wartezeit und den E-Mail-Text ein.",
       "retry": "Erneut versuchen",
       "consent-error": "Gib vor dem Speichern einen Einwilligungstext ein.",
       "no-templates": "Veröffentliche eine Corely Sign-Vorlage mit einem Empfänger, um Coaching einzurichten.",

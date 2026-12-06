@@ -1,5 +1,5 @@
-import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { Inject, Injectable } from "@nestjs/common";
+import { EXT_KV_PORT, PrismaService, type ExtKvPort } from "@corely/data";
 import type { CoachingClientAppointment, CoachingClientHistory } from "@corely/contracts";
 import type { Prisma } from "@prisma/client";
 import { CoachingBookingHolds } from "../../../booking/public";
@@ -8,6 +8,7 @@ import type {
   CoachingClientHistoryRepository,
   CoachingClientHistoryScope,
 } from "../../application/use-cases/get-coaching-client-history.usecase";
+import { coachingSessionStorage } from "../../application/coaching-session-private-storage";
 
 const pageSize = 20;
 const appointmentSelection = {
@@ -16,6 +17,7 @@ const appointmentSelection = {
   endAt: true,
   status: true,
   prepDocumentId: true,
+  debriefSubmittedAt: true,
   engagement: {
     select: {
       id: true,
@@ -23,7 +25,7 @@ const appointmentSelection = {
       status: true,
       paymentStatus: true,
       invoiceId: true,
-      offer: { select: { titleJson: true, localeDefault: true } },
+      offer: { select: { titleJson: true, localeDefault: true, debriefTemplateJson: true } },
       timeline: {
         where: { eventType: "coaching.agreement.prepared" },
         orderBy: { occurredAt: "desc" },
@@ -50,7 +52,11 @@ type BookingRefs = {
   prepRequired?: boolean;
 };
 
-function mapAppointment(appointment: Appointment, refs: BookingRefs): CoachingClientAppointment {
+function mapAppointment(
+  appointment: Appointment,
+  refs: BookingRefs,
+  privateNote: string | null
+): CoachingClientAppointment {
   const { engagement } = appointment;
   let status: CoachingClientAppointment["status"] = "confirmed";
   if (
@@ -89,6 +95,12 @@ function mapAppointment(appointment: Appointment, refs: BookingRefs): CoachingCl
     invoiceId: engagement.invoiceId,
     ...(appointment.prepDocumentId && { hasPreparationResponse: true }),
     signRequestId: jsonText(engagement.timeline[0]?.metadataJson, "requestId"),
+    privateNote,
+    debriefStatus: appointment.debriefSubmittedAt
+      ? "submitted"
+      : appointment.status === "completed" && engagement.offer.debriefTemplateJson
+        ? "pending"
+        : null,
   };
 }
 
@@ -97,7 +109,8 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
   constructor(
     private readonly prisma: PrismaService,
     private readonly checkouts: CoachingBookingCheckoutStore,
-    private readonly bookingHolds: CoachingBookingHolds
+    private readonly bookingHolds: CoachingBookingHolds,
+    @Inject(EXT_KV_PORT) private readonly privateStorage: ExtKvPort
   ) {}
 
   async getHistory(
@@ -128,7 +141,19 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
         lookup = this.getBookingRefs(tenantId, workspaceId, engagementId);
         refs.set(engagementId, lookup);
       }
-      return mapAppointment(appointment, await lookup);
+      const [bookingRefs, note] = await Promise.all([
+        lookup,
+        appointment.status === "completed"
+          ? this.privateStorage.get(
+              coachingSessionStorage(tenantId, workspaceId, appointment.id, "notes")
+            )
+          : null,
+      ]);
+      return mapAppointment(
+        appointment,
+        bookingRefs,
+        typeof note?.value === "string" ? note.value : null
+      );
     };
     const nextAppointment = async () => {
       let after: { startAt: Date; id: string } | undefined;

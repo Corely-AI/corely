@@ -10,3 +10,4 @@ export { CoachingPrepQueueQuery } from "../infrastructure/prisma-coaching-prep-q
 export { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
 export type { CoachingBookingCheckout } from "../infrastructure/persist/coaching-booking-checkout.store";
 export { PaidCoachingPrepAccess } from "../application/paid-coaching-prep-access";
+export { coachingSessionStorage } from "../application/coaching-session-private-storage";

@@ -3356,6 +3356,19 @@
   },
   "crm": {
     "coaching": {
+      "complete": "Hoàn thành buổi huấn luyện",
+      "privateNote": "Ghi chú riêng tư",
+      "privateNoteHelp": "Chỉ huấn luyện viên được chỉ định có thể đọc ghi chú này.",
+      "debrief": {
+        "pending": "Chờ phản hồi sau buổi",
+        "submitted": "Đã gửi phản hồi",
+        "send": "Gửi phản hồi",
+        "thankYou": "Đã gửi câu trả lời của bạn.",
+        "unavailable": "Biểu mẫu phản hồi này không khả dụng.",
+        "choose": "Chọn câu trả lời",
+        "yes": "Có",
+        "no": "Không"
+      },
       "title": "Huấn luyện",
       "next": "Lịch hẹn tiếp theo",
       "empty": "Khách hàng này chưa có lịch hẹn huấn luyện.",
@@ -5398,6 +5411,13 @@
       "checkout-link": "Liên kết đặt lịch cho khách",
       "checkout-copy": "Sao chép liên kết",
       "checkout-copied": "Đã sao chép",
+      "debrief-title": "Phản hồi sau buổi",
+      "debrief-enabled": "Gửi biểu mẫu phản hồi sau khi hoàn thành",
+      "debrief-questions": "Câu hỏi (mỗi dòng một câu)",
+      "debrief-delay": "Số phút sau khi hoàn thành",
+      "debrief-subject": "Tiêu đề email",
+      "debrief-body": "Nội dung email",
+      "debrief-invalid": "Nhập từ 1 đến 20 câu hỏi, thời gian chờ và nội dung email.",
       "retry": "Thử lại",
       "consent-error": "Nhập nội dung đồng ý trước khi lưu.",
       "no-templates": "Xuất bản mẫu Corely Sign có một người nhận để thiết lập coaching.",

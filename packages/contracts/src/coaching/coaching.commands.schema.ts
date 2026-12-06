@@ -140,7 +140,7 @@ export type SubmitCoachingDebriefOutput = z.infer<typeof SubmitCoachingDebriefOu
 
 export const CompleteCoachingSessionInputSchema = z.object({
   sessionId: z.string().min(1),
-  notes: z.string().optional(),
+  notes: z.string().trim().max(8000).optional(),
   idempotencyKey: z.string().optional(),
 });
 export const CompleteCoachingSessionOutputSchema = z.object({

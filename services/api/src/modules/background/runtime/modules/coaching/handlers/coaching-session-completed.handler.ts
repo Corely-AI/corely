@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { OUTBOX_PORT, type OutboxPort } from "@corely/kernel";
 import { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../../../../../coaching-engagements/infrastructure/persist/prisma-coaching-engagement-repository.adapter";
-import { COACHING_EVENTS, type CoachingSessionCompletedEvent } from "@corely/contracts";
+import { COACHING_EVENTS, CoachingSessionCompletedEventSchema } from "@corely/contracts";
 
 @Injectable()
 export class CoachingSessionCompletedHandler implements EventHandler {
@@ -14,13 +14,18 @@ export class CoachingSessionCompletedHandler implements EventHandler {
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
-    const payload = event.payload as CoachingSessionCompletedEvent;
+    const payload = CoachingSessionCompletedEventSchema.parse(event.payload);
     const session = await this.repo.findSessionById(
       event.tenantId,
       payload.workspaceId,
       payload.sessionId
     );
-    if (!session || !session.engagement.offer.debriefTemplate || session.debriefRequestedAt) {
+    if (
+      !session ||
+      session.status !== "completed" ||
+      !session.engagement.offer.debriefTemplate ||
+      session.debriefRequestedAt
+    ) {
       return;
     }
 
@@ -28,6 +33,7 @@ export class CoachingSessionCompletedHandler implements EventHandler {
       tenantId: event.tenantId,
       eventType: COACHING_EVENTS.DEBRIEF_REQUESTED,
       correlationId: event.correlationId ?? undefined,
+      availableAt: payload.debriefDueAt ? new Date(payload.debriefDueAt) : undefined,
       payload: {
         workspaceId: payload.workspaceId,
         engagementId: session.engagement.id,

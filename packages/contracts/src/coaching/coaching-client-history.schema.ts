@@ -27,6 +27,8 @@ export const CoachingClientAppointmentSchema = z.object({
   invoiceId: z.string().nullable(),
   hasPreparationResponse: z.boolean().optional(),
   signRequestId: z.string().nullable(),
+  privateNote: z.string().nullable(),
+  debriefStatus: z.enum(["pending", "submitted"]).nullable(),
 });
 
 export const CoachingClientHistorySchema = z.object({

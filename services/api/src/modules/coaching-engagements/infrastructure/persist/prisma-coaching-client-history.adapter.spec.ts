@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PrismaService } from "@corely/data";
+import type { ExtKvPort, PrismaService } from "@corely/data";
 import { GetCoachingClientHistoryUseCase } from "../../application/use-cases/get-coaching-client-history.usecase";
 import { PrismaCoachingClientHistoryAdapter } from "./prisma-coaching-client-history.adapter";
 
@@ -40,7 +40,8 @@ function setup() {
       { getByEngagement } as unknown as ConstructorParameters<
         typeof PrismaCoachingClientHistoryAdapter
       >[1],
-      { get } as unknown as ConstructorParameters<typeof PrismaCoachingClientHistoryAdapter>[2]
+      { get } as unknown as ConstructorParameters<typeof PrismaCoachingClientHistoryAdapter>[2],
+      { get: vi.fn().mockResolvedValue(null) } as unknown as ExtKvPort
     ),
     { now: () => now }
   );

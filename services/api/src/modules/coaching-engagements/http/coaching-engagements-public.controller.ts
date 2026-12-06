@@ -247,7 +247,8 @@ export class CoachingEngagementsPublicController {
   }
 
   @Get("debrief/:sessionId/:token")
-  async getDebrief(@Param("sessionId") sessionId: string, @Param("token") token: string) {
+  @Header("Cache-Control", "private, no-store")
+  async getDebrief(@Param("sessionId") sessionId: string, @Param("token") token: unknown) {
     const session = await this.scopes.findSessionScope(sessionId);
     const input = GetCoachingDebriefFormInputSchema.parse({ sessionId, token });
     return mapResultToHttp(
@@ -261,9 +262,10 @@ export class CoachingEngagementsPublicController {
   }
 
   @Post("debrief/:sessionId/:token")
+  @Header("Cache-Control", "private, no-store")
   async submitDebrief(
     @Param("sessionId") sessionId: string,
-    @Param("token") token: string,
+    @Param("token") token: unknown,
     @Body() body: unknown
   ) {
     const session = await this.scopes.findSessionScope(sessionId);
@@ -280,6 +282,22 @@ export class CoachingEngagementsPublicController {
         correlationId: `coaching-debrief-submit:${sessionId}`,
       })
     );
+  }
+
+  @Post("debrief-form/:sessionId/view")
+  @Header("Cache-Control", "private, no-store")
+  viewDebriefForm(@Param("sessionId") sessionId: string, @Body("token") token: unknown) {
+    return this.getDebrief(sessionId, token);
+  }
+
+  @Post("debrief-form/:sessionId/submit")
+  @Header("Cache-Control", "private, no-store")
+  submitDebriefForm(
+    @Param("sessionId") sessionId: string,
+    @Body("token") token: unknown,
+    @Body() body: unknown
+  ) {
+    return this.submitDebrief(sessionId, token, body);
   }
 
   private async resolvePublicOffer(offerId: string): Promise<{

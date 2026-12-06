@@ -3381,6 +3381,19 @@
   },
   "crm": {
     "coaching": {
+      "complete": "Complete session",
+      "privateNote": "Private session note",
+      "privateNoteHelp": "Only the assigned coach can read this note.",
+      "debrief": {
+        "pending": "Debrief pending",
+        "submitted": "Debrief submitted",
+        "send": "Submit debrief",
+        "thankYou": "Your answers were submitted.",
+        "unavailable": "This debrief form is not available.",
+        "choose": "Choose an answer",
+        "yes": "Yes",
+        "no": "No"
+      },
       "title": "Coaching",
       "next": "Next appointment",
       "empty": "No coaching appointments for this client.",
@@ -5439,6 +5452,13 @@
       "checkout-link": "Client booking link",
       "checkout-copy": "Copy link",
       "checkout-copied": "Copied",
+      "debrief-title": "Client debrief",
+      "debrief-enabled": "Send a debrief after completion",
+      "debrief-questions": "Questions (one per line)",
+      "debrief-delay": "Minutes after completion",
+      "debrief-subject": "Email subject",
+      "debrief-body": "Email message",
+      "debrief-invalid": "Enter 1 to 20 questions, the delay, and email text.",
       "retry": "Retry",
       "consent-error": "Enter consent text before saving.",
       "no-templates": "Publish a one-recipient Corely Sign template to configure coaching.",
