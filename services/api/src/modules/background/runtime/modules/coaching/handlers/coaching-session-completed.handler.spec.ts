@@ -17,13 +17,11 @@ const event = {
 };
 
 function setup(status: string) {
-  const findSessionById = vi
-    .fn()
-    .mockResolvedValue({
-      id: "session",
-      status,
-      engagement: { id: "engagement", offer: { debriefTemplate: {} } },
-    });
+  const findSessionById = vi.fn().mockResolvedValue({
+    id: "session",
+    status,
+    engagement: { id: "engagement", offer: { debriefTemplate: {} } },
+  });
   const enqueue = vi.fn();
   const handler = new CoachingSessionCompletedHandler(
     { findSessionById } as unknown as PrismaCoachingEngagementRepositoryAdapter,
