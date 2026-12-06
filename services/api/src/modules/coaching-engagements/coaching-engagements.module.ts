@@ -1,3 +1,4 @@
+import { CoachingBookingPaymentStore } from "./infrastructure/persist/coaching-booking-payment.store";
 import { paymentProviders } from "./coaching-payment.providers";
 import { sessionProviders } from "./coaching-session.providers";
 import { PublicCoachingScopeQuery } from "./application/ports/public-coaching-scope-query.port";
@@ -22,6 +23,7 @@ import {
 } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { KernelModule } from "../../shared/kernel/kernel.module";
+import { EmailSenderModule } from "../../shared/email/email-sender.module";
 import { IdentityModule } from "../identity/identity.module";
 import { PartyModule } from "../party/party.module";
 import {
@@ -68,12 +70,19 @@ import { SignModule } from "../sign/public";
 import { NativeCoachingAgreements } from "./application/native-agreements";
 import { NativeAgreementsController } from "./http/native-agreements.controller";
 import { CoachingOffersController } from "./http/coaching-offers.controller";
+import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
+import { BookingModule } from "../booking";
+import { PaidCoachingBookingController } from "./http/paid-coaching-booking.controller";
+import { CoachingClientVerification } from "./application/coaching-client-verification";
+import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-paid-booking-checkout.usecase";
 
 @Module({
   imports: [
+    BookingModule,
     SignModule,
     DataModule,
     KernelModule,
+    EmailSenderModule,
     forwardRef(() => IdentityModule),
     forwardRef(() => PartyModule),
     forwardRef(() => DocumentsModule),
@@ -81,6 +90,7 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
     forwardRef(() => PlatformModule),
   ],
   controllers: [
+    PaidCoachingBookingController,
     NativeAgreementsController,
     CoachingOffersController,
     CoachingEngagementsController,
@@ -88,8 +98,12 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
     CoachingEngagementsWebhookController,
   ],
   providers: [
+    CoachingBookingPaymentStore,
+    CoachingClientVerification,
+    StartPaidBookingCheckoutUseCase,
     { provide: PublicCoachingScopeQuery, useClass: PrismaPublicCoachingScopeQuery },
     NativeCoachingAgreements,
+    CoachingBookingCheckoutStore,
     NestLoggerAdapter,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,
@@ -416,6 +430,7 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
   ],
   exports: [
     NativeCoachingAgreements,
+    CoachingBookingCheckoutStore,
     CoachingEngagementsApplication,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,

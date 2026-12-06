@@ -95,6 +95,7 @@ import { GetAvailabilityUseCase } from "./application/use-cases/get-availability
 
 import { BOOKING_POLICIES } from "./application/booking-policy";
 import { bookingPolicies } from "./booking-extensions";
+import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking-holds";
 
 @Module({
   imports: [
@@ -120,6 +121,7 @@ import { bookingPolicies } from "./booking-extensions";
     PublicBookingController,
   ],
   providers: [
+    CoachingBookingHolds,
     BookingSourceAccess,
     GetPaidCoachingServiceUseCase,
     ManagePaidCoachingServiceUseCase,
@@ -148,7 +150,8 @@ import { bookingPolicies } from "./booking-extensions";
     { provide: RESOURCE_REPOSITORY, useClass: PrismaResourceRepoAdapter },
     { provide: SERVICE_REPOSITORY, useClass: PrismaServiceRepoAdapter },
     { provide: BOOKING_REPOSITORY, useClass: PrismaBookingRepoAdapter },
-    { provide: HOLD_REPOSITORY, useClass: PrismaHoldRepoAdapter },
+    PrismaHoldRepoAdapter,
+    { provide: HOLD_REPOSITORY, useExisting: PrismaHoldRepoAdapter },
     { provide: AVAILABILITY_RULE_REPOSITORY, useClass: PrismaAvailabilityRuleRepoAdapter },
     {
       provide: BOOKING_NOTIFICATION_PORT,
@@ -354,6 +357,8 @@ import { bookingPolicies } from "./booking-extensions";
   ],
   exports: [
     GetPaidCoachingServiceUseCase,
+    CoachingBookingHolds,
+    LegacyPublicBookingAvailabilityUseCase,
     AppointmentBillingSource,
     OpenBukAppointmentChangeUseCase,
     OpenBukTimezone,

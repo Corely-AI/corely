@@ -113,6 +113,9 @@ export class FakeStripeCoachingPaymentProviderAdapter
         this.pickString(object.failure_message) ?? this.pickString(object.failureMessage),
       refundedAmountCents:
         this.pickNumber(object.amount_refunded) ?? this.pickNumber(object.amountRefunded),
+      amountCents: this.pickNumber(object.amount_total),
+      currency: this.pickString(object.currency),
+      providerAccount: null,
       rawPayload: event,
     };
   }
@@ -134,6 +137,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
       case "checkout.session.completed":
         return "captured";
       case "checkout.session.async_payment_failed":
+      case "checkout.session.expired":
       case "payment_intent.payment_failed":
         return "failed";
       case "charge.refunded":

@@ -1,0 +1,61 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
+import { z } from "zod";
+
+const checkoutSchema = z.object({
+  bookingHoldId: z.string().min(1),
+  serviceOfferingId: z.string().min(1),
+  clientPartyId: z.string().min(1),
+  clientName: z.string().min(1),
+  clientEmail: z.string().email(),
+  coachUserId: z.string().min(1),
+  authorizedByUserId: z.string().min(1),
+  signTemplateId: z.string().uuid(),
+  signTemplateRevision: z.number().int().positive(),
+  signRoleId: z.string().min(1),
+  signConsent: z.string().min(1),
+  checkoutExpiresAt: z.string().datetime(),
+  signatureDeadline: z.string().datetime(),
+});
+
+export type CoachingBookingCheckout = Required<z.infer<typeof checkoutSchema>>;
+
+interface CheckoutScope {
+  tenantId: string;
+  workspaceId: string;
+  engagementId: string;
+}
+
+@Injectable()
+export class CoachingBookingCheckoutStore {
+  constructor(@Inject(EXT_KV_PORT) private readonly storage: ExtKvPort) {}
+
+  async getByEngagement(
+    scope: CheckoutScope,
+    transaction?: TransactionContext
+  ): Promise<CoachingBookingCheckout | null> {
+    const entry = await this.storage.get(this.key(scope), transaction);
+    return entry ? (checkoutSchema.parse(entry.value) as CoachingBookingCheckout) : null;
+  }
+
+  async save(
+    scope: CheckoutScope,
+    checkout: CoachingBookingCheckout,
+    transaction: TransactionContext
+  ) {
+    await this.storage.set(
+      { ...this.key(scope), value: checkoutSchema.parse(checkout) },
+      transaction
+    );
+  }
+
+  private key({ tenantId, workspaceId, engagementId }: CheckoutScope) {
+    return {
+      tenantId,
+      moduleId: "coaching-engagements",
+      scope: "workspace:" + workspaceId + ":booking-checkout",
+      key: engagementId,
+    };
+  }
+}

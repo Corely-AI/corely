@@ -35,7 +35,11 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
     );
   }
 
-  async create(hold: BookingHold, transaction?: TransactionContext): Promise<BookingHold> {
+  async create(
+    hold: BookingHold,
+    transaction?: TransactionContext,
+    visibility: "active" | "private-coaching" = "active"
+  ): Promise<BookingHold> {
     const write = async (tx: Prisma.TransactionClient) => {
       for (const resourceId of [...new Set(hold.resourceIds)].sort()) {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${hold.tenantId}:${resourceId}`}, 0))::text`;
@@ -76,7 +80,8 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
         tx,
         hold.tenantId,
         hold.workspaceId,
-        hold.serviceOfferingId
+        hold.serviceOfferingId,
+        visibility
       );
       return tx.bookingHold.create({
         data: {

@@ -27,38 +27,41 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
     cancelUrl: string;
   }): Promise<{ checkoutSessionId: string; checkoutUrl: string }> {
     const stripe = this.getClient();
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      success_url: input.successUrl,
-      cancel_url: input.cancelUrl,
-      customer_email: input.customerEmail ?? undefined,
-      client_reference_id: input.engagementId,
-      line_items: [
-        {
-          price_data: {
-            currency: input.currency.toLowerCase(),
-            product_data: {
-              name: input.title,
-              description: input.description ?? undefined,
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        success_url: input.successUrl,
+        cancel_url: input.cancelUrl,
+        customer_email: input.customerEmail ?? undefined,
+        client_reference_id: input.engagementId,
+        line_items: [
+          {
+            price_data: {
+              currency: input.currency.toLowerCase(),
+              product_data: {
+                name: input.title,
+                description: input.description ?? undefined,
+              },
+              unit_amount: input.amountCents,
             },
-            unit_amount: input.amountCents,
+            quantity: 1,
           },
-          quantity: 1,
-        },
-      ],
-      metadata: {
-        tenantId: input.tenantId,
-        engagementId: input.engagementId,
-        paymentId: input.paymentId,
-      },
-      payment_intent_data: {
+        ],
         metadata: {
           tenantId: input.tenantId,
           engagementId: input.engagementId,
           paymentId: input.paymentId,
         },
+        payment_intent_data: {
+          metadata: {
+            tenantId: input.tenantId,
+            engagementId: input.engagementId,
+            paymentId: input.paymentId,
+          },
+        },
       },
-    });
+      { idempotencyKey: "coaching-checkout:" + input.paymentId }
+    );
 
     if (!session.url) {
       throw new Error("Stripe checkout session did not return a URL");
@@ -104,6 +107,7 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
       provider: this.providerName,
       eventId: event.id,
       eventType: event.type,
+      providerAccount: event.account ?? null,
       ...parsed,
       rawPayload: event,
     };
@@ -120,7 +124,10 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
     };
     const metadata = dataObject.metadata ?? {};
 
-    if (event.type === "checkout.session.completed") {
+    if (
+      event.type === "checkout.session.completed" ||
+      event.type === "checkout.session.async_payment_succeeded"
+    ) {
       const session = event.data.object as Stripe.Checkout.Session;
       return {
         tenantId: metadata.tenantId ?? null,
@@ -129,7 +136,9 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
         checkoutSessionId: session.id,
         paymentRef: typeof session.payment_intent === "string" ? session.payment_intent : null,
         refundRef: null,
-        status: "captured",
+        status: session.payment_status === "paid" ? "captured" : null,
+        amountCents: session.amount_total,
+        currency: session.currency,
         failureCode: null,
         failureMessage: null,
         refundedAmountCents: null,
@@ -137,6 +146,7 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
     }
 
     if (
+      event.type === "checkout.session.expired" ||
       event.type === "checkout.session.async_payment_failed" ||
       event.type === "payment_intent.payment_failed"
     ) {
