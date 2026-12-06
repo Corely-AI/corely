@@ -66,6 +66,10 @@ import { CoachingEngagementsController } from "./http/coaching-engagements.contr
 import { CoachingEngagementsPublicController } from "./http/coaching-engagements-public.controller";
 import { CoachingEngagementsWebhookController } from "./http/coaching-engagements-webhook.controller";
 import { SignModule } from "../sign/public";
+import {
+  CoachingSignedAgreement,
+  PaidCoachingBookingResolution,
+} from "./application/paid-coaching-booking-resolution";
 import { NativeCoachingAgreements } from "./application/native-agreements";
 import { NativeAgreementsController } from "./http/native-agreements.controller";
 import { CoachingOffersController } from "./http/coaching-offers.controller";
@@ -101,6 +105,8 @@ import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-p
     StartPaidBookingCheckoutUseCase,
     { provide: PublicCoachingScopeQuery, useClass: PrismaPublicCoachingScopeQuery },
     NativeCoachingAgreements,
+    CoachingSignedAgreement,
+    PaidCoachingBookingResolution,
     CoachingBookingCheckoutStore,
     NestLoggerAdapter,
     PrismaCoachingEngagementRepositoryAdapter,
@@ -428,6 +434,8 @@ import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-p
   ],
   exports: [
     NativeCoachingAgreements,
+    CoachingSignedAgreement,
+    PaidCoachingBookingResolution,
     CoachingBookingCheckoutStore,
     CoachingEngagementsApplication,
     PrismaCoachingEngagementRepositoryAdapter,

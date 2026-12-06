@@ -74,16 +74,31 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
     paymentRef: string;
     amountCents?: number;
     reason?: string;
-  }): Promise<{ refundRef: string; refundedAmountCents: number | null }> {
+    idempotencyKey?: string;
+  }) {
     const stripe = this.getClient();
-    const refund = await stripe.refunds.create({
-      payment_intent: input.paymentRef,
-      amount: input.amountCents,
-      reason: input.reason ? "requested_by_customer" : undefined,
-      metadata: input.reason ? { reason: input.reason } : undefined,
-    });
+    const created = await stripe.refunds.create(
+      {
+        payment_intent: input.paymentRef,
+        amount: input.amountCents,
+        reason: input.reason ? "requested_by_customer" : undefined,
+        metadata: input.reason ? { reason: input.reason } : undefined,
+      },
+      input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined
+    );
+    const refund =
+      input.idempotencyKey && (created.status === "pending" || created.status === "requires_action")
+        ? await stripe.refunds.retrieve(created.id)
+        : created;
+    const outcome =
+      refund.status === "succeeded"
+        ? "succeeded"
+        : refund.status === "failed" || refund.status === "canceled"
+          ? "failed"
+          : "pending";
     return {
       refundRef: refund.id,
+      outcome: outcome as "pending" | "succeeded" | "failed",
       refundedAmountCents: typeof refund.amount === "number" ? refund.amount : null,
     };
   }

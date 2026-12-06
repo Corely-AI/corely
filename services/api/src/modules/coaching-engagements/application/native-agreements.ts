@@ -93,7 +93,7 @@ export class NativeCoachingAgreements {
         !engagement ||
         engagement.clientPartyId !== agreement.clientPartyId ||
         engagement.paymentStatus !== "captured" ||
-        engagement.contractStatus === "signed"
+        engagement.contractStatus !== "pending"
       ) {
         return null;
       }

@@ -91,11 +91,21 @@ export default function PaidCoachingBookingPage() {
     queryKey: [scope, "receipt", receipt],
     enabled: Boolean(receipt && token),
     queryFn: () =>
-      request<{ paymentStatus: string; bookingStatus: string; signatureDeadline: string }>(
-        endpoint + "/receipt",
-        { engagementId: receipt, verificationToken: token }
-      ),
-    refetchInterval: (query) => (query.state.data?.paymentStatus === "pending" ? 3000 : false),
+      request<{
+        paymentStatus: string;
+        bookingStatus: string;
+        signatureDeadline: string;
+        refundStatus?: "requested" | "completed" | "needs_attention" | null;
+      }>(endpoint + "/receipt", { engagementId: receipt, verificationToken: token }),
+    refetchInterval: (query) => {
+      const result = query.state.data;
+      if (!result) return false;
+      return result.bookingStatus === "ACTIVE" ||
+        result.paymentStatus === "pending" ||
+        result.refundStatus === "requested"
+        ? 3000
+        : false;
+    },
   });
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-6 p-5 sm:p-10">
@@ -111,10 +121,16 @@ export default function PaidCoachingBookingPage() {
                 ? "Your booking is confirmed."
                 : current.data.paymentStatus === "captured"
                   ? current.data.bookingStatus === "ACTIVE"
-                    ? "Payment received. Sign your agreement by " +
-                      formatTime(new Date(current.data.signatureDeadline)) +
-                      "."
-                    : "Your hold has been released. Check your email for an update."
+                    ? Date.parse(current.data.signatureDeadline) <= Date.now()
+                      ? "We’re checking whether your agreement was signed before the deadline."
+                      : "Payment received. Sign your agreement by " +
+                        formatTime(new Date(current.data.signatureDeadline)) +
+                        "."
+                    : current.data.refundStatus === "completed"
+                      ? "Your slot was released and your payment was refunded."
+                      : current.data.refundStatus === "needs_attention"
+                        ? "Your slot was released. Contact your coach for an update on the refund."
+                        : "Your slot was released. We’re processing your full refund."
                   : current.data.paymentStatus === "pending"
                     ? "Waiting for payment confirmation."
                     : "Payment status: " + current.data.paymentStatus + "."}

@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   CoachingBookingCheckoutStore,
   NativeCoachingAgreements,
+  PaidCoachingBookingResolution,
 } from "../../../../../coaching-engagements/public";
 import { CoachingBookingHolds } from "../../../../../booking/public";
 import {
@@ -63,7 +64,8 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
     private readonly checkoutStore: CoachingBookingCheckoutStore,
     private readonly bookingHolds: CoachingBookingHolds,
     private readonly agreements: NativeCoachingAgreements,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    private readonly resolution?: PaidCoachingBookingResolution
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -95,7 +97,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       }
 
       const hold = await this.bookingHolds.get({ ...scope, holdId: checkout.bookingHoldId });
-      if (!hold || hold.bookedByPartyId !== checkout.clientPartyId) {
+      if (hold && hold.bookedByPartyId !== checkout.clientPartyId) {
         return;
       }
 
@@ -109,7 +111,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       });
       const now = this.clock.now();
       const invite =
-        hold.status === "ACTIVE" &&
+        hold?.status === "ACTIVE" &&
         hold.expiresAt > now &&
         new Date(checkout.signatureDeadline) > now
           ? this.agreements.sendPaid({
@@ -122,6 +124,14 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
         if (result.status === "rejected") {
           throw result.reason;
         }
+      }
+      if (
+        !hold ||
+        hold.status !== "ACTIVE" ||
+        hold.expiresAt <= now ||
+        new Date(checkout.signatureDeadline) <= now
+      ) {
+        await this.resolution?.resolve(scope);
       }
       return;
     }

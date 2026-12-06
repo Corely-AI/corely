@@ -352,6 +352,7 @@ import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking
     GetPaidCoachingServiceUseCase,
     CoachingBookingHolds,
     LegacyPublicBookingAvailabilityUseCase,
+    CreateBookingUseCase,
     AppointmentBillingSource,
     OpenBukAppointmentChangeUseCase,
     OpenBukTimezone,

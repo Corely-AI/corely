@@ -43,9 +43,15 @@ export interface CoachingPaymentProviderPort {
     checkoutUrl: string;
   }>;
 
-  refundPayment(input: { paymentRef: string; amountCents?: number; reason?: string }): Promise<{
+  refundPayment(input: {
+    paymentRef: string;
+    amountCents?: number;
+    reason?: string;
+    idempotencyKey?: string;
+  }): Promise<{
     refundRef: string;
     refundedAmountCents: number | null;
+    outcome?: "pending" | "succeeded" | "failed";
   }>;
 
   verifyAndParseWebhook(input: {
