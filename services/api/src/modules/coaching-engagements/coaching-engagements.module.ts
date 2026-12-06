@@ -25,6 +25,7 @@ import {
 } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { KernelModule } from "../../shared/kernel/kernel.module";
+import { EmailSenderModule } from "../../shared/email/email-sender.module";
 import { IdentityModule } from "../identity/identity.module";
 import { PartyModule } from "../party/party.module";
 import {
@@ -92,6 +93,7 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
     SignModule,
     DataModule,
     KernelModule,
+    EmailSenderModule,
     forwardRef(() => IdentityModule),
     forwardRef(() => PartyModule),
     forwardRef(() => DocumentsModule),
