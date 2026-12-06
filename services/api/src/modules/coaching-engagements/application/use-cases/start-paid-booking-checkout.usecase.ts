@@ -250,6 +250,31 @@ export class StartPaidBookingCheckoutUseCase {
     return { ...prepared, checkoutUrl: result.checkoutUrl };
   }
 
+  async requestReceiptVerification(
+    scope: Scope,
+    serviceOfferingId: string,
+    engagementId: string,
+    email: string,
+    url: URL
+  ) {
+    const checkout = await this.store.getByEngagement({ ...scope, engagementId });
+    if (
+      !checkout ||
+      checkout.serviceOfferingId !== serviceOfferingId ||
+      checkout.clientEmail.toLowerCase() !== email.toLowerCase()
+    ) {
+      return;
+    }
+    url.searchParams.set("receipt", engagementId);
+    await this.verification.request(
+      scope,
+      serviceOfferingId,
+      checkout.clientName,
+      checkout.clientEmail,
+      url
+    );
+  }
+
   async receipt(
     scope: Scope,
     serviceOfferingId: string,
@@ -272,7 +297,19 @@ export class StartPaidBookingCheckoutUseCase {
       throw new ForbiddenException();
     }
     const hold = await this.holds.get({ ...scope, holdId: checkout.bookingHoldId });
+    const payment =
+      engagement.contractStatus === "failed"
+        ? await this.repository.findLatestPaymentByEngagement(scope.tenantId, engagementId)
+        : null;
+    const refundStatus = !payment
+      ? null
+      : payment.status === "refunded"
+        ? "completed"
+        : payment.failureCode === "refund_needs_attention"
+          ? "needs_attention"
+          : "requested";
     return {
+      refundStatus,
       paymentStatus: engagement.paymentStatus,
       engagementStatus: engagement.status,
       bookingStatus: hold?.status ?? "EXPIRED",

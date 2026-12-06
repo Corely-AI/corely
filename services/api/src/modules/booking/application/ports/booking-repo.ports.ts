@@ -101,7 +101,8 @@ export interface BookingRepositoryPort {
   create(
     booking: BookingEntity,
     allocations: BookingAllocation[],
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    visibility?: "active" | "private-coaching"
   ): Promise<BookingEntity>;
   findById(id: string, tenantId: string, tx?: TransactionContext): Promise<BookingEntity | null>;
   lockMutation(tenantId: string, key: string, tx: TransactionContext): Promise<void>;
@@ -160,7 +161,7 @@ export interface HoldRepositoryPort {
     transaction: TransactionContext
   ): Promise<boolean>;
   create(hold: BookingHold, tx?: TransactionContext): Promise<BookingHold>;
-  findById(id: string, tenantId: string): Promise<BookingHold | null>;
+  findById(id: string, tenantId: string, tx?: TransactionContext): Promise<BookingHold | null>;
   update(hold: BookingHold): Promise<BookingHold>;
   hasActiveOverlap(
     tenantId: string,

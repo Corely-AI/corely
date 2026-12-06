@@ -14,8 +14,8 @@ import {
   type CustomerQueryPort,
 } from "../party/application/ports/customer-query.port";
 import { InvoicesApplication } from "../invoices/application/invoices.application";
-import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
+import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingPaymentProviderRegistryService } from "./infrastructure/payments/coaching-payment-provider-registry.service";
 import { BookCoachingEngagementUseCase } from "./application/use-cases/book-coaching-engagement.usecase";
 import { CreateCoachingCheckoutSessionUseCase } from "./application/use-cases/create-coaching-checkout-session.usecase";
@@ -100,7 +100,8 @@ export const paymentProviders: Provider[] = [
       idGenerator: IdGeneratorPort,
       clock: ClockPort,
       audit: AuditPort,
-      logger: NestLoggerAdapter
+      logger: NestLoggerAdapter,
+      checkouts: CoachingBookingCheckoutStore
     ) =>
       new RefundCoachingPaymentUseCase({
         logger,
@@ -109,6 +110,7 @@ export const paymentProviders: Provider[] = [
         idGenerator,
         clock,
         audit,
+        checkouts,
       }),
     inject: [
       PrismaCoachingEngagementRepositoryAdapter,
@@ -117,6 +119,7 @@ export const paymentProviders: Provider[] = [
       CLOCK_PORT_TOKEN,
       AUDIT_PORT,
       NestLoggerAdapter,
+      CoachingBookingCheckoutStore,
     ],
   },
   {

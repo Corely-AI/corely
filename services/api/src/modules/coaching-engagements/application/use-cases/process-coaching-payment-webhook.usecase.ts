@@ -25,6 +25,7 @@ import {
   CoachingBookingCheckoutStore,
   type CoachingBookingCheckout,
 } from "../../infrastructure/persist/coaching-booking-checkout.store";
+import { PaidCoachingBookingResolution } from "../paid-coaching-booking-resolution";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 import {
   type CoachingPaymentProviderRegistryPort,
@@ -47,7 +48,8 @@ export class ProcessCoachingPaymentWebhookUseCase {
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     private readonly checkoutStore: CoachingBookingCheckoutStore,
-    private readonly bookingHolds: CoachingBookingHolds
+    private readonly bookingHolds: CoachingBookingHolds,
+    private readonly bookingResolution: PaidCoachingBookingResolution
   ) {}
 
   async execute(providerName: string, rawBody: Buffer, signature?: string): Promise<void> {
@@ -72,6 +74,30 @@ export class ProcessCoachingPaymentWebhookUseCase {
       : null;
     if (checkout && parsed.status === "captured") {
       await this.capturePaidBooking(payment, checkout, parsed);
+      return;
+    }
+    if (checkout && parsed.status === "refunded") {
+      const workspaceId = payment.workspaceId;
+      if (
+        !workspaceId ||
+        parsed.provider !== payment.provider ||
+        parsed.providerAccount ||
+        parsed.engagementId !== payment.engagementId ||
+        !parsed.paymentRef ||
+        parsed.paymentRef !== payment.providerPaymentRef ||
+        parsed.refundedAmountCents !== payment.amountCents
+      ) {
+        return;
+      }
+      await this.bookingResolution.reconcileProviderRefund(
+        { tenantId: payment.tenantId, workspaceId, engagementId: payment.engagementId },
+        {
+          paymentId: payment.id,
+          paymentRef: parsed.paymentRef,
+          refundRef: parsed.refundRef,
+          amountCents: parsed.refundedAmountCents,
+        }
+      );
       return;
     }
     if (checkout && parsed.status === "failed") {

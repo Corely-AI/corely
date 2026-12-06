@@ -112,8 +112,12 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
     return this.mapToDomain(created);
   }
 
-  async findById(id: string, tenantId: string): Promise<BookingHold | null> {
-    const row = await this.prisma.bookingHold.findUnique({
+  async findById(
+    id: string,
+    tenantId: string,
+    transaction?: TransactionContext
+  ): Promise<BookingHold | null> {
+    const row = await getPrismaClient(this.prisma, transaction).bookingHold.findUnique({
       where: { id, tenantId },
     });
     return row ? this.mapToDomain(row) : null;

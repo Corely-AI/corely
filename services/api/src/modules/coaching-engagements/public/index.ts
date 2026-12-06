@@ -1,3 +1,10 @@
+export {
+  CoachingSignedAgreement,
+  PaidCoachingBookingResolution,
+  PAID_BOOKING_CONFIRMED,
+  PAID_BOOKING_CONFIRMATION_EMAIL,
+  PAID_BOOKING_RELEASED,
+} from "../application/paid-coaching-booking-resolution";
 export { NativeCoachingAgreements } from "../application/native-agreements";
 export { CoachingPrepQueueQuery } from "../infrastructure/prisma-coaching-prep-queue.query";
 export { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";

@@ -10,3 +10,4 @@ export { GetPaidCoachingServiceUseCase } from "../application/use-cases/paid-coa
 export { CoachingBookingHolds } from "../infrastructure/adapters/coaching-booking-holds";
 export { LegacyPublicBookingAvailabilityUseCase } from "../application/use-cases/legacy-public-booking-availability.usecase";
 export { LegacyPublicBookingRateLimit } from "../http/openbuk-rate-limit.guard";
+export { CreateBookingUseCase } from "../application/use-cases/create-booking.usecase";

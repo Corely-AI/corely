@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   CoachingBookingCheckoutStore,
   NativeCoachingAgreements,
+  PaidCoachingBookingResolution,
 } from "../../../../../coaching-engagements/public";
 import { CoachingBookingHolds } from "../../../../../booking/public";
 import {
@@ -63,7 +64,8 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
     private readonly checkoutStore: CoachingBookingCheckoutStore,
     private readonly bookingHolds: CoachingBookingHolds,
     private readonly agreements: NativeCoachingAgreements,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    private readonly resolution: PaidCoachingBookingResolution
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -87,7 +89,10 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       const payment = await this.repo.findLatestPaymentByEngagement(event.tenantId, engagement.id);
       if (
         !payment ||
-        payment.status !== "captured" ||
+        payment.workspaceId !== scope.workspaceId ||
+        (payment.status !== "captured" &&
+          !(payment.status === "refunded" && engagement.contractStatus === "failed")) ||
+        !payment.providerCheckoutSessionId ||
         payment.providerCheckoutSessionId !== payload.checkoutSessionId ||
         checkout.clientPartyId !== engagement.clientPartyId
       ) {
@@ -95,7 +100,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       }
 
       const hold = await this.bookingHolds.get({ ...scope, holdId: checkout.bookingHoldId });
-      if (!hold || hold.bookedByPartyId !== checkout.clientPartyId) {
+      if (hold && hold.bookedByPartyId !== checkout.clientPartyId) {
         return;
       }
 
@@ -108,17 +113,18 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
         isBookingCheckout: true,
       });
       const now = this.clock.now();
-      const invite =
-        hold.status === "ACTIVE" &&
+      const awaitingSignature =
+        hold?.status === "ACTIVE" &&
         hold.expiresAt > now &&
-        new Date(checkout.signatureDeadline) > now
-          ? this.agreements.sendPaid({
-              ...scope,
-              ...checkout,
-              approvedByUserId: checkout.authorizedByUserId,
-            })
-          : Promise.resolve();
-      for (const result of await Promise.allSettled([issue, invite])) {
+        new Date(checkout.signatureDeadline) > now;
+      const bookingWorkflow = awaitingSignature
+        ? this.agreements.sendPaid({
+            ...scope,
+            ...checkout,
+            approvedByUserId: checkout.authorizedByUserId,
+          })
+        : this.resolution.resolve(scope);
+      for (const result of await Promise.allSettled([issue, bookingWorkflow])) {
         if (result.status === "rejected") {
           throw result.reason;
         }

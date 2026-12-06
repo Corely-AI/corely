@@ -81,6 +81,9 @@ export default function PaidCoachingBookingPage() {
   const verify = useMutation({
     mutationFn: () => request(endpoint + "/verify-email", { name, email }),
   });
+  const verifyReceipt = useMutation({
+    mutationFn: () => request(endpoint + "/receipt/verify-email", { engagementId: receipt, email }),
+  });
   const checkout = useMutation({
     mutationFn: () =>
       request<{ checkoutUrl: string }>(endpoint + "/checkout", {
@@ -93,18 +96,60 @@ export default function PaidCoachingBookingPage() {
     queryKey: [scope, "receipt", receipt],
     enabled: Boolean(receipt && token),
     queryFn: () =>
-      request<{ paymentStatus: string; bookingStatus: string; signatureDeadline: string }>(
-        endpoint + "/receipt",
-        { engagementId: receipt, verificationToken: token }
-      ),
-    refetchInterval: (query) => (query.state.data?.bookingStatus === "ACTIVE" ? 5000 : false),
+      request<{
+        paymentStatus: string;
+        bookingStatus: string;
+        signatureDeadline: string;
+        refundStatus?: "requested" | "completed" | "needs_attention" | null;
+      }>(endpoint + "/receipt", { engagementId: receipt, verificationToken: token }),
+    refetchInterval: (query) => {
+      const result = query.state.data;
+      if (!result) {
+        return false;
+      }
+      return result.bookingStatus === "ACTIVE" ||
+        result.paymentStatus === "pending" ||
+        result.refundStatus === "requested"
+        ? 5000
+        : false;
+    },
   });
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-6 p-5 sm:p-10">
       {receipt ? (
         <section className="space-y-3">
           <h1 className="text-3xl font-semibold">Coaching booking status</h1>
-          {!token && <p>Open your verification email in this browser to view the booking.</p>}
+          {(!token || current.isError) && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                verifyReceipt.mutate();
+              }}
+            >
+              <p>Request a new link using the email address from your booking.</p>
+              <Label htmlFor="receipt-email">Email address</Label>
+              <Input
+                id="receipt-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <Button type="submit" disabled={verifyReceipt.isPending}>
+                Send a new link
+              </Button>
+              {verifyReceipt.isSuccess && (
+                <p role="status">
+                  If this email matches the booking, a fresh link will arrive shortly.
+                </p>
+              )}
+              {verifyReceipt.isError && (
+                <p role="alert">Could not request a new link. Try again shortly.</p>
+              )}
+            </form>
+          )}
           {current.isLoading && <p role="status">Checking your payment…</p>}
           {current.isError && <p role="alert">This booking could not be loaded.</p>}
           {current.data && (
@@ -113,10 +158,16 @@ export default function PaidCoachingBookingPage() {
                 ? "Your booking is confirmed."
                 : current.data.paymentStatus === "captured"
                   ? current.data.bookingStatus === "ACTIVE"
-                    ? "Payment received. Sign your agreement by " +
-                      formatTime(new Date(current.data.signatureDeadline)) +
-                      "."
-                    : "Your hold has been released. Check your email for an update."
+                    ? Date.parse(current.data.signatureDeadline) <= Date.now()
+                      ? "We’re checking whether your agreement was signed before the deadline."
+                      : "Payment received. Sign your agreement by " +
+                        formatTime(new Date(current.data.signatureDeadline)) +
+                        "."
+                    : current.data.refundStatus === "completed"
+                      ? "Your slot was released and your payment was refunded."
+                      : current.data.refundStatus === "needs_attention"
+                        ? "Your slot was released. Contact your coach for an update on the refund."
+                        : "Your slot was released. We’re processing your full refund."
                   : current.data.paymentStatus === "pending"
                     ? "Waiting for payment confirmation."
                     : current.data.paymentStatus === "refunded"

@@ -2,7 +2,10 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { Inject, Injectable } from "@nestjs/common";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "@corely/kernel";
 import { z } from "zod";
-import { NativeCoachingAgreements } from "../../../../coaching-engagements/public";
+import {
+  NativeCoachingAgreements,
+  PaidCoachingBookingResolution,
+} from "../../../../coaching-engagements/public";
 import {
   FinalizeSignRequestUseCase,
   ExpireSignRequestsUseCase,
@@ -23,7 +26,10 @@ export class SignCollectedHandler implements EventHandler {
 @Injectable()
 export class SignVerifiedHandler implements EventHandler {
   readonly eventType = "sign.request.completed.v1";
-  constructor(private readonly coaching: NativeCoachingAgreements) {}
+  constructor(
+    private readonly coaching: NativeCoachingAgreements,
+    private readonly resolution: PaidCoachingBookingResolution
+  ) {}
   async handle(event: OutboxEvent) {
     const { workspaceId, requestId, artifactSha256 } = z
       .object({
@@ -32,6 +38,7 @@ export class SignVerifiedHandler implements EventHandler {
         artifactSha256: z.string().regex(/^[0-9a-f]{64}$/),
       })
       .parse(event.payload);
+    await this.resolution.onSignCompleted(event.tenantId, workspaceId, requestId);
     await this.coaching.verified(event.tenantId, workspaceId, requestId, artifactSha256);
   }
 }

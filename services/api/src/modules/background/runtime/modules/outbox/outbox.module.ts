@@ -88,6 +88,11 @@ import { InvoicesModule } from "../../../../invoices/invoices.module";
 import { VietnameseEInvoiceModule } from "../../../../invoices/vietnamese-einvoice.module";
 import { VietnameseEInvoiceJobHandler } from "../../../../invoices/adapters/vietnamese-einvoice-job.handler";
 import { CoachingBookingRequestedHandler } from "../coaching/handlers/coaching-booking-requested.handler";
+import {
+  PaidCoachingConfirmedHandler,
+  PaidCoachingExpiryRunner,
+  PaidCoachingReleasedHandler,
+} from "../coaching/handlers/paid-coaching-booking.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
 import { CoachingPrepFormRequestedHandler } from "../coaching/handlers/coaching-prep-form-requested.handler";
@@ -150,6 +155,9 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     PlatformEntityDeletedHandler,
     CoachingBookingRequestedHandler,
     CoachingPaymentCapturedHandler,
+    PaidCoachingExpiryRunner,
+    PaidCoachingConfirmedHandler,
+    PaidCoachingReleasedHandler,
     CoachingContractSignedHandler,
     CoachingPrepFormRequestedHandler,
     CoachingPrepFormSubmittedHandler,
@@ -204,6 +212,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         requestReminderHandler: OperationalRequestReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
+        paidCoachingConfirmedHandler: PaidCoachingConfirmedHandler,
+        paidCoachingReleasedHandler: PaidCoachingReleasedHandler,
         coachingContractSignedHandler: CoachingContractSignedHandler,
         coachingPrepFormRequestedHandler: CoachingPrepFormRequestedHandler,
         coachingPrepFormSubmittedHandler: CoachingPrepFormSubmittedHandler,
@@ -269,6 +279,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           requestReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
+          paidCoachingConfirmedHandler,
+          paidCoachingReleasedHandler,
           coachingContractSignedHandler,
           coachingPrepFormRequestedHandler,
           coachingPrepFormSubmittedHandler,
@@ -295,6 +307,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         OperationalRequestReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
+        PaidCoachingConfirmedHandler,
+        PaidCoachingReleasedHandler,
         CoachingContractSignedHandler,
         CoachingPrepFormRequestedHandler,
         CoachingPrepFormSubmittedHandler,

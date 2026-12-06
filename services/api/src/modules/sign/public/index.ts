@@ -6,4 +6,6 @@ export {
   ExpireSignRequestsUseCase,
   FinalizeSignRequestUseCase,
   SendSignRequestUseCase,
+  GetSignRequestProgressUseCase,
 } from "../application/use-cases";
+export { signedArtifactOwner } from "../domain/signed-artifact-owner";

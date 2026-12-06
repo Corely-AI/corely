@@ -239,6 +239,69 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
     });
   }
 
+  async findPaidBookingAgreement(
+    scope: { tenantId: string; workspaceId: string; engagementId: string; bookingHoldId: string },
+    tx?: TransactionContext
+  ) {
+    const row = await getPrismaClient(this.prisma, tx).coachingEngagementEvent.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        engagementId: scope.engagementId,
+        eventType: "coaching.agreement.prepared",
+        metadataJson: { path: ["bookingHoldId"], equals: scope.bookingHoldId },
+      },
+      orderBy: { occurredAt: "desc" },
+      select: { metadataJson: true },
+    });
+    const metadata = row?.metadataJson;
+    return metadata &&
+      typeof metadata === "object" &&
+      !Array.isArray(metadata) &&
+      typeof metadata.requestId === "string"
+      ? metadata.requestId
+      : null;
+  }
+
+  async findDuePaidBookings(now: Date, limit: number) {
+    return this.prisma.$queryRaw<{ tenantId: string; workspaceId: string; engagementId: string }[]>`
+      SELECT e."tenantId", e."workspaceId", e.id AS "engagementId"
+      FROM crm."CoachingEngagement" e
+      JOIN ext."ExtKv" k
+        ON k."tenantId" = e."tenantId"
+        AND k."moduleId" = 'coaching-engagements'
+        AND k.scope = 'workspace:' || e."workspaceId" || ':booking-checkout'
+        AND k.key = e.id
+      WHERE e."archivedAt" IS NULL
+        AND e."paymentStatus" = 'captured'
+        AND e."contractStatus" = 'pending'
+        AND (k.value ->> 'signatureDeadline')::timestamptz <= ${now}
+      ORDER BY e."updatedAt", e.id
+      LIMIT ${limit}
+    `;
+  }
+
+  async findVerifiedAgreement(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    requestId: string
+  ): Promise<string | null> {
+    const row = await this.prisma.coachingEngagementEvent.findFirst({
+      where: {
+        ...scope,
+        id: "sign-verified-" + requestId,
+        eventType: "coaching.agreement.verified",
+      },
+      select: { metadataJson: true },
+    });
+    const metadata = row?.metadataJson;
+    return metadata &&
+      typeof metadata === "object" &&
+      !Array.isArray(metadata) &&
+      typeof metadata.artifactSha256 === "string"
+      ? metadata.artifactSha256
+      : null;
+  }
+
   nativeAgreementEvent(
     tenantId: string,
     workspaceId: string,

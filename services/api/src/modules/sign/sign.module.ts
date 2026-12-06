@@ -78,6 +78,7 @@ import { SignTemplatesController } from "./adapters/http/sign-templates.controll
     ExpireSignRequestsUseCase,
     FinalizeSignRequestUseCase,
     SendSignRequestUseCase,
+    GetSignRequestProgressUseCase,
   ],
   controllers: [
     SignOverviewController,
