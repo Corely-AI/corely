@@ -86,6 +86,8 @@ export function periodErrorKey(error: unknown): string {
         return "workingTime.period.error.warnings";
       case "Time:ExportNotReady":
         return "workingTime.exports.error.notReady";
+      case "Time:ExportMixedTimeZones":
+        return "workingTime.exports.error.mixedTimeZones";
       default:
         return "workingTime.period.error.changed";
     }

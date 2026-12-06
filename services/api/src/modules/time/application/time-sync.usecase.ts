@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   SyncTimeSourceSchema,
   TimeSyncResultSchema,
+  type TimeRecord,
   type TimeStaffLink,
   type TimeSyncError,
   type TimeSyncResult,
@@ -19,7 +20,7 @@ import {
 import { importUserEntries, recordIdFor, type SourceEntry } from "../domain/source-import";
 import { defaultSyncWindow, monthWindow } from "../domain/time-zone";
 import { TIME_PERMISSIONS as P, TimeAccessService } from "./time-access.service";
-import { TimePeriodStateService } from "./time-period-state.service";
+import { TimePeriodStateService, type PeriodChange } from "./time-period-state.service";
 import {
   TIME_REPOSITORY,
   type TimeRepositoryPort,
@@ -185,7 +186,7 @@ export class TimeSyncUseCase {
       let usersRead = 0,
         unsupported = 0,
         incomplete = false;
-      const changedStaff: string[] = [];
+      const changes: PeriodChange[] = [];
       for (const item of fetched) {
         const current = links.find((link) => link.staffId === item.link.staffId);
         // Skip a user whose link changed while the provider was being read.
@@ -224,9 +225,16 @@ export class TimeSyncUseCase {
         incomplete ||= !item.complete;
         for (const record of result.changed) {
           await this.repo.saveRecord(scope, record, tx);
-          // Include the previous owner too: a relinked entry leaves that staff member's month.
+          // Locate the change by the old and new start; include the previous owner too, since a
+          // relinked entry leaves that staff member's month.
           const before = existing.find((value) => value.id === record.id);
-          changedStaff.push(record.staffId, ...(before ? [before.staffId] : []));
+          const startOf = (value: TimeRecord) =>
+            value.revisions[value.revisions.length - 1].startAt;
+          const instants = [startOf(record), ...(before ? [startOf(before)] : [])];
+          changes.push({ staffId: record.staffId, recordIds: [record.id], instants });
+          if (before && before.staffId !== record.staffId) {
+            changes.push({ staffId: before.staffId, recordIds: [record.id], instants });
+          }
         }
         for (const field of Object.keys(counts) as Array<keyof typeof counts>) {
           counts[field] += result.counts[field];
@@ -237,7 +245,7 @@ export class TimeSyncUseCase {
       // TIME-03: a provider change reopens approved periods whose content changed.
       await this.periods.reopenChanged(
         scope,
-        changedStaff,
+        changes,
         "sourceChanged",
         { userId: auth.userId, correlationId: ctx.correlationId },
         tx

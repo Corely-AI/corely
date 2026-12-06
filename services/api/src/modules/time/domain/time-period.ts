@@ -15,7 +15,12 @@ import type {
   TimeSnapshotRecord,
 } from "@corely/contracts";
 import { localDateOf } from "./time-zone";
-import { manualRecordId, summarizeDays, type EffectiveRecord } from "./working-time";
+import {
+  EVALUATION_MARGIN_MS,
+  manualRecordId,
+  summarizeDays,
+  type EffectiveRecord,
+} from "./working-time";
 
 export type TimePeriodRuleCode =
   | "stale"
@@ -62,8 +67,53 @@ export interface PeriodEvaluation {
   warnings: TimePeriodWarning[];
 }
 
+/**
+ * Export-relevant projection of a period: effective intervals, counted seconds and per-day
+ * totals in the zone. Provenance (source revision numbers and hashes, applied correction ids) is
+ * stored in the snapshot but not hashed, so a description-only Clockify edit or a correction that
+ * changes nothing never reopens an approved period.
+ */
+function exportRelevant(content: TimePeriodContent) {
+  return {
+    schemaVersion: content.schemaVersion,
+    staffId: content.staffId,
+    month: content.month,
+    timeZone: content.timeZone,
+    records: content.records.map((record) => ({
+      recordId: record.recordId,
+      workDate: record.workDate,
+      type: record.type,
+      startAt: record.startAt,
+      endAt: record.endAt,
+      countedSeconds: record.countedSeconds,
+      excluded: record.excluded,
+    })),
+    days: content.days.map((day) => ({
+      workDate: day.workDate,
+      workedSeconds: day.workedSeconds,
+      breakSeconds: day.breakSeconds,
+    })),
+  };
+}
+
 export const hashContent = (content: TimePeriodContent) =>
-  createHash("sha256").update(JSON.stringify(content)).digest("hex");
+  createHash("sha256")
+    .update(JSON.stringify(exportRelevant(content)))
+    .digest("hex");
+
+/** Stored history is capped: the first event and the latest ones are kept. */
+export const PERIOD_HISTORY_LIMIT = 500;
+
+function withEvent(history: TimePeriodEvent[], item: TimePeriodEvent): TimePeriodEvent[] {
+  const next = [...history, item];
+  return next.length > PERIOD_HISTORY_LIMIT
+    ? [next[0], ...next.slice(next.length - PERIOD_HISTORY_LIMIT + 1)]
+    : next;
+}
+
+/** Voided and removed-at-source records leave the totals and never block or warn. */
+const outOfPeriod = (view: TimeRecordView) =>
+  view.flags.includes("voided") || view.flags.includes("removedAtSource");
 
 function excludedReason(view: TimeRecordView): TimeSnapshotRecord["excluded"] {
   for (const flag of ["running", "invalid", "voided", "removedAtSource"] as const) {
@@ -93,6 +143,8 @@ function appliedCorrections(recordId: string, corrections: TimeCorrection[]): st
  * prevent approval and warnings that need explicit acknowledgement.
  * - Blockers: pending corrections touching the month, running, invalid and reviewRequired records.
  * - Warnings: overlapping and breakOutsideWork records that still count.
+ * Voided and removed-at-source records produce neither: corrections on voided records are refused
+ * and a removed entry cannot be fixed at the source, so they must not block approval forever.
  * `views` must be the evaluated records of this staff member (all months).
  */
 export function evaluatePeriod(input: {
@@ -162,7 +214,7 @@ export function evaluatePeriod(input: {
     }
   }
   const warnings: TimePeriodWarning[] = [];
-  for (const view of views) {
+  for (const view of views.filter((item) => !outOfPeriod(item))) {
     for (const code of ["running", "invalid", "reviewRequired"] as const) {
       if (view.flags.includes(code)) {
         blockers.push({ code, recordId: view.id, correctionId: null, workDate: view.workDate });
@@ -233,10 +285,10 @@ export function approvePeriod(
     status: "approved",
     version: period.version + 1,
     latestApprovalVersion: approvalVersion,
-    history: [
-      ...period.history,
-      event(period, "approved", ctx.now, { by: ctx.reviewerUserId, approvalVersion }),
-    ],
+    history: withEvent(
+      period.history,
+      event(period, "approved", ctx.now, { by: ctx.reviewerUserId, approvalVersion })
+    ),
   };
   return {
     period: next,
@@ -274,41 +326,57 @@ export function returnPeriod(
     ...period,
     status: "returned",
     version: period.version + 1,
-    history: [
-      ...period.history,
-      event(period, "returned", ctx.now, { by: ctx.reviewerUserId, note: input.note }),
-    ],
+    history: withEvent(
+      period.history,
+      event(period, "returned", ctx.now, { by: ctx.reviewerUserId, note: input.note })
+    ),
   };
 }
 
 /**
  * An approved period whose current content no longer matches its latest approval snapshot is
- * reopened as changedAfterApproval. The snapshot itself is kept unchanged. Returns null when
+ * reopened as changedAfterApproval. The snapshot itself is kept unchanged. A different workspace
+ * time zone is recorded as `timeZoneChanged`, whatever triggered the check. Returns null when
  * nothing changed or the period is not approved.
  */
 export function reopenIfChanged(
   period: TimePeriod,
-  approvedHash: string,
-  currentHash: string,
+  approved: { hash: string; timeZone: string },
+  current: { hash: string; timeZone: string },
   reason: TimePeriodReopenReason,
   ctx: { actorUserId: string | null; now: string }
 ): TimePeriod | null {
-  if (period.status !== "approved" || approvedHash === currentHash) {
+  if (period.status !== "approved" || approved.hash === current.hash) {
     return null;
   }
   return {
     ...period,
     status: "changedAfterApproval",
     version: period.version + 1,
-    history: [
-      ...period.history,
+    history: withEvent(
+      period.history,
       event(period, "reopened", ctx.now, {
         by: ctx.actorUserId,
-        reasonCode: reason,
+        reasonCode: approved.timeZone !== current.timeZone ? "timeZoneChanged" : reason,
         approvalVersion: period.latestApprovalVersion,
-      }),
-    ],
+      })
+    ),
   };
+}
+
+/**
+ * Months whose evaluation a change at these instants can affect: the local month of each instant
+ * and of the instant ± the evaluation margin (overlap and work-period flags look across it).
+ */
+export function affectedMonths(instants: string[], timeZone: string): string[] {
+  const months = new Set<string>();
+  for (const instant of instants) {
+    const at = Date.parse(instant);
+    for (const offset of [-EVALUATION_MARGIN_MS, 0, EVALUATION_MARGIN_MS]) {
+      months.add(localDateOf(at + offset, timeZone).slice(0, 7));
+    }
+  }
+  return [...months].sort();
 }
 
 /** Latest return note of a returned period. */

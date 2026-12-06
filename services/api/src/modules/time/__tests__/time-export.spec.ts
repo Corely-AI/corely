@@ -7,6 +7,7 @@ import { hoursOf, minutesOf, renderExportCsv } from "../domain/time-export-csv";
 import {
   batchOfSnapshot,
   exportedSnapshotIds,
+  hasExportDelta,
   previousExport,
   readySnapshotIds,
 } from "../domain/time-export";
@@ -123,6 +124,20 @@ describe("export batches", () => {
       batchId: second.id,
       lineId: second.lines[1].lineId,
     });
+  });
+});
+
+describe("export deltas", () => {
+  it("exports a re-approval only when a day's totals changed", () => {
+    const { snapshots } = exportScenario();
+    const [ada1, ada2] = [snapshots.ada1.snapshot, snapshots.ada2.snapshot];
+    expect(hasExportDelta(ada1, null)).toBe(true);
+    expect(hasExportDelta(ada2, ada1)).toBe(true);
+    // Same per-day totals with other records (e.g. an interval moved within the day): no delta.
+    const moved = structuredClone(ada1);
+    moved.id = "staff-ada:2026-03:v9";
+    moved.content.days = moved.content.days.map((day) => ({ ...day, recordIds: ["other"] }));
+    expect(hasExportDelta(moved, ada1)).toBe(false);
   });
 });
 

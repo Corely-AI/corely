@@ -14,11 +14,6 @@ export interface TimePeriodRepositoryPort {
     tx?: TransactionContext
   ): Promise<TimePeriod | null>;
   periodsForMonth(scope: TimeScope, month: string, tx?: TransactionContext): Promise<TimePeriod[]>;
-  periodsForStaff(
-    scope: TimeScope,
-    staffId: string,
-    tx?: TransactionContext
-  ): Promise<TimePeriod[]>;
   savePeriod(scope: TimeScope, period: TimePeriod, tx: TransactionContext): Promise<void>;
   snapshot(
     scope: TimeScope,
@@ -31,17 +26,27 @@ export interface TimePeriodRepositoryPort {
     snapshot: TimePeriodSnapshot,
     tx: TransactionContext
   ): Promise<void>;
+  /** All batches of one month, read by month key (never a scan of other months). */
   exportsForMonth(
     scope: TimeScope,
     month: string,
     tx?: TransactionContext
   ): Promise<TimeExportBatch[]>;
+  /** Batch id per exported snapshot id; snapshots that were never exported are absent. */
+  exportedBatchIds(
+    scope: TimeScope,
+    snapshotIds: readonly string[],
+    tx?: TransactionContext
+  ): Promise<Map<string, string>>;
   exportBatch(
     scope: TimeScope,
     id: string,
     tx?: TransactionContext
   ): Promise<TimeExportBatch | null>;
-  /** Batches are immutable: creating an existing id fails. */
+  /**
+   * Batches are immutable: creating an existing id, or exporting a snapshot that is already in a
+   * batch, fails. Lines are stored in chunks, so the batch size is not bounded by one value.
+   */
   createExport(scope: TimeScope, batch: TimeExportBatch, tx: TransactionContext): Promise<void>;
 }
 

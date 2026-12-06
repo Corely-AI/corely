@@ -192,8 +192,9 @@ async function createTimeFixture(prisma: PrismaService) {
       new IntegrationSecretsService(env)
     )
   );
+  let timeZone = "Europe/Berlin";
   const access = new TimeAccessService(permissions, entitlements, f.staffLookup, {
-    timeZone: async () => "Europe/Berlin",
+    timeZone: async () => timeZone,
   });
   const clockify = new FakeClockify();
   const records = new TimeRecordsUseCase(access, repo, connections, clock);
@@ -337,6 +338,9 @@ async function createTimeFixture(prisma: PrismaService) {
     kvRecords,
     setNow: (value: string) => {
       now = new Date(value);
+    },
+    setTimeZone: (value: string) => {
+      timeZone = value;
     },
     cleanup,
   };

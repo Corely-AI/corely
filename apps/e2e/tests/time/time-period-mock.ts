@@ -182,7 +182,7 @@ export class TimePeriodMock {
             approvedAt: snapshot.approvedAt,
             workedSeconds: snapshot.workedSeconds,
             breakSeconds: snapshot.breakSeconds,
-            exportedBatchId: this.batchOf(snapshot.id)?.id ?? null,
+            exportedBatchId: this.coveringBatch(snapshot),
           }
         : null,
       returnNote: period.status === "returned" ? period.returnNote : null,
@@ -279,7 +279,7 @@ export class TimePeriodMock {
       if (!item || !snapshot) {
         continue;
       }
-      const lines = new Map(result?.lines ?? []);
+      const lines: Map<string, string> = new Map(result?.lines ?? []);
       for (const line of batch.lines.filter((value) => value.staffId === staffId)) {
         lines.set(line.workDate, `${batch.id}|${line.lineId}`);
       }
@@ -288,12 +288,41 @@ export class TimePeriodMock {
     return result;
   }
 
-  private ready() {
+  /** Approved snapshots not exported yet (with or without per-day changes). */
+  private pending() {
     return this.staff
       .map((member) => ({ member, period: this.period(member.staffId) }))
       .filter(({ period }) => period.status === "approved")
       .map(({ member }) => this.latest(member.staffId) as Snapshot)
       .filter((snapshot) => !this.batchOf(snapshot.id));
+  }
+
+  /** True when the snapshot's per-day totals differ from the last exported ones. */
+  private hasDelta(snapshot: Snapshot) {
+    const previous = this.previous(snapshot.staffId);
+    if (!previous) {
+      return true;
+    }
+    const key = (days: Day[]) =>
+      JSON.stringify(
+        days
+          .filter((day) => day.workedSeconds || day.breakSeconds)
+          .map((day) => [day.workDate, day.workedSeconds, day.breakSeconds])
+      );
+    return key(snapshot.days) !== key(previous.snapshot.days);
+  }
+
+  private ready() {
+    return this.pending().filter((snapshot) => this.hasDelta(snapshot));
+  }
+
+  /** The batch that covers a snapshot: its own, or the earlier one it matches unchanged. */
+  private coveringBatch(snapshot: Snapshot) {
+    const own = this.batchOf(snapshot.id)?.id;
+    if (own) {
+      return own;
+    }
+    return this.hasDelta(snapshot) ? null : (this.previous(snapshot.staffId)?.batchId ?? null);
   }
 
   overview(month: string): TimeExportOverview {
@@ -321,6 +350,15 @@ export class TimePeriodMock {
           staffId: member.staffId,
           staffName: member.displayName,
           status: this.period(member.staffId).status,
+        })),
+      unchanged: this.pending()
+        .filter((snapshot) => !this.hasDelta(snapshot))
+        .map((snapshot) => ({
+          staffId: snapshot.staffId,
+          staffName: this.name(snapshot.staffId),
+          snapshotId: snapshot.id,
+          approvalVersion: snapshot.approvalVersion,
+          exportedBatchId: this.previous(snapshot.staffId)?.batchId ?? "",
         })),
       batches: [...this.batches].sort((a, b) => b.sequence - a.sequence),
       evaluatedAt: this.now(),

@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import {
   ApproveTimePeriodSchema,
   ReturnTimePeriodSchema,
@@ -18,7 +18,6 @@ import {
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
-import { batchOfSnapshot, exportedSnapshotIds } from "../domain/time-export";
 import {
   approvePeriod,
   latestReturn,
@@ -92,11 +91,11 @@ export class TimePeriodsUseCase {
   async list(query: unknown, ctx: UseCaseContext): Promise<TimePeriodList> {
     const auth = await this.access.authorize(ctx, [P.recordsRead]);
     const month = await this.month(auth.scope, query);
-    const [periods, batches] = await Promise.all([
-      this.periods.periodsForMonth(auth.scope, month),
-      this.periods.exportsForMonth(auth.scope, month),
-    ]);
-    const exported = exportedSnapshotIds(batches);
+    const periods = await this.periods.periodsForMonth(auth.scope, month);
+    const latest = periods
+      .filter((period) => period.latestApprovalVersion > 0)
+      .map((period) => snapshotId(period.staffId, month, period.latestApprovalVersion));
+    const exported = await this.periods.exportedBatchIds(auth.scope, latest);
     return {
       month,
       items: periods
@@ -276,9 +275,7 @@ export class TimePeriodsUseCase {
             tx
           )
         : null;
-    const batch = snapshot
-      ? batchOfSnapshot(await this.periods.exportsForMonth(scope, month, tx), snapshot.id)
-      : null;
+    const exportedBatchId = snapshot ? await this.state.exportCoverage(scope, snapshot, tx) : null;
     const returned = latestReturn(period);
     return {
       staffId,
@@ -300,7 +297,7 @@ export class TimePeriodsUseCase {
             approvedAt: snapshot.approvedAt,
             workedSeconds: snapshot.content.workedSeconds,
             breakSeconds: snapshot.content.breakSeconds,
-            exportedBatchId: batch?.id ?? null,
+            exportedBatchId,
           }
         : null,
       returnNote: returned && options.showNotes ? returned.note : null,
@@ -319,15 +316,8 @@ export class TimePeriodsUseCase {
     return month ?? monthOf(this.clock.now().getTime(), await this.access.timeZone(scope));
   }
 
-  /** True when the caller's own active staff profile is this staff member. */
-  private async isOwn(auth: TimeAuthorization, staffId: string, tx?: TransactionContext) {
-    try {
-      return (await this.access.ownStaff(auth, tx)).id === staffId;
-    } catch (error) {
-      if (error instanceof NotFoundException) {
-        return false;
-      }
-      throw error;
-    }
+  /** Own period: the staff profile is linked to the caller's account (archived profiles too). */
+  private isOwn(auth: TimeAuthorization, staffId: string, tx?: TransactionContext) {
+    return this.access.isOwnStaff(auth, staffId, tx);
   }
 }

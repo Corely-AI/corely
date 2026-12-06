@@ -8385,7 +8385,8 @@
         "returned": "Zwrócono {{when}}",
         "reopened": {
           "correctionApproved": "Ponownie otwarto {{when}} po zatwierdzonej korekcie",
-          "sourceChanged": "Ponownie otwarto {{when}}, ponieważ zmieniły się dane w Clockify"
+          "sourceChanged": "Ponownie otwarto {{when}}, ponieważ zmieniły się dane w Clockify",
+          "timeZoneChanged": "Ponownie otwarto {{when}}, ponieważ zmieniła się strefa czasowa obszaru roboczego"
         }
       },
       "historyTitle": "Historia ({{total}})",
@@ -8434,6 +8435,9 @@
       "nothingReady": "Tutaj pojawiają się zatwierdzone miesiące, które nie zostały jeszcze wyeksportowane.",
       "notReadyTitle": "Niegotowe",
       "notReadyHint": "Te miesiące wymagają sprawdzenia lub zatwierdzenia przed eksportem.",
+      "unchangedTitle": "Już wyeksportowano",
+      "unchangedHint": "Zatwierdzono ponownie bez zmian w wyeksportowanych dniach. Nie ma nic nowego do eksportu.",
+      "unchangedMeta": "Wersja {{version}} · zgodna z partią nr {{sequence}}",
       "batchesTitle": "Historia eksportów",
       "noBatchesTitle": "Brak eksportów",
       "noBatches": "Utworzone paczki pozostają dostępne do pobrania i nigdy się nie zmieniają.",
@@ -8453,7 +8457,8 @@
       "adjustsLine": "Paczka {{batch}}, wiersz {{line}}",
       "adjustsBatch": "Paczka {{batch}} (nowy dzień)",
       "error": {
-        "notReady": "Wybrany okres nie jest już gotowy: zmienił się lub został już wyeksportowany. Odśwież i spróbuj ponownie."
+        "notReady": "Wybrany okres nie jest już gotowy: zmienił się lub został już wyeksportowany. Odśwież i spróbuj ponownie.",
+        "mixedTimeZones": "Wybrane okresy zatwierdzono w różnych strefach czasowych. Wyeksportuj je w osobnych partiach."
       }
     }
   }

@@ -33,16 +33,19 @@ service, not the secrets service.
 Module id `time`, scope `workspace:<workspaceId>:<bucket>`, tenant-scoped rows. Values are
 validated with the contract schemas on read and write.
 
-| Bucket        | Key                          | Value                                                                                                      |
-| ------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `records`     | `clockify:<providerEntryId>` | `TimeRecord`: provider ids, staff id, first/last seen, `removedAtSource`, append-only `revisions` (≤ 200)  |
-| `corrections` | correction id (UUID)         | `TimeCorrection`: kind, proposed/original interval, `basedOnRevision`, reason, status, decision, `version` |
-| `links`       | staff id                     | `TimeStaffLink`: Clockify user id and name, linked by/at                                                   |
-| `source`      | `clockify`                   | Freshness: last attempt/success, last error, partial flag, window, last result, sync lease                 |
-| `commands`    | SHA-256 of `time`/user/key   | Idempotency replay: request fingerprint and result                                                         |
-| `periods`     | `<staffId>:<month>`          | `TimePeriod`: status, version, latest approval version, append-only history (≤ 500 events)                 |
-| `snapshots`   | `<staffId>:<month>:v<n>`     | `TimePeriodSnapshot`: immutable approved content, SHA-256 hash, acknowledged warnings, approver            |
-| `exports`     | batch id (UUID)              | `TimeExportBatch`: immutable lines, periods and totals; per-month `sequence`                               |
+| Bucket                 | Key                          | Value                                                                                                      |
+| ---------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `records`              | `clockify:<providerEntryId>` | `TimeRecord`: provider ids, staff id, first/last seen, `removedAtSource`, append-only `revisions` (≤ 200)  |
+| `corrections`          | correction id (UUID)         | `TimeCorrection`: kind, proposed/original interval, `basedOnRevision`, reason, status, decision, `version` |
+| `links`                | staff id                     | `TimeStaffLink`: Clockify user id and name, linked by/at                                                   |
+| `source`               | `clockify`                   | Freshness: last attempt/success, last error, partial flag, window, last result, sync lease                 |
+| `commands`             | SHA-256 of `time`/user/key   | Idempotency replay: request fingerprint and result                                                         |
+| `periods:<month>`      | staff id                     | `TimePeriod`: status, version, latest approval version, history (first event plus the latest 499)          |
+| `snapshots`            | `<staffId>:<month>:v<n>`     | `TimePeriodSnapshot`: immutable approved content, SHA-256 hash, acknowledged warnings, approver            |
+| `exports:<month>`      | batch id (UUID)              | `TimeExportBatch` header: periods, totals, per-month `sequence`, number of line chunks (lines empty)       |
+| `export-lines:<month>` | `<batchId>:<nnnn>`           | Immutable batch lines in chunks of at most 256 KiB each                                                    |
+| `export-index`         | batch id                     | `{ month }`, to find a batch by id                                                                         |
+| `export-snapshots`     | snapshot id                  | `{ batchId, month }`; insert-only, so a snapshot can be in only one batch                                  |
 
 Every write runs in one transaction holding `pg_advisory_xact_lock` for
 `["time", tenantId, workspaceId]`, so commands and sync apply serially per workspace.
@@ -52,7 +55,9 @@ Reads are bounded by a JSON-path range on it instead of loading the whole histor
 and the overview read records starting in the month ±2 days plus records targeted by
 non-rejected corrections whose original or proposed start falls in that range; sync reads the
 provider user's records in the window plus stored records for the fetched ids (entries moved
-into the window). The adapter uses Prisma `extKv` directly because the `@corely/data`
+into the window). Period and export buckets are scoped per month, so period lists, the export
+overview and export history read one month only; the batch covering a snapshot is a key lookup in
+`export-snapshots`. The adapter uses Prisma `extKv` directly because the `@corely/data`
 `ExtKvPort` `list`/`delete` take neither a transaction context nor JSON-path filters, and every
 Time write must share the locked transaction.
 
@@ -173,9 +178,13 @@ Workspaces have no own time zone yet, so the tenant time zone is used (fallback 
 A period is one staff member's calendar month in the workspace time zone. A period without a
 stored row is `open` with version 0. Evaluation reuses the month views: the same bounded reads
 (the month ±2 days plus records that corrections move into it), effective records and flags, and
-only records whose work date lies in the month count. Its canonical content (per record: source
-revision and hash, applied correction ids, effective interval, counted seconds, exclusion reason;
-per day: totals and record ids) is hashed with SHA-256 as the `contentHash`.
+only records whose work date lies in the month count. The snapshot stores the full canonical
+content (per record: source revision and hash, applied correction ids, effective interval, counted
+seconds, exclusion reason; per day: totals and record ids). The `contentHash` (SHA-256) covers only
+what an export depends on: month, time zone, per record its id, work date, type, effective
+interval, counted seconds and exclusion, and per day the worked and break totals. Provider
+provenance (revision numbers and hashes, for example a changed Clockify description) and applied
+correction ids therefore never reopen a period on their own.
 
 | From                                       | Command or event                                         | To                     |
 | ------------------------------------------ | -------------------------------------------------------- | ---------------------- |
@@ -184,7 +193,9 @@ per day: totals and record ids) is hashed with SHA-256 as the `contentHash`.
 | `approved`                                 | approved correction or provider sync changes the content | `changedAfterApproval` |
 
 - **Blockers** prevent approval: a pending correction in the month, a running timer, an invalid
-  interval, a `reviewRequired` record.
+  interval, a `reviewRequired` record. Records that no longer count (voided by a correction or
+  removed at the source) never produce blockers or warnings, whatever their flags, so they cannot
+  make a month permanently unapprovable.
 - **Warnings** (`overlapping`, `breakOutsideWork`) must each be acknowledged explicitly; the
   acknowledged warnings are stored in the snapshot.
 - Approve and return carry the expected period `version`; approve also carries the `contentHash`
@@ -193,17 +204,29 @@ per day: totals and record ids) is hashed with SHA-256 as the `contentHash`.
   `Time:PeriodAlreadyApproved`, `Time:PeriodNotReturnable`, `Time:PeriodBlocked` (with the
   blocking record and correction ids), `Time:PeriodWarningsNotAcknowledged`; `403 Time:OwnPeriod`.
 - Approval creates an immutable snapshot (`approvalVersion` 1, 2, …); earlier snapshots stay.
-- After an approved correction or a sync in the same locked transaction, every approved period of
-  the affected staff members (including the previous owner of a re-attributed record) whose
-  content hash differs from its latest snapshot is reopened as `changedAfterApproval`, with a
-  `reopened` history event (`correctionApproved` or `sourceChanged`). Corrections stay allowed on
+- After an approved correction or a sync, in the same locked transaction, only the months a
+  change can affect are re-evaluated: per affected staff member (including the previous owner of
+  a re-attributed record), the months containing the old and new start of each changed record and
+  the original and proposed starts of its approved corrections, each widened by the ±2-day
+  evaluation margin. Corrections are loaded once per staff member. An approved period among them
+  whose content hash differs from its latest snapshot is reopened as `changedAfterApproval`, with
+  a `reopened` history event: `timeZoneChanged` when the workspace time zone differs from the
+  snapshot's, otherwise `correctionApproved` or `sourceChanged`. A time-zone change alone reopens
+  nothing; the next correction or sync affecting the month does. Corrections stay allowed on
   approved periods; nothing is silently replaced.
+- History is capped at 500 events: the first event plus the latest 499 are kept, so a long-lived
+  month never exceeds the contract limit or the storage value limit.
+- Own periods: the reviewer's own month is detected through the staff profile's linked account,
+  also when that profile is archived.
+- A month can be approved before it has ended (for example after the last working day). Later
+  records or provider changes in that month reopen it like any other change.
 - Audit and outbox: `time.period.approved`, `time.period.returned`, `time.period.reopened`
   (metadata without notes).
 
 ## Exports
 
-An export batch contains approved snapshots that are not in any batch yet; each snapshot belongs
+An export batch contains approved snapshots that are not in any batch yet and that change at
+least one exported day (see below); each snapshot belongs
 to at most one batch, checked inside the workspace-locked transaction, so retries (same
 idempotency key) return the same batch and concurrent requests never count a period twice. The
 client sends the snapshot ids it reviewed (`Time:ExportNotReady` when one is no longer ready).
@@ -214,6 +237,15 @@ Batches are numbered per workspace month (`sequence`) and never change.
 - Re-approved after an export: `adjustment` lines with the per-day signed delta against the last
   exported snapshot, referencing the earlier batch and line (`adjustsLineId` is empty for a new
   day). Days without a change produce no line.
+- Re-approved without any per-day change since the last export (for example after a provider
+  edit that moved an entry within its day): the snapshot is not ready, the overview lists it under
+  `unchanged` with the batch that already covers it, and creating an export for it returns
+  `409 Time:ExportNotReady`. Batches never contain zero-line adjustments.
+- Time zone: the batch time zone is taken from its snapshots (the zone each period was approved
+  in), not from the current workspace setting. Periods approved in different zones cannot share a
+  batch (`409 Time:ExportMixedTimeZones`); export them separately.
+- Size: lines are stored in chunks, so a batch is not limited by the 1 MiB extension-storage value
+  limit; at most 50 periods per batch keeps requests and the review dialog manageable.
 - Audit `time.export.created` (also outbox) and `time.export.downloaded`.
 
 ### Export CSV schema v1

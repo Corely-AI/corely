@@ -18,7 +18,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import { decideCorrection, requestCorrection } from "../domain/time-correction";
-import { deriveEffectiveRecords } from "../domain/working-time";
+import { deriveEffectiveRecords, manualRecordId } from "../domain/working-time";
 import { TIME_PERMISSIONS as P, TimeAccessService, toHttpError } from "./time-access.service";
 import {
   TIME_REPOSITORY,
@@ -180,7 +180,15 @@ export class TimeCorrectionsUseCase {
           // TIME-03: an approved correction reopens an approved period whose content changed.
           await this.periods.reopenChanged(
             auth.scope,
-            [decided.staffId],
+            [
+              {
+                staffId: decided.staffId,
+                recordIds: [decided.recordId ?? manualRecordId(decided.id)],
+                instants: [decided.original?.startAt, decided.proposed?.startAt].filter(
+                  (value): value is string => Boolean(value)
+                ),
+              },
+            ],
             "correctionApproved",
             { userId: auth.userId, correlationId: ctx.correlationId },
             tx

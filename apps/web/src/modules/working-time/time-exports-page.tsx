@@ -298,6 +298,42 @@ export function TimeExportsPage() {
               </Card>
             </section>
           )}
+          {data.unchanged.length > 0 && (
+            <section className="space-y-3" aria-labelledby="time-unchanged-heading">
+              <h2 id="time-unchanged-heading" className="text-lg font-semibold">
+                {t("workingTime.exports.unchangedTitle")}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {t("workingTime.exports.unchangedHint")}
+              </p>
+              <Card>
+                <CardContent className="divide-y divide-border p-0">
+                  {data.unchanged.map((item) => {
+                    const batch = data.batches.find((entry) => entry.id === item.exportedBatchId);
+                    return (
+                      <div
+                        key={item.snapshotId}
+                        className="flex flex-wrap items-center justify-between gap-2 p-4"
+                      >
+                        <Link
+                          className="font-medium text-primary hover:underline"
+                          to={`/time/review/${encodeURIComponent(item.staffId)}?month=${data.month}`}
+                        >
+                          {item.staffName}
+                        </Link>
+                        <span className="text-sm text-muted-foreground">
+                          {t("workingTime.exports.unchangedMeta", {
+                            version: item.approvalVersion,
+                            sequence: batch?.sequence ?? "?",
+                          })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </CardContent>
+              </Card>
+            </section>
+          )}
           <section className="space-y-3" aria-labelledby="time-batches-heading">
             <h2 id="time-batches-heading" className="text-lg font-semibold">
               {t("workingTime.exports.batchesTitle")}

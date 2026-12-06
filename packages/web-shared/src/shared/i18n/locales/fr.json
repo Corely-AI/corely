@@ -8380,7 +8380,8 @@
         "returned": "Renvoyée le {{when}}",
         "reopened": {
           "correctionApproved": "Rouverte le {{when}} après une correction approuvée",
-          "sourceChanged": "Rouverte le {{when}} car les données Clockify ont changé"
+          "sourceChanged": "Rouverte le {{when}} car les données Clockify ont changé",
+          "timeZoneChanged": "Rouvert le {{when}} car le fuseau horaire de l’espace de travail a changé"
         }
       },
       "historyTitle": "Historique ({{total}})",
@@ -8429,6 +8430,9 @@
       "nothingReady": "Les mois approuvés qui n'ont pas encore été exportés apparaissent ici.",
       "notReadyTitle": "Pas prêts",
       "notReadyHint": "Ces mois doivent être vérifiés ou approuvés avant de pouvoir être exportés.",
+      "unchangedTitle": "Déjà exporté",
+      "unchangedHint": "Approuvé à nouveau sans modification des jours exportés. Il n’y a rien de nouveau à exporter.",
+      "unchangedMeta": "Version {{version}} · identique au lot n° {{sequence}}",
       "batchesTitle": "Historique des exports",
       "noBatchesTitle": "Aucun export pour l'instant",
       "noBatches": "Les lots créés restent disponibles au téléchargement et ne changent jamais.",
@@ -8448,7 +8452,8 @@
       "adjustsLine": "Lot {{batch}}, ligne {{line}}",
       "adjustsBatch": "Lot {{batch}} (nouveau jour)",
       "error": {
-        "notReady": "Une période sélectionnée n'est plus prête : elle a changé ou a déjà été exportée. Rechargez et réessayez."
+        "notReady": "Une période sélectionnée n'est plus prête : elle a changé ou a déjà été exportée. Rechargez et réessayez.",
+        "mixedTimeZones": "Les périodes sélectionnées ont été approuvées dans des fuseaux horaires différents. Exportez-les dans des lots séparés."
       }
     }
   }

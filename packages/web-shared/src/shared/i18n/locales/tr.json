@@ -8375,7 +8375,8 @@
         "returned": "{{when}} tarihinde iade edildi",
         "reopened": {
           "correctionApproved": "Onaylanan bir düzeltmenin ardından {{when}} tarihinde yeniden açıldı",
-          "sourceChanged": "Clockify verileri değiştiği için {{when}} tarihinde yeniden açıldı"
+          "sourceChanged": "Clockify verileri değiştiği için {{when}} tarihinde yeniden açıldı",
+          "timeZoneChanged": "Çalışma alanının saat dilimi değiştiği için {{when}} tarihinde yeniden açıldı"
         }
       },
       "historyTitle": "Geçmiş ({{total}})",
@@ -8424,6 +8425,9 @@
       "nothingReady": "Henüz dışa aktarılmamış onaylı aylar burada görünür.",
       "notReadyTitle": "Hazır değil",
       "notReadyHint": "Bu ayların dışa aktarılabilmesi için önce incelenmesi veya onaylanması gerekiyor.",
+      "unchangedTitle": "Zaten dışa aktarıldı",
+      "unchangedHint": "Dışa aktarılan günlerde değişiklik olmadan yeniden onaylandı. Dışa aktarılacak yeni bir şey yok.",
+      "unchangedMeta": "Sürüm {{version}} · #{{sequence}} numaralı toplu işle aynı",
       "batchesTitle": "Dışa aktarım geçmişi",
       "noBatchesTitle": "Henüz dışa aktarım yok",
       "noBatches": "Oluşturulan paketler indirilebilir kalır ve hiç değişmez.",
@@ -8443,7 +8447,8 @@
       "adjustsLine": "Paket {{batch}}, satır {{line}}",
       "adjustsBatch": "Paket {{batch}} (yeni gün)",
       "error": {
-        "notReady": "Seçilen bir dönem artık hazır değil: değişti veya zaten dışa aktarıldı. Yenileyip tekrar dene."
+        "notReady": "Seçilen bir dönem artık hazır değil: değişti veya zaten dışa aktarıldı. Yenileyip tekrar dene.",
+        "mixedTimeZones": "Seçilen dönemler farklı saat dilimlerinde onaylandı. Bunları ayrı toplu işlerde dışa aktarın."
       }
     }
   }

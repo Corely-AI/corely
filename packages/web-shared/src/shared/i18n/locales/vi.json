@@ -9408,7 +9408,8 @@
         "returned": "Đã trả lại vào {{when}}",
         "reopened": {
           "correctionApproved": "Mở lại vào {{when}} sau một điều chỉnh đã được duyệt",
-          "sourceChanged": "Mở lại vào {{when}} do dữ liệu Clockify đã thay đổi"
+          "sourceChanged": "Mở lại vào {{when}} do dữ liệu Clockify đã thay đổi",
+          "timeZoneChanged": "Mở lại vào {{when}} vì múi giờ của không gian làm việc đã thay đổi"
         }
       },
       "historyTitle": "Lịch sử ({{total}})",
@@ -9457,6 +9458,9 @@
       "nothingReady": "Các tháng đã duyệt nhưng chưa xuất sẽ hiển thị ở đây.",
       "notReadyTitle": "Chưa sẵn sàng",
       "notReadyHint": "Các tháng này cần được xem xét hoặc phê duyệt trước khi có thể xuất.",
+      "unchangedTitle": "Đã xuất",
+      "unchangedHint": "Đã duyệt lại nhưng các ngày đã xuất không thay đổi. Không có gì mới để xuất.",
+      "unchangedMeta": "Phiên bản {{version}} · khớp với lô #{{sequence}}",
       "batchesTitle": "Lịch sử xuất",
       "noBatchesTitle": "Chưa có bản xuất nào",
       "noBatches": "Các lô đã tạo luôn sẵn sàng để tải xuống và không bao giờ thay đổi.",
@@ -9476,7 +9480,8 @@
       "adjustsLine": "Lô {{batch}}, dòng {{line}}",
       "adjustsBatch": "Lô {{batch}} (ngày mới)",
       "error": {
-        "notReady": "Một kỳ đã chọn không còn sẵn sàng: kỳ này đã thay đổi hoặc đã được xuất. Hãy tải lại và thử lại."
+        "notReady": "Một kỳ đã chọn không còn sẵn sàng: kỳ này đã thay đổi hoặc đã được xuất. Hãy tải lại và thử lại.",
+        "mixedTimeZones": "Các kỳ đã chọn được duyệt theo các múi giờ khác nhau. Hãy xuất chúng trong các lô riêng."
       }
     }
   }

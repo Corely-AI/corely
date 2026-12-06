@@ -121,8 +121,9 @@ export function exportScenario() {
     { snapshot: ada1.snapshot, staffName: STAFF["staff-ada"], previous: null },
     { snapshot: ben1.snapshot, staffName: STAFF["staff-ben"], previous: null },
   ]);
+  const ZONED = (hash: string) => ({ hash, timeZone: "Europe/Berlin" });
   const reopen = (period: TimePeriod, at: string) =>
-    reopenIfChanged(period, "old", "new", "correctionApproved", {
+    reopenIfChanged(period, ZONED("old"), ZONED("new"), "correctionApproved", {
       actorUserId: "reviewer-1",
       now: at,
     }) as TimePeriod;

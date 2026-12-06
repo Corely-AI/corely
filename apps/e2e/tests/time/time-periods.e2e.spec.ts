@@ -110,6 +110,18 @@ test("reviewer returns, approves and exports a month with later adjustments", as
     await page.getByRole("heading", { name: "Export history" }).scrollIntoViewIfNeeded();
     await shot(page, testInfo, "time-exports-adjustment-desktop.png");
 
+    // Clockify moves the entry within its day: re-approval has nothing new to export.
+    state.moveWithinDay();
+    await page.goto(staffPage);
+    await approveMonth(page, "Approve again");
+    await expect(page.getByText(/Exported\./)).toBeVisible();
+    await page.goto(`/time/exports?month=${MONTH}`);
+    const unchanged = page.getByRole("region", { name: "Already exported" });
+    await expect(unchanged).toContainText("Version 3 · matches batch #2");
+    await expect(page.getByText("Nothing ready to export")).toBeVisible();
+    await unchanged.scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "time-exports-unchanged-desktop.png");
+
     await page.setViewportSize(mobile);
     await page.reload();
     await expect(page.getByText("Batch 2", { exact: true })).toBeVisible();

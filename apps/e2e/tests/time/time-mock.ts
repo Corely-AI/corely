@@ -146,6 +146,20 @@ export class TimeApiState {
     this.periods.reopen("staff-ada", "sourceChanged");
   }
 
+  /** Clockify moves an exported entry within its day: same per-day totals, new content. */
+  moveWithinDay() {
+    const item = this.records.find((value) => value.id === "clockify:e1")!;
+    const shift = (value: string | null) =>
+      value ? new Date(Date.parse(value) + 30 * 60 * 1000).toISOString() : value;
+    item.effective = {
+      ...item.effective,
+      startAt: shift(item.effective.startAt) as string,
+      endAt: shift(item.effective.endAt),
+    };
+    item.original = item.effective;
+    this.periods.reopen("staff-ada", "sourceChanged");
+  }
+
   connected() {
     const connection = {
       id: "conn-1",

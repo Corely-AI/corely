@@ -85,7 +85,10 @@ export const TimeExportBatchSchema = z
   .strict();
 export type TimeExportBatch = z.infer<typeof TimeExportBatchSchema>;
 
-/** One batch stays well below the 1 MiB extension-storage value limit. */
+/**
+ * Periods per batch, bounding the export transaction and the confirmation step. Batch lines are
+ * stored in chunks, so a batch is not limited by the 1 MiB extension-storage value size.
+ */
 export const TIME_EXPORT_MAX_PERIODS = 50;
 
 export const CreateTimeExportSchema = z
@@ -121,6 +124,19 @@ export const TimeExportOverviewSchema = z.object({
       staffId: id,
       staffName: z.string(),
       status: TimePeriodStatusSchema,
+    })
+  ),
+  /**
+   * Re-approved periods whose per-day totals equal their last export: nothing to export (no
+   * zero-line adjustment batches); the earlier batch still covers them.
+   */
+  unchanged: z.array(
+    z.object({
+      staffId: id,
+      staffName: z.string(),
+      snapshotId: id,
+      approvalVersion: z.number().int().positive(),
+      exportedBatchId: id,
     })
   ),
   batches: z.array(TimeExportBatchSchema),

@@ -41,7 +41,10 @@ export class TimeAccessService {
     @Inject(TenantEntitlementService)
     private readonly entitlements: Pick<TenantEntitlementService, "getTenantEntitlement">,
     @Inject(StaffOperationsLookup)
-    private readonly staff: Pick<StaffOperationsLookup, "list" | "get" | "forAccount">,
+    private readonly staff: Pick<
+      StaffOperationsLookup,
+      "list" | "get" | "forAccount" | "accountOf"
+    >,
     @Inject(TIME_ZONE_LOOKUP) private readonly zones: TimeZoneLookupPort
   ) {}
 
@@ -75,6 +78,11 @@ export class TimeAccessService {
       throw new NotFoundException("No staff profile is linked to your account");
     }
     return staff;
+  }
+
+  /** True when the staff profile is linked to the caller's account, even if it is archived. */
+  async isOwnStaff(auth: TimeAuthorization, staffId: string, tx?: TransactionContext) {
+    return (await this.staff.accountOf(auth.scope, staffId, tx)) === auth.userId;
   }
 
   async staffMember(

@@ -39,7 +39,12 @@ export const TimePeriodWarningSchema = z
   .strict();
 export type TimePeriodWarning = z.infer<typeof TimePeriodWarningSchema>;
 
-export const TimePeriodReopenReasonSchema = z.enum(["correctionApproved", "sourceChanged"]);
+export const TimePeriodReopenReasonSchema = z.enum([
+  "correctionApproved",
+  "sourceChanged",
+  /** The workspace time zone differs from the one the period was approved in. */
+  "timeZoneChanged",
+]);
 export type TimePeriodReopenReason = z.infer<typeof TimePeriodReopenReasonSchema>;
 
 /** One effective record as approved: provenance, applied corrections and counted seconds. */
@@ -126,6 +131,7 @@ export const TimePeriodSchema = z
     status: TimePeriodStatusSchema,
     version: z.number().int().nonnegative(),
     latestApprovalVersion: z.number().int().nonnegative(),
+    /** Capped by the domain (first event plus the latest ones), see PERIOD_HISTORY_LIMIT. */
     history: z.array(TimePeriodEventSchema).max(500),
   })
   .strict();

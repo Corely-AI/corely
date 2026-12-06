@@ -81,6 +81,27 @@ function dayTotals(snapshot: TimePeriodSnapshot): Map<string, DayTotals> {
 }
 
 /**
+ * Whether exporting a snapshot would emit any line: always for a first export, otherwise only
+ * when a day's worked or break seconds differ from the last exported snapshot. A re-approval
+ * without such a difference is covered by the earlier batch and never yields an empty batch.
+ */
+export function hasExportDelta(
+  snapshot: TimePeriodSnapshot,
+  previous: TimePeriodSnapshot | null
+): boolean {
+  if (!previous) {
+    return true;
+  }
+  const current = dayTotals(snapshot);
+  const before = dayTotals(previous);
+  return [...new Set([...current.keys(), ...before.keys()])].some(
+    (date) =>
+      (current.get(date)?.workedSeconds ?? 0) !== (before.get(date)?.workedSeconds ?? 0) ||
+      (current.get(date)?.breakSeconds ?? 0) !== (before.get(date)?.breakSeconds ?? 0)
+  );
+}
+
+/**
  * Build an immutable batch. A first export emits one `period` line per day with counted time.
  * A re-approved period that was exported before emits `adjustment` lines: per day the delta
  * against the last exported snapshot, referencing the earlier batch and line. Days without a

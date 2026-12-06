@@ -8380,7 +8380,8 @@
         "returned": "Devuelto el {{when}}",
         "reopened": {
           "correctionApproved": "Reabierto el {{when}} tras una corrección aprobada",
-          "sourceChanged": "Reabierto el {{when}} porque cambiaron los datos de Clockify"
+          "sourceChanged": "Reabierto el {{when}} porque cambiaron los datos de Clockify",
+          "timeZoneChanged": "Reabierto el {{when}} porque cambió la zona horaria del espacio de trabajo"
         }
       },
       "historyTitle": "Historial ({{total}})",
@@ -8429,6 +8430,9 @@
       "nothingReady": "Aquí aparecen los meses aprobados que aún no se han exportado.",
       "notReadyTitle": "No listos",
       "notReadyHint": "Estos meses necesitan revisión o aprobación antes de poder exportarse.",
+      "unchangedTitle": "Ya exportado",
+      "unchangedHint": "Aprobado de nuevo sin cambios en los días exportados. No hay nada nuevo que exportar.",
+      "unchangedMeta": "Versión {{version}} · coincide con el lote n.º {{sequence}}",
       "batchesTitle": "Historial de exportaciones",
       "noBatchesTitle": "Aún no hay exportaciones",
       "noBatches": "Los lotes creados siguen disponibles para descargar y nunca cambian.",
@@ -8448,7 +8452,8 @@
       "adjustsLine": "Lote {{batch}}, línea {{line}}",
       "adjustsBatch": "Lote {{batch}} (día nuevo)",
       "error": {
-        "notReady": "Un periodo seleccionado ya no está listo: cambió o ya se exportó. Recarga e inténtalo de nuevo."
+        "notReady": "Un periodo seleccionado ya no está listo: cambió o ya se exportó. Recarga e inténtalo de nuevo.",
+        "mixedTimeZones": "Los periodos seleccionados se aprobaron en zonas horarias distintas. Expórtelos en lotes separados."
       }
     }
   }

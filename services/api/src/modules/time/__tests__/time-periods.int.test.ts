@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
 import { entry, timeFixture, timeTestDatabaseUrl, timeTestsEnabled } from "./time-fixture";
@@ -284,5 +284,86 @@ describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
     expect(
       (await f.http("get", `/time/periods/${s.annaId}/2026-10`, "manager")).body.workedSeconds
     ).toBe(0);
+  });
+
+  it("forbids reviewing an own period even when the own profile is archived", async () => {
+    const archived = await f.usecase.command(
+      "archive",
+      s.managerStaffId,
+      { version: 1 },
+      randomUUID(),
+      f.ctx
+    );
+    expect(archived.archivedAt).toBeTruthy();
+    expect(await s.period(s.managerStaffId)).toMatchObject({ ownPeriod: true, canReview: false });
+    const selfApprove = await s.approve(s.managerStaffId);
+    expect(selfApprove.status).toBe(403);
+    expect(selfApprove.body.code).toBe("Time:OwnPeriod");
+    expect((await s.returnPeriod("Synthetic", s.managerStaffId)).status).toBe(403);
+  });
+
+  it("ignores provider changes that do not touch exported content", async () => {
+    expect((await s.approve()).status).toBe(200);
+    const approved = await s.period();
+    const [e1, e2] = f.clockify.entries.get("cu-anna")!;
+    f.clockify.entries.set("cu-anna", [{ ...e1, description: "Synthetic: renamed task" }, e2]);
+    await f.http("post", "/time/sources/clockify/sync");
+    expect(await s.period()).toMatchObject({
+      status: "approved",
+      version: approved.version,
+      contentHash: approved.contentHash,
+    });
+  });
+
+  it("reopens with timeZoneChanged when the workspace zone changed since approval", async () => {
+    expect((await s.approve()).status).toBe(200);
+    // A zone change alone reopens nothing; the next change affecting the month does.
+    f.setTimeZone("UTC");
+    expect((await s.period()).status).toBe("approved");
+    const [e1, e2] = f.clockify.entries.get("cu-anna")!;
+    f.clockify.entries.set("cu-anna", [{ ...e1, endAt: "2026-11-02T13:00:00.000Z" }, e2]);
+    expect((await f.http("post", "/time/sources/clockify/sync")).body.revised).toBe(1);
+    const reopened = await s.period();
+    expect(reopened.status).toBe("changedAfterApproval");
+    expect(reopened.history.at(-1)).toMatchObject({
+      type: "reopened",
+      reasonCode: "timeZoneChanged",
+    });
+  });
+
+  it("re-evaluates only the months a change can affect", async () => {
+    f.clockify.entries.set("cu-anna", [
+      ...f.clockify.entries.get("cu-anna")!,
+      entry("e3", "cu-anna", "2026-10-20T08:00:00.000Z", "2026-10-20T10:00:00.000Z"),
+    ]);
+    await f.http("post", "/time/sources/clockify/sync");
+    const october = await f.http("get", `/time/periods/${s.annaId}/2026-10`, "manager");
+    const approvedOctober = await f.http(
+      "post",
+      `/time/periods/${s.annaId}/2026-10/approve`,
+      "manager",
+      {
+        version: october.body.version,
+        contentHash: october.body.contentHash,
+        acknowledgedWarnings: [],
+      },
+      { key: randomUUID() }
+    );
+    expect(approvedOctober.status).toBe(200);
+    expect((await s.approve()).status).toBe(200);
+    const loaded = vi.spyOn(f.periodRepo, "period");
+    const [e1, e2] = f.clockify.entries.get("cu-anna")!;
+    f.clockify.entries.set("cu-anna", [
+      e1,
+      { ...e2, endAt: "2026-11-03T17:00:00.000Z" },
+      ...f.clockify.entries.get("cu-anna")!.slice(2),
+    ]);
+    expect((await f.http("post", "/time/sources/clockify/sync")).body.revised).toBe(1);
+    const months = new Set(loaded.mock.calls.map((call) => call[2]));
+    loaded.mockRestore();
+    expect([...months]).toEqual(["2026-11"]);
+    expect((await s.period()).status).toBe("changedAfterApproval");
+    const after = await f.http("get", `/time/periods/${s.annaId}/2026-10`, "manager");
+    expect(after.body).toMatchObject({ status: "approved", version: approvedOctober.body.version });
   });
 });

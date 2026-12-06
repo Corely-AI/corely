@@ -9449,7 +9449,8 @@
         "returned": "Returned on {{when}}",
         "reopened": {
           "correctionApproved": "Reopened on {{when}} after an approved correction",
-          "sourceChanged": "Reopened on {{when}} because Clockify data changed"
+          "sourceChanged": "Reopened on {{when}} because Clockify data changed",
+          "timeZoneChanged": "Reopened on {{when}} because the workspace time zone changed"
         }
       },
       "historyTitle": "History ({{total}})",
@@ -9498,6 +9499,9 @@
       "nothingReady": "Approved months that have not been exported yet appear here.",
       "notReadyTitle": "Not ready",
       "notReadyHint": "These months need review or approval before they can be exported.",
+      "unchangedTitle": "Already exported",
+      "unchangedHint": "Approved again without changes to the exported days. There is nothing new to export.",
+      "unchangedMeta": "Version {{version}} · matches batch #{{sequence}}",
       "batchesTitle": "Export history",
       "noBatchesTitle": "No exports yet",
       "noBatches": "Created batches stay available for download and never change.",
@@ -9517,7 +9521,8 @@
       "adjustsLine": "Batch {{batch}}, line {{line}}",
       "adjustsBatch": "Batch {{batch}} (new day)",
       "error": {
-        "notReady": "A selected period is no longer ready: it changed or was already exported. Reload and try again."
+        "notReady": "A selected period is no longer ready: it changed or was already exported. Reload and try again.",
+        "mixedTimeZones": "The selected periods were approved in different time zones. Export them in separate batches."
       }
     }
   }

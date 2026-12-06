@@ -9396,7 +9396,8 @@
         "returned": "Am {{when}} zurückgegeben",
         "reopened": {
           "correctionApproved": "Am {{when}} nach einer genehmigten Korrektur wieder geöffnet",
-          "sourceChanged": "Am {{when}} wieder geöffnet, weil sich Clockify-Daten geändert haben"
+          "sourceChanged": "Am {{when}} wieder geöffnet, weil sich Clockify-Daten geändert haben",
+          "timeZoneChanged": "Am {{when}} wieder geöffnet, weil sich die Zeitzone des Arbeitsbereichs geändert hat"
         }
       },
       "historyTitle": "Verlauf ({{total}})",
@@ -9445,6 +9446,9 @@
       "nothingReady": "Genehmigte Monate, die noch nicht exportiert wurden, erscheinen hier.",
       "notReadyTitle": "Nicht bereit",
       "notReadyHint": "Diese Monate müssen geprüft oder genehmigt werden, bevor sie exportiert werden können.",
+      "unchangedTitle": "Bereits exportiert",
+      "unchangedHint": "Erneut freigegeben, ohne dass sich die exportierten Tage geändert haben. Es gibt nichts Neues zu exportieren.",
+      "unchangedMeta": "Version {{version}} · entspricht Export #{{sequence}}",
       "batchesTitle": "Exportverlauf",
       "noBatchesTitle": "Noch keine Exporte",
       "noBatches": "Erstellte Exportläufe bleiben zum Download verfügbar und ändern sich nie.",
@@ -9464,7 +9468,8 @@
       "adjustsLine": "Exportlauf {{batch}}, Zeile {{line}}",
       "adjustsBatch": "Exportlauf {{batch}} (neuer Tag)",
       "error": {
-        "notReady": "Ein ausgewählter Zeitraum ist nicht mehr bereit: Er wurde geändert oder bereits exportiert. Neu laden und erneut versuchen."
+        "notReady": "Ein ausgewählter Zeitraum ist nicht mehr bereit: Er wurde geändert oder bereits exportiert. Neu laden und erneut versuchen.",
+        "mixedTimeZones": "Die ausgewählten Zeiträume wurden in unterschiedlichen Zeitzonen freigegeben. Exportieren Sie sie in getrennten Exporten."
       }
     }
   }

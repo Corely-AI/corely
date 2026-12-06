@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { TimeCorrection, TimeRecord } from "@corely/contracts";
 import { correction, record } from "./time-test-data";
 import {
+  PERIOD_HISTORY_LIMIT,
   TimePeriodRuleError,
+  affectedMonths,
   approvePeriod,
   evaluatePeriod,
   latestReturn,
@@ -15,6 +17,7 @@ import { deriveEffectiveRecords, evaluateRecords } from "../domain/working-time"
 const BERLIN = "Europe/Berlin";
 const NOW = "2026-12-01T09:00:00.000Z";
 const reviewer = { workspaceId: "ws", reviewerUserId: "reviewer", ownPeriod: false, now: NOW };
+const zoned = (hash: string, timeZone = BERLIN) => ({ hash, timeZone });
 
 function evaluate(records: TimeRecord[], corrections: TimeCorrection[] = [], month = "2026-11") {
   const effective = deriveEffectiveRecords(records, corrections);
@@ -178,6 +181,133 @@ describe("period evaluation", () => {
   });
 });
 
+describe("excluded records and the content hash", () => {
+  const voidCorrection = (id: string, recordId: string, startAt: string, endAt: string | null) =>
+    correction({
+      id,
+      kind: "void",
+      recordId,
+      original: { startAt, endAt, type: "REGULAR" },
+      basedOnRevision: 1,
+    });
+
+  it("never blocks or warns on voided or removed records", () => {
+    // An end-before-start entry voided by the employee stays invalid but is out of the period.
+    const invalid = record("2026-11-05T09:00:00Z", "2026-11-05T08:00:00Z", "REGULAR", {
+      providerEntryId: "x1",
+    });
+    // A discarded running timer that was deleted in Clockify.
+    const removedRunning = record("2026-11-06T07:00:00Z", null, "REGULAR", {
+      providerEntryId: "x2",
+      removedAtSource: "2026-11-20T00:00:00.000Z",
+    });
+    // A voided entry edited later in Clockify (review required, but voided records cannot be
+    // corrected again).
+    const edited = record("2026-11-09T07:00:00Z", "2026-11-09T12:00:00Z", "REGULAR", {
+      providerEntryId: "x3",
+    });
+    edited.revisions.push({ ...edited.revisions[0], revision: 2, description: "renamed" });
+    const overlapping = record("2026-11-09T08:00:00Z", "2026-11-09T09:00:00Z", "REGULAR", {
+      providerEntryId: "x4",
+    });
+    const result = evaluate(
+      [invalid, removedRunning, edited, overlapping],
+      [
+        voidCorrection("v1", invalid.id, "2026-11-05T09:00:00Z", "2026-11-05T08:00:00Z"),
+        voidCorrection("v3", edited.id, "2026-11-09T07:00:00Z", "2026-11-09T12:00:00Z"),
+      ]
+    );
+    expect(result.blockers).toEqual([]);
+    expect(result.warnings).toEqual([]);
+    expect(result.content.records.map((item) => [item.recordId, item.excluded])).toEqual(
+      expect.arrayContaining([
+        [invalid.id, "invalid"],
+        [removedRunning.id, "running"],
+        [edited.id, "voided"],
+      ])
+    );
+    expect(result.content.workedSeconds).toBe(3600);
+  });
+
+  it("hashes export-relevant content only (not revision hashes or descriptions)", () => {
+    const base = record("2026-11-02T07:00:00Z", "2026-11-02T15:00:00Z", "REGULAR", {
+      providerEntryId: "h1",
+    });
+    const described = structuredClone(base);
+    described.revisions.push({
+      ...base.revisions[0],
+      revision: 2,
+      hash: "b".repeat(64),
+      description: "Synthetic: stock count",
+    });
+    const before = evaluate([base]);
+    const after = evaluate([described]);
+    expect(after.content.records[0].sourceRevision).toBe(2);
+    expect(after.contentHash).toBe(before.contentHash);
+    const longer = record("2026-11-02T07:00:00Z", "2026-11-02T16:00:00Z", "REGULAR", {
+      providerEntryId: "h1",
+    });
+    expect(evaluate([longer]).contentHash).not.toBe(before.contentHash);
+  });
+
+  it("names a time-zone change as the reopen reason", () => {
+    const clean = evaluate([record("2026-11-02T07:00:00Z", "2026-11-02T15:00:00Z")]);
+    const { period } = approvePeriod(
+      openPeriod("ws", "staff-1", "2026-11"),
+      clean,
+      { version: 0, contentHash: clean.contentHash, acknowledgedWarnings: [] },
+      reviewer
+    );
+    const reopened = reopenIfChanged(
+      period,
+      zoned(clean.contentHash),
+      zoned("c".repeat(64), "UTC"),
+      "sourceChanged",
+      { actorUserId: null, now: NOW }
+    );
+    expect(reopened?.history.at(-1)).toMatchObject({ reasonCode: "timeZoneChanged" });
+  });
+
+  it("caps the history: the first event and the latest ones are kept", () => {
+    const open = openPeriod("ws", "staff-1", "2026-11");
+    const clean = evaluate([record("2026-11-02T07:00:00Z", "2026-11-02T15:00:00Z")]);
+    const filler = Array.from({ length: PERIOD_HISTORY_LIMIT }, (_, index) => ({
+      type: "returned" as const,
+      at: NOW,
+      by: "reviewer",
+      periodVersion: index + 1,
+      approvalVersion: null,
+      reasonCode: null,
+      note: `n${index}`,
+    }));
+    const full = {
+      ...open,
+      status: "returned" as const,
+      version: PERIOD_HISTORY_LIMIT,
+      history: filler,
+    };
+    const { period } = approvePeriod(
+      full,
+      clean,
+      { version: PERIOD_HISTORY_LIMIT, contentHash: clean.contentHash, acknowledgedWarnings: [] },
+      reviewer
+    );
+    expect(period.history).toHaveLength(PERIOD_HISTORY_LIMIT);
+    expect(period.history[0].note).toBe("n0");
+    expect(period.history[1].note).toBe("n2");
+    expect(period.history.at(-1)).toMatchObject({ type: "approved" });
+  });
+
+  it("derives the months a change can affect, including the evaluation margin", () => {
+    expect(affectedMonths(["2026-11-15T12:00:00Z"], BERLIN)).toEqual(["2026-11"]);
+    expect(affectedMonths(["2026-11-30T12:00:00Z"], BERLIN)).toEqual(["2026-11", "2026-12"]);
+    expect(affectedMonths(["2026-11-01T00:30:00Z", "2026-10-15T08:00:00Z"], BERLIN)).toEqual([
+      "2026-10",
+      "2026-11",
+    ]);
+  });
+});
+
 describe("period state machine", () => {
   const clean = evaluate([record("2026-11-02T07:00:00Z", "2026-11-02T15:00:00Z")]);
   const open = openPeriod("ws", "staff-1", "2026-11");
@@ -267,13 +397,19 @@ describe("period state machine", () => {
     );
     const ctx = { actorUserId: "reviewer", now: NOW };
     expect(
-      reopenIfChanged(first.period, clean.contentHash, clean.contentHash, "sourceChanged", ctx)
+      reopenIfChanged(
+        first.period,
+        zoned(clean.contentHash),
+        zoned(clean.contentHash),
+        "sourceChanged",
+        ctx
+      )
     ).toBeNull();
     const changed = evaluate([record("2026-11-02T07:00:00Z", "2026-11-02T16:00:00Z")]);
     const reopened = reopenIfChanged(
       first.period,
-      first.snapshot.snapshotHash,
-      changed.contentHash,
+      zoned(first.snapshot.snapshotHash),
+      zoned(changed.contentHash),
       "correctionApproved",
       ctx
     );
@@ -287,7 +423,7 @@ describe("period state machine", () => {
       reasonCode: "correctionApproved",
       approvalVersion: 1,
     });
-    expect(reopenIfChanged(reopened!, "x", "y", "sourceChanged", ctx)).toBeNull();
+    expect(reopenIfChanged(reopened!, zoned("x"), zoned("y"), "sourceChanged", ctx)).toBeNull();
     const second = approvePeriod(
       reopened!,
       changed,

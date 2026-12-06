@@ -5,6 +5,7 @@ import {
   TimeMonthQuerySchema,
   type TimeExportBatch,
   type TimeExportOverview,
+  type TimePeriod,
   type TimePeriodSnapshot,
 } from "@corely/contracts";
 import {
@@ -20,6 +21,7 @@ import {
 import { exportFileName, renderExportCsv } from "../domain/time-export-csv";
 import {
   buildExportBatch,
+  hasExportDelta,
   previousExport,
   readySnapshotIds,
   type ExportItem,
@@ -36,6 +38,12 @@ import {
   TIME_PERIOD_REPOSITORY,
   type TimePeriodRepositoryPort,
 } from "./ports/time-period-repository.port";
+
+type Candidate = {
+  snapshot: TimePeriodSnapshot;
+  previous: ExportItem["previous"];
+  delta: boolean;
+};
 
 const batchIdOf = (value: unknown) =>
   typeof value === "object" && value !== null && "batchId" in value
@@ -69,14 +77,10 @@ export class TimeExportsUseCase {
       this.access.listStaff(auth.scope),
     ]);
     const names = new Map(staff.map((member) => [member.id, member.displayName]));
-    const ready = [];
-    for (const id of readySnapshotIds(periods, batches)) {
-      const snapshot = await this.periods.snapshot(auth.scope, id);
-      if (!snapshot) {
-        continue;
-      }
-      const previous = previousExport(batches, snapshot.staffId);
-      ready.push({
+    const candidates = await this.candidates(auth.scope, periods, batches);
+    const ready = candidates
+      .filter((item) => item.delta)
+      .map(({ snapshot, previous }) => ({
         staffId: snapshot.staffId,
         staffName: names.get(snapshot.staffId) ?? "",
         snapshotId: snapshot.id,
@@ -84,11 +88,19 @@ export class TimeExportsUseCase {
         approvalVersion: snapshot.approvalVersion,
         approvedAt: snapshot.approvedAt,
         kind: previous ? ("adjustment" as const) : ("period" as const),
-        previousBatchId: previous?.batchId ?? null,
+        previousBatchId: previous?.export.batchId ?? null,
         workedSeconds: snapshot.content.workedSeconds,
         breakSeconds: snapshot.content.breakSeconds,
-      });
-    }
+      }));
+    const unchanged = candidates
+      .filter((item) => !item.delta && item.previous)
+      .map(({ snapshot, previous }) => ({
+        staffId: snapshot.staffId,
+        staffName: names.get(snapshot.staffId) ?? "",
+        snapshotId: snapshot.id,
+        approvalVersion: snapshot.approvalVersion,
+        exportedBatchId: previous?.export.batchId ?? "",
+      }));
     const approved = new Set(
       periods.filter((period) => period.status === "approved").map((period) => period.staffId)
     );
@@ -97,6 +109,9 @@ export class TimeExportsUseCase {
       month,
       timeZone,
       ready: ready.sort(
+        (a, b) => a.staffName.localeCompare(b.staffName) || a.staffId.localeCompare(b.staffId)
+      ),
+      unchanged: unchanged.sort(
         (a, b) => a.staffName.localeCompare(b.staffName) || a.staffId.localeCompare(b.staffId)
       ),
       notReady: staff
@@ -148,7 +163,10 @@ export class TimeExportsUseCase {
         this.periods.exportsForMonth(auth.scope, input.month, tx),
         this.access.listStaff(auth.scope, tx),
       ]);
-      const ready = new Set(readySnapshotIds(periods, batches));
+      const candidates = await this.candidates(auth.scope, periods, batches, tx);
+      const ready = new Map(
+        candidates.filter((item) => item.delta).map((item) => [item.snapshot.id, item])
+      );
       const requested = [...new Set(input.snapshotIds)];
       const notReady = requested.filter((id) => !ready.has(id));
       if (notReady.length > 0) {
@@ -159,19 +177,18 @@ export class TimeExportsUseCase {
         });
       }
       const names = new Map(staff.map((member) => [member.id, member.displayName]));
-      const items: ExportItem[] = [];
-      for (const id of requested) {
-        const snapshot = await this.requireSnapshot(auth.scope, id, tx);
-        const previous = previousExport(batches, snapshot.staffId);
-        items.push({
-          snapshot,
-          staffName: names.get(snapshot.staffId) ?? "",
-          previous: previous
-            ? {
-                export: previous,
-                snapshot: await this.requireSnapshot(auth.scope, previous.snapshotId, tx),
-              }
-            : null,
+      const items: ExportItem[] = requested.map((id) => {
+        const { snapshot, previous } = ready.get(id) as Candidate;
+        return { snapshot, staffName: names.get(snapshot.staffId) ?? "", previous };
+      });
+      // Lines carry their snapshot's zone; one batch never mixes zones, so its totals and the
+      // batch time zone always describe the same local days.
+      const zones = [...new Set(items.map((item) => item.snapshot.content.timeZone))];
+      if (zones.length > 1) {
+        throw new ConflictException({
+          message: "Selected periods were approved in different time zones; export them separately",
+          code: "Time:ExportMixedTimeZones",
+          details: { timeZones: zones.sort() },
         });
       }
       const batch = buildExportBatch({
@@ -179,7 +196,7 @@ export class TimeExportsUseCase {
         workspaceId: auth.scope.workspaceId,
         month: input.month,
         sequence: Math.max(0, ...batches.map((item) => item.sequence)) + 1,
-        timeZone: await this.access.timeZone(auth.scope),
+        timeZone: zones[0],
         createdBy: auth.userId,
         createdAt: this.clock.now().toISOString(),
         items,
@@ -241,10 +258,40 @@ export class TimeExportsUseCase {
     return { fileName: exportFileName(batch), csv: renderExportCsv(batch) };
   }
 
+  /**
+   * Approved periods whose latest snapshot is in no batch yet, with the earlier export they
+   * adjust. `delta` is false for a re-approval whose per-day totals equal the last export: the
+   * earlier batch covers it and it is never exported as an empty adjustment.
+   */
+  private async candidates(
+    scope: TimeScope,
+    periods: TimePeriod[],
+    batches: TimeExportBatch[],
+    tx?: TransactionContext
+  ): Promise<Candidate[]> {
+    const result: Candidate[] = [];
+    for (const id of readySnapshotIds(periods, batches)) {
+      const snapshot = await this.periods.snapshot(scope, id, tx);
+      if (!snapshot) {
+        continue;
+      }
+      const found = previousExport(batches, snapshot.staffId);
+      const previous = found
+        ? { export: found, snapshot: await this.requireSnapshot(scope, found.snapshotId, tx) }
+        : null;
+      result.push({
+        snapshot,
+        previous,
+        delta: hasExportDelta(snapshot, previous?.snapshot ?? null),
+      });
+    }
+    return result;
+  }
+
   private async requireSnapshot(
     scope: TimeScope,
     id: string,
-    tx: TransactionContext
+    tx?: TransactionContext
   ): Promise<TimePeriodSnapshot> {
     const snapshot = await this.periods.snapshot(scope, id, tx);
     if (!snapshot) {
