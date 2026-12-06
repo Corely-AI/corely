@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
-import type { MyShiftsPreferences, MyShiftsView } from "@corely/contracts";
+import type { MyShift, MyShiftsPreferences, MyShiftsView } from "@corely/contracts";
 import type { ShiftsPublicationClient } from "./shifts-publication-client";
 import { fill, localDate, shiftCivilDate, shiftsPublicationCopy } from "./shifts-publication-copy";
 import { formatCivilDate, formatInstant, statusOf } from "./shifts-copy";
+import type { ShiftRequestsClient } from "./shift-requests-client";
+import { shiftRequestsCopy } from "./shift-requests-copy";
+import { OpenShiftsSection } from "./open-shifts-section";
+import { SwapRequestDialog } from "./swap-request-dialog";
 
 type MyShiftsClient = Pick<
   ShiftsPublicationClient,
@@ -14,17 +18,22 @@ const rangeDays = 14;
 /**
  * Mobile-first staff schedule: own published shifts only, change markers against the previous
  * publication, version and freshness. Drafts and other people's shifts are never requested.
+ * With a `requests` client (SHIFT-04) staff can also claim open shifts and request swaps.
  */
 export function MyShifts({
   client,
+  requests,
   locale = "en",
   today = localDate(new Date()),
 }: {
   client: MyShiftsClient;
+  requests?: ShiftRequestsClient;
   locale?: string;
   today?: string;
 }) {
   const t = shiftsPublicationCopy(locale);
+  const requestCopy = shiftRequestsCopy(locale);
+  const [swapping, setSwapping] = useState<{ periodId: string; shift: MyShift }>();
   const [from, setFrom] = useState(today);
   const to = shiftCivilDate(from, rangeDays - 1);
   const [view, setView] = useState<MyShiftsView>();
@@ -159,6 +168,15 @@ export function MyShifts({
                               </Badge>
                             )}
                           </div>
+                          {requests && shift.date >= today && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setSwapping({ periodId: period.periodId, shift })}
+                            >
+                              {requestCopy.swap}
+                            </Button>
+                          )}
                           <p className="break-words text-sm">{shift.label}</p>
                           {shift.note && (
                             <p className="break-words text-sm text-muted-foreground">
@@ -192,6 +210,9 @@ export function MyShifts({
               </ul>
             </section>
           )}
+          {requests && view?.linked && (
+            <OpenShiftsSection client={requests} from={from} to={to} locale={locale} />
+          )}
           {view && (
             <footer className="space-y-1 text-xs text-muted-foreground">
               {view.periods.map((period) => (
@@ -209,6 +230,15 @@ export function MyShifts({
         </>
       )}
 
+      {requests && swapping && (
+        <SwapRequestDialog
+          client={requests}
+          periodId={swapping.periodId}
+          shift={swapping.shift}
+          locale={locale}
+          onClose={() => setSwapping(undefined)}
+        />
+      )}
       {preferences && (
         <div className="space-y-1 rounded-md border p-3">
           <label className="flex items-start gap-3 text-sm">
