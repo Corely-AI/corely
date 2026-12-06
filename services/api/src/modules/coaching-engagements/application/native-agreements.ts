@@ -119,7 +119,9 @@ export class NativeCoachingAgreements {
       await this.bindDraft(engagement, userId, draft, tx, agreement.bookingHoldId);
       return draft;
     });
-    if (!draft) return;
+    if (!draft) {
+      return;
+    }
 
     await this.sendSignRequest.execute(ctx, draft.requestId, {
       confirm: true,

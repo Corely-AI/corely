@@ -104,7 +104,9 @@ export default function PaidCoachingBookingPage() {
       }>(endpoint + "/receipt", { engagementId: receipt, verificationToken: token }),
     refetchInterval: (query) => {
       const result = query.state.data;
-      if (!result) return false;
+      if (!result) {
+        return false;
+      }
       return result.bookingStatus === "ACTIVE" ||
         result.paymentStatus === "pending" ||
         result.refundStatus === "requested"
