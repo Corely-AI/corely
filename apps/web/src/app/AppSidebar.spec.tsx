@@ -1,5 +1,11 @@
 import React from "react";
-import { cleanup, fireEvent, render as testingRender, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render as testingRender,
+  screen,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +60,7 @@ vi.mock("@/lib/auth-provider", () => ({
 }));
 
 vi.mock("@/shared/workspaces/workspace-provider", () => ({
-  useWorkspace: () => ({ activeWorkspace: { name: "Acme" } }),
+  useWorkspace: () => ({ activeWorkspace: { name: "Acme" }, activeWorkspaceId: "workspace-a" }),
 }));
 
 vi.mock("@/shared/workspaces/workspace-config-provider", () => ({
@@ -210,6 +216,61 @@ describe("AppSidebar", () => {
     );
 
     expect(screen.getByTestId("nav-import-shipments")).toHaveClass("bg-sidebar-accent");
+  });
+
+  it.each([
+    ["/invoices/time?workspaceId=workspace-a", "invoice-time", false],
+    ["/invoices/inv_123", "invoices", false],
+    ["/invoices/time", "invoices", true],
+  ])("highlights one visible invoice link at %s", (path, activeId, hideTime) => {
+    navigationGroupsState = [
+      {
+        id: "invoices",
+        defaultLabel: "Invoices",
+        items: [
+          { id: "invoices", label: "Invoices", route: "/invoices", icon: "FileText" },
+          { id: "invoice-time", label: "Time", route: "/invoices/time", icon: "Clock" },
+        ],
+      },
+    ];
+
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AppSidebar hiddenItemIds={hideTime ? ["invoice-time"] : undefined} />
+      </MemoryRouter>
+    );
+
+    const active = screen.getByTestId(`nav-${activeId}`);
+    const sidebar = screen.getByTestId("sidebar-nav");
+    expect(Array.from(sidebar.querySelectorAll("a[aria-current]"))).toEqual([active]);
+    expect(Array.from(sidebar.querySelectorAll("a.bg-sidebar-accent"))).toEqual([active]);
+  });
+
+  it.each([
+    ["desktop", "/settings#my-account", "settings.navigation.myAccount", false],
+    ["mobile", "/settings/workspace", "settings.navigation.workspace", false],
+    ["desktop", "/settings", "Settings", false],
+    ["desktop", "/settings#my-account", "Settings", true],
+    ["desktop", "/settings/workspace", "Settings", true],
+  ] as const)("highlights one %s settings link at %s", (variant, path, activeName, collapsed) => {
+    navigationGroupsState = [
+      {
+        id: "settings",
+        defaultLabel: "Platform",
+        items: [{ id: "settings", label: "Settings", route: "/settings", icon: "Settings" }],
+      },
+    ];
+
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AppSidebar showSettingsNavigation variant={variant} collapsed={collapsed} />
+      </MemoryRouter>
+    );
+
+    const sidebar = screen.getByTestId(variant === "mobile" ? "sidebar-nav-mobile" : "sidebar-nav");
+    const active = within(sidebar).getByRole("link", { name: activeName });
+    expect(Array.from(sidebar.querySelectorAll("a[aria-current]"))).toEqual([active]);
+    expect(Array.from(sidebar.querySelectorAll("a.bg-sidebar-accent"))).toEqual([active]);
   });
 
   it.each([false, true])(

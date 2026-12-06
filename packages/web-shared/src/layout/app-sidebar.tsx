@@ -1,6 +1,6 @@
 import React from "react";
 import type { WorkspaceNavigationGroup, WorkspaceNavigationItem } from "@corely/contracts";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   ChevronRight,
@@ -37,9 +37,15 @@ import {
 import { useCanManageTenants, useCanReadTenants } from "@corely/web-shared/shared/lib/permissions";
 import { getDocsUrlForPath } from "@corely/web-shared/shared/lib/docs-url";
 import { useSurfaceId } from "@corely/web-shared/shared/surface";
-import { filterSidebarNavigation } from "./sidebar-navigation";
+import { filterSidebarNavigation, resolveCurrentSidebarDestination } from "./sidebar-navigation";
 
 export type WorkspaceSwitcherMode = "always" | "multi" | "hidden";
+
+type SidebarChildLink = {
+  route: string;
+  label: string;
+  exact?: boolean;
+};
 
 export interface AppSidebarProps {
   collapsed?: boolean;
@@ -54,7 +60,7 @@ export interface AppSidebarProps {
   allowWorkspaceCreation?: boolean;
   notificationBell?: React.ReactNode;
   directoryLink?: React.ReactNode;
-  renderNavigationChildren?: (item: WorkspaceNavigationItem) => React.ReactNode;
+  getNavigationChildren?: (item: WorkspaceNavigationItem) => SidebarChildLink[];
   logo?: React.ReactNode;
   onNavigate?: () => void;
 }
@@ -71,6 +77,12 @@ const isWorkspaceSwitcherVisible = (mode: WorkspaceSwitcherMode, workspaceCount:
   return true;
 };
 
+function sidebarLinkColor(isCurrent: boolean) {
+  return isCurrent
+    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground";
+}
+
 export function AppSidebar({
   collapsed = false,
   onToggle,
@@ -84,7 +96,7 @@ export function AppSidebar({
   allowWorkspaceCreation,
   notificationBell,
   directoryLink,
-  renderNavigationChildren,
+  getNavigationChildren,
   logo,
   onNavigate,
 }: AppSidebarProps) {
@@ -120,8 +132,39 @@ export function AppSidebar({
   };
 
   const unknownLabel = t("common.unknown");
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const docsUrl = getDocsUrlForPath(pathname, i18n.language);
+  const groupsWithChildren = resolvedGroups.map((group) => ({
+    ...group,
+    entries: group.items.map((item) => ({ item, children: getNavigationChildren?.(item) ?? [] })),
+  }));
+  const platformLinks = [
+    {
+      id: "platform-tenants",
+      route: "/settings/tenants",
+      exact: true,
+      icon: Users,
+      labelKey: "nav.tenants",
+      visible: canReadTenants,
+    },
+    {
+      id: "directory-restaurants",
+      route: "/directory/restaurants",
+      icon: Store,
+      labelKey: "nav.directory.restaurants",
+      visible: canManageTenants,
+    },
+  ].filter((link) => showSurfacePlatformAdminNav && link.visible);
+  const currentDestination = resolveCurrentSidebarDestination(
+    [
+      ...groupsWithChildren.flatMap(({ entries }) =>
+        entries.flatMap(({ item, children }) => [item, ...children])
+      ),
+      ...platformLinks,
+    ],
+    pathname,
+    hash
+  );
 
   return (
     <aside
@@ -178,7 +221,7 @@ export function AppSidebar({
           </div>
         ) : resolvedGroups.length > 0 || showSurfacePlatformAdminNav ? (
           <>
-            {resolvedGroups.map((group) => {
+            {groupsWithChildren.map((group) => {
               return (
                 <div key={group.id} className="space-y-1">
                   {!collapsed && (
@@ -191,7 +234,7 @@ export function AppSidebar({
                       })()}
                     </div>
                   )}
-                  {group.items.map((item) => {
+                  {group.entries.map(({ item, children }) => {
                     const Icon = getIconByName(item.icon);
                     const openInNewTab =
                       item.id === "booking-public-page" || item.route === "/booking/public-page";
@@ -199,33 +242,56 @@ export function AppSidebar({
                     const itemLabel = itemLabelKey
                       ? t(itemLabelKey, { defaultValue: item.label })
                       : item.label;
+                    const isCurrent =
+                      item === currentDestination ||
+                      (collapsed && children.some((child) => child === currentDestination));
                     return (
                       <React.Fragment key={item.id}>
-                        <NavLink
+                        <Link
                           to={item.route || "#"}
-                          end={item.exact || item.route === "/tax"}
                           target={openInNewTab ? "_blank" : undefined}
                           rel={openInNewTab ? "noreferrer" : undefined}
                           data-testid={`nav-${item.id}`}
                           aria-label={collapsed ? itemLabel : undefined}
+                          aria-current={isCurrent ? "page" : undefined}
                           title={collapsed ? itemLabel : undefined}
                           onClick={onNavigate}
-                          className={({ isActive }) =>
-                            cn(
-                              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
-                              isActive
-                                ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                                : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                            )
-                          }
+                          className={cn(
+                            "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                            sidebarLinkColor(isCurrent)
+                          )}
                         >
                           <Icon className="h-5 w-5 shrink-0" />
                           {!collapsed && <span>{itemLabel}</span>}
                           {!collapsed && item.pinned && (
                             <span className="ml-auto text-xs text-muted-foreground">📌</span>
                           )}
-                        </NavLink>
-                        {!collapsed && renderNavigationChildren?.(item)}
+                        </Link>
+                        {!collapsed && children.length > 0 && (
+                          <ul
+                            aria-label={itemLabel}
+                            className="ms-5 space-y-1 border-s border-sidebar-border ps-2"
+                          >
+                            {children.map((child) => (
+                              <li key={child.route}>
+                                <Link
+                                  to={child.route}
+                                  onClick={onNavigate}
+                                  aria-current={
+                                    child === currentDestination ? "location" : undefined
+                                  }
+                                  className={cn(
+                                    "flex min-h-10 items-center rounded-lg px-3 py-2 text-sm",
+                                    sidebarLinkColor(child === currentDestination),
+                                    child === currentDestination && "font-medium"
+                                  )}
+                                >
+                                  {child.label}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </React.Fragment>
                     );
                   })}
@@ -240,41 +306,28 @@ export function AppSidebar({
                     {t("nav.groups.platform")}
                   </div>
                 )}
-                {canReadTenants && (
-                  <NavLink
-                    to="/settings/tenants"
-                    end
-                    data-testid="nav-platform-tenants"
-                    className={({ isActive }) =>
-                      cn(
+                {platformLinks.map((link) => {
+                  const Icon = link.icon;
+                  const label = t(link.labelKey);
+                  const isCurrent = link === currentDestination;
+                  return (
+                    <Link
+                      key={link.id}
+                      to={link.route}
+                      data-testid={`nav-${link.id}`}
+                      aria-current={isCurrent ? "page" : undefined}
+                      aria-label={collapsed ? label : undefined}
+                      onClick={onNavigate}
+                      className={cn(
                         "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
-                        isActive
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                      )
-                    }
-                  >
-                    <Users className="h-5 w-5 shrink-0" />
-                    {!collapsed && <span>{t("nav.tenants")}</span>}
-                  </NavLink>
-                )}
-                {canManageTenants && (
-                  <NavLink
-                    to="/directory/restaurants"
-                    data-testid="nav-directory-restaurants"
-                    className={({ isActive }) =>
-                      cn(
-                        "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
-                        isActive
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-                      )
-                    }
-                  >
-                    <Store className="h-5 w-5 shrink-0" />
-                    {!collapsed && <span>{t("nav.directory.restaurants")}</span>}
-                  </NavLink>
-                )}
+                        sidebarLinkColor(isCurrent)
+                      )}
+                    >
+                      <Icon className="h-5 w-5 shrink-0" />
+                      {!collapsed && <span>{label}</span>}
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </>
