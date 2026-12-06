@@ -3354,6 +3354,26 @@
     }
   },
   "crm": {
+    "coaching": {
+      "title": "Huấn luyện",
+      "next": "Lịch hẹn tiếp theo",
+      "empty": "Khách hàng này chưa có lịch hẹn huấn luyện.",
+      "history": "Lịch sử cuộc hẹn",
+      "newer": "Lịch hẹn mới hơn",
+      "older": "Lịch hẹn cũ hơn",
+      "deadline": "Hạn ký {{date}}",
+      "engagement": "Xem hợp đồng dịch vụ và thanh toán",
+      "booking": "Xem đặt lịch",
+      "invoice": "Xem hóa đơn",
+      "agreement": "Xem yêu cầu ký",
+      "status": {
+        "awaiting_payment": "Chờ thanh toán",
+        "awaiting_signature": "Chờ ký",
+        "confirmed": "Đã xác nhận",
+        "released": "Đã giải phóng",
+        "completed": "Đã hoàn thành"
+      }
+    },
     "fields": {
       "types": {
         "TEXT": "Văn bản",

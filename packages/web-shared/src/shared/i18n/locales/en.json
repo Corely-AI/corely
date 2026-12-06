@@ -3379,6 +3379,26 @@
     }
   },
   "crm": {
+    "coaching": {
+      "title": "Coaching",
+      "next": "Next appointment",
+      "empty": "No coaching appointments for this client.",
+      "history": "Appointment history",
+      "newer": "Newer appointments",
+      "older": "Older appointments",
+      "deadline": "Signature due {{date}}",
+      "engagement": "View engagement and payment",
+      "booking": "View booking",
+      "invoice": "View invoice",
+      "agreement": "View signing request",
+      "status": {
+        "awaiting_payment": "Awaiting payment",
+        "awaiting_signature": "Awaiting signature",
+        "confirmed": "Confirmed",
+        "released": "Released",
+        "completed": "Completed"
+      }
+    },
     "fields": {
       "types": {
         "TEXT": "Text",

@@ -78,6 +78,9 @@ import { BookingModule } from "../booking";
 import { PaidCoachingBookingController } from "./http/paid-coaching-booking.controller";
 import { CoachingClientVerification } from "./application/coaching-client-verification";
 import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-paid-booking-checkout.usecase";
+import { CoachingClientHistoryController } from "./http/coaching-client-history.controller";
+import { PrismaCoachingClientHistoryAdapter } from "./infrastructure/persist/prisma-coaching-client-history.adapter";
+import { GetCoachingClientHistoryUseCase } from "./application/use-cases/get-coaching-client-history.usecase";
 
 @Module({
   imports: [
@@ -93,6 +96,7 @@ import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-p
   ],
   controllers: [
     PaidCoachingBookingController,
+    CoachingClientHistoryController,
     NativeAgreementsController,
     CoachingOffersController,
     CoachingEngagementsController,
@@ -103,6 +107,13 @@ import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-p
     CoachingBookingPaymentStore,
     CoachingClientVerification,
     StartPaidBookingCheckoutUseCase,
+    PrismaCoachingClientHistoryAdapter,
+    {
+      provide: GetCoachingClientHistoryUseCase,
+      useFactory: (repository: PrismaCoachingClientHistoryAdapter, clock: ClockPort) =>
+        new GetCoachingClientHistoryUseCase(repository, clock),
+      inject: [PrismaCoachingClientHistoryAdapter, CLOCK_PORT_TOKEN],
+    },
     { provide: PublicCoachingScopeQuery, useClass: PrismaPublicCoachingScopeQuery },
     NativeCoachingAgreements,
     CoachingSignedAgreement,
