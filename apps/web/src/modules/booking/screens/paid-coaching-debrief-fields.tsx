@@ -49,22 +49,22 @@ export function PaidCoachingDebriefFields({
   draft: DebriefSettingsDraft;
   onChange: (draft: DebriefSettingsDraft) => void;
 }) {
-  const copy = useUiCopy("ui.booking-paid-coaching-settings.debrief");
+  const copy = useUiCopy("ui.booking-paid-coaching-settings");
   const id = useId();
   return (
     <fieldset className="space-y-3 rounded-md border p-4">
-      <legend className="px-1 text-sm font-medium">{copy("title")}</legend>
+      <legend className="px-1 text-sm font-medium">{copy("debrief-title")}</legend>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox
           checked={draft.enabled}
           onCheckedChange={(checked) => onChange({ ...draft, enabled: checked === true })}
         />
-        {copy("enabled")}
+        {copy("debrief-enabled")}
       </label>
       {draft.enabled && (
         <>
           <div className="space-y-2">
-            <Label htmlFor={id + "-questions"}>{copy("questions")}</Label>
+            <Label htmlFor={id + "-questions"}>{copy("debrief-questions")}</Label>
             <Textarea
               id={id + "-questions"}
               required
@@ -74,7 +74,7 @@ export function PaidCoachingDebriefFields({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={id + "-delay"}>{copy("delay")}</Label>
+            <Label htmlFor={id + "-delay"}>{copy("debrief-delay")}</Label>
             <Input
               id={id + "-delay"}
               type="number"
@@ -86,7 +86,7 @@ export function PaidCoachingDebriefFields({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={id + "-subject"}>{copy("subject")}</Label>
+            <Label htmlFor={id + "-subject"}>{copy("debrief-subject")}</Label>
             <Input
               id={id + "-subject"}
               required
@@ -96,7 +96,7 @@ export function PaidCoachingDebriefFields({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={id + "-body"}>{copy("body")}</Label>
+            <Label htmlFor={id + "-body"}>{copy("debrief-body")}</Label>
             <Textarea
               id={id + "-body"}
               required
