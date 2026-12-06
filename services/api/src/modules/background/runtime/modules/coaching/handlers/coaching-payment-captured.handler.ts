@@ -1,5 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  CoachingBookingCheckoutStore,
+  NativeCoachingAgreements,
+} from "../../../../../coaching-engagements/public";
+import { CoachingBookingHolds } from "../../../../../booking/public";
+import {
   CUSTOMER_QUERY_PORT,
   type CustomerQueryPort,
 } from "../../../../../party/application/ports/customer-query.port";
@@ -8,11 +13,14 @@ import {
   OUTBOX_PORT,
   ID_GENERATOR_TOKEN,
   CLOCK_PORT_TOKEN,
+  UNIT_OF_WORK,
   isErr,
   type ClockPort,
   type EmailSenderPort,
   type IdGeneratorPort,
   type OutboxPort,
+  type TransactionContext,
+  type UnitOfWorkPort,
 } from "@corely/kernel";
 import { EnvService } from "@corely/config";
 import { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
@@ -51,7 +59,11 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
-    private readonly env: EnvService
+    private readonly env: EnvService,
+    private readonly checkoutStore: CoachingBookingCheckoutStore,
+    private readonly bookingHolds: CoachingBookingHolds,
+    private readonly agreements: NativeCoachingAgreements,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -62,6 +74,55 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       payload.engagementId
     );
     if (!engagement) {
+      return;
+    }
+
+    const scope = {
+      tenantId: event.tenantId,
+      workspaceId: payload.workspaceId,
+      engagementId: payload.engagementId,
+    };
+    const checkout = await this.checkoutStore.getByEngagement(scope);
+    if (checkout) {
+      const payment = await this.repo.findLatestPaymentByEngagement(event.tenantId, engagement.id);
+      if (
+        !payment ||
+        payment.status !== "captured" ||
+        payment.providerCheckoutSessionId !== payload.checkoutSessionId ||
+        checkout.clientPartyId !== engagement.clientPartyId
+      ) {
+        return;
+      }
+
+      const hold = await this.bookingHolds.get({ ...scope, holdId: checkout.bookingHoldId });
+      if (!hold || hold.bookedByPartyId !== checkout.clientPartyId) {
+        return;
+      }
+
+      const issue = this.ensureInvoiceIssued({
+        event,
+        payload,
+        engagement,
+        payment,
+        customerEmail: checkout.clientEmail,
+        isBookingCheckout: true,
+      });
+      const now = this.clock.now();
+      const invite =
+        hold.status === "ACTIVE" &&
+        hold.expiresAt > now &&
+        new Date(checkout.signatureDeadline) > now
+          ? this.agreements.sendPaid({
+              ...scope,
+              ...checkout,
+              approvedByUserId: checkout.authorizedByUserId,
+            })
+          : Promise.resolve();
+      for (const result of await Promise.allSettled([issue, invite])) {
+        if (result.status === "rejected") {
+          throw result.reason;
+        }
+      }
       return;
     }
 
@@ -153,6 +214,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
     engagement: CoachingEngagementRecord & { offer: CoachingOfferRecord };
     payment: CoachingPaymentRecord;
     customerEmail: string | null;
+    isBookingCheckout?: boolean;
   }) {
     const { event, payload, engagement, payment, customerEmail } = params;
     const appCtx = {
@@ -172,72 +234,79 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       paymentStatus: payment.status,
     });
 
-    let invoice: InvoiceDto | null = null;
-    if (engagement.invoiceId) {
-      const existingById = await this.invoices.getInvoiceById.execute(
-        { invoiceId: engagement.invoiceId },
-        appCtx
-      );
-      if (!isErr(existingById)) {
-        invoice = existingById.value.invoice;
+    const resolveInvoice = async (tx?: TransactionContext) => {
+      const current = tx
+        ? await this.repo.findEngagementById(event.tenantId, payload.workspaceId, engagement.id, tx)
+        : engagement;
+      if (!current) {
+        throw new Error("Coaching engagement was removed during invoice issuance");
       }
-    }
-
-    if (!invoice) {
-      const existing = await this.invoiceRepo.findBySource(
-        payload.workspaceId,
-        "coaching_engagement",
-        engagement.id
-      );
-      if (existing) {
-        console.log("[coaching-invoice] found existing by source", {
-          engagementId: engagement.id,
-          invoiceId: existing.id,
-        });
-        invoice = toInvoiceDto(existing);
+      let existingInvoice: InvoiceDto | null = null;
+      if (current.invoiceId) {
+        const found = await this.invoices.getInvoiceById.execute(
+          { invoiceId: current.invoiceId },
+          appCtx
+        );
+        if (!isErr(found)) {
+          existingInvoice = found.value.invoice;
+        }
       }
-    }
-
-    let invoiceCreated = false;
-    if (!invoice) {
-      console.log("[coaching-invoice] creating invoice", {
-        engagementId: engagement.id,
-        clientPartyId: engagement.clientPartyId,
-      });
-      const created = await this.invoices.createInvoice.execute(
-        {
-          customerPartyId: engagement.clientPartyId,
-          currency: engagement.offer.currency,
-          legalEntityId: engagement.legalEntityId ?? undefined,
-          paymentMethodId: engagement.paymentMethodId ?? undefined,
-          sourceType: "coaching_engagement",
-          sourceId: engagement.id,
-          notes: `Coaching engagement ${engagement.id}`,
-          lineItems: [{ description: title, qty: 1, unitPriceCents: engagement.offer.priceCents }],
-        },
-        appCtx
-      );
-      if (isErr(created)) {
-        console.log("[coaching-invoice] create failed", created.error);
-        throw created.error;
+      if (!existingInvoice) {
+        const found = await this.invoiceRepo.findBySource(
+          payload.workspaceId,
+          "coaching_engagement",
+          engagement.id
+        );
+        existingInvoice = found ? toInvoiceDto(found) : null;
       }
-      invoice = created.value.invoice;
-      invoiceCreated = true;
-      console.log("[coaching-invoice] created", {
-        engagementId: engagement.id,
-        invoiceId: invoice.id,
-      });
-    }
+      const invoiceCreated = !existingInvoice;
+      if (!existingInvoice) {
+        const created = await this.invoices.createInvoice.execute(
+          {
+            customerPartyId: current.clientPartyId,
+            currency: current.offer.currency,
+            legalEntityId: current.legalEntityId ?? undefined,
+            paymentMethodId: current.paymentMethodId ?? undefined,
+            sourceType: "coaching_engagement",
+            sourceId: current.id,
+            notes: `Coaching engagement ${current.id}`,
+            lineItems: [{ description: title, qty: 1, unitPriceCents: current.offer.priceCents }],
+            transaction: tx,
+          },
+          appCtx
+        );
+        if (isErr(created)) {
+          throw created.error;
+        }
+        existingInvoice = created.value.invoice;
+      }
 
-    if (engagement.invoiceId !== invoice.id) {
-      console.log("[coaching-invoice] linking invoice on engagement", {
-        engagementId: engagement.id,
-        invoiceId: invoice.id,
-      });
-      engagement.invoiceId = invoice.id;
-      engagement.updatedAt = this.clock.now();
-      await this.repo.updateEngagement(engagement);
-    }
+      if (current.invoiceId !== existingInvoice.id) {
+        if (tx) {
+          await this.repo.linkIssuedInvoice(
+            { ...appCtx, engagementId: current.id },
+            existingInvoice.id,
+            this.clock.now(),
+            tx
+          );
+        } else {
+          await this.repo.updateEngagement({
+            ...current,
+            invoiceId: existingInvoice.id,
+            updatedAt: this.clock.now(),
+          });
+        }
+      }
+      return { invoice: existingInvoice, invoiceCreated };
+    };
+
+    const resolved = params.isBookingCheckout
+      ? await this.uow.withinTransaction(async (tx) => {
+          await this.repo.lockInvoiceIssuance({ ...appCtx, engagementId: engagement.id }, tx);
+          return resolveInvoice(tx);
+        })
+      : await resolveInvoice();
+    let { invoice } = resolved;
 
     if (invoice.status === "DRAFT") {
       console.log("[coaching-invoice] finalizing", {
@@ -268,14 +337,16 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
         },
         appCtx
       );
-      await this.documents.linkDocument.execute(
-        {
-          documentId: pdf.value.documentId,
-          entityType: "PARTY",
-          entityId: engagement.clientPartyId,
-        },
-        appCtx
-      );
+      if (!params.isBookingCheckout) {
+        await this.documents.linkDocument.execute(
+          {
+            documentId: pdf.value.documentId,
+            entityType: "PARTY",
+            entityId: engagement.clientPartyId,
+          },
+          appCtx
+        );
+      }
     }
 
     if (!(invoice.payments ?? []).some((entry) => entry.note === paymentMarker)) {
@@ -290,6 +361,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
           amountCents: payment.amountCents,
           paidAt: payment.capturedAt?.toISOString() ?? this.clock.now().toISOString(),
           note: paymentMarker,
+          idempotencyKey: paymentMarker,
         },
         appCtx
       );
@@ -304,7 +376,6 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       console.log("[coaching-invoice] sending invoice", {
         engagementId: engagement.id,
         invoiceId: invoice.id,
-        customerEmail,
       });
       const sent = await this.invoices.sendInvoice.execute(
         {
@@ -322,7 +393,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       }
     }
 
-    if (invoiceCreated) {
+    if (resolved.invoiceCreated) {
       await this.outbox.enqueue({
         tenantId: event.tenantId,
         eventType: COACHING_EVENTS.INVOICE_ISSUED,

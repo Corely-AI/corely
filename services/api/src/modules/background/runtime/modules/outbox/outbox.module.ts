@@ -81,6 +81,7 @@ import { DirectoryWorkerModule } from "../directory/directory-worker.module";
 import { DirectoryLeadCreatedHandler } from "../directory/handlers/directory-lead-created.handler";
 import { NotificationIntentHandler } from "../notifications/handlers/notification-intent.handler";
 import { CoachingEngagementsModule } from "../../../../coaching-engagements";
+import { BookingModule } from "../../../../booking";
 import { PartyModule } from "../../../../party";
 import { DocumentsModule } from "../../../../documents";
 import { InvoicesModule } from "../../../../invoices/invoices.module";
@@ -115,6 +116,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     NotificationApplicationModule,
     OperationalRequestsModule,
     CoachingEngagementsModule,
+    BookingModule,
     PartyModule,
     DocumentsModule,
     InvoicesModule,
