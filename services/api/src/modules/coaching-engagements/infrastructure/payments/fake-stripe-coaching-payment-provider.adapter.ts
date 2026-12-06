@@ -73,13 +73,17 @@ export class FakeStripeCoachingPaymentProviderAdapter
     idempotencyKey?: string;
   }): Promise<{ refundRef: string; refundedAmountCents: number | null }> {
     const replay = input.idempotencyKey ? this.refunds.get(input.idempotencyKey) : undefined;
-    if (replay) return replay;
+    if (replay) {
+      return replay;
+    }
     this.maybeFail("refund", `Fake Stripe refund failed for ${input.paymentRef}`);
     const refund = {
       refundRef: `re_fake_${++this.refundSequence}`,
       refundedAmountCents: input.amountCents ?? null,
     };
-    if (input.idempotencyKey) this.refunds.set(input.idempotencyKey, refund);
+    if (input.idempotencyKey) {
+      this.refunds.set(input.idempotencyKey, refund);
+    }
     return refund;
   }
 
