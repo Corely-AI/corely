@@ -90,11 +90,12 @@ export default function CoachingDebriefPage() {
             className="space-y-5"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!send.isPending)
+              if (!send.isPending) {
                 send.mutate({
                   data: new FormData(event.currentTarget),
                   questions: form.data.questions,
                 });
+              }
             }}
           >
             {form.data.questions.map((question) => (
