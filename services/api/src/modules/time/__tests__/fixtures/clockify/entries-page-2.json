@@ -1,0 +1,42 @@
+[
+  {
+    "id": "5f1ent00000000000000h001",
+    "description": "Public holiday",
+    "userId": "5f1usr0000000000000000a1",
+    "type": "HOLIDAY",
+    "timeInterval": {
+      "start": "2026-11-03T00:00:00Z",
+      "end": "2026-11-03T08:00:00Z",
+      "duration": "PT8H"
+    }
+  },
+  {
+    "id": "5f1ent00000000000000t001",
+    "description": null,
+    "userId": "5f1usr0000000000000000a1",
+    "type": "TIME_OFF",
+    "timeInterval": {
+      "start": "2026-11-04T08:00:00Z",
+      "end": "2026-11-04T16:00:00Z",
+      "duration": "PT8H"
+    }
+  },
+  {
+    "id": "5f1ent00000000000000x001",
+    "description": "Running timer without end",
+    "userId": "5f1usr0000000000000000a1",
+    "timeInterval": { "start": "2026-11-05T08:00:00Z", "end": null, "duration": null }
+  },
+  {
+    "id": "5f1ent00000000000000u001",
+    "description": "Unknown future type",
+    "userId": "5f1usr0000000000000000a1",
+    "type": "MEETING",
+    "timeInterval": { "start": "2026-11-05T09:00:00Z", "end": "2026-11-05T10:00:00Z" }
+  },
+  {
+    "id": "5f1ent00000000000000z001",
+    "userId": "5f1usr0000000000000000a1",
+    "timeInterval": { "start": "not a date" }
+  }
+]

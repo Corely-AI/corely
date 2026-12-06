@@ -1,0 +1,46 @@
+---
+title: "Ewidencja czasu pracy w Corely Time"
+description: "Importuj godziny z Clockify, rozpatruj korekty i eksportuj zatwierdzone miesiące do CSV."
+---
+
+Corely Time jest dostępne w obszarach roboczych, w których je włączono. Pracownicy sprawdzają własne wpisy. Uprawnione osoby łączą Clockify, rozpatrują korekty, zatwierdzają miesiące i eksportują godziny do zewnętrznego systemu płacowego.
+
+Zrzuty pokazują angielski interfejs z przykładowymi danymi.
+
+## Połącz i zsynchronizuj Clockify
+
+1. Sprawdź, czy profile pracowników w People są połączone z właściwymi kontami Corely.
+2. Otwórz **Źródła czasu**. Podaj identyfikator obszaru roboczego Clockify, region danych i klucz API z dostępem do odczytu. Wybierz **Zapisz połączenie**, a następnie **Testuj połączenie**.
+3. Powiąż każdy profil z odpowiednim użytkownikiem Clockify i wybierz **Synchronizuj teraz**. Ręczna synchronizacja obejmuje miesiąc bieżący i poprzedni. Jeśli udała się częściowo, sprawdź pominiętych użytkowników i ponów ją po rozwiązaniu problemu.
+
+![Połączenie Clockify i powiązania pracowników](/images/time/en-clockify-sources.png)
+
+## Sprawdź i popraw własne wpisy
+
+Otwórz **Mój czas**, wybierz miesiąc i przejrzyj czas pracy, przerwy oraz ostrzeżenia. Wpis należy do dnia rozpoczęcia w strefie czasowej obszaru roboczego, również gdy trwa po północy.
+
+Użyj **Wnioskuj o korektę**, aby zmienić wpis lub poprosić o pominięcie go w sumach. Brakujący wpis dodaj przez **Dodaj brakujący przedział**. Podaj godziny w wyświetlanej strefie oraz powód. Zmiana obowiązuje po zatwierdzeniu. Wnioskodawca i uprawnieni recenzenci widzą powód i notatkę do decyzji. Oryginał pozostaje w historii.
+
+![Formularz korekty istniejącego wpisu czasu](/images/time/en-request-correction.png)
+
+## Sprawdź i zatwierdź miesiąc
+
+W **Przegląd czasu** wybierz pracownika i miesiąc oraz rozpatrz oczekujące korekty. Własne wnioski i własny miesiąc musi zatwierdzić inna uprawniona osoba.
+
+Usuń blokady, na przykład działający licznik lub nieprawidłowy przedział. Sprawdź i potwierdź ostrzeżenia o nakładaniu się godzin i przerwach poza czasem pracy. Wybierz **Zatwierdź miesiąc** albo zwróć miesiąc z notatką. Zmienione godziny lub nowe istotne ostrzeżenia mogą ponownie otworzyć miesiąc.
+
+![Przegląd miesiąca po potwierdzeniu ostrzeżeń](/images/time/en-review-month.png)
+
+## Eksportuj zatwierdzone godziny
+
+Otwórz **Eksporty czasu**, wybierz miesiąc i zatwierdzenia gotowe do eksportu. Wybierz **Utwórz eksport** i pobierz CSV z czasem pracy i przerwami. Wynagrodzenia i nadgodziny rozlicz w systemie odbiorcy.
+
+![Zatwierdzony miesiąc gotowy do eksportu CSV](/images/time/en-export-ready.png)
+
+Po utworzeniu partii skorzystaj z przycisku pobierania CSV w potwierdzeniu.
+
+![Potwierdzenie utworzenia partii z przyciskiem pobrania CSV](/images/time/en-download-csv.png)
+
+Po ponownym zatwierdzeniu eksport korekty zawiera różnice względem poprzedniego eksportu. Jeżeli zmiana strefy przenosi wyeksportowane godziny, przejdź z odnośnika do pierwotnego pracownika i miesiąca. Przekaż tę korektę przed eksportem miesiąca docelowego. Gdy Corely eksportuje powiązane miesiące razem, przekaż ich pliki razem. Jeżeli dostępne jest **Eksportuj storno**, uzgodnij z odbiorcą tymczasowe storno i przekaż je przed godzinami zastępczymi.
+
+![Potwierdzenie na telefonie przed eksportem storna](/images/time/en-confirm-offset-mobile.png)

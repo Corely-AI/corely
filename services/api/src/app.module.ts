@@ -51,6 +51,7 @@ import { RemoteMcpModule } from "./modules/remote-mcp/remote-mcp.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
 import { PeopleModule } from "./modules/people/people.module";
 import { OperationalRequestsModule } from "./modules/requests/requests.module";
+import { TimeModule } from "./modules/time/time.module";
 import { PortalModule } from "./modules/portal/portal.module";
 import { CashManagementModule } from "./modules/cash-management/cash-management.module";
 import { BillingModule } from "./modules/billing/billing.module";
@@ -133,6 +134,7 @@ import { SignModule } from "./modules/sign/sign.module";
     RemoteMcpModule,
     OperationsTodayModule,
     OperationalRequestsModule,
+    TimeModule,
     KnowledgeModule,
     CoachingEngagementsModule,
     RestaurantModule,

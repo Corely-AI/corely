@@ -1,0 +1,28 @@
+[
+  {
+    "id": "5f1ent00000000000000r001",
+    "description": "Synthetic morning shift",
+    "userId": "5f1usr0000000000000000a1",
+    "workspaceId": "5f1wks00000000000000000w",
+    "projectId": null,
+    "billable": false,
+    "type": "REGULAR",
+    "timeInterval": {
+      "start": "2026-11-02T08:00:00Z",
+      "end": "2026-11-02T12:00:00Z",
+      "duration": "PT4H"
+    }
+  },
+  {
+    "id": "5f1ent00000000000000b001",
+    "description": "",
+    "userId": "5f1usr0000000000000000a1",
+    "workspaceId": "5f1wks00000000000000000w",
+    "type": "BREAK",
+    "timeInterval": {
+      "start": "2026-11-02T12:00:00Z",
+      "end": "2026-11-02T12:30:00Z",
+      "duration": "PT30M"
+    }
+  }
+]
