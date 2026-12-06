@@ -119,11 +119,14 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
       setPrepDraft(
         prep
           ? {
-              ...prep,
-              meetingUrl: prep.meetingUrl ?? "",
               enabled: true,
-              templateTitle: prep.template.title.en ?? Object.values(prep.template.title)[0] ?? "",
+              templateTitle:
+                prep.template?.title?.en ?? Object.values(prep.template?.title ?? {})[0] ?? "",
               questions: templateToQuestionText(prep.template, "en"),
+              hoursBeforeSession: prep.hoursBeforeSession ?? prepDefaults.hoursBeforeSession,
+              emailSubject: prep.emailSubject ?? prepDefaults.emailSubject,
+              emailBody: prep.emailBody ?? prepDefaults.emailBody,
+              meetingUrl: prep.meetingUrl ?? prepDefaults.meetingUrl,
             }
           : prepDefaults
       );
