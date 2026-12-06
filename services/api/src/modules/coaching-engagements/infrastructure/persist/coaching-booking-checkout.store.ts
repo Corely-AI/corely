@@ -21,7 +21,8 @@ const checkoutSchema = z.object({
   prep: PaidCoachingPreparationSchema.optional(),
 });
 
-export type CoachingBookingCheckout = Required<z.infer<typeof checkoutSchema>>;
+export type CoachingBookingCheckout = Required<Omit<z.infer<typeof checkoutSchema>, "prep">> &
+  Pick<z.infer<typeof checkoutSchema>, "prep">;
 
 interface CheckoutScope {
   tenantId: string;
