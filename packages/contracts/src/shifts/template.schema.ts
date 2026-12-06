@@ -12,11 +12,7 @@ export const ShiftTemplateEntryInputSchema = z
     label: z.string().trim().min(1).max(SHIFTS_LIMITS.shiftLabelMax),
     headcount: z.number().int().min(1).max(SHIFTS_LIMITS.templateHeadcountMax),
   })
-  .strict()
-  .refine((value) => value.startTime !== value.endTime, {
-    message: "Start and end times must differ",
-    path: ["endTime"],
-  });
+  .strict();
 
 export const ShiftTemplateEntrySchema = z
   .object({

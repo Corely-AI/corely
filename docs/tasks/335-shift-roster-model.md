@@ -103,6 +103,22 @@ retry-key reuse are covered by the component tests, not by screenshots. The
 loading state is rendered but not asserted. Keyboard-only and screen-reader
 passes were not performed.
 
+## PR #689 review follow-up
+
+Equal start and end times now represent a next-day end, subject to the 24-hour elapsed-time
+limit. Create retries reuse their command identity for the same draft across reloads in the
+same browser tab and identity/workspace. A successful publish stays visible while history is
+retried separately. Stale shift edits can reload the draft without clearing the entered values.
+
+- Shifts API unit and integration run: 35 tests passed against disposable Docker PostgreSQL
+  `shifts_test_pr689` with the checked-in migrations applied.
+- Shifts web component run: 20 tests passed, including a create that completes after navigation,
+  an empty later page, and retained input after a stale save.
+- Two synthetic Playwright checks exercised create retry across reload and the roster detail
+  recovery flow. Screenshots show the [stale shift dialog, English mobile](assets/335/mobile-en-shift-conflict.png)
+  and [published roster with history retry, English desktop](assets/335/desktop-en-history-retry.png).
+  The browser fixture used a local Vite server and synthetic API.
+
 ## Impact and remaining work
 
 - Compatibility: additive. New routes under `/shifts`, a new `shifts` app

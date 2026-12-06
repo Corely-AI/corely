@@ -48,7 +48,7 @@ describe("Roster detail", () => {
     expect(within(days[1]).getByText("(ends next day)")).toBeInTheDocument();
     expect(within(days[2]).getByText("No shifts")).toBeInTheDocument();
     const history = screen.getByRole("region", { name: "Publication history" });
-    expect(within(history).getByText("Version 1")).toBeInTheDocument();
+    expect(await within(history).findByText("Version 1")).toBeInTheDocument();
   });
 
   it("adds a shift, keeps dialog values on failure and reuses the Idempotency-Key", async () => {
@@ -60,7 +60,9 @@ describe("Roster detail", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add shift" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save shift" }));
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("different start and end times");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "a start time, an end time and a position"
+    );
     expect(periodCommand).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText("Position or role"), {
       target: { value: "Late desk" },
@@ -109,10 +111,11 @@ describe("Roster detail", () => {
     await waitFor(() => expect(client.period).toHaveBeenCalledTimes(2));
   });
 
-  it("publishes and refreshes the publication history", async () => {
+  it("keeps a successful publication when history fails and retries history alone", async () => {
     const publications = vi
       .fn<ShiftsClient["publications"]>()
       .mockResolvedValueOnce({ items: [] })
+      .mockRejectedValueOnce({ status: 503 })
       .mockResolvedValueOnce({
         items: [
           {
@@ -138,7 +141,13 @@ describe("Roster detail", () => {
     );
     setup(mockClient({ publications, periodCommand }));
     fireEvent.click(await screen.findByRole("button", { name: "Publish version" }));
-    expect(await screen.findByText("Version 1")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved.");
+    const history = screen.getByRole("region", { name: "Publication history" });
+    expect(await within(history).findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No unpublished changes" })).toBeDisabled();
+    fireEvent.click(within(history).getByRole("button", { name: "Retry" }));
+    expect(await within(history).findByText("Version 1")).toBeInTheDocument();
+    expect(periodCommand).toHaveBeenCalledTimes(1);
     expect(periodCommand).toHaveBeenCalledWith(
       "POST",
       `/periods/${periodId}/publish`,
@@ -146,6 +155,45 @@ describe("Roster detail", () => {
       expect.any(String)
     );
     expect(screen.getByRole("button", { name: "No unpublished changes" })).toBeDisabled();
+  });
+
+  it("preserves form values while recovering from a stale shift edit", async () => {
+    const period = vi
+      .fn<ShiftsClient["period"]>()
+      .mockResolvedValueOnce(rosterView({ version: 3 }))
+      .mockResolvedValueOnce(rosterView({ version: 4 }));
+    let rejectPending: (error: { status: number }) => void = () => undefined;
+    const periodCommand = vi
+      .fn<ShiftsClient["periodCommand"]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectPending = reject;
+          })
+      )
+      .mockResolvedValueOnce(rosterView({ version: 5 }));
+    setup(mockClient({ period, periodCommand }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add shift" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Position or role"), {
+      target: { value: "Night watch" },
+    });
+    fireEvent.change(dialog.getByLabelText("End"), { target: { value: "09:00" } });
+    expect(dialog.getByText("ends next day")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Save shift" }));
+    expect(dialog.getByLabelText("Position or role")).toBeDisabled();
+    rejectPending({ status: 409 });
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Someone changed this roster");
+    expect(dialog.getByRole("button", { name: "Save shift" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Save shift" })).toBeEnabled());
+    expect(dialog.getByLabelText("Position or role")).toHaveValue("Night watch");
+    fireEvent.click(dialog.getByRole("button", { name: "Save shift" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(periodCommand.mock.calls[1][2]).toMatchObject({
+      version: 4,
+      shift: { label: "Night watch", startTime: "09:00", endTime: "09:00" },
+    });
   });
 
   it("applies the selected template with both versions", async () => {

@@ -5,7 +5,6 @@ import type {
   PlannedShift,
   PlannedShiftInput,
   RosterPeriodView,
-  RosterPublicationList,
   ShiftTemplate,
   ShiftsStaffOption,
 } from "@corely/contracts";
@@ -31,7 +30,6 @@ import type { ShiftsPublicationClient } from "./shifts-publication-client";
 
 type Loaded = {
   period: RosterPeriodView;
-  publications: RosterPublicationList;
   staff: ShiftsStaffOption[];
   templates: ShiftTemplate[];
 };
@@ -81,13 +79,12 @@ export function RosterDetail({
     setError("");
     void Promise.all([
       client.period(periodId, signal),
-      client.publications(periodId, signal),
       client.staff(signal),
       client.templates(signal),
     ])
-      .then(([period, publications, staff, templates]) => {
+      .then(([period, staff, templates]) => {
         if (!signal.aborted) {
-          setData({ period, publications, staff: staff.items, templates: templates.items });
+          setData({ period, staff: staff.items, templates: templates.items });
         }
       })
       .catch((failure: unknown) => {
@@ -100,6 +97,32 @@ export function RosterDetail({
       .finally(() => !signal.aborted && setLoading(false));
     return () => controller.abort();
   }, [client, periodId, revision]);
+
+  async function reloadShift() {
+    setBusy(true);
+    try {
+      const signal = new AbortController().signal;
+      const [period, staff] = await Promise.all([
+        client.period(periodId, signal),
+        client.staff(signal),
+      ]);
+      setData((current) => current && { ...current, period, staff: staff.items });
+      if (editing?.shift && !period.shifts.some((shift) => shift.id === editing.shift?.id)) {
+        setError("notFound");
+      } else {
+        setError("");
+      }
+    } catch (failure: unknown) {
+      const kind = commandErrorKind(failure);
+      if (kind === "denied" || kind === "notFound") {
+        setData(undefined);
+        setEditing(null);
+        setError(kind);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const staffNames = useMemo(
     () => new Map((data?.staff ?? []).map((option) => [option.id, option])),
@@ -118,15 +141,7 @@ export function RosterDetail({
     try {
       const period = await client.periodCommand(method, `/periods/${periodId}${path}`, body, key);
       keys.current.delete(signature);
-      const publications =
-        path === "/publish"
-          ? await client.publications(periodId, new AbortController().signal)
-          : undefined;
-      setData((current) =>
-        current
-          ? { ...current, period, publications: publications ?? current.publications }
-          : current
-      );
+      setData((current) => current && { ...current, period });
       setEditing(null);
       setConfirm(undefined);
       setNotice(true);
@@ -171,7 +186,7 @@ export function RosterDetail({
     );
   }
 
-  const { period, publications } = data;
+  const { period } = data;
   const archived = period.status === "ARCHIVED";
   const canManage = period.access.canManage && !archived;
   const canPublish =
@@ -427,12 +442,7 @@ export function RosterDetail({
         />
       )}
 
-      <RosterPublicationHistory
-        publications={publications}
-        timezone={period.timezone}
-        locale={locale}
-        t={t}
-      />
+      <RosterPublicationHistory client={client} period={period} locale={locale} />
 
       {editing && (
         <ShiftDialog
@@ -443,6 +453,12 @@ export function RosterDetail({
           locale={locale}
           busy={busy}
           error={error}
+          onReload={() => void reloadShift()}
+          latestVersion={period.version}
+          canSave={
+            canManage &&
+            (!editing.shift || period.shifts.some((shift) => shift.id === editing.shift?.id))
+          }
           onClose={() => {
             setEditing(null);
             setError("");

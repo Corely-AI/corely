@@ -29,6 +29,39 @@ import {
 const statusFilters = ["ACTIVE", "DRAFT", "PUBLISHED", "ARCHIVED", "ALL"] as const;
 type StatusFilter = (typeof statusFilters)[number];
 
+async function retryStorageKey(scope: string | undefined, signature: string) {
+  if (!scope || !crypto.subtle) {
+    return null;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify([scope, signature]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `corely:shifts:pending-create:${hash}`;
+}
+
+function readRetryKey(storageKey: string | null) {
+  try {
+    return storageKey ? sessionStorage.getItem(storageKey) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRetryKey(storageKey: string | null, key: string | null) {
+  if (!storageKey) {
+    return;
+  }
+  try {
+    if (key) {
+      sessionStorage.setItem(storageKey, key);
+    } else {
+      sessionStorage.removeItem(storageKey);
+    }
+  } catch {
+    // The local map still supports retries when browser storage is unavailable.
+  }
+}
+
 function validTimezone(value: string) {
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
@@ -51,11 +84,13 @@ export function RosterList({
   locale = "en",
   basePath = "/shifts/rosters",
   defaultTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  retryScope,
 }: {
   client: ShiftsClient;
   locale?: string;
   basePath?: string;
   defaultTimezone?: string;
+  retryScope?: string;
 }) {
   const t = shiftsCopy(locale);
   const navigate = useNavigate();
@@ -74,7 +109,15 @@ export function RosterList({
   });
   const [formError, setFormError] = useState<ShiftsErrorKind | "invalidForm" | "">("");
   const [busy, setBusy] = useState(false);
-  const retryKey = useRef<{ signature: string; key: string }>();
+  const retryKeys = useRef(new Map<string, string>());
+  const lifetime = useRef<AbortSignal>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller.signal;
+    retryKeys.current.clear();
+    return () => controller.abort();
+  }, [client, retryScope]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,16 +153,30 @@ export function RosterList({
     }
     const body = { ...form, name: form.name.trim() };
     const signature = JSON.stringify(body);
-    if (retryKey.current?.signature !== signature) {
-      retryKey.current = { signature, key: crypto.randomUUID() };
-    }
+    const signal = lifetime.current;
+    const pending = retryKeys.current;
     setBusy(true);
     setFormError("");
     try {
-      const created = await client.periodCommand("POST", "/periods", body, retryKey.current.key);
-      retryKey.current = undefined;
-      navigate(`${basePath}/${created.id}`);
+      const storageKey = await retryStorageKey(retryScope, signature);
+      if (signal?.aborted) {
+        return;
+      }
+      const key = pending.get(signature) ?? readRetryKey(storageKey) ?? crypto.randomUUID();
+      pending.set(signature, key);
+      writeRetryKey(storageKey, key);
+      const created = await client.periodCommand("POST", "/periods", body, key);
+      if (readRetryKey(storageKey) === key) {
+        writeRetryKey(storageKey, null);
+      }
+      if (!signal?.aborted) {
+        pending.delete(signature);
+        navigate(`${basePath}/${created.id}`);
+      }
     } catch (error: unknown) {
+      if (signal?.aborted) {
+        return;
+      }
       const kind = commandErrorKind(error);
       if (kind === "denied") {
         setData(undefined);
@@ -128,7 +185,9 @@ export function RosterList({
       }
       setFormError(kind);
     } finally {
-      setBusy(false);
+      if (!signal?.aborted) {
+        setBusy(false);
+      }
     }
   }
 
@@ -252,6 +311,11 @@ export function RosterList({
         <div className="p-8 text-center">
           <h2 className="font-semibold">{t.empty}</h2>
           <p className="text-muted-foreground">{t.emptyHint}</p>
+          {page > 1 && (
+            <Button className="mt-4" variant="outline" onClick={() => setPage(page - 1)}>
+              {t.previous}
+            </Button>
+          )}
         </div>
       ) : (
         data && (

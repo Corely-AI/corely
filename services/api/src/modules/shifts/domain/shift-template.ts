@@ -21,12 +21,7 @@ function entriesOf(fields: ShiftTemplateFields, newId: () => string) {
       `A template has 1–${SHIFTS_LIMITS.templateEntries} entries`
     );
   }
-  return fields.entries.map((entry) => {
-    if (entry.startTime === entry.endTime) {
-      throw new ShiftsRuleViolation("INVALID_INTERVAL", "Start and end times must differ");
-    }
-    return { id: newId(), ...entry };
-  });
+  return fields.entries.map((entry) => ({ id: newId(), ...entry }));
 }
 
 export function createShiftTemplate(
