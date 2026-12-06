@@ -11,6 +11,7 @@
   (#338) reuses the conflict engine.
 - Branch and intended PR base: `336-shift-coverage-gaps`, branched from
   `335-shift-roster-model` and stacked on PR #689, → `290-shifts-coverage-rosters`.
+- PR: [#693](https://github.com/Corely-AI/corely/pull/693) (Draft).
 - Goal: managers see where staffing is insufficient before publishing a roster.
 - Acceptance criteria and status:
   - Assignments and open shifts against configurable coverage requirements, staff
