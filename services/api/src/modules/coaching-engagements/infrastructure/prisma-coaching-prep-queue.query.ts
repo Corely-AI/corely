@@ -14,6 +14,10 @@ export class CoachingPrepQueueQuery {
         prepSubmittedAt: null,
         engagement: {
           archivedAt: null,
+          AND: [
+            { OR: [{ paymentStatus: "captured" }, { offer: { paymentRequired: false } }] },
+            { OR: [{ contractStatus: "signed" }, { offer: { contractRequired: false } }] },
+          ],
           offer: {
             prepFormTemplateJson: { not: null },
           },

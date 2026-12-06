@@ -9,7 +9,7 @@ export const PaidCoachingPreparationSchema = z
       ({ questions }) => new Set(questions.map(({ key }) => key)).size === questions.length,
       "Question keys must be distinct."
     ),
-    hoursBeforeSession: z.number().int().min(0).max(720),
+    hoursBeforeSession: z.number().int().min(1).max(720),
     emailSubject: z.string().trim().min(1).max(140),
     emailBody: z.string().trim().min(1).max(3000),
     meetingUrl: z

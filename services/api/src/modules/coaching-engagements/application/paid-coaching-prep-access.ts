@@ -1,17 +1,46 @@
-import { CoachingArtifactService } from "../infrastructure/documents/coaching-artifact.service";
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { NotFoundException } from "@nestjs/common";
+import type { PaidCoachingPreparation } from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
-import { CoachingBookingHolds } from "../../booking/public";
-import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
-import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
+import type { CoachingEngagementRepositoryPort } from "./ports/coaching-engagement-repository.port";
 
-@Injectable()
+type EngagementScope = { tenantId: string; workspaceId: string; engagementId: string };
+
+type PrepCheckout = {
+  bookingHoldId: string;
+  clientEmail: string;
+  coachUserId: string;
+  prep?: PaidCoachingPreparation;
+};
+
+interface PrepCheckoutQuery {
+  getByEngagement(scope: EngagementScope, tx?: TransactionContext): Promise<PrepCheckout | null>;
+}
+
+interface PrepBookingQuery {
+  getConfirmedBooking(
+    scope: { tenantId: string; workspaceId: string; holdId: string },
+    tx?: TransactionContext
+  ): Promise<{ id: string } | null>;
+}
+
+interface PrepSessionRepository extends Pick<CoachingEngagementRepositoryPort, "findSessionById"> {
+  lockInvoiceIssuance(scope: EngagementScope, tx: TransactionContext): Promise<void>;
+}
+
+interface PrepArtifactDownload {
+  createSignedDownloadAttachment(input: {
+    tenantId: string;
+    documentId: string;
+    filename: string;
+  }): Promise<{ path: string }>;
+}
+
 export class PaidCoachingPrepAccess {
   constructor(
-    private readonly checkouts: CoachingBookingCheckoutStore,
-    private readonly bookings: CoachingBookingHolds,
-    private readonly repo: PrismaCoachingEngagementRepositoryAdapter,
-    private readonly artifacts: CoachingArtifactService
+    private readonly checkouts: PrepCheckoutQuery,
+    private readonly bookings: PrepBookingQuery,
+    private readonly repo: PrepSessionRepository,
+    private readonly artifacts: PrepArtifactDownload
   ) {}
 
   async download(clientPartyId: string, sessionId: string, context: UseCaseContext) {
@@ -36,17 +65,11 @@ export class PaidCoachingPrepAccess {
     return { url: attachment.path };
   }
 
-  lock(
-    scope: { tenantId: string; workspaceId: string; engagementId: string },
-    tx: TransactionContext
-  ) {
+  lock(scope: EngagementScope, tx: TransactionContext) {
     return this.repo.lockInvoiceIssuance(scope, tx);
   }
 
-  async resolve(
-    scope: { tenantId: string; workspaceId: string; engagementId: string },
-    tx?: TransactionContext
-  ) {
+  async resolve(scope: EngagementScope, tx?: TransactionContext) {
     const checkout = await this.checkouts.getByEngagement(scope, tx);
     if (!checkout) {
       return { kind: "legacy" } as const;

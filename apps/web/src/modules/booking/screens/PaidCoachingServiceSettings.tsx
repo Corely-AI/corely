@@ -349,7 +349,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
                       id="coaching-prep-hours"
                       required
                       type="number"
-                      min={0}
+                      min={1}
                       max={720}
                       value={
                         Number.isNaN(prepDraft.hoursBeforeSession)
