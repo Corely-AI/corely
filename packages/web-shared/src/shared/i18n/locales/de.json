@@ -5337,6 +5337,25 @@
       "none": "Keine",
       "required-tags": "Erforderliche Tags"
     },
+    "booking-paid-coaching-settings": {
+      "title": "Bezahltes Einzelcoaching",
+      "private-first": "Speichern Sie die Dienstleistung als inaktiv, um ein privates Coaching-Angebot einzurichten.",
+      "private-preview": "Dieses Angebot ist privat. Prüfen Sie die Dauer, den Preis und die Unterschriftsbedingungen vor der Freigabe.",
+      "loading": "Coaching-Einstellungen werden geladen …",
+      "load-error": "Coaching-Einstellungen konnten nicht geladen werden.",
+      "resource": "Coaching-Ressource",
+      "template": "Corely Sign-Vorlage",
+      "choose": "Option auswählen",
+      "revision": "Veröffentlichte Vorlagenversion",
+      "deadline": "Unterschriftsfrist (Minuten vor Beginn)",
+      "consent": "Einwilligungstext für Kunden",
+      "auto-send": "Vereinbarung nach Zahlungseingang senden",
+      "full-refund": "Für eine versäumte Unterschriftsfrist ist eine vollständige Erstattung vorgesehen.",
+      "invalid": "Prüfen Sie Ressource, Vorlagenversion, Frist und Einwilligungstext.",
+      "save-error": "Coaching-Einstellungen konnten nicht gespeichert werden.",
+      "saved": "Coaching-Einstellungen gespeichert.",
+      "save": "Coaching-Einstellungen speichern"
+    },
     "booking-serviceeditorpage": {
       "service-deleted": "Dienst gelöscht",
       "configure-duration-buffers-pricing": "Konfigurieren Sie Dauer, Puffer, Preise und erforderliche Ressourcen.",

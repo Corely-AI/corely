@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import type {
   ServiceRepositoryPort,
   ServiceFilters,
@@ -57,8 +58,12 @@ export class PrismaServiceRepoAdapter implements ServiceRepositoryPort {
     return this.mapToDomain(created);
   }
 
-  async findById(id: string, tenantId: string): Promise<ServiceOffering | null> {
-    const row = await this.prisma.bookingServiceOffering.findUnique({
+  async findById(
+    id: string,
+    tenantId: string,
+    tx?: TransactionContext
+  ): Promise<ServiceOffering | null> {
+    const row = await getPrismaClient(this.prisma, tx).bookingServiceOffering.findUnique({
       where: { id, tenantId },
     });
     return row ? this.mapToDomain(row) : null;
@@ -99,8 +104,8 @@ export class PrismaServiceRepoAdapter implements ServiceRepositoryPort {
     };
   }
 
-  async update(service: ServiceOffering): Promise<ServiceOffering> {
-    const updated = await this.prisma.bookingServiceOffering.update({
+  async update(service: ServiceOffering, tx?: TransactionContext): Promise<ServiceOffering> {
+    const updated = await getPrismaClient(this.prisma, tx).bookingServiceOffering.update({
       where: { id: service.id, tenantId: service.tenantId },
       data: {
         name: service.name,

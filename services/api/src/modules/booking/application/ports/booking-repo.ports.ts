@@ -52,14 +52,14 @@ export interface ServicePage {
 
 export interface ServiceRepositoryPort {
   create(service: ServiceOffering): Promise<ServiceOffering>;
-  findById(id: string, tenantId: string): Promise<ServiceOffering | null>;
+  findById(id: string, tenantId: string, tx?: TransactionContext): Promise<ServiceOffering | null>;
   findMany(
     tenantId: string,
     filters: ServiceFilters,
     page: number,
     pageSize: number
   ): Promise<ServicePage>;
-  update(service: ServiceOffering): Promise<ServiceOffering>;
+  update(service: ServiceOffering, tx?: TransactionContext): Promise<ServiceOffering>;
   delete(id: string, tenantId: string): Promise<void>;
 }
 

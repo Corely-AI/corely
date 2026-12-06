@@ -34,6 +34,7 @@ import { TemplateDraftAccessService } from "./application/services/template-draf
 import { TemplateRevisionWriter } from "./application/services/template-revision-writer.service";
 import { CeremonyTransitionsService } from "./application/services/ceremony-transitions.service";
 import { SignAccessService } from "./application/services/sign-access.service";
+import { GetPublishedSingleSignerTemplateUseCase } from "./application/use-cases/get-published-single-signer-template.usecase";
 import { SignArtifactEngine } from "./application/ports/sign-artifact-engine";
 import { PdfArtifactEngine } from "./infrastructure/pdf/pdf-artifact-engine";
 import {
@@ -71,6 +72,7 @@ import { SignTemplatesController } from "./adapters/http/sign-templates.controll
     forwardRef(() => PlatformModule),
   ],
   exports: [
+    GetPublishedSingleSignerTemplateUseCase,
     CreateSignRequestDraftUseCase,
     DeliverSignInvitationUseCase,
     ExpireSignRequestsUseCase,
@@ -84,6 +86,7 @@ import { SignTemplatesController } from "./adapters/http/sign-templates.controll
     SignRequestsController,
   ],
   providers: [
+    GetPublishedSingleSignerTemplateUseCase,
     SignAccessService,
     AcceptSignRequestUseCase,
     ArchiveSignTemplateUseCase,

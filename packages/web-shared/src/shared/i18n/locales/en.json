@@ -5390,6 +5390,25 @@
       "none": "None",
       "required-tags": "Required tags"
     },
+    "booking-paid-coaching-settings": {
+      "title": "Paid 1:1 coaching",
+      "private-first": "Save the service as inactive to configure a private paid coaching offer.",
+      "private-preview": "This offer is private. Review the saved duration, price and signing terms before sharing.",
+      "loading": "Loading coaching settings…",
+      "load-error": "Could not load coaching settings.",
+      "resource": "Coach resource",
+      "template": "Corely Sign template",
+      "choose": "Choose an option",
+      "revision": "Published template revision",
+      "deadline": "Signature due (minutes before start)",
+      "consent": "Client consent text",
+      "auto-send": "Send the agreement after payment is captured",
+      "full-refund": "If the client misses the signature deadline, the proposed payment policy is a full refund.",
+      "invalid": "Check the coach, template revision, deadline and consent text.",
+      "save-error": "Could not save coaching settings.",
+      "saved": "Paid coaching settings saved.",
+      "save": "Save coaching settings"
+    },
     "booking-serviceeditorpage": {
       "service-deleted": "Service deleted",
       "configure-duration-buffers-pricing": "Configure duration, buffers, pricing, and required resources.",
