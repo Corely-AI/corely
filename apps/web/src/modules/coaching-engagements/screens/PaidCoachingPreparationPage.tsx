@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   GetCoachingPrepFormOutputSchema,
@@ -7,12 +7,15 @@ import {
 } from "@corely/contracts";
 import { Button, Input, Label, Textarea } from "@corely/ui";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
 
 type Answer = string | boolean | string[];
 type Question = CoachingPublicQuestionnaire["questions"][number];
 
-const endpoint = (sessionId: string, token: string) =>
-  "/api/coaching/public/prep/" + encodeURIComponent(sessionId) + "/" + encodeURIComponent(token);
+const endpoint = (sessionId: string) =>
+  defaultApiBaseUrl.replace(/\/$/, "") +
+  "/coaching/public/prep-form/" +
+  encodeURIComponent(sessionId);
 
 function PreparationField({
   question,
@@ -116,25 +119,43 @@ function PreparationField({
 
 export default function PaidCoachingPreparationPage() {
   const uiCopy = useUiCopy("ui.coaching-preparation");
-  const { sessionId = "", token = "" } = useParams();
+  const { sessionId = "", legacyToken = "" } = useParams();
+  const { hash } = useLocation();
+  const token = hash.slice(1) || legacyToken;
+  const available = Boolean(sessionId && token);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const form = useQuery({
     queryKey: ["paid-coaching-preparation", sessionId, token],
+    enabled: available,
+    gcTime: 0,
+    meta: { persist: false },
     retry: false,
     queryFn: async () => {
-      const response = await fetch(endpoint(sessionId, token), { cache: "no-store" });
-      if (!response.ok) throw new Error("Preparation form unavailable");
+      const response = await fetch(endpoint(sessionId) + "/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) {
+        throw new Error("Preparation form unavailable");
+      }
       return GetCoachingPrepFormOutputSchema.parse(await response.json()).questionnaire;
     },
   });
   const submission = useMutation({
     mutationFn: async () => {
-      const response = await fetch(endpoint(sessionId, token), {
+      const response = await fetch(endpoint(sessionId) + "/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ token, answers }),
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
       });
-      if (!response.ok) throw new Error("Preparation submission unavailable");
+      if (!response.ok) {
+        throw new Error("Preparation submission unavailable");
+      }
     },
   });
   const requiredChoicesMissing = form.data?.questions.some((question) => {
@@ -149,8 +170,8 @@ export default function PaidCoachingPreparationPage() {
   return (
     <main className="mx-auto min-h-screen max-w-xl px-5 py-10 sm:px-8">
       <meta name="referrer" content="no-referrer" />
-      {form.isPending && <p role="status">{uiCopy("loading")}</p>}
-      {form.isError && <p role="alert">{uiCopy("unavailable")}</p>}
+      {available && form.isPending && <p role="status">{uiCopy("loading")}</p>}
+      {(!available || form.isError) && <p role="alert">{uiCopy("unavailable")}</p>}
       {form.data && (
         <section>
           <h1 className="text-2xl font-semibold">{form.data.title}</h1>

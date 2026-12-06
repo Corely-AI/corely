@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { COACHING_EVENTS } from "@corely/contracts";
 import {
   AUDIT_PORT,
   CLOCK_PORT_TOKEN,
@@ -7,6 +8,7 @@ import {
   type AuditPort,
   type ClockPort,
   type OutboxPort,
+  type TransactionContext,
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import { CoachingBookingHolds, CreateBookingUseCase } from "../../booking/public";
@@ -16,6 +18,7 @@ import {
   GetSignRequestProgressUseCase,
   signedArtifactOwner,
 } from "../../sign/public";
+import type { CoachingEngagementRecord, CoachingPaymentRecord } from "../domain/coaching.types";
 import { resolvePaidBooking } from "../domain/paid-booking-resolution";
 import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
@@ -28,6 +31,13 @@ interface Scope {
   tenantId: string;
   workspaceId: string;
   engagementId: string;
+}
+
+interface ProviderRefund {
+  paymentId: string;
+  paymentRef: string;
+  refundRef: string | null;
+  amountCents: number;
 }
 
 export const PAID_BOOKING_CONFIRMED = "coaching.booking.confirmed.v1";
@@ -64,7 +74,19 @@ export class PaidCoachingBookingResolution {
     return this.repo.findDuePaidBookings(this.clock.now(), 100);
   }
 
-  async resolve(scope: Scope, completedRequestId?: string) {
+  resolve(scope: Scope, completedRequestId?: string) {
+    return this.reconcile(scope, completedRequestId);
+  }
+
+  reconcileProviderRefund(scope: Scope, providerRefund: ProviderRefund) {
+    return this.reconcile(scope, undefined, providerRefund);
+  }
+
+  private async reconcile(
+    scope: Scope,
+    completedRequestId?: string,
+    providerRefund?: ProviderRefund
+  ) {
     const { tenantId, workspaceId, engagementId } = scope;
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lockInvoiceIssuance(scope, tx);
@@ -80,7 +102,7 @@ export class PaidCoachingBookingResolution {
       );
       if (
         !engagement ||
-        engagement.contractStatus !== "pending" ||
+        (!providerRefund && engagement.contractStatus !== "pending") ||
         engagement.paymentStatus !== "captured" ||
         engagement.clientPartyId !== checkout.clientPartyId
       ) {
@@ -88,6 +110,18 @@ export class PaidCoachingBookingResolution {
       }
       const payment = await this.repo.findLatestPaymentByEngagement(tenantId, engagementId, tx);
       if (!payment || payment.workspaceId !== workspaceId || payment.status !== "captured") {
+        return;
+      }
+      if (
+        providerRefund &&
+        (providerRefund.paymentId !== payment.id ||
+          providerRefund.paymentRef !== payment.providerPaymentRef ||
+          providerRefund.amountCents !== payment.amountCents)
+      ) {
+        return;
+      }
+      if (providerRefund && engagement.contractStatus !== "pending") {
+        await this.persistRefund(scope, payment, providerRefund, engagement, tx);
         return;
       }
 
@@ -107,16 +141,20 @@ export class PaidCoachingBookingResolution {
       if (completedRequestId && requestId !== completedRequestId) {
         return;
       }
-      const agreement = requestId
-        ? await this.sign.workflowSnapshot({ tenantId, workspaceId, requestId }, tx)
-        : null;
+      const agreement =
+        requestId && !providerRefund
+          ? await this.sign.workflowSnapshot({ tenantId, workspaceId, requestId }, tx)
+          : null;
       const now = this.clock.now();
-      const resolution = resolvePaidBooking({
-        now,
-        signatureDeadline: new Date(checkout.signatureDeadline),
-        hold: hold ?? { status: "EXPIRED", expiresAt: now },
-        agreement,
-      });
+      const resolution =
+        providerRefund && hold?.status !== "CONFIRMED"
+          ? "release"
+          : resolvePaidBooking({
+              now,
+              signatureDeadline: new Date(checkout.signatureDeadline),
+              hold: hold ?? { status: "EXPIRED", expiresAt: now },
+              agreement,
+            });
 
       if (
         resolution === "confirm" &&
@@ -195,14 +233,19 @@ export class PaidCoachingBookingResolution {
           },
           tx
         );
-        await this.outbox.enqueue(
-          {
-            tenantId,
-            eventType: PAID_BOOKING_RELEASED,
-            payload: { workspaceId, engagementId, paymentId: payment.id },
-          },
-          tx
-        );
+        if (!providerRefund) {
+          await this.outbox.enqueue(
+            {
+              tenantId,
+              eventType: PAID_BOOKING_RELEASED,
+              payload: { workspaceId, engagementId, paymentId: payment.id },
+            },
+            tx
+          );
+        }
+      }
+      if (providerRefund) {
+        await this.persistRefund(scope, payment, providerRefund, engagement, tx);
       }
     });
   }
@@ -256,32 +299,70 @@ export class PaidCoachingBookingResolution {
       if (current?.status !== "captured") {
         return;
       }
-      const now = this.clock.now();
-      await this.repo.updatePayment(
+      await this.persistRefund(
+        scope,
+        current,
         {
-          ...current,
-          status: "refunded",
-          refundedAmountCents: refund.refundedAmountCents ?? current.amountCents,
-          providerRefundRef: refund.refundRef,
-          failureCode: null,
-          failureMessage: null,
-          refundedAt: now,
-          updatedAt: now,
+          refundRef: refund.refundRef,
+          amountCents: refund.refundedAmountCents ?? current.amountCents,
         },
-        tx
-      );
-      await this.audit.log(
-        {
-          tenantId,
-          userId: "system",
-          action: "coaching.payment.refunded",
-          entityType: "CoachingPayment",
-          entityId: paymentId,
-          metadata: { engagementId, refundRef: refund.refundRef, invoiceId: engagement.invoiceId },
-        },
+        engagement,
         tx
       );
     });
+  }
+
+  private async persistRefund(
+    scope: Scope,
+    payment: CoachingPaymentRecord,
+    receipt: Pick<ProviderRefund, "refundRef" | "amountCents">,
+    engagement: Pick<CoachingEngagementRecord, "invoiceId" | "status">,
+    tx: TransactionContext
+  ) {
+    const now = this.clock.now();
+    const refundRef = receipt.refundRef ?? payment.providerRefundRef;
+    await this.repo.updatePayment(
+      {
+        ...payment,
+        status: "refunded",
+        refundedAmountCents: receipt.amountCents,
+        providerRefundRef: refundRef,
+        failureCode: null,
+        failureMessage: null,
+        refundedAt: now,
+        updatedAt: now,
+      },
+      tx
+    );
+    await this.repo.createTimelineEntry(
+      {
+        id: "paid-booking-refund-" + payment.id,
+        ...scope,
+        eventType: COACHING_EVENTS.PAYMENT_REFUNDED,
+        stateFrom: engagement.status,
+        stateTo: engagement.status,
+        actorUserId: null,
+        metadata: {
+          paymentId: payment.id,
+          refundRef,
+          refundedAmountCents: receipt.amountCents,
+        },
+        occurredAt: now,
+        createdAt: now,
+      },
+      tx
+    );
+    await this.audit.log(
+      {
+        tenantId: scope.tenantId,
+        userId: "system",
+        action: "coaching.payment.refunded",
+        entityType: "CoachingPayment",
+        entityId: payment.id,
+        metadata: { engagementId: scope.engagementId, refundRef, invoiceId: engagement.invoiceId },
+      },
+      tx
+    );
   }
 
   private async updateRefundAttention(

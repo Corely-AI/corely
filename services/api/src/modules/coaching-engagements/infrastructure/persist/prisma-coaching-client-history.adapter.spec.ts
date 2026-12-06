@@ -113,9 +113,34 @@ describe("coaching client history", () => {
       },
     });
     get.mockResolvedValue({ status: "EXPIRED", confirmedBookingId: null });
+    findFirst.mockReset().mockResolvedValueOnce(next).mockResolvedValueOnce(null);
     expect(await history.execute("party", 1, context)).toMatchObject({
       value: { nextAppointment: null, appointments: [{ status: "released" }] },
     });
+  });
+
+  it("finds the next appointment after a released Booking hold", async () => {
+    const { history, findFirst, findMany, getByEngagement, get } = setup();
+    const later = { ...next, id: "session-later", engagement: { ...next.engagement, id: "later" } };
+    findFirst.mockResolvedValueOnce(next).mockResolvedValueOnce(later);
+    findMany.mockResolvedValue([next, later]);
+    getByEngagement.mockImplementation(async ({ engagementId }) =>
+      engagementId === next.engagement.id
+        ? { bookingHoldId: "released", signatureDeadline: "2026-12-03T10:00:00Z" }
+        : null
+    );
+    get.mockResolvedValue({ status: "EXPIRED" });
+
+    expect(await history.execute("party", 1, context)).toMatchObject({
+      value: {
+        nextAppointment: { sessionId: "session-later" },
+        appointments: [{ sessionId: next.id, status: "released" }, { sessionId: later.id }],
+      },
+    });
+    expect(findFirst.mock.calls[1][0].where.OR).toEqual([
+      { startAt: { gt: next.startAt } },
+      { startAt: next.startAt, id: { gt: next.id } },
+    ]);
   });
 
   it("returns an empty result without exposing another coach's appointments", async () => {

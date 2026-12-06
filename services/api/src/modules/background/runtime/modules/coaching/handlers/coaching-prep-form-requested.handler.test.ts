@@ -174,7 +174,7 @@ describe("PrepFormDispatchService", () => {
     expect(sendEmail.mock.calls[0]).toEqual(sendEmail.mock.calls[1]);
     expect(sendEmail.mock.calls[0][0]).toMatchObject({
       subject: "Preparation",
-      html: '<h2>Preparation</h2><p>Questions &lt;for&gt; you.</p><p><a href="https://app.example.test/coaching/prep/session-1/stable-token">Open preparation form</a></p>',
+      html: '<h2>Preparation</h2><p>Questions &lt;for&gt; you.</p><p><a href="https://app.example.test/coaching/prep/session-1#stable-token">Open preparation form</a></p>',
       idempotencyKey: "coaching-prep-request:session-1",
     });
     expect(repo.createTimelineEntry).toHaveBeenCalledTimes(1);

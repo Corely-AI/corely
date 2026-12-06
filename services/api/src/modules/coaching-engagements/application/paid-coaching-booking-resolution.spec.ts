@@ -218,6 +218,29 @@ describe("paid booking workflow", () => {
     );
   });
 
+  it("atomically releases a pending hold on a full provider refund without refunding twice", async () => {
+    const { service, booking, holds, sign, expire, payment, engagement, outbox, tx } = fixture();
+    const refund = {
+      paymentId: payment.id,
+      paymentRef: payment.providerPaymentRef!,
+      refundRef: "provider-refund",
+      amountCents: payment.amountCents,
+    };
+    await service.reconcileProviderRefund(scope, refund);
+    await service.reconcileProviderRefund(scope, refund);
+    expect(holds.cancel).toHaveBeenCalledTimes(1);
+    expect(holds.cancel).toHaveBeenCalledWith(holdScope, tx);
+    expect(expire.closeBoundRequest).toHaveBeenCalledTimes(1);
+    expect(engagement.contractStatus).toBe("failed");
+    expect(payment.status).toBe("refunded");
+    expect(payment.providerRefundRef).toBe("provider-refund");
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+
+    sign.workflowSnapshot.mockResolvedValue({ acceptedAt: receivedBeforeDeadline, artifactSha256 });
+    await service.resolve(scope, requestId);
+    expect(booking.confirmCoachingHold).not.toHaveBeenCalled();
+  });
+
   it("ignores completion for a request outside the canonical hold binding", async () => {
     const { service, outbox, sign, booking } = fixture();
     await service.resolve(scope, "unrelated-sign-request");

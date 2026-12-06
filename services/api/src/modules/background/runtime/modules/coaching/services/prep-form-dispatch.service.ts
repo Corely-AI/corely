@@ -98,7 +98,7 @@ export class PrepFormDispatchService {
       }
       const formUrl = buildAbsoluteUrl(
         this.env.WEB_BASE_URL ?? this.env.API_BASE_URL ?? "http://localhost:5173",
-        "/coaching/prep/" + encodeURIComponent(session.id) + "/" + encodeURIComponent(token)
+        "/coaching/prep/" + encodeURIComponent(session.id) + "#" + encodeURIComponent(token)
       );
       const { emailSubject, emailBody, hoursBeforeSession } = access.config;
       const message = buildEmailMessage({

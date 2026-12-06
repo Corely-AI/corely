@@ -18,6 +18,7 @@ import {
   type RefundCoachingPaymentInput,
   type RefundCoachingPaymentOutput,
 } from "@corely/contracts";
+import type { CoachingBookingCheckoutStore } from "../../infrastructure/persist/coaching-booking-checkout.store";
 import { canManageEngagement } from "../../domain/coaching-state.machine";
 import { toCoachingPaymentDto } from "../mappers/coaching-dto.mapper";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
@@ -35,6 +36,7 @@ export class RefundCoachingPaymentUseCase extends BaseUseCase<
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
       audit: AuditPort;
+      checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">;
     }
   ) {
     super({ logger: deps.logger });
@@ -58,6 +60,19 @@ export class RefundCoachingPaymentUseCase extends BaseUseCase<
     }
     if (!canManageEngagement(engagement, { userId: ctx.userId, roles: ctx.roles })) {
       return err(new ForbiddenError("Not authorized to manage this engagement"));
+    }
+
+    if (
+      engagement.contractStatus !== "signed" &&
+      (await this.deps.checkouts.getByEngagement({
+        tenantId: ctx.tenantId,
+        workspaceId: ctx.workspaceId,
+        engagementId: engagement.id,
+      }))
+    ) {
+      return err(
+        new ConflictError("Refunds for unconfirmed paid bookings follow the Booking policy.")
+      );
     }
 
     const payment = input.paymentId
