@@ -5,11 +5,15 @@ description: "Importa horas de Clockify, revisa correcciones y exporta los meses
 
 Corely Time está disponible en los espacios de trabajo donde está habilitado. Cada empleado revisa sus registros. Las personas autorizadas conectan Clockify, resuelven solicitudes de corrección, aprueban meses y exportan las horas para el sistema de nóminas externo.
 
+Las capturas muestran la interfaz en inglés con datos de ejemplo.
+
 ## Conectar y sincronizar Clockify
 
 1. Comprueba que los perfiles del personal en People estén vinculados a las cuentas de Corely correspondientes.
 2. Abre **Fuentes de tiempo**. Introduce el ID del espacio de trabajo de Clockify, la región de datos y una clave de API con acceso de lectura. Selecciona **Guardar conexión** y después **Probar conexión**.
 3. Vincula cada perfil con su usuario de Clockify y selecciona **Sincronizar ahora**. La sincronización manual abarca el mes actual y el anterior. Si es parcial, comprueba los usuarios omitidos y vuelve a intentarlo después de resolver el problema.
+
+![Conexión de Clockify y vinculación del personal](/images/time/en-clockify-sources.png)
 
 ## Revisar y corregir tus registros
 
@@ -17,14 +21,20 @@ Abre **Mi tiempo**, selecciona el mes y revisa el tiempo trabajado, los descanso
 
 Selecciona **Solicitar corrección** para cambiar un registro o pedir que se excluya de los totales. Usa **Añadir intervalo que falta** para un intervalo que falta. Indica las horas en la zona mostrada y explica el motivo. El cambio surte efecto después de aprobarse. La persona solicitante y quienes tienen permiso para revisar pueden ver el motivo y la nota de decisión. El registro original permanece en el historial.
 
+![Formulario de corrección de un registro existente](/images/time/en-request-correction.png)
+
 ## Revisar y aprobar un mes
 
 En **Revisión de tiempo**, selecciona la persona y el mes y resuelve las correcciones pendientes. Otra persona autorizada debe aprobar tus solicitudes y tu propio mes.
 
 Resuelve bloqueos, como temporizadores activos o intervalos no válidos. Revisa y confirma avisos de solapamientos o descansos fuera de la jornada. Selecciona **Aprobar mes** o devuelve el mes con una nota. Los cambios en las horas aprobadas y las nuevas alertas relevantes pueden reabrir el mes.
 
+![Revisión del mes tras confirmar los avisos](/images/time/en-review-month.png)
+
 ## Exportar las horas aprobadas
 
 Abre **Exportaciones de tiempo**, selecciona el mes y las aprobaciones listas, elige **Crear exportación** y descarga el CSV con las horas de trabajo y descanso. Calcula la nómina y las horas extra en el sistema receptor.
+
+![Mes aprobado y listo para exportar a CSV](/images/time/en-export-ready.png)
 
 Tras aprobar de nuevo, el ajuste contiene las diferencias con respecto a la exportación anterior. Si un cambio de zona desplaza horas ya exportadas, sigue el enlace a la persona y el mes de origen. Entrega ese ajuste antes del archivo del mes de destino. Si Corely exporta juntos varios meses vinculados, entrega sus archivos en conjunto. Si está disponible **Exportar reversión**, acuerda la reversión temporal con el destinatario y entrégala antes de las horas de sustitución.

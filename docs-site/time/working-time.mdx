@@ -5,11 +5,15 @@ description: "Import Clockify hours, review corrections, and export approved mon
 
 Corely Time is available in workspaces where it has been enabled. Employees review their own entries. Authorized staff connect Clockify, decide corrections, approve months, and export time for an external payroll process.
 
+Screenshots use sample data.
+
 ## Connect and sync Clockify
 
 1. Check that staff profiles exist in People and are linked to the corresponding Corely accounts.
 2. Open **Time sources**. Enter the Clockify workspace ID, data region, and an API key with read access. Select **Save connection**, then **Test connection**.
 3. Link each staff profile to its Clockify user and select **Sync now**. The manual import covers the current and previous month. After a partial sync, check which users were skipped and retry when the issue is resolved.
+
+![Clockify connection settings and staff links](/images/time/en-clockify-sources.png)
 
 ## Review and correct your entries
 
@@ -17,14 +21,20 @@ Open **My time** and select a month. Check work, breaks, and flags. An entry bel
 
 Select **Request correction** on an existing entry to adjust it or ask to exclude it from totals. Use **Add missing interval** for a missing entry. Enter times in the displayed time zone and give a reason. The change takes effect after approval. The requester and authorized reviewers can see the reason and decision note. The history preserves the original entry.
 
+![Correction request form for an existing time entry](/images/time/en-request-correction.png)
+
 ## Review and approve a month
 
 Open **Time review**, select a staff member and month, and decide pending correction requests. Another authorized person must approve your own requests and monthly period.
 
 Resolve blockers such as running timers or invalid intervals. Review and acknowledge warnings such as overlaps or breaks outside work. Select **Approve month** or return the month with a note. Changes to approved time or new relevant warnings can reopen a month for review.
 
+![Monthly review with acknowledged warnings and approval available](/images/time/en-review-month.png)
+
 ## Export approved time
 
 Open **Time exports**, select a month and the approvals ready to export, then choose **Create export** and download the CSV. It contains working and break times. Calculate pay and overtime in the receiving system.
+
+![Approved month selected and ready to export](/images/time/en-export-ready.png)
 
 After reapproval, an adjustment export contains the changes against the previous export. If a time-zone change moves hours that were already exported, follow the link to the original staff member and month. Deliver that adjustment before the destination export. When Corely exports linked months together, deliver their CSVs together. If **Export offset** is available, coordinate the temporary reversal with the recipient and deliver it before the replacement hours.
