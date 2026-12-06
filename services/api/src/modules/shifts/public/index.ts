@@ -92,3 +92,15 @@ export {
   shiftMatchesRequirement,
 } from "../domain/roster-coverage";
 export { assignShift, unassignShift } from "../domain/shift-assignment";
+// SHIFT-04: the port Requests uses to validate, describe and apply claims and swaps.
+export {
+  ShiftChangeRequestsService,
+  type ShiftRequestApplication,
+} from "../application/shift-change-requests.service";
+export {
+  ShiftRequestRejected,
+  applyShiftRequest,
+  assertApplicable,
+  shiftProposalAssignments,
+  type ShiftRequestAssignment,
+} from "../domain/shift-change-request";

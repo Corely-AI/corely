@@ -44,6 +44,10 @@ import { SHIFTS_STAFF_AVAILABILITY } from "./application/ports/shifts-staff-avai
 import { RosterCoverageUseCase } from "./application/roster-coverage.usecase";
 import { ShiftAssignmentsUseCase } from "./application/shift-assignments.usecase";
 import { ShiftConflictService } from "./application/shift-conflict.service";
+// SHIFT-04: open-shift claims and swaps reviewed through Requests.
+import { MyShiftRequestsController } from "./adapters/http/my-shift-requests.controller";
+import { MyShiftRequestsUseCase } from "./application/my-shift-requests.usecase";
+import { ShiftChangeRequestsService } from "./application/shift-change-requests.service";
 
 /**
  * Corely Shifts domain module. Stores roster records in ext.kv and references People staff by id;
@@ -60,6 +64,7 @@ import { ShiftConflictService } from "./application/shift-conflict.service";
     MyShiftsController,
     RosterBookingController,
     RosterCoverageController,
+    MyShiftRequestsController,
   ],
   providers: [
     ExtShiftsRepositoryAdapter,
@@ -90,6 +95,8 @@ import { ShiftConflictService } from "./application/shift-conflict.service";
     RosterCoverageUseCase,
     CoverageSettingsUseCase,
     ShiftAssignmentsUseCase,
+    MyShiftRequestsUseCase,
+    ShiftChangeRequestsService,
   ],
   exports: [
     SHIFTS_REPOSITORY,
@@ -104,6 +111,7 @@ import { ShiftConflictService } from "./application/shift-conflict.service";
     ShiftsPublicationNotifier,
     ShiftConflictService,
     RosterCoverageUseCase,
+    ShiftChangeRequestsService,
   ],
 })
 export class ShiftsModule {}

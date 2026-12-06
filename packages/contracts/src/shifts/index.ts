@@ -7,3 +7,4 @@ export * from "./publication-changes.schema";
 export * from "./settings.schema";
 export * from "./self-schedule.schema";
 export * from "./coverage.schema";
+export * from "./shift-requests.schema";
