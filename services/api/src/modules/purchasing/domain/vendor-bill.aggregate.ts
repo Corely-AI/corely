@@ -6,6 +6,7 @@ import type {
   VendorBillStatus,
   BillPayment,
 } from "./purchasing.types";
+import { activeBillPayments } from "./purchasing.types";
 
 export class VendorBillAggregate {
   id: string;
@@ -241,6 +242,19 @@ export class VendorBillAggregate {
     this.touch(now);
   }
 
+  /**
+   * Voids a posted bill whose journal has been reversed. Every payment must have been reversed
+   * first; reversed payments stay on the bill for the audit trail.
+   */
+  voidPostedByReversal(voidedAt: Date, now: Date) {
+    if (this.status !== "POSTED" || this.hasActivePayments()) {
+      throw new Error("Only posted vendor bills without payments can be corrected by reversal");
+    }
+    this.status = "VOID";
+    this.voidedAt = voidedAt;
+    this.touch(now);
+  }
+
   addPayment(payment: BillPayment, now: Date) {
     if (this.status !== "POSTED" && this.status !== "PARTIALLY_PAID") {
       throw new Error("Payments can only be recorded on posted vendor bills");
@@ -253,6 +267,45 @@ export class VendorBillAggregate {
       this.status = "PARTIALLY_PAID";
     }
     this.touch(now);
+  }
+
+  /** Marks a payment as reversed after its journal was reversed and restores the bill balance. */
+  reversePayment(
+    paymentId: string,
+    reversal: { reversedAt: Date; reversalJournalEntryId: string; reason: string },
+    now: Date
+  ) {
+    if (this.status !== "PAID" && this.status !== "PARTIALLY_PAID") {
+      throw new Error("Payments can only be reversed on paid or partially paid vendor bills");
+    }
+    const payment = this.payments.find((candidate) => candidate.id === paymentId);
+    if (!payment) {
+      throw new Error("The payment does not belong to this vendor bill");
+    }
+    if (payment.reversedAt) {
+      throw new Error("The payment has already been reversed");
+    }
+    this.payments = this.payments.map((candidate) =>
+      candidate.id === paymentId
+        ? {
+            ...candidate,
+            reversedAt: reversal.reversedAt,
+            reversalJournalEntryId: reversal.reversalJournalEntryId,
+            reversalReason: reversal.reason,
+          }
+        : candidate
+    );
+    this.recalculateTotals();
+    if (!this.hasActivePayments()) {
+      this.status = "POSTED";
+    } else {
+      this.status = this.totals.dueCents <= 0 ? "PAID" : "PARTIALLY_PAID";
+    }
+    this.touch(now);
+  }
+
+  hasActivePayments(): boolean {
+    return activeBillPayments(this.payments).length > 0;
   }
 
   setPostedJournalEntry(entryId: string, now: Date) {

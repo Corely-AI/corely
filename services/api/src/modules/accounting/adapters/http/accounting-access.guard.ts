@@ -8,6 +8,11 @@ import {
   SetMetadata,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import {
+  ACCOUNTING_PROFILE_COUNTRY,
+  ACCOUNTING_PROFILE_CURRENCY,
+  type AccountingJurisdiction,
+} from "@corely/contracts";
 import type { UseCaseContext } from "@corely/kernel";
 import { TenantEntitlementService } from "../../../platform/public";
 import {
@@ -50,6 +55,18 @@ export function getAccountingPilotContext(request: AccountingRequest) {
   return { tenantId, userId, legalEntityId };
 }
 
+function requestedProfileJurisdiction(
+  body: Record<string, unknown> | undefined
+): AccountingJurisdiction | undefined {
+  if (body?.germanProfile !== undefined) {
+    return "DE";
+  }
+  if (body?.vietnamesePilot !== undefined) {
+    return "VN";
+  }
+  return undefined;
+}
+
 @Injectable()
 export class AccountingAccessGuard implements CanActivate {
   constructor(
@@ -86,7 +103,8 @@ export class AccountingAccessGuard implements CanActivate {
     const settings = await this.settingsRepo.findByTenant(principal.tenantId);
     const boundEntityId = settings?.reportingProfile?.legalEntityId;
     const body = request.body as Record<string, unknown> | undefined;
-    const pilotSetup = mode === "setup" && body?.vietnamesePilot !== undefined;
+    const requestedJurisdiction = mode === "setup" ? requestedProfileJurisdiction(body) : undefined;
+    const pilotSetup = requestedJurisdiction !== undefined;
     const workspace = context.workspaceId
       ? await this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
           principal.tenantId,
@@ -95,7 +113,9 @@ export class AccountingAccessGuard implements CanActivate {
       : null;
 
     if (mode === "active" && !boundEntityId) {
-      throw new ForbiddenException("Set up the Vietnamese ledger before using opening balances.");
+      throw new ForbiddenException(
+        "Set up a statutory accounting ledger for this company before using opening balances."
+      );
     }
     if (context.workspaceId && (!workspace || workspace.tenantId !== principal.tenantId)) {
       throw new ForbiddenException(
@@ -110,7 +130,7 @@ export class AccountingAccessGuard implements CanActivate {
       if (legacySettings && !legacySettings.reportingProfile) {
         if (pilotSetup) {
           throw new ConflictException(
-            "This workspace already has a legacy accounting ledger. Use an approved fresh ledger for the pilot."
+            "This workspace already has a legacy accounting ledger. Use an approved fresh ledger for the statutory profile."
           );
         }
         request[accountingScope] = { ...context, tenantId: legacySettings.tenantId };
@@ -137,8 +157,10 @@ export class AccountingAccessGuard implements CanActivate {
       entity.tenantId !== principal.tenantId ||
       workspace.legalEntityId !== entity.id ||
       (boundEntityId && entity.id !== boundEntityId) ||
-      (pilotSetup &&
-        (entity.kind !== "COMPANY" || entity.countryCode !== "VN" || entity.currency !== "VND"))
+      (requestedJurisdiction &&
+        (entity.kind !== "COMPANY" ||
+          entity.countryCode !== ACCOUNTING_PROFILE_COUNTRY[requestedJurisdiction] ||
+          entity.currency !== ACCOUNTING_PROFILE_CURRENCY[requestedJurisdiction]))
     ) {
       throw new ForbiddenException("The selected legal entity cannot use this accounting ledger.");
     }

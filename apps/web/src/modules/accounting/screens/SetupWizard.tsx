@@ -25,6 +25,7 @@ import { hasPermission, useEffectivePermissions } from "@corely/web-shared/share
 import { AccountingPrerequisiteError } from "../components/accounting-prerequisite-error";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import {
+  GERMAN_ACCOUNTING_PROFILE_VERSION,
   VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
   VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
 } from "@corely/contracts";
@@ -35,7 +36,7 @@ const setupFormSchema = z.object({
   fiscalYearStartMonthDay: z.string().regex(/^\d{2}-\d{2}$/),
   periodLockingEnabled: z.boolean(),
   entryNumberPrefix: z.string().min(1),
-  template: z.enum(["minimal", "freelancer", "smallBusiness", "standard", "vnTt133"]),
+  template: z.enum(["minimal", "freelancer", "smallBusiness", "standard", "vnTt133", "deSkr03"]),
 });
 
 type SetupFormData = z.infer<typeof setupFormSchema>;
@@ -50,7 +51,16 @@ export const SetupWizard: FC = () => {
   const { activeWorkspace } = useWorkspace();
   const permissions = useEffectivePermissions();
   const setupMutation = useSetupAccounting();
-  const [confirmedEntityId, setConfirmedEntityId] = useState<string>();
+  const [confirmation, setConfirmation] = useState<{ entityId: string; year: number }>();
+  // Derived on every render so the choices follow a year rollover while the app stays open.
+  // Later fiscal years open automatically when the first entry is posted in them.
+  const currentYear = new Date().getFullYear();
+  const germanFiscalYears = [currentYear - 1, currentYear];
+  const [pickedGermanFiscalYear, setGermanFiscalYear] = useState<number>();
+  const germanFiscalYear =
+    pickedGermanFiscalYear !== undefined && germanFiscalYears.includes(pickedGermanFiscalYear)
+      ? pickedGermanFiscalYear
+      : currentYear;
 
   const form = useForm<SetupFormData>({
     resolver: zodResolver(setupFormSchema),
@@ -63,20 +73,31 @@ export const SetupWizard: FC = () => {
     },
   });
 
-  const pilotSelected = form.watch("template") === "vnTt133";
+  const selectedTemplate = form.watch("template");
+  const pilotSelected = selectedTemplate === "vnTt133";
+  const germanSelected = selectedTemplate === "deSkr03";
+  const profileSelected = pilotSelected || germanSelected;
   const canUsePilot = Boolean(
     activeWorkspace?.kind === "COMPANY" &&
     activeWorkspace.countryCode === "VN" &&
     activeWorkspace.currency === "VND" &&
     activeWorkspace.legalEntityId
   );
-  const pilotConfirmed = Boolean(
-    activeWorkspace?.legalEntityId && activeWorkspace.legalEntityId === confirmedEntityId
+  const canUseGerman = Boolean(
+    activeWorkspace?.kind === "COMPANY" &&
+    activeWorkspace.countryCode === "DE" &&
+    activeWorkspace.currency === "EUR" &&
+    activeWorkspace.legalEntityId
   );
+  const canUseSelectedProfile = pilotSelected ? canUsePilot : canUseGerman;
+  const confirmationYear = germanSelected ? germanFiscalYear : VIETNAMESE_ACCOUNTING_FISCAL_YEAR;
+  const profileConfirmed =
+    confirmation?.entityId === activeWorkspace?.legalEntityId &&
+    confirmation?.year === confirmationYear;
 
   const onSubmit = async (data: SetupFormData) => {
     if (data.template === "vnTt133") {
-      if (!canUsePilot || !pilotConfirmed || !activeWorkspace?.legalEntityId) {
+      if (!canUsePilot || !profileConfirmed || !activeWorkspace?.legalEntityId) {
         return;
       }
       await setupMutation.mutateAsync({
@@ -89,6 +110,26 @@ export const SetupWizard: FC = () => {
           legalEntityId: activeWorkspace.legalEntityId,
           fiscalYear: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
           profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+          accountantConfirmed: true,
+        },
+      });
+      navigate("/accounting/opening-balances");
+      return;
+    }
+    if (data.template === "deSkr03") {
+      if (!canUseGerman || !profileConfirmed || !activeWorkspace?.legalEntityId) {
+        return;
+      }
+      await setupMutation.mutateAsync({
+        baseCurrency: "EUR",
+        fiscalYearStartMonthDay: "01-01",
+        periodLockingEnabled: true,
+        entryNumberPrefix: "JE",
+        template: "standard",
+        germanProfile: {
+          legalEntityId: activeWorkspace.legalEntityId,
+          fiscalYear: germanFiscalYear,
+          profileVersion: GERMAN_ACCOUNTING_PROFILE_VERSION,
           accountantConfirmed: true,
         },
       });
@@ -125,6 +166,14 @@ export const SetupWizard: FC = () => {
       label: t("accounting.pilot.title"),
       description: t("accounting.pilot.description", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR }),
       disabled: !canUsePilot,
+      unavailable: t("accounting.pilot.unavailable"),
+    },
+    {
+      value: "deSkr03" as const,
+      label: t("accounting.germanProfile.title"),
+      description: t("accounting.germanProfile.description"),
+      disabled: !canUseGerman,
+      unavailable: t("accounting.germanProfile.unavailable"),
     },
   ];
 
@@ -173,6 +222,33 @@ export const SetupWizard: FC = () => {
                 <p>
                   {t("accounting.pilot.fixedSettings", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR })}
                 </p>
+              ) : germanSelected ? (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="german-fiscal-year">
+                      {t("accounting.germanProfile.fiscalYear")}
+                    </Label>
+                    <Select
+                      value={String(germanFiscalYear)}
+                      onValueChange={(value) => {
+                        setGermanFiscalYear(Number(value));
+                        setConfirmation(undefined);
+                      }}
+                    >
+                      <SelectTrigger id="german-fiscal-year">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {germanFiscalYears.map((year) => (
+                          <SelectItem key={year} value={String(year)}>
+                            {year}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p>{t("accounting.germanProfile.fixedSettings", { year: germanFiscalYear })}</p>
+                </div>
               ) : (
                 <>
                   <FormField
@@ -309,8 +385,8 @@ export const SetupWizard: FC = () => {
                               <p className="text-sm text-muted-foreground">
                                 {template.description}
                               </p>
-                              {template.disabled && (
-                                <p className="mt-1 text-sm">{t("accounting.pilot.unavailable")}</p>
+                              {template.disabled && "unavailable" in template && (
+                                <p className="mt-1 text-sm">{template.unavailable}</p>
                               )}
                             </Label>
                           </div>
@@ -321,27 +397,34 @@ export const SetupWizard: FC = () => {
                   </FormItem>
                 )}
               />
-              {pilotSelected && canUsePilot && (
+              {profileSelected && canUseSelectedProfile && (
                 <div className="mt-4 space-y-3 rounded-md border p-4">
                   <p>
                     {t("accounting.pilot.company", {
                       name: activeWorkspace?.legalName ?? activeWorkspace?.name,
-                      version: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+                      version: germanSelected
+                        ? GERMAN_ACCOUNTING_PROFILE_VERSION
+                        : VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
                     })}
                   </p>
                   <Label className="flex items-start gap-2">
                     <input
                       type="checkbox"
-                      checked={pilotConfirmed}
-                      onChange={(event) =>
-                        setConfirmedEntityId(
-                          event.target.checked ? activeWorkspace?.legalEntityId : undefined
-                        )
-                      }
+                      checked={profileConfirmed}
+                      onChange={(event) => {
+                        const entityId = activeWorkspace?.legalEntityId;
+                        setConfirmation(
+                          event.target.checked && entityId
+                            ? { entityId, year: confirmationYear }
+                            : undefined
+                        );
+                      }}
                     />
-                    {t("accounting.pilot.confirmAccountant", {
-                      year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
-                    })}
+                    {germanSelected
+                      ? t("accounting.germanProfile.confirmAccountant", { year: germanFiscalYear })
+                      : t("accounting.pilot.confirmAccountant", {
+                          year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+                        })}
                   </Label>
                 </div>
               )}
@@ -357,9 +440,11 @@ export const SetupWizard: FC = () => {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {pilotSelected ? (
+              {profileSelected ? (
                 <p className="text-sm">
-                  {t("accounting.pilot.next", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR })}
+                  {germanSelected
+                    ? t("accounting.germanProfile.next", { year: germanFiscalYear })
+                    : t("accounting.pilot.next", { year: VIETNAMESE_ACCOUNTING_FISCAL_YEAR })}
                 </p>
               ) : (
                 <ul className="space-y-2 text-sm">
@@ -392,7 +477,8 @@ export const SetupWizard: FC = () => {
             <Button
               type="submit"
               disabled={
-                setupMutation.isPending || (pilotSelected && (!canUsePilot || !pilotConfirmed))
+                setupMutation.isPending ||
+                (profileSelected && (!canUseSelectedProfile || !profileConfirmed))
               }
             >
               {setupMutation.isPending

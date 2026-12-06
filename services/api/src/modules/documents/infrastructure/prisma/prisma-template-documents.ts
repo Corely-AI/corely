@@ -8,23 +8,15 @@ import {
   TemplateDocuments,
   type TemplateDocumentOwner,
 } from "../../application/ports/template-documents.port";
-import { SIGN_DOCUMENT_PREFIX } from "../../domain/restricted-document";
-
-function documentId(owner: TemplateDocumentOwner) {
-  return (
-    SIGN_DOCUMENT_PREFIX +
-    createHash("sha256")
-      .update(JSON.stringify([owner.tenantId, owner.workspaceId, owner.templateId, owner.sha256]))
-      .digest("hex")
-  );
-}
+import { templateDocumentId } from "../../domain/template-document-id";
 function verify(owner: TemplateDocumentOwner, bytes: Buffer) {
   if (
     bytes.length > (owner.templateId.startsWith("signed-request/") ? 32 : 10) * 1024 * 1024 ||
     bytes.subarray(0, 5).toString("ascii") !== "%PDF-" ||
     createHash("sha256").update(bytes).digest("hex") !== owner.sha256
-  )
+  ) {
     throw Error("Template PDF integrity check failed");
+  }
 }
 @Injectable()
 export class PrismaTemplateDocuments extends TemplateDocuments {
@@ -37,7 +29,7 @@ export class PrismaTemplateDocuments extends TemplateDocuments {
   }
   async store(owner: TemplateDocumentOwner, bytes: Buffer) {
     verify(owner, bytes);
-    const id = documentId(owner);
+    const id = templateDocumentId(owner);
     const prefix = this.env.STORAGE_KEY_PREFIX ? this.env.STORAGE_KEY_PREFIX + "/" : "";
     const objectKey = prefix + "tenant/" + owner.tenantId + "/sign/" + id;
     // Content addressing makes a retry after upload-before-DB failure converge on the same bytes.
@@ -83,7 +75,7 @@ export class PrismaTemplateDocuments extends TemplateDocuments {
     });
   }
   async read(owner: TemplateDocumentOwner) {
-    const id = documentId(owner);
+    const id = templateDocumentId(owner);
     const file = await this.db.file.findFirst({
       where: {
         id,
@@ -94,7 +86,9 @@ export class PrismaTemplateDocuments extends TemplateDocuments {
         document: { status: "READY", archivedAt: null },
       },
     });
-    if (!file) return null;
+    if (!file) {
+      return null;
+    }
     const bytes = await this.storage.getObject({
       tenantId: owner.tenantId,
       objectKey: file.objectKey,

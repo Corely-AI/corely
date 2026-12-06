@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BookCoachingEngagementInputSchema } from "@corely/contracts";
 import {
   FakeIdGenerator,
   FixedClock,
@@ -335,132 +336,135 @@ describe("BookCoachingEngagementUseCase", () => {
     );
   });
 
-  it("rejects an overlapping booking when the coach already has a scheduled session", async () => {
-    const repo = new InMemoryCoachingRepo();
-    repo.engagements.push({
-      id: "eng-existing",
-      tenantId: "tenant-1",
-      workspaceId: "ws-1",
-      offerId: "offer-existing",
-      clientPartyId: "party-client-existing",
-      coachPartyId: null,
-      coachUserId: "coach-user-1",
-      locale: "en",
-      status: "confirmed",
-      paymentStatus: "captured",
-      contractStatus: "signed",
-      legalEntityId: null,
-      paymentMethodId: null,
-      invoiceId: null,
-      stripeCheckoutSessionId: null,
-      stripeCheckoutUrl: null,
-      stripePaymentIntentId: null,
-      contractAccessTokenHash: null,
-      contractRequestedAt: null,
-      contractSignedAt: null,
-      contractDraftDocumentId: null,
-      signedContractDocumentId: null,
-      latestSummary: null,
-      archivedAt: null,
-      createdAt: new Date("2026-03-20T08:00:00.000Z"),
-      updatedAt: new Date("2026-03-20T08:00:00.000Z"),
-    });
-    repo.sessions.push({
-      id: "sess-existing",
-      tenantId: "tenant-1",
-      workspaceId: "ws-1",
-      engagementId: "eng-existing",
-      status: "scheduled",
-      sequenceNo: 1,
-      startAt: new Date("2026-03-25T09:00:00.000Z"),
-      endAt: new Date("2026-03-25T10:00:00.000Z"),
-      meetingProvider: null,
-      meetingLink: null,
-      meetingIssuedAt: null,
-      prepAccessTokenHash: null,
-      prepRequestedAt: null,
-      prepSubmittedAt: null,
-      prepDocumentId: null,
-      debriefAccessTokenHash: null,
-      debriefRequestedAt: null,
-      debriefSubmittedAt: null,
-      debriefDocumentId: null,
-      completedAt: null,
-      createdAt: new Date("2026-03-20T08:00:00.000Z"),
-      updatedAt: new Date("2026-03-20T08:00:00.000Z"),
-    });
+  it.each([false, true])(
+    "rejects an overlapping session when using canonical Booking %s",
+    async (hasBookingHold) => {
+      const repo = new InMemoryCoachingRepo();
+      repo.engagements.push({
+        id: "eng-existing",
+        tenantId: "tenant-1",
+        workspaceId: "ws-1",
+        offerId: "offer-existing",
+        clientPartyId: "party-client-existing",
+        coachPartyId: null,
+        coachUserId: "coach-user-1",
+        locale: "en",
+        status: "confirmed",
+        paymentStatus: "captured",
+        contractStatus: "signed",
+        legalEntityId: null,
+        paymentMethodId: null,
+        invoiceId: null,
+        stripeCheckoutSessionId: null,
+        stripeCheckoutUrl: null,
+        stripePaymentIntentId: null,
+        contractAccessTokenHash: null,
+        contractRequestedAt: null,
+        contractSignedAt: null,
+        contractDraftDocumentId: null,
+        signedContractDocumentId: null,
+        latestSummary: null,
+        archivedAt: null,
+        createdAt: new Date("2026-03-20T08:00:00.000Z"),
+        updatedAt: new Date("2026-03-20T08:00:00.000Z"),
+      });
+      repo.sessions.push({
+        id: "sess-existing",
+        tenantId: "tenant-1",
+        workspaceId: "ws-1",
+        engagementId: "eng-existing",
+        status: "scheduled",
+        sequenceNo: 1,
+        startAt: new Date("2026-03-25T09:00:00.000Z"),
+        endAt: new Date("2026-03-25T10:00:00.000Z"),
+        meetingProvider: null,
+        meetingLink: null,
+        meetingIssuedAt: null,
+        prepAccessTokenHash: null,
+        prepRequestedAt: null,
+        prepSubmittedAt: null,
+        prepDocumentId: null,
+        debriefAccessTokenHash: null,
+        debriefRequestedAt: null,
+        debriefSubmittedAt: null,
+        debriefDocumentId: null,
+        completedAt: null,
+        createdAt: new Date("2026-03-20T08:00:00.000Z"),
+        updatedAt: new Date("2026-03-20T08:00:00.000Z"),
+      });
 
-    const customerQuery: CustomerQueryPort = {
-      getCustomerBillingSnapshot: async () => ({
-        customerPartyId: "party-client-1",
-        displayName: "Overlap Client",
-        email: "client@example.com",
-        billingEmail: "billing@example.com",
-        addressLine1: null,
-        addressLine2: null,
-        city: null,
-        postalCode: null,
-        country: null,
-        vatId: null,
-      }),
-    };
+      const customerQuery: CustomerQueryPort = {
+        getCustomerBillingSnapshot: async () => ({
+          customerPartyId: "party-client-1",
+          displayName: "Overlap Client",
+          email: "client@example.com",
+          billingEmail: "billing@example.com",
+          addressLine1: null,
+          addressLine2: null,
+          city: null,
+          postalCode: null,
+          country: null,
+          vatId: null,
+        }),
+      };
 
-    const useCase = new BookCoachingEngagementUseCase({
-      logger: new NoopLogger(),
-      repo: repo as unknown as CoachingEngagementRepositoryPort,
-      customerQuery,
-      idGenerator: new FakeIdGenerator("coach"),
-      clock: new FixedClock(new Date("2026-03-20T10:00:00.000Z")),
-      audit: new RecordingAuditPort() as any,
-      outbox: new RecordingOutboxPort() as any,
-      idempotency: new InMemoryIdempotency(),
-      uow,
-    });
+      const useCase = new BookCoachingEngagementUseCase({
+        logger: new NoopLogger(),
+        repo: repo as unknown as CoachingEngagementRepositoryPort,
+        customerQuery,
+        idGenerator: new FakeIdGenerator("coach"),
+        clock: new FixedClock(new Date("2026-03-20T10:00:00.000Z")),
+        audit: new RecordingAuditPort() as any,
+        outbox: new RecordingOutboxPort() as any,
+        idempotency: new InMemoryIdempotency(),
+        uow,
+      });
 
-    await expect(
-      useCase.execute(
-        {
-          clientPartyId: "party-client-1",
-          coachUserId: "coach-user-1",
-          locale: "en",
-          offer: {
-            title: { en: "Executive coaching" },
-            currency: "EUR",
-            priceCents: 15000,
-            sessionDurationMinutes: 60,
-            meetingType: "video",
-            availabilityRule: {
-              timezone: "Europe/Berlin",
-              weeklySlots: [{ dayOfWeek: 2, startTime: "10:00", endTime: "14:00" }],
-              blackouts: [],
-            },
-            bookingRules: {
-              minNoticeHours: 24,
-              maxAdvanceDays: 30,
-              bufferBeforeMinutes: 0,
-              bufferAfterMinutes: 0,
-            },
-            contractRequired: true,
-            paymentRequired: true,
-            localeDefault: "en",
+      const input = BookCoachingEngagementInputSchema.parse({
+        clientPartyId: "party-client-1",
+        coachUserId: "coach-user-1",
+        locale: "en",
+        offer: {
+          title: { en: "Executive coaching" },
+          currency: "EUR",
+          priceCents: 15000,
+          sessionDurationMinutes: 60,
+          meetingType: "video",
+          availabilityRule: {
+            timezone: "Europe/Berlin",
+            weeklySlots: [{ dayOfWeek: 2, startTime: "10:00", endTime: "14:00" }],
+            blackouts: [],
           },
-          session: {
-            startAt: "2026-03-25T09:30:00.000Z",
-            endAt: "2026-03-25T10:30:00.000Z",
+          bookingRules: {
+            minNoticeHours: 24,
+            maxAdvanceDays: 30,
+            bufferBeforeMinutes: 0,
+            bufferAfterMinutes: 0,
           },
+          contractRequired: true,
+          paymentRequired: true,
+          localeDefault: "en",
         },
-        {
-          tenantId: "tenant-1",
-          workspaceId: "ws-1",
-          userId: "user-1",
-          correlationId: "corr-2",
-        }
-      )
-    ).resolves.toMatchObject({
-      ok: false,
-      error: expect.objectContaining({
-        message: "Selected slot is no longer available",
-      }),
-    });
-  });
+        session: {
+          startAt: "2026-03-25T09:30:00.000Z",
+          endAt: "2026-03-25T10:30:00.000Z",
+        },
+      });
+      const context = {
+        tenantId: "tenant-1",
+        workspaceId: "ws-1",
+        userId: "user-1",
+        correlationId: "corr-2",
+      };
+      const result = hasBookingHold
+        ? uow.withinTransaction((tx) => useCase.bookAgainstBookingHold(input, context, tx))
+        : useCase.execute(input, context);
+      await expect(result).resolves.toMatchObject({
+        ok: false,
+        error: expect.objectContaining({
+          message: "Selected slot is no longer available",
+        }),
+      });
+    }
+  );
 });

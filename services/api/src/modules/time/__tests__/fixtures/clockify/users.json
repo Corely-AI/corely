@@ -1,0 +1,16 @@
+[
+  {
+    "id": "5f1usr0000000000000000a1",
+    "email": "ada.synthetic@example.invalid",
+    "name": "Ada Synthetic",
+    "status": "ACTIVE",
+    "memberships": []
+  },
+  {
+    "id": "5f1usr0000000000000000b2",
+    "email": "ben.synthetic@example.invalid",
+    "name": "Ben Synthetic",
+    "status": "ACTIVE"
+  },
+  { "email": "broken-without-id@example.invalid" }
+]

@@ -17,6 +17,8 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Corely user guides](../docs-site/README.md) serve as the source for the public manual in all ten app languages.
 - [Accounting user manual and pilot integration](./tasks/663-vietnamese-accounting-pilot.md)
+- [German accounting profile (SKR03)](./tasks/683-german-accounting-profile.md) — EUR ledger setup for German companies and its limits
+- [Correcting posted vendor bills on a statutory ledger](./tasks/686-vendor-bill-corrections.md) — payment reversal and void with a reason
 
 ## Engineering workflow
 
@@ -28,6 +30,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 - [Corely strategy](./products/corely/README.md)
 - [Long-term 32-app map](./products/corely/app-catalog.md) — not a delivery or availability commitment
 - [Focused launch proposal](./products/corely/launch-plan.md) — Schedule, Team, Daily Work
+- [Paid 1:1 coaching in Backoffice](./specs/coaching-backoffice-flow/README.md) — illustrated coach and client flow with [implementation tickets](./specs/coaching-backoffice-flow/implementation-tickets.md)
 - [Pilot booking decision](./products/corely/pilot-booking-decision.md) — OpenBuk replacement, staff surface and cutover gates
 - [Pilot research protocol](./products/corely/pilot-research-protocol.md) — hypotheses, baseline measures and evidence handling
 - [Conditional P2 promotion criteria](./products/corely/p2-promotion-criteria.md) — eight epic-specific evidence checklists; no implementation commitment
@@ -93,6 +96,10 @@ Backend specific documentation.
 - [Vietnamese sales journal pilot](./tasks/669-vietnam-sales-postings.md) — sales, cash and bank receipts, corrections, and verification
 - [Invoice accountant handoff](./backend/invoice-accountant-handoff.md) — private PDF and reconciliation package for manual review
 - [Project time and monthly invoices](./tasks/572-project-time-invoicing.md) — timer, time corrections, and draft creation
+- [Working-time recording decision](./tasks/339-time-recording-decision.md) — Corely Time use case, Clockify import, record authority and visibility
+- [Working time](./backend/working-time.md) — Clockify import, explicit staff links, Sync now, reviewed corrections, period review, payroll export (CSV schema v1) and privacy
+- [Clockify import and corrections verification](./tasks/340-time-import-corrections.md)
+- [Working-time period review and export verification](./tasks/341-time-period-export.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
@@ -156,6 +163,7 @@ Deployment, configuration, and infrastructure.
 - [Configuration](./devops/configuration.md)
 - [Corely Sign production configuration](./devops/corely-sign.md)
 - [Background Runtime](./devops/background-runtime.md)
+- [Self-hosted background jobs](./devops/self-hosted-background.md) — Cloud Tasks setup, local scheduling, and coaching payment recovery
 - [Vercel Queues for workflows](./tasks/447-vercel-workflow-queues.md)
 - [Customization](./devops/customization.md)
 - [Licensing](./devops/licensing.md)

@@ -54,6 +54,9 @@ export const toBillPaymentDto = (payment: BillPayment): BillPaymentDto => ({
   recordedAt: toIso(payment.recordedAt) ?? "",
   recordedByUserId: payment.recordedByUserId ?? undefined,
   journalEntryId: payment.journalEntryId ?? undefined,
+  reversedAt: toIso(payment.reversedAt ?? null) ?? undefined,
+  reversalJournalEntryId: payment.reversalJournalEntryId ?? undefined,
+  reversalReason: payment.reversalReason ?? undefined,
 });
 
 export const toVendorBillDto = (bill: VendorBillAggregate): VendorBillDto => ({

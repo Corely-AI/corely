@@ -5,6 +5,7 @@ import { OutboxPollerService } from "./runtime/modules/outbox/outbox-poller.serv
 import { InvoicePdfService } from "./runtime/modules/invoices/application/invoice-pdf.service";
 import { TrialExpiryRunnerService } from "./runtime/modules/billing/trial-expiry-runner.service";
 import { BackgroundInternalGuard } from "./background-internal.guard";
+import { PaidCoachingExpiryRunner } from "./runtime/modules/coaching/handlers/paid-coaching-booking.handler";
 import { CoachingPrepReminderRunnerService } from "./runtime/modules/coaching/coaching-prep-reminder-runner.service";
 
 type RunOutboxBody = {
@@ -24,7 +25,8 @@ export class BackgroundInternalController {
     private readonly trialExpiryRunner: TrialExpiryRunnerService,
     private readonly coachingPrepRunner: CoachingPrepReminderRunnerService,
     private readonly recurringTasks: RecurringGenerationUseCase,
-    private readonly env: EnvService
+    private readonly env: EnvService,
+    private readonly coachingExpiry: PaidCoachingExpiryRunner
   ) {}
 
   @Post("internal/background/outbox/run")
@@ -54,10 +56,14 @@ export class BackgroundInternalController {
     });
 
     // Legacy ticks without configured service credentials must not acquire new write authority.
-    const recurringReport =
-      this.env.WORKER_API_SERVICE_TOKEN || process.env.INTERNAL_WORKER_KEY
-        ? await this.recurringTasks.run(Math.min(25, limit), 30000)
-        : { processedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 0, durationMs: 0 };
+    const configuredCredentials =
+      this.env.WORKER_API_SERVICE_TOKEN || process.env.INTERNAL_WORKER_KEY;
+    if (configuredCredentials) {
+      await this.coachingExpiry.expire(limit);
+    }
+    const recurringReport = configuredCredentials
+      ? await this.recurringTasks.run(Math.min(25, limit), 30000)
+      : { processedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 0, durationMs: 0 };
     return {
       recurringTasks: recurringReport,
       processedCount:

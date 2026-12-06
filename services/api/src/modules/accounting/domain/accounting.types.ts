@@ -6,7 +6,7 @@ import type {
   LineDirection,
   PeriodStatus,
   SourceType,
-  VietnameseAccountingReportingProfile,
+  AccountingReportingProfile,
 } from "@corely/contracts";
 
 // Value Objects
@@ -76,7 +76,7 @@ export type AccountingSettingsProps = {
   periodLockingEnabled: boolean;
   entryNumberPrefix: string;
   nextEntryNumber: number;
-  reportingProfile?: VietnameseAccountingReportingProfile;
+  reportingProfile?: AccountingReportingProfile;
   createdAt: Date;
   updatedAt: Date;
 };

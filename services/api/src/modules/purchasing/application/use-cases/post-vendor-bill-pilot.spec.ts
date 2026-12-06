@@ -75,6 +75,10 @@ it("posts a legacy bill with a complimentary line and omits the zero debit", asy
       defaultAccountsPayableAccountId: "AP",
     })
   );
+  dependencies.accounting.getSetupStatus.getStatus.mockResolvedValue({
+    isSetup: true,
+    settings: null,
+  });
   const journal = { entry: mock<JournalEntryDto>({ id: "journal" }) };
   dependencies.accounting.createJournalEntry.execute.mockResolvedValue(ok(journal));
   dependencies.accounting.postJournalEntry.execute.mockResolvedValue(ok(journal));

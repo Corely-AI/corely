@@ -1,6 +1,6 @@
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
-import { AUDIT_PORT, type AuditPort } from "@corely/kernel";
+import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import {
   type IdempotencyStoragePort,
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
@@ -37,6 +37,7 @@ import { GetVendorBillUseCase } from "./application/use-cases/get-vendor-bill.us
 import { ListVendorBillsUseCase } from "./application/use-cases/list-vendor-bills.usecase";
 import { RecordBillPaymentUseCase } from "./application/use-cases/record-bill-payment.usecase";
 import { ListBillPaymentsUseCase } from "./application/use-cases/list-bill-payments.usecase";
+import { ReverseBillPaymentUseCase } from "./application/use-cases/reverse-bill-payment.usecase";
 import { GetPurchasingSettingsUseCase } from "./application/use-cases/get-purchasing-settings.usecase";
 import { UpdatePurchasingSettingsUseCase } from "./application/use-cases/update-purchasing-settings.usecase";
 import { ListAccountMappingsUseCase } from "./application/use-cases/list-account-mappings.usecase";
@@ -66,10 +67,15 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       clock: ClockPort,
       supplierQuery: PrismaSupplierQueryAdapter,
       accounting: AccountingApplication,
+      ledger: AccountingLedgerQueries,
       audit: AuditPort,
-      vietnamesePosting: VietnameseVendorBillPosting
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort,
+      unitOfWork: UnitOfWorkPort
     ) =>
       new UseCase({
+        workspaces,
+        unitOfWork,
         logger: new NestLoggerAdapter(),
         repo,
         settingsRepo,
@@ -79,6 +85,7 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
         clock,
         supplierQuery,
         accounting,
+        ledger,
         audit,
         vietnamesePosting,
       }),
@@ -91,8 +98,11 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       CLOCK_PORT_TOKEN,
       SUPPLIER_QUERY_PORT,
       AccountingApplication,
+      AccountingLedgerQueries,
       AUDIT_PORT,
       VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
+      UNIT_OF_WORK,
     ],
   };
 }
@@ -161,9 +171,13 @@ export const purchasingBillProviders: Provider[] = [
       clock: ClockPort,
       accounting: AccountingApplication,
       audit: AuditPort,
-      vietnamesePosting: VietnameseVendorBillPosting
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort,
+      unitOfWork: UnitOfWorkPort
     ) =>
       new RecordBillPaymentUseCase({
+        workspaces,
+        unitOfWork,
         logger: new NestLoggerAdapter(),
         billRepo,
         paymentRepo,
@@ -185,6 +199,51 @@ export const purchasingBillProviders: Provider[] = [
       AccountingApplication,
       AUDIT_PORT,
       VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
+      UNIT_OF_WORK,
+    ],
+  },
+  {
+    provide: ReverseBillPaymentUseCase,
+    useFactory: (
+      billRepo: PrismaVendorBillRepository,
+      paymentRepo: PrismaBillPaymentRepository,
+      settingsRepo: PrismaPurchasingSettingsRepository,
+      idempotency: IdempotencyStoragePort,
+      idGen: IdGeneratorPort,
+      clock: ClockPort,
+      accounting: AccountingApplication,
+      audit: AuditPort,
+      vietnamesePosting: VietnameseVendorBillPosting,
+      workspaces: WorkspaceRepositoryPort,
+      unitOfWork: UnitOfWorkPort
+    ) =>
+      new ReverseBillPaymentUseCase({
+        workspaces,
+        unitOfWork,
+        logger: new NestLoggerAdapter(),
+        billRepo,
+        paymentRepo,
+        settingsRepo,
+        idempotency,
+        idGenerator: idGen,
+        clock,
+        accounting,
+        audit,
+        vietnamesePosting,
+      }),
+    inject: [
+      VENDOR_BILL_REPO,
+      BILL_PAYMENT_REPO,
+      PURCHASING_SETTINGS_REPO,
+      IDEMPOTENCY_STORAGE_PORT_TOKEN,
+      ID_GENERATOR_TOKEN,
+      CLOCK_PORT_TOKEN,
+      AccountingApplication,
+      AUDIT_PORT,
+      VietnameseVendorBillPosting,
+      WORKSPACE_REPOSITORY_PORT,
+      UNIT_OF_WORK,
     ],
   },
   {
@@ -242,6 +301,7 @@ export const purchasingBillProviders: Provider[] = [
       listVendorBills: ListVendorBillsUseCase,
       recordBillPayment: RecordBillPaymentUseCase,
       listBillPayments: ListBillPaymentsUseCase,
+      reverseBillPayment: ReverseBillPaymentUseCase,
       getSettings: GetPurchasingSettingsUseCase,
       updateSettings: UpdatePurchasingSettingsUseCase,
       listAccountMappings: ListAccountMappingsUseCase,
@@ -268,6 +328,7 @@ export const purchasingBillProviders: Provider[] = [
         listVendorBills,
         recordBillPayment,
         listBillPayments,
+        reverseBillPayment,
         getSettings,
         updateSettings,
         listAccountMappings,
@@ -294,6 +355,7 @@ export const purchasingBillProviders: Provider[] = [
       ListVendorBillsUseCase,
       RecordBillPaymentUseCase,
       ListBillPaymentsUseCase,
+      ReverseBillPaymentUseCase,
       GetPurchasingSettingsUseCase,
       UpdatePurchasingSettingsUseCase,
       ListAccountMappingsUseCase,

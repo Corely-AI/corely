@@ -6,6 +6,7 @@ import {
   ConflictError,
   ValidationError,
   NotFoundError,
+  ForbiddenError,
   err,
   ok,
   parseLocalDate,
@@ -20,6 +21,10 @@ import type {
 import { PurchasingSettingsAggregate } from "../../domain/settings.aggregate";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import { getIdempotentResult, storeIdempotentResult } from "./idempotency";
+import {
+  purchasingLedgerContext,
+  withPurchasingLedgerTransaction,
+} from "../statutory-ledger-context";
 import type { PaymentDeps } from "./purchasing-payment.deps";
 import type { BillPayment } from "../../domain/purchasing.types";
 
@@ -49,15 +54,23 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
+    const ledgerCtx =
+      vendorBill.amountScale === 0 ? ctx : await purchasingLedgerContext(ctx, this.services);
+    if (!ledgerCtx) {
+      return err(
+        new ForbiddenError("This workspace does not belong to the accounting legal entity.")
+      );
+    }
     const actionKey = vendorBill.workspaceId
       ? `purchasing.record-payment:${vendorBill.id}`
       : "purchasing.record-payment";
-    const cached = await getIdempotentResult<RecordBillPaymentOutput>({
+    const replay = {
       idempotency: this.services.idempotency,
       actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
-    });
+    };
+    const cached = await getIdempotentResult<RecordBillPaymentOutput>(replay);
     if (cached) {
       if (cached.vendorBill.id !== vendorBill.id) {
         return err(new ValidationError("This idempotency key belongs to another bill"));
@@ -78,22 +91,16 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       return ok(await posting.recordPayment(input, pilot, ctx));
     }
 
-    if (vendorBill.status !== "POSTED" && vendorBill.status !== "PARTIALLY_PAID") {
-      return err(new ValidationError("Payments can only be recorded on posted vendor bills"));
-    }
     if (
       vendorBill.currency === "VND" &&
       (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings?.reportingProfile
+        ?.jurisdiction === "VN"
     ) {
       return err(
         new ConflictError(
           "This historical VND bill is frozen in Corely after Vietnamese pilot activation. Settle it in the legacy accounting system."
         )
       );
-    }
-
-    if (vendorBill.totals.dueCents < input.amountCents) {
-      return err(new ValidationError("Payment exceeds remaining balance"));
     }
 
     let settings = await this.services.settingsRepo.findByTenant(tenantId);
@@ -153,45 +160,91 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       sourceRef: vendorBill.billNumber ?? undefined,
     };
 
-    const created = await this.services.accounting.createJournalEntry.execute(createInput, ctx);
-    if ("error" in created) {
-      return err(created.error);
-    }
-    const postInput: PostJournalEntryInput = { entryId: created.value.entry.id };
-    const posted = await this.services.accounting.postJournalEntry.execute(postInput, ctx);
-    if ("error" in posted) {
-      return err(posted.error);
-    }
-
-    payment.journalEntryId = created.value.entry.id;
-
-    try {
-      vendorBill.addPayment(payment, now);
-    } catch (error) {
-      return err(new ValidationError((error as Error).message));
-    }
-
-    await this.services.paymentRepo.create(tenantId, payment);
-    await this.services.billRepo.save(tenantId, vendorBill);
+    // Purchasing settings have no transaction port; saving the (possibly new) defaults first is
+    // harmless if the payment below rolls back.
     await this.services.settingsRepo.save(settings);
+    // The journal, payment, bill balance and replay result commit together,
+    // so a failed persistence step leaves no posted journal behind for a retry to duplicate.
+    const result = await withPurchasingLedgerTransaction(
+      ctx,
+      ledgerCtx,
+      this.services.unitOfWork,
+      async (ledger, tx) => {
+        // Legacy keys are shared across workspace-null bills in the tenant.
+        if (tx && input.idempotencyKey && !vendorBill.workspaceId) {
+          await this.services.idempotency.lock?.(actionKey, tenantId, input.idempotencyKey, tx);
+        }
+        const bill = tx
+          ? await this.services.billRepo.findByIdForUpdate(
+              tenantId,
+              vendorBill.id,
+              ctx.workspaceId,
+              tx
+            )
+          : vendorBill;
+        if (!bill) {
+          throw new ConflictError("The vendor bill changed. Reload it before recording a payment.");
+        }
+        const previous = await getIdempotentResult<RecordBillPaymentOutput>({
+          ...replay,
+          transaction: tx,
+        });
+        if (previous) {
+          if (previous.vendorBill.id !== bill.id) {
+            throw new ValidationError("This idempotency key belongs to another bill");
+          }
+          return previous;
+        }
+        if (bill.status !== "POSTED" && bill.status !== "PARTIALLY_PAID") {
+          throw new ValidationError("Payments can only be recorded on posted vendor bills");
+        }
+        if (bill.totals.dueCents < payment.amountCents) {
+          throw new ValidationError("Payment exceeds remaining balance");
+        }
+        const created = await this.services.accounting.createJournalEntry.execute(
+          createInput,
+          ledger
+        );
+        if ("error" in created) {
+          throw created.error;
+        }
+        const postInput: PostJournalEntryInput = { entryId: created.value.entry.id };
+        const posted = await this.services.accounting.postJournalEntry.execute(postInput, ledger);
+        if ("error" in posted) {
+          throw posted.error;
+        }
 
-    await this.services.audit.log({
-      tenantId,
-      userId: ctx.userId,
-      action: "purchasing.bill.payment.recorded",
-      entityType: "VendorBill",
-      entityId: vendorBill.id,
-      metadata: { paymentId: payment.id, journalEntryId: payment.journalEntryId },
-    });
+        payment.journalEntryId = created.value.entry.id;
+        try {
+          bill.addPayment(payment, now);
+        } catch (error) {
+          throw new ValidationError((error as Error).message);
+        }
 
-    const result = { vendorBill: toVendorBillDto(vendorBill) };
-    await storeIdempotentResult({
-      idempotency: this.services.idempotency,
-      actionKey,
-      tenantId,
-      idempotencyKey: input.idempotencyKey,
-      body: result,
-    });
+        await this.services.paymentRepo.create(tenantId, payment, tx);
+        await this.services.billRepo.save(tenantId, bill, tx);
+        await this.services.audit.log(
+          {
+            tenantId,
+            userId: ctx.userId!,
+            action: "purchasing.bill.payment.recorded",
+            entityType: "VendorBill",
+            entityId: bill.id,
+            metadata: { paymentId: payment.id, journalEntryId: payment.journalEntryId },
+          },
+          tx
+        );
+
+        const output = { vendorBill: toVendorBillDto(bill) };
+        await storeIdempotentResult({
+          ...replay,
+          body: output,
+          transaction: tx,
+        });
+        return output;
+      },
+      { atomicWithoutProfile: true }
+    );
 
     return ok(result);
   }

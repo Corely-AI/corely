@@ -39,7 +39,15 @@ export class CeremonyTransitionsService {
       },
       tx
     );
-    await this.outbox.enqueue({ tenantId: ref.tenantId, eventType: event, payload: metadata }, tx);
+    await this.outbox.enqueue(
+      {
+        tenantId: ref.tenantId,
+        eventType: event,
+        payload: metadata,
+        ...(event === "sign.request.collected.v1" ? { dispatch: "outbox-only" as const } : {}),
+      },
+      tx
+    );
   }
   async invite(ref: RequestRef, s: Signer, actor: string, tx: TransactionContext) {
     const token = this.secrets.secret(),

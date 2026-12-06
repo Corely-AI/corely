@@ -1,4 +1,5 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { useWorkspaceConfig } from "@corely/web-shared/shared/workspaces/workspace-config-provider";
 import React, { useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
@@ -12,6 +13,7 @@ import type { CreateServiceOfferingInput, ResourceType } from "@corely/contracts
 
 import { bookingApi } from "@/lib/booking-api";
 import { bookingServiceKeys } from "../queries";
+import { PaidCoachingServiceSettings } from "./PaidCoachingServiceSettings";
 import { mapValidationErrorsToForm } from "@/shared/lib/errors/map-validation-errors";
 import { ConfirmDeleteDialog, invalidateResourceQueries } from "@/shared/crud";
 import {
@@ -130,6 +132,7 @@ const toPayload = (values: ServiceFormValues): CreateServiceOfferingInput => ({
 
 export default function ServiceEditorPage() {
   const uiCopy = useUiCopy("ui.booking-serviceeditorpage");
+  const { hasCapability } = useWorkspaceConfig();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { id } = useParams<{ id: string }>();
@@ -462,6 +465,9 @@ export default function ServiceEditorPage() {
             </CardContent>
           </Card>
         </form>
+      ) : null}
+      {serviceQuery.data && hasCapability("sign.templates") ? (
+        <PaidCoachingServiceSettings key={serviceQuery.data.id} service={serviceQuery.data} />
       ) : null}
     </div>
   );

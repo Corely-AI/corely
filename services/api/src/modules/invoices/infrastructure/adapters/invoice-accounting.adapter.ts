@@ -48,7 +48,7 @@ export class InvoiceAccountingAdapter {
       );
     }
     const setup = await this.accounting.getSetupStatus.getStatus(tenantId, tx);
-    if (setup.settings?.reportingProfile && invoice.currency === "VND") {
+    if (setup.settings?.reportingProfile?.jurisdiction === "VN" && invoice.currency === "VND") {
       if (!this.sales) {
         throw new ConflictError("The Vietnamese sales ledger integration is unavailable.");
       }

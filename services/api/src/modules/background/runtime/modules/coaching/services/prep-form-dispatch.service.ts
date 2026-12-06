@@ -1,3 +1,9 @@
+import {
+  PaidCoachingPrepAccess,
+  coachingPrepDueAt,
+  coachingSessionTimes,
+  enqueuePaidCoachingPrep,
+} from "../../../../../coaching-engagements/public";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   CUSTOMER_QUERY_PORT,
@@ -7,6 +13,10 @@ import {
   CLOCK_PORT_TOKEN,
   EMAIL_SENDER_PORT,
   ID_GENERATOR_TOKEN,
+  OUTBOX_PORT,
+  type OutboxPort,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type ClockPort,
   type EmailSenderPort,
   type IdGeneratorPort,
@@ -20,10 +30,7 @@ import {
 } from "../../../../../coaching-engagements/domain/coaching-tokens";
 import { buildAbsoluteUrl, buildEmailMessage } from "../coaching-workflow.helpers";
 
-function resolvePrepDueAt(startAt: Date, hoursBeforeSession?: number | null) {
-  const leadHours = hoursBeforeSession ?? 0;
-  return new Date(startAt.getTime() - leadHours * 60 * 60 * 1000);
-}
+type PrepSession = { tenantId: string; workspaceId: string; sessionId: string };
 
 @Injectable()
 export class PrepFormDispatchService {
@@ -33,15 +40,20 @@ export class PrepFormDispatchService {
     @Inject(EMAIL_SENDER_PORT) private readonly emailSender: EmailSenderPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
-    private readonly env: EnvService
+    private readonly env: EnvService,
+    private readonly prepAccess: PaidCoachingPrepAccess,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
 
-  async dispatchIfDue(params: {
-    tenantId: string;
-    workspaceId: string;
-    sessionId: string;
-    now?: Date;
-  }): Promise<"sent" | "not_due" | "skipped"> {
+  dispatchScheduled(params: PrepSession) {
+    return this.dispatchIfDue(params, true);
+  }
+
+  async dispatchIfDue(
+    params: PrepSession & { now?: Date },
+    scheduleFuture = false
+  ): Promise<"sent" | "not_due" | "skipped"> {
     const now = params.now ?? this.clock.now();
     const session = await this.repo.findSessionById(
       params.tenantId,
@@ -53,7 +65,18 @@ export class PrepFormDispatchService {
     }
 
     const { engagement } = session;
-    if (!engagement.offer.prepFormTemplate || session.status !== "scheduled") {
+    const access = await this.prepAccess.resolve({
+      tenantId: params.tenantId,
+      workspaceId: params.workspaceId,
+      engagementId: engagement.id,
+    });
+    if (access.kind === "unavailable") {
+      return "skipped";
+    }
+    if (
+      session.status !== "scheduled" ||
+      (access.kind === "legacy" && !engagement.offer.prepFormTemplate)
+    ) {
       return "skipped";
     }
     if (engagement.offer.paymentRequired && engagement.paymentStatus !== "captured") {
@@ -63,12 +86,83 @@ export class PrepFormDispatchService {
       return "skipped";
     }
 
-    const dueAt = resolvePrepDueAt(
-      session.startAt,
-      engagement.offer.prepFormSendHoursBeforeSession ?? 0
+    const startAt =
+      access.kind === "confirmed"
+        ? coachingSessionTimes(session, access.appointment.hold, access.appointment.booking).startAt
+        : session.startAt;
+    const dueAt = coachingPrepDueAt(
+      startAt,
+      access.kind === "confirmed"
+        ? access.config.hoursBeforeSession
+        : engagement.offer.prepFormSendHoursBeforeSession
     );
+    if (access.kind === "confirmed" && now >= startAt) {
+      return "skipped";
+    }
     if (now < dueAt) {
+      if (access.kind === "confirmed" && scheduleFuture) {
+        await enqueuePaidCoachingPrep(
+          this.outbox,
+          { ...params, engagementId: engagement.id },
+          dueAt
+        );
+      }
       return "not_due";
+    }
+
+    if (access.kind === "confirmed") {
+      const proposed = createCoachingAccessToken();
+      const token = await this.repo.reservePrepToken(params, {
+        raw: proposed,
+        hash: hashCoachingAccessToken(proposed),
+      });
+      if (!token) {
+        return "skipped";
+      }
+      const formUrl = buildAbsoluteUrl(
+        this.env.WEB_BASE_URL ?? this.env.API_BASE_URL ?? "http://localhost:5173",
+        "/coaching/prep/" + encodeURIComponent(session.id) + "#" + encodeURIComponent(token)
+      );
+      const { emailSubject, emailBody, hoursBeforeSession } = access.config;
+      const message = buildEmailMessage({
+        heading: emailSubject,
+        body: emailBody.split(/\r?\n/),
+        ctaLabel: "Open preparation form",
+        ctaUrl: formUrl,
+      });
+      await this.emailSender.sendEmail({
+        tenantId: params.tenantId,
+        to: [access.clientEmail],
+        subject: emailSubject,
+        html: message.html,
+        text: message.text,
+        idempotencyKey: "coaching-prep-request:" + session.id,
+      });
+      await this.uow.withinTransaction(async (tx) => {
+        if (await this.repo.markPrepRequested(params, now, tx)) {
+          await this.repo.createTimelineEntry(
+            {
+              id: this.idGenerator.newId(),
+              tenantId: params.tenantId,
+              workspaceId: params.workspaceId,
+              engagementId: engagement.id,
+              eventType: COACHING_EVENTS.PREP_FORM_REQUESTED,
+              stateFrom: engagement.status,
+              stateTo: engagement.status,
+              actorUserId: null,
+              metadata: {
+                sessionId: session.id,
+                dueAt: dueAt.toISOString(),
+                leadHours: hoursBeforeSession,
+              },
+              occurredAt: now,
+              createdAt: now,
+            },
+            tx
+          );
+        }
+      });
+      return "sent";
     }
 
     const token = createCoachingAccessToken();

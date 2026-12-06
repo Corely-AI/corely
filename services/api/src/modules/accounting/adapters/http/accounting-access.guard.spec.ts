@@ -95,6 +95,7 @@ function fixture(
     workspaceEntityId?: string;
     workspaceTenantId?: string;
     legacyWorkspaceLedger?: boolean;
+    entity?: { countryCode: string; currency: string; kind?: string };
   } = {}
 ) {
   const resolvedEntityId = options.workspaceEntityId ?? legalEntityId;
@@ -122,9 +123,9 @@ function fixture(
       id: resolvedEntityId,
       tenantId,
       legalName: "Example VN Company",
-      currency: "VND",
-      countryCode: "VN",
-      kind: "COMPANY",
+      currency: options.entity?.currency ?? "VND",
+      countryCode: options.entity?.countryCode ?? "VN",
+      kind: options.entity?.kind ?? "COMPANY",
       createdAt: now,
       updatedAt: now,
     },
@@ -328,6 +329,31 @@ describe("Accounting request scope", () => {
 
     const { guard: inactive } = fixture({ enabled: true });
     await expect(inactive.canActivate(execution(request(), "approval"))).rejects.toBeInstanceOf(
+      ForbiddenException
+    );
+  });
+
+  it("resolves a verified German company for German profile setup", async () => {
+    const { guard } = fixture({
+      enabled: true,
+      entity: { countryCode: "DE", currency: "EUR" },
+    });
+    const req = request({ body: { germanProfile: { legalEntityId: "request-selector" } } });
+
+    await expect(guard.canActivate(execution(req, "setup"))).resolves.toBe(true);
+    expect(getAccountingContext(req).metadata?.accountingLegalEntityId).toBe(legalEntityId);
+  });
+
+  it.each([
+    ["germanProfile", { countryCode: "VN", currency: "VND" }],
+    ["germanProfile", { countryCode: "DE", currency: "USD" }],
+    ["germanProfile", { countryCode: "DE", currency: "EUR", kind: "PERSONAL" }],
+    ["vietnamesePilot", { countryCode: "DE", currency: "EUR" }],
+  ])("rejects %s setup for a mismatched entity %j", async (profile, entity) => {
+    const { guard } = fixture({ enabled: true, entity });
+    const req = request({ body: { [profile]: {} } });
+
+    await expect(guard.canActivate(execution(req, "setup"))).rejects.toBeInstanceOf(
       ForbiddenException
     );
   });

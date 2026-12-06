@@ -13,6 +13,7 @@ import {
 } from "@corely/contracts";
 import { CrmIdentityMerge } from "./crm-identity-merge";
 import { CrmPartyTimeline } from "./crm-party-timeline";
+import { CrmCoachingHistory } from "./crm-coaching-history";
 import {
   Button,
   Input,
@@ -170,6 +171,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       {!identity.archivedAt && !identity.mergedIntoPartyId && (
         <CrmCustomFields target={{ type: kind === "INDIVIDUAL" ? "PEOPLE" : "COMPANIES", id }} />
       )}
+      {kind === "INDIVIDUAL" && <CrmCoachingHistory key={id} clientPartyId={id} />}
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
         <CompanyEditor

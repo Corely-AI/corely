@@ -1,6 +1,7 @@
 import { LegacyInvoiceObservation } from "./legacy-invoice-observation";
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import CoachingDebriefPage from "../../modules/coaching-engagements/screens/coaching-debrief-page";
 import { PublicFormPage } from "../../modules/forms";
 import { PublicCmsListPage, PublicCmsPostPage } from "../../modules/cms";
 import { PublicRentalsListScreen, PublicRentalDetailScreen } from "../../modules/rentals";
@@ -30,6 +31,16 @@ import { CORELY_APP_ORIGIN } from "../corely-app-origin";
 
 const SupplierInvoiceRequestPage = React.lazy(
   () => import("../../modules/purchasing/screens/supplier-invoice-request-page")
+);
+const PaidCoachingBookingPage = React.lazy(
+  () => import("../../modules/coaching-engagements/screens/PaidCoachingBookingPage")
+);
+const ClientCoachingDocumentsPage = React.lazy(
+  () => import("../../modules/coaching-engagements/screens/ClientCoachingDocumentsPage")
+);
+
+const PaidCoachingPreparationPage = React.lazy(
+  () => import("../../modules/coaching-engagements/screens/PaidCoachingPreparationPage")
 );
 
 // OpenBuk owns its branded layout and stylesheet in the shared web build.
@@ -62,7 +73,31 @@ export const Router = () => (
   >
     <LegacyInvoiceObservation />
     <Routes>
+      <Route
+        path="/w/:workspaceSlug/coaching/:serviceId"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton />}>
+            <PaidCoachingBookingPage />
+          </React.Suspense>
+        }
+      />
+      <Route
+        path="/coaching/prep/:sessionId/:legacyToken?"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton />}>
+            <PaidCoachingPreparationPage />
+          </React.Suspense>
+        }
+      />
       <Route path="/openbuk/*" element={<OpenBukEntry />} />
+      <Route
+        path="/w/:workspaceSlug/coaching-documents/:engagementId"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton variant="cards" />}>
+            <ClientCoachingDocumentsPage />
+          </React.Suspense>
+        }
+      />
       {/* Root Route: Domain Mode Portfolio OR Dashboard Redirect */}
       <Route
         path="/"
@@ -112,6 +147,7 @@ export const Router = () => (
         }
       />
       <Route path="/f/:publicId" element={<PublicFormPage />} />
+      <Route path="/coaching/debrief/:sessionId" element={<CoachingDebriefPage />} />
       <Route element={<PublicWorkspaceProvider />}>
         <Route path="/w/:workspaceSlug/cms" element={<PublicCmsListPage />} />
         <Route path="/w/:workspaceSlug/cms/:slug" element={<PublicCmsPostPage />} />

@@ -9,3 +9,4 @@ export {
 export { PartyApplication } from "../application/party.application";
 export { PARTY_QUERY_PORT, type PartyQueryPort } from "../application/ports/party-query.port";
 export { PortalPartyQuery } from "../infrastructure/portal-party-query";
+export { VerifiedCustomerLookup } from "../infrastructure/prisma/verified-customer-lookup";

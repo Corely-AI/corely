@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   PrismaDocumentLinkAdapter,
   PrismaDocumentRepoAdapter,
@@ -11,8 +11,9 @@ import {
   type ClockPort,
   type IdGeneratorPort,
   type ObjectStoragePort,
+  type TransactionContext,
 } from "@corely/kernel";
-import { Inject } from "@nestjs/common";
+import type { GcsObjectStorageAdapter } from "@corely/storage";
 import { DocumentAggregate } from "../../../documents/domain/document.aggregate";
 
 type ArtifactLink = {
@@ -20,39 +21,103 @@ type ArtifactLink = {
   entityId: string;
 };
 
+type PdfArtifactInput = {
+  tenantId: string;
+  title: string;
+  bytes: Buffer;
+  links: ArtifactLink[];
+  objectPath: string;
+};
+
+type StagedPdfArtifact = {
+  documentId: string;
+  persist(tx: TransactionContext): Promise<void>;
+};
+
 @Injectable()
 export class CoachingArtifactService {
+  private readonly logger = new Logger(CoachingArtifactService.name);
+
   constructor(
     private readonly documentRepo: PrismaDocumentRepoAdapter,
     private readonly fileRepo: PrismaFileRepoAdapter,
     private readonly linkRepo: PrismaDocumentLinkAdapter,
-    @Inject(OBJECT_STORAGE_PORT) private readonly objectStorage: ObjectStoragePort,
+    @Inject(OBJECT_STORAGE_PORT)
+    private readonly objectStorage: ObjectStoragePort &
+      Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  async createPdfArtifact(input: {
-    tenantId: string;
-    title: string;
-    bytes: Buffer;
-    links: ArtifactLink[];
-    objectPath: string;
-  }): Promise<{ documentId: string; fileId: string }> {
-    const now = this.clock.now();
+  async createPdfArtifact(
+    input: PdfArtifactInput
+  ): Promise<{ documentId: string; fileId: string }> {
+    const prefix = this.tenantPrefix(input.tenantId);
     const documentId = this.idGenerator.newId();
-    const fileId = this.idGenerator.newId();
     const safeName = input.title.replace(/[^a-zA-Z0-9._-]/g, "-");
-    const prefix = process.env.STORAGE_KEY_PREFIX ? `${process.env.STORAGE_KEY_PREFIX}/` : "";
-    const objectKey = `${prefix}tenant/${input.tenantId}/coaching/${input.objectPath}/${documentId}-${safeName}.pdf`;
+    const objectKey = `${prefix}/coaching/${input.objectPath}/${documentId}-${safeName}.pdf`;
+    const document = this.makePdfArtifact(input, documentId, objectKey);
 
-    await this.objectStorage.putObject({
+    await this.upload(input, objectKey);
+    await this.persist(input, document);
+
+    return { documentId, fileId: document.files[0].id };
+  }
+
+  async withStagedPdfArtifact<T>(
+    input: PdfArtifactInput & { workspaceId: string },
+    submit: (artifact: StagedPdfArtifact) => Promise<T>
+  ): Promise<T> {
+    const documentId = this.idGenerator.newId();
+    const prefix = `${this.tenantPrefix(input.tenantId)}/workspaces/${input.workspaceId}/coaching/${input.objectPath}/${documentId}/`;
+    const objectKey = prefix + "response.pdf";
+    const document = this.makePdfArtifact(input, documentId, objectKey);
+    let persistenceStarted = false;
+    try {
+      await this.upload(input, objectKey);
+      return await submit({
+        documentId,
+        persist: async (tx) => {
+          persistenceStarted = true;
+          await this.persist(input, document, tx);
+        },
+      });
+    } catch (error) {
+      if (persistenceStarted) {
+        this.logger.warn(
+          `Retaining coaching PDF ${documentId} after a failed transaction response`
+        );
+      }
+      throw error;
+    } finally {
+      // Once metadata persistence starts, a failed response alone cannot prove rollback.
+      if (!persistenceStarted) {
+        try {
+          await this.objectStorage.deleteObjectsByPrefix({ tenantId: input.tenantId, prefix });
+        } catch (error) {
+          this.logger.error("Could not clean up an unused coaching response", error);
+        }
+      }
+    }
+  }
+
+  private tenantPrefix(tenantId: string) {
+    const prefix = process.env.STORAGE_KEY_PREFIX ? `${process.env.STORAGE_KEY_PREFIX}/` : "";
+    return `${prefix}tenant/${tenantId}`;
+  }
+
+  private upload(input: PdfArtifactInput, objectKey: string) {
+    return this.objectStorage.putObject({
       tenantId: input.tenantId,
       objectKey,
       contentType: "application/pdf",
       bytes: input.bytes,
     });
+  }
 
-    const document = DocumentAggregate.create({
+  private makePdfArtifact(input: PdfArtifactInput, documentId: string, objectKey: string) {
+    const now = this.clock.now();
+    return DocumentAggregate.create({
       id: documentId,
       tenantId: input.tenantId,
       type: input.title.toLowerCase().includes("contract") ? "CONTRACT" : "OTHER",
@@ -60,7 +125,7 @@ export class CoachingArtifactService {
       status: "READY",
       createdAt: now,
       file: {
-        id: fileId,
+        id: this.idGenerator.newId(),
         kind: "GENERATED",
         storageProvider: this.objectStorage.provider(),
         bucket: this.objectStorage.bucket(),
@@ -70,20 +135,26 @@ export class CoachingArtifactService {
         createdAt: now,
       },
     });
+  }
 
-    await this.documentRepo.create(document);
-    await this.fileRepo.create(document.files[0]);
-
+  private async persist(
+    input: PdfArtifactInput,
+    document: DocumentAggregate,
+    tx?: TransactionContext
+  ) {
+    await this.documentRepo.create(document, tx);
+    await this.fileRepo.create(document.files[0], tx);
     for (const link of input.links) {
-      await this.linkRepo.createLink({
-        tenantId: input.tenantId,
-        documentId,
-        entityType: link.entityType as any,
-        entityId: link.entityId,
-      });
+      await this.linkRepo.createLink(
+        {
+          tenantId: input.tenantId,
+          documentId: document.id,
+          entityType: link.entityType,
+          entityId: link.entityId,
+        },
+        tx
+      );
     }
-
-    return { documentId, fileId };
   }
 
   async createSignedDownloadAttachment(input: {

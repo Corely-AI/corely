@@ -22,6 +22,12 @@ import {
 } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
 
+/**
+ * Kinds written only through their owning module's use case (with that module's permissions and
+ * audit). Clockify connections belong to Time sources.
+ */
+export const OWNED_KINDS: ReadonlySet<string> = new Set(["clockify"]);
+
 @RequireTenant()
 @Injectable()
 export class CreateIntegrationConnectionUseCase extends BaseUseCase<
@@ -40,6 +46,9 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
     if (!input.workspaceId) {
       throw new ValidationError("workspaceId is required");
     }
+    if (OWNED_KINDS.has(input.kind)) {
+      throw new ValidationError("This connection is managed by its owning app");
+    }
     return input;
   }
 
@@ -47,8 +56,9 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
     input: CreateIntegrationConnectionInput,
     ctx: UseCaseContext
   ): Promise<Result<CreateIntegrationConnectionOutput, UseCaseError>> {
-    if (!ctx.workspaceId || input.workspaceId !== ctx.workspaceId)
-      {throw new ForbiddenError("Select the current workspace before configuring a connection");}
+    if (!ctx.workspaceId || input.workspaceId !== ctx.workspaceId) {
+      throw new ForbiddenError("Select the current workspace before configuring a connection");
+    }
     const connection = new IntegrationConnectionEntity({
       id: randomUUID(),
       tenantId: ctx.tenantId!,

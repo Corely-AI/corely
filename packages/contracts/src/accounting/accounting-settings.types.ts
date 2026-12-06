@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VietnameseAccountingReportingProfileSchema } from "./vietnamese-accounting-profile";
+import { AccountingReportingProfileSchema } from "./accounting-reporting-profile";
 
 export const AccountingSettingsDtoSchema = z.object({
   id: z.string(),
@@ -9,7 +9,7 @@ export const AccountingSettingsDtoSchema = z.object({
   periodLockingEnabled: z.boolean(),
   entryNumberPrefix: z.string(),
   nextEntryNumber: z.number().int().positive(),
-  reportingProfile: VietnameseAccountingReportingProfileSchema.optional(),
+  reportingProfile: AccountingReportingProfileSchema.optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

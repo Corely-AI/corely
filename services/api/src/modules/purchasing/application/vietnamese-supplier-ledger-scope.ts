@@ -17,7 +17,7 @@ export async function resolveVietnameseSupplierLedger(
 ) {
   const { settings } = await deps.accounting.getSetupStatus.getStatus(tenantId, tx);
   const profile = settings?.reportingProfile;
-  if (!profile) {
+  if (profile?.jurisdiction !== "VN") {
     return null;
   }
 

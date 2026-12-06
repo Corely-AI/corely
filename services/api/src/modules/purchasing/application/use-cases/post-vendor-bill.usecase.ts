@@ -5,6 +5,7 @@ import {
   type UseCaseError,
   ConflictError,
   NotFoundError,
+  ForbiddenError,
   ValidationError,
   err,
   ok,
@@ -19,6 +20,10 @@ import type {
 import { PurchasingSettingsAggregate } from "../../domain/settings.aggregate";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import { getIdempotentResult, storeIdempotentResult } from "./idempotency";
+import {
+  purchasingLedgerContext,
+  withPurchasingLedgerTransaction,
+} from "../statutory-ledger-context";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
 import { resolveAccountForLine } from "./purchasing-bill.deps";
 
@@ -85,7 +90,7 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
 
     if (currency === "VND") {
       const ledger = await this.services.accounting.getSetupStatus.getStatus(tenantId);
-      if (ledger.settings?.reportingProfile) {
+      if (ledger.settings?.reportingProfile?.jurisdiction === "VN") {
         return err(new ConflictError("Use Vietnamese supplier posting for this pilot bill."));
       }
     }
@@ -129,6 +134,13 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       debitBuckets.set(resolved, (debitBuckets.get(resolved) ?? 0) + amount);
     }
 
+    const ledgerCtx = await purchasingLedgerContext(ctx, this.services);
+    if (!ledgerCtx) {
+      return err(
+        new ForbiddenError("This workspace does not belong to the accounting legal entity.")
+      );
+    }
+
     const createInput: CreateJournalEntryInput = {
       postingDate: billDate,
       memo: `Vendor Bill ${vendorBill.billNumber ?? vendorBill.id} posted`,
@@ -151,46 +163,66 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       sourceRef: vendorBill.billNumber ?? undefined,
     };
 
-    const created = await this.services.accounting.createJournalEntry.execute(createInput, ctx);
-    if ("error" in created) {
-      return err(created.error);
-    }
-
-    const postInput: PostJournalEntryInput = {
-      entryId: created.value.entry.id,
-    };
-    const posted = await this.services.accounting.postJournalEntry.execute(postInput, ctx);
-    if ("error" in posted) {
-      return err(posted.error);
-    }
-
-    const now = this.services.clock.now();
-    try {
-      vendorBill.setPostedJournalEntry(created.value.entry.id, now);
-      vendorBill.post(now, now);
-    } catch (error) {
-      return err(new ValidationError((error as Error).message));
-    }
-
-    await this.services.repo.save(tenantId, vendorBill);
+    // Purchasing settings have no transaction port; saving the (possibly new) defaults first is
+    // harmless if the posting below rolls back.
     await this.services.settingsRepo.save(settings);
-    await this.services.audit.log({
-      tenantId,
-      userId: ctx.userId,
-      action: "purchasing.bill.posted",
-      entityType: "VendorBill",
-      entityId: vendorBill.id,
-      metadata: { journalEntryId: created.value.entry.id },
-    });
+    const result = await withPurchasingLedgerTransaction(
+      ctx,
+      ledgerCtx,
+      this.services.unitOfWork,
+      async (ledger, tx) => {
+        const bill = tx
+          ? await this.services.repo.findByIdForUpdate(tenantId, vendorBill.id, ctx.workspaceId, tx)
+          : vendorBill;
+        if (bill?.status !== "APPROVED") {
+          throw new ConflictError("The vendor bill changed. Reload it before posting.");
+        }
+        const created = await this.services.accounting.createJournalEntry.execute(
+          createInput,
+          ledger
+        );
+        if ("error" in created) {
+          throw created.error;
+        }
+        const postInput: PostJournalEntryInput = { entryId: created.value.entry.id };
+        const posted = await this.services.accounting.postJournalEntry.execute(postInput, ledger);
+        if ("error" in posted) {
+          throw posted.error;
+        }
 
-    const result = { vendorBill: toVendorBillDto(vendorBill) };
-    await storeIdempotentResult({
-      idempotency: this.services.idempotency,
-      actionKey,
-      tenantId,
-      idempotencyKey: input.idempotencyKey,
-      body: result,
-    });
+        const now = this.services.clock.now();
+        try {
+          bill.setPostedJournalEntry(created.value.entry.id, now);
+          bill.post(now, now);
+        } catch (error) {
+          throw new ValidationError((error as Error).message);
+        }
+
+        await this.services.repo.save(tenantId, bill, tx);
+        await this.services.audit.log(
+          {
+            tenantId,
+            userId: ctx.userId!,
+            action: "purchasing.bill.posted",
+            entityType: "VendorBill",
+            entityId: bill.id,
+            metadata: { journalEntryId: created.value.entry.id },
+          },
+          tx
+        );
+
+        const output = { vendorBill: toVendorBillDto(bill) };
+        await storeIdempotentResult({
+          idempotency: this.services.idempotency,
+          actionKey,
+          tenantId,
+          idempotencyKey: input.idempotencyKey,
+          body: output,
+          transaction: tx,
+        });
+        return output;
+      }
+    );
 
     return ok(result);
   }

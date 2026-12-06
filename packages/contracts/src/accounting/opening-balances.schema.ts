@@ -28,7 +28,7 @@ export const ApproveOpeningBalancesInputSchema = z.object({
 
 export const PreviewOpeningBalancesOutputSchema = z.object({
   reviewFingerprint: ApproveOpeningBalancesInputSchema.shape.reviewFingerprint,
-  currency: z.literal("VND"),
+  currency: z.enum(["VND", "EUR"]),
   debitMinor: z.number().safe().int().positive(),
   creditMinor: z.number().safe().int().positive(),
   outstandingCount: z.number().int().nonnegative(),

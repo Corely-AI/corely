@@ -35,7 +35,7 @@ export class UpdateAccountingSettingsUseCase extends BaseUseCase<
       ctx,
       async ({ settings, tx }) => {
         if (settings.reportingProfile && input.periodLockingEnabled === false) {
-          return err(new ValidationError("Period locking is required for the Vietnamese ledger."));
+          return err(new ValidationError("Period locking is required for this statutory ledger."));
         }
 
         const now = this.deps.clock.now();

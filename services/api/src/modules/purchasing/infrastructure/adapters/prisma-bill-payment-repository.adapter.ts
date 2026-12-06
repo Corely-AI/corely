@@ -3,7 +3,7 @@ import { Injectable } from "@nestjs/common";
 import { expandedMoneyColumns, getPrismaClient, PrismaService } from "@corely/data";
 import type { BillPaymentRepositoryPort } from "../../application/ports/bill-payment-repository.port";
 import type { BillPayment } from "../../domain/purchasing.types";
-import type { LocalDate, TransactionContext } from "@corely/kernel";
+import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate): Date => new Date(`${localDate}T00:00:00.000Z`);
 const fromPrismaDate = (value: Date): LocalDate => value.toISOString().slice(0, 10) as LocalDate;
@@ -29,6 +29,9 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
       recordedAt: data.recordedAt,
       recordedByUserId: data.recordedByUserId ?? null,
       journalEntryId: data.journalEntryId ?? null,
+      reversedAt: data.reversedAt ?? null,
+      reversalJournalEntryId: data.reversalJournalEntryId ?? null,
+      reversalReason: data.reversalReason ?? null,
     };
   }
 
@@ -49,6 +52,9 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
       recordedAt: payment.recordedAt,
       recordedByUserId: payment.recordedByUserId ?? null,
       journalEntryId: payment.journalEntryId ?? null,
+      reversedAt: payment.reversedAt ?? null,
+      reversalJournalEntryId: payment.reversalJournalEntryId ?? null,
+      reversalReason: payment.reversalReason ?? null,
     }));
   }
 
@@ -71,5 +77,22 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
         journalEntryId: payment.journalEntryId ?? undefined,
       },
     });
+  }
+
+  async markReversed(tenantId: string, payment: BillPayment, tx?: TransactionContext) {
+    if (!payment.reversedAt || !payment.reversalJournalEntryId) {
+      throw new Error("A reversed payment needs its reversal time and journal");
+    }
+    const updated = await getPrismaClient(this.prisma, tx).billPayment.updateMany({
+      where: { id: payment.id, tenantId, vendorBillId: payment.vendorBillId, reversedAt: null },
+      data: {
+        reversedAt: payment.reversedAt,
+        reversalJournalEntryId: payment.reversalJournalEntryId,
+        reversalReason: payment.reversalReason ?? null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new ConflictError("The bill payment changed. Reload it before reversing it.");
+    }
   }
 }

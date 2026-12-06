@@ -1,5 +1,5 @@
 import type { VendorBillDto } from "@corely/contracts";
-import { Card, CardContent } from "@corely/ui";
+import { Badge, Button, Card, CardContent } from "@corely/ui";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -17,9 +17,12 @@ const journalPath = (id: string) => `/accounting/journal-entries/${encodeURIComp
 export function VendorBillSettlement({
   bill,
   canReadJournal,
+  onReversePayment,
 }: {
   bill: VendorBillDto;
   canReadJournal: boolean;
+  /** Offered for active payments when the bill is corrected by reversal on a statutory ledger. */
+  onReversePayment?: (paymentId: string) => void;
 }) {
   const { t } = useTranslation();
   const paymentCopy = useUiCopy("ui.purchasing-recordbillpaymentpage");
@@ -46,8 +49,15 @@ export function VendorBillSettlement({
             {payments.map((payment) => (
               <li key={payment.id} className="space-y-1 py-3 last:pb-0">
                 <div className="flex flex-wrap justify-between gap-1 text-sm">
-                  <span>{paymentCopy(paymentMethodLabels[payment.method])}</span>
-                  <strong>
+                  <span className="flex items-center gap-2">
+                    {paymentCopy(paymentMethodLabels[payment.method])}
+                    {payment.reversedAt && (
+                      <Badge variant="outline">
+                        {t("purchasing.vendorBills.correction.reversed")}
+                      </Badge>
+                    )}
+                  </span>
+                  <strong className={payment.reversedAt ? "line-through opacity-70" : undefined}>
                     {formatVendorBillMoney(
                       payment.amountCents,
                       payment.currency,
@@ -69,6 +79,30 @@ export function VendorBillSettlement({
                   >
                     {t("purchasing.vendorBills.paymentJournal")}
                   </Link>
+                )}
+                {payment.reversedAt && payment.reversalReason && (
+                  <p className="break-words text-sm text-muted-foreground">
+                    {payment.reversalReason}
+                  </p>
+                )}
+                {canReadJournal && payment.reversalJournalEntryId && (
+                  <Link
+                    className="block text-sm text-primary hover:underline"
+                    to={journalPath(payment.reversalJournalEntryId)}
+                  >
+                    {t("purchasing.vendorBills.correction.reversalJournal")}
+                  </Link>
+                )}
+                {onReversePayment && !payment.reversedAt && (
+                  <div className="pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onReversePayment(payment.id)}
+                    >
+                      {t("purchasing.vendorBills.correction.reversePayment")}
+                    </Button>
+                  </div>
                 )}
               </li>
             ))}

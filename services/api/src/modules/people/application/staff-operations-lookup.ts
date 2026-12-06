@@ -34,6 +34,10 @@ export class StaffOperationsLookup {
       ? { id: profile.id, displayName: profile.displayName, archivedAt: profile.archivedAt }
       : null;
   }
+  /** Account linked to a staff profile, archived or not (null when none or unknown). */
+  async accountOf(scope: StaffScope, id: string, tx?: TransactionContext): Promise<string | null> {
+    return (await this.repo.get(scope, id, tx))?.accountId ?? null;
+  }
   async forAccount(
     scope: StaffScope,
     userId: string,

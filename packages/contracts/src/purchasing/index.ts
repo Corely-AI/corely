@@ -21,6 +21,7 @@ export * from "./post-vendor-bill.schema";
 export * from "./void-vendor-bill.schema";
 export * from "./record-bill-payment.schema";
 export * from "./list-bill-payments.schema";
+export * from "./reverse-bill-payment.schema";
 
 export * from "./get-settings.schema";
 export * from "./update-settings.schema";

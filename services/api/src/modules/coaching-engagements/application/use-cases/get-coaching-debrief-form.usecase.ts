@@ -33,15 +33,20 @@ export class GetCoachingDebriefFormUseCase extends BaseUseCase<
     input: GetCoachingDebriefFormInput,
     ctx: UseCaseContext
   ): Promise<Result<GetCoachingDebriefFormOutput, UseCaseError>> {
-    if (!ctx.tenantId) {
-      return err(new ValidationError("tenantId is required"));
+    if (!ctx.tenantId || !ctx.workspaceId) {
+      return err(new ValidationError("tenantId and workspaceId are required"));
     }
     const session = await this.deps.repo.findSessionByDebriefTokenHash(
       ctx.tenantId,
       input.sessionId,
       hashCoachingAccessToken(input.token)
     );
-    if (!session || !session.engagement.offer.debriefTemplate) {
+    if (
+      !session ||
+      session.workspaceId !== ctx.workspaceId ||
+      session.status !== "completed" ||
+      !session.engagement.offer.debriefTemplate
+    ) {
       return err(new ValidationError("Debrief form not available"));
     }
 

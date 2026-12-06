@@ -3,15 +3,17 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   type AuditPort,
+  type UnitOfWorkPort,
 } from "@corely/kernel";
 import type { VendorBillRepositoryPort } from "../ports/vendor-bill-repository.port";
 import type { PurchasingSettingsRepositoryPort } from "../ports/settings-repository.port";
 import type { PurchasingAccountMappingRepositoryPort } from "../ports/account-mapping-repository.port";
 import type { SupplierQueryPort } from "../ports/supplier-query.port";
 import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotency-storage.port";
-import type { AccountingApplication } from "../../../accounting/application/accounting.application";
+import type { AccountingApplication, AccountingLedgerQueries } from "../../../accounting/public";
 import type { VendorBillLineItem } from "../../domain/purchasing.types";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
+import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 
 export type VendorBillDeps = {
   logger: LoggerPort;
@@ -23,8 +25,11 @@ export type VendorBillDeps = {
   idempotency: IdempotencyStoragePort;
   supplierQuery: SupplierQueryPort;
   accounting: AccountingApplication;
+  ledger: Pick<AccountingLedgerQueries, "findSourceEntry">;
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
+  unitOfWork?: UnitOfWorkPort;
+  workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };
 
 export const resolveAccountForLine = async (params: {

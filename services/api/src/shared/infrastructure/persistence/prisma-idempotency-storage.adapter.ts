@@ -7,6 +7,17 @@ import type { IdempotencyStoragePort, StoredResponse } from "../../ports/idempot
 export class PrismaIdempotencyStorageAdapter implements IdempotencyStoragePort {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
+  async lock(
+    actionKey: string,
+    tenantId: string,
+    key: string,
+    tx: TransactionContext
+  ): Promise<void> {
+    const scope = JSON.stringify([tenantId, actionKey, key]);
+    await getPrismaClient(this.prisma, tx).$queryRaw`
+      SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${scope}, 0))`;
+  }
+
   async get(
     actionKey: string,
     tenantId: string | null,
