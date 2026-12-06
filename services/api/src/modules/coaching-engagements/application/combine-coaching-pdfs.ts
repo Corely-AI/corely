@@ -1,4 +1,5 @@
 import { PDFDocument, PDFName } from "pdf-lib";
+import type { CoachingClientDocumentKind } from "@corely/contracts";
 
 export const clientPdfNames = {
   invoice: "invoice.pdf",
@@ -7,7 +8,7 @@ export const clientPdfNames = {
   debrief: "debrief-answers.pdf",
 };
 
-export type ClientPdfKind = keyof typeof clientPdfNames;
+export type ClientPdfKind = CoachingClientDocumentKind;
 
 export async function combineCoachingPdfs(
   files: readonly { kind: ClientPdfKind; bytes: Uint8Array }[]

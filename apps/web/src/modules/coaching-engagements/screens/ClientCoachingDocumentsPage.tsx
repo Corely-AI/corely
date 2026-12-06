@@ -1,7 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button, Input, Label } from "@corely/ui";
+import {
+  ListCoachingDocumentsOutputSchema,
+  type CoachingClientDocumentKind,
+} from "@corely/contracts";
+import { Button, Input, Label, Skeleton } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
 
 const labels = {
@@ -10,7 +14,6 @@ const labels = {
   preparation: "Preparation answers",
   debrief: "Debrief answers",
 };
-type DocumentKind = keyof typeof labels;
 const filenames = {
   invoice: "invoice.pdf",
   agreement: "signed-agreement.pdf",
@@ -56,14 +59,14 @@ export default function ClientCoachingDocumentsPage() {
     gcTime: 0,
     queryFn: async () => {
       const response = await post(endpoint + "/list", { token });
-      return (await response.json()) as { documents: DocumentKind[] };
+      return ListCoachingDocumentsOutputSchema.parse(await response.json());
     },
   });
   const send = useMutation({
     mutationFn: () => post(endpoint + "/request-link", { email }),
   });
   const download = useMutation({
-    mutationFn: async (kind: DocumentKind | "bundle") => {
+    mutationFn: async (kind: CoachingClientDocumentKind | "bundle") => {
       const response = await post(endpoint + "/download", { token, kind });
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
@@ -83,9 +86,11 @@ export default function ClientCoachingDocumentsPage() {
     <main className="mx-auto my-12 w-full max-w-xl px-5">
       <h1 className="text-2xl font-semibold">Coaching session documents</h1>
       {token && documents.isLoading && (
-        <p className="mt-4" role="status">
-          Loading your documents…
-        </p>
+        <div className="mt-6 space-y-4" role="status" aria-busy="true">
+          <span className="sr-only">Loading your documents…</span>
+          <Skeleton className="h-11 w-44 motion-reduce:animate-none" />
+          <Skeleton className="h-60 w-full motion-reduce:animate-none" />
+        </div>
       )}
       {token && documents.isError && (
         <p className="mt-4" role="alert">

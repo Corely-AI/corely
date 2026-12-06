@@ -104,6 +104,7 @@ import { CoachingSessionCompletedHandler } from "../coaching/handlers/coaching-s
 import { CoachingDebriefRequestedHandler } from "../coaching/handlers/coaching-debrief-requested.handler";
 import { CoachingExportBundleRequestedHandler } from "../coaching/handlers/coaching-export-bundle-requested.handler";
 import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
+import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
 
 // ... imports
 
@@ -130,6 +131,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     InvoicesModule,
     VietnameseEInvoiceModule,
     CoachingWorkerModule,
+    WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
   ],

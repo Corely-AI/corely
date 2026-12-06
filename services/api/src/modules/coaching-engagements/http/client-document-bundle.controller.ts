@@ -9,6 +9,11 @@ import {
   StreamableFile,
 } from "@nestjs/common";
 import { EnvService } from "@corely/config";
+import {
+  CoachingDocumentGrantSchema,
+  DownloadCoachingDocumentSchema,
+  RequestCoachingDocumentLinkSchema,
+} from "@corely/contracts";
 import { z } from "zod";
 import { LegacyPublicBookingRateLimit } from "../../booking/public";
 import {
@@ -21,11 +26,6 @@ import { buildUseCaseContext } from "../../../shared/http/usecase-mappers";
 import { ClientDocumentBundle } from "../application/client-document-bundle";
 
 const BookingId = z.string().uuid();
-const RequestLink = z.object({ email: z.string().trim().email().max(254) });
-const Grant = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) });
-const Download = Grant.extend({
-  kind: z.enum(["bundle", "invoice", "agreement", "preparation", "debrief"]),
-});
 
 @Controller("public/coaching-documents/:engagementId")
 @PublicWorkspaceRoute()
@@ -51,7 +51,7 @@ export class ClientDocumentBundleController {
       "/w/" + encodeURIComponent(slug) + "/coaching-documents/" + scope.engagementId,
       this.env.WEB_BASE_URL
     );
-    await this.documents.sendLink(scope, RequestLink.parse(body).email, url);
+    await this.documents.sendLink(scope, RequestCoachingDocumentLinkSchema.parse(body).email, url);
     return { sent: true };
   }
 
@@ -64,7 +64,9 @@ export class ClientDocumentBundleController {
     @Req() req: ContextAwareRequest
   ) {
     const { scope } = this.resolve(req, id);
-    return { documents: await this.documents.list(scope, Grant.parse(body).token) };
+    return {
+      documents: await this.documents.list(scope, CoachingDocumentGrantSchema.parse(body).token),
+    };
   }
 
   @Post("download")
@@ -76,7 +78,7 @@ export class ClientDocumentBundleController {
     @Req() req: ContextAwareRequest
   ) {
     const { scope } = this.resolve(req, id);
-    const { kind, token } = Download.parse(body);
+    const { kind, token } = DownloadCoachingDocumentSchema.parse(body);
     const { bytes, filename } = await this.documents.download(scope, token, kind);
     return new StreamableFile(Buffer.from(bytes), {
       type: "application/pdf",
