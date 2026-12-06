@@ -6,6 +6,8 @@ import { mockClient, periodId, rosterView } from "./shifts-fixtures";
 import { mockPublicationClient, preview } from "./shifts-publication-fixtures";
 import type { ShiftsClient } from "./shifts-client";
 import type { ShiftsPublicationClient } from "./shifts-publication-client";
+import type { ShiftsCoverageClient } from "./coverage-client";
+import type { RosterCoverage } from "@corely/contracts";
 
 function setup(
   client: ShiftsClient,
@@ -95,5 +97,54 @@ describe("Publish confirmation", () => {
     const dialog = await screen.findByRole("dialog", { name: "Version 1 veröffentlichen?" });
     expect(await within(dialog).findByText(/Erste Veröffentlichung/)).toBeInTheDocument();
     expect(within(dialog).getByText("Keine eingeteilte Person ist betroffen.")).toBeInTheDocument();
+  });
+
+  it("warns about SHIFT-02 coverage gaps before publishing without blocking it", async () => {
+    const totals: RosterCoverage["totals"] = {
+      requirements: 3,
+      requirementsWithGap: 2,
+      required: 6,
+      assigned: 3,
+      open: 1,
+      gap: 3,
+      shifts: 5,
+      openShifts: 1,
+      shiftsWithBlockingConflicts: 1,
+      shiftsWithWarnings: 0,
+    };
+    const coverage: ShiftsCoverageClient = {
+      coverage: vi.fn(async () => ({
+        periodId,
+        periodVersion: 3,
+        timezone: "Europe/Berlin",
+        evaluatedAt: "2026-12-05T10:00:00.000Z",
+        requirements: [],
+        shiftConflicts: [],
+        totals,
+        method: "deterministic-rules" as const,
+      })),
+      candidates: vi.fn(),
+    };
+    const periodCommand = vi.fn<ShiftsClient["periodCommand"]>(async () => rosterView());
+    render(
+      <MemoryRouter>
+        <RosterDetail
+          client={mockClient({ periodCommand })}
+          periodId={periodId}
+          locale="en"
+          publication={mockPublicationClient()}
+          coverageClient={coverage}
+        />
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Publish version" }));
+    const dialog = await screen.findByRole("dialog");
+    const warning = await within(dialog).findByText("Coverage check");
+    expect(warning.parentElement).toHaveTextContent(
+      "3 more staff needed for 2 coverage requirements."
+    );
+    expect(warning.parentElement).toHaveTextContent("1 assigned shifts have blocking conflicts.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(periodCommand).toHaveBeenCalledTimes(1));
   });
 });

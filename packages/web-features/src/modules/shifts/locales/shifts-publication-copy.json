@@ -54,7 +54,11 @@
     "endsNextDay": "ends next day",
     "notifyLabel": "Notify me when my published shifts change",
     "notifySaved": "Notification choice saved.",
-    "notifyFailed": "Your notification choice could not be saved."
+    "notifyFailed": "Your notification choice could not be saved.",
+    "coverageTitle": "Coverage check",
+    "coverageGaps": "{gap} more staff needed for {requirements} coverage requirements.",
+    "coverageBlocked": "{count} assigned shifts have blocking conflicts.",
+    "coverageHint": "Publishing is still possible. Review the coverage panel first if this is unexpected."
   },
   "de": {
     "confirmTitle": "Version {version} veröffentlichen?",
@@ -111,7 +115,11 @@
     "endsNextDay": "endet am Folgetag",
     "notifyLabel": "Benachrichtigen, wenn sich meine veröffentlichten Schichten ändern",
     "notifySaved": "Benachrichtigungseinstellung gespeichert.",
-    "notifyFailed": "Ihre Benachrichtigungseinstellung konnte nicht gespeichert werden."
+    "notifyFailed": "Ihre Benachrichtigungseinstellung konnte nicht gespeichert werden.",
+    "coverageTitle": "Besetzungsprüfung",
+    "coverageGaps": "Für {requirements} Besetzungsvorgaben fehlen noch {gap} Personen.",
+    "coverageBlocked": "{count} zugewiesene Schichten haben blockierende Konflikte.",
+    "coverageHint": "Veröffentlichen ist trotzdem möglich. Prüfen Sie bei Bedarf zuerst die Besetzungsübersicht."
   },
   "vi": {
     "confirmTitle": "Công bố phiên bản {version}?",
@@ -168,7 +176,11 @@
     "endsNextDay": "kết thúc ngày hôm sau",
     "notifyLabel": "Thông báo cho tôi khi ca đã công bố của tôi thay đổi",
     "notifySaved": "Đã lưu lựa chọn thông báo.",
-    "notifyFailed": "Không lưu được lựa chọn thông báo của bạn."
+    "notifyFailed": "Không lưu được lựa chọn thông báo của bạn.",
+    "coverageTitle": "Kiểm tra độ phủ ca",
+    "coverageGaps": "Còn thiếu {gap} người cho {requirements} yêu cầu nhân sự.",
+    "coverageBlocked": "{count} ca đã phân công có xung đột chặn.",
+    "coverageHint": "Bạn vẫn có thể công bố. Nếu điều này ngoài dự kiến, hãy xem bảng độ phủ trước."
   },
   "fr": {
     "confirmTitle": "Publier la version {version} ?",
@@ -225,7 +237,11 @@
     "endsNextDay": "se termine le lendemain",
     "notifyLabel": "M’avertir lorsque mes créneaux publiés changent",
     "notifySaved": "Choix de notification enregistré.",
-    "notifyFailed": "Votre choix de notification n’a pas pu être enregistré."
+    "notifyFailed": "Votre choix de notification n’a pas pu être enregistré.",
+    "coverageTitle": "Contrôle de couverture",
+    "coverageGaps": "Il manque encore {gap} personnes pour {requirements} besoins de couverture.",
+    "coverageBlocked": "{count} créneaux attribués présentent des conflits bloquants.",
+    "coverageHint": "La publication reste possible. Consultez d'abord le panneau de couverture si ce n'est pas prévu."
   },
   "es": {
     "confirmTitle": "¿Publicar la versión {version}?",
@@ -282,7 +298,11 @@
     "endsNextDay": "termina al día siguiente",
     "notifyLabel": "Avisarme cuando cambien mis turnos publicados",
     "notifySaved": "Preferencia de avisos guardada.",
-    "notifyFailed": "No se pudo guardar tu preferencia de avisos."
+    "notifyFailed": "No se pudo guardar tu preferencia de avisos.",
+    "coverageTitle": "Comprobación de cobertura",
+    "coverageGaps": "Faltan {gap} personas para {requirements} necesidades de cobertura.",
+    "coverageBlocked": "{count} turnos asignados tienen conflictos bloqueantes.",
+    "coverageHint": "Aún puede publicar. Si no es lo esperado, revise primero el panel de cobertura."
   },
   "it": {
     "confirmTitle": "Pubblicare la versione {version}?",
@@ -339,7 +359,11 @@
     "endsNextDay": "termina il giorno dopo",
     "notifyLabel": "Avvisami quando cambiano i miei turni pubblicati",
     "notifySaved": "Preferenza di notifica salvata.",
-    "notifyFailed": "Impossibile salvare la preferenza di notifica."
+    "notifyFailed": "Impossibile salvare la preferenza di notifica.",
+    "coverageTitle": "Controllo copertura",
+    "coverageGaps": "Mancano ancora {gap} persone per {requirements} requisiti di copertura.",
+    "coverageBlocked": "{count} turni assegnati hanno conflitti bloccanti.",
+    "coverageHint": "È comunque possibile pubblicare. Se non è previsto, controlla prima il pannello copertura."
   },
   "pt-PT": {
     "confirmTitle": "Publicar a versão {version}?",
@@ -396,7 +420,11 @@
     "endsNextDay": "termina no dia seguinte",
     "notifyLabel": "Notificar-me quando os meus turnos publicados mudarem",
     "notifySaved": "Preferência de notificação guardada.",
-    "notifyFailed": "Não foi possível guardar a sua preferência de notificação."
+    "notifyFailed": "Não foi possível guardar a sua preferência de notificação.",
+    "coverageTitle": "Verificação de cobertura",
+    "coverageGaps": "Faltam {gap} pessoas para {requirements} necessidades de cobertura.",
+    "coverageBlocked": "{count} turnos atribuídos têm conflitos bloqueantes.",
+    "coverageHint": "Ainda pode publicar. Se não for o esperado, reveja primeiro o painel de cobertura."
   },
   "pl": {
     "confirmTitle": "Opublikować wersję {version}?",
@@ -453,7 +481,11 @@
     "endsNextDay": "kończy się następnego dnia",
     "notifyLabel": "Powiadamiaj mnie o zmianach w moich opublikowanych zmianach",
     "notifySaved": "Ustawienie powiadomień zapisane.",
-    "notifyFailed": "Nie udało się zapisać ustawienia powiadomień."
+    "notifyFailed": "Nie udało się zapisać ustawienia powiadomień.",
+    "coverageTitle": "Kontrola obsady",
+    "coverageGaps": "Brakuje jeszcze {gap} osób dla {requirements} wymagań obsady.",
+    "coverageBlocked": "{count} przydzielonych zmian ma konflikty blokujące.",
+    "coverageHint": "Publikacja nadal jest możliwa. Jeśli to nieoczekiwane, najpierw sprawdź panel obsady."
   },
   "ru": {
     "confirmTitle": "Опубликовать версию {version}?",
@@ -510,7 +542,11 @@
     "endsNextDay": "заканчивается на следующий день",
     "notifyLabel": "Уведомлять меня об изменениях опубликованных смен",
     "notifySaved": "Настройка уведомлений сохранена.",
-    "notifyFailed": "Не удалось сохранить настройку уведомлений."
+    "notifyFailed": "Не удалось сохранить настройку уведомлений.",
+    "coverageTitle": "Проверка покрытия",
+    "coverageGaps": "Не хватает ещё {gap} сотрудников для {requirements} требований покрытия.",
+    "coverageBlocked": "У {count} назначенных смен есть блокирующие конфликты.",
+    "coverageHint": "Публикация всё равно возможна. Если это неожиданно, сначала проверьте панель покрытия."
   },
   "tr": {
     "confirmTitle": "{version}. sürüm yayımlansın mı?",
@@ -567,6 +603,10 @@
     "endsNextDay": "ertesi gün biter",
     "notifyLabel": "Yayımlanan vardiyalarım değiştiğinde beni bilgilendir",
     "notifySaved": "Bildirim tercihi kaydedildi.",
-    "notifyFailed": "Bildirim tercihiniz kaydedilemedi."
+    "notifyFailed": "Bildirim tercihiniz kaydedilemedi.",
+    "coverageTitle": "Kapsama kontrolü",
+    "coverageGaps": "{requirements} kapsama gereksinimi için {gap} kişi daha gerekiyor.",
+    "coverageBlocked": "Atanmış {count} vardiyada engelleyici çakışma var.",
+    "coverageHint": "Yine de yayımlayabilirsiniz. Beklenmedikse önce kapsama panelini inceleyin."
   }
 }

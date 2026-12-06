@@ -1,6 +1,7 @@
 import type { RosterPeriodView, ShiftsStaffOption } from "@corely/contracts";
 import { PublishConfirmation } from "./publish-confirmation";
 import { RosterBookingPanel } from "./roster-booking-panel";
+import type { ShiftsCoverageClient } from "./coverage-client";
 import type { ShiftsPublicationClient } from "./shifts-publication-client";
 
 /** SHIFT-03 roster detail additions: booking panel and (while open) the publish confirmation. */
@@ -13,8 +14,11 @@ export function RosterPublicationSection({
   publishing,
   onClosePublish,
   onPublish,
+  coverage,
 }: {
   client: ShiftsPublicationClient;
+  /** SHIFT-02 coverage reads; when given, the confirmation warns about gaps. */
+  coverage?: ShiftsCoverageClient;
   period: RosterPeriodView;
   staff: ShiftsStaffOption[];
   locale: string;
@@ -44,6 +48,7 @@ export function RosterPublicationSection({
           busy={busy}
           onClose={onClosePublish}
           onConfirm={onPublish}
+          coverage={coverage}
         />
       )}
     </>

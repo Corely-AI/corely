@@ -417,6 +417,7 @@ export function RosterDetail({
       {publication && (
         <RosterPublicationSection
           {...{ period, locale, busy, publishing, client: publication, staff: data.staff }}
+          coverage={coverageClient}
           onClosePublish={() => setPublishing(false)}
           onPublish={() =>
             void command("/publish", { version: period.version }).finally(() =>

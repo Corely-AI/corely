@@ -9,15 +9,18 @@ import {
   DialogTitle,
 } from "@corely/ui";
 import type {
+  RosterCoverage,
   RosterPublishPreview,
   RosterShiftChangeSet,
   ShiftsStaffOption,
 } from "@corely/contracts";
+import type { ShiftsCoverageClient } from "./coverage-client";
 import type { ShiftsPublicationClient } from "./shifts-publication-client";
 import { fill, shiftsPublicationCopy } from "./shifts-publication-copy";
 
 /**
- * Publish confirmation with the deterministic change summary (draft vs latest publication).
+ * Publish confirmation with the deterministic change summary (draft vs latest publication) and,
+ * when a coverage client is given, the SHIFT-02 coverage gaps as a non-blocking warning.
  * A failed preview never blocks publishing; the server recomputes the summary on publish.
  */
 export function PublishConfirmation({
@@ -30,8 +33,10 @@ export function PublishConfirmation({
   busy,
   onConfirm,
   onClose,
+  coverage,
 }: {
   client: Pick<ShiftsPublicationClient, "publishPreview">;
+  coverage?: Pick<ShiftsCoverageClient, "coverage">;
   periodId: string;
   draftVersion: number;
   nextVersion: number;
@@ -44,6 +49,7 @@ export function PublishConfirmation({
   const t = shiftsPublicationCopy(locale);
   const [preview, setPreview] = useState<RosterPublishPreview>();
   const [failed, setFailed] = useState(false);
+  const [gaps, setGaps] = useState<RosterCoverage["totals"]>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,8 +58,13 @@ export function PublishConfirmation({
       .publishPreview(periodId, controller.signal)
       .then((result) => !controller.signal.aborted && setPreview(result))
       .catch(() => !controller.signal.aborted && setFailed(true));
+    // Coverage is advisory only: a failed or denied read just hides the warning.
+    coverage
+      ?.coverage(periodId, controller.signal)
+      .then((result) => !controller.signal.aborted && setGaps(result.totals))
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [client, periodId, draftVersion]);
+  }, [client, coverage, periodId, draftVersion]);
 
   const names = new Map(staff.map((option) => [option.id, option.displayName]));
   const summary = preview?.changeSummary;
@@ -77,6 +88,20 @@ export function PublishConfirmation({
         <div className="space-y-3 text-sm" aria-live="polite">
           {!summary && !failed && <p className="text-muted-foreground">{t.summaryLoading}</p>}
           {failed && <p role="alert">{t.summaryFailed}</p>}
+          {gaps && (gaps.gap > 0 || gaps.shiftsWithBlockingConflicts > 0) && (
+            <div role="status" className="space-y-1 rounded-md border border-dashed p-2">
+              <p className="font-semibold">{t.coverageTitle}</p>
+              {gaps.gap > 0 && (
+                <p>
+                  {fill(t.coverageGaps, { gap: gaps.gap, requirements: gaps.requirementsWithGap })}
+                </p>
+              )}
+              {gaps.shiftsWithBlockingConflicts > 0 && (
+                <p>{fill(t.coverageBlocked, { count: gaps.shiftsWithBlockingConflicts })}</p>
+              )}
+              <p className="text-muted-foreground">{t.coverageHint}</p>
+            </div>
+          )}
           {summary && (
             <>
               {summary.previousVersion === null && <p>{t.firstPublication}</p>}
