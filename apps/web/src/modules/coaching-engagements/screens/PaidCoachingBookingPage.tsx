@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Input, Label } from "@corely/ui";
 import { PublicBookingAvailabilityOutputSchema } from "@corely/contracts";
@@ -119,6 +119,17 @@ export default function PaidCoachingBookingPage() {
       {receipt ? (
         <section className="space-y-3">
           <h1 className="text-3xl font-semibold">Coaching booking status</h1>
+          <Link
+            className="inline-block text-sm underline"
+            to={
+              "/w/" +
+              encodeURIComponent(workspaceSlug) +
+              "/coaching-documents/" +
+              encodeURIComponent(receipt)
+            }
+          >
+            View session documents
+          </Link>
           {(!token || current.isError) && (
             <form
               className="space-y-3"

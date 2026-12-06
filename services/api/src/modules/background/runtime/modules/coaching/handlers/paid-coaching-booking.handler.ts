@@ -1,7 +1,12 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "@corely/kernel";
+import { EnvService } from "@corely/config";
 import { z } from "zod";
+import {
+  WORKSPACE_REPOSITORY_PORT,
+  type WorkspaceRepositoryPort,
+} from "../../../../../workspaces/public";
 import {
   CoachingBookingCheckoutStore,
   CoachingSignedAgreement,
@@ -56,6 +61,8 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
   constructor(
     private readonly checkouts: CoachingBookingCheckoutStore,
     private readonly agreements: CoachingSignedAgreement,
+    private readonly env: EnvService,
+    @Inject(WORKSPACE_REPOSITORY_PORT) private readonly workspaces: WorkspaceRepositoryPort,
     @Inject(EMAIL_SENDER_PORT) private readonly sender: EmailSenderPort
   ) {}
 
@@ -66,18 +73,31 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
       })
       .parse(event.payload);
     const scope = { tenantId: event.tenantId, workspaceId, engagementId };
-    const [checkout, bytes] = await Promise.all([
+    const [checkout, bytes, workspace] = await Promise.all([
       this.checkouts.getByEngagement(scope),
       this.agreements.read(scope),
+      this.workspaces.getWorkspaceById(scope.tenantId, workspaceId),
     ]);
     if (!checkout || !bytes) {
       throw new Error("Confirmed coaching booking is missing its agreement");
     }
+    const documentsUrl =
+      workspace?.slug && this.env.WEB_BASE_URL
+        ? new URL(
+            "/w/" +
+              encodeURIComponent(workspace.slug) +
+              "/coaching-documents/" +
+              encodeURIComponent(engagementId),
+            this.env.WEB_BASE_URL
+          )
+        : null;
     await this.sender.sendEmail({
       tenantId: event.tenantId,
       to: [checkout.clientEmail],
       subject: "Your coaching booking is confirmed",
-      text: "Your booking is confirmed. Your signed coaching agreement is attached.",
+      text:
+        "Your booking is confirmed. Your signed coaching agreement is attached." +
+        (documentsUrl ? "\n\nDownload your session documents: " + documentsUrl : ""),
       attachments: [
         {
           filename: "coaching-agreement.pdf",
