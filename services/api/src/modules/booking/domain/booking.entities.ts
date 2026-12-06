@@ -129,7 +129,8 @@ export class ServiceOffering {
       isActive: boolean;
     }>
   ) {
-    Object.assign(this, data);
+    const definedFields = Object.entries(data).filter(([, value]) => value !== undefined);
+    Object.assign(this, Object.fromEntries(definedFields));
     this.updatedAt = new Date();
   }
 }
