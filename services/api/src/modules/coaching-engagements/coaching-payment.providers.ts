@@ -16,7 +16,6 @@ import {
 import { InvoicesApplication } from "../invoices/application/invoices.application";
 import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
-import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
 import { CoachingPaymentProviderRegistryService } from "./infrastructure/payments/coaching-payment-provider-registry.service";
 import { BookCoachingEngagementUseCase } from "./application/use-cases/book-coaching-engagement.usecase";
 import { CreateCoachingCheckoutSessionUseCase } from "./application/use-cases/create-coaching-checkout-session.usecase";
