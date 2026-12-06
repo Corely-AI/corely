@@ -1,6 +1,6 @@
 import type { PrismaCoachingEngagementRepositoryAdapter } from "../../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingBookingPaymentStore } from "../../infrastructure/persist/coaching-booking-payment.store";
-import { Injectable, Inject } from "@nestjs/common";
+import { Injectable, Inject, ServiceUnavailableException } from "@nestjs/common";
 import {
   AUDIT_PORT,
   CLOCK_PORT_TOKEN,
@@ -165,11 +165,17 @@ export class ProcessCoachingPaymentWebhookUseCase {
       parsed.provider !== payment.provider ||
       parsed.providerAccount ||
       parsed.engagementId !== payment.engagementId ||
-      parsed.checkoutSessionId !== payment.providerCheckoutSessionId ||
+      !parsed.checkoutSessionId ||
       parsed.amountCents !== payment.amountCents ||
       parsed.currency?.toUpperCase() !== payment.currency.toUpperCase() ||
       !parsed.paymentRef
     ) {
+      return;
+    }
+    if (!payment.providerCheckoutSessionId) {
+      throw new ServiceUnavailableException("The checkout is being registered. Retry the event.");
+    }
+    if (parsed.checkoutSessionId !== payment.providerCheckoutSessionId) {
       return;
     }
 

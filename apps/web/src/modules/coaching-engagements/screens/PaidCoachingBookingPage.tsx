@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Input, Label } from "@corely/ui";
 import { PublicBookingAvailabilityOutputSchema } from "@corely/contracts";
+import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
 
 type Service = {
   name: string;
@@ -55,7 +56,8 @@ export default function PaidCoachingBookingPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const endpoint =
-    "/api/w/" +
+    defaultApiBaseUrl.replace(/\/$/, "") +
+    "/w/" +
     encodeURIComponent(workspaceSlug) +
     "/public/coaching/" +
     encodeURIComponent(serviceId);
@@ -103,7 +105,7 @@ export default function PaidCoachingBookingPage() {
       return result.bookingStatus === "ACTIVE" ||
         result.paymentStatus === "pending" ||
         result.refundStatus === "requested"
-        ? 3000
+        ? 5000
         : false;
     },
   });
@@ -133,7 +135,9 @@ export default function PaidCoachingBookingPage() {
                         : "Your slot was released. We’re processing your full refund."
                   : current.data.paymentStatus === "pending"
                     ? "Waiting for payment confirmation."
-                    : "Payment status: " + current.data.paymentStatus + "."}
+                    : current.data.paymentStatus === "refunded"
+                      ? "Your hold has been released and your payment has been refunded."
+                      : "Payment status: " + current.data.paymentStatus + "."}
             </p>
           )}
         </section>
