@@ -10,6 +10,7 @@ import { FixedClock, NoopLogger, parseLocalDate, unwrap } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
 import type { AccountingApplication } from "../../accounting/application/accounting.application";
+import { AccountingLedgerQueries } from "../../accounting/public";
 import { ClosePeriodUseCase } from "../../accounting/application/use-cases/close-period.usecase";
 import { CreateJournalEntryUseCase } from "../../accounting/application/use-cases/create-journal-entry.usecase";
 import { GetSetupStatusUseCase } from "../../accounting/application/use-cases/get-setup-status.usecase";
@@ -26,6 +27,8 @@ import {
   PrismaLedgerAccountRepository,
 } from "../../accounting/infrastructure/adapters/prisma-accounting-repository.adapter";
 import { PostVendorBillUseCase } from "../application/use-cases/post-vendor-bill.usecase";
+import { ApproveVendorBillUseCase } from "../application/use-cases/approve-vendor-bill.usecase";
+import { CreateVendorBillUseCase } from "../application/use-cases/create-vendor-bill.usecase";
 import type { VendorBillDeps } from "../application/use-cases/purchasing-bill.deps";
 import type { PaymentDeps } from "../application/use-cases/purchasing-payment.deps";
 import { RecordBillPaymentUseCase } from "../application/use-cases/record-bill-payment.usecase";
@@ -120,7 +123,7 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
       )
     );
     const account = async (code: string) =>
-      (await prisma.ledgerAccount.findFirstOrThrow({ where: { tenantId, code } })).id;
+      (await accountingDeps.accountRepo.findByCode(tenantId, code))!.id;
 
     const settingsRepo = new PrismaPurchasingSettingsRepository(prisma);
     const settings = PurchasingSettingsAggregate.createDefault({ id: randomUUID(), tenantId, now });
@@ -181,10 +184,32 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     const billDeps = {
       ...shared,
       repo: billRepo,
+      ledger: new AccountingLedgerQueries(
+        accountingDeps.entryRepo,
+        accountingDeps.accountRepo,
+        accountingDeps.periodRepo,
+        accountingDeps.settingsRepo
+      ),
       mappingRepo: { findBySupplierCategory: async () => null },
-      supplierQuery: {},
-    } as unknown as VendorBillDeps;
-    const paymentDeps = { ...shared, billRepo, paymentRepo } as unknown as PaymentDeps;
+      supplierQuery: {
+        getSupplierById: async (_tenantId, supplierId) => ({
+          id: supplierId,
+          tenantId,
+          displayName: "Supplier fixture",
+          kind: "ORGANIZATION",
+          roles: ["SUPPLIER"],
+          vatId: null,
+          notes: null,
+          tags: [],
+          lifecycleStatus: "ACTIVE",
+          archivedAt: null,
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+        }),
+        listSuppliers: async () => ({ suppliers: [] }),
+      },
+    } satisfies VendorBillDeps;
+    const paymentDeps = { ...shared, billRepo, paymentRepo } satisfies PaymentDeps;
     const post = new PostVendorBillUseCase(billDeps);
     const pay = new RecordBillPaymentUseCase(paymentDeps);
     const voidBill = new VoidVendorBillUseCase(billDeps);
@@ -209,7 +234,8 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
       await billRepo.create(tenantId, bill);
       return bill;
     };
-    const journals = () => prisma.journalEntry.count({ where: { tenantId } });
+    const journals = async () => (await accountingDeps.entryRepo.list(tenantId, {})).total;
+    const journal = (entryId: string) => accountingDeps.entryRepo.findById(tenantId, entryId);
 
     // A bill dated in a closed month leaves no draft behind and can be posted after reopening.
     const november = await accountingDeps.periodRepo.findPeriodContainingDate(
@@ -261,12 +287,13 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     failAudit.mockRestore();
     expect(await journals()).toBe(1);
     expect(await paymentRepo.listByBill(tenantId, novemberBill.id)).toHaveLength(0);
-    const paid = unwrap(await pay.execute(payment, context));
-    expect(unwrap(await pay.execute(payment, context))).toEqual(paid);
+    const [paid, paymentReplay] = (
+      await Promise.all([pay.execute(payment, context), pay.execute(payment, context)])
+    ).map(unwrap);
+    expect(paymentReplay).toEqual(paid);
     expect(paid.vendorBill.status).toBe("PARTIALLY_PAID");
     expect(await journals()).toBe(2);
 
-    // Purchasing owns the correction of a posted, unpaid bill: its journal is reversed.
     const decemberBill = await createBill("DE-DEC-1", "2026-12-01");
     const decemberPosted = unwrap(await post.execute({ vendorBillId: decemberBill.id }, context));
     expect(await voidBill.execute({ vendorBillId: decemberBill.id }, context)).toMatchObject({
@@ -279,13 +306,11 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
       )
     );
     expect(corrected.vendorBill.status).toBe("VOID");
-    const original = await prisma.journalEntry.findUniqueOrThrow({
-      where: { id: decemberPosted.vendorBill.postedJournalEntryId! },
-    });
-    expect(original.reversedByEntryId).toBeTruthy();
+    expect(
+      (await journal(decemberPosted.vendorBill.postedJournalEntryId!))?.reversedByEntryId
+    ).toBeTruthy();
     expect(await journals()).toBe(4);
 
-    // A paid bill is corrected by reversing its payments first; Accounting cannot reverse them.
     const paymentId = paid.vendorBill.payments![0]!.id;
     const paymentJournalId = paid.vendorBill.payments![0]!.journalEntryId!;
     expect(
@@ -327,14 +352,16 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
     await expect(reversePayment.execute(reversal, context)).rejects.toThrow(/audit failure/);
     failReversalAudit.mockRestore();
     expect(await journals()).toBe(4);
-    expect(
-      (await prisma.journalEntry.findUniqueOrThrow({ where: { id: paymentJournalId } }))
-        .reversedByEntryId
-    ).toBeNull();
+    expect((await journal(paymentJournalId))!.reversedByEntryId).toBeUndefined();
     expect((await paymentRepo.findById(tenantId, paymentId))?.reversedAt).toBeNull();
 
-    const reopened = unwrap(await reversePayment.execute(reversal, context));
-    expect(unwrap(await reversePayment.execute(reversal, context))).toEqual(reopened);
+    const [reopened, reversalReplay] = (
+      await Promise.all([
+        reversePayment.execute(reversal, context),
+        reversePayment.execute(reversal, context),
+      ])
+    ).map(unwrap);
+    expect(reversalReplay).toEqual(reopened);
     expect(reopened.vendorBill).toMatchObject({
       status: "POSTED",
       totals: { paidCents: 0, dueCents: 11_900 },
@@ -347,10 +374,9 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
         reversedAt: now.toISOString(),
       }),
     ]);
-    expect(
-      (await prisma.journalEntry.findUniqueOrThrow({ where: { id: paymentJournalId } }))
-        .reversedByEntryId
-    ).toBe(reopened.vendorBill.payments![0]!.reversalJournalEntryId);
+    expect((await journal(paymentJournalId))?.reversedByEntryId).toBe(
+      reopened.vendorBill.payments![0]!.reversalJournalEntryId
+    );
     expect(await journals()).toBe(5);
     expect(
       await reversePayment.execute({ ...reversal, idempotencyKey: undefined }, context)
@@ -361,21 +387,114 @@ describe.skipIf(!database)("German purchasing ledger with PostgreSQL", () => {
       })
     ).toBe(1);
 
-    // With every payment reversed, the bill itself is corrected by reversal.
-    const voided = unwrap(
-      await voidBill.execute(
-        { vendorBillId: novemberBill.id, reason: "Supplier issued a credit note" },
-        context
-      )
-    );
+    const correction = {
+      vendorBillId: novemberBill.id,
+      reason: "Supplier issued a credit note",
+      idempotencyKey: "de-void-correction",
+    };
+    const [voided, voidReplay] = (
+      await Promise.all([
+        voidBill.execute(correction, context),
+        voidBill.execute(correction, context),
+      ])
+    ).map(unwrap);
+    expect(voidReplay).toEqual(voided);
+    const later = vi.spyOn(clock, "now").mockReturnValue(new Date("2026-12-02T09:00:00Z"));
+    try {
+      expect(unwrap(await voidBill.execute(correction, context))).toEqual(voided);
+      expect(
+        unwrap(await voidBill.execute({ ...correction, idempotencyKey: undefined }, context))
+      ).toEqual(voided);
+    } finally {
+      later.mockRestore();
+    }
     expect(voided.vendorBill.status).toBe("VOID");
     expect(
-      (
-        await prisma.journalEntry.findUniqueOrThrow({
-          where: { id: posted.vendorBill.postedJournalEntryId! },
-        })
-      ).reversedByEntryId
+      (await journal(posted.vendorBill.postedJournalEntryId!))?.reversedByEntryId
     ).toBeTruthy();
     expect(await journals()).toBe(6);
+    expect(
+      await prisma.auditLog.count({
+        where: { tenantId, action: "purchasing.bill.voided", entityId: novemberBill.id },
+      })
+    ).toBe(1);
+
+    // Both reversals of an ordinary EUR bill must recompute from committed payment history.
+    const originalFlag = process.env.CORELY_ENABLE_WIDE_MONEY;
+    try {
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
+      const wideTotal = 2_147_483_649;
+      const { vendorBill: wide } = unwrap(
+        await new CreateVendorBillUseCase(billDeps).execute(
+          {
+            billNumber: "DE-WIDE-1",
+            billDate: "2026-12-01",
+            dueDate: "2026-12-31",
+            supplierPartyId: randomUUID(),
+            currency: "EUR",
+            lineItems: [{ description: "Beratung", quantity: 1, unitCostCents: wideTotal }],
+          },
+          context
+        )
+      );
+      expect((await billRepo.findById(tenantId, wide.id, workspaceId))?.workspaceId).toBeNull();
+      unwrap(
+        await new ApproveVendorBillUseCase(billDeps).execute({ vendorBillId: wide.id }, context)
+      );
+      unwrap(await post.execute({ vendorBillId: wide.id }, context));
+      const widePayment = {
+        ...payment,
+        vendorBillId: wide.id,
+        paymentDate: "2026-12-01",
+        amountCents: wideTotal - 1,
+        idempotencyKey: "wide-payment-1",
+      };
+      unwrap(await pay.execute(widePayment, context));
+      const fullyPaid = unwrap(
+        await pay.execute(
+          { ...widePayment, amountCents: 1, idempotencyKey: "wide-payment-2" },
+          context
+        )
+      );
+      expect(fullyPaid.vendorBill.status).toBe("PAID");
+
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+      const beforeReversals = await journals();
+      const reversed = await Promise.all(
+        fullyPaid.vendorBill.payments!.map(({ id }) =>
+          reversePayment.execute(
+            {
+              vendorBillId: wide.id,
+              paymentId: id,
+              reason: "Incorrect payment",
+              reversalDate: "2026-12-03",
+              idempotencyKey: "wide-reversal",
+            },
+            context
+          )
+        )
+      );
+      reversed.forEach(unwrap);
+      const stored = await billRepo.findById(tenantId, wide.id, workspaceId);
+      expect(stored).toMatchObject({
+        status: "POSTED",
+        totals: { paidCents: 0, dueCents: wideTotal },
+      });
+      expect(stored?.payments).toHaveLength(2);
+      expect(stored?.payments.every(({ reversedAt }) => reversedAt !== null)).toBe(true);
+      expect(await journals()).toBe(beforeReversals + 2);
+
+      const wideCorrection = { ...correction, vendorBillId: wide.id };
+      expect(await voidBill.execute(wideCorrection, context)).toMatchObject({
+        error: { message: "The bill correction date cannot precede a payment reversal date." },
+      });
+      expect(await journals()).toBe(beforeReversals + 2);
+      expect(
+        unwrap(await voidBill.execute({ ...wideCorrection, reversalDate: "2026-12-03" }, context))
+          .vendorBill.status
+      ).toBe("VOID");
+    } finally {
+      vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", originalFlag);
+    }
   }, 60_000);
 });

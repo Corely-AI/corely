@@ -55,15 +55,12 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
       return err(new NotFoundError("Vendor bill not found"));
     }
     const actionKey = `purchasing.reverse-payment:${vendorBill.id}:${input.paymentId}`;
-    const cached = await getIdempotentResult<ReverseBillPaymentOutput>({
+    const replay = {
       idempotency: this.services.idempotency,
       actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
-    });
-    if (cached) {
-      return ok(cached);
-    }
+    };
 
     if (!vendorBill.payments.some((payment) => payment.id === input.paymentId)) {
       return err(new NotFoundError("Bill payment not found"));
@@ -95,15 +92,27 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
       ledgerCtx,
       this.services.unitOfWork,
       async (ledger, tx) => {
-        const bill = await this.services.billRepo.findById(
+        if (!tx) {
+          throw new Error("Payment reversals require a transaction.");
+        }
+        const bill = await this.services.billRepo.findByIdForUpdate(
           tenantId,
           vendorBill.id,
           ctx.workspaceId,
           tx
         );
+        if (!bill) {
+          throw new NotFoundError("Vendor bill not found");
+        }
+        const previous = await getIdempotentResult<ReverseBillPaymentOutput>({
+          ...replay,
+          transaction: tx,
+        });
+        if (previous) {
+          return previous;
+        }
         const payment = bill?.payments.find((candidate) => candidate.id === input.paymentId);
         if (
-          !bill ||
           !payment ||
           payment.reversedAt ||
           !payment.journalEntryId ||
@@ -131,7 +140,7 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
         }
         const updated = bill.payments.find((candidate) => candidate.id === payment.id)!;
         await this.services.paymentRepo.markReversed(tenantId, updated, tx);
-        await this.services.billRepo.save(tenantId, bill, tx);
+        await this.services.billRepo.savePaymentReversal(bill, tx);
         await this.services.audit.log(
           {
             tenantId,
@@ -152,10 +161,7 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
 
         const result = { vendorBill: toVendorBillDto(bill) };
         await storeIdempotentResult({
-          idempotency: this.services.idempotency,
-          actionKey,
-          tenantId,
-          idempotencyKey: input.idempotencyKey,
+          ...replay,
           body: result,
           transaction: tx,
         });

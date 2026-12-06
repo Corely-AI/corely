@@ -51,7 +51,7 @@ export const SetupWizard: FC = () => {
   const { activeWorkspace } = useWorkspace();
   const permissions = useEffectivePermissions();
   const setupMutation = useSetupAccounting();
-  const [confirmedEntityId, setConfirmedEntityId] = useState<string>();
+  const [confirmation, setConfirmation] = useState<{ entityId: string; year: number }>();
   // Derived on every render so the choices follow a year rollover while the app stays open.
   // Later fiscal years open automatically when the first entry is posted in them.
   const currentYear = new Date().getFullYear();
@@ -90,13 +90,14 @@ export const SetupWizard: FC = () => {
     activeWorkspace.legalEntityId
   );
   const canUseSelectedProfile = pilotSelected ? canUsePilot : canUseGerman;
-  const pilotConfirmed = Boolean(
-    activeWorkspace?.legalEntityId && activeWorkspace.legalEntityId === confirmedEntityId
-  );
+  const confirmationYear = germanSelected ? germanFiscalYear : VIETNAMESE_ACCOUNTING_FISCAL_YEAR;
+  const profileConfirmed =
+    confirmation?.entityId === activeWorkspace?.legalEntityId &&
+    confirmation?.year === confirmationYear;
 
   const onSubmit = async (data: SetupFormData) => {
     if (data.template === "vnTt133") {
-      if (!canUsePilot || !pilotConfirmed || !activeWorkspace?.legalEntityId) {
+      if (!canUsePilot || !profileConfirmed || !activeWorkspace?.legalEntityId) {
         return;
       }
       await setupMutation.mutateAsync({
@@ -116,7 +117,7 @@ export const SetupWizard: FC = () => {
       return;
     }
     if (data.template === "deSkr03") {
-      if (!canUseGerman || !pilotConfirmed || !activeWorkspace?.legalEntityId) {
+      if (!canUseGerman || !profileConfirmed || !activeWorkspace?.legalEntityId) {
         return;
       }
       await setupMutation.mutateAsync({
@@ -231,7 +232,7 @@ export const SetupWizard: FC = () => {
                       value={String(germanFiscalYear)}
                       onValueChange={(value) => {
                         setGermanFiscalYear(Number(value));
-                        setConfirmedEntityId(undefined);
+                        setConfirmation(undefined);
                       }}
                     >
                       <SelectTrigger id="german-fiscal-year">
@@ -409,12 +410,15 @@ export const SetupWizard: FC = () => {
                   <Label className="flex items-start gap-2">
                     <input
                       type="checkbox"
-                      checked={pilotConfirmed}
-                      onChange={(event) =>
-                        setConfirmedEntityId(
-                          event.target.checked ? activeWorkspace?.legalEntityId : undefined
-                        )
-                      }
+                      checked={profileConfirmed}
+                      onChange={(event) => {
+                        const entityId = activeWorkspace?.legalEntityId;
+                        setConfirmation(
+                          event.target.checked && entityId
+                            ? { entityId, year: confirmationYear }
+                            : undefined
+                        );
+                      }}
                     />
                     {germanSelected
                       ? t("accounting.germanProfile.confirmAccountant", { year: germanFiscalYear })
@@ -474,7 +478,7 @@ export const SetupWizard: FC = () => {
               type="submit"
               disabled={
                 setupMutation.isPending ||
-                (profileSelected && (!canUseSelectedProfile || !pilotConfirmed))
+                (profileSelected && (!canUseSelectedProfile || !profileConfirmed))
               }
             >
               {setupMutation.isPending

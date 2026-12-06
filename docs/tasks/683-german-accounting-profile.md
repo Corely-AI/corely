@@ -32,6 +32,11 @@ These are hypotheses for follow-up tickets, not commitments:
 - PostgreSQL 16 integration tests ran in a disposable Docker database. They cover concurrent German setup, validation and scope rejection, rebind conflicts, mandatory locking and an EUR opening-balance approval. The existing Vietnamese setup, journal, period-report, sales, supplier and VAT-profile suites still pass in the same environment.
 - A focused Playwright run used synthetic API responses for a German GmbH workspace in English and German (1440 px) and Vietnamese (390 px). It covered setup confirmation, the request payload, the opening-balance review and the dashboard.
 
+## Rollout and recovery
+
+- Deploy a release that includes the DE/VN reporting-profile reader to every API replica and background runtime before allowing the first German setup. Builds before #684 parse stored profiles as VN only. Keep setup traffic paused during a mixed-version rollout if any old instance can still read Accounting settings.
+- Once a German ledger is activated, recover by rolling forward or reverting to a known-good release that includes #684 and retains its schema. Keep the profile, legal-entity binding, chart, periods, journals and audit trail intact. If no compatible release is available, pause Accounting operations while restoring a compatible build. Do not remove or reclassify the stored profile to make an older binary read it.
+
 ## UI review
 
 [Setup (de)](683-assets/german-setup-de.png) · [Setup (en)](683-assets/german-setup-en.png) · [Setup (vi, phone)](683-assets/german-setup-vi.png) · [Opening review (de)](683-assets/german-opening-de.png) · [Opening review (vi, phone)](683-assets/german-opening-vi.png) · [Dashboard (en)](683-assets/german-dashboard-en.png)

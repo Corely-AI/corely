@@ -160,4 +160,57 @@ test("a posted German bill is corrected by reversing its payment, then voiding i
   await expect(header.getByText(strings.purchasing.statuses.void, { exact: true })).toBeVisible();
   await settled();
   await page.screenshot({ path: shot("bill-voided"), fullPage: true });
+
+  const nextBill: VendorBillDto = {
+    ...paidBill,
+    id: "synthetic-approved-bill",
+    billNumber: "DE-FIXTURE-02",
+    status: "APPROVED",
+    payments: [],
+    totals: { ...paidBill.totals, paidCents: 0, dueCents: 11_900 },
+    correctionByReversal: undefined,
+  };
+  const nextPath = `/purchasing/vendor-bills/${nextBill.id}`;
+  await context.route(
+    (url) => url.pathname === `/api${nextPath}`,
+    (route) => route.fulfill({ json: { vendorBill: nextBill } })
+  );
+  await context.route(
+    (url) => url.pathname === `/api${nextPath}/post`,
+    (route) => {
+      nextBill.status = "POSTED";
+      nextBill.correctionByReversal = true;
+      return route.fulfill({
+        json: { vendorBill: { ...nextBill, correctionByReversal: undefined } },
+      });
+    }
+  );
+  const otherBill = {
+    ...nextBill,
+    id: "synthetic-other-bill",
+    billNumber: "DE-FIXTURE-03",
+    status: "POSTED",
+    correctionByReversal: true,
+  };
+  const otherPath = `/purchasing/vendor-bills/${otherBill.id}`;
+  await context.route(
+    (url) => url.pathname === `/api${otherPath}`,
+    (route) => route.fulfill({ json: { vendorBill: otherBill } })
+  );
+  await page.goto(`http://127.0.0.1:5192${nextPath}`);
+  await page.getByRole("button", { name: strings.purchasing.actions.post, exact: true }).click();
+  await expect(correct).toBeVisible();
+  await settled();
+  await page.screenshot({ path: shot("correct-after-posting"), fullPage: true });
+  await correct.click();
+  await dialog.getByLabel(copy.reason).fill("Reason for the posted bill");
+  // Simulate an in-app route change that only swaps the bill ID.
+  await page.evaluate((path) => {
+    history.pushState({ idx: history.state.idx + 1 }, "", path);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, otherPath);
+  await expect(page.getByText(otherBill.billNumber, { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await correct.click();
+  await expect(dialog.getByLabel(copy.reason)).toBeEmpty();
 });

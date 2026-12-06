@@ -200,7 +200,10 @@ export class PurchasingController {
       vendorBillId: id,
     });
     const ctx = buildUseCaseContext(req);
-    const result = await this.app.voidVendorBill.execute(input, ctx);
+    const result = await this.app.voidVendorBill.execute(
+      { ...input, idempotencyKey: input.idempotencyKey || resolveIdempotencyKey(req) },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 

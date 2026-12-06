@@ -58,7 +58,10 @@ export default function VendorBillDetailPage() {
     currency: "",
   });
   const [dirty, setDirty] = useState(false);
-  const [correction, setCorrection] = useState<VendorBillCorrection | null>(null);
+  const [correction, setCorrection] = useState<{
+    billId: string;
+    selection: VendorBillCorrection;
+  } | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: billQueryKey,
@@ -178,10 +181,7 @@ export default function VendorBillDetailPage() {
     mutationFn: () => purchasingApi.postVendorBill(id || ""),
     onSuccess: (bill) => {
       queryClient.setQueryData(billQueryKey, bill);
-      void queryClient.invalidateQueries({
-        queryKey: ["vendorBills", activeWorkspaceId],
-        exact: true,
-      });
+      void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] });
     },
   });
   const voidBill = useMutation({
@@ -218,7 +218,6 @@ export default function VendorBillDetailPage() {
       data.totals.totalCents > 0
     );
   const supplierOptions = suppliers?.suppliers ?? [];
-  // Posted bills on a statutory ledger are corrected by reversal: payments first, then the bill.
   const correctable = canWrite && data.correctionByReversal === true;
   const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
 
@@ -284,7 +283,7 @@ export default function VendorBillDetailPage() {
             <Button
               variant="ghost"
               disabled={pending}
-              onClick={() => setCorrection({ kind: "bill" })}
+              onClick={() => setCorrection({ billId: data.id, selection: { kind: "bill" } })}
             >
               <Undo2 className="h-4 w-4" />
               {t("purchasing.vendorBills.correction.correctBill")}
@@ -322,9 +321,11 @@ export default function VendorBillDetailPage() {
       <VendorBillCorrectionStatus
         bill={data}
         paymentsFirst={correctable && hasActivePayments}
-        correction={correction}
+        correction={
+          correctable && correction && correction.billId === id ? correction.selection : null
+        }
         onClose={(corrected) => {
-          setCorrection(null);
+          setCorrection((current) => (current?.billId === data.id ? null : current));
           if (corrected) {
             void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] });
           }
@@ -487,7 +488,8 @@ export default function VendorBillDetailPage() {
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}
             onReversePayment={
               correctable && !pending
-                ? (paymentId) => setCorrection({ kind: "payment", paymentId })
+                ? (paymentId) =>
+                    setCorrection({ billId: data.id, selection: { kind: "payment", paymentId } })
                 : undefined
             }
           />

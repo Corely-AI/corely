@@ -89,6 +89,23 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     return this.prisma.$transaction((client) => this.persist(tenantId, vendorBill, client, false));
   }
 
+  async savePaymentReversal(bill: VendorBillAggregate, tx: TransactionContext): Promise<void> {
+    // These balances are derived from the existing bill and its persisted payments.
+    const paid = moneyStorageColumns(bill.totals.paidCents);
+    const due = moneyStorageColumns(bill.totals.dueCents);
+    await getPrismaClient(this.prisma, tx).vendorBill.update({
+      where: { id: bill.id, tenantId: bill.tenantId, workspaceId: bill.workspaceId },
+      data: {
+        status: bill.status,
+        paidCents: paid.legacy,
+        paidMinor: paid.expanded,
+        dueCents: due.legacy,
+        dueMinor: due.expanded,
+        updatedAt: bill.updatedAt,
+      },
+    });
+  }
+
   private async persist(
     tenantId: string,
     vendorBill: VendorBillAggregate,
@@ -242,6 +259,21 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       })),
     });
     return true;
+  }
+
+  async findByIdForUpdate(
+    tenantId: string,
+    vendorBillId: string,
+    workspaceId: string | null | undefined,
+    tx: TransactionContext
+  ): Promise<VendorBillAggregate | null> {
+    const client = getPrismaClient(this.prisma, tx);
+    const rows = await client.$queryRaw<{ id: string }[]>`
+      SELECT id FROM commerce."VendorBill"
+      WHERE id = ${vendorBillId} AND "tenantId" = ${tenantId}
+        AND ("workspaceId" IS NULL OR "workspaceId" = ${workspaceId ?? null})
+      FOR UPDATE`;
+    return rows.length ? this.findById(tenantId, vendorBillId, workspaceId, tx) : null;
   }
 
   async findById(

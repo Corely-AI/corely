@@ -6,6 +6,7 @@ export interface StoredResponse {
 }
 
 export interface IdempotencyStoragePort {
+  lock?(actionKey: string, tenantId: string, key: string, tx: TransactionContext): Promise<void>;
   get(
     actionKey: string,
     tenantId: string | null,

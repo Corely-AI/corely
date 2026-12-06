@@ -172,7 +172,7 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
       this.services.unitOfWork,
       async (ledger, tx) => {
         const bill = tx
-          ? await this.services.repo.findById(tenantId, vendorBill.id, ctx.workspaceId, tx)
+          ? await this.services.repo.findByIdForUpdate(tenantId, vendorBill.id, ctx.workspaceId, tx)
           : vendorBill;
         if (bill?.status !== "APPROVED") {
           throw new ConflictError("The vendor bill changed. Reload it before posting.");
