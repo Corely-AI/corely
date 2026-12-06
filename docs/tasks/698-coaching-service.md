@@ -28,3 +28,12 @@ The existing Booking service editor's configuration component was rendered in a 
 
 - [Desktop at 1280 × 900](698-assets/coaching-service-desktop.png)
 - [Phone at 390 × 844](698-assets/coaching-service-mobile.png)
+
+### Review follow-up
+
+The settings now offer published one-recipient revisions, preserve the selected revision after saving, and lock the form while the request is pending. A failed setup request shows an alert, a toast and a retry action. The consent error identifies the textarea visually and through its accessible description.
+
+Chromium verified the retry, revision selection, whitespace-only consent, pending-save lock and saved state at 1280 × 900 and 390 × 844. Requests used synthetic local fixture data. The focused Sign and Booking suites passed five checks, and the contracts build passed.
+
+- [Desktop load retry and error toast](698-assets/coaching-review-retry.png)
+- [Mobile consent validation](698-assets/coaching-review-consent.png)
