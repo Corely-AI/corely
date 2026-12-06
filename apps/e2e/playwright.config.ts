@@ -23,6 +23,7 @@ export default defineConfig({
     "**/focused-hr/**",
     "**/invoice-links/**",
     "**/requests/**",
+    "**/time/**",
     "**/pilot-accessibility/**",
     "**/operations-today/**",
     "**/backoffice-webmcp/**",

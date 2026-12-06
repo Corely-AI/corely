@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { Prisma } from "@prisma/client";
 import type {
   IntegrationAuthMethod,
@@ -14,7 +15,9 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
   constructor(private readonly prisma: PrismaService) {}
 
   async findResendRecipientTenants(recipients: readonly string[]): Promise<string[]> {
-    if (!recipients.length) {return [];}
+    if (!recipients.length) {
+      return [];
+    }
     const rows = await this.prisma.$queryRaw<Array<{ tenantId: string }>>`
       SELECT DISTINCT tenant_id AS "tenantId" FROM platform.integration_connections
       WHERE kind='RESEND' AND status='ACTIVE' AND secret_encrypted IS NOT NULL
@@ -26,9 +29,9 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
     `;
     return rows.map((row) => row.tenantId);
   }
-  async create(connection: IntegrationConnectionEntity): Promise<void> {
+  async create(connection: IntegrationConnectionEntity, tx?: TransactionContext): Promise<void> {
     const row = connection.toObject();
-    await this.prisma.integrationConnection.create({
+    await getPrismaClient(this.prisma, tx).integrationConnection.create({
       data: {
         id: row.id,
         tenantId: row.tenantId,
@@ -45,9 +48,9 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
     });
   }
 
-  async update(connection: IntegrationConnectionEntity): Promise<void> {
+  async update(connection: IntegrationConnectionEntity, tx?: TransactionContext): Promise<void> {
     const row = connection.toObject();
-    await this.prisma.integrationConnection.update({
+    await getPrismaClient(this.prisma, tx).integrationConnection.update({
       where: {
         id: row.id,
       },
@@ -61,8 +64,25 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
     });
   }
 
-  async findById(tenantId: string, id: string): Promise<IntegrationConnectionEntity | null> {
-    const row = await this.prisma.integrationConnection.findFirst({
+  async updateWorkspaceStatus(
+    tenantId: string,
+    workspaceId: string,
+    id: string,
+    status: IntegrationConnectionStatus,
+    tx: TransactionContext
+  ) {
+    await getPrismaClient(this.prisma, tx).integrationConnection.updateMany({
+      where: { tenantId, workspaceId, id, status: { not: this.toPrismaStatus(status) } },
+      data: { status: this.toPrismaStatus(status) },
+    });
+  }
+
+  async findById(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<IntegrationConnectionEntity | null> {
+    const row = await getPrismaClient(this.prisma, tx).integrationConnection.findFirst({
       where: {
         id,
         tenantId,
@@ -77,9 +97,10 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
     filter: {
       workspaceId?: string;
       kind?: IntegrationKind;
-    }
+    },
+    tx?: TransactionContext
   ): Promise<IntegrationConnectionEntity[]> {
-    const rows = await this.prisma.integrationConnection.findMany({
+    const rows = await getPrismaClient(this.prisma, tx).integrationConnection.findMany({
       where: {
         tenantId,
         workspaceId: filter.workspaceId,
@@ -155,7 +176,7 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
 
   private toPrismaKind(
     kind: IntegrationKind
-  ): "SUMUP" | "ADYEN" | "MICROSOFT_GRAPH_MAIL" | "GOOGLE_GMAIL" | "RESEND" {
+  ): "SUMUP" | "ADYEN" | "MICROSOFT_GRAPH_MAIL" | "GOOGLE_GMAIL" | "RESEND" | "CLOCKIFY" {
     switch (kind) {
       case "sumup":
         return "SUMUP";
@@ -167,6 +188,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "GOOGLE_GMAIL";
       case "resend":
         return "RESEND";
+      case "clockify":
+        return "CLOCKIFY";
     }
   }
 
@@ -180,6 +203,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "microsoft_graph_mail";
       case "RESEND":
         return "resend";
+      case "CLOCKIFY":
+        return "clockify";
       default:
         return "google_gmail";
     }

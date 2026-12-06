@@ -7,6 +7,7 @@ export const IntegrationKindSchema = z.enum([
   "microsoft_graph_mail",
   "google_gmail",
   "resend",
+  "clockify",
 ]);
 export type IntegrationKind = z.infer<typeof IntegrationKindSchema>;
 
@@ -42,5 +43,6 @@ export const IntegrationErrorCodeSchema = z.enum([
   "ExternalService:resend",
   "ExternalService:adyen",
   "ExternalService:stripe_terminal",
+  "ExternalService:clockify",
 ]);
 export type IntegrationErrorCode = z.infer<typeof IntegrationErrorCodeSchema>;

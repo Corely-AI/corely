@@ -118,7 +118,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "seed:directory": "tsx --env-file=../../.env src/scripts/seed-directory-restaurants.ts",
     "seed:crm:nails-sequence": "tsx --env-file=../../.env src/scripts/seed-crm-nails-sequence.ts",
-    "seed:restaurant-demo": "tsx --env-file=../../.env src/scripts/seed-restaurant-demo.ts"
+    "seed:restaurant-demo": "tsx --env-file=../../.env src/scripts/seed-restaurant-demo.ts",
+    "time:clockify-proof": "tsx src/scripts/clockify-proof.ts"
   },
   "author": "Ha Doan <ha@oneway8x.com>",
   "imports": {
