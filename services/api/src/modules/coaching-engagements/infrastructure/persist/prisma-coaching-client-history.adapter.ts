@@ -105,20 +105,13 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
       engagement: { tenantId, workspaceId, coachUserId, clientPartyId, archivedAt: null },
     } satisfies Prisma.CoachingSessionWhereInput;
 
-    const [next, appointments] = await Promise.all([
-      this.prisma.coachingSession.findFirst({
-        where: { ...where, startAt: { gte: now }, status: "scheduled" },
-        orderBy: [{ startAt: "asc" }, { id: "asc" }],
-        select: appointmentSelection,
-      }),
-      this.prisma.coachingSession.findMany({
-        where,
-        orderBy: [{ startAt: "desc" }, { id: "desc" }],
-        skip: (page - 1) * pageSize,
-        take: pageSize + 1,
-        select: appointmentSelection,
-      }),
-    ]);
+    const appointments = this.prisma.coachingSession.findMany({
+      where,
+      orderBy: [{ startAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize + 1,
+      select: appointmentSelection,
+    });
 
     const refs = new Map<string, Promise<BookingRefs>>();
     const withRefs = async (appointment: Appointment) => {
@@ -130,14 +123,39 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
       }
       return mapAppointment(appointment, await lookup);
     };
-    const [upcoming, history] = await Promise.all([
-      next ? withRefs(next) : null,
-      Promise.all(appointments.slice(0, pageSize).map(withRefs)),
-    ]);
+    const nextAppointment = async () => {
+      let after: { startAt: Date; id: string } | undefined;
+      while (true) {
+        const next = await this.prisma.coachingSession.findFirst({
+          where: {
+            ...where,
+            startAt: { gte: now },
+            status: "scheduled",
+            ...(after && {
+              OR: [
+                { startAt: { gt: after.startAt } },
+                { startAt: after.startAt, id: { gt: after.id } },
+              ],
+            }),
+          },
+          orderBy: [{ startAt: "asc" }, { id: "asc" }],
+          select: appointmentSelection,
+        });
+        if (!next) {
+          return null;
+        }
+        const appointment = await withRefs(next);
+        if (appointment.status !== "released") {
+          return appointment;
+        }
+        after = { startAt: next.startAt, id: next.id };
+      }
+    };
+    const [upcoming, pageRows] = await Promise.all([nextAppointment(), appointments]);
     return {
-      nextAppointment: upcoming?.status === "released" ? null : upcoming,
-      appointments: history,
-      hasNextPage: appointments.length > pageSize,
+      nextAppointment: upcoming,
+      appointments: await Promise.all(pageRows.slice(0, pageSize).map(withRefs)),
+      hasNextPage: pageRows.length > pageSize,
     };
   }
 
