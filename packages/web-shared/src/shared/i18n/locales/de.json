@@ -5338,6 +5338,9 @@
       "required-tags": "Erforderliche Tags"
     },
     "booking-paid-coaching-settings": {
+      "retry": "Erneut versuchen",
+      "consent-error": "Gib vor dem Speichern einen Einwilligungstext ein.",
+      "no-templates": "Veröffentliche eine Corely Sign-Vorlage mit einem Empfänger, um Coaching einzurichten.",
       "title": "Bezahltes Einzelcoaching",
       "private-first": "Speichern Sie die Dienstleistung als inaktiv, um ein privates Coaching-Angebot einzurichten.",
       "private-preview": "Dieses Angebot ist privat. Prüfen Sie die Dauer, den Preis und die Unterschriftsbedingungen vor der Freigabe.",
