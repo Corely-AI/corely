@@ -4,6 +4,7 @@ import {
   NoopLogger,
   NotFoundError,
   RequireTenant,
+  ValidationError,
   type Result,
   type UseCaseContext,
   type UseCaseError,
@@ -18,6 +19,7 @@ import {
   type IntegrationConnectionRepositoryPort,
 } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
+import { OWNED_KINDS } from "./create-integration-connection.usecase";
 
 @RequireTenant()
 @Injectable()
@@ -40,6 +42,9 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
     const connection = await this.repository.findById(ctx.tenantId!, input.id);
     if (!connection || !ctx.workspaceId || connection.toObject().workspaceId !== ctx.workspaceId) {
       throw new NotFoundError("Integration connection not found", { id: input.id });
+    }
+    if (OWNED_KINDS.has(connection.toObject().kind)) {
+      throw new ValidationError("This connection is managed by its owning app");
     }
 
     connection.update({

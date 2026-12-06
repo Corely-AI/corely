@@ -1,0 +1,46 @@
+---
+title: "Arbeitszeit mit Corely Time"
+description: "Arbeitszeit aus Clockify importieren, Korrekturen prüfen und genehmigte Monate als CSV exportieren."
+---
+
+Corely Time steht in freigeschalteten Arbeitsbereichen zur Verfügung. Mitarbeitende prüfen ihre eigenen Einträge. Verantwortliche mit den passenden Berechtigungen verbinden Clockify, entscheiden über Korrekturen, genehmigen Monate und exportieren Arbeitszeiten für die externe Lohnabrechnung.
+
+Die Screenshots zeigen Beispieldaten.
+
+## Clockify verbinden und synchronisieren
+
+1. Stellen Sie sicher, dass die Mitarbeitendenprofile in People vorhanden und mit den jeweiligen Corely-Konten verknüpft sind.
+2. Öffnen Sie **Zeitquellen**. Geben Sie die Clockify-Workspace-ID, die Datenregion und einen API-Schlüssel mit Lesezugriff ein. Wählen Sie **Verbindung speichern** und danach **Verbindung testen**.
+3. Ordnen Sie jedem Mitarbeitendenprofil den passenden Clockify-Nutzer zu. Wählen Sie **Jetzt synchronisieren**. Der manuelle Import umfasst den aktuellen und den vorherigen Monat. Prüfen Sie nach einem Teilerfolg, welche Nutzer übersprungen wurden, und wiederholen Sie die Synchronisierung, sobald die Ursache behoben ist.
+
+![Clockify-Verbindung und Verknüpfungen zu Mitarbeitenden](/images/time/de-clockify-sources.png)
+
+## Eigene Zeiten prüfen und korrigieren
+
+Öffnen Sie **Meine Zeit** und wählen Sie den Monat. Prüfen Sie Arbeitszeiten, Pausen und Hinweise. Ein Eintrag gehört zum Datum seines Beginns in der Zeitzone des Arbeitsbereichs, auch wenn er über Mitternacht läuft.
+
+Wählen Sie bei einem vorhandenen Eintrag **Korrektur beantragen**. Sie können das Intervall ändern oder beantragen, dass es nicht gezählt wird. Für eine fehlende Zeit wählen Sie **Fehlendes Intervall ergänzen**. Geben Sie die Uhrzeit in der angezeigten Zeitzone und einen Grund ein. Die Änderung wirkt sich erst nach der Genehmigung aus. Die antragstellende Person und berechtigte Prüfende können den Grund und die Entscheidungsnotiz einsehen. Die Originaldaten bleiben im Verlauf erhalten.
+
+![Korrekturantrag für einen vorhandenen Zeiteintrag](/images/time/de-request-correction.png)
+
+## Einen Monat prüfen und genehmigen
+
+Öffnen Sie **Zeitprüfung**, wählen Sie die Person und den Monat und bearbeiten Sie offene Korrekturanträge. Eigene Anträge und den eigenen Monat muss eine andere berechtigte Person genehmigen.
+
+Klären Sie blockierende Hinweise wie laufende Timer oder ungültige Intervalle. Prüfen und bestätigen Sie Warnungen, etwa Überlappungen oder Pausen außerhalb der Arbeitszeit. Wählen Sie **Monat genehmigen** oder geben Sie den Monat mit einer Notiz zur Überarbeitung zurück. Änderungen an freigegebenen Zeiten oder neue relevante Warnungen können den Monat erneut zur Prüfung öffnen.
+
+![Monatsprüfung mit bestätigten Warnungen und verfügbarer Genehmigung](/images/time/de-review-month.png)
+
+## Genehmigte Zeiten exportieren
+
+Öffnen Sie **Zeitexporte**, wählen Sie den Monat und die exportbereiten Freigaben. Wählen Sie **Export erstellen** und laden Sie die CSV herunter. Die Datei enthält Arbeits- und Pausenzeiten. Lohn und Überstunden werden im empfangenden System berechnet.
+
+![Genehmigter Monat zur Auswahl für den CSV-Export](/images/time/de-export-ready.png)
+
+Sobald der Exportlauf erstellt ist, wählen Sie in der Bestätigung **CSV herunterladen**.
+
+![Bestätigung des erstellten Exportlaufs mit Schaltfläche CSV herunterladen](/images/time/de-download-csv.png)
+
+Nach einer erneuten Genehmigung enthält ein Korrekturexport nur die Änderungen gegenüber dem bisherigen Export. Verschiebt ein Zeitzonenwechsel bereits exportierte Stunden, folgen Sie dem Link zur ursprünglichen Person und zum ursprünglichen Monat. Übermitteln Sie den dortigen Korrekturexport vor dem Export für den Zielmonat. Wenn Corely mehrere Monate gemeinsam exportiert, übermitteln Sie deren CSV-Dateien zusammen. Ist **Gegenbuchung exportieren** verfügbar, stimmen Sie die vorübergehende Rückbuchung mit dem Empfänger ab und übermitteln Sie sie vor den Ersatzstunden.
+
+![Mobile Bestätigung vor dem Export einer Gegenbuchung](/images/time/de-confirm-offset-mobile.png)

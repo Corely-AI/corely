@@ -52,6 +52,7 @@ import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
 import { PeopleModule } from "./modules/people/people.module";
 import { OperationalRequestsModule } from "./modules/requests/requests.module";
 import { ShiftsModule } from "./modules/shifts/shifts.module";
+import { TimeModule } from "./modules/time/time.module";
 import { PortalModule } from "./modules/portal/portal.module";
 import { CashManagementModule } from "./modules/cash-management/cash-management.module";
 import { BillingModule } from "./modules/billing/billing.module";
@@ -135,6 +136,7 @@ import { SignModule } from "./modules/sign/sign.module";
     OperationsTodayModule,
     OperationalRequestsModule,
     ShiftsModule,
+    TimeModule,
     KnowledgeModule,
     CoachingEngagementsModule,
     RestaurantModule,

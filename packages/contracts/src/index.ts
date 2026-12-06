@@ -405,6 +405,7 @@ export * from "./requests/operational-request.schema";
 
 export * from "./people/staff-absence.schema";
 export * from "./shifts";
+export * from "./time";
 
 export * from "./sign/layout.schema";
 export * from "./sign/template.schema";

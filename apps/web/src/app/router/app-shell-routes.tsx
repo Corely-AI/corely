@@ -68,6 +68,7 @@ import { WorkspaceOnboardingPage } from "../../modules/workspaces";
 import { RequireAuth } from "./require-auth";
 import { assistantRoutes } from "./app-shell-assistant-routes";
 import { shiftsRoutes } from "./app-shell-shifts-routes";
+import { timeRoutes } from "./app-shell-time-routes";
 import { appSettingsRoutes } from "./app-settings-routes";
 import {
   classRoutes,
@@ -261,6 +262,7 @@ export const appShellRoutes = (
       <Route path="/dashboard/teacher" element={<TeacherDashboardPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
       {assistantRoutes}
+      {timeRoutes}
       <Route path="/cms/posts" element={<CmsPostsPage />} />
       <Route path="/cms/posts/new" element={<CmsPostEditorPage />} />
       <Route path="/cms/posts/:id" element={<CmsPostEditorPage />} />
