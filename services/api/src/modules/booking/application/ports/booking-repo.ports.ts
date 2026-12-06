@@ -60,7 +60,7 @@ export interface ServiceRepositoryPort {
     pageSize: number
   ): Promise<ServicePage>;
   update(service: ServiceOffering, tx?: TransactionContext): Promise<ServiceOffering>;
-  delete(id: string, tenantId: string): Promise<void>;
+  delete(id: string, tenantId: string, tx?: TransactionContext): Promise<void>;
 }
 
 export const SERVICE_REPOSITORY = "booking/service-repository";

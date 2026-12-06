@@ -16,6 +16,7 @@ import {
   GetPaidCoachingServiceUseCase,
   ManagePaidCoachingServiceUseCase,
 } from "./paid-coaching-service.usecase";
+import { DeleteServiceOfferingUseCase } from "./delete-service.usecase";
 import { UpdateServiceOfferingUseCase } from "./update-service.usecase";
 
 vi.mock("../../../sign/public", () => ({
@@ -103,7 +104,9 @@ function setup() {
   );
   const read = new GetPaidCoachingServiceUseCase(services, resources, policies);
   const update = new UpdateServiceOfferingUseCase(services, audit, bookings, policies, uow, access);
+  const remove = new DeleteServiceOfferingUseCase(services, audit, bookings, policies, uow);
   return {
+    remove,
     manage,
     read,
     update,
@@ -233,5 +236,25 @@ describe("paid coaching service settings", () => {
       serviceName: "Private coaching",
       priceCents: 16000,
     });
+  });
+  it("retains paid coaching records while deleting ordinary services through the same transaction", async () => {
+    const { bookings, manage, remove, services, audit, tx } = setup();
+    await remove.execute("service", context);
+    expect(services.delete).toHaveBeenCalledWith("service", "tenant", tx);
+    await manage.put(context, "service", { ...input, autoSendAfterPayment: false });
+    services.delete.mockClear();
+    audit.log.mockClear();
+    bookings.lockMutation.mockClear();
+
+    await expect(remove.execute("service", context)).rejects.toThrow(
+      "existing bookings and payments"
+    );
+    expect(bookings.lockMutation).toHaveBeenCalledWith(
+      "tenant",
+      "paid-coaching-service:service",
+      tx
+    );
+    expect(services.delete).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
   });
 });

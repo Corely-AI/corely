@@ -240,8 +240,15 @@ import { bookingPolicies } from "./booking-extensions";
     },
     {
       provide: DeleteServiceOfferingUseCase,
-      useFactory: (repo, audit) => new DeleteServiceOfferingUseCase(repo, audit),
-      inject: [SERVICE_REPOSITORY, AUDIT_PORT],
+      useFactory: (repo, audit, bookings, policies, uow) =>
+        new DeleteServiceOfferingUseCase(repo, audit, bookings, policies, uow),
+      inject: [
+        SERVICE_REPOSITORY,
+        AUDIT_PORT,
+        BOOKING_REPOSITORY,
+        PAID_COACHING_POLICY_STORE,
+        UNIT_OF_WORK,
+      ],
     },
 
     // Booking Use Cases
