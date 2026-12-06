@@ -12,7 +12,7 @@
   PR diff also shows their commits.
 - Branch and intended PR base: `338-shift-claims-swaps` →
   `290-shifts-coverage-rosters` (epic branch).
-- PR: Draft PR against the epic branch, linked from the issue.
+- PR: [#695](https://github.com/Corely-AI/corely/pull/695) (Draft).
 - Acceptance criteria (issue #338):
   - Staff can claim published open shifts and request swaps as Requests with no
     private reason: done (`SHIFT_CLAIM`, `SHIFT_SWAP`; drafts hold references
