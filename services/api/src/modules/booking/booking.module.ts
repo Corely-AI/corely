@@ -4,6 +4,13 @@ import { BookingSourceAccess } from "./application/use-cases/booking-source-acce
 import { PlatformModule } from "../platform/platform.module";
 import { PeopleModule } from "../people/people.module";
 import { BookingStaffConstraintAdapter } from "./infrastructure/adapters/booking-staff-constraint.adapter";
+import { BookingStaffWindows } from "./infrastructure/adapters/booking-staff-windows";
+import {
+  BOOKING_STAFF_SCHEDULE,
+  BOOKING_STAFF_WINDOWS,
+} from "./application/ports/booking-staff-schedule.port";
+import { ShiftsModule } from "../shifts/shifts.module";
+import { ShiftsPublishedSchedule } from "../shifts/public";
 import { OpenBukRateLimitGuard } from "./http/openbuk-rate-limit.guard";
 import { WorkspacesModule } from "../workspaces";
 import { OPENBUK_IMPORT_LEDGER } from "./application/ports/openbuk-import-ledger.port";
@@ -91,6 +98,8 @@ import { bookingPolicies } from "./booking-extensions";
 @Module({
   imports: [
     PeopleModule,
+    // Published rosters may constrain staff-linked resources (Shifts `bookingConstraint`).
+    ShiftsModule,
     WorkspacesModule,
     DataModule,
     KernelModule,
@@ -114,6 +123,9 @@ import { bookingPolicies } from "./booking-extensions";
     AppointmentBillingSource,
     { provide: BOOKING_POLICIES, useValue: bookingPolicies },
     BookingStaffConstraintAdapter,
+    { provide: BOOKING_STAFF_SCHEDULE, useExisting: ShiftsPublishedSchedule },
+    BookingStaffWindows,
+    { provide: BOOKING_STAFF_WINDOWS, useExisting: BookingStaffWindows },
     OpenBukRateLimitGuard,
     LegacyPublicBookingAvailabilityUseCase,
     LegacyPublicBookingPageReader,

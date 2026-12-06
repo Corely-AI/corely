@@ -461,6 +461,8 @@
   "nav": {
     "people": "Directorio de personal",
     "peopleSelfService": "mi perfil",
+    "shiftRosters": "Cuadrantes",
+    "myShifts": "Mis turnos",
     "knowledge": "Conocimiento",
     "dashboard": "Panel de control",
     "portfolio": "Portafolio",

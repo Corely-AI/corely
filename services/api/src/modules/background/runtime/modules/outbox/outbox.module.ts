@@ -63,6 +63,8 @@ import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
+import { ShiftsModule } from "../../../../shifts/shifts.module";
+import { ShiftsRosterPublishedHandler } from "../shifts/shifts-roster-published.handler";
 
 import { CashEntryCreatedHandler } from "../accounting/handlers/cash-entry-created.handler";
 import { AccountingWorkerModule } from "../accounting/accounting-worker.module";
@@ -122,6 +124,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     CoachingWorkerModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    ShiftsModule,
   ],
   providers: [
     CrmImportBatchHandler,
@@ -138,6 +141,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    ShiftsRosterPublishedHandler,
     {
       provide: ID_GENERATOR_TOKEN,
       useFactory: (): IdGeneratorPort => ({
@@ -221,7 +225,8 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         crmExportRequested: CrmExportRequestedHandler,
         crmExportExpiration: CrmExportExpirationHandler,
         crmExportCleanup: CrmExportCleanupHandler,
-        crmFollowUps: CrmFollowUpTriggerService
+        crmFollowUps: CrmFollowUpTriggerService,
+        shiftsRosterPublished: ShiftsRosterPublishedHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -273,6 +278,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
           coachingExportBundleRequestedHandler,
+          shiftsRosterPublished,
         ]);
       },
       inject: [
@@ -313,6 +319,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         CrmExportExpirationHandler,
         CrmExportCleanupHandler,
         CrmFollowUpTriggerService,
+        ShiftsRosterPublishedHandler,
       ],
     },
   ],

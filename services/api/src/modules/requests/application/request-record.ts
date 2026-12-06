@@ -5,6 +5,7 @@ export const OperationalRequestRecordSchema = OperationalRequestSchema.omit({
   canReadPolicy: true,
   actions: true,
   procedure: true,
+  shiftChange: true,
 }).extend({
   procedureId: z.string().uuid().nullable().default(null),
   requesterUserId: z.string(),
@@ -17,7 +18,10 @@ export const OperationalRequestRecordSchema = OperationalRequestSchema.omit({
     })
     .nullable(),
 });
-export type OperationalRequestRecord = Omit<OperationalRequest, "canReadPolicy" | "actions" | "procedure"> & {
+export type OperationalRequestRecord = Omit<
+  OperationalRequest,
+  "canReadPolicy" | "actions" | "procedure" | "shiftChange"
+> & {
   procedureId?: string | null;
   requesterUserId: string;
   requesterStaffId: string;

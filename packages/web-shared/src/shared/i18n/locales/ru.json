@@ -461,6 +461,8 @@
   "nav": {
     "people": "Каталог сотрудников",
     "peopleSelfService": "Мой профиль",
+    "shiftRosters": "Графики смен",
+    "myShifts": "Мои смены",
     "knowledge": "Знания",
     "dashboard": "Панель управления",
     "portfolio": "Портфолио",

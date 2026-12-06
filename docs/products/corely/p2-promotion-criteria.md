@@ -42,7 +42,19 @@ requirements with the decision.
 
 [Epic](https://github.com/Corely-AI/corely/issues/290) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-shifts).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (5 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic on
+5 December 2026, ahead of the REL-04 / #334 promotion decision. The exception
+authorizes only SHIFT-01 to SHIFT-04 (#335–#338) as bounded in the epic design:
+a versioned roster model, deterministic coverage gaps, publication with an
+opt-in booking constraint, and manager-reviewed claims/swaps through Requests.
+It does not validate demand. Customer or pilot evidence remains **not
+collected**, no observed coverage problem is attached, and the Shifts app ships
+disabled by default (`defaultEnabled: false`). The checklist below stays open;
+the exception does not satisfy it. Implementation record:
+[SHIFT-01 task](../../tasks/335-shift-roster-model.md) and
+[Shifts module](../../backend/shifts.md).
+
 Problem hypothesis: managers repeatedly cannot plan/publish coverage or resolve
 swaps using working patterns and appointment availability alone.
 
