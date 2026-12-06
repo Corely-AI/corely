@@ -86,7 +86,12 @@ describe("Clockify live proof (synthetic)", () => {
 
   it("reports a partial read when Clockify rate-limits mid-way", async () => {
     const report = await runClockifyProof(stubClient(true), input);
-    expect(report).toMatchObject({ status: "partial", error: "rate_limited", usersRead: 1 });
+    expect(report).toMatchObject({
+      status: "partial",
+      error: "rate_limited",
+      providerStatus: 429,
+      usersRead: 1,
+    });
   });
 
   it("validates environment settings without echoing the key", () => {

@@ -22,6 +22,7 @@ export interface ClockifyProofInput {
 export interface ClockifyProofReport {
   status: "completed" | "partial" | "failed";
   error: string | null;
+  providerStatus: number | null;
   window: { from: string; to: string };
   users: number;
   usersRead: number;
@@ -85,6 +86,7 @@ export async function runClockifyProof(
   const report: ClockifyProofReport = {
     status: "completed",
     error: null,
+    providerStatus: null,
     window,
     users: 0,
     usersRead: 0,
@@ -160,6 +162,7 @@ export async function runClockifyProof(
     }
     report.status = report.usersRead > 0 ? "partial" : "failed";
     report.error = error.kind;
+    report.providerStatus = error.status;
   }
   return report;
 }

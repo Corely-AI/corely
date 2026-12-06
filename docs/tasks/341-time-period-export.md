@@ -125,6 +125,9 @@ snapshot IDs until confirmation, and stale selections are blocked when the overv
   Time and retain its period, snapshot, batch, line and index values. Those values establish the
   baseline for adjustment exports after re-enabling. If this history has been lost, restore it
   from backup and reconcile delivered batches with the recipient before resuming exports.
+  While Time is disabled, existing CSVs cannot be re-downloaded through Time. Before disabling it
+  or force-disabling People, verify outstanding batches have been downloaded and placed in
+  authorized custody for reconciliation.
 - Outbox events `time.period.approved|returned|reopened` and `time.export.created` have no
   consumer yet; the poller records them as unhandled.
 - Open: validation of CSV schema v1 with a payroll specialist or the receiving system, German and

@@ -51,13 +51,22 @@ export class WorkspaceIntegrationConnections {
     kind: IntegrationKind,
     tx?: TransactionContext
   ): Promise<WorkspaceConnectionDescriptor | null> {
-    const rows = await this.repository.list(tenantId, { workspaceId, kind }, tx);
-    const sorted = rows.sort((left, right) =>
-      right.toObject().updatedAt.getTime() === left.toObject().updatedAt.getTime()
-        ? right.toObject().id.localeCompare(left.toObject().id)
-        : right.toObject().updatedAt.getTime() - left.toObject().updatedAt.getTime()
-    );
-    return sorted[0] ? describe(sorted[0]) : null;
+    const entity = await this.latestEntity(tenantId, workspaceId, kind, tx);
+    return entity ? describe(entity) : null;
+  }
+
+  async latestWithSecret(tenantId: string, workspaceId: string, kind: IntegrationKind) {
+    const entity = await this.latestEntity(tenantId, workspaceId, kind);
+    if (!entity) {
+      return null;
+    }
+    const descriptor = describe(entity);
+    const encrypted = entity.toObject().secretEncrypted;
+    return {
+      descriptor,
+      secret:
+        descriptor.status !== "disabled" && encrypted ? this.secrets.decrypt(encrypted) : null,
+    };
   }
 
   async save(
@@ -108,34 +117,20 @@ export class WorkspaceIntegrationConnections {
     await this.repository.updateWorkspaceStatus(tenantId, workspaceId, connectionId, status, tx);
   }
 
-  async secret(
-    tenantId: string,
-    workspaceId: string,
-    connectionId: string
-  ): Promise<string | null> {
-    const encrypted = (await this.owned(tenantId, workspaceId, connectionId))?.toObject()
-      .secretEncrypted;
-    return encrypted ? this.secrets.decrypt(encrypted) : null;
-  }
-
-  private async owned(
-    tenantId: string,
-    workspaceId: string,
-    connectionId: string,
-    tx?: TransactionContext
-  ) {
-    const connection = await this.repository.findById(tenantId, connectionId, tx);
-    return connection && connection.toObject().workspaceId === workspaceId ? connection : null;
-  }
-
   private async latestEntity(
     tenantId: string,
     workspaceId: string,
     kind: IntegrationKind,
-    tx: TransactionContext
+    tx?: TransactionContext
   ) {
-    const descriptor = await this.latest(tenantId, workspaceId, kind, tx);
-    return descriptor ? this.owned(tenantId, workspaceId, descriptor.id, tx) : null;
+    const rows = await this.repository.list(tenantId, { workspaceId, kind }, tx);
+    return (
+      rows.sort((left, right) =>
+        right.toObject().updatedAt.getTime() === left.toObject().updatedAt.getTime()
+          ? right.toObject().id.localeCompare(left.toObject().id)
+          : right.toObject().updatedAt.getTime() - left.toObject().updatedAt.getTime()
+      )[0] ?? null
+    );
   }
 }
 

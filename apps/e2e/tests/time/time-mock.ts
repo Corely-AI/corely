@@ -139,7 +139,12 @@ export class TimeApiState {
   /** Clockify revises an exported entry: one more hour on 2 November. */
   reviseAfterExport() {
     const item = this.records.find((value) => value.id === "clockify:e1")!;
-    item.effective = { ...item.effective, endAt: "2026-11-02T16:30:00.000Z" };
+    const previousEnd = item.effective.endAt;
+    if (!previousEnd) {
+      throw new Error("The synthetic entry must be complete before revising it");
+    }
+    const endAt = new Date(Date.parse(previousEnd) + 3600000).toISOString();
+    item.effective = { ...item.effective, endAt };
     item.original = item.effective;
     item.durationSeconds = (item.durationSeconds ?? 0) + 3600;
     item.countedSeconds += 3600;

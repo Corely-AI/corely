@@ -132,13 +132,6 @@ export function deriveEffectiveRecords(
   return [...result.values()];
 }
 
-/**
- * Consecutive REGULAR intervals of one staff member separated by less than this gap form one
- * work period (the German daily rest period is 11 hours). A break inside a work period is
- * inside work, independent of the calendar date, so night shifts are handled correctly.
- */
-export const WORK_PERIOD_GAP_MS = 11 * 60 * 60 * 1000;
-
 /** Records more than this far outside a month cannot change the month's flags or totals. */
 export const EVALUATION_MARGIN_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -196,20 +189,6 @@ function overlappingIds(spans: Span[]): Set<string> {
   return result;
 }
 
-/** Merge start-sorted REGULAR intervals into work periods. */
-function workPeriods(spans: Span[]): Array<{ start: number; end: number }> {
-  const periods: Array<{ start: number; end: number }> = [];
-  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
-    const last = periods[periods.length - 1];
-    if (last && span.start - last.end < WORK_PERIOD_GAP_MS) {
-      last.end = Math.max(last.end, span.end);
-    } else {
-      periods.push({ start: span.start, end: span.end });
-    }
-  }
-  return periods;
-}
-
 /**
  * Decorate effective records with deterministic flags and counted durations.
  * - Duration is end − start in absolute seconds, so DST transitions never stretch it.
@@ -217,8 +196,7 @@ function workPeriods(spans: Span[]): Array<{ start: number; end: number }> {
  * - Running (no end) and invalid (end ≤ start) records count in no total.
  * - Two counted REGULAR intervals of the same staff member that overlap are both flagged;
  *   both still count.
- * - A counted BREAK not contained in a work period (see WORK_PERIOD_GAP_MS) is flagged
- *   breakOutsideWork.
+ * - A counted BREAK outside every REGULAR interval is flagged breakOutsideWork.
  * - Voided and removed-at-source records stay visible but leave the totals.
  * Callers pass a bounded set (a month plus EVALUATION_MARGIN_MS on each side).
  */
@@ -245,13 +223,11 @@ export function evaluateRecords(records: EffectiveRecord[], timeZone: string): T
     }
   }
   const overlapping = new Set<string>();
-  const periods = new Map<string, Array<{ start: number; end: number }>>();
-  for (const [staffId, spans] of regularByStaff) {
+  for (const spans of regularByStaff.values()) {
     overlappingIds(spans).forEach((id) => overlapping.add(id));
-    periods.set(staffId, workPeriods(spans));
   }
   const insideWork = (staffId: string, start: number, end: number) =>
-    (periods.get(staffId) ?? []).some((period) => start >= period.start && end <= period.end);
+    regularByStaff.get(staffId)?.some((span) => start >= span.start && end <= span.end) ?? false;
   return facts
     .map((fact): TimeRecordView => {
       const { item } = fact;

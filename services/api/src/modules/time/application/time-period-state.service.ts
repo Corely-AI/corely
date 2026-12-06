@@ -15,7 +15,14 @@ import {
   type TransactionContext,
 } from "@corely/kernel";
 import { hasExportDelta } from "../domain/time-export";
-import { affectedMonths, evaluatePeriod, reopenIfChanged, snapshotId } from "../domain/time-period";
+import {
+  affectedMonths,
+  evaluatePeriod,
+  hasNewReviewFindings,
+  reopenIfChanged,
+  snapshotId,
+} from "../domain/time-period";
+import { localDateOf } from "../domain/time-zone";
 import {
   deriveEffectiveRecords,
   evaluateRecords,
@@ -114,9 +121,25 @@ export class TimePeriodStateService {
     return previous && !hasExportDelta(snapshot, previous) ? (exported.get(last) ?? null) : null;
   }
 
+  private needsZoneReconciliation(
+    snapshot: TimePeriodSnapshot,
+    timeZone: string,
+    exported: boolean
+  ): boolean {
+    return (
+      snapshot.content.timeZone !== timeZone &&
+      (!exported ||
+        snapshot.content.records.some(
+          (record) =>
+            record.countedSeconds > 0 &&
+            !localDateOf(record.startAt, timeZone).startsWith(snapshot.month)
+        ))
+    );
+  }
+
   /**
-   * The zone is a tenant setting read from outside Time. Reconcile stale, unexported approvals
-   * when they are read, without requiring a source or correction write.
+   * The zone is a tenant setting read from outside Time. Reconcile stale approvals that require
+   * a new review when they are read, without requiring a source or correction write.
    */
   async reconcileZone(scope: TimeScope, periods: TimePeriod[], timeZone: string) {
     const approved = periods.filter((period) => period.status === "approved");
@@ -126,11 +149,8 @@ export class TimePeriodStateService {
     const mismatched: TimePeriod[] = [];
     for (const period of approved) {
       const id = approvalId(period);
-      if (exported.has(id)) {
-        continue;
-      }
       const snapshot = await this.periods.snapshot(scope, id);
-      if (snapshot && snapshot.content.timeZone !== timeZone) {
+      if (snapshot && this.needsZoneReconciliation(snapshot, timeZone, exported.has(id))) {
         mismatched.push(period);
       }
     }
@@ -150,7 +170,7 @@ export class TimePeriodStateService {
           const id = approvalId(period);
           const snapshot = await this.periods.snapshot(scope, id, tx);
           const covered = await this.periods.exportedBatchIds(scope, [id], tx);
-          if (snapshot && snapshot.content.timeZone !== currentZone && !covered.has(id)) {
+          if (snapshot && this.needsZoneReconciliation(snapshot, currentZone, covered.has(id))) {
             next =
               reopenIfChanged(
                 period,
@@ -173,8 +193,8 @@ export class TimePeriodStateService {
 
   /**
    * After an approved correction or a provider sync, reopen approved periods whose content no
-   * longer matches their latest approval snapshot. Only the months a change can affect are
-   * evaluated (see `affectedMonths`): the changed records' old and new starts and the starts of
+   * longer matches their latest approval snapshot or gained review findings. Only the months a
+   * change can affect are evaluated (see `affectedMonths`): the changed records' old and new starts and the starts of
    * approved corrections on those records. Corrections and the zone are loaded once per staff
    * member. Runs in the caller's transaction (workspace lock held). Returns the reopened periods.
    */
@@ -231,7 +251,7 @@ export class TimePeriodStateService {
           {
             hash: evaluation.contentHash,
             timeZone,
-            needsReview: evaluation.blockers.some((blocker) => blocker.code === "reviewRequired"),
+            needsReview: snapshot ? hasNewReviewFindings(evaluation, snapshot) : true,
           },
           reason,
           { actorUserId: actor.userId, now: this.clock.now().toISOString() }

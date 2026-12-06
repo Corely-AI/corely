@@ -366,12 +366,11 @@ export class TimePeriodMock {
   }
 
   private createExport(body: { month: string; snapshotIds: string[] }): MockResponse {
+    if (this.api.failures.delete("export:notReady")) {
+      this.api.moveWithinDay();
+    }
     const ready = this.ready();
-    if (
-      this.api.failures.has("export:notReady") ||
-      body.snapshotIds.some((id) => !ready.some((item) => item.id === id))
-    ) {
-      this.api.failures.delete("export:notReady");
+    if (body.snapshotIds.some((id) => !ready.some((item) => item.id === id))) {
       return conflict("Time:ExportNotReady");
     }
     const sequence = this.batches.length + 1;

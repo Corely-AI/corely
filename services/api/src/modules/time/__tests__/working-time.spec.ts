@@ -118,18 +118,18 @@ describe("working-time evaluation", () => {
     });
   });
 
-  it("accepts a night-shift break after midnight inside the same work period", () => {
+  it("flags a break in the gap between regular intervals on a night shift", () => {
     // Berlin (CET): REGULAR 22:00–01:00, BREAK 01:00–01:30, REGULAR 01:30–06:00.
     const views = evaluate([
       record("2026-11-02T21:00:00Z", "2026-11-03T00:00:00Z"),
       record("2026-11-03T00:00:00Z", "2026-11-03T00:30:00Z", "BREAK"),
       record("2026-11-03T00:30:00Z", "2026-11-03T05:00:00Z"),
-      // A break 12 hours after the shift ends is outside any work period.
+      // A break after the shift ends is also outside the regular intervals.
       record("2026-11-03T17:00:00Z", "2026-11-03T17:30:00Z", "BREAK"),
     ]);
     expect(views.map((view) => [view.effective.type, view.workDate, view.flags])).toEqual([
       ["REGULAR", "2026-11-02", ["crossesMidnight"]],
-      ["BREAK", "2026-11-03", []],
+      ["BREAK", "2026-11-03", ["breakOutsideWork"]],
       ["REGULAR", "2026-11-03", []],
       ["BREAK", "2026-11-03", ["breakOutsideWork"]],
     ]);

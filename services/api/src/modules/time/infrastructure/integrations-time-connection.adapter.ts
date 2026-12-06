@@ -55,8 +55,9 @@ export class IntegrationsTimeConnectionAdapter implements TimeSourceConnectionPo
     await this.connections.setStatus(tenantId, workspaceId, connectionId, "invalid", tx);
   }
 
-  apiKey(tenantId: string, workspaceId: string, connectionId: string) {
-    return this.connections.secret(tenantId, workspaceId, connectionId);
+  async getWithKey(tenantId: string, workspaceId: string) {
+    const result = await this.connections.latestWithSecret(tenantId, workspaceId, "clockify");
+    return result ? { connection: toConnection(result.descriptor), apiKey: result.secret } : null;
   }
 }
 

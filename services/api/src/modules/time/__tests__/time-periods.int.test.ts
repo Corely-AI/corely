@@ -198,6 +198,12 @@ describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
     await prisma.rolePermissionGrant.deleteMany({
       where: { roleId: f.managerRole, permissionKey: "time.periods.review" },
     });
+    expect(await s.period()).toMatchObject({
+      status: "returned",
+      canReview: false,
+      ownPeriod: false,
+      returnNote: null,
+    });
     expect((await s.approve()).status).toBe(403);
   });
 
@@ -362,6 +368,31 @@ describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
       type: "reopened",
       reasonCode: "timeZoneChanged",
     });
+  });
+
+  it("shows a pending correction in the current record's month after the source moves it", async () => {
+    const requested = await s.requestAdjust(
+      "clockify:e1",
+      "2026-10-25T08:00:00.000Z",
+      "2026-10-25T12:00:00.000Z"
+    );
+    expect(requested.status).toBe(201);
+    const [original, other] = f.clockify.entries.get("cu-anna")!;
+    f.clockify.entries.set("cu-anna", [
+      { ...original, startAt: "2026-12-05T08:00:00.000Z", endAt: "2026-12-05T12:00:00.000Z" },
+      other,
+    ]);
+    expect(
+      (await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-12" })).body
+        .revised
+    ).toBe(1);
+    const december = await f.http("get", `/time/staff/${s.annaId}?month=2026-12`);
+    expect(december.body.period.blockers).toContainEqual(
+      expect.objectContaining({ code: "pendingCorrection", correctionId: requested.body.id })
+    );
+    expect(december.body.corrections).toContainEqual(
+      expect.objectContaining({ id: requested.body.id })
+    );
   });
 
   it("re-evaluates only the months a change can affect", async () => {

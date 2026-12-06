@@ -26,7 +26,8 @@ import {
   readySnapshotIds,
   type ExportItem,
 } from "../domain/time-export";
-import { monthOf } from "../domain/time-zone";
+import { hasNewReviewFindings } from "../domain/time-period";
+import { addMonths, monthOf } from "../domain/time-zone";
 import { TimeAccessService } from "./time-access.service";
 import { TimePeriodStateService } from "./time-period-state.service";
 import { TIME_PERIOD_PERMISSIONS as PP } from "./time-period-access";
@@ -282,6 +283,7 @@ export class TimeExportsUseCase {
     }: { timeZone: string; requested?: ReadonlySet<string>; tx?: TransactionContext }
   ): Promise<Candidate[]> {
     const result: Candidate[] = [];
+    const neighboringBatches = new Map<string, TimeExportBatch[]>();
     for (const id of readySnapshotIds(periods, batches)) {
       if (requested && !requested.has(id)) {
         continue;
@@ -290,17 +292,69 @@ export class TimeExportsUseCase {
       if (!snapshot || snapshot.content.timeZone !== timeZone) {
         continue;
       }
+      const { evaluation } = await this.state.evaluateMonth(
+        scope,
+        snapshot.staffId,
+        snapshot.month,
+        tx
+      );
+      if (
+        evaluation.contentHash !== snapshot.snapshotHash ||
+        hasNewReviewFindings(evaluation, snapshot)
+      ) {
+        continue;
+      }
       const found = previousExport(batches, snapshot.staffId);
       const previous = found
         ? { export: found, snapshot: await this.requireSnapshot(scope, found.snapshotId, tx) }
         : null;
-      result.push({
-        snapshot,
-        previous,
-        delta: hasExportDelta(snapshot, previous?.snapshot ?? null),
-      });
+      const delta = hasExportDelta(snapshot, previous?.snapshot ?? null);
+      if (delta && (await this.hasUnreconciledExport(scope, snapshot, neighboringBatches, tx))) {
+        continue;
+      }
+      result.push({ snapshot, previous, delta });
     }
     return result;
+  }
+
+  /** A time-zone change can move a record only to a neighboring month. Check the last batch
+   * for that month so a delivered negative adjustment releases the destination month. */
+  private async hasUnreconciledExport(
+    scope: TimeScope,
+    snapshot: TimePeriodSnapshot,
+    neighboringBatches: Map<string, TimeExportBatch[]>,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const counted = new Set(
+      snapshot.content.records
+        .filter((record) => record.countedSeconds > 0)
+        .map((record) => record.recordId)
+    );
+    if (counted.size === 0) {
+      return false;
+    }
+    for (const offset of [-1, 1]) {
+      const month = addMonths(snapshot.month, offset);
+      let batches = neighboringBatches.get(month);
+      if (!batches) {
+        batches = await this.periods.exportsForMonth(scope, month, tx);
+        neighboringBatches.set(month, batches);
+      }
+      const latest = previousExport(batches, snapshot.staffId);
+      if (!latest) {
+        continue;
+      }
+      const delivered = await this.requireSnapshot(scope, latest.snapshotId, tx);
+      if (
+        delivered.content.timeZone !== snapshot.content.timeZone &&
+        delivered.content.records.some(
+          (record) => record.countedSeconds > 0 && counted.has(record.recordId)
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private async requireSnapshot(

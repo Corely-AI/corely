@@ -30,16 +30,16 @@ Interpretations made where the decision left room:
 
 - Workspace time zone = tenant time zone (workspaces have none); fallback UTC.
 - A record's work date is the local date of its start; overlapping intervals are flagged but
-  both counted. `breakOutsideWork` ignores the work date: a break is flagged unless it lies
-  inside one work period (REGULAR intervals merged across gaps shorter than 11 hours, the German
-  daily rest period), so night-shift breaks after midnight are not flagged.
+  both counted. `breakOutsideWork` flags a break outside every effective REGULAR interval
+  for the same staff member, including gaps during a night shift.
 - `reviewRequired` clears only when a newer correction based on the latest revision is approved.
 - Unknown or unmappable Clockify entries, and ids over 150 characters, are counted as unsupported
   and skipped, but still count as seen (never marked removed). Incomplete reads remove nothing.
 - Relinking a staff member re-attributes records on the next sync, so relinking or unlinking is
   refused while pending or approved corrections exist on that link's records.
-- Connection writes go through Integrations, outside the Time transaction (no shared tx there);
-  the generic Integrations endpoints refuse `clockify` connections.
+- Connection writes use Integrations within the Time transaction. The generic Integrations
+  endpoints refuse `clockify` connections. Provider requests resolve credentials and connection
+  configuration from the same stored version.
 - Month views without `?month=` use the current month in the workspace time zone.
 - No scheduled runner: Clockify's free plan has a low hourly request limit, and a cross-tenant job
   needs its own enumeration and backoff policy. Sync is manual for now.
@@ -114,7 +114,9 @@ journey exercised the employee and reviewer flows at desktop and mobile widths.
 
 - Additive enum migration; Time is disabled by default per tenant. Rollback: disable the app;
   keep the `ext.kv` rows under module `time` so re-enabling retains staff links, corrections and
-  review decisions. Clockify sync can only restore current provider entries.
+  review decisions. Clockify sync can only restore current provider entries. Record the tenant's
+  prior People app state before enabling Time. Disabling Time leaves People enabled; have the
+  Platform operator verify whether People is still required by the tenant or other apps.
 - Outbox events `time.correction.decided` and `time.records.synced` have no consumer yet; like
   `people.absence.changed`, the poller records them as unhandled until TIME-03 adds handlers.
 - Open: live Clockify proof (see [TIME-01](339-time-recording-decision.md#live-provider-proof-open)),

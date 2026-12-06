@@ -233,6 +233,20 @@ export function evaluatePeriod(input: {
   return { content, contentHash: hashContent(content), blockers, warnings };
 }
 
+/** Review findings that invalidate approval even when export-relevant content is identical. */
+export function hasNewReviewFindings(
+  evaluation: PeriodEvaluation,
+  snapshot: TimePeriodSnapshot
+): boolean {
+  const warningKey = ({ code, recordId, workDate }: TimePeriodWarning) =>
+    JSON.stringify([code, recordId, workDate]);
+  const acknowledged = new Set(snapshot.acknowledgedWarnings.map(warningKey));
+  return (
+    evaluation.blockers.some((blocker) => blocker.code === "reviewRequired") ||
+    evaluation.warnings.some((warning) => !acknowledged.has(warningKey(warning)))
+  );
+}
+
 const event = (
   period: TimePeriod,
   type: TimePeriodEvent["type"],

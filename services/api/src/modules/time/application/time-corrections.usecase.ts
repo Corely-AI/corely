@@ -26,6 +26,10 @@ import {
   type TimeRepositoryPort,
   type TimeScope,
 } from "./ports/time-repository.port";
+import {
+  TIME_SOURCE_CONNECTION,
+  type TimeSourceConnectionPort,
+} from "./ports/time-source-connection.port";
 import { correctionView } from "./time-views";
 import { TimePeriodStateService } from "./time-period-state.service";
 
@@ -43,6 +47,7 @@ export class TimeCorrectionsUseCase {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(TIME_SOURCE_CONNECTION) private readonly connections: TimeSourceConnectionPort,
     private readonly periods: TimePeriodStateService
   ) {}
 
@@ -81,9 +86,17 @@ export class TimeCorrectionsUseCase {
                 (record) => record.id === input.recordId
               ) ?? null);
         if (target?.record) {
-          const userId = target.record.providerUserId;
-          const links = await this.repo.links(auth.scope, tx);
-          if (links.some((link) => link.providerUserId === userId && link.staffId !== staff.id)) {
+          const { providerUserId, providerWorkspaceId } = target.record;
+          const [connection, links] = await Promise.all([
+            this.connections.get(auth.scope.tenantId, auth.scope.workspaceId, tx),
+            this.repo.links(auth.scope, tx),
+          ]);
+          if (
+            providerWorkspaceId === connection?.clockifyWorkspaceId &&
+            links.some(
+              (link) => link.providerUserId === providerUserId && link.staffId !== staff.id
+            )
+          ) {
             throw new ConflictException(
               "The source record is being reassigned to another staff member"
             );

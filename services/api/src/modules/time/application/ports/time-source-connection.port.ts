@@ -36,7 +36,10 @@ export interface TimeSourceConnectionPort {
     connectionId: string,
     tx: TransactionContext
   ): Promise<void>;
-  apiKey(tenantId: string, workspaceId: string, connectionId: string): Promise<string | null>;
+  getWithKey(
+    tenantId: string,
+    workspaceId: string
+  ): Promise<{ connection: ClockifyConnection; apiKey: string | null } | null>;
 }
 
 export const TIME_SOURCE_CONNECTION = Symbol("TIME_SOURCE_CONNECTION");

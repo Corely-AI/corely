@@ -65,6 +65,7 @@ export function monthView(input: {
   // Records are already bounded to the month plus a margin; the margin only informs overlap and
   // work-period flags at the month edges and is filtered out here.
   const views = input.views.filter((record) => record.workDate.startsWith(input.month));
+  const currentRecordIds = new Set(views.map((view) => view.id));
   const summary = summarizeDays(views);
   return {
     staff: input.staff,
@@ -75,10 +76,14 @@ export function monthView(input: {
     breakSeconds: summary.breakSeconds,
     days: summary.days,
     corrections: input.corrections
-      .filter((correction) =>
-        [correction.original?.startAt, correction.proposed?.startAt].some(
-          (start) => start && localDateOf(start, input.timeZone).startsWith(input.month)
-        )
+      .filter(
+        (correction) =>
+          (correction.status === "pending" &&
+            correction.recordId !== null &&
+            currentRecordIds.has(correction.recordId)) ||
+          [correction.original?.startAt, correction.proposed?.startAt].some(
+            (start) => start && localDateOf(start, input.timeZone).startsWith(input.month)
+          )
       )
       .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt) || a.id.localeCompare(b.id))
       .map((correction) =>

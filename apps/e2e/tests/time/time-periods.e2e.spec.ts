@@ -68,14 +68,19 @@ test("reviewer returns, approves and exports a month with later adjustments", as
     await expect(page.getByText("No exports yet")).toBeVisible();
     await shot(page, testInfo, "time-exports-ready-desktop.png");
 
-    // The server refuses a period that is no longer ready; the retry succeeds.
+    // The selected snapshot becomes stale and requires a new approval before export.
     state.failures.add("export:notReady");
     await page.getByRole("button", { name: "Create export (1)" }).click();
     const confirm = page.getByRole("dialog");
     await confirm.getByRole("button", { name: "Create export" }).click();
     await expect(confirm.getByText(/no longer ready/)).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Create export" })).toBeDisabled();
     await shot(page, testInfo, "time-exports-conflict-desktop.png");
-    await confirm.getByRole("button", { name: "Create export" }).click();
+    await page.goto(staffPage);
+    await approveMonth(page, "Approve again");
+    await page.goto(`/time/exports?month=${MONTH}`);
+    await page.getByRole("button", { name: "Create export (1)" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Create export" }).click();
     await expect(page.getByText("Export batch 1 created.")).toBeVisible();
     await expect(page.getByText("Nothing ready to export")).toBeVisible();
     await expect(page.getByText("Batch 1", { exact: true })).toBeVisible();
@@ -117,7 +122,7 @@ test("reviewer returns, approves and exports a month with later adjustments", as
     await expect(page.getByText(/Exported\./)).toBeVisible();
     await page.goto(`/time/exports?month=${MONTH}`);
     const unchanged = page.getByRole("region", { name: "Already exported" });
-    await expect(unchanged).toContainText("Version 3 · matches batch #2");
+    await expect(unchanged).toContainText("Version 4 · matches batch #2");
     await expect(page.getByText("Nothing ready to export")).toBeVisible();
     await unchanged.scrollIntoViewIfNeeded();
     await shot(page, testInfo, "time-exports-unchanged-desktop.png");

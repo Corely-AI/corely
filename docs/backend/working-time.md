@@ -65,7 +65,8 @@ Time write must share the locked transaction.
 
 All routes require authentication and `X-Workspace-Id`, return `Cache-Control: private, no-store`
 and delegate to application use cases. Writes require `X-Idempotency-Key`; a replay with the same
-key and body returns the stored result, a different body returns `409`.
+key and body returns the stored result, a different body returns `409`. Replaying a review-period
+command returns the current period view with no additional state transition.
 
 | Route                                        | Permission                                  | Purpose                                                                  |
 | -------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
@@ -166,11 +167,9 @@ Flags are computed deterministically from effective values in the workspace time
 intervals are flagged but both still count; overlaps are found per staff member with a sweep
 over start-sorted intervals.
 
-`breakOutsideWork` ignores the work date: a staff member's REGULAR intervals form work periods,
-merged while the gap between them is shorter than 11 hours (the German daily rest period), and
-a break is flagged unless it lies entirely within one work period. A night-shift break after
-midnight is therefore not flagged. Evaluation reads the month ±2 days, so a period that spans a
-month boundary by more than two days is evaluated only within that margin.
+`breakOutsideWork` flags a break unless it falls entirely within one effective REGULAR interval
+for the same staff member. A break in a gap between intervals is flagged regardless of whether the
+shift crosses midnight.
 Workspaces have no own time zone yet, so the tenant time zone is used (fallback UTC).
 
 ## Review periods
@@ -200,8 +199,8 @@ correction ids therefore never reopen a period on their own.
 - **Warnings** (`overlapping`, `breakOutsideWork`) must each be acknowledged explicitly; the
   acknowledged warnings are stored in the snapshot.
 - Approve and return carry the expected period `version`; approve also carries the `contentHash`
-  evaluated alongside the displayed staff records, so a change between review and approval returns `409`
-  (`Time:PeriodContentChanged`). Other problem codes: `Time:PeriodStale`,
+  evaluated alongside the displayed staff records. A change to the hashed content between review
+  and approval returns `409` (`Time:PeriodContentChanged`). Description-only edits leave the hash unchanged. Other problem codes: `Time:PeriodStale`,
   `Time:PeriodAlreadyApproved`, `Time:PeriodNotReturnable`, `Time:PeriodBlocked` (with the
   blocking record and correction ids), `Time:PeriodWarningsNotAcknowledged`; `403 Time:OwnPeriod`.
 - Approval creates an immutable snapshot (`approvalVersion` 1, 2, …). Oversized snapshots use
@@ -211,12 +210,17 @@ correction ids therefore never reopen a period on their own.
   a re-attributed record), the months containing the old and new start of each changed record and
   the original and proposed starts of its approved corrections, each widened by the ±2-day
   evaluation margin. Corrections are loaded once per staff member. An approved period among them
-  whose content hash differs from its latest snapshot or whose source times require review is
-  reopened as `changedAfterApproval`, with
-  a `reopened` history event with the applicable reason. Period and export reads reconcile older
-  unexported approvals to the current zone under the workspace writer lock and record
-  `timeZoneChanged`. Export creation rejects stale-zone snapshots. Delivered export batches
-  retain their historical zone.
+  reopens as `changedAfterApproval` if its content hash changed, a source revision requires
+  review, or it gained an overlap or out-of-work break warning absent from its approval snapshot.
+  Reopening appends a history event with the applicable reason. Export creation rechecks these
+  conditions under the writer lock.
+- Time reads reconcile stale-zone approvals under the workspace writer lock and record
+  `timeZoneChanged`. This covers unexported approvals and exported periods with counted
+  records moving to another month. Export creation rejects stale-zone snapshots. Delivered
+  batches retain their historical zone and totals. When a record moves across a month boundary
+  after a zone change, re-approve and export the original month's adjustment before exporting
+  the destination month. The export gate blocks records still counted in a neighboring month's
+  last delivered snapshot from a different zone.
 - History is capped at 500 events: the first event plus the latest 499 are kept, so a long-lived
   month never exceeds the contract limit or the storage value limit.
 - Own periods: the reviewer's own month is detected through the staff profile's linked account,
@@ -291,7 +295,11 @@ CLOCKIFY_MONTH=2026-11 CLOCKIFY_TIME_ZONE=Europe/Berlin CLOCKIFY_MAX_USERS=5 \
 pnpm --filter @corely/api time:clockify-proof
 ```
 
-Use a dedicated free workspace with synthetic members only and revoke the key afterwards.
+Use a dedicated Clockify workspace with synthetic members only. To verify revision history,
+sync into an isolated local Corely workspace and record the entry's source revision. Edit the
+synthetic entry in Clockify, sync the same month again, and verify that the same record now has
+the previous and updated source revisions. Revoke the key and rerun the read-only proof once to
+record `status: failed`, `error: auth`, and the HTTP code in `providerStatus`.
 The command has only been run against synthetic stubs; the live run remains open
 (see [TIME-01](../tasks/339-time-recording-decision.md#live-provider-proof-open)).
 

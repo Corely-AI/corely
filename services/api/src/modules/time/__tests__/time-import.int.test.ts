@@ -157,12 +157,21 @@ describe.skipIf(!timeTestsEnabled)(
 
     it("allows one sync at a time without duplicating records", async () => {
       await connect();
-      f.clockify.delayMs = 150;
-      const results = await Promise.all([
-        f.http("post", "/time/sources/clockify/sync"),
-        f.http("post", "/time/sources/clockify/sync"),
-      ]);
-      expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      f.clockify.beforeEntries = async () => {
+        entered.resolve();
+        await release.promise;
+      };
+      const syncing = f.http("post", "/time/sources/clockify/sync").then((response) => response);
+      try {
+        await entered.promise;
+        expect((await f.http("post", "/time/sources/clockify/sync")).status).toBe(409);
+      } finally {
+        f.clockify.beforeEntries = undefined;
+        release.resolve();
+        expect((await syncing).status).toBe(200);
+      }
       expect(await f.kvRecords()).toBe(4);
       const next = await f.http("post", "/time/sources/clockify/sync");
       expect(next.body).toMatchObject({ status: "completed", unchanged: 4, created: 0 });

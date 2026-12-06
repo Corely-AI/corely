@@ -120,12 +120,13 @@ export class TimeSyncUseCase {
 
   private async read(scope: TimeScope, window: { from: string; to: string }) {
     const fetched: Fetched[] = [];
-    const connection = await this.connections.get(scope.tenantId, scope.workspaceId);
+    const result = await this.connections.getWithKey(scope.tenantId, scope.workspaceId);
+    const connection = result?.connection;
     if (!connection || connection.status !== "active") {
       const failure: TimeSyncError = connection?.status === "invalid" ? "auth" : "not_configured";
       return { fetched, failure, generation: connection?.generation ?? null };
     }
-    const apiKey = await this.connections.apiKey(scope.tenantId, scope.workspaceId, connection.id);
+    const apiKey = result?.apiKey;
     if (!apiKey || !connection.clockifyWorkspaceId) {
       return { fetched, failure: "not_configured" as const, generation: connection.generation };
     }
@@ -203,12 +204,9 @@ export class TimeSyncUseCase {
         }
         // Bounded: records of this provider user starting in the window, plus fetched entries
         // whose stored start lies outside it (an entry moved into the window).
-        const inWindow = await this.repo.recordsForProviderUserBetween(
-          scope,
-          current.providerUserId,
-          window,
-          tx
-        );
+        const inWindow = (
+          await this.repo.recordsForProviderUserBetween(scope, current.providerUserId, window, tx)
+        ).filter((record) => record.providerWorkspaceId === connection.clockifyWorkspaceId);
         const loaded = new Set(inWindow.map((record) => record.id));
         const moved = await this.repo.recordsByIds(
           scope,
@@ -217,6 +215,11 @@ export class TimeSyncUseCase {
             .filter((id) => !loaded.has(id)),
           tx
         );
+        if (moved.some((record) => record.providerWorkspaceId !== connection.clockifyWorkspaceId)) {
+          throw new ConflictException(
+            "A Clockify entry ID matches a record from another workspace"
+          );
+        }
         const existing = [...inWindow, ...moved];
         const existingById = new Map(existing.map((record) => [record.id, record]));
         const result = importUserEntries(existing, item.entries, {

@@ -273,13 +273,23 @@ export class TimeSourcesUseCase {
     changedUsers: ReadonlySet<string | null | undefined>,
     tx: TransactionContext
   ) {
+    const connection = await this.connections.get(scope.tenantId, scope.workspaceId, tx);
+    if (!connection) {
+      return;
+    }
     const pending = await this.repo.correctionsByStatus(scope, "pending", tx);
     const approved = await this.repo.correctionsByStatus(scope, "approved", tx);
     const recordIds = [...pending, ...approved].flatMap((item) =>
       item.recordId ? [item.recordId] : []
     );
     const records = await this.repo.recordsByIds(scope, recordIds, tx);
-    if (records.some((record) => changedUsers.has(record.providerUserId))) {
+    if (
+      records.some(
+        (record) =>
+          record.providerWorkspaceId === connection.clockifyWorkspaceId &&
+          changedUsers.has(record.providerUserId)
+      )
+    ) {
       throw new ConflictException(
         "This staff member has pending or approved corrections on records from the linked Clockify user; the link cannot be changed"
       );
@@ -290,11 +300,11 @@ export class TimeSourcesUseCase {
     auth: TimeAuthorization
   ): Promise<{ connection: ClockifyConnection; credentials: ClockifyCredentials } | null> {
     const { tenantId, workspaceId } = auth.scope;
-    const connection = await this.connections.get(tenantId, workspaceId);
-    if (!connection || connection.status === "disabled") {
+    const result = await this.connections.getWithKey(tenantId, workspaceId);
+    if (!result) {
       return null;
     }
-    const apiKey = await this.connections.apiKey(tenantId, workspaceId, connection.id);
+    const { connection, apiKey } = result;
     if (!apiKey || !connection.clockifyWorkspaceId) {
       return null;
     }

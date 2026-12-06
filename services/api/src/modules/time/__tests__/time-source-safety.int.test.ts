@@ -185,6 +185,55 @@ describe.skipIf(!timeTestsEnabled)("Clockify source safety: reads, links and rep
     ).toBe(409);
   });
 
+  it("keeps historical records and their corrections isolated when a new source reuses a user", async () => {
+    await sync();
+    const request = (recordId: string) =>
+      f.http("post", "/time/me/corrections", "staff", {
+        kind: "void",
+        recordId,
+        reason: "Synthetic duplicate",
+      });
+    const first = await request("clockify:e1");
+    expect(first.status).toBe(201);
+    expect(
+      (
+        await f.http("post", `/time/corrections/${first.body.id}/decision`, "manager", {
+          decision: "approve",
+          version: 1,
+        })
+      ).status
+    ).toBe(201);
+    expect(
+      (
+        await f.http("put", "/time/sources/clockify", "manager", {
+          clockifyWorkspaceId: "cws000000000000000000002",
+          region: "euc1",
+        })
+      ).status
+    ).toBe(200);
+    expect((await link(null)).status).toBe(200);
+    const other = await f.createStaff("Casey");
+    expect(
+      (
+        await f.http("put", `/time/sources/links/${other.id}`, "manager", {
+          providerUserId: "cu-anna",
+        })
+      ).status
+    ).toBe(200);
+    expect((await request("clockify:e2")).status).toBe(201);
+
+    f.clockify.entries.set("cu-anna", [
+      entry("new", "cu-anna", "2026-11-02T07:00:00.000Z", "2026-11-02T11:00:00.000Z"),
+    ]);
+    expect((await sync()).body).toMatchObject({ status: "completed", created: 1, removed: 0 });
+    const historical = await f.http("get", "/time/me?month=2026-11", "staff");
+    expect(
+      recordsOf(historical.body).find((record) => record.id === "clockify:e2")?.flags
+    ).not.toContain("removedAtSource");
+    const current = await f.http("get", `/time/staff/${other.id}?month=2026-11`);
+    expect(recordsOf(current.body).map((record) => record.id)).toEqual(["clockify:new"]);
+  });
+
   it("discards a provider read if the source switches mid-sync", async () => {
     const entered = Promise.withResolvers<void>();
     const continueRead = Promise.withResolvers<void>();

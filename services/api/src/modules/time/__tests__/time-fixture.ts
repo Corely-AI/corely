@@ -69,7 +69,6 @@ export class FakeClockify implements ClockifyClientPort {
   failures = new Map<string, ClockifyFailureKind>();
   unsupportedIds = new Map<string, string[]>();
   incomplete = new Set<string>();
-  delayMs = 0;
   entryCalls = 0;
   beforeEntries?: () => Promise<void>;
   lastEntryCredentials: ClockifyCredentials | null = null;
@@ -86,9 +85,6 @@ export class FakeClockify implements ClockifyClientPort {
     this.entryCalls += 1;
     this.lastEntryCredentials = credentials;
     await this.beforeEntries?.();
-    if (this.delayMs) {
-      await new Promise((resolve) => setTimeout(resolve, this.delayMs));
-    }
     const failure = this.failures.get(userId) ?? this.failures.get("*");
     if (failure) {
       throw new ClockifyRequestError(failure, failure === "auth" ? 401 : 429);
@@ -251,6 +247,7 @@ async function createTimeFixture(prisma: PrismaService) {
     f.audit,
     f.outbox,
     clock,
+    connections,
     periodState
   );
   const sources = new TimeSourcesUseCase(access, repo, connections, clockify, f.audit, clock);
