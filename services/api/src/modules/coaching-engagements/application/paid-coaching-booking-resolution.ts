@@ -11,7 +11,11 @@ import {
 } from "@corely/kernel";
 import { CoachingBookingHolds, CreateBookingUseCase } from "../../booking/public";
 import { TemplateDocuments, templateDocumentId } from "../../documents/public";
-import { GetSignRequestProgressUseCase, signedArtifactOwner } from "../../sign/public";
+import {
+  ExpireSignRequestsUseCase,
+  GetSignRequestProgressUseCase,
+  signedArtifactOwner,
+} from "../../sign/public";
 import { resolvePaidBooking } from "../domain/paid-booking-resolution";
 import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
@@ -38,6 +42,7 @@ export class PaidCoachingBookingResolution {
     private readonly holds: CoachingBookingHolds,
     private readonly bookings: CreateBookingUseCase,
     private readonly sign: GetSignRequestProgressUseCase,
+    private readonly expireSignRequest: ExpireSignRequestsUseCase,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
@@ -154,6 +159,13 @@ export class PaidCoachingBookingResolution {
       }
 
       if (resolution === "release") {
+        if (requestId) {
+          await this.expireSignRequest.closeBoundRequest(
+            { tenantId, workspaceId, requestId },
+            now,
+            tx
+          );
+        }
         await this.holds.cancel(holdScope, tx);
         await this.repo.updateEngagement(
           { ...engagement, contractStatus: "failed", updatedAt: now },
@@ -212,6 +224,7 @@ export class PaidCoachingBookingResolution {
         amountCents: payment.amountCents,
         reason: "Coaching booking released before confirmation",
         idempotencyKey: "coaching-booking-release:" + payment.id,
+        refundRef: payment.providerRefundRef ?? undefined,
       })
       .catch(async (error: unknown) => {
         await this.updateRefundAttention(scope, payment.id, "refund_needs_attention");

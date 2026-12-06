@@ -75,22 +75,21 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
     amountCents?: number;
     reason?: string;
     idempotencyKey?: string;
+    refundRef?: string;
   }) {
     const stripe = this.getClient();
-    const created = await stripe.refunds.create(
-      {
-        payment_intent: input.paymentRef,
-        amount: input.amountCents,
-        reason: input.reason ? "requested_by_customer" : undefined,
-        metadata: input.reason ? { reason: input.reason } : undefined,
-      },
-      input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined
-    );
-    const refund =
-      input.idempotencyKey && (created.status === "pending" || created.status === "requires_action")
-        ? await stripe.refunds.retrieve(created.id)
-        : created;
-    const outcome =
+    const refund = input.refundRef
+      ? await stripe.refunds.retrieve(input.refundRef)
+      : await stripe.refunds.create(
+          {
+            payment_intent: input.paymentRef,
+            amount: input.amountCents,
+            reason: input.reason ? "requested_by_customer" : undefined,
+            metadata: input.reason ? { reason: input.reason } : undefined,
+          },
+          input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined
+        );
+    const outcome: "succeeded" | "failed" | "pending" =
       refund.status === "succeeded"
         ? "succeeded"
         : refund.status === "failed" || refund.status === "canceled"
@@ -98,7 +97,7 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
           : "pending";
     return {
       refundRef: refund.id,
-      outcome: outcome as "pending" | "succeeded" | "failed",
+      outcome,
       refundedAmountCents: typeof refund.amount === "number" ? refund.amount : null,
     };
   }
