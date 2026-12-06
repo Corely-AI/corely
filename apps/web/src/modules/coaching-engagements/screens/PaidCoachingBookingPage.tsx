@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Input, Label } from "@corely/ui";
 import { PublicBookingAvailabilityOutputSchema } from "@corely/contracts";
+import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
 
 type Service = {
   name: string;
@@ -55,7 +56,8 @@ export default function PaidCoachingBookingPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const endpoint =
-    "/api/w/" +
+    defaultApiBaseUrl.replace(/\/$/, "") +
+    "/w/" +
     encodeURIComponent(workspaceSlug) +
     "/public/coaching/" +
     encodeURIComponent(serviceId);
@@ -95,7 +97,7 @@ export default function PaidCoachingBookingPage() {
         endpoint + "/receipt",
         { engagementId: receipt, verificationToken: token }
       ),
-    refetchInterval: (query) => (query.state.data?.paymentStatus === "pending" ? 3000 : false),
+    refetchInterval: (query) => (query.state.data?.bookingStatus === "ACTIVE" ? 5000 : false),
   });
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-6 p-5 sm:p-10">
@@ -117,7 +119,9 @@ export default function PaidCoachingBookingPage() {
                     : "Your hold has been released. Check your email for an update."
                   : current.data.paymentStatus === "pending"
                     ? "Waiting for payment confirmation."
-                    : "Payment status: " + current.data.paymentStatus + "."}
+                    : current.data.paymentStatus === "refunded"
+                      ? "Your hold has been released and your payment has been refunded."
+                      : "Payment status: " + current.data.paymentStatus + "."}
             </p>
           )}
         </section>

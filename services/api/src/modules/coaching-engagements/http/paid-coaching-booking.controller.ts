@@ -17,7 +17,11 @@ import {
   StartPaidCoachingBookingSchema,
 } from "@corely/contracts";
 import { buildUseCaseContext } from "../../../shared/http/usecase-mappers";
-import { PublicWorkspaceRoute } from "../../../shared/public";
+import {
+  assertPublicModuleEnabled,
+  getPublicWorkspaceMetadata,
+  PublicWorkspaceRoute,
+} from "../../../shared/public";
 import type { ContextAwareRequest } from "../../../shared/request-context";
 import {
   GetPaidCoachingServiceUseCase,
@@ -29,7 +33,6 @@ import { StartPaidBookingCheckoutUseCase } from "../application/use-cases/start-
 
 @Controller("public/coaching/:serviceId")
 @PublicWorkspaceRoute()
-@Header("Cache-Control", "no-store")
 export class PaidCoachingBookingController {
   constructor(
     private readonly serviceQuery: GetPaidCoachingServiceUseCase,
@@ -40,6 +43,7 @@ export class PaidCoachingBookingController {
   ) {}
 
   @Get()
+  @Header("Cache-Control", "no-store")
   async service(@Param("serviceId") serviceId: string, @Req() req: ContextAwareRequest) {
     const { service } = await this.resolve(serviceId, req);
     return {
@@ -53,6 +57,7 @@ export class PaidCoachingBookingController {
   }
 
   @Get("availability")
+  @Header("Cache-Control", "no-store")
   @LegacyPublicBookingRateLimit()
   async slots(
     @Param("serviceId") serviceId: string,
@@ -70,6 +75,7 @@ export class PaidCoachingBookingController {
   }
 
   @Post("verify-email")
+  @Header("Cache-Control", "no-store")
   @LegacyPublicBookingRateLimit()
   async verifyEmail(
     @Param("serviceId") serviceId: string,
@@ -89,6 +95,7 @@ export class PaidCoachingBookingController {
   }
 
   @Post("checkout")
+  @Header("Cache-Control", "no-store")
   @LegacyPublicBookingRateLimit()
   async startCheckout(
     @Param("serviceId") serviceId: string,
@@ -108,6 +115,7 @@ export class PaidCoachingBookingController {
   }
 
   @Post("receipt")
+  @Header("Cache-Control", "no-store")
   @LegacyPublicBookingRateLimit()
   async receipt(
     @Param("serviceId") serviceId: string,
@@ -128,7 +136,7 @@ export class PaidCoachingBookingController {
   }
 
   private entryUrl(req: ContextAwareRequest, serviceId: string) {
-    const slug = typeof req.query.w === "string" ? req.query.w : "";
+    const slug = getPublicWorkspaceMetadata(buildUseCaseContext(req))?.workspaceSlug;
     if (!slug || !this.env.WEB_BASE_URL) {
       throw new NotFoundException();
     }
@@ -140,7 +148,12 @@ export class PaidCoachingBookingController {
 
   private async resolve(serviceId: string, req: ContextAwareRequest) {
     const ctx = buildUseCaseContext(req);
-    if (!this.env.COACHING_PAID_BOOKING_ENABLED || !ctx.tenantId || !ctx.workspaceId) {
+    if (
+      !this.env.COACHING_PAID_BOOKING_ENABLED ||
+      !ctx.tenantId ||
+      !ctx.workspaceId ||
+      assertPublicModuleEnabled(ctx, "booking")
+    ) {
       throw new NotFoundException();
     }
     const scope = { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId };
