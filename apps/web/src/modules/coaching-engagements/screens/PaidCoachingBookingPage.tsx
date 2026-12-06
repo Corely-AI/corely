@@ -81,6 +81,9 @@ export default function PaidCoachingBookingPage() {
   const verify = useMutation({
     mutationFn: () => request(endpoint + "/verify-email", { name, email }),
   });
+  const verifyReceipt = useMutation({
+    mutationFn: () => request(endpoint + "/receipt/verify-email", { engagementId: receipt, email }),
+  });
   const checkout = useMutation({
     mutationFn: () =>
       request<{ checkoutUrl: string }>(endpoint + "/checkout", {
@@ -125,7 +128,37 @@ export default function PaidCoachingBookingPage() {
           >
             View session documents
           </Link>
-          {!token && <p>Open your verification email in this browser to view the booking.</p>}
+          {(!token || current.isError) && (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                verifyReceipt.mutate();
+              }}
+            >
+              <p>Request a new link using the email address from your booking.</p>
+              <Label htmlFor="receipt-email">Email address</Label>
+              <Input
+                id="receipt-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <Button type="submit" disabled={verifyReceipt.isPending}>
+                Send a new link
+              </Button>
+              {verifyReceipt.isSuccess && (
+                <p role="status">
+                  If this email matches the booking, a fresh link will arrive shortly.
+                </p>
+              )}
+              {verifyReceipt.isError && (
+                <p role="alert">Could not request a new link. Try again shortly.</p>
+              )}
+            </form>
+          )}
           {current.isLoading && <p role="status">Checking your payment…</p>}
           {current.isError && <p role="alert">This booking could not be loaded.</p>}
           {current.data && (

@@ -193,6 +193,7 @@ export class CoachingEngagementsPublicController {
   }
 
   @Get("prep/:sessionId/:token")
+  @Header("Cache-Control", "no-store")
   async getPrep(@Param("sessionId") sessionId: string, @Param("token") token: string) {
     const session = await this.scopes.findSessionScope(sessionId);
     const input = GetCoachingPrepFormInputSchema.parse({ sessionId, token });
@@ -207,6 +208,7 @@ export class CoachingEngagementsPublicController {
   }
 
   @Post("prep/:sessionId/:token")
+  @Header("Cache-Control", "no-store")
   async submitPrep(
     @Param("sessionId") sessionId: string,
     @Param("token") token: string,

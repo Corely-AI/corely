@@ -14,6 +14,7 @@ import {
   GetPaidCoachingReceiptSchema,
   PublicBookingAvailabilityInputSchema,
   RequestCoachingBookingVerificationSchema,
+  RequestPaidCoachingReceiptVerificationSchema,
   StartPaidCoachingBookingSchema,
 } from "@corely/contracts";
 import { buildUseCaseContext } from "../../../shared/http/usecase-mappers";
@@ -112,6 +113,29 @@ export class PaidCoachingBookingController {
       idempotencyKey: input.idempotencyKey,
       receiptUrl: this.entryUrl(req, serviceId),
     });
+  }
+
+  @Post("receipt/verify-email")
+  @Header("Cache-Control", "no-store")
+  @LegacyPublicBookingRateLimit()
+  async verifyReceiptEmail(
+    @Param("serviceId") serviceId: string,
+    @Body() body: unknown,
+    @Req() req: ContextAwareRequest
+  ) {
+    const ctx = buildUseCaseContext(req);
+    if (!ctx.tenantId || !ctx.workspaceId) {
+      throw new NotFoundException();
+    }
+    const input = RequestPaidCoachingReceiptVerificationSchema.parse(body);
+    await this.checkout.requestReceiptVerification(
+      { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+      serviceId,
+      input.engagementId,
+      input.email,
+      this.entryUrl(req, serviceId)
+    );
+    return { sent: true };
   }
 
   @Post("receipt")

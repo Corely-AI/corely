@@ -72,9 +72,14 @@ export class CoachingClientVerification {
     await this.emailSender.sendEmail({
       tenantId: scope.tenantId,
       to: [address],
-      subject: "Verify your coaching booking email",
+      subject: url.searchParams.has("receipt")
+        ? "View your coaching booking"
+        : "Verify your coaching booking email",
       text:
-        "Open this link to continue booking your coaching session. It expires in 30 minutes.\n\n" +
+        (url.searchParams.has("receipt")
+          ? "Open this link to check your coaching booking status."
+          : "Open this link to continue booking your coaching session.") +
+        " It expires in 30 minutes.\n\n" +
         url,
       idempotencyKey: "coaching-verification:" + digest(token),
     });
