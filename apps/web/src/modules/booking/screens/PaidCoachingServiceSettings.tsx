@@ -120,6 +120,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
         prep
           ? {
               ...prep,
+              meetingUrl: prep.meetingUrl ?? "",
               enabled: true,
               templateTitle: prep.template.title.en ?? Object.values(prep.template.title)[0] ?? "",
               questions: templateToQuestionText(prep.template, "en"),
