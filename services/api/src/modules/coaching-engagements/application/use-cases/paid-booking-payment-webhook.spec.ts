@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ProcessCoachingPaymentWebhookUseCase } from "./process-coaching-payment-webhook.usecase";
 import type { CoachingPaymentProviderWebhookEvent } from "../ports/coaching-payment-provider.port";
 
+vi.mock("../../../booking/public", () => ({ CoachingBookingHolds: class {} }));
+vi.mock("../paid-coaching-booking-resolution", () => ({ PaidCoachingBookingResolution: class {} }));
 type Dependencies = ConstructorParameters<typeof ProcessCoachingPaymentWebhookUseCase>;
 
 const captured = {
@@ -27,6 +29,7 @@ function fixture(
     engagementId: "engagement",
     provider: "stripe",
     providerCheckoutSessionId: checkoutSessionId,
+    providerPaymentRef: "intent",
     amountCents: 8500,
     currency: "EUR",
   };
@@ -36,6 +39,7 @@ function fixture(
   const provider = {
     getByWebhook: () => ({ verifyAndParseWebhook: async () => ({ ...captured, ...event }) }),
   };
+  const bookingResolution = { reconcileProviderRefund: vi.fn() };
   const useCase = new ProcessCoachingPaymentWebhookUseCase(
     {} as Dependencies[0],
     { info: vi.fn() },
@@ -47,9 +51,14 @@ function fixture(
     { enqueue: vi.fn() },
     { withinTransaction },
     checkout as unknown as Dependencies[9],
-    {} as Dependencies[10]
+    {} as Dependencies[10],
+    bookingResolution as unknown as Dependencies[11]
   );
-  return { withinTransaction, execute: () => useCase.execute("stripe", Buffer.alloc(0)) };
+  return {
+    withinTransaction,
+    bookingResolution,
+    execute: () => useCase.execute("stripe", Buffer.alloc(0)),
+  };
 }
 
 describe("paid booking capture validation", () => {
@@ -69,5 +78,30 @@ describe("paid booking capture validation", () => {
     const request = fixture({}, null);
     await expect(request.execute()).rejects.toMatchObject({ status: 503 });
     expect(request.withinTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("paid booking provider refund validation", () => {
+  it("reconciles an observed full refund against the original payment", async () => {
+    const { execute, bookingResolution } = fixture({
+      status: "refunded",
+      refundedAmountCents: 8500,
+      refundRef: "refund",
+    });
+    await execute();
+    expect(bookingResolution.reconcileProviderRefund).toHaveBeenCalledWith(
+      { tenantId: "tenant", workspaceId: "workspace", engagementId: "engagement" },
+      { paymentId: "payment", paymentRef: "intent", refundRef: "refund", amountCents: 8500 }
+    );
+  });
+
+  it("leaves a partial refund for separate accounting reconciliation", async () => {
+    const { execute, bookingResolution } = fixture({
+      status: "refunded",
+      refundedAmountCents: 1,
+      refundRef: "refund",
+    });
+    await execute();
+    expect(bookingResolution.reconcileProviderRefund).not.toHaveBeenCalled();
   });
 });
