@@ -7,6 +7,7 @@ vi.mock("../../sign/public", () => ({
   CreateSignRequestDraftUseCase: class {},
   SendSignRequestUseCase: class {},
 }));
+vi.mock("../../booking/public", () => ({ CoachingBookingHolds: class {} }));
 vi.mock("../../party/public", () => ({ CUSTOMER_QUERY_PORT: "fixture/customer-query" }));
 
 type Dependencies = ConstructorParameters<typeof NativeCoachingAgreements>;
@@ -33,6 +34,21 @@ function fixture() {
   const send = mock<Dependencies[2]>();
   const customers = mock<Dependencies[3]>();
   const uow = mock<Dependencies[4]>();
+  const holds = mock<Dependencies[5]>();
+  const now = new Date("2030-07-14T08:00:00Z");
+  const hold = {
+    id: agreement.bookingHoldId,
+    status: "ACTIVE" as const,
+    serviceOfferingId: "service",
+    expiresAt: new Date("2030-07-14T08:45:00Z"),
+    startAt: new Date("2030-07-14T09:00:00Z"),
+    endAt: new Date("2030-07-14T10:00:00Z"),
+    bookedByPartyId: agreement.clientPartyId,
+    bookedByName: agreement.clientName,
+    bookedByEmail: agreement.clientEmail,
+    confirmedBookingId: null,
+  };
+  holds.get.mockResolvedValue(hold);
   const tx = mock<Parameters<Parameters<Dependencies[4]["withinTransaction"]>[0]>[0]>();
   uow.withinTransaction.mockImplementation(async (write) => write(tx));
 
@@ -70,7 +86,12 @@ function fixture() {
     tx,
     requestId,
     canonicalSha256,
-    useCase: new NativeCoachingAgreements(repo, create, send, customers, uow),
+    useCase: new NativeCoachingAgreements(repo, create, send, customers, uow, holds, {
+      now: () => now,
+    }),
+    hold,
+    holds,
+    now,
     engagement,
   };
 }
@@ -123,9 +144,31 @@ describe("NativeCoachingAgreements.sendPaid", () => {
         expiresAt: agreement.signatureDeadline,
         canonicalSha256: f.canonicalSha256,
         consent: agreement.signConsent,
-      })
+      }),
+      f.tx
     );
     expect(f.customers.getCustomerBillingSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("checks booking state inside the same transaction before sending a request", async () => {
+    const f = fixture();
+    f.holds.get.mockResolvedValue({ ...f.hold, expiresAt: f.now });
+    await f.useCase.sendPaid(agreement);
+    f.holds.get.mockResolvedValue({ ...f.hold, status: "CANCELLED" });
+    await f.useCase.sendPaid(agreement);
+
+    const scope = {
+      tenantId: agreement.tenantId,
+      workspaceId: agreement.workspaceId,
+      engagementId: agreement.engagementId,
+    };
+    expect(f.repo.lockInvoiceIssuance).toHaveBeenCalledWith(scope, f.tx);
+    expect(f.holds.get).toHaveBeenCalledWith(
+      { tenantId: scope.tenantId, workspaceId: scope.workspaceId, holdId: agreement.bookingHoldId },
+      f.tx
+    );
+    expect(f.create.execute).not.toHaveBeenCalled();
+    expect(f.send.execute).not.toHaveBeenCalled();
   });
 
   it("leaves a mismatched client or unpaid engagement without a Sign request", async () => {
