@@ -30,6 +30,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 - [Corely strategy](./products/corely/README.md)
 - [Long-term 32-app map](./products/corely/app-catalog.md) — not a delivery or availability commitment
 - [Focused launch proposal](./products/corely/launch-plan.md) — Schedule, Team, Daily Work
+- [Paid 1:1 coaching in Backoffice](./specs/coaching-backoffice-flow/README.md) — illustrated coach and client flow with [implementation tickets](./specs/coaching-backoffice-flow/implementation-tickets.md)
 - [Pilot booking decision](./products/corely/pilot-booking-decision.md) — OpenBuk replacement, staff surface and cutover gates
 - [Pilot research protocol](./products/corely/pilot-research-protocol.md) — hypotheses, baseline measures and evidence handling
 - [Conditional P2 promotion criteria](./products/corely/p2-promotion-criteria.md) — eight epic-specific evidence checklists; no implementation commitment
