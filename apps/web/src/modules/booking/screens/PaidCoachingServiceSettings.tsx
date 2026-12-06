@@ -307,7 +307,10 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
         {enabled && policy.data?.policy ? (
           <div className="space-y-2">
             {restore.isError ? (
-              <p role="alert" className="text-sm text-destructive">
+              <p
+                role="alert"
+                className="rounded-md border border-destructive p-3 text-sm text-foreground"
+              >
                 {uiCopy(
                   normalizeError(restore.error).status === 409 ? "restore-blocked" : "restore-error"
                 )}
