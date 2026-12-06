@@ -21,7 +21,6 @@ const appointmentSelection = {
       id: true,
       locale: true,
       status: true,
-      prepDocumentId: true,
       paymentStatus: true,
       invoiceId: true,
       offer: { select: { titleJson: true, localeDefault: true } },
