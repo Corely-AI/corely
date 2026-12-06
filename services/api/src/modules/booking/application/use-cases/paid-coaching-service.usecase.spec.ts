@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mock } from "vitest-mock-extended";
 import { PaidCoachingPolicySchema, type ApprovedPaidCoachingPolicy } from "@corely/contracts";
 import type { AuditPort, TransactionContext, UnitOfWorkPort } from "@corely/kernel";
@@ -17,6 +17,13 @@ import {
   ManagePaidCoachingServiceUseCase,
 } from "./paid-coaching-service.usecase";
 import { UpdateServiceOfferingUseCase } from "./update-service.usecase";
+
+vi.mock("../../../sign/public", () => ({
+  GetPublishedSingleSignerTemplateUseCase: class {},
+}));
+vi.mock("./booking-source-access.usecase", () => ({
+  BookingSourceAccess: class {},
+}));
 
 const context = { tenantId: "tenant", workspaceId: "workspace", userId: "coach" };
 const input = {
