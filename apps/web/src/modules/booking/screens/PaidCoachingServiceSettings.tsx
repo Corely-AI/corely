@@ -423,7 +423,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
             <PaidCoachingDebriefFields draft={debrief} onChange={setDebrief} />
             {debriefInvalid && (
               <p role="alert" className="text-sm text-destructive">
-                {uiCopy("debrief.invalid")}
+                {uiCopy("debrief-invalid")}
               </p>
             )}
             {Object.keys(errors).length ? (
