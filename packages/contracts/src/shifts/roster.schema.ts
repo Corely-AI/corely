@@ -7,6 +7,11 @@ import {
   ShiftsStaffIdSchema,
   ShiftsTimezoneSchema,
 } from "./common.schema";
+import {
+  CoverageRequirementSchema,
+  SHIFTS_COVERAGE_LIMITS,
+  ShiftEligibilitySchema,
+} from "./coverage.schema";
 
 const label = z.string().trim().min(1).max(SHIFTS_LIMITS.shiftLabelMax);
 const note = z.string().trim().max(SHIFTS_LIMITS.shiftNoteMax);
@@ -68,6 +73,15 @@ export const RosterPeriodSchema = z
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
     archivedAt: z.string().datetime().nullable(),
+    /** SHIFT-02 coverage settings; not part of publications. Absent in older rows ⇒ empty. */
+    coverageRequirements: z
+      .array(CoverageRequirementSchema)
+      .max(SHIFTS_COVERAGE_LIMITS.requirementsPerPeriod)
+      .default([]),
+    eligibility: z
+      .array(ShiftEligibilitySchema)
+      .max(SHIFTS_COVERAGE_LIMITS.eligibilityLabels)
+      .default([]),
   })
   .strict();
 
@@ -83,7 +97,11 @@ export const RosterPeriodViewSchema = RosterPeriodSchema.extend({
   access: ShiftsAccessSchema,
 }).strict();
 
-export const RosterPeriodSummarySchema = RosterPeriodSchema.omit({ shifts: true })
+export const RosterPeriodSummarySchema = RosterPeriodSchema.omit({
+  shifts: true,
+  coverageRequirements: true,
+  eligibility: true,
+})
   .extend({
     shiftCount: z.number().int().nonnegative(),
     openShiftCount: z.number().int().nonnegative(),
@@ -128,7 +146,12 @@ export const ArchiveRosterPeriodSchema = z
   .object({ version: ShiftsExpectedVersionSchema })
   .strict();
 export const AddPlannedShiftSchema = z
-  .object({ version: ShiftsExpectedVersionSchema, shift: PlannedShiftInputSchema })
+  .object({
+    version: ShiftsExpectedVersionSchema,
+    shift: PlannedShiftInputSchema,
+    /** SHIFT-02: accept soft assignment warnings for a staffed shift. */
+    acknowledgeWarnings: z.boolean().optional(),
+  })
   .strict();
 export const UpdatePlannedShiftSchema = AddPlannedShiftSchema;
 export const RemovePlannedShiftSchema = z.object({ version: ShiftsExpectedVersionSchema }).strict();

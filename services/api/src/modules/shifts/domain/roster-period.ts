@@ -49,6 +49,8 @@ export function createRosterPeriod(
     createdAt: context.now,
     updatedAt: context.now,
     archivedAt: null,
+    coverageRequirements: [],
+    eligibility: [],
   };
 }
 

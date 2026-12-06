@@ -66,3 +66,29 @@ export {
   summarizeRosterChanges,
 } from "../domain/publication-diff";
 export { coversInterval, mergeWindows, type ScheduleWindow } from "../domain/published-windows";
+// SHIFT-02 coverage and conflict rules (reused by SHIFT-04 claim/swap rechecks).
+export { ShiftConflictService } from "../application/shift-conflict.service";
+export { RosterCoverageUseCase } from "../application/roster-coverage.usecase";
+export {
+  SHIFTS_STAFF_AVAILABILITY,
+  type ShiftsStaffAvailabilityFact,
+  type ShiftsStaffAvailabilityPort,
+} from "../application/ports/shifts-staff-availability.port";
+export {
+  BLOCKING_SHIFT_CONFLICTS,
+  assignmentDecision,
+  evaluateShiftConflicts,
+  hasBlockingConflict,
+  isEligible,
+  labelKey,
+  type AssignmentDecision,
+  type RosterShiftRef,
+  type ShiftConflictInput,
+  type StaffAvailabilityFacts,
+} from "../domain/shift-conflicts";
+export {
+  evaluatePeriodConflicts,
+  evaluateRosterCoverage,
+  shiftMatchesRequirement,
+} from "../domain/roster-coverage";
+export { assignShift, unassignShift } from "../domain/shift-assignment";

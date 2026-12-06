@@ -51,6 +51,8 @@ export const rosterView = (overrides: Partial<RosterPeriodView> = {}): RosterPer
     },
   ],
   access: { canManage: true, canPublish: true },
+  coverageRequirements: [],
+  eligibility: [],
   ...overrides,
 });
 
@@ -58,6 +60,8 @@ export const summary = (overrides: Partial<RosterPeriodSummary> = {}): RosterPer
   const view: Partial<RosterPeriodView> = rosterView();
   delete view.shifts;
   delete view.access;
+  delete view.coverageRequirements;
+  delete view.eligibility;
   return { ...(view as RosterPeriodSummary), shiftCount: 2, openShiftCount: 1, ...overrides };
 };
 

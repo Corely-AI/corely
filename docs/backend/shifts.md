@@ -18,7 +18,7 @@ not labor-law compliance. No payroll, autonomous allocation or AI is involved.
 | ----------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Roster periods, templates, versions | Shifts, `ext.kv` (moduleId `shifts`)                                               | Owned here                                                                                             |
 | Staff profiles and archival         | People (`people/public` `StaffOperationsLookup`)                                   | Stores `staffId` references only; validates existence/archival inside the write transaction; no copies |
-| Working patterns, absences          | People                                                                             | Not read in SHIFT-01; coverage/conflicts are SHIFT-02 and must use neutral windows only                |
+| Working patterns, absences          | People (`people/public` `StaffShiftAvailabilityLookup`)                            | SHIFT-02 reads neutral windows and `{startAt, endAt, sourceId}` absence blocks only; no reason or kind |
 | Reservations, resources, occupancy  | Booking                                                                            | Not touched; booking policy is SHIFT-03                                                                |
 | Permissions, app enablement         | Identity (`GetWorkspacePermissionsUseCase`), Platform (`TenantEntitlementService`) | Server-side authorization on every request                                                             |
 | Audit, outbox                       | `AUDIT_PORT`, `OUTBOX_PORT` (`@corely/kernel`)                                     | Written in the same transaction as state                                                               |
@@ -178,6 +178,127 @@ locales are first drafts for native review).
   `ShiftsCommandRunner` (idempotency, locking, replay, rule mapping),
   `ShiftsStaffService.assertAssignable`, `SHIFTS_REPOSITORY` port and
   `SHIFTS_STAFF_DIRECTORY` port; all exported from `shifts/public`.
+
+## SHIFT-02: coverage requirements, assignment and conflicts
+
+[SHIFT-02 / #336](https://github.com/Corely-AI/corely/issues/336) adds deterministic
+coverage gaps and conflict-checked assignment. Nothing is assigned automatically and
+no AI is involved: **AI explanation of gaps or conflicts is not implemented.**
+
+### Stored on the roster period
+
+`RosterPeriod` gains `coverageRequirements` and `eligibility` (both default to `[]`,
+so periods written by SHIFT-01 still parse). No new `ext.kv` scope or table.
+
+- A coverage requirement is `{id, date, startTime, endTime, label, required}` with
+  server-derived `startsAt`/`endsAt` (same civil-time rules as shifts, overnight
+  allowed). Limits in `SHIFTS_COVERAGE_LIMITS`: ≤ 200 requirements per period,
+  `required` 1–50.
+- Eligibility is an optional per-label allow list `{label, staffIds}` (≤ 200 labels,
+  ≤ 200 staff per label, labels unique case-insensitively). A label without an entry
+  can be staffed by any active person.
+- Editing requirements or eligibility advances `version` but does not set
+  `hasUnpublishedChanges`; they are not part of a publication.
+
+### Conflict rules
+
+`evaluateShiftConflicts` (`domain/shift-conflicts.ts`) is a pure function over a
+shift, the other shifts of the same person, eligibility and People availability
+facts. Every conflict carries `{code, severity, message, source, startsAt, endsAt}`;
+`source` is `{type, id, periodId}` with type `shifts.shift`, `shifts.eligibility`,
+`people.absence`, `people.working-pattern` or `people.staff`.
+
+| Code                      | Severity | Rule                                                                           |
+| ------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `ARCHIVED_STAFF`          | Blocking | Staff archived, unknown or outside the workspace                               |
+| `NOT_ELIGIBLE`            | Blocking | The label has an eligibility entry that does not list the person               |
+| `OVERLAP`                 | Blocking | Overlaps another shift of the person in this or another non-archived roster    |
+| `APPROVED_ABSENCE`        | Blocking | Overlaps an approved People absence; only the People `sourceId` is cited       |
+| `PATTERN_NOT_EFFECTIVE`   | Warning  | A working pattern is configured but no plan is in effect for part of the shift |
+| `OUTSIDE_WORKING_PATTERN` | Warning  | Part of the shift lies outside the effective pattern's working windows         |
+
+Intervals are UTC instants derived from the period timezone, so overnight shifts and
+DST nights (a 22:00–06:00 shift is 7 h on 28 March 2026 and 9 h on 24 October 2026
+in `Europe/Berlin`) are compared by real elapsed time. Shifts touching end-to-start
+do not overlap. People without any configured pattern get no pattern warnings.
+
+Blocking conflicts cannot be overridden. Warnings require
+`acknowledgeWarnings: true`; the acknowledged codes are written to the audit record.
+The same check runs on the SHIFT-01 add/update shift commands whenever the staff,
+time or label of a staffed shift changes (top-level `acknowledgeWarnings` in the body).
+
+### Coverage
+
+`evaluateRosterCoverage` matches a shift to a requirement when the labels match
+(case-insensitive) and the shift spans the whole requirement interval. Per
+requirement it reports `assigned`, `blocked` (assigned with a blocking conflict,
+not counted), `open` (unstaffed matching shifts), `gap`, `surplus` and
+`COVERED | UNDERSTAFFED`, plus all conflicts of assigned shifts and totals.
+`method` is always `"deterministic-rules"`.
+
+### People lookup and privacy
+
+People exposes `StaffShiftAvailabilityLookup.forStaff(scope, staffId, ranges)` in
+`people/public`. It returns `patternConfigured`, merged `workingWindows`,
+`effectiveWindows` and `unavailableBlocks: {startAt, endAt, sourceId}[]` built from
+approved absence revisions only. It never returns absence reason, kind, notes or
+pending/declined requests; Shifts responses therefore cannot expose them. Ranges
+are limited to 600 per call and 62 days each; Shifts splits longer spans into
+31-day chunks.
+
+Performance limit: working windows are resolved minute by minute (about 3.6 µs per
+minute), so evaluating a period with 500 fully staffed 8-hour shifts costs roughly
+one second. Acceptable for the period limits; revisit before raising them.
+
+### Commands and endpoints
+
+All commands use `ShiftsCommandRunner` (Idempotency-Key, Shifts lock then People
+lock, re-authorization inside the transaction, audit in the same transaction).
+
+| Method and path                                                                            | Permission    |
+| ------------------------------------------------------------------------------------------ | ------------- |
+| `GET /periods/:periodId/coverage`                                                          | read          |
+| `GET /periods/:periodId/shifts/:shiftId/candidates`                                        | read + manage |
+| `PATCH /periods/:periodId/coverage-requirements` `{version, requirements}`                 | read + manage |
+| `PATCH /periods/:periodId/eligibility` `{version, eligibility}`                            | read + manage |
+| `POST /periods/:periodId/shifts/:shiftId/assign` `{version, staffId, acknowledgeWarnings}` | read + manage |
+| `POST /periods/:periodId/shifts/:shiftId/unassign` `{version}`                             | read + manage |
+
+Candidates list active staff (plus the current assignee) with their conflicts,
+ordered assignable, warnings only, blocked, then by name.
+
+| Status | Code                             | Meaning                                                                   |
+| ------ | -------------------------------- | ------------------------------------------------------------------------- |
+| 400    | `Shifts:COVERAGE_INVALID`        | Requirement outside the period, duplicate id, invalid interval            |
+| 400    | `Shifts:STAFF_UNKNOWN`           | Unknown or other-workspace staff in an assignment or eligibility list     |
+| 409    | `Shifts:STALE_VERSION`           | Expected version is stale; the client reloads and re-checks               |
+| 409    | `Shifts:ASSIGNMENT_BLOCKED`      | Blocking conflicts; `data.conflicts` lists them                           |
+| 409    | `Shifts:WARNINGS_UNACKNOWLEDGED` | Warnings without `acknowledgeWarnings: true`; `data.conflicts` lists them |
+
+Audit actions: `shifts.shift.assigned`, `shifts.shift.unassigned` (shift id, staff
+id, previous staff id, acknowledged warning codes),
+`shifts.coverage.requirements-updated`, `shifts.coverage.eligibility-updated`.
+No outbox event is added.
+
+### Web
+
+The roster detail page shows a coverage panel (totals, per-requirement status,
+conflicts to resolve, open shifts with Assign), a requirements editor, an
+eligibility editor and an assign dialog that disables blocked candidates, asks for
+warning acknowledgement and offers "Reload and re-check" on a stale version. Copy is
+in `locales/coverage-copy.json` (EN/DE/VI by the author; other locales are drafts
+for native review).
+
+### Extension points for SHIFT-04
+
+- `evaluateShiftConflicts`, `assignmentDecision`, `hasBlockingConflict`,
+  `isEligible` and `BLOCKING_SHIFT_CONFLICTS` from `shifts/public` decide whether a
+  claim or swap is allowed.
+- `ShiftConflictService` gathers the inputs (`otherPeriodShifts`, `staffFacts`) and
+  `assertAssignment(scope, period, shift, staffId, acknowledgeWarnings, tx)` raises
+  the 409 errors above inside a command transaction.
+- `assignShift` / `unassignShift` (`domain/shift-assignment.ts`) apply the change
+  to a period.
 
 ## SHIFT-03: publication changes, notifications, self-schedule and booking policy
 

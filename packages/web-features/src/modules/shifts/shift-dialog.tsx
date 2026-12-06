@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Button,
   Dialog,
@@ -34,6 +34,7 @@ export function ShiftDialog({
   error,
   onSave,
   onClose,
+  notice,
 }: {
   period: Pick<RosterPeriod, "startDate" | "endDate" | "timezone">;
   shift: PlannedShift | null;
@@ -44,6 +45,8 @@ export function ShiftDialog({
   error: ShiftsErrorKind | "";
   onSave: (values: PlannedShiftInput) => void;
   onClose: () => void;
+  /** SHIFT-02: assignment conflicts returned by the server for a staffed shift. */
+  notice?: ReactNode;
 }) {
   const days = civilDates(period.startDate, period.endDate);
   const [values, setValues] = useState<ShiftFormValues>({
@@ -158,6 +161,7 @@ export function ShiftDialog({
               onChange={(event) => setValues({ ...values, note: event.target.value })}
             />
           </div>
+          {notice}
           {(invalid || error) && (
             <p role="alert" className="text-sm text-destructive sm:col-span-2">
               {invalid ? t.invalidShift : t[error === "error" || !error ? "failed" : error]}

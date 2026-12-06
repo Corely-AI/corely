@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Label, LoadingSkeleton } from "@corely/ui";
+import { Badge, Button, LoadingSkeleton } from "@corely/ui";
 import type {
   PlannedShift,
   PlannedShiftInput,
@@ -14,13 +14,18 @@ import {
   civilDates,
   commandErrorKind,
   formatCivilDate,
-  formatInstant,
   shiftsCopy,
   statusOf,
   type ShiftsErrorKind,
 } from "./shifts-copy";
 import { ShiftDialog } from "./shift-dialog";
+import { AssignmentIssueNotice } from "./assignment-issue-notice";
+import type { ShiftsCoverageClient } from "./coverage-client";
+import { assignmentRejection, type AssignmentRejection } from "./coverage-copy";
+import { CoveragePanel } from "./coverage-panel";
 import { statusLabel } from "./roster-list";
+import { RosterPublicationHistory } from "./roster-publication-history";
+import { RosterTemplatePicker } from "./roster-template-picker";
 import { RosterPublicationSection } from "./roster-publication-section";
 import type { ShiftsPublicationClient } from "./shifts-publication-client";
 
@@ -38,8 +43,11 @@ export function RosterDetail({
   locale = "en",
   backHref = "/shifts/rosters",
   publication,
+  coverageClient,
 }: {
   client: ShiftsClient;
+  /** SHIFT-02 coverage panel; omitted ⇒ no coverage section. */
+  coverageClient?: ShiftsCoverageClient;
   periodId: string;
   locale?: string;
   backHref?: string;
@@ -55,10 +63,16 @@ export function RosterDetail({
   const [notice, setNotice] = useState(false);
   const [editing, setEditing] = useState<Editing>(null);
   const [confirm, setConfirm] = useState<{ kind: "archive" } | { kind: "remove"; id: string }>();
-  const [templateId, setTemplateId] = useState("");
   const [publishing, setPublishing] = useState(false);
   const keys = useRef(new Map<string, string>());
+  const lastShift = useRef<PlannedShiftInput | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const [issue, setIssue] = useState<AssignmentRejection | null>(null);
+  const denyAccess = useCallback(() => {
+    setData(undefined);
+    setEditing(null);
+    setError("denied");
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,7 +88,6 @@ export function RosterDetail({
       .then(([period, publications, staff, templates]) => {
         if (!signal.aborted) {
           setData({ period, publications, staff: staff.items, templates: templates.items });
-          setTemplateId((current) => current || templates.items[0]?.id || "");
         }
       })
       .catch((failure: unknown) => {
@@ -101,6 +114,7 @@ export function RosterDetail({
     setBusy(true);
     setError("");
     setNotice(false);
+    setIssue(null);
     try {
       const period = await client.periodCommand(method, `/periods/${periodId}${path}`, body, key);
       keys.current.delete(signature);
@@ -118,6 +132,11 @@ export function RosterDetail({
       setNotice(true);
       heading.current?.focus();
     } catch (failure: unknown) {
+      const rejected = assignmentRejection(failure);
+      if (rejected) {
+        setIssue(rejected);
+        return;
+      }
       const kind = commandErrorKind(failure);
       if (kind === "denied" || kind === "notFound") {
         setData(undefined);
@@ -163,7 +182,13 @@ export function RosterDetail({
   for (const shift of period.shifts) {
     byDay.set(shift.date, [...(byDay.get(shift.date) ?? []), shift]);
   }
-  const shiftBody = (values: PlannedShiftInput) => ({ version: period.version, shift: values });
+  // SHIFT-02: a staffed shift may need `acknowledgeWarnings` after the server lists warnings.
+  const saveShift = (shift: PlannedShiftInput, acknowledgeWarnings = false) =>
+    void command(
+      editing?.shift ? `/shifts/${editing.shift.id}` : "/shifts",
+      { version: period.version, shift, ...(acknowledgeWarnings ? { acknowledgeWarnings } : {}) },
+      editing?.shift ? "PATCH" : "POST"
+    );
 
   return (
     <section className="min-w-0 space-y-6 px-4 py-5 sm:px-5 sm:py-6 lg:p-8" aria-busy={busy}>
@@ -282,49 +307,33 @@ export function RosterDetail({
       )}
 
       {canManage && (
-        <section aria-labelledby="apply-template" className="space-y-2 rounded-md border p-3">
-          <h2 id="apply-template" className="font-semibold">
-            {t.applyTemplate}
-          </h2>
-          {data.templates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t.noTemplates}</p>
-          ) : (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="grid gap-1">
-                <Label htmlFor="template-select">{t.template}</Label>
-                <select
-                  id="template-select"
-                  className="h-10 rounded-md border bg-background px-3"
-                  value={templateId}
-                  onChange={(event) => setTemplateId(event.target.value)}
-                >
-                  {data.templates.map((template) => (
-                    <option key={template.id} value={template.id}>
-                      {template.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Button
-                variant="outline"
-                disabled={busy || !templateId}
-                onClick={() => {
-                  const template = data.templates.find((candidate) => candidate.id === templateId);
-                  if (template) {
-                    void command("/apply-template", {
-                      version: period.version,
-                      templateId: template.id,
-                      templateVersion: template.version,
-                    });
-                  }
-                }}
-              >
-                {t.applyTemplate}
-              </Button>
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">{t.applyHint}</p>
-        </section>
+        <RosterTemplatePicker
+          templates={data.templates}
+          busy={busy}
+          t={t}
+          onApply={(template) =>
+            void command("/apply-template", {
+              version: period.version,
+              templateId: template.id,
+              templateVersion: template.version,
+            })
+          }
+        />
+      )}
+
+      {coverageClient && (
+        <CoveragePanel
+          client={client}
+          coverageClient={coverageClient}
+          period={period}
+          staff={data.staff}
+          locale={locale}
+          onPeriodChange={(updated) =>
+            setData((current) => (current ? { ...current, period: updated } : current))
+          }
+          onReload={() => setRevision((value) => value + 1)}
+          onDenied={denyAccess}
+        />
       )}
 
       <section aria-label={t.shifts} className="space-y-3">
@@ -417,31 +426,12 @@ export function RosterDetail({
         />
       )}
 
-      <section aria-labelledby="publication-history" className="space-y-2">
-        <h2 id="publication-history" className="text-lg font-semibold">
-          {t.history}
-        </h2>
-        {publications.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t.noHistory}</p>
-        ) : (
-          <ul className="divide-y rounded-md border">
-            {publications.items.map((publication) => (
-              <li
-                key={publication.version}
-                className="flex flex-wrap justify-between gap-2 p-3 text-sm"
-              >
-                <span className="font-medium">
-                  {t.versionLabel} {publication.version}
-                </span>
-                <span>
-                  {t.publishedAt} {formatInstant(publication.publishedAt, locale, period.timezone)}{" "}
-                  · {publication.shiftCount} {t.shifts}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <RosterPublicationHistory
+        publications={publications}
+        timezone={period.timezone}
+        locale={locale}
+        t={t}
+      />
 
       {editing && (
         <ShiftDialog
@@ -455,12 +445,22 @@ export function RosterDetail({
           onClose={() => {
             setEditing(null);
             setError("");
+            setIssue(null);
           }}
-          onSave={(values) =>
-            void command(
-              editing.shift ? `/shifts/${editing.shift.id}` : "/shifts",
-              shiftBody(values),
-              editing.shift ? "PATCH" : "POST"
+          onSave={(values) => {
+            lastShift.current = values;
+            saveShift(values);
+          }}
+          notice={
+            issue && (
+              <AssignmentIssueNotice
+                issue={issue}
+                periodId={period.id}
+                timezone={period.timezone}
+                locale={locale}
+                busy={busy}
+                onAcknowledge={() => lastShift.current && saveShift(lastShift.current, true)}
+              />
             )
           }
         />

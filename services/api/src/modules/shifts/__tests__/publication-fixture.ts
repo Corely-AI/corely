@@ -177,7 +177,13 @@ export async function publicationFixture(prisma: PrismaService) {
     );
   const addShift = async (periodId: string, shift: PlannedShiftInput) => {
     const period = await base.periods.detail(periodId, ctx());
-    return base.shifts.add(periodId, { version: period.version, shift }, key(), ctx());
+    // SHIFT-02 warns about shifts outside Lena's weekday pattern; these fixtures accept them.
+    return base.shifts.add(
+      periodId,
+      { version: period.version, shift, acknowledgeWarnings: true },
+      key(),
+      ctx()
+    );
   };
   const publish = async (periodId: string) => {
     const period = await base.periods.detail(periodId, ctx());

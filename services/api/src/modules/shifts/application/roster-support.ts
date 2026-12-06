@@ -42,7 +42,13 @@ export function toRosterView(period: RosterPeriod, auth: ShiftsAuthorization): R
 }
 
 export function toRosterSummary(period: RosterPeriod): RosterPeriodSummary {
-  const { shifts, ...rest } = period;
+  // Coverage settings stay on the detail view; list summaries omit them.
+  const {
+    shifts,
+    coverageRequirements: _requirements,
+    eligibility: _eligibility,
+    ...rest
+  } = period;
   return {
     ...rest,
     shiftCount: shifts.length,

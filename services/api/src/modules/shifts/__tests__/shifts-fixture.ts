@@ -16,8 +16,10 @@ import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { PrismaMembershipRepository } from "../../identity/infrastructure/adapters/prisma-membership-repository.adapter";
 import { PrismaRolePermissionGrantRepository } from "../../identity/infrastructure/adapters/prisma-role-permission-grant-repository.adapter";
 import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
-import { StaffOperationsLookup } from "../../people/public";
+import { StaffOperationsLookup, StaffShiftAvailabilityLookup } from "../../people/public";
 import { ExtStaffRepositoryAdapter } from "../../people/infrastructure/ext-staff-repository.adapter";
+import { ExtStaffAbsenceAdapter } from "../../people/infrastructure/ext-staff-absence.adapter";
+import { ExtStaffAvailabilityAdapter } from "../../people/infrastructure/ext-staff-availability.adapter";
 import { peopleAppManifest } from "../../people/people.manifest";
 import { DependencyResolverService } from "../../platform/application/services/dependency-resolver.service";
 import { TenantEntitlementService } from "../../platform/application/services/tenant-entitlement.service";
@@ -34,6 +36,11 @@ import { RosterPeriodsController } from "../adapters/http/roster-periods.control
 import { RosterPublicationsController } from "../adapters/http/roster-publications.controller";
 import { ShiftTemplatesController } from "../adapters/http/shift-templates.controller";
 import { ShiftsStaffController } from "../adapters/http/shifts-staff.controller";
+import { RosterCoverageController } from "../adapters/http/roster-coverage.controller";
+import { CoverageSettingsUseCase } from "../application/coverage-settings.usecase";
+import { RosterCoverageUseCase } from "../application/roster-coverage.usecase";
+import { ShiftAssignmentsUseCase } from "../application/shift-assignments.usecase";
+import { ShiftConflictService } from "../application/shift-conflict.service";
 import { PlannedShiftsUseCase } from "../application/planned-shifts.usecase";
 import { RosterPeriodsUseCase } from "../application/roster-periods.usecase";
 import { RosterPublicationsUseCase } from "../application/roster-publications.usecase";
@@ -215,7 +222,22 @@ export async function shiftsFixture(
   const runner = new ShiftsCommandRunner(repo, access);
   const staff = new ShiftsStaffService(staffLookup, access);
   const periods = new RosterPeriodsUseCase(repo, access, runner, audit, clock);
-  const shifts = new PlannedShiftsUseCase(repo, runner, staff, audit, clock);
+  // SHIFT-02: neutral People availability, conflict rules, coverage and assignments.
+  const staffSchedules = new ExtStaffAvailabilityAdapter(kv);
+  const staffAbsences = new ExtStaffAbsenceAdapter(prisma, kv);
+  const availability = new StaffShiftAvailabilityLookup(staffSchedules, staffAbsences);
+  const conflicts = new ShiftConflictService(repo, staffLookup, availability);
+  const coverage = new RosterCoverageUseCase(repo, staffLookup, access, conflicts, clock);
+  const coverageSettings = new CoverageSettingsUseCase(repo, staffLookup, runner, audit, clock);
+  const assignments = new ShiftAssignmentsUseCase(
+    repo,
+    staffLookup,
+    runner,
+    conflicts,
+    audit,
+    clock
+  );
+  const shifts = new PlannedShiftsUseCase(repo, runner, staff, audit, clock, conflicts);
   const publications = new RosterPublicationsUseCase(
     repo,
     access,
@@ -261,6 +283,7 @@ export async function shiftsFixture(
       RosterPublicationsController,
       ShiftTemplatesController,
       ShiftsStaffController,
+      RosterCoverageController,
     ],
     providers: [
       { provide: RosterPeriodsUseCase, useValue: periods },
@@ -268,6 +291,9 @@ export async function shiftsFixture(
       { provide: RosterPublicationsUseCase, useValue: publications },
       { provide: ShiftTemplatesUseCase, useValue: templates },
       { provide: ShiftsStaffService, useValue: staff },
+      { provide: RosterCoverageUseCase, useValue: coverage },
+      { provide: CoverageSettingsUseCase, useValue: coverageSettings },
+      { provide: ShiftAssignmentsUseCase, useValue: assignments },
       { provide: AuthGuard, useValue: auth },
     ],
   })
@@ -321,6 +347,10 @@ export async function shiftsFixture(
     archivedStaff,
     foreignStaff,
     staffRepo,
+    staffSchedules,
+    staffAbsences,
+    coverage,
+    assignments,
     ctx,
     cleanup,
     // SHIFT-03: shared request guard, clock and outbox for additional controllers and use cases.

@@ -6,3 +6,4 @@ export * from "./staff.schema";
 export * from "./publication-changes.schema";
 export * from "./settings.schema";
 export * from "./self-schedule.schema";
+export * from "./coverage.schema";

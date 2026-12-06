@@ -3,7 +3,11 @@ import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { IdentityModule } from "../identity";
 import { PeopleModule } from "../people/people.module";
-import { StaffOperationsLookup, StaffRosterLinks } from "../people/public";
+import {
+  StaffOperationsLookup,
+  StaffRosterLinks,
+  StaffShiftAvailabilityLookup,
+} from "../people/public";
 import { StaffBookingAdapter } from "../booking/public";
 import { PlatformModule } from "../platform/platform.module";
 import { RosterPeriodsController } from "./adapters/http/roster-periods.controller";
@@ -34,6 +38,12 @@ import { SHIFTS_BOOKING_COMMITMENTS } from "./application/ports/shifts-booking.p
 import { SHIFTS_ACCOUNT_STAFF, SHIFTS_STAFF_LINKS } from "./application/ports/shifts-people.port";
 import { SHIFTS_SETTINGS_REPOSITORY } from "./application/ports/shifts-settings.port";
 import { ExtShiftsSettingsAdapter } from "./infrastructure/ext-shifts-settings.adapter";
+import { RosterCoverageController } from "./adapters/http/roster-coverage.controller";
+import { CoverageSettingsUseCase } from "./application/coverage-settings.usecase";
+import { SHIFTS_STAFF_AVAILABILITY } from "./application/ports/shifts-staff-availability.port";
+import { RosterCoverageUseCase } from "./application/roster-coverage.usecase";
+import { ShiftAssignmentsUseCase } from "./application/shift-assignments.usecase";
+import { ShiftConflictService } from "./application/shift-conflict.service";
 
 /**
  * Corely Shifts domain module. Stores roster records in ext.kv and references People staff by id;
@@ -49,6 +59,7 @@ import { ExtShiftsSettingsAdapter } from "./infrastructure/ext-shifts-settings.a
     ShiftsSettingsController,
     MyShiftsController,
     RosterBookingController,
+    RosterCoverageController,
   ],
   providers: [
     ExtShiftsRepositoryAdapter,
@@ -74,6 +85,11 @@ import { ExtShiftsSettingsAdapter } from "./infrastructure/ext-shifts-settings.a
     RosterPublishPreviewUseCase,
     RosterBookingExceptionsUseCase,
     MyShiftsUseCase,
+    { provide: SHIFTS_STAFF_AVAILABILITY, useExisting: StaffShiftAvailabilityLookup },
+    ShiftConflictService,
+    RosterCoverageUseCase,
+    CoverageSettingsUseCase,
+    ShiftAssignmentsUseCase,
   ],
   exports: [
     SHIFTS_REPOSITORY,
@@ -86,6 +102,8 @@ import { ExtShiftsSettingsAdapter } from "./infrastructure/ext-shifts-settings.a
     ShiftTemplatesUseCase,
     ShiftsPublishedSchedule,
     ShiftsPublicationNotifier,
+    ShiftConflictService,
+    RosterCoverageUseCase,
   ],
 })
 export class ShiftsModule {}
