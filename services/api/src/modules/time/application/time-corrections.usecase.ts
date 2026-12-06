@@ -18,7 +18,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import { decideCorrection, requestCorrection } from "../domain/time-correction";
-import { deriveEffectiveRecords } from "../domain/working-time";
+import { deriveEffectiveRecords, manualRecordId } from "../domain/working-time";
 import { TIME_PERMISSIONS as P, TimeAccessService, toHttpError } from "./time-access.service";
 import {
   TIME_REPOSITORY,
@@ -26,6 +26,7 @@ import {
   type TimeScope,
 } from "./ports/time-repository.port";
 import { correctionView } from "./time-views";
+import { TimePeriodStateService } from "./time-period-state.service";
 
 const replayResult = (value: unknown) =>
   typeof value === "object" && value !== null && "correctionId" in value
@@ -40,7 +41,8 @@ export class TimeCorrectionsUseCase {
     @Inject(TIME_REPOSITORY) private readonly repo: TimeRepositoryPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly periods: TimePeriodStateService
   ) {}
 
   async request(body: unknown, key: string | undefined, ctx: UseCaseContext) {
@@ -174,6 +176,24 @@ export class TimeCorrectionsUseCase {
           }
         }
         await this.repo.saveCorrection(auth.scope, decided, tx);
+        if (decided.status === "approved") {
+          // TIME-03: an approved correction reopens an approved period whose content changed.
+          await this.periods.reopenChanged(
+            auth.scope,
+            [
+              {
+                staffId: decided.staffId,
+                recordIds: [decided.recordId ?? manualRecordId(decided.id)],
+                instants: [decided.original?.startAt, decided.proposed?.startAt].filter(
+                  (value): value is string => Boolean(value)
+                ),
+              },
+            ],
+            "correctionApproved",
+            { userId: auth.userId, correlationId: ctx.correlationId },
+            tx
+          );
+        }
         const metadata = this.metadata(decided);
         await this.audit.log(
           {

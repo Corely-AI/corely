@@ -13,6 +13,7 @@ import {
   LoadingSkeleton,
 } from "@corely/ui";
 import { CorrectionDialog } from "./correction-dialog";
+import { MyPeriodSection } from "./time-period-sections";
 import { TimeDays } from "./time-days";
 import { CorrectionHistory, FreshnessNotice, LoadError, MonthSwitcher } from "./time-shared";
 import { useRequestedMonth, useTimeCommand, useWorkingTimeScope } from "./use-working-time";
@@ -79,6 +80,7 @@ export function MyTimePage() {
       )}
       {data && (
         <>
+          <MyPeriodSection month={data.month} locale={locale} />
           <Card>
             <CardContent className="grid gap-4 p-4 sm:grid-cols-3 sm:p-5">
               <div>

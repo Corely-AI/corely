@@ -6,9 +6,7 @@ import {
 } from "@corely/contracts";
 import { CLOCK_PORT_TOKEN, type ClockPort, type UseCaseContext } from "@corely/kernel";
 import { monthOf } from "../domain/time-zone";
-import type { TimeCorrection, TimeRecord } from "@corely/contracts";
 import {
-  correctionTargetsIn,
   deriveEffectiveRecords,
   evaluateRecords,
   evaluationWindow,
@@ -19,12 +17,8 @@ import {
   TimeAccessService,
   type TimeAuthorization,
 } from "./time-access.service";
-import {
-  TIME_REPOSITORY,
-  type TimeRange,
-  type TimeRepositoryPort,
-  type TimeScope,
-} from "./ports/time-repository.port";
+import { TIME_REPOSITORY, type TimeRepositoryPort } from "./ports/time-repository.port";
+import { staffWindowRecords, withCorrectionTargets } from "./time-month-records";
 import {
   TIME_SOURCE_CONNECTION,
   type TimeSourceConnectionPort,
@@ -76,11 +70,12 @@ export class TimeRecordsUseCase {
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
     const corrections = [...pending, ...approved];
-    const records = await this.windowRecords(
+    const records = await withCorrectionTargets(
+      this.repo,
       auth.scope,
       window,
       corrections,
-      this.repo.recordsBetween(auth.scope, window)
+      await this.repo.recordsBetween(auth.scope, window)
     );
     const linked = new Set(links.map((link) => link.staffId));
     const evaluated = evaluateRecords(
@@ -140,14 +135,7 @@ export class TimeRecordsUseCase {
       this.repo.sourceState(auth.scope),
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
-    const records = (
-      await this.windowRecords(
-        auth.scope,
-        window,
-        corrections,
-        this.repo.recordsForStaffBetween(auth.scope, staff.id, window)
-      )
-    ).filter((record) => record.staffId === staff.id);
+    const records = await staffWindowRecords(this.repo, auth.scope, staff.id, window, corrections);
     return monthView({
       staff: { id: staff.id, displayName: staff.displayName },
       month,
@@ -160,18 +148,5 @@ export class TimeRecordsUseCase {
       showPrivate: options.showPrivate,
       now: now.toISOString(),
     });
-  }
-
-  /** Records in the bounded window plus records that corrections move into it. */
-  private async windowRecords(
-    scope: TimeScope,
-    window: TimeRange,
-    corrections: TimeCorrection[],
-    inWindow: Promise<TimeRecord[]>
-  ): Promise<TimeRecord[]> {
-    const records = await inWindow;
-    const loaded = new Set(records.map((record) => record.id));
-    const missing = correctionTargetsIn(corrections, window).filter((id) => !loaded.has(id));
-    return [...records, ...(await this.repo.recordsByIds(scope, missing))];
   }
 }

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, Clock } from "lucide-react";
 import { Button, Card, CardContent, EmptyState, LoadingSkeleton } from "@corely/ui";
 import { TimeDays } from "./time-days";
+import { PeriodReviewCard } from "./period-review-card";
 import { CorrectionHistory, FreshnessNotice, LoadError, MonthSwitcher } from "./time-shared";
 import { useRequestedMonth, useWorkingTimeScope } from "./use-working-time";
 import { formatDuration, statusOf } from "./working-time-format";
@@ -50,6 +51,12 @@ export function TimeStaffPage() {
       )}
       {data && (
         <>
+          <PeriodReviewCard
+            staffId={staffId}
+            staffName={data.staff.displayName}
+            month={data.month}
+            locale={locale}
+          />
           <Card>
             <CardContent className="grid gap-4 p-4 sm:grid-cols-3 sm:p-5">
               <div>

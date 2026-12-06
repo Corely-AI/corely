@@ -573,7 +573,8 @@
     "forms": "Forme",
     "timeSelf": "Il mio tempo",
     "timeReview": "Revisione tempi",
-    "timeSources": "Fonti dei tempi"
+    "timeSources": "Fonti dei tempi",
+    "timeExports": "Esportazioni tempi"
   },
   "coaching": {
     "engagements": {
@@ -8359,6 +8360,101 @@
       "use2": "USA",
       "euw2": "Regno Unito",
       "apse2": "Australia"
+    },
+    "period": {
+      "title": "Periodo mensile",
+      "status": {
+        "open": "Aperto",
+        "approved": "Approvato",
+        "returned": "Restituito",
+        "changedAfterApproval": "Modificato dopo l'approvazione"
+      },
+      "blocker": {
+        "pendingCorrection": "Richiesta di correzione in attesa",
+        "running": "Timer ancora in corso",
+        "invalid": "Intervallo non valido",
+        "reviewRequired": "Un record corretto è cambiato in Clockify e va verificato"
+      },
+      "history": {
+        "approved": "Approvato come versione {{version}} il {{when}}",
+        "returned": "Restituito il {{when}}",
+        "reopened": {
+          "correctionApproved": "Riaperto il {{when}} dopo una correzione approvata",
+          "sourceChanged": "Riaperto il {{when}} perché i dati di Clockify sono cambiati",
+          "timeZoneChanged": "Riaperto il {{when}} perché il fuso orario dello spazio di lavoro è cambiato"
+        }
+      },
+      "historyTitle": "Cronologia ({{total}})",
+      "approvedSummary": "Approvato {{when}} · {{worked}} lavorato",
+      "approvalVersion": "Versione di approvazione {{version}} del {{when}} · {{worked}} lavorato.",
+      "exported": "Esportato.",
+      "notExported": "Non ancora esportato.",
+      "returnedTitle": "Restituito per modifiche",
+      "returnedNoNote": "Un revisore ha restituito questo mese. Controlla i tuoi orari e richiedi correzioni dove necessario.",
+      "changedTitle": "Modificato dopo l'approvazione",
+      "changedHint": "Alcuni record sono cambiati dopo l'ultima approvazione. Verifica e approva di nuovo il mese; la prossima esportazione conterrà righe di rettifica.",
+      "changedHintSelf": "Il tuo tempo è cambiato dopo l'approvazione. Un revisore deve approvare di nuovo il mese.",
+      "blockedTitle": "Da risolvere prima dell'approvazione",
+      "warningsTitle": "Conferma queste segnalazioni per approvare",
+      "ownPeriod": "Non puoi approvare né restituire il tuo mese.",
+      "approve": "Approva mese",
+      "reapprove": "Approva di nuovo",
+      "return": "Restituisci per modifiche",
+      "approvedNotice": "Mese approvato. I valori approvati sono salvati come istantanea non modificabile.",
+      "returnedNotice": "Mese restituito. Il collaboratore può vedere la tua nota.",
+      "returnTitle": "Restituisci il mese di {{name}}",
+      "returnHint": "Spiega cosa deve cambiare. Solo il collaboratore e i revisori possono vedere la nota.",
+      "returnNote": "Nota",
+      "error": {
+        "blocked": "Qualcosa in questo mese blocca ancora l'approvazione. Ricarica e risolvilo prima.",
+        "warnings": "Conferma tutte le segnalazioni prima di approvare.",
+        "changed": "Il mese è cambiato nel frattempo. Ricarica e verificalo di nuovo.",
+        "forbidden": "Non hai l'autorizzazione per revisionare questo mese.",
+        "ownPeriod": "Non puoi revisionare il tuo mese."
+      }
+    },
+    "exports": {
+      "title": "Esportazioni tempi",
+      "subtitle": "Esporta l'orario di lavoro mensile approvato per le paghe in lotti CSV non modificabili.",
+      "readyTitle": "Pronti per l'esportazione",
+      "readyMeta": "{{worked}} lavorato · {{breaks}} di pause · versione di approvazione {{version}}, {{when}}",
+      "adjustment": "Rettifica",
+      "adjustmentHint": "Approvato di nuovo dopo un'esportazione precedente; vengono esportate solo le differenze.",
+      "createCount": "Crea esportazione ({{total}})",
+      "create": "Crea esportazione",
+      "confirmTitle": "Crea lotto di esportazione",
+      "confirmHint": "Periodi selezionati: {{total}}. Il lotto non potrà essere modificato; le correzioni successive vengono esportate come righe di rettifica.",
+      "confirmAdjustments": "Periodi con righe di rettifica: {{total}}",
+      "tooMany": "Seleziona al massimo {{total}} periodi per esportazione.",
+      "nothingReadyTitle": "Niente da esportare",
+      "nothingReady": "Qui compaiono i mesi approvati non ancora esportati.",
+      "notReadyTitle": "Non pronti",
+      "notReadyHint": "Questi mesi devono essere revisionati o approvati prima di poter essere esportati.",
+      "unchangedTitle": "Già esportato",
+      "unchangedHint": "Approvato di nuovo senza modifiche ai giorni esportati. Non c’è nulla di nuovo da esportare.",
+      "unchangedMeta": "Versione {{version}} · corrisponde al lotto n. {{sequence}}",
+      "batchesTitle": "Cronologia esportazioni",
+      "noBatchesTitle": "Ancora nessuna esportazione",
+      "noBatches": "I lotti creati restano disponibili per il download e non cambiano mai.",
+      "created": "Lotto di esportazione {{sequence}} creato.",
+      "download": "Scarica CSV",
+      "downloadFailed": "Impossibile scaricare il CSV. Riprova.",
+      "batchTitle": "Lotto {{sequence}}",
+      "batchMeta": "Creato {{when}} · collaboratori: {{staff}} · righe: {{lines}}",
+      "batchTotals": "Lavorato {{worked}} · pause {{breaks}}",
+      "adjustmentCount": "Righe di rettifica: {{total}}",
+      "showLines": "Mostra righe",
+      "hideLines": "Nascondi righe",
+      "noLines": "Questo lotto non contiene righe.",
+      "line": "Riga",
+      "workDate": "Data",
+      "adjusts": "Rettifica di",
+      "adjustsLine": "Lotto {{batch}}, riga {{line}}",
+      "adjustsBatch": "Lotto {{batch}} (nuovo giorno)",
+      "error": {
+        "notReady": "Un periodo selezionato non è più pronto: è cambiato o è già stato esportato. Ricarica e riprova.",
+        "mixedTimeZones": "I periodi selezionati sono stati approvati in fusi orari diversi. Esportali in lotti separati."
+      }
     }
   }
 }

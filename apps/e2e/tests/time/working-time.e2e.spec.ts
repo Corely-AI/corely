@@ -1,35 +1,9 @@
-import path from "node:path";
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { MONTH, SYNTHETIC_KEY, TimeApiState, timeContext } from "./time-mock";
+import { expect, test } from "@playwright/test";
+import { mobile, noHorizontalOverflow, open, shot } from "./time-helpers";
+import { MONTH, SYNTHETIC_KEY, TimeApiState } from "./time-mock";
 
 // Synthetic Time API and Clockify data only; run with `--config playwright.time.config.ts`.
-const desktop = { width: 1280, height: 720 };
-const mobile = { width: 390, height: 844 };
 const reason = "Synthetic: stayed for the stock count";
-
-async function open(browser: Browser, state: TimeApiState, role: "staff" | "reviewer" | "manager") {
-  const context = await browser.newContext({
-    viewport: desktop,
-    reducedMotion: "reduce",
-    locale: "en-US",
-    timezoneId: "Europe/Berlin",
-  });
-  await timeContext(context, state, role);
-  return { context, page: await context.newPage() };
-}
-
-async function shot(page: Page, testInfo: TestInfo, name: string) {
-  const dir = process.env.TIME_SCREENSHOT_DIR;
-  await page.screenshot({
-    path: dir ? path.resolve(dir, name) : testInfo.outputPath(name),
-    animations: "disabled",
-    fullPage: true,
-  });
-}
-
-async function noHorizontalOverflow(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-}
 
 test("employee requests a correction and a reviewer approves it", async ({ browser }, testInfo) => {
   const state = new TimeApiState();

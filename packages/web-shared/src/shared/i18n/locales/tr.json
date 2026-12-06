@@ -573,7 +573,8 @@
     "forms": "Formlar",
     "timeSelf": "Zamanım",
     "timeReview": "Zaman incelemesi",
-    "timeSources": "Zaman kaynakları"
+    "timeSources": "Zaman kaynakları",
+    "timeExports": "Zaman dışa aktarımları"
   },
   "coaching": {
     "engagements": {
@@ -8354,6 +8355,101 @@
       "use2": "ABD",
       "euw2": "Birleşik Krallık",
       "apse2": "Avustralya"
+    },
+    "period": {
+      "title": "Aylık dönem",
+      "status": {
+        "open": "Açık",
+        "approved": "Onaylandı",
+        "returned": "İade edildi",
+        "changedAfterApproval": "Onaydan sonra değişti"
+      },
+      "blocker": {
+        "pendingCorrection": "Bekleyen düzeltme talebi",
+        "running": "Zamanlayıcı hâlâ çalışıyor",
+        "invalid": "Geçersiz aralık",
+        "reviewRequired": "Düzeltilmiş kayıt Clockify'da değişti ve incelenmesi gerekiyor"
+      },
+      "history": {
+        "approved": "{{when}} tarihinde sürüm {{version}} olarak onaylandı",
+        "returned": "{{when}} tarihinde iade edildi",
+        "reopened": {
+          "correctionApproved": "Onaylanan bir düzeltmenin ardından {{when}} tarihinde yeniden açıldı",
+          "sourceChanged": "Clockify verileri değiştiği için {{when}} tarihinde yeniden açıldı",
+          "timeZoneChanged": "Çalışma alanının saat dilimi değiştiği için {{when}} tarihinde yeniden açıldı"
+        }
+      },
+      "historyTitle": "Geçmiş ({{total}})",
+      "approvedSummary": "Onaylandı {{when}} · çalışılan {{worked}}",
+      "approvalVersion": "Onay sürümü {{version}}, {{when}} · çalışılan {{worked}}.",
+      "exported": "Dışa aktarıldı.",
+      "notExported": "Henüz dışa aktarılmadı.",
+      "returnedTitle": "Değişiklik için iade edildi",
+      "returnedNoNote": "Bir inceleyici bu ayı iade etti. Saatlerini kontrol et ve gerekirse düzeltme iste.",
+      "changedTitle": "Onaydan sonra değişti",
+      "changedHint": "Kayıtlar son onaydan sonra değişti. Ayı inceleyip yeniden onayla; sonraki dışa aktarım fark satırları içerecek.",
+      "changedHintSelf": "Zamanın onaydan sonra değişti. Bir inceleyicinin ayı yeniden onaylaması gerekiyor.",
+      "blockedTitle": "Onaydan önce çöz",
+      "warningsTitle": "Onaylamak için bu işaretleri kabul et",
+      "ownPeriod": "Kendi ayını onaylayamaz veya iade edemezsin.",
+      "approve": "Ayı onayla",
+      "reapprove": "Yeniden onayla",
+      "return": "Değişiklik için iade et",
+      "approvedNotice": "Ay onaylandı. Onaylanan değerler değiştirilemez bir anlık görüntü olarak saklanır.",
+      "returnedNotice": "Ay iade edildi. Çalışan notunu görebilir.",
+      "returnTitle": "{{name}} için ayı iade et",
+      "returnHint": "Neyin değişmesi gerektiğini açıkla. Notu yalnızca çalışan ve inceleyiciler görebilir.",
+      "returnNote": "Not",
+      "error": {
+        "blocked": "Bu aydaki bir şey hâlâ onayı engelliyor. Yenileyip önce bunu çöz.",
+        "warnings": "Onaylamadan önce tüm işaretleri kabul et.",
+        "changed": "Ay bu arada değişti. Yenileyip tekrar incele.",
+        "forbidden": "Bu ayı inceleme iznin yok.",
+        "ownPeriod": "Kendi ayını inceleyemezsin."
+      }
+    },
+    "exports": {
+      "title": "Zaman dışa aktarımları",
+      "subtitle": "Onaylanan aylık çalışma süresini bordro için değiştirilemez CSV paketleri olarak dışa aktar.",
+      "readyTitle": "Dışa aktarmaya hazır",
+      "readyMeta": "Çalışılan {{worked}} · molalar {{breaks}} · onay sürümü {{version}}, {{when}}",
+      "adjustment": "Fark",
+      "adjustmentHint": "Önceki bir dışa aktarımdan sonra yeniden onaylandı; yalnızca farklar dışa aktarılır.",
+      "createCount": "Dışa aktarım oluştur ({{total}})",
+      "create": "Dışa aktarım oluştur",
+      "confirmTitle": "Dışa aktarım paketi oluştur",
+      "confirmHint": "Seçilen dönemler: {{total}}. Paket daha sonra değiştirilemez; sonraki düzeltmeler fark satırları olarak dışa aktarılır.",
+      "confirmAdjustments": "Fark satırı olan dönemler: {{total}}",
+      "tooMany": "Dışa aktarım başına en fazla {{total}} dönem seç.",
+      "nothingReadyTitle": "Dışa aktarmaya hazır bir şey yok",
+      "nothingReady": "Henüz dışa aktarılmamış onaylı aylar burada görünür.",
+      "notReadyTitle": "Hazır değil",
+      "notReadyHint": "Bu ayların dışa aktarılabilmesi için önce incelenmesi veya onaylanması gerekiyor.",
+      "unchangedTitle": "Zaten dışa aktarıldı",
+      "unchangedHint": "Dışa aktarılan günlerde değişiklik olmadan yeniden onaylandı. Dışa aktarılacak yeni bir şey yok.",
+      "unchangedMeta": "Sürüm {{version}} · #{{sequence}} numaralı toplu işle aynı",
+      "batchesTitle": "Dışa aktarım geçmişi",
+      "noBatchesTitle": "Henüz dışa aktarım yok",
+      "noBatches": "Oluşturulan paketler indirilebilir kalır ve hiç değişmez.",
+      "created": "Dışa aktarım paketi {{sequence}} oluşturuldu.",
+      "download": "CSV indir",
+      "downloadFailed": "CSV indirilemedi. Tekrar dene.",
+      "batchTitle": "Paket {{sequence}}",
+      "batchMeta": "Oluşturuldu {{when}} · çalışanlar: {{staff}} · satırlar: {{lines}}",
+      "batchTotals": "Çalışılan {{worked}} · molalar {{breaks}}",
+      "adjustmentCount": "Fark satırları: {{total}}",
+      "showLines": "Satırları göster",
+      "hideLines": "Satırları gizle",
+      "noLines": "Bu pakette satır yok.",
+      "line": "Satır",
+      "workDate": "Tarih",
+      "adjusts": "Düzeltilen",
+      "adjustsLine": "Paket {{batch}}, satır {{line}}",
+      "adjustsBatch": "Paket {{batch}} (yeni gün)",
+      "error": {
+        "notReady": "Seçilen bir dönem artık hazır değil: değişti veya zaten dışa aktarıldı. Yenileyip tekrar dene.",
+        "mixedTimeZones": "Seçilen dönemler farklı saat dilimlerinde onaylandı. Bunları ayrı toplu işlerde dışa aktarın."
+      }
     }
   }
 }

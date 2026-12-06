@@ -13,6 +13,7 @@ import type {
   TimeSyncResult,
 } from "@corely/contracts";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
+import { TimePeriodMock } from "./time-period-mock";
 
 // Synthetic, stateful stand-in for the Time API. No real Clockify account or data is used.
 export const SYNTHETIC_KEY = "synthetic-clockify-key-0001";
@@ -123,6 +124,41 @@ export class TimeApiState {
   /** `?month=` of each month read (null: the API chose the workspace's current month). */
   monthQueries: Array<string | null> = [];
   savedKeys: string[] = [];
+  periods = new TimePeriodMock(this, staff);
+
+  /** A later sync stops the running timer (removes the period's only blocker). */
+  stopTimer() {
+    const item = this.records.find((value) => value.id === "clockify:e6")!;
+    item.effective = { ...item.effective, endAt: "2026-11-05T15:00:00.000Z" };
+    item.original = item.effective;
+    item.flags = [];
+    item.durationSeconds = 8 * 3600;
+    item.countedSeconds = 8 * 3600;
+  }
+
+  /** Clockify revises an exported entry: one more hour on 2 November. */
+  reviseAfterExport() {
+    const item = this.records.find((value) => value.id === "clockify:e1")!;
+    item.effective = { ...item.effective, endAt: "2026-11-02T16:30:00.000Z" };
+    item.original = item.effective;
+    item.durationSeconds = (item.durationSeconds ?? 0) + 3600;
+    item.countedSeconds += 3600;
+    this.periods.reopen("staff-ada", "sourceChanged");
+  }
+
+  /** Clockify moves an exported entry within its day: same per-day totals, new content. */
+  moveWithinDay() {
+    const item = this.records.find((value) => value.id === "clockify:e1")!;
+    const shift = (value: string | null) =>
+      value ? new Date(Date.parse(value) + 30 * 60 * 1000).toISOString() : value;
+    item.effective = {
+      ...item.effective,
+      startAt: shift(item.effective.startAt) as string,
+      endAt: shift(item.effective.endAt),
+    };
+    item.original = item.effective;
+    this.periods.reopen("staff-ada", "sourceChanged");
+  }
 
   connected() {
     const connection = {
@@ -333,6 +369,9 @@ async function handle(route: Route, state: TimeApiState, role: Role) {
         target.countedSeconds = target.durationSeconds;
       }
     }
+    if (body.decision === "approve") {
+      state.periods.reopen(correction.staffId, "correctionApproved");
+    }
     return route.fulfill({ json: correction });
   }
   if (path === "/time/sources") {
@@ -389,6 +428,16 @@ async function handle(route: Route, state: TimeApiState, role: Role) {
       partial: limited,
     };
     return route.fulfill({ json: state.lastSync });
+  }
+  const period = state.periods.handle(
+    path,
+    method,
+    month,
+    method === "GET" ? null : sent.postDataJSON(),
+    role !== "staff"
+  );
+  if (period) {
+    return route.fulfill(period);
   }
   return route.fulfill({ status: 404, json: { message: `Unhandled ${method} ${path}` } });
 }

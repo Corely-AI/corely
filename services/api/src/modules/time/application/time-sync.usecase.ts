@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   SyncTimeSourceSchema,
   TimeSyncResultSchema,
+  type TimeRecord,
   type TimeStaffLink,
   type TimeSyncError,
   type TimeSyncResult,
@@ -19,6 +20,7 @@ import {
 import { importUserEntries, recordIdFor, type SourceEntry } from "../domain/source-import";
 import { defaultSyncWindow, monthWindow } from "../domain/time-zone";
 import { TIME_PERMISSIONS as P, TimeAccessService } from "./time-access.service";
+import { TimePeriodStateService, type PeriodChange } from "./time-period-state.service";
 import {
   TIME_REPOSITORY,
   type TimeRepositoryPort,
@@ -60,7 +62,8 @@ export class TimeSyncUseCase {
     @Inject(CLOCKIFY_CLIENT) private readonly clockify: ClockifyClientPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly periods: TimePeriodStateService
   ) {}
 
   async sync(body: unknown, key: string | undefined, ctx: UseCaseContext): Promise<TimeSyncResult> {
@@ -183,6 +186,7 @@ export class TimeSyncUseCase {
       let usersRead = 0,
         unsupported = 0,
         incomplete = false;
+      const changes: PeriodChange[] = [];
       for (const item of fetched) {
         const current = links.find((link) => link.staffId === item.link.staffId);
         // Skip a user whose link changed while the provider was being read.
@@ -205,7 +209,8 @@ export class TimeSyncUseCase {
             .filter((id) => !loaded.has(id)),
           tx
         );
-        const result = importUserEntries([...inWindow, ...moved], item.entries, {
+        const existing = [...inWindow, ...moved];
+        const result = importUserEntries(existing, item.entries, {
           workspaceId: scope.workspaceId,
           connectionId: connection.id,
           providerWorkspaceId: connection.clockifyWorkspaceId,
@@ -220,6 +225,16 @@ export class TimeSyncUseCase {
         incomplete ||= !item.complete;
         for (const record of result.changed) {
           await this.repo.saveRecord(scope, record, tx);
+          // Locate the change by the old and new start; include the previous owner too, since a
+          // relinked entry leaves that staff member's month.
+          const before = existing.find((value) => value.id === record.id);
+          const startOf = (value: TimeRecord) =>
+            value.revisions[value.revisions.length - 1].startAt;
+          const instants = [startOf(record), ...(before ? [startOf(before)] : [])];
+          changes.push({ staffId: record.staffId, recordIds: [record.id], instants });
+          if (before && before.staffId !== record.staffId) {
+            changes.push({ staffId: before.staffId, recordIds: [record.id], instants });
+          }
         }
         for (const field of Object.keys(counts) as Array<keyof typeof counts>) {
           counts[field] += result.counts[field];
@@ -227,6 +242,14 @@ export class TimeSyncUseCase {
         usersRead += 1;
         unsupported += item.unsupported;
       }
+      // TIME-03: a provider change reopens approved periods whose content changed.
+      await this.periods.reopenChanged(
+        scope,
+        changes,
+        "sourceChanged",
+        { userId: auth.userId, correlationId: ctx.correlationId },
+        tx
+      );
       const status: TimeSyncResult["status"] =
         failure === "auth" || failure === "not_configured" || (failure && usersRead === 0)
           ? "failed"
