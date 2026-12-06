@@ -1,5 +1,5 @@
 import { PaidCoachingPrepAccess } from "../application/paid-coaching-prep-access";
-import { Controller, Get, Param, Query, Req, UseGuards } from "@nestjs/common";
+import { Controller, Get, Header, Param, Query, Req, UseGuards } from "@nestjs/common";
 import { CoachingClientHistoryQuerySchema } from "@corely/contracts";
 import { RequireTenant } from "@corely/kernel";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
@@ -31,6 +31,7 @@ export class CoachingClientHistoryController {
   }
 
   @Get(":clientPartyId/preparation/:sessionId")
+  @Header("Cache-Control", "no-store")
   @RequirePermission("coaching.engagements.read", "party.customers.read")
   async downloadPreparation(
     @Param("clientPartyId") clientPartyId: string,
