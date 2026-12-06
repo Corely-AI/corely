@@ -1,0 +1,30 @@
+# #698 Configure a paid coaching service
+
+## Tracking and outcome
+
+- Issue [#698](https://github.com/Corely-AI/corely/issues/698).
+- Branch `698-coaching-service` targets `development` at `e2bb40348`.
+- A Booking manager configures one paid coaching service through Booking in Backoffice. The setup reuses an active staff resource and a published single-signer Corely Sign template.
+
+## Implementation
+
+Booking stores the workspace-scoped policy in extension storage and audits changes transactionally. The policy records the selected Sign revision, consent text, signature deadline, refund rule and automation approval. Booking and Sign validate authoritative records before saving. Setup applies to a private, inactive Booking service so the standard public route cannot confirm a slot before payment and signing. The manager who first configures the service is its coach account. The selected resource supplies its availability.
+
+The paid checkout, Sign deliveries and booking confirmation are covered by [#699](https://github.com/Corely-AI/corely/issues/699), [#700](https://github.com/Corely-AI/corely/issues/700) and [#701](https://github.com/Corely-AI/corely/issues/701).
+
+## Verification
+
+| Check                                       | Result and limits                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------ |
+| `pnpm --filter @corely/contracts typecheck` | Passed.                                                                        |
+| `pnpm prisma:generate`                      | Passed with a local placeholder database URL. No database connection was used. |
+| Commit hooks                                | Scoped Prettier and lint-staged passed.                                        |
+| API typecheck                               | Blocked by missing workspace build artifacts in the isolated checkout.         |
+| Docker validation                           | Pending.                                                                       |
+
+## UI/UX evidence
+
+The existing Booking service editor's configuration component was rendered in a local Vite fixture using synthetic API responses. The manager selected a coach and Sign template, checked the populated revision, supplied consent, approved payment-triggered sending, saved and reloaded. Both views use Chromium and English. End-to-end access, persistence and delivery with a running API and Sign remain pending.
+
+- [Desktop at 1280 × 900](698-assets/coaching-service-desktop.png)
+- [Phone at 390 × 844](698-assets/coaching-service-mobile.png)

@@ -24,6 +24,10 @@ export class FakeStripeCoachingPaymentProviderAdapter
 
   private checkoutSequence = 0;
   private refundSequence = 0;
+  private readonly refunds = new Map<
+    string,
+    { refundRef: string; refundedAmountCents: number | null }
+  >();
   private readonly failNextOperations = new Set<CoachingPaymentProviderOperation>();
 
   constructor(private readonly env: EnvService) {}
@@ -31,6 +35,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
   reset(): void {
     this.checkoutSequence = 0;
     this.refundSequence = 0;
+    this.refunds.clear();
     this.failNextOperations.clear();
   }
 
@@ -65,12 +70,17 @@ export class FakeStripeCoachingPaymentProviderAdapter
     paymentRef: string;
     amountCents?: number;
     reason?: string;
+    idempotencyKey?: string;
   }): Promise<{ refundRef: string; refundedAmountCents: number | null }> {
+    const replay = input.idempotencyKey ? this.refunds.get(input.idempotencyKey) : undefined;
+    if (replay) return replay;
     this.maybeFail("refund", `Fake Stripe refund failed for ${input.paymentRef}`);
-    return {
+    const refund = {
       refundRef: `re_fake_${++this.refundSequence}`,
       refundedAmountCents: input.amountCents ?? null,
     };
+    if (input.idempotencyKey) this.refunds.set(input.idempotencyKey, refund);
+    return refund;
   }
 
   async verifyAndParseWebhook(input: {

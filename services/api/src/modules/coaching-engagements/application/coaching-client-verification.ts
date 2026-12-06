@@ -1,5 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
-import { ForbiddenException, HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+} from "@nestjs/common";
 import { PrismaExtKvAdapter } from "@corely/data";
 import {
   CLOCK_PORT_TOKEN,
@@ -10,7 +17,7 @@ import {
   type EmailSenderPort,
   type TransactionalIdempotencyPort,
 } from "@corely/kernel";
-import { PartyApplication } from "../../party/public";
+import { PartyApplication, VerifiedCustomerLookup } from "../../party/public";
 import { z } from "zod";
 
 type ClientScope = { tenantId: string; workspaceId: string };
@@ -28,6 +35,7 @@ export class CoachingClientVerification {
   constructor(
     private readonly storage: PrismaExtKvAdapter,
     private readonly parties: PartyApplication,
+    private readonly customers: VerifiedCustomerLookup,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(EMAIL_SENDER_PORT) private readonly emailSender: EmailSenderPort,
     @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
@@ -89,6 +97,17 @@ export class CoachingClientVerification {
         const existing = await this.storage.get(key, tx);
         if (existing) {
           return bindingSchema.parse(existing.value);
+        }
+        const matches = await this.customers.findExactMatches(scope.tenantId, challenge.email, tx);
+        if (matches.length > 1) {
+          throw new ConflictException(
+            "The email is associated with more than one customer. Contact your coach to resolve the account."
+          );
+        }
+        if (matches[0]) {
+          const binding = { partyId: matches[0].id };
+          await this.storage.set({ ...key, value: binding }, tx);
+          return binding;
         }
         const customer = await this.parties.createCustomer.execute(
           { displayName: challenge.name, email: challenge.email },
