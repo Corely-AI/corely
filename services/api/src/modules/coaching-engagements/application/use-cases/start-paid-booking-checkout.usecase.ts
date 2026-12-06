@@ -18,7 +18,7 @@ import {
 import { CoachingOfferInputSchema } from "@corely/contracts";
 import {
   CoachingBookingHolds,
-  type GetPaidCoachingServiceUseCase,
+  GetPaidCoachingServiceUseCase,
   LegacyPublicBookingAvailabilityUseCase,
 } from "../../../booking/public";
 import {
@@ -39,6 +39,7 @@ export class StartPaidBookingCheckoutUseCase {
   constructor(
     private readonly checkoutPayments: CoachingBookingPaymentStore,
     private readonly holds: CoachingBookingHolds,
+    private readonly serviceQuery: GetPaidCoachingServiceUseCase,
     private readonly availability: LegacyPublicBookingAvailabilityUseCase,
     private readonly verification: CoachingClientVerification,
     private readonly book: BookCoachingEngagementUseCase,
@@ -69,6 +70,17 @@ export class StartPaidBookingCheckoutUseCase {
         idempotencyKey,
       ]),
       async (tx) => {
+        const currentService = await this.serviceQuery.lockForCheckout(
+          scope.tenantId,
+          scope.workspaceId,
+          service.serviceId,
+          tx
+        );
+        if (!currentService || JSON.stringify(currentService) !== JSON.stringify(service)) {
+          throw new ConflictException(
+            "The coaching offer changed. Reload the page before booking."
+          );
+        }
         const now = this.clock.now();
         const window = resolvePaidCoachingWindow(
           startAt,
