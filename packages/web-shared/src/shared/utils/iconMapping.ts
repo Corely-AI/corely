@@ -47,6 +47,10 @@ import {
   ListFilter,
   Search,
   Star,
+  Clock,
+  ClipboardCheck,
+  RefreshCw,
+  FileDown,
 } from "lucide-react";
 
 /**
@@ -101,6 +105,10 @@ export const iconMap: Record<string, LucideIcon> = {
   ListFilter,
   Search,
   Star,
+  Clock,
+  ClipboardCheck,
+  RefreshCw,
+  FileDown,
 };
 
 /**

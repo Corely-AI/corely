@@ -1,0 +1,46 @@
+---
+title: "Suivre le temps de travail avec Corely Time"
+description: "Importez les heures Clockify, examinez les corrections et exportez les mois approuvés en CSV."
+---
+
+Corely Time est disponible dans les espaces de travail où il est activé. Chaque personne consulte ses propres saisies. Les personnes autorisées connectent Clockify, examinent les corrections, approuvent les mois et exportent les heures vers le système de paie externe.
+
+Les captures montrent l’interface en anglais avec des données d’exemple.
+
+## Connecter et synchroniser Clockify
+
+1. Vérifiez que les profils dans People sont associés aux comptes Corely correspondants.
+2. Ouvrez **Sources de temps**. Saisissez l’identifiant de l’espace Clockify, la région des données et une clé API avec accès en lecture. Sélectionnez **Enregistrer la connexion**, puis **Tester la connexion**.
+3. Associez chaque profil à son utilisateur Clockify puis sélectionnez **Synchroniser maintenant**. La synchronisation manuelle couvre le mois en cours et le précédent. Si elle est partielle, vérifiez les personnes ignorées et relancez-la après avoir résolu le problème.
+
+![Connexion Clockify et association du personnel](/images/time/en-clockify-sources.png)
+
+## Consulter et corriger ses saisies
+
+Ouvrez **Mon temps**, sélectionnez le mois et vérifiez les heures, les pauses et les alertes. Une saisie est rattachée à sa date de début dans le fuseau horaire de l’espace de travail, même quand elle se prolonge après minuit.
+
+Sélectionnez **Demander une correction** pour modifier une saisie ou demander son exclusion des totaux. Utilisez **Ajouter un intervalle manquant** pour une saisie manquante. Indiquez l’heure dans le fuseau affiché et le motif. La modification prend effet après approbation. L’auteur de la demande et les personnes chargées de l’examen peuvent voir le motif et la note de décision. La saisie d’origine reste dans l’historique.
+
+![Formulaire de correction d’une saisie existante](/images/time/en-request-correction.png)
+
+## Examiner et approuver un mois
+
+Dans **Revue du temps**, sélectionnez la personne et le mois, puis traitez les demandes en attente. Une autre personne autorisée doit approuver vos demandes et votre propre mois.
+
+Résolvez les blocages, par exemple un minuteur encore actif ou un intervalle invalide. Vérifiez et confirmez les avertissements concernant les chevauchements et les pauses hors temps de travail. Sélectionnez **Approuver le mois** ou renvoyez le mois avec une note. Une modification des heures approuvées ou un nouvel avertissement pertinent peut rouvrir le mois.
+
+![Examen du mois après confirmation des avertissements](/images/time/en-review-month.png)
+
+## Exporter les heures approuvées
+
+Ouvrez **Exports de temps**, sélectionnez le mois et les approbations prêtes, puis choisissez **Créer l'export** et téléchargez le CSV. Il contient les heures de travail et les pauses. La paie et les heures supplémentaires sont calculées dans le système destinataire.
+
+![Mois approuvé prêt à être exporté en CSV](/images/time/en-export-ready.png)
+
+Une fois le lot créé, téléchargez le CSV depuis le message de confirmation.
+
+![Confirmation de la création du lot avec bouton de téléchargement du CSV](/images/time/en-download-csv.png)
+
+Après une nouvelle approbation, la régularisation contient les écarts par rapport à l’export précédent. Si un changement de fuseau déplace des heures déjà exportées, suivez le lien vers la personne et le mois d’origine. Transmettez cette régularisation avant le fichier du mois de destination. Si Corely exporte plusieurs mois liés ensemble, transmettez leurs fichiers ensemble. Si **Exporter la contrepassation** est disponible, convenez de la contrepassation temporaire avec le destinataire et transmettez-la avant les heures de remplacement.
+
+![Confirmation sur mobile avant d’exporter une contrepassation](/images/time/en-confirm-offset-mobile.png)

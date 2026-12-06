@@ -18,6 +18,7 @@ import { IntegrationConnectionResolverService } from "./application/services/int
 import { IntegrationProviderRegistryService } from "./application/services/integration-provider-registry.service";
 import { IntegrationsCashlessGatewayService } from "./infrastructure/providers/integrations-cashless-gateway.service";
 import { IntegrationsEmailProviderService } from "./infrastructure/providers/integrations-email-provider.service";
+import { WorkspaceIntegrationConnections } from "./application/services/workspace-integration-connections.service";
 
 @Module({
   imports: [DataModule, KernelModule, IdentityModule, forwardRef(() => PosModule)],
@@ -37,6 +38,7 @@ import { IntegrationsEmailProviderService } from "./infrastructure/providers/int
     IntegrationProviderRegistryService,
     IntegrationsCashlessGatewayService,
     IntegrationsEmailProviderService,
+    WorkspaceIntegrationConnections,
     CreateIntegrationConnectionUseCase,
     ListIntegrationConnectionsUseCase,
     UpdateIntegrationConnectionUseCase,
@@ -69,6 +71,7 @@ import { IntegrationsEmailProviderService } from "./infrastructure/providers/int
     IntegrationConnectionResolverService,
     IntegrationProviderRegistryService,
     INTEGRATION_CONNECTION_REPOSITORY_PORT,
+    WorkspaceIntegrationConnections,
   ],
 })
 export class IntegrationsModule {}
