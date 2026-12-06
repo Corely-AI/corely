@@ -163,6 +163,66 @@ describe.skipIf(!timeTestsEnabled)("Clockify source safety: reads, links and rep
     expect(view.body.staff[0].link).toMatchObject({ providerUserId: "cu-anna" });
   });
 
+  it("protects a correction requested after unlinking against a first link on another staff profile", async () => {
+    await sync();
+    expect((await link(null)).status).toBe(200);
+    expect(
+      (
+        await f.http("post", "/time/me/corrections", "staff", {
+          kind: "void",
+          recordId: "clockify:e1",
+          reason: "Synthetic duplicate",
+        })
+      ).status
+    ).toBe(201);
+    const other = await f.createStaff("Casey");
+    expect(
+      (
+        await f.http("put", `/time/sources/links/${other.id}`, "manager", {
+          providerUserId: "cu-anna",
+        })
+      ).status
+    ).toBe(409);
+  });
+
+  it("discards a provider read if the source switches mid-sync", async () => {
+    const entered = Promise.withResolvers<void>();
+    const continueRead = Promise.withResolvers<void>();
+    f.clockify.beforeEntries = async () => {
+      entered.resolve();
+      await continueRead.promise;
+    };
+    const syncing = sync().then((result) => result);
+    try {
+      await entered.promise;
+      expect(
+        (
+          await f.http("put", "/time/sources/clockify", "manager", {
+            clockifyWorkspaceId: "cws000000000000000000002",
+            region: "euc1",
+          })
+        ).status
+      ).toBe(200);
+    } finally {
+      f.clockify.beforeEntries = undefined;
+      continueRead.resolve();
+    }
+    expect((await syncing).status).toBe(409);
+    expect(await f.kvRecords()).toBe(0);
+    expect((await sync()).body.status).toBe("completed");
+  });
+
+  it("bounds a sync window for years below 100", async () => {
+    const response = await f.http("post", "/time/sources/clockify/sync", "manager", {
+      month: "0099-01",
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      status: "completed",
+      windowFrom: expect.stringMatching(/^0098-12-31/),
+    });
+  });
+
   it("defaults month views to the current month in the workspace time zone", async () => {
     // 23:30 UTC on 30 November is already 1 December in Europe/Berlin.
     f.setNow("2026-11-30T23:30:00.000Z");
@@ -178,6 +238,8 @@ describe.skipIf(!timeTestsEnabled)("Clockify source safety: reads, links and rep
     expect((await saveKey("synthetic-clockify-key-0002", key)).body).toEqual(first.body);
     const changed = await saveKey("synthetic-clockify-key-0003", key);
     expect(changed.status).toBe(409);
+    expect((await f.http("post", "/time/sources/clockify/test")).body.ok).toBe(true);
+    expect(f.clockify.lastUserCredentials?.apiKey).toBe("synthetic-clockify-key-0002");
     const stored = await prisma.extKv.findMany({
       where: { tenantId: f.tenantA, moduleId: "time" },
     });

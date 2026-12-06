@@ -16,6 +16,7 @@ import type {
 } from "@corely/contracts";
 import { localDateOf } from "./time-zone";
 import {
+  decisionOrder,
   EVALUATION_MARGIN_MS,
   manualRecordId,
   summarizeDays,
@@ -132,9 +133,7 @@ function appliedCorrections(recordId: string, corrections: TimeCorrection[]): st
         c.status === "approved" &&
         (c.recordId === recordId || (c.kind === "add" && manualRecordId(c.id) === recordId))
     )
-    .sort(
-      (a, b) => (a.decidedAt ?? "").localeCompare(b.decidedAt ?? "") || a.id.localeCompare(b.id)
-    )
+    .sort(decisionOrder)
     .map((c) => c.id);
 }
 
@@ -194,22 +193,27 @@ export function evaluatePeriod(input: {
     breakSeconds: summary.breakSeconds,
   };
   const blockers: TimePeriodBlocker[] = [];
-  const inMonth = (instant: string | undefined) =>
-    instant !== undefined && localDateOf(instant, timeZone).startsWith(month);
   for (const correction of input.corrections) {
-    if (
-      correction.staffId === staffId &&
-      correction.status === "pending" &&
-      (inMonth(correction.proposed?.startAt) || inMonth(correction.original?.startAt))
-    ) {
+    if (correction.staffId !== staffId || correction.status !== "pending") {
+      continue;
+    }
+    const target = correction.recordId ? byId.get(correction.recordId) : undefined;
+    if (target?.voided || target?.record?.removedAtSource) {
+      continue;
+    }
+    const workDate = [
+      correction.proposed?.startAt,
+      correction.original?.startAt,
+      target?.effective.startAt,
+    ]
+      .flatMap((instant) => (instant ? [localDateOf(instant, timeZone)] : []))
+      .find((date) => date.startsWith(month));
+    if (workDate) {
       blockers.push({
         code: "pendingCorrection",
         recordId: correction.recordId,
         correctionId: correction.id,
-        workDate: localDateOf(
-          (correction.proposed?.startAt ?? correction.original?.startAt) as string,
-          timeZone
-        ),
+        workDate,
       });
     }
   }
@@ -342,11 +346,16 @@ export function returnPeriod(
 export function reopenIfChanged(
   period: TimePeriod,
   approved: { hash: string; timeZone: string },
-  current: { hash: string; timeZone: string },
+  current: { hash: string; timeZone: string; needsReview?: boolean },
   reason: TimePeriodReopenReason,
   ctx: { actorUserId: string | null; now: string }
 ): TimePeriod | null {
-  if (period.status !== "approved" || approved.hash === current.hash) {
+  if (
+    period.status !== "approved" ||
+    (approved.hash === current.hash &&
+      approved.timeZone === current.timeZone &&
+      !current.needsReview)
+  ) {
     return null;
   }
   return {

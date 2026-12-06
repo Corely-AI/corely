@@ -129,6 +129,8 @@ describe.skipIf(!timeTestsEnabled)("Working-time corrections, visibility and iso
     expect(events).toHaveLength(1);
     expect(JSON.stringify(events)).not.toContain(REASON);
 
+    expect((await adjust(key)).body).toEqual(requested.body);
+
     // Provider change after approval: correction stays applied, record flagged for review.
     f.clockify.entries.set("cu-anna", [
       entry("e1", "cu-anna", "2026-11-02T08:15:00.000Z", "2026-11-02T12:00:00.000Z"),
@@ -141,6 +143,15 @@ describe.skipIf(!timeTestsEnabled)("Working-time corrections, visibility and iso
       original: { startAt: "2026-11-02T08:15:00.000Z" },
       effective: { startAt: "2026-11-02T07:30:00.000Z" },
     });
+    const reaffirmed = await adjust();
+    expect(reaffirmed.body).toMatchObject({ status: "pending", basedOnRevision: 2 });
+    const second = await f.http(
+      "post",
+      `/time/corrections/${reaffirmed.body.id}/decision`,
+      "manager",
+      { decision: "approve", version: 1 }
+    );
+    expect(second.body.decisionSequence).toBe(2);
   });
 
   it("rejects without changing data and supports add and void requests", async () => {
@@ -217,16 +228,17 @@ describe.skipIf(!timeTestsEnabled)("Working-time corrections, visibility and iso
     });
     expect(self.status).toBe(403);
     const requested = await adjust();
+    expect(requested.status).toBe(201);
+    await f.grant(f.staffRole, ["time.records.read"]);
     expect(
       (
-        await f.http("post", `/time/corrections/${requested.body.id}/decision`, "staff", {
+        await f.http("post", `/time/corrections/${own.body.id}/decision`, "staff", {
           decision: "approve",
           version: 1,
         })
       ).status
     ).toBe(403);
     // Record readers without review permission never see other people's reasons.
-    await f.grant(f.staffRole, ["time.records.read"]);
     const readOnly = await f.http("get", `/time/staff/${managerStaffId}?month=2026-11`, "staff");
     expect(readOnly.status).toBe(200);
     expect(readOnly.body.corrections[0]).toMatchObject({ reason: null, decisionNote: null });

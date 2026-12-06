@@ -8392,7 +8392,7 @@
       "returnedTitle": "Devuelto para cambios",
       "returnedNoNote": "Un revisor ha devuelto este mes. Revisa tus horas y solicita correcciones si es necesario.",
       "changedTitle": "Modificado tras la aprobación",
-      "changedHint": "Algunos registros cambiaron tras la última aprobación. Revisa y aprueba el mes de nuevo; la próxima exportación incluirá líneas de ajuste.",
+      "changedHint": "Algunos registros cambiaron tras la última aprobación. Revisa y aprueba el mes de nuevo.",
       "changedHintSelf": "Tu tiempo cambió tras la aprobación. Un revisor debe aprobar el mes de nuevo.",
       "blockedTitle": "Resolver antes de aprobar",
       "warningsTitle": "Confirma estos avisos para aprobar",

@@ -44,6 +44,7 @@ import {
 } from "./ports/time-period-repository.port";
 
 const REVIEW = [P.recordsRead, PP.periodsReview];
+type EvaluatedMonth = Awaited<ReturnType<TimePeriodStateService["evaluateMonth"]>>;
 
 /**
  * Period review: approve (immutable snapshot) or return (with a note) one staff member's month.
@@ -78,20 +79,39 @@ export class TimePeriodsUseCase {
     const auth = await this.access.authorize(ctx, [P.recordsRead]);
     const parsed = TimeMonthSchema.parse(month);
     await this.access.staffMember(auth.scope, staffId);
+    return this.staffReview(auth, staffId, parsed);
+  }
+
+  /** Use the evaluation that produced the staff month when projecting its review controls. */
+  async staffReview(
+    auth: TimeAuthorization,
+    staffId: string,
+    month: string,
+    evaluated?: EvaluatedMonth
+  ) {
     const own = await this.isOwn(auth, staffId);
     const reviewer = auth.can(PP.periodsReview);
-    return this.view(auth.scope, staffId, parsed, {
-      canReview: reviewer && !own,
-      ownPeriod: own,
-      showNotes: reviewer || own,
-    });
+    return this.view(
+      auth.scope,
+      staffId,
+      month,
+      {
+        canReview: reviewer && !own,
+        ownPeriod: own,
+        showNotes: reviewer || own,
+      },
+      undefined,
+      evaluated
+    );
   }
 
   /** Stored period states of a month for overview badges (missing staff are open). */
   async list(query: unknown, ctx: UseCaseContext): Promise<TimePeriodList> {
     const auth = await this.access.authorize(ctx, [P.recordsRead]);
     const month = await this.month(auth.scope, query);
-    const periods = await this.periods.periodsForMonth(auth.scope, month);
+    const timeZone = await this.access.timeZone(auth.scope);
+    const stored = await this.periods.periodsForMonth(auth.scope, month);
+    const periods = await this.state.reconcileZone(auth.scope, stored, timeZone);
     const latest = periods
       .filter((period) => period.latestApprovalVersion > 0)
       .map((period) => snapshotId(period.staffId, month, period.latestApprovalVersion));
@@ -261,12 +281,16 @@ export class TimePeriodsUseCase {
     staffId: string,
     month: string,
     options: { canReview: boolean; ownPeriod: boolean; showNotes: boolean },
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    evaluated?: EvaluatedMonth
   ): Promise<TimePeriodView> {
-    const { timeZone, evaluation } = await this.state.evaluateMonth(scope, staffId, month, tx);
-    const period =
-      (await this.periods.period(scope, staffId, month, tx)) ??
-      openPeriod(scope.workspaceId, staffId, month);
+    const { timeZone, evaluation } =
+      evaluated ?? (await this.state.evaluateMonth(scope, staffId, month, tx));
+    const stored = await this.periods.period(scope, staffId, month, tx);
+    const [period] =
+      !tx && stored
+        ? await this.state.reconcileZone(scope, [stored], timeZone)
+        : [stored ?? openPeriod(scope.workspaceId, staffId, month)];
     const snapshot =
       period.latestApprovalVersion > 0
         ? await this.periods.snapshot(

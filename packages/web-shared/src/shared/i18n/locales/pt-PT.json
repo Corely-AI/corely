@@ -8392,7 +8392,7 @@
       "returnedTitle": "Devolvido para alterações",
       "returnedNoNote": "Um revisor devolveu este mês. Verifique as suas horas e peça correções onde for necessário.",
       "changedTitle": "Alterado após aprovação",
-      "changedHint": "Há registos alterados após a última aprovação. Reveja e aprove novamente o mês; a próxima exportação incluirá linhas de acerto.",
+      "changedHint": "Há registos alterados após a última aprovação. Reveja e aprove novamente o mês.",
       "changedHintSelf": "O seu tempo foi alterado após a aprovação. Um revisor tem de aprovar novamente o mês.",
       "blockedTitle": "Resolver antes da aprovação",
       "warningsTitle": "Confirme estes alertas para aprovar",

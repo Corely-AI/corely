@@ -9408,7 +9408,7 @@
       "returnedTitle": "Zur Überarbeitung zurückgegeben",
       "returnedNoNote": "Eine prüfende Person hat diesen Monat zurückgegeben. Prüfe deine Zeiten und beantrage bei Bedarf Korrekturen.",
       "changedTitle": "Nach Genehmigung geändert",
-      "changedHint": "Einträge wurden nach der letzten Genehmigung geändert. Prüfe den Monat und genehmige ihn erneut; der nächste Export enthält dann Anpassungszeilen.",
+      "changedHint": "Einträge wurden nach der letzten Genehmigung geändert. Prüfe den Monat und genehmige ihn erneut.",
       "changedHintSelf": "Deine Zeit wurde nach der Genehmigung geändert. Eine prüfende Person muss den Monat erneut genehmigen.",
       "blockedTitle": "Vor der Genehmigung klären",
       "warningsTitle": "Bestätige diese Hinweise, um zu genehmigen",

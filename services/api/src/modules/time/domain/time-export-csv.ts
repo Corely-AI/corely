@@ -100,8 +100,16 @@ export function renderExportCsv(batch: TimeExportBatch): string {
     approval_version: String(line.approvalVersion),
     snapshot_hash: line.snapshotHash,
   });
+  const linesBySnapshot = new Map<string, TimeExportLine[]>();
+  for (const line of batch.lines) {
+    const lines = linesBySnapshot.get(line.snapshotId) ?? [];
+    lines.push(line);
+    linesBySnapshot.set(line.snapshotId, lines);
+  }
   for (const period of batch.periods) {
-    rows.push(...batch.lines.filter((line) => line.snapshotId === period.snapshotId).map(lineRow));
+    for (const line of linesBySnapshot.get(period.snapshotId) ?? []) {
+      rows.push(lineRow(line));
+    }
     rows.push({
       ...base,
       line_type: "staff_total",

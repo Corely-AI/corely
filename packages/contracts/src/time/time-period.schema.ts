@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
-import { TimeEntryTypeSchema, TimeMonthSchema } from "./working-time.schema";
+import { TimeEntryTypeSchema, TimeMonthSchema, TimeMonthViewSchema } from "./working-time.schema";
 
 // Monthly review periods of working time (TIME-03). A period is one staff member's calendar
 // month in the workspace time zone. See docs/backend/working-time.md#review-periods.
@@ -169,6 +169,11 @@ export const TimePeriodViewSchema = z.object({
   ownPeriod: z.boolean(),
 });
 export type TimePeriodView = z.infer<typeof TimePeriodViewSchema>;
+
+export const TimeStaffMonthViewSchema = TimeMonthViewSchema.extend({
+  period: TimePeriodViewSchema,
+});
+export type TimeStaffMonthView = z.infer<typeof TimeStaffMonthViewSchema>;
 
 export const ApproveTimePeriodSchema = z
   .object({

@@ -83,13 +83,21 @@ export function wallTimeToInstant(value: string, timeZone: string): string | nul
   const [year, month, day, hour, minute] = match.slice(1).map(Number);
   const guess = Date.UTC(year, month - 1, day, hour, minute);
   const instant = guess - offsetAt(guess - offsetAt(guess, timeZone), timeZone);
-  return new Date(instant).toISOString();
+  const result = new Date(instant).toISOString();
+  return instantToWallTime(result, timeZone) === value ? result : null;
 }
 
 /** Inverse of wallTimeToInstant, for pre-filling `datetime-local` inputs. */
 export function instantToWallTime(instant: string, timeZone: string) {
   const local = Date.parse(instant) + offsetAt(Date.parse(instant), timeZone);
   return new Date(local).toISOString().slice(0, 16);
+}
+
+/** Preserve the original precision and offset when the input still displays the stored time. */
+export function correctionInstant(value: string, timeZone: string, stored?: string | null) {
+  return stored && instantToWallTime(stored, timeZone) === value
+    ? stored
+    : wallTimeToInstant(value, timeZone);
 }
 
 export const ENTRY_TYPES: TimeEntryType[] = ["REGULAR", "BREAK", "HOLIDAY", "TIME_OFF"];

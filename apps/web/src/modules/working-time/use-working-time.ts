@@ -37,16 +37,17 @@ export function useTimeCommand<TInput, TResult>(
   run: (input: TInput, key: string) => Promise<TResult>,
   invalidate: readonly unknown[]
 ) {
-  const pending = useRef<{ fingerprint: string; key: string } | null>(null);
+  const pending = useRef(new Map<string, string>());
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: TInput) => {
-      const fingerprint = JSON.stringify(input);
-      const key =
-        pending.current?.fingerprint === fingerprint ? pending.current.key : crypto.randomUUID();
-      pending.current = { fingerprint, key };
+      const fingerprint = JSON.stringify([invalidate, input]);
+      const key = pending.current.get(fingerprint) ?? crypto.randomUUID();
+      pending.current.set(fingerprint, key);
       const result = await run(input, key);
-      pending.current = null;
+      if (pending.current.get(fingerprint) === key) {
+        pending.current.delete(fingerprint);
+      }
       return result;
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: invalidate }),

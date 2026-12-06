@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ApproveTimePeriod, ReturnTimePeriod, TimePeriodView } from "@corely/contracts";
 import {
@@ -17,10 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
   Label,
-  LoadingSkeleton,
   Textarea,
 } from "@corely/ui";
-import { LoadError } from "./time-shared";
 import { useTimeCommand } from "./use-working-time";
 import { useTimePeriodScope } from "./time-period-api";
 import {
@@ -30,7 +27,7 @@ import {
   WarningText,
   periodErrorKey,
 } from "./time-period-shared";
-import { formatDateTime, formatDuration, statusOf } from "./working-time-format";
+import { formatDateTime, formatDuration } from "./working-time-format";
 
 function ReturnDialog({
   name,
@@ -98,26 +95,21 @@ function ReturnDialog({
 export function PeriodReviewCard({
   staffId,
   staffName,
+  period,
   month,
   locale,
 }: {
   staffId: string;
   staffName: string;
+  period: TimePeriodView;
   month: string;
   locale: string;
 }) {
   const { t } = useTranslation();
   const scope = useTimePeriodScope();
-  const [acknowledged, setAcknowledged] = useState<string[]>([]);
+  const [warningSelection, setWarningSelection] = useState({ snapshot: "", ids: [] as string[] });
   const [returning, setReturning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const query = useQuery({
-    queryKey: [...scope.queryKey, "period", staffId, month],
-    queryFn: ({ signal }) => scope.requirePeriods().staffPeriod(staffId, month, signal),
-    enabled: Boolean(scope.periods && staffId),
-    retry: (count, error) => statusOf(error) >= 500 && count < 1,
-    meta: { persist: false },
-  });
   const approve = useTimeCommand(
     (body: ApproveTimePeriod, key: string) =>
       scope.requirePeriods().approve(staffId, month, body, key),
@@ -128,22 +120,29 @@ export function PeriodReviewCard({
       scope.requirePeriods().returnPeriod(staffId, month, body, key),
     scope.queryKey
   );
-  const period: TimePeriodView | undefined = query.data;
-  if (query.isPending) {
-    return <LoadingSkeleton label={t("workingTime.loading")} variant="list" />;
+  const snapshot = JSON.stringify([
+    staffId,
+    month,
+    period.version,
+    period.contentHash,
+    period.warnings,
+  ]);
+  if (warningSelection.snapshot !== snapshot) {
+    setWarningSelection({ snapshot, ids: [] });
   }
-  if (!period) {
-    return <LoadError error={query.error} onRetry={() => void query.refetch()} />;
-  }
+  const acknowledged = warningSelection.snapshot === snapshot ? warningSelection.ids : [];
   const warningIds = period.warnings.map((item) => item.recordId);
   const allAcknowledged = warningIds.every((id) => acknowledged.includes(id));
   const approvable = period.status !== "approved" && period.blockers.length === 0;
   const returnable = period.status === "open" || period.status === "changedAfterApproval";
   const failed = approve.error ? t(periodErrorKey(approve.error)) : null;
   const toggle = (id: string, checked: boolean) =>
-    setAcknowledged((current) =>
-      checked ? [...new Set([...current, id])] : current.filter((value) => value !== id)
-    );
+    setWarningSelection({
+      snapshot,
+      ids: checked
+        ? [...new Set([...acknowledged, id])]
+        : acknowledged.filter((value) => value !== id),
+    });
 
   return (
     <Card>
@@ -239,7 +238,7 @@ export function PeriodReviewCard({
                   },
                   {
                     onSuccess: () => {
-                      setAcknowledged([]);
+                      setWarningSelection({ snapshot, ids: [] });
                       setNotice(t("workingTime.period.approvedNotice"));
                     },
                   }

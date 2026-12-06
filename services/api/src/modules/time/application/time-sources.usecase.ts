@@ -7,7 +7,6 @@ import {
   type TestTimeSourceResult,
   type TimeSourceConnection,
   type TimeSourceView,
-  type TimeStaffLink,
   type TimeStaffLinkResult,
 } from "@corely/contracts";
 import {
@@ -105,22 +104,27 @@ export class TimeSourcesUseCase {
       const { tenantId, workspaceId } = auth.scope;
       const replay = await this.repo.replay(auth.scope, commandKey, tx);
       if (replay) {
-        const current = await this.connections.get(tenantId, workspaceId);
+        const current = await this.connections.get(tenantId, workspaceId, tx);
         if (replay.fingerprint !== fingerprint || !replayOk(replay.result) || !current) {
           throw new ConflictException("Idempotency key already used");
         }
         return toView(current);
       }
-      const existing = await this.connections.get(tenantId, workspaceId);
+      const existing = await this.connections.get(tenantId, workspaceId, tx);
       if (!input.apiKey && !existing?.hasSecret) {
         throw new BadRequestException("An API key is required for a new connection");
       }
-      const saved = await this.connections.save(tenantId, workspaceId, {
-        displayName: input.displayName ?? null,
-        clockifyWorkspaceId: String(input.clockifyWorkspaceId),
-        region: input.region ?? "global",
-        ...(input.apiKey ? { apiKey: input.apiKey } : {}),
-      });
+      const saved = await this.connections.save(
+        tenantId,
+        workspaceId,
+        {
+          displayName: input.displayName ?? null,
+          clockifyWorkspaceId: String(input.clockifyWorkspaceId),
+          region: input.region ?? "global",
+          ...(input.apiKey ? { apiKey: input.apiKey } : {}),
+        },
+        tx
+      );
       await this.audit.log(
         {
           tenantId,
@@ -209,8 +213,9 @@ export class TimeSourcesUseCase {
       }
       const staff = await this.access.staffMember(auth.scope, staffId, tx);
       const previous = links.find((link) => link.staffId === staffId) ?? null;
-      if (previous && previous.providerUserId !== input.providerUserId) {
-        await this.assertNoCorrectionsOnLink(auth.scope, previous, tx);
+      if (previous?.providerUserId !== input.providerUserId) {
+        const changedUsers = new Set([previous?.providerUserId, input.providerUserId]);
+        await this.assertNoCorrectionsOnLinks(auth.scope, changedUsers, tx);
       }
       let link = null;
       if (input.providerUserId === null) {
@@ -263,23 +268,18 @@ export class TimeSourcesUseCase {
    * Pending or approved corrections on those records belong to the linked staff member, so the
    * link stays fixed while any exist; reject or resolve them first.
    */
-  private async assertNoCorrectionsOnLink(
+  private async assertNoCorrectionsOnLinks(
     scope: TimeScope,
-    link: TimeStaffLink,
+    changedUsers: ReadonlySet<string | null | undefined>,
     tx: TransactionContext
   ) {
-    const corrections = (await this.repo.correctionsForStaff(scope, link.staffId, tx)).filter(
-      (correction) => correction.recordId && correction.status !== "rejected"
+    const pending = await this.repo.correctionsByStatus(scope, "pending", tx);
+    const approved = await this.repo.correctionsByStatus(scope, "approved", tx);
+    const recordIds = [...pending, ...approved].flatMap((item) =>
+      item.recordId ? [item.recordId] : []
     );
-    if (corrections.length === 0) {
-      return;
-    }
-    const records = await this.repo.recordsByIds(
-      scope,
-      corrections.map((correction) => correction.recordId as string),
-      tx
-    );
-    if (records.some((record) => record.providerUserId === link.providerUserId)) {
+    const records = await this.repo.recordsByIds(scope, recordIds, tx);
+    if (records.some((record) => changedUsers.has(record.providerUserId))) {
       throw new ConflictException(
         "This staff member has pending or approved corrections on records from the linked Clockify user; the link cannot be changed"
       );
@@ -313,16 +313,19 @@ export class TimeSourcesUseCase {
       throw error;
     }
     if (error.kind === "auth") {
-      await this.connections.markInvalid(
-        auth.scope.tenantId,
-        auth.scope.workspaceId,
-        connection.id
-      );
+      await this.repo.transaction(auth.scope, async (tx) => {
+        const { tenantId, workspaceId } = auth.scope;
+        const current = await this.connections.get(tenantId, workspaceId, tx);
+        if (current?.status === "active" && current.generation === connection.generation) {
+          await this.connections.markInvalid(tenantId, workspaceId, connection.id, tx);
+        }
+      });
     }
     return error.kind;
   }
 }
 
 function toView(connection: ClockifyConnection): TimeSourceConnection {
-  return { ...connection };
+  const { generation: _generation, ...view } = connection;
+  return view;
 }

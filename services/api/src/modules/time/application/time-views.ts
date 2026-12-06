@@ -3,10 +3,10 @@ import type {
   TimeCorrectionView,
   TimeFreshness,
   TimeMonthView,
-  TimeRecord,
+  TimeRecordView,
 } from "@corely/contracts";
 import { localDateOf } from "../domain/time-zone";
-import { deriveEffectiveRecords, evaluateRecords, summarizeDays } from "../domain/working-time";
+import { summarizeDays } from "../domain/working-time";
 import type { ClockifyConnection } from "./ports/time-source-connection.port";
 import type { TimeSourceState } from "./ports/time-repository.port";
 
@@ -55,7 +55,7 @@ export function monthView(input: {
   month: string;
   timeZone: string;
   linked: boolean;
-  records: TimeRecord[];
+  views: TimeRecordView[];
   corrections: TimeCorrection[];
   freshness: TimeFreshness;
   canCorrect: boolean;
@@ -64,10 +64,7 @@ export function monthView(input: {
 }): TimeMonthView {
   // Records are already bounded to the month plus a margin; the margin only informs overlap and
   // work-period flags at the month edges and is filtered out here.
-  const views = evaluateRecords(
-    deriveEffectiveRecords(input.records, input.corrections),
-    input.timeZone
-  ).filter((record) => record.workDate.startsWith(input.month));
+  const views = input.views.filter((record) => record.workDate.startsWith(input.month));
   const summary = summarizeDays(views);
   return {
     staff: input.staff,
@@ -79,7 +76,9 @@ export function monthView(input: {
     days: summary.days,
     corrections: input.corrections
       .filter((correction) =>
-        (correctionWorkDate(correction, input.timeZone) ?? "").startsWith(input.month)
+        [correction.original?.startAt, correction.proposed?.startAt].some(
+          (start) => start && localDateOf(start, input.timeZone).startsWith(input.month)
+        )
       )
       .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt) || a.id.localeCompare(b.id))
       .map((correction) =>

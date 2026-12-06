@@ -94,6 +94,7 @@ function ConfirmDialog({
   adjustments,
   pending,
   failed,
+  stale,
   onClose,
   onConfirm,
 }: {
@@ -101,6 +102,7 @@ function ConfirmDialog({
   adjustments: number;
   pending: boolean;
   failed: string | null;
+  stale: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -128,7 +130,7 @@ function ConfirmDialog({
           <Button variant="outline" disabled={pending} onClick={onClose}>
             {t("workingTime.cancel")}
           </Button>
-          <Button disabled={pending} onClick={onConfirm}>
+          <Button disabled={pending || stale} onClick={onConfirm}>
             {t("workingTime.exports.create")}
           </Button>
         </DialogFooter>
@@ -147,7 +149,11 @@ export function TimeExportsPage() {
   const { requested, setMonth: selectMonth } = useRequestedMonth();
   const scope = useTimePeriodScope();
   const [selected, setSelected] = useState<string[]>([]);
-  const [confirming, setConfirming] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    month: string;
+    scope: string;
+    items: Ready[];
+  } | null>(null);
   const [created, setCreated] = useState<TimeExportBatch | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [downloadFailed, setDownloadFailed] = useState(false);
@@ -173,6 +179,7 @@ export function TimeExportsPage() {
 
   const setMonth = (value: string) => {
     selectMonth(value);
+    setConfirmation(null);
     setCreated(null);
     command.reset();
   };
@@ -190,6 +197,14 @@ export function TimeExportsPage() {
   };
   const chosen = (data?.ready ?? []).filter((item) => selected.includes(item.snapshotId));
   const tooMany = chosen.length > TIME_EXPORT_MAX_PERIODS;
+  const scopeKey = JSON.stringify(scope.queryKey);
+  const confirmationStale =
+    confirmation !== null &&
+    (confirmation.month !== data?.month ||
+      confirmation.scope !== scopeKey ||
+      confirmation.items.some(
+        (item) => !data?.ready.some((ready) => ready.snapshotId === item.snapshotId)
+      ));
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
@@ -236,7 +251,7 @@ export function TimeExportsPage() {
                   disabled={chosen.length === 0 || tooMany || command.isPending}
                   onClick={() => {
                     command.reset();
-                    setConfirming(true);
+                    setConfirmation({ month: data.month, scope: scopeKey, items: chosen });
                   }}
                 >
                   <FileDown className="mr-1 h-4 w-4" />
@@ -356,19 +371,30 @@ export function TimeExportsPage() {
           </section>
         </>
       )}
-      {confirming && data && (
+      {confirmation && (
         <ConfirmDialog
-          count={chosen.length}
-          adjustments={chosen.filter((item) => item.kind === "adjustment").length}
+          count={confirmation.items.length}
+          adjustments={confirmation.items.filter((item) => item.kind === "adjustment").length}
           pending={command.isPending}
-          failed={command.error ? t(periodErrorKey(command.error)) : null}
-          onClose={() => setConfirming(false)}
+          stale={confirmationStale}
+          failed={
+            confirmationStale
+              ? t("workingTime.exports.error.notReady")
+              : command.error
+                ? t(periodErrorKey(command.error))
+                : null
+          }
+          onClose={() => setConfirmation(null)}
           onConfirm={() =>
+            !confirmationStale &&
             command.mutate(
-              { month: data.month, snapshotIds: chosen.map((item) => item.snapshotId) },
+              {
+                month: confirmation.month,
+                snapshotIds: confirmation.items.map((item) => item.snapshotId),
+              },
               {
                 onSuccess: (batch) => {
-                  setConfirming(false);
+                  setConfirmation(null);
                   setCreated(batch);
                 },
               }

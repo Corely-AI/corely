@@ -85,7 +85,7 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
     range: TimeRange,
     tx?: TransactionContext
   ) {
-    return this.records(scope, range, { path: ["staffId"], equals: staffId }, tx);
+    return this.records(scope, range, { path: ["staffId"], equals: staffId }, tx, true);
   }
 
   async recordsForProviderUserBetween(
@@ -98,7 +98,7 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
   }
 
   async recordsBetween(scope: TimeScope, range: TimeRange, tx?: TransactionContext) {
-    return this.records(scope, range, null, tx);
+    return this.records(scope, range, null, tx, true);
   }
 
   async recordsByIds(scope: TimeScope, ids: readonly string[], tx?: TransactionContext) {
@@ -206,7 +206,8 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
     scope: TimeScope,
     range: TimeRange,
     match: { path: string[]; equals: string } | null,
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    includeIntersecting = false
   ) {
     const { tenantId, moduleId, scope: kvScope } = keyFor(scope, "records", "");
     const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
@@ -215,7 +216,14 @@ export class ExtTimeRepositoryAdapter implements TimeRepositoryPort {
         moduleId,
         scope: kvScope,
         AND: [
-          { value: { path: ["indexStartAt"], gte: range.from } },
+          {
+            OR: [
+              { value: { path: ["indexStartAt"], gte: range.from } },
+              ...(includeIntersecting
+                ? [{ value: { path: ["revisions", "-1", "endAt"], gt: range.from } }]
+                : []),
+            ],
+          },
           { value: { path: ["indexStartAt"], lt: range.to } },
           ...(match ? [{ value: match }] : []),
         ],

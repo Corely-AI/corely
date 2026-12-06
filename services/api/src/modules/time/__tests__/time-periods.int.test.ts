@@ -307,7 +307,10 @@ describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
     const approved = await s.period();
     const [e1, e2] = f.clockify.entries.get("cu-anna")!;
     f.clockify.entries.set("cu-anna", [{ ...e1, description: "Synthetic: renamed task" }, e2]);
-    await f.http("post", "/time/sources/clockify/sync");
+    expect((await f.http("post", "/time/sources/clockify/sync")).body).toMatchObject({
+      status: "completed",
+      revised: 1,
+    });
     expect(await s.period()).toMatchObject({
       status: "approved",
       version: approved.version,
@@ -315,14 +318,44 @@ describe.skipIf(!timeTestsEnabled)("Working-time period review", () => {
     });
   });
 
+  it("reopens a period when a material revision leaves its unchanged effective time disputed", async () => {
+    const requested = await s.requestAdjust(
+      "clockify:e1",
+      "2026-11-02T07:30:00.000Z",
+      "2026-11-02T12:00:00.000Z"
+    );
+    expect((await s.decide(requested.body.id)).status).toBe(201);
+    expect((await s.approve()).status).toBe(200);
+    const before = await s.period();
+    const [original, other] = f.clockify.entries.get("cu-anna")!;
+    f.clockify.entries.set("cu-anna", [{ ...original, endAt: "2026-11-02T12:30:00.000Z" }, other]);
+    expect((await f.http("post", "/time/sources/clockify/sync")).body.revised).toBe(1);
+    expect(await s.period()).toMatchObject({
+      status: "changedAfterApproval",
+      contentHash: before.contentHash,
+      blockers: [expect.objectContaining({ code: "reviewRequired" })],
+    });
+  });
+
+  it("includes intervals intersecting the month when they start before the margin", async () => {
+    f.clockify.entries
+      .get("cu-anna")!
+      .push(entry("long", "cu-anna", "2026-10-28T07:00:00.000Z", "2026-11-03T00:00:00.000Z"));
+    expect((await f.http("post", "/time/sources/clockify/sync")).body.created).toBe(1);
+    const response = await f.http("get", `/time/staff/${s.annaId}?month=2026-11`);
+    expect(response.status).toBe(200);
+    expect(response.body.period).toMatchObject({
+      workedSeconds: response.body.workedSeconds,
+      warnings: [expect.objectContaining({ code: "overlapping", recordId: "clockify:e1" })],
+    });
+    expect(response.body.period.contentHash).toBe((await s.period()).contentHash);
+  });
+
   it("reopens with timeZoneChanged when the workspace zone changed since approval", async () => {
     expect((await s.approve()).status).toBe(200);
-    // A zone change alone reopens nothing; the next change affecting the month does.
     f.setTimeZone("UTC");
-    expect((await s.period()).status).toBe("approved");
-    const [e1, e2] = f.clockify.entries.get("cu-anna")!;
-    f.clockify.entries.set("cu-anna", [{ ...e1, endAt: "2026-11-02T13:00:00.000Z" }, e2]);
-    expect((await f.http("post", "/time/sources/clockify/sync")).body.revised).toBe(1);
+    const stale = await s.createExport([`${s.annaId}:2026-11:v1`]);
+    expect(stale.body.code).toBe("Time:ExportNotReady");
     const reopened = await s.period();
     expect(reopened.status).toBe("changedAfterApproval");
     expect(reopened.history.at(-1)).toMatchObject({

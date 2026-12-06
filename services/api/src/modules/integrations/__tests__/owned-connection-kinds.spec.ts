@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  CreateIntegrationConnectionInputSchema,
+  UpdateIntegrationConnectionInputSchema,
+} from "@corely/contracts";
 import type { EnvService } from "@corely/config";
 import type { UseCaseContext } from "@corely/kernel";
 import { CreateIntegrationConnectionUseCase } from "../application/use-cases/create-integration-connection.usecase";
@@ -48,13 +52,13 @@ describe("generic Integrations writes for owned kinds", () => {
   it("rejects creating a Clockify connection", async () => {
     const repo = repository(null);
     const result = await new CreateIntegrationConnectionUseCase(repo, secrets).execute(
-      {
+      CreateIntegrationConnectionInputSchema.parse({
         workspaceId: "workspace-a",
         kind: "clockify",
         authMethod: "api_key",
         config: {},
         secret: "synthetic-key-123",
-      } as never,
+      }),
       ctx
     );
     expect(result).toMatchObject({
@@ -68,7 +72,7 @@ describe("generic Integrations writes for owned kinds", () => {
     const repo = repository(clockify());
     await expect(
       new UpdateIntegrationConnectionUseCase(repo, secrets).execute(
-        { id: "conn-1", secret: "other-key-456" } as never,
+        UpdateIntegrationConnectionInputSchema.parse({ id: "conn-1", secret: "other-key-456" }),
         ctx
       )
     ).resolves.toMatchObject({

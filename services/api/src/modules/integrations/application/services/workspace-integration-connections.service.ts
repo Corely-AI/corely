@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import type { TransactionContext } from "@corely/kernel";
 import type {
   IntegrationAuthMethod,
   IntegrationConnectionStatus,
@@ -47,9 +48,10 @@ export class WorkspaceIntegrationConnections {
   async latest(
     tenantId: string,
     workspaceId: string,
-    kind: IntegrationKind
+    kind: IntegrationKind,
+    tx?: TransactionContext
   ): Promise<WorkspaceConnectionDescriptor | null> {
-    const rows = await this.repository.list(tenantId, { workspaceId, kind });
+    const rows = await this.repository.list(tenantId, { workspaceId, kind }, tx);
     const sorted = rows.sort((left, right) =>
       right.toObject().updatedAt.getTime() === left.toObject().updatedAt.getTime()
         ? right.toObject().id.localeCompare(left.toObject().id)
@@ -62,9 +64,10 @@ export class WorkspaceIntegrationConnections {
     tenantId: string,
     workspaceId: string,
     kind: IntegrationKind,
-    input: SaveWorkspaceConnectionInput
+    input: SaveWorkspaceConnectionInput,
+    tx: TransactionContext
   ): Promise<WorkspaceConnectionDescriptor> {
-    const current = await this.latestEntity(tenantId, workspaceId, kind);
+    const current = await this.latestEntity(tenantId, workspaceId, kind, tx);
     const secretEncrypted = input.secret ? this.secrets.encrypt(input.secret) : undefined;
     if (current) {
       // New credentials or configuration re-enable a connection that was marked invalid.
@@ -74,7 +77,7 @@ export class WorkspaceIntegrationConnections {
         status: "active",
         secretEncrypted,
       });
-      await this.repository.update(current);
+      await this.repository.update(current, tx);
       return describe(current);
     }
     const now = new Date();
@@ -91,7 +94,7 @@ export class WorkspaceIntegrationConnections {
       createdAt: now,
       updatedAt: now,
     });
-    await this.repository.create(created);
+    await this.repository.create(created, tx);
     return describe(created);
   }
 
@@ -99,13 +102,10 @@ export class WorkspaceIntegrationConnections {
     tenantId: string,
     workspaceId: string,
     connectionId: string,
-    status: IntegrationConnectionStatus
+    status: IntegrationConnectionStatus,
+    tx: TransactionContext
   ): Promise<void> {
-    const connection = await this.owned(tenantId, workspaceId, connectionId);
-    if (connection && connection.toObject().status !== status) {
-      connection.update({ status });
-      await this.repository.update(connection);
-    }
+    await this.repository.updateWorkspaceStatus(tenantId, workspaceId, connectionId, status, tx);
   }
 
   async secret(
@@ -118,14 +118,24 @@ export class WorkspaceIntegrationConnections {
     return encrypted ? this.secrets.decrypt(encrypted) : null;
   }
 
-  private async owned(tenantId: string, workspaceId: string, connectionId: string) {
-    const connection = await this.repository.findById(tenantId, connectionId);
+  private async owned(
+    tenantId: string,
+    workspaceId: string,
+    connectionId: string,
+    tx?: TransactionContext
+  ) {
+    const connection = await this.repository.findById(tenantId, connectionId, tx);
     return connection && connection.toObject().workspaceId === workspaceId ? connection : null;
   }
 
-  private async latestEntity(tenantId: string, workspaceId: string, kind: IntegrationKind) {
-    const descriptor = await this.latest(tenantId, workspaceId, kind);
-    return descriptor ? this.owned(tenantId, workspaceId, descriptor.id) : null;
+  private async latestEntity(
+    tenantId: string,
+    workspaceId: string,
+    kind: IntegrationKind,
+    tx: TransactionContext
+  ) {
+    const descriptor = await this.latest(tenantId, workspaceId, kind, tx);
+    return descriptor ? this.owned(tenantId, workspaceId, descriptor.id, tx) : null;
   }
 }
 

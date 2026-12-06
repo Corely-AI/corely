@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
-import type { TimeExportBatch, TimeExportLine } from "@corely/contracts";
+import type { TimeExportBatch, TimeExportLine, TimePeriodSnapshot } from "@corely/contracts";
 import { entry, timeFixture, timeTestDatabaseUrl, timeTestsEnabled } from "./time-fixture";
 import { periodScenario } from "./time-period-scenario";
 
@@ -285,20 +285,54 @@ describe.skipIf(!timeTestsEnabled)("Working-time exports", () => {
       "synthetic-staff-99:2026-11:v1",
     ]);
     expect([...exported]).toEqual([[periods[0].snapshotId, id]]);
-    // A snapshot can never be in two batches.
+    const countChunks = () =>
+      prisma.extKv.count({
+        where: {
+          tenantId: f.tenantA,
+          moduleId: "time",
+          scope: { endsWith: ":export-lines:2026-11" },
+        },
+      });
+    const chunks = await countChunks();
+    expect(chunks).toBeGreaterThan(1);
+    // Duplicate-snapshot rejection must roll back the header, index and chunks.
+    const rejectedId = randomUUID();
     await expect(
       f.repo.transaction(scope, (tx) =>
-        f.periodRepo.createExport(scope, { ...batch, id: randomUUID(), sequence: 2 }, tx)
+        f.periodRepo.createExport(scope, { ...batch, id: rejectedId, sequence: 2 }, tx)
       )
     ).rejects.toThrow();
-    const chunks = await prisma.extKv.count({
-      where: {
-        tenantId: f.tenantA,
-        moduleId: "time",
-        scope: { endsWith: ":export-lines:2026-11" },
-      },
-    });
-    expect(chunks).toBeGreaterThan(1);
+    expect(await f.periodRepo.exportBatch(scope, rejectedId)).toBeNull();
+    expect(await f.periodRepo.exportsForMonth(scope, "2026-11")).toEqual([batch]);
+    expect(await countChunks()).toBe(chunks);
+  });
+
+  it("round-trips an oversized immutable approval snapshot", async () => {
+    const scope = { tenantId: f.tenantA, workspaceId: f.workspaceA };
+    expect((await s.approve()).status).toBe(200);
+    const approval = (await s.period()).latestApproval.snapshotId;
+    const small = (await f.periodRepo.snapshot(scope, approval))!;
+    const records = Array.from({ length: 4000 }, (_, index) => ({
+      ...small.content.records[0],
+      recordId: `clockify:synthetic-${index}`,
+    }));
+    const large: TimePeriodSnapshot = {
+      ...small,
+      id: randomUUID(),
+      content: { ...small.content, records },
+    };
+    expect(Buffer.byteLength(JSON.stringify(large))).toBeGreaterThan(1024 * 1024);
+    await f.repo.transaction(scope, (tx) => f.periodRepo.createSnapshot(scope, large, tx));
+    expect(await f.periodRepo.snapshot(scope, large.id)).toEqual(large);
+    expect(await f.periodRepo.snapshot(scope, approval)).toEqual(small);
+  });
+
+  it("refuses a first export for an approved month with no counted time", async () => {
+    const staffId = (await f.createStaff("Cleo")).id;
+    expect((await s.approve(staffId)).status).toBe(200);
+    expect((await s.exportOverview()).body.ready).toEqual([]);
+    const refused = await s.createExport([`${staffId}:2026-11:v1`]);
+    expect(refused.body.code).toBe("Time:ExportNotReady");
   });
 
   it("never exports a re-approval without per-day changes as an empty adjustment", async () => {
@@ -331,21 +365,21 @@ describe.skipIf(!timeTestsEnabled)("Working-time exports", () => {
     });
   });
 
-  it("never mixes time zones in one batch; lines and totals use the snapshot zone", async () => {
-    const cleoId = (await f.createStaff("Cleo")).id;
+  it("exports the approved local days and preserves the batch after a time-zone change", async () => {
     f.clockify.entries.set("cu-anna", [
       ...f.clockify.entries.get("cu-anna")!,
       entry("e9", "cu-anna", "2026-11-30T23:30:00.000Z", "2026-12-01T00:30:00.000Z"),
     ]);
-    await f.http("post", "/time/sources/clockify/sync");
+    expect(
+      (await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-12" })).body
+        .created
+    ).toBe(1);
+    const december = await f.http("get", `/time/staff/${s.annaId}?month=2026-12`);
+    expect(december.body.days[0].records[0].id).toBe("clockify:e9");
     expect((await s.approve()).status).toBe(200);
+    const anna = (await s.createExport([`${s.annaId}:2026-11:v1`])).body;
     f.setTimeZone("UTC");
-    expect((await s.approve(cleoId)).status).toBe(200);
-    const both = [`${s.annaId}:2026-11:v1`, `${cleoId}:2026-11:v1`];
-    const mixed = await s.createExport(both);
-    expect(mixed.status).toBe(409);
-    expect(mixed.body).toMatchObject({ code: "Time:ExportMixedTimeZones" });
-    const anna = (await s.createExport([both[0]])).body;
+    expect((await s.period()).status).toBe("approved");
     expect(anna.timeZone).toBe("Europe/Berlin");
     // 30 Nov 23:30 UTC is 1 Dec in Berlin: not in the Berlin-approved November.
     expect(anna.lines.map((line: Line) => line.workDate)).toEqual(["2026-11-02", "2026-11-03"]);
@@ -354,6 +388,5 @@ describe.skipIf(!timeTestsEnabled)("Working-time exports", () => {
     ).toBe(true);
     const csv = await f.http("get", `/time/exports/${anna.id}/csv`);
     expect(csv.text.trim().split("\r\n").at(-1)).toContain(",2026-11,Europe/Berlin,");
-    expect((await s.createExport([both[1]])).body.timeZone).toBe("UTC");
   });
 });

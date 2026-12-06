@@ -28,6 +28,7 @@ import {
 } from "../domain/time-export";
 import { monthOf } from "../domain/time-zone";
 import { TimeAccessService } from "./time-access.service";
+import { TimePeriodStateService } from "./time-period-state.service";
 import { TIME_PERIOD_PERMISSIONS as PP } from "./time-period-access";
 import {
   TIME_REPOSITORY,
@@ -63,7 +64,8 @@ export class TimeExportsUseCase {
     @Inject(TIME_PERIOD_REPOSITORY) private readonly periods: TimePeriodRepositoryPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly state: TimePeriodStateService
   ) {}
 
   async overview(query: unknown, ctx: UseCaseContext): Promise<TimeExportOverview> {
@@ -71,13 +73,14 @@ export class TimeExportsUseCase {
     const { month: requested } = TimeMonthQuerySchema.parse(query ?? {});
     const timeZone = await this.access.timeZone(auth.scope);
     const month = requested ?? monthOf(this.clock.now().getTime(), timeZone);
-    const [periods, batches, staff] = await Promise.all([
+    const [storedPeriods, batches, staff] = await Promise.all([
       this.periods.periodsForMonth(auth.scope, month),
       this.periods.exportsForMonth(auth.scope, month),
       this.access.listStaff(auth.scope),
     ]);
     const names = new Map(staff.map((member) => [member.id, member.displayName]));
-    const candidates = await this.candidates(auth.scope, periods, batches);
+    const periods = await this.state.reconcileZone(auth.scope, storedPeriods, timeZone);
+    const candidates = await this.candidates(auth.scope, periods, batches, { timeZone });
     const ready = candidates
       .filter((item) => item.delta)
       .map(({ snapshot, previous }) => ({
@@ -163,11 +166,16 @@ export class TimeExportsUseCase {
         this.periods.exportsForMonth(auth.scope, input.month, tx),
         this.access.listStaff(auth.scope, tx),
       ]);
-      const candidates = await this.candidates(auth.scope, periods, batches, tx);
+      const requested = [...new Set(input.snapshotIds)];
+      const timeZone = await this.access.timeZone(auth.scope);
+      const candidates = await this.candidates(auth.scope, periods, batches, {
+        timeZone,
+        requested: new Set(requested),
+        tx,
+      });
       const ready = new Map(
         candidates.filter((item) => item.delta).map((item) => [item.snapshot.id, item])
       );
-      const requested = [...new Set(input.snapshotIds)];
       const notReady = requested.filter((id) => !ready.has(id));
       if (notReady.length > 0) {
         throw new ConflictException({
@@ -267,12 +275,19 @@ export class TimeExportsUseCase {
     scope: TimeScope,
     periods: TimePeriod[],
     batches: TimeExportBatch[],
-    tx?: TransactionContext
+    {
+      timeZone,
+      requested,
+      tx,
+    }: { timeZone: string; requested?: ReadonlySet<string>; tx?: TransactionContext }
   ): Promise<Candidate[]> {
     const result: Candidate[] = [];
     for (const id of readySnapshotIds(periods, batches)) {
+      if (requested && !requested.has(id)) {
+        continue;
+      }
       const snapshot = await this.periods.snapshot(scope, id, tx);
-      if (!snapshot) {
+      if (!snapshot || snapshot.content.timeZone !== timeZone) {
         continue;
       }
       const found = previousExport(batches, snapshot.staffId);

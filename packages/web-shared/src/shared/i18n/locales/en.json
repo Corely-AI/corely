@@ -9461,7 +9461,7 @@
       "returnedTitle": "Returned for changes",
       "returnedNoNote": "A reviewer returned this month. Check your times and request corrections where needed.",
       "changedTitle": "Changed after approval",
-      "changedHint": "Records changed after the last approval. Review and approve the month again; the next export then contains adjustment lines.",
+      "changedHint": "Records changed after the last approval. Review and approve the month again.",
       "changedHintSelf": "Your time changed after approval. A reviewer has to approve the month again.",
       "blockedTitle": "Resolve before approval",
       "warningsTitle": "Acknowledge these flags to approve",

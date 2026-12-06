@@ -83,6 +83,7 @@ export function requestCorrection(
   const proposed = { startAt: input.startAt, endAt: input.endAt, type: input.type };
   const current = target.effective;
   if (
+    !target.reviewRequired &&
     Date.parse(current.startAt) === Date.parse(proposed.startAt) &&
     current.endAt !== null &&
     Date.parse(current.endAt) === Date.parse(proposed.endAt) &&

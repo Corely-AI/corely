@@ -178,7 +178,8 @@ Workspaces have no own time zone yet, so the tenant time zone is used (fallback 
 A period is one staff member's calendar month in the workspace time zone. A period without a
 stored row is `open` with version 0. Evaluation reuses the month views: the same bounded reads
 (the month ±2 days plus records that corrections move into it), effective records and flags, and
-only records whose work date lies in the month count. The snapshot stores the full canonical
+only records whose work date lies in the month count. Long source intervals that intersect the
+window also inform overlap checks. The snapshot stores the full canonical
 content (per record: source revision and hash, applied correction ids, effective interval, counted
 seconds, exclusion reason; per day: totals and record ids). The `contentHash` (SHA-256) covers only
 what an export depends on: month, time zone, per record its id, work date, type, effective
@@ -199,21 +200,23 @@ correction ids therefore never reopen a period on their own.
 - **Warnings** (`overlapping`, `breakOutsideWork`) must each be acknowledged explicitly; the
   acknowledged warnings are stored in the snapshot.
 - Approve and return carry the expected period `version`; approve also carries the `contentHash`
-  the reviewer saw, so a change between review and approval returns `409`
+  evaluated alongside the displayed staff records, so a change between review and approval returns `409`
   (`Time:PeriodContentChanged`). Other problem codes: `Time:PeriodStale`,
   `Time:PeriodAlreadyApproved`, `Time:PeriodNotReturnable`, `Time:PeriodBlocked` (with the
   blocking record and correction ids), `Time:PeriodWarningsNotAcknowledged`; `403 Time:OwnPeriod`.
-- Approval creates an immutable snapshot (`approvalVersion` 1, 2, …); earlier snapshots stay.
+- Approval creates an immutable snapshot (`approvalVersion` 1, 2, …). Oversized snapshots use
+  transactionally stored chunks and retain the same canonical content and hash.
 - After an approved correction or a sync, in the same locked transaction, only the months a
   change can affect are re-evaluated: per affected staff member (including the previous owner of
   a re-attributed record), the months containing the old and new start of each changed record and
   the original and proposed starts of its approved corrections, each widened by the ±2-day
   evaluation margin. Corrections are loaded once per staff member. An approved period among them
-  whose content hash differs from its latest snapshot is reopened as `changedAfterApproval`, with
-  a `reopened` history event: `timeZoneChanged` when the workspace time zone differs from the
-  snapshot's, otherwise `correctionApproved` or `sourceChanged`. A time-zone change alone reopens
-  nothing; the next correction or sync affecting the month does. Corrections stay allowed on
-  approved periods; nothing is silently replaced.
+  whose content hash differs from its latest snapshot or whose source times require review is
+  reopened as `changedAfterApproval`, with
+  a `reopened` history event with the applicable reason. Period and export reads reconcile older
+  unexported approvals to the current zone under the workspace writer lock and record
+  `timeZoneChanged`. Export creation rejects stale-zone snapshots. Delivered export batches
+  retain their historical zone.
 - History is capped at 500 events: the first event plus the latest 499 are kept, so a long-lived
   month never exceeds the contract limit or the storage value limit.
 - Own periods: the reviewer's own month is detected through the staff profile's linked account,
@@ -233,7 +236,7 @@ client sends the snapshot ids it reviewed (`Time:ExportNotReady` when one is no 
 Batches are numbered per workspace month (`sequence`) and never change.
 
 - First export of a period: one `period` line per day with counted time, listing the source
-  record ids.
+  record ids. An approval with zero counted time has no first export.
 - Re-approved after an export: `adjustment` lines with the per-day signed delta against the last
   exported snapshot, referencing the earlier batch and line (`adjustsLineId` is empty for a new
   day). Days without a change produce no line.
@@ -247,6 +250,14 @@ Batches are numbered per workspace month (`sequence`) and never change.
 - Size: lines are stored in chunks, so a batch is not limited by the 1 MiB extension-storage value
   limit; at most 50 periods per batch keeps requests and the review dialog manageable.
 - Audit `time.export.created` (also outbox) and `time.export.downloaded`.
+
+### Delivering export batches
+
+The operator downloads the immutable CSV, sends it through the agreed channel, and confirms with
+the recipient which batch numbers were accepted before sending dependent adjustments. Corely records
+batch creation and download. The recipient tracks import and acceptance. If a batch is missing or
+rejected, retrieve the original CSV from export history and reconcile it with the recipient in
+sequence before applying later adjustments.
 
 ### Export CSV schema v1
 

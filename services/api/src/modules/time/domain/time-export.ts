@@ -81,16 +81,14 @@ function dayTotals(snapshot: TimePeriodSnapshot): Map<string, DayTotals> {
 }
 
 /**
- * Whether exporting a snapshot would emit any line: always for a first export, otherwise only
- * when a day's worked or break seconds differ from the last exported snapshot. A re-approval
- * without such a difference is covered by the earlier batch and never yields an empty batch.
+ * A first export needs counted time. Later exports need a daily change from the previous batch.
  */
 export function hasExportDelta(
   snapshot: TimePeriodSnapshot,
   previous: TimePeriodSnapshot | null
 ): boolean {
   if (!previous) {
-    return true;
+    return snapshot.content.days.some((day) => day.workedSeconds !== 0 || day.breakSeconds !== 0);
   }
   const current = dayTotals(snapshot);
   const before = dayTotals(previous);

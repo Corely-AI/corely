@@ -52,6 +52,8 @@ export function TimeStaffPage() {
       {data && (
         <>
           <PeriodReviewCard
+            key={JSON.stringify([scope.queryKey, staffId, data.month])}
+            period={data.period}
             staffId={staffId}
             staffName={data.staff.displayName}
             month={data.month}

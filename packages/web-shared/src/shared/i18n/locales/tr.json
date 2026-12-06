@@ -8387,7 +8387,7 @@
       "returnedTitle": "Değişiklik için iade edildi",
       "returnedNoNote": "Bir inceleyici bu ayı iade etti. Saatlerini kontrol et ve gerekirse düzeltme iste.",
       "changedTitle": "Onaydan sonra değişti",
-      "changedHint": "Kayıtlar son onaydan sonra değişti. Ayı inceleyip yeniden onayla; sonraki dışa aktarım fark satırları içerecek.",
+      "changedHint": "Kayıtlar son onaydan sonra değişti. Ayı inceleyip yeniden onayla.",
       "changedHintSelf": "Zamanın onaydan sonra değişti. Bir inceleyicinin ayı yeniden onaylaması gerekiyor.",
       "blockedTitle": "Onaydan önce çöz",
       "warningsTitle": "Onaylamak için bu işaretleri kabul et",

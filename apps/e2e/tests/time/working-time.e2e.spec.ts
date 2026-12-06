@@ -79,6 +79,7 @@ test("employee requests a correction and a reviewer approves it", async ({ brows
 
     await page.goto("/time/me?month=2026-09");
     await expect(page.getByText("No time recorded this month")).toBeVisible();
+    await expect(page.getByText("Confirmed with the shift log.")).toHaveCount(0);
     await shot(page, testInfo, "my-time-empty-mobile.png");
 
     await page.goto("/time/me?month=2026-08");

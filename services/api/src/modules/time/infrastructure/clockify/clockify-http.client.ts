@@ -44,12 +44,20 @@ export class ClockifyHttpClient implements ClockifyClientPort {
 
   async listUsers(credentials: ClockifyCredentials): Promise<ClockifyUser[]> {
     const users: ClockifyUser[] = [];
-    await this.paged(credentials, `/v1/workspaces/${this.ws(credentials)}/users`, {}, (item) => {
-      const user = mapClockifyUser(item);
-      if (user) {
-        users.push(user);
+    const result = await this.paged(
+      credentials,
+      `/v1/workspaces/${this.ws(credentials)}/users`,
+      {},
+      (item) => {
+        const user = mapClockifyUser(item);
+        if (user) {
+          users.push(user);
+        }
       }
-    });
+    );
+    if (!result.complete) {
+      throw new ClockifyRequestError("invalid_response", null);
+    }
     return users;
   }
 

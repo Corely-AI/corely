@@ -102,12 +102,29 @@ The shell's navigation in these screenshots comes from the shared invoice fixtur
 entries are not shown there; the manifest menus are covered by the API manifest. Screenshots show
 the viewport of the scrolled shell, not the full page.
 
+## PR #692 review follow-up
+
+Approval controls and the displayed records now come from the same month evaluation. Warning
+acknowledgements reset when the reviewed snapshot changes. The export dialog holds the selected
+snapshot IDs until confirmation, and stale selections are blocked when the overview refreshes.
+
+- Time API unit and integration run: 91 tests passed across 11 files, with checked-in migrations
+  applied to the disposable Docker database `time_test_pr692`.
+- Integration resolver, owned connections and web time formatting: 9 tests passed.
+- Time Playwright suite: four tests passed against a production web build and synthetic API.
+  The public-web default collection excluded the dedicated Time tests.
+- Browser evidence: [approval, English desktop](341-assets/review-period-approved-desktop.png),
+  [export conflict, English desktop](341-assets/review-exports-conflict-desktop.png), and
+  [export history, English mobile](341-assets/review-exports-mobile.png).
+  Existing suite coverage also exercised German exports. Live Clockify and recipient delivery
+  were outside these checks.
+
 ## Impact and remaining work
 
-- No migration. Time stays disabled by default per tenant. Rollback: disable the app; `ext.kv`
-  rows under module `time` (buckets `periods:*`, `snapshots`, `exports:*`, `export-lines:*`, `export-index`,
-  `export-snapshots`) can be removed without
-  affecting other modules. Existing TIME-02 data needs no conversion.
+- No migration. Time stays disabled by default per tenant. For a reversible rollback, disable
+  Time and retain its period, snapshot, batch, line and index values. Those values establish the
+  baseline for adjustment exports after re-enabling. If this history has been lost, restore it
+  from backup and reconcile delivered batches with the recipient before resuming exports.
 - Outbox events `time.period.approved|returned|reopened` and `time.export.created` have no
   consumer yet; the poller records them as unhandled.
 - Open: validation of CSV schema v1 with a payroll specialist or the receiving system, German and

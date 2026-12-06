@@ -69,6 +69,7 @@ export const TimeCorrectionSchema = z
     decidedBy: id.nullable(),
     decidedAt: instant.nullable(),
     decisionNote: z.string().max(1000).nullable(),
+    decisionSequence: z.number().int().positive().optional(),
     version: z.number().int().positive(),
   })
   .strict();

@@ -19,7 +19,8 @@ import type { TimeScope } from "../application/ports/time-repository.port";
 // ext.kv layout (moduleId "time", scope "workspace:<workspaceId>:<bucket>"), TIME-03 buckets.
 // Month-scoped buckets keep every list read to one month (index prefix tenant/module/scope):
 //   periods:<month>        key <staffId>             TimePeriod (state, version, capped history)
-//   snapshots              key <staffId>:<month>:v<n> TimePeriodSnapshot (immutable)
+//   snapshots              key <staffId>:<month>:v<n> snapshot or immutable chunk header
+//   snapshot-chunks        key <snapshotId>:<nnnn>     oversized snapshot JSON bytes
 //   exports:<month>        key <batchId>             batch header (lines empty) + chunk count
 //   export-lines:<month>   key <batchId>:<nnnn>      chunk of batch lines (≤ CHUNK_BYTES)
 //   export-index           key <batchId>             { month } for lookups by batch id
@@ -40,6 +41,8 @@ const HeaderSchema = z.object({
   lineChunks: z.number().int().nonnegative(),
 });
 const ChunkSchema = z.object({ lines: z.array(TimeExportLineSchema) });
+const SnapshotHeaderSchema = z.object({ jsonChunks: z.number().int().positive() });
+const SnapshotChunkSchema = z.object({ base64: z.string() });
 const IndexSchema = z.object({ month: TimeMonthSchema });
 const ExportedSchema = z.object({ batchId: z.string().min(1), month: TimeMonthSchema });
 
@@ -94,28 +97,54 @@ export class ExtTimePeriodRepositoryAdapter implements TimePeriodRepositoryPort 
 
   async snapshot(scope: TimeScope, id: string, tx?: TransactionContext) {
     const row = await this.kv.get(keyFor(scope, "snapshots", id), tx);
-    return row ? (TimePeriodSnapshotSchema.parse(row.value) as TimePeriodSnapshot) : null;
+    if (!row) {
+      return null;
+    }
+    const header = SnapshotHeaderSchema.safeParse(row.value);
+    if (!header.success) {
+      return TimePeriodSnapshotSchema.parse(row.value);
+    }
+    const { tenantId, moduleId, scope: kvScope } = keyFor(scope, "snapshot-chunks", "");
+    const chunks = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: { tenantId, moduleId, scope: kvScope, key: { startsWith: `${id}:` } },
+      select: { key: true, value: true },
+    });
+    const byKey = new Map(chunks.map((chunk) => [chunk.key, chunk.value]));
+    const bytes = Array.from({ length: header.data.jsonChunks }, (_, index) => {
+      const chunk = byKey.get(chunkKey(id, index));
+      if (!chunk) {
+        throw new Error(`Time snapshot ${id} is incomplete`);
+      }
+      return Buffer.from(SnapshotChunkSchema.parse(chunk).base64, "base64");
+    });
+    return TimePeriodSnapshotSchema.parse(JSON.parse(Buffer.concat(bytes).toString("utf8")));
   }
 
   async createSnapshot(scope: TimeScope, snapshot: TimePeriodSnapshot, tx: TransactionContext) {
-    await this.create(
-      scope,
-      "snapshots",
-      snapshot.id,
-      TimePeriodSnapshotSchema.parse(snapshot),
-      tx
-    );
+    const parsed = TimePeriodSnapshotSchema.parse(snapshot);
+    const bytes = Buffer.from(JSON.stringify(parsed), "utf8");
+    if (bytes.length <= MAX_VALUE_BYTES) {
+      await this.create(scope, "snapshots", snapshot.id, parsed, tx);
+      return;
+    }
+    const jsonChunks = Math.ceil(bytes.length / CHUNK_BYTES);
+    await this.create(scope, "snapshots", snapshot.id, { jsonChunks }, tx);
+    for (let index = 0; index < jsonChunks; index++) {
+      const start = index * CHUNK_BYTES;
+      const base64 = bytes.subarray(start, start + CHUNK_BYTES).toString("base64");
+      await this.create(scope, "snapshot-chunks", chunkKey(snapshot.id, index), { base64 }, tx);
+    }
   }
 
   async exportsForMonth(scope: TimeScope, month: string, tx?: TransactionContext) {
-    const [headers, chunks] = await Promise.all([
-      this.list(scope, `exports:${month}`, tx),
-      this.list(scope, `export-lines:${month}`, tx),
-    ]);
+    const headers = await this.list(scope, `exports:${month}`, tx);
+    const chunks = await this.list(scope, `export-lines:${month}`, tx);
     const lines = new Map<string, TimeExportLine[]>();
     for (const row of chunks) {
       const batchId = row.key.slice(0, row.key.lastIndexOf(":"));
-      lines.set(batchId, [...(lines.get(batchId) ?? []), ...ChunkSchema.parse(row.value).lines]);
+      const batchLines = lines.get(batchId) ?? [];
+      batchLines.push(...ChunkSchema.parse(row.value).lines);
+      lines.set(batchId, batchLines);
     }
     return headers.map((row) => assemble(row.value, lines.get(row.key) ?? []));
   }

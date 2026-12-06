@@ -9420,7 +9420,7 @@
       "returnedTitle": "Đã trả lại để chỉnh sửa",
       "returnedNoNote": "Người duyệt đã trả lại tháng này. Hãy kiểm tra giờ của bạn và yêu cầu điều chỉnh khi cần.",
       "changedTitle": "Đã thay đổi sau khi duyệt",
-      "changedHint": "Bản ghi đã thay đổi sau lần duyệt gần nhất. Hãy xem lại và phê duyệt lại tháng này; lần xuất tiếp theo sẽ có các dòng chênh lệch.",
+      "changedHint": "Bản ghi đã thay đổi sau lần duyệt gần nhất. Hãy xem lại và phê duyệt lại tháng này.",
       "changedHintSelf": "Thời gian của bạn đã thay đổi sau khi duyệt. Người duyệt cần phê duyệt lại tháng này.",
       "blockedTitle": "Cần xử lý trước khi duyệt",
       "warningsTitle": "Xác nhận các cảnh báo này để phê duyệt",

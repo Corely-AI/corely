@@ -8,6 +8,7 @@ import {
   TimeSourceViewSchema,
   TimeStaffLinkResultSchema,
   TimeStaffOverviewSchema,
+  TimeStaffMonthViewSchema,
   TimeSyncResultSchema,
   type DecideTimeCorrection,
   type RequestTimeCorrection,
@@ -43,7 +44,7 @@ export function createWorkingTimeClient(workspaceId: string) {
       return TimeMonthViewSchema.parse(await get(`/time/me${monthQuery(month)}`, signal));
     },
     async staffMonth(staffId: string, month: string | undefined, signal?: AbortSignal) {
-      return TimeMonthViewSchema.parse(
+      return TimeStaffMonthViewSchema.parse(
         await get(`/time/staff/${encodeURIComponent(staffId)}${monthQuery(month)}`, signal)
       );
     },

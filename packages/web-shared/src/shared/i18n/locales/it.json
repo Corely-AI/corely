@@ -8392,7 +8392,7 @@
       "returnedTitle": "Restituito per modifiche",
       "returnedNoNote": "Un revisore ha restituito questo mese. Controlla i tuoi orari e richiedi correzioni dove necessario.",
       "changedTitle": "Modificato dopo l'approvazione",
-      "changedHint": "Alcuni record sono cambiati dopo l'ultima approvazione. Verifica e approva di nuovo il mese; la prossima esportazione conterrà righe di rettifica.",
+      "changedHint": "Alcuni record sono cambiati dopo l'ultima approvazione. Verifica e approva di nuovo il mese.",
       "changedHintSelf": "Il tuo tempo è cambiato dopo l'approvazione. Un revisore deve approvare di nuovo il mese.",
       "blockedTitle": "Da risolvere prima dell'approvazione",
       "warningsTitle": "Conferma queste segnalazioni per approvare",

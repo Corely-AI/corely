@@ -31,8 +31,13 @@ const interval = (value: TimeInterval): TimeInterval => ({
   type: value.type,
 });
 
-const decisionOrder = (left: TimeCorrection, right: TimeCorrection) =>
-  (left.decidedAt ?? "").localeCompare(right.decidedAt ?? "") || left.id.localeCompare(right.id);
+export function decisionOrder(left: TimeCorrection, right: TimeCorrection) {
+  return (
+    (left.decisionSequence ?? 0) - (right.decisionSequence ?? 0) ||
+    (left.decidedAt ?? "").localeCompare(right.decidedAt ?? "") ||
+    left.id.localeCompare(right.id)
+  );
+}
 
 /**
  * Effective record = latest source revision (or an approved added interval) with every
@@ -100,8 +105,21 @@ export function deriveEffectiveRecords(
   }
   for (const [id, correction] of lastApplied) {
     const target = result.get(id);
-    const revision = target?.record?.revisions[target.record.revisions.length - 1].revision;
-    if (target && revision && (correction.basedOnRevision ?? revision) < revision) {
+    const basedOn = target?.record?.revisions.find(
+      (item) => item.revision === correction.basedOnRevision
+    );
+    const current = target?.record?.revisions.at(-1);
+    if (
+      target &&
+      current &&
+      correction.basedOnRevision !== null &&
+      current.revision > correction.basedOnRevision &&
+      (!basedOn ||
+        Date.parse(basedOn.startAt) !== Date.parse(current.startAt) ||
+        (basedOn.endAt === null ? null : Date.parse(basedOn.endAt)) !==
+          (current.endAt === null ? null : Date.parse(current.endAt)) ||
+        basedOn.type !== current.type)
+    ) {
       target.reviewRequired = true;
     }
   }

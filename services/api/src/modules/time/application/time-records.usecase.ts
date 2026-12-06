@@ -3,8 +3,10 @@ import {
   TimeMonthQuerySchema,
   type TimeMonthView,
   type TimeStaffOverview,
+  type TimeStaffMonthView,
 } from "@corely/contracts";
 import { CLOCK_PORT_TOKEN, type ClockPort, type UseCaseContext } from "@corely/kernel";
+import { evaluatePeriod } from "../domain/time-period";
 import { monthOf } from "../domain/time-zone";
 import {
   deriveEffectiveRecords,
@@ -23,6 +25,7 @@ import {
   TIME_SOURCE_CONNECTION,
   type TimeSourceConnectionPort,
 } from "./ports/time-source-connection.port";
+import { TimePeriodsUseCase } from "./time-periods.usecase";
 import { freshnessOf, monthView } from "./time-views";
 
 /** Read models: the employee's own month and the reviewer's staff overview/detail. */
@@ -32,27 +35,37 @@ export class TimeRecordsUseCase {
     private readonly access: TimeAccessService,
     @Inject(TIME_REPOSITORY) private readonly repo: TimeRepositoryPort,
     @Inject(TIME_SOURCE_CONNECTION) private readonly connections: TimeSourceConnectionPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly periods: TimePeriodsUseCase
   ) {}
 
   async myMonth(query: unknown, ctx: UseCaseContext): Promise<TimeMonthView> {
     const auth = await this.access.authorize(ctx, [P.selfRead]);
     const staff = await this.access.ownStaff(auth);
-    return this.month(auth, staff, query, {
+    const { details } = await this.month(auth, staff, query, {
       canCorrect: auth.can(P.selfCorrect),
-      // The requester always sees their own reasons and decision notes.
-      showPrivate: () => true,
+      showPrivate: (correction) =>
+        auth.can(P.correctionsReview) || correction.requestedBy === auth.userId,
     });
+    return details;
   }
 
-  async staffMonth(staffId: string, query: unknown, ctx: UseCaseContext): Promise<TimeMonthView> {
+  async staffMonth(
+    staffId: string,
+    query: unknown,
+    ctx: UseCaseContext
+  ): Promise<TimeStaffMonthView> {
     const auth = await this.access.authorize(ctx, [P.recordsRead]);
     const staff = await this.access.staffMember(auth.scope, staffId);
     const reviewer = auth.can(P.correctionsReview);
-    return this.month(auth, staff, query, {
+    const { details, effective, views, corrections } = await this.month(auth, staff, query, {
       canCorrect: false,
       showPrivate: (correction) => reviewer || correction.requestedBy === auth.userId,
     });
+    const { month, timeZone } = details;
+    const evaluation = evaluatePeriod({ staffId, month, timeZone, effective, views, corrections });
+    const period = await this.periods.staffReview(auth, staffId, month, { timeZone, evaluation });
+    return { ...details, period };
   }
 
   async overview(query: unknown, ctx: UseCaseContext): Promise<TimeStaffOverview> {
@@ -123,7 +136,7 @@ export class TimeRecordsUseCase {
       canCorrect: boolean;
       showPrivate: Parameters<typeof monthView>[0]["showPrivate"];
     }
-  ): Promise<TimeMonthView> {
+  ) {
     const { month: requested } = TimeMonthQuerySchema.parse(query ?? {});
     const timeZone = await this.access.timeZone(auth.scope);
     const now = this.clock.now();
@@ -136,17 +149,20 @@ export class TimeRecordsUseCase {
       this.connections.get(auth.scope.tenantId, auth.scope.workspaceId),
     ]);
     const records = await staffWindowRecords(this.repo, auth.scope, staff.id, window, corrections);
-    return monthView({
+    const effective = deriveEffectiveRecords(records, corrections);
+    const views = evaluateRecords(effective, timeZone);
+    const details = monthView({
       staff: { id: staff.id, displayName: staff.displayName },
       month,
       timeZone,
       linked: links.some((link) => link.staffId === staff.id),
-      records,
+      views,
       corrections,
       freshness: freshnessOf(connection, state),
       canCorrect: options.canCorrect,
       showPrivate: options.showPrivate,
       now: now.toISOString(),
     });
+    return { details, effective, views, corrections };
   }
 }

@@ -8397,7 +8397,7 @@
       "returnedTitle": "Zwrócono do poprawy",
       "returnedNoNote": "Osoba weryfikująca zwróciła ten miesiąc. Sprawdź swoje godziny i w razie potrzeby złóż wnioski o korektę.",
       "changedTitle": "Zmieniono po zatwierdzeniu",
-      "changedHint": "Wpisy zmieniły się po ostatnim zatwierdzeniu. Sprawdź i ponownie zatwierdź miesiąc; następny eksport będzie wtedy zawierał wiersze wyrównania.",
+      "changedHint": "Wpisy zmieniły się po ostatnim zatwierdzeniu. Sprawdź i ponownie zatwierdź miesiąc.",
       "changedHintSelf": "Twój czas zmienił się po zatwierdzeniu. Osoba weryfikująca musi ponownie zatwierdzić miesiąc.",
       "blockedTitle": "Do rozwiązania przed zatwierdzeniem",
       "warningsTitle": "Potwierdź te oznaczenia, aby zatwierdzić",

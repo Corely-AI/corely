@@ -41,6 +41,7 @@ import { TimePeriodsController } from "../adapters/http/time-periods.controller"
 import {
   ClockifyRequestError,
   type ClockifyClientPort,
+  type ClockifyCredentials,
   type ClockifyFailureKind,
 } from "../application/ports/clockify-client.port";
 import { ExtTimeRepositoryAdapter } from "../infrastructure/ext-time-repository.adapter";
@@ -50,9 +51,16 @@ import { TimeSourcesController } from "../adapters/http/time-sources.controller"
 import type { SourceEntry } from "../domain/source-import";
 
 const url = process.env.TIME_TEST_DATABASE_URL;
-export const timeTestsEnabled =
-  !!url && /^postgres(?:ql)?:\/\/[^/]+\/time_test_[a-z0-9_]+(?:\?.*)?$/.test(url);
-export const timeTestDatabaseUrl = url;
+const database = url && URL.canParse(url) ? new URL(url) : null;
+const databaseName =
+  database &&
+  ["postgres:", "postgresql:"].includes(database.protocol) &&
+  database.hostname &&
+  /^\/time_test_[a-z0-9_]+$/.test(database.pathname)
+    ? database.pathname.slice(1)
+    : null;
+export const timeTestsEnabled = databaseName !== null;
+export const timeTestDatabaseUrl = databaseName ? url : undefined;
 
 /** In-memory Clockify double serving synthetic entries; never calls the network. */
 export class FakeClockify implements ClockifyClientPort {
@@ -63,15 +71,21 @@ export class FakeClockify implements ClockifyClientPort {
   incomplete = new Set<string>();
   delayMs = 0;
   entryCalls = 0;
-  async listUsers() {
+  beforeEntries?: () => Promise<void>;
+  lastEntryCredentials: ClockifyCredentials | null = null;
+  lastUserCredentials: ClockifyCredentials | null = null;
+  async listUsers(credentials: ClockifyCredentials) {
+    this.lastUserCredentials = credentials;
     const failure = this.failures.get("*");
     if (failure) {
       throw new ClockifyRequestError(failure, null);
     }
     return this.users;
   }
-  async listEntries(_credentials: unknown, userId: string) {
+  async listEntries(credentials: ClockifyCredentials, userId: string) {
     this.entryCalls += 1;
+    this.lastEntryCredentials = credentials;
+    await this.beforeEntries?.();
     if (this.delayMs) {
       await new Promise((resolve) => setTimeout(resolve, this.delayMs));
     }
@@ -109,6 +123,12 @@ const isWriteConflict = (error: unknown) =>
  * database in parallel. Setup is retried with fresh synthetic tenants; assertions never are.
  */
 export async function timeFixture(prisma: PrismaService) {
+  const [target] = await prisma.$queryRaw<
+    { database: string }[]
+  >`SELECT current_database() AS database`;
+  if (!databaseName || target?.database !== databaseName) {
+    throw new Error("Time tests require the configured disposable database");
+  }
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await createTimeFixture(prisma);
@@ -197,7 +217,6 @@ async function createTimeFixture(prisma: PrismaService) {
     timeZone: async () => timeZone,
   });
   const clockify = new FakeClockify();
-  const records = new TimeRecordsUseCase(access, repo, connections, clock);
   const periodRepo = new ExtTimePeriodRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
   const periodState = new TimePeriodStateService(
     access,
@@ -216,7 +235,16 @@ async function createTimeFixture(prisma: PrismaService) {
     f.outbox,
     clock
   );
-  const exportsUseCase = new TimeExportsUseCase(access, repo, periodRepo, f.audit, f.outbox, clock);
+  const records = new TimeRecordsUseCase(access, repo, connections, clock, periods);
+  const exportsUseCase = new TimeExportsUseCase(
+    access,
+    repo,
+    periodRepo,
+    f.audit,
+    f.outbox,
+    clock,
+    periodState
+  );
   const corrections = new TimeCorrectionsUseCase(
     access,
     repo,

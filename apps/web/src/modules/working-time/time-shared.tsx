@@ -4,6 +4,7 @@ import { Alert, AlertDescription, Badge, Button, Card, CardContent } from "@core
 import type { TimeCorrectionView, TimeFreshness } from "@corely/contracts";
 import {
   formatClock,
+  instantToWallTime,
   formatDateTime,
   formatMonth,
   formatWorkDate,
@@ -100,12 +101,25 @@ export function CorrectionSummary({
   timeZone: string;
 }) {
   const { t } = useTranslation();
-  const range = (value: TimeCorrectionView["proposed"]) =>
-    value
-      ? `${formatClock(value.startAt, locale, timeZone)}–${
-          value.endAt ? formatClock(value.endAt, locale, timeZone) : t("workingTime.running")
-        } · ${t(typeKey(value.type))}`
-      : t("workingTime.voidValue");
+  const day = (instant: string) => instantToWallTime(instant, timeZone).slice(0, 10);
+  const showDates =
+    correction.original &&
+    correction.proposed &&
+    day(correction.original.startAt) !== day(correction.proposed.startAt);
+  const range = (value: TimeCorrectionView["proposed"]) => {
+    if (!value) {
+      return t("workingTime.voidValue");
+    }
+    const start = showDates
+      ? formatDateTime(value.startAt, locale, timeZone)
+      : formatClock(value.startAt, locale, timeZone);
+    const end = value.endAt
+      ? day(value.endAt) !== day(value.startAt)
+        ? formatDateTime(value.endAt, locale, timeZone)
+        : formatClock(value.endAt, locale, timeZone)
+      : t("workingTime.running");
+    return `${start}–${end} · ${t(typeKey(value.type))}`;
+  };
   return (
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-2">

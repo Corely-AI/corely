@@ -115,6 +115,63 @@ export class TimePeriodStateService {
   }
 
   /**
+   * The zone is a tenant setting read from outside Time. Reconcile stale, unexported approvals
+   * when they are read, without requiring a source or correction write.
+   */
+  async reconcileZone(scope: TimeScope, periods: TimePeriod[], timeZone: string) {
+    const approved = periods.filter((period) => period.status === "approved");
+    const approvalId = (period: TimePeriod) =>
+      snapshotId(period.staffId, period.month, period.latestApprovalVersion);
+    const exported = await this.periods.exportedBatchIds(scope, approved.map(approvalId));
+    const mismatched: TimePeriod[] = [];
+    for (const period of approved) {
+      const id = approvalId(period);
+      if (exported.has(id)) {
+        continue;
+      }
+      const snapshot = await this.periods.snapshot(scope, id);
+      if (snapshot && snapshot.content.timeZone !== timeZone) {
+        mismatched.push(period);
+      }
+    }
+    if (mismatched.length === 0) {
+      return periods;
+    }
+    const refreshed = await this.repo.transaction(scope, async (tx) => {
+      const currentZone = await this.access.timeZone(scope);
+      const result = new Map<string, TimePeriod>();
+      for (const candidate of mismatched) {
+        const period = await this.periods.period(scope, candidate.staffId, candidate.month, tx);
+        if (!period) {
+          continue;
+        }
+        let next = period;
+        if (period.status === "approved") {
+          const id = approvalId(period);
+          const snapshot = await this.periods.snapshot(scope, id, tx);
+          const covered = await this.periods.exportedBatchIds(scope, [id], tx);
+          if (snapshot && snapshot.content.timeZone !== currentZone && !covered.has(id)) {
+            next =
+              reopenIfChanged(
+                period,
+                { hash: snapshot.snapshotHash, timeZone: snapshot.content.timeZone },
+                { hash: snapshot.snapshotHash, timeZone: currentZone },
+                "timeZoneChanged",
+                { actorUserId: null, now: this.clock.now().toISOString() }
+              ) ?? period;
+            if (next !== period) {
+              await this.persistReopening(scope, next, id, "timeZoneChanged", { userId: null }, tx);
+            }
+          }
+        }
+        result.set(candidate.id, next);
+      }
+      return result;
+    });
+    return periods.map((period) => refreshed.get(period.id) ?? period);
+  }
+
+  /**
    * After an approved correction or a provider sync, reopen approved periods whose content no
    * longer matches their latest approval snapshot. Only the months a change can affect are
    * evaluated (see `affectedMonths`): the changed records' old and new starts and the starts of
@@ -171,42 +228,57 @@ export class TimePeriodStateService {
             hash: snapshot?.snapshotHash ?? "",
             timeZone: snapshot?.content.timeZone ?? timeZone,
           },
-          { hash: evaluation.contentHash, timeZone },
+          {
+            hash: evaluation.contentHash,
+            timeZone,
+            needsReview: evaluation.blockers.some((blocker) => blocker.code === "reviewRequired"),
+          },
           reason,
           { actorUserId: actor.userId, now: this.clock.now().toISOString() }
         );
         if (!next) {
           continue;
         }
-        await this.periods.savePeriod(scope, next, tx);
-        const metadata = periodMetadata(next, {
-          reasonCode: next.history.at(-1)?.reasonCode ?? reason,
-          snapshotId: id,
-        });
-        await this.audit.log(
-          {
-            tenantId: scope.tenantId,
-            userId: actor.userId ?? "system",
-            action: "time.period.reopened",
-            entityType: "TimePeriod",
-            entityId: next.id,
-            metadata,
-          },
-          tx
-        );
-        await this.outbox.enqueue(
-          {
-            tenantId: scope.tenantId,
-            eventType: "time.period.reopened",
-            payload: metadata,
-            correlationId: actor.correlationId,
-          },
-          tx
-        );
+        await this.persistReopening(scope, next, id, reason, actor, tx);
         reopened.push(next);
       }
     }
     return reopened;
+  }
+
+  private async persistReopening(
+    scope: TimeScope,
+    next: TimePeriod,
+    snapshot: string,
+    reason: TimePeriodReopenReason,
+    actor: { userId: string | null; correlationId?: string },
+    tx: TransactionContext
+  ) {
+    await this.periods.savePeriod(scope, next, tx);
+    const metadata = periodMetadata(next, {
+      reasonCode: next.history.at(-1)?.reasonCode ?? reason,
+      snapshotId: snapshot,
+    });
+    await this.audit.log(
+      {
+        tenantId: scope.tenantId,
+        userId: actor.userId ?? "system",
+        action: "time.period.reopened",
+        entityType: "TimePeriod",
+        entityId: next.id,
+        metadata,
+      },
+      tx
+    );
+    await this.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: "time.period.reopened",
+        payload: metadata,
+        correlationId: actor.correlationId,
+      },
+      tx
+    );
   }
 }
 

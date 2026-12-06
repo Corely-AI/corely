@@ -219,6 +219,7 @@ describe.skipIf(!timeTestsEnabled)(
       });
       expect(fixed.body.status).toBe("active");
       expect((await f.http("post", "/time/sources/clockify/sync")).body.status).toBe("completed");
+      expect(f.clockify.lastEntryCredentials?.apiKey).toBe("synthetic-clockify-key-0002");
     });
 
     it("denies source management without permission and across tenants and workspaces", async () => {

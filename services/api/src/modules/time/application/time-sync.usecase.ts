@@ -107,8 +107,8 @@ export class TimeSyncUseCase {
       const window = input.month
         ? monthWindow(input.month, input.month, timeZone)
         : defaultSyncWindow(nowMs, timeZone);
-      const { fetched, failure, connectionId } = await this.read(scope, window);
-      return await this.apply(ctx, scope, started.syncId, window, fetched, failure, connectionId, {
+      const read = await this.read(scope, window);
+      return await this.apply(ctx, scope, started.syncId, window, read, {
         commandKey,
         fingerprint,
       });
@@ -123,11 +123,11 @@ export class TimeSyncUseCase {
     const connection = await this.connections.get(scope.tenantId, scope.workspaceId);
     if (!connection || connection.status !== "active") {
       const failure: TimeSyncError = connection?.status === "invalid" ? "auth" : "not_configured";
-      return { fetched, failure, connectionId: connection?.id ?? null };
+      return { fetched, failure, generation: connection?.generation ?? null };
     }
     const apiKey = await this.connections.apiKey(scope.tenantId, scope.workspaceId, connection.id);
     if (!apiKey || !connection.clockifyWorkspaceId) {
-      return { fetched, failure: "not_configured" as const, connectionId: connection.id };
+      return { fetched, failure: "not_configured" as const, generation: connection.generation };
     }
     const credentials = {
       apiKey,
@@ -154,13 +154,12 @@ export class TimeSyncUseCase {
         failure = error.kind;
         if (error.kind === "auth") {
           // A revoked key stops syncing; already imported records are kept unchanged.
-          await this.connections.markInvalid(scope.tenantId, scope.workspaceId, connection.id);
           fetched.length = 0;
         }
         break;
       }
     }
-    return { fetched, failure, connectionId: connection.id };
+    return { fetched, failure, generation: connection.generation };
   }
 
   private async apply(
@@ -168,9 +167,7 @@ export class TimeSyncUseCase {
     scope: TimeScope,
     syncId: string,
     window: { from: string; to: string },
-    fetched: Fetched[],
-    failure: TimeSyncError | null,
-    connectionId: string | null,
+    { fetched, failure, generation }: Awaited<ReturnType<TimeSyncUseCase["read"]>>,
     identity: { commandKey: string; fingerprint: string }
   ): Promise<TimeSyncResult> {
     return this.repo.transaction(scope, async (tx) => {
@@ -181,7 +178,14 @@ export class TimeSyncUseCase {
       }
       const now = this.clock.now().toISOString();
       const links = await this.repo.links(scope, tx);
-      const connection = await this.connections.get(scope.tenantId, scope.workspaceId);
+      const connection = await this.connections.get(scope.tenantId, scope.workspaceId, tx);
+      if ((connection?.generation ?? null) !== generation) {
+        throw new ConflictException("The Clockify connection changed; start a new sync");
+      }
+      if (failure === "auth" && connection?.status === "active") {
+        await this.connections.markInvalid(scope.tenantId, scope.workspaceId, connection.id, tx);
+      }
+      const connectionId = connection?.id ?? null;
       const counts = { created: 0, revised: 0, unchanged: 0, removed: 0, restored: 0 };
       let usersRead = 0,
         unsupported = 0,
@@ -190,7 +194,11 @@ export class TimeSyncUseCase {
       for (const item of fetched) {
         const current = links.find((link) => link.staffId === item.link.staffId);
         // Skip a user whose link changed while the provider was being read.
-        if (!current || current.providerUserId !== item.link.providerUserId || !connection) {
+        if (
+          !current ||
+          current.providerUserId !== item.link.providerUserId ||
+          connection?.status !== "active"
+        ) {
           continue;
         }
         // Bounded: records of this provider user starting in the window, plus fetched entries
@@ -210,6 +218,7 @@ export class TimeSyncUseCase {
           tx
         );
         const existing = [...inWindow, ...moved];
+        const existingById = new Map(existing.map((record) => [record.id, record]));
         const result = importUserEntries(existing, item.entries, {
           workspaceId: scope.workspaceId,
           connectionId: connection.id,
@@ -224,10 +233,19 @@ export class TimeSyncUseCase {
         });
         incomplete ||= !item.complete;
         for (const record of result.changed) {
+          const before = existingById.get(record.id);
+          if (before && before.staffId !== record.staffId) {
+            const corrections = await this.repo.correctionsForStaff(scope, before.staffId, tx);
+            if (
+              corrections.some((item) => item.recordId === record.id && item.status !== "rejected")
+            ) {
+              throw new ConflictException(
+                "A linked record has corrections and cannot be reassigned"
+              );
+            }
+          }
           await this.repo.saveRecord(scope, record, tx);
-          // Locate the change by the old and new start; include the previous owner too, since a
-          // relinked entry leaves that staff member's month.
-          const before = existing.find((value) => value.id === record.id);
+          // A relinked entry leaves the previous staff member's month.
           const startOf = (value: TimeRecord) =>
             value.revisions[value.revisions.length - 1].startAt;
           const instants = [startOf(record), ...(before ? [startOf(before)] : [])];
@@ -306,7 +324,7 @@ export class TimeSyncUseCase {
         },
         tx
       );
-      if (counts.created + counts.revised + counts.removed + counts.restored > 0) {
+      if (changes.length > 0) {
         await this.outbox.enqueue(
           {
             tenantId: scope.tenantId,

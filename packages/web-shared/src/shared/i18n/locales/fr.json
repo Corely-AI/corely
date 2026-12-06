@@ -8392,7 +8392,7 @@
       "returnedTitle": "Renvoyée pour modification",
       "returnedNoNote": "Un valideur a renvoyé ce mois. Vérifiez vos heures et demandez des corrections si nécessaire.",
       "changedTitle": "Modifiée après approbation",
-      "changedHint": "Des enregistrements ont changé après la dernière approbation. Vérifiez et approuvez à nouveau le mois ; le prochain export contiendra alors des lignes d'ajustement.",
+      "changedHint": "Des enregistrements ont changé après la dernière approbation. Vérifiez et approuvez à nouveau le mois.",
       "changedHintSelf": "Votre temps a changé après l'approbation. Un valideur doit approuver à nouveau le mois.",
       "blockedTitle": "À résoudre avant l'approbation",
       "warningsTitle": "Confirmez ces alertes pour approuver",

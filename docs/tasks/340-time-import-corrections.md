@@ -103,10 +103,18 @@ horizontal overflow.
 The shell's navigation in these screenshots comes from the shared invoice fixture, so Time menu
 entries are not shown there; the manifest menus are covered by the API manifest.
 
+## PR #692 review follow-up
+
+Unchanged correction endpoints retain the original Clockify instants, including seconds and
+the offset during a repeated hour. Nonexistent wall times are rejected. The synthetic browser
+journey exercised the employee and reviewer flows at desktop and mobile widths.
+[Correction dialog, English desktop](340-assets/review-correction-dialog-desktop.png).
+
 ## Impact and remaining work
 
 - Additive enum migration; Time is disabled by default per tenant. Rollback: disable the app;
-  `ext.kv` rows under module `time` can be removed without affecting other modules.
+  keep the `ext.kv` rows under module `time` so re-enabling retains staff links, corrections and
+  review decisions. Clockify sync can only restore current provider entries.
 - Outbox events `time.correction.decided` and `time.records.synced` have no consumer yet; like
   `people.absence.changed`, the poller records them as unhandled until TIME-03 adds handlers.
 - Open: live Clockify proof (see [TIME-01](339-time-recording-decision.md#live-provider-proof-open)),

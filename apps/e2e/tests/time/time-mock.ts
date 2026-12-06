@@ -231,9 +231,9 @@ export class TimeApiState {
       workedSeconds: days.reduce((sum, day) => sum + day.workedSeconds, 0),
       breakSeconds: days.reduce((sum, day) => sum + day.breakSeconds, 0),
       days,
-      corrections: this.corrections.map((item) =>
-        privateReasons ? item : { ...item, reason: null, decisionNote: null }
-      ),
+      corrections: this.corrections
+        .filter((item) => item.workDate?.startsWith(month))
+        .map((item) => (privateReasons ? item : { ...item, reason: null, decisionNote: null })),
       freshness: this.freshness,
       canCorrect: true,
       evaluatedAt: syncedAt,
@@ -313,7 +313,12 @@ async function handle(route: Route, state: TimeApiState, role: Role) {
     return route.fulfill({ status: 201, json: correction });
   }
   if (path === "/time/staff/staff-ada") {
-    return route.fulfill({ json: state.month(month, true) });
+    return route.fulfill({
+      json: {
+        ...state.month(month, true),
+        period: state.periods.view("staff-ada", month, role === "staff"),
+      },
+    });
   }
   if (path === "/time/staff") {
     const view = state.month(month, true);
@@ -402,6 +407,9 @@ async function handle(route: Route, state: TimeApiState, role: Role) {
     return route.fulfill({ json: { staffId: link[1], link: state.links.get(link[1]) ?? null } });
   }
   if (path === "/time/sources/clockify/sync") {
+    if (method !== "POST") {
+      return route.fulfill({ status: 405 });
+    }
     const limited = state.failures.has("sync:rate_limited");
     state.lastSync = {
       status: limited ? "partial" : "completed",

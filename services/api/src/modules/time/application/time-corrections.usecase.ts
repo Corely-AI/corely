@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   DecideTimeCorrectionSchema,
   RequestTimeCorrectionSchema,
+  TimeCorrectionSchema,
   type TimeCorrection,
   type TimeCorrectionInbox,
   type TimeCorrectionView,
@@ -79,6 +80,15 @@ export class TimeCorrectionsUseCase {
             : (deriveEffectiveRecords(records, corrections).find(
                 (record) => record.id === input.recordId
               ) ?? null);
+        if (target?.record) {
+          const userId = target.record.providerUserId;
+          const links = await this.repo.links(auth.scope, tx);
+          if (links.some((link) => link.providerUserId === userId && link.staffId !== staff.id)) {
+            throw new ConflictException(
+              "The source record is being reassigned to another staff member"
+            );
+          }
+        }
         const correction = requestCorrection(input, target, {
           id: randomUUID(),
           workspaceId: auth.scope.workspaceId,
@@ -99,12 +109,7 @@ export class TimeCorrectionsUseCase {
           },
           tx
         );
-        await this.repo.saveReplay(
-          auth.scope,
-          commandKey,
-          { fingerprint, result: { correctionId: correction.id } },
-          tx
-        );
+        await this.repo.saveReplay(auth.scope, commandKey, { fingerprint, result: correction }, tx);
         return correctionView(correction, staff.displayName, timeZone, true);
       });
     } catch (error) {
@@ -174,6 +179,14 @@ export class TimeCorrectionsUseCase {
           if (target.voided) {
             throw new ConflictException("The record was voided; reload before deciding");
           }
+          decided.decisionSequence =
+            corrections.reduce(
+              (latest, correction) =>
+                correction.recordId === decided.recordId
+                  ? Math.max(latest, correction.decisionSequence ?? 0)
+                  : latest,
+              0
+            ) + 1;
         }
         await this.repo.saveCorrection(auth.scope, decided, tx);
         if (decided.status === "approved") {
@@ -215,12 +228,7 @@ export class TimeCorrectionsUseCase {
           },
           tx
         );
-        await this.repo.saveReplay(
-          auth.scope,
-          commandKey,
-          { fingerprint, result: { correctionId: decided.id } },
-          tx
-        );
+        await this.repo.saveReplay(auth.scope, commandKey, { fingerprint, result: decided }, tx);
         return correctionView(decided, member.displayName, timeZone, true);
       });
     } catch (error) {
@@ -268,8 +276,15 @@ export class TimeCorrectionsUseCase {
     if (!replay) {
       return null;
     }
+    if (replay.fingerprint !== fingerprint) {
+      throw new ConflictException("Idempotency key already used");
+    }
+    const stored = TimeCorrectionSchema.safeParse(replay.result);
+    if (stored.success) {
+      return stored.data;
+    }
     const correctionId = replayResult(replay.result);
-    if (replay.fingerprint !== fingerprint || !correctionId) {
+    if (!correctionId) {
       throw new ConflictException("Idempotency key already used");
     }
     const correction = await this.repo.correction(scope, correctionId, tx);

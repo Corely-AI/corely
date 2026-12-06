@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  correctionInstant,
   formatDuration,
   instantToWallTime,
   shiftMonth,
@@ -12,6 +13,15 @@ describe("working-time format helpers", () => {
     expect(wallTimeToInstant("2026-10-26T09:00", "Europe/Berlin")).toBe("2026-10-26T08:00:00.000Z");
     expect(wallTimeToInstant("2026-11-02T23:30", "Europe/Berlin")).toBe("2026-11-02T22:30:00.000Z");
     expect(wallTimeToInstant("not a time", "Europe/Berlin")).toBeNull();
+  });
+
+  it("rejects a DST gap and preserves an unchanged second occurrence with seconds", () => {
+    expect(wallTimeToInstant("2026-03-29T02:30", "Europe/Berlin")).toBeNull();
+    const stored = "2026-10-25T01:30:45.123Z";
+    expect(correctionInstant("2026-10-25T02:30", "Europe/Berlin", stored)).toBe(stored);
+    expect(correctionInstant("2026-10-25T03:30", "Europe/Berlin", stored)).toBe(
+      "2026-10-25T02:30:00.000Z"
+    );
   });
 
   it("round-trips instants to datetime-local values in the workspace time zone", () => {

@@ -31,12 +31,13 @@ export function formatDelta(seconds: number, signed: boolean) {
 function BatchLines({
   batch,
   sequences,
+  lineNumbers,
 }: {
   batch: TimeExportBatch;
   sequences: Map<string, number>;
+  lineNumbers: Map<string, number>;
 }) {
   const { t, i18n } = useTranslation();
-  const lineNo = (id: string | null) => (id ? Number(id.slice(-4)) : null);
   return (
     <div className="overflow-x-auto">
       <Table>
@@ -79,7 +80,9 @@ function BatchLines({
                           : "workingTime.exports.adjustsBatch",
                         {
                           batch: sequences.get(line.adjustsBatchId) ?? "?",
-                          line: lineNo(line.adjustsLineId),
+                          line: line.adjustsLineId
+                            ? (lineNumbers.get(line.adjustsLineId) ?? "?")
+                            : null,
                         }
                       )
                     : "—"}
@@ -108,6 +111,9 @@ export function ExportBatches({
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState<string | null>(batches[0]?.id ?? null);
   const sequences = new Map(batches.map((batch) => [batch.id, batch.sequence]));
+  const lineNumbers = new Map(
+    batches.flatMap((batch) => batch.lines.map((line) => [line.lineId, line.lineNo] as const))
+  );
   return (
     <div className="space-y-3">
       {downloadFailed && (
@@ -169,7 +175,7 @@ export function ExportBatches({
             </div>
             {open === batch.id &&
               (batch.lines.length > 0 ? (
-                <BatchLines batch={batch} sequences={sequences} />
+                <BatchLines batch={batch} sequences={sequences} lineNumbers={lineNumbers} />
               ) : (
                 <p className="text-sm text-muted-foreground">{t("workingTime.exports.noLines")}</p>
               ))}

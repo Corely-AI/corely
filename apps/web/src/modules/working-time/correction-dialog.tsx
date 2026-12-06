@@ -20,7 +20,7 @@ import {
   Label,
   Textarea,
 } from "@corely/ui";
-import { ENTRY_TYPES, instantToWallTime, typeKey, wallTimeToInstant } from "./working-time-format";
+import { ENTRY_TYPES, correctionInstant, instantToWallTime, typeKey } from "./working-time-format";
 
 export const selectClass =
   "flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -65,8 +65,8 @@ export function CorrectionDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const startAt = wallTimeToInstant(start, timeZone);
-    const endAt = wallTimeToInstant(end, timeZone);
+    const startAt = correctionInstant(start, timeZone, record?.effective.startAt);
+    const endAt = correctionInstant(end, timeZone, record?.effective.endAt);
     const body =
       mode === "void"
         ? { kind: "void", recordId: record?.id, reason }

@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type { ClockifyRegion } from "@corely/contracts";
 
 export interface ClockifyConnection {
@@ -8,11 +9,16 @@ export interface ClockifyConnection {
   region: ClockifyRegion;
   hasSecret: boolean;
   updatedAt: string;
+  generation: string;
 }
 
 /** Time's view of its Clockify workspace connection, held by Integrations. */
 export interface TimeSourceConnectionPort {
-  get(tenantId: string, workspaceId: string): Promise<ClockifyConnection | null>;
+  get(
+    tenantId: string,
+    workspaceId: string,
+    tx?: TransactionContext
+  ): Promise<ClockifyConnection | null>;
   save(
     tenantId: string,
     workspaceId: string,
@@ -21,9 +27,15 @@ export interface TimeSourceConnectionPort {
       clockifyWorkspaceId: string;
       region: ClockifyRegion;
       apiKey?: string;
-    }
+    },
+    tx: TransactionContext
   ): Promise<ClockifyConnection>;
-  markInvalid(tenantId: string, workspaceId: string, connectionId: string): Promise<void>;
+  markInvalid(
+    tenantId: string,
+    workspaceId: string,
+    connectionId: string,
+    tx: TransactionContext
+  ): Promise<void>;
   apiKey(tenantId: string, workspaceId: string, connectionId: string): Promise<string | null>;
 }
 
