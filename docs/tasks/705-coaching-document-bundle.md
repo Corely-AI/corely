@@ -13,3 +13,5 @@ Chromium rendered the Backoffice route with synthetic API responses. The walkthr
 - [Rendered pages from a synthetic four-document bundle](705-assets/bundle-page-preview.png)
 
 The PDF tests check the original agreement bytes, document freshness and access for an expired, replaced, cross-workspace or different-booking grant.
+
+The connected API dependency-injection smoke test and concurrent paid Booking hold test passed on the combined branch with a migrated disposable PostgreSQL database. The browser walkthrough used fixtures for Stripe and email, so live provider delivery remains unverified.
