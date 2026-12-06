@@ -18,6 +18,9 @@ export interface CoachingPaymentProviderWebhookEvent {
   failureCode: string | null;
   failureMessage: string | null;
   refundedAmountCents: number | null;
+  amountCents?: number | null;
+  currency?: string | null;
+  providerAccount?: string | null;
   rawPayload: unknown;
 }
 

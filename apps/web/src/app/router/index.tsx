@@ -31,6 +31,9 @@ import { CORELY_APP_ORIGIN } from "../corely-app-origin";
 const SupplierInvoiceRequestPage = React.lazy(
   () => import("../../modules/purchasing/screens/supplier-invoice-request-page")
 );
+const PaidCoachingBookingPage = React.lazy(
+  () => import("../../modules/coaching-engagements/screens/PaidCoachingBookingPage")
+);
 
 // OpenBuk owns its branded layout and stylesheet in the shared web build.
 function OpenBukEntry() {
@@ -62,6 +65,14 @@ export const Router = () => (
   >
     <LegacyInvoiceObservation />
     <Routes>
+      <Route
+        path="/w/:workspaceSlug/coaching/:serviceId"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton />}>
+            <PaidCoachingBookingPage />
+          </React.Suspense>
+        }
+      />
       <Route path="/openbuk/*" element={<OpenBukEntry />} />
       {/* Root Route: Domain Mode Portfolio OR Dashboard Redirect */}
       <Route
