@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
-import type { OpenBukStudio, OpenBukTeamUpdate } from "@corely/contracts";
+import type { OpenBukSetup, OpenBukStudio, OpenBukTeamUpdate } from "@corely/contracts";
 import { Prisma, type BookingAvailabilityRule } from "@prisma/client";
 import type { PaidCoachingServiceMutation } from "../../application/paid-coaching-service-mutation";
 import type { StudioScope } from "../../application/ports/openbuk-repository.port";
@@ -123,4 +123,68 @@ export async function writeTeamRecords({
     }
     throw error;
   }
+}
+
+export async function writePrimaryStudioRecords({
+  client,
+  scope,
+  input,
+  serviceId,
+  staffId,
+  keepPrivate,
+}: {
+  client: Prisma.TransactionClient;
+  scope: StudioScope;
+  input: OpenBukSetup;
+  serviceId: string;
+  staffId: string;
+  keepPrivate: boolean;
+}) {
+  const service = {
+    name: input.serviceName,
+    durationMinutes: input.durationMinutes,
+    priceCents: input.priceCents,
+    currency: input.currency,
+    bufferBeforeMinutes: input.bufferBeforeMinutes,
+    bufferAfterMinutes: input.bufferAfterMinutes,
+  };
+  await client.bookingServiceOffering.upsert({
+    where: { id: serviceId, ...scope },
+    create: {
+      id: serviceId,
+      ...scope,
+      ...service,
+      isActive: !keepPrivate,
+      requiredResourceTypes: ["STAFF"],
+      requiredTags: [],
+    },
+    update: service,
+  });
+  await client.bookingResource.upsert({
+    where: { id: staffId, ...scope },
+    create: {
+      id: staffId,
+      ...scope,
+      name: input.staffName,
+      type: "STAFF",
+      capacity: 1,
+      tags: [],
+    },
+    update: { name: input.staffName },
+  });
+  await client.bookingAvailabilityRule.upsert({
+    where: { tenantId_resourceId: { tenantId: scope.tenantId, resourceId: staffId } },
+    create: {
+      tenantId: scope.tenantId,
+      resourceId: staffId,
+      timezone: input.timezone,
+      weeklySlots: input.weeklyHours,
+      blackouts: input.blockedTimes,
+    },
+    update: {
+      timezone: input.timezone,
+      weeklySlots: input.weeklyHours,
+      blackouts: input.blockedTimes,
+    },
+  });
 }

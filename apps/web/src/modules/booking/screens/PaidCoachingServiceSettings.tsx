@@ -165,7 +165,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   const selectedTemplate = form.register("signTemplateId");
   const templateId = form.watch("signTemplateId");
   const revision = form.watch("signTemplateRevision");
-  const revisions =
+  const revisions: readonly number[] =
     templates.data?.find((template) => template.templateId === templateId)?.revisions ?? [];
   const loadError = enabled && (policy.isError || resources.isError || templates.isError);
   const retrying = policy.isFetching || resources.isFetching || templates.isFetching;
