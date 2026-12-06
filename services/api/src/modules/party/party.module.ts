@@ -29,6 +29,7 @@ import {
   type IdempotencyStoragePort,
 } from "../../shared/ports/idempotency-storage.port";
 import { PartyApplication } from "./application/party.application";
+import { VerifiedCustomerLookup } from "./infrastructure/prisma/verified-customer-lookup";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { CUSTOMER_QUERY_PORT } from "./application/ports/customer-query.port";
 import { ArchiveCustomerUseCase } from "./application/use-cases/archive-customer/archive-customer.usecase";
@@ -64,6 +65,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
   ],
   controllers: [CustomersHttpController, PartyInternalController],
   providers: [
+    VerifiedCustomerLookup,
     PartyImportService,
     IdentityMergeService,
     { provide: IDENTITY_MERGE_REPO, useClass: PrismaIdentityMergeAdapter },
@@ -314,6 +316,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     },
   ],
   exports: [
+    VerifiedCustomerLookup,
     PartyImportService,
     IdentityMergeService,
     PartyCompanyService,

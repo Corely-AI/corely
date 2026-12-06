@@ -48,6 +48,7 @@ export interface CoachingPaymentProviderPort {
     amountCents?: number;
     reason?: string;
     idempotencyKey?: string;
+    refundRef?: string;
   }): Promise<{
     refundRef: string;
     refundedAmountCents: number | null;
