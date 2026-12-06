@@ -82,10 +82,8 @@ describe("client document allowlist", () => {
       filename: "preparation-answers.pdf",
     });
     expect(agreement.read).not.toHaveBeenCalled();
-    expect(documents.proxyDownload.execute).toHaveBeenCalledExactlyOnceWith(
-      { documentId: "prep" },
-      scope
-    );
+    expect(documents.proxyDownload.execute).toHaveBeenCalledTimes(1);
+    expect(documents.proxyDownload.execute).toHaveBeenCalledWith({ documentId: "prep" }, scope);
   });
 
   it("uses the current submitted document, skipping staff notes and an invoice belonging to another client", async () => {
