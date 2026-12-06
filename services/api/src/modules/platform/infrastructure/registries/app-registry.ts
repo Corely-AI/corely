@@ -2,6 +2,7 @@ import { tasksAppManifest } from "../../../tasks/tasks.manifest";
 import { requestsAppManifest } from "../../../requests/requests.manifest";
 import { knowledgeAppManifest } from "../../../knowledge/knowledge.manifest";
 import { peopleAppManifest } from "../../../people/people.manifest";
+import { shiftsAppManifest } from "../../../shifts/shifts.manifest";
 import { signAppManifest } from "../../../sign/sign.manifest";
 import { Injectable } from "@nestjs/common";
 import type { AppManifest } from "@corely/contracts";
@@ -131,6 +132,7 @@ export class AppRegistry implements AppRegistryPort {
     this.register(peopleAppManifest);
     this.register(tasksAppManifest);
     this.register(requestsAppManifest);
+    this.register(shiftsAppManifest);
     this.register(knowledgeAppManifest);
     this.register(signAppManifest);
     this.register(formsAppManifest);

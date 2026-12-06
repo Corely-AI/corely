@@ -35,7 +35,9 @@
     "completed": "Completed",
     "open": "Open",
     "reserved": "Reserved",
-    "unknownStatus": "Status unavailable"
+    "unknownStatus": "Status unavailable",
+    "shiftClaim": "Open shift claim",
+    "shiftSwap": "Shift swap"
   },
   "de": {
     "title": "Heute",
@@ -73,7 +75,9 @@
     "completed": "Abgeschlossen",
     "open": "Offen",
     "reserved": "Reserviert",
-    "unknownStatus": "Status nicht verfügbar"
+    "unknownStatus": "Status nicht verfügbar",
+    "shiftClaim": "Übernahme offener Schicht",
+    "shiftSwap": "Schichttausch"
   },
   "vi": {
     "title": "Hôm nay",
@@ -111,6 +115,8 @@
     "completed": "Đã hoàn thành",
     "open": "Đang mở",
     "reserved": "Đã đặt",
-    "unknownStatus": "Không có trạng thái"
+    "unknownStatus": "Không có trạng thái",
+    "shiftClaim": "Nhận ca trống",
+    "shiftSwap": "Đổi ca"
   }
 }

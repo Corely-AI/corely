@@ -1,0 +1,210 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
+import { publicationFixture, type PublicationFixture } from "./publication-fixture";
+import { retryWriteConflict, shiftsTestDatabase } from "./shifts-fixture";
+
+const url = shiftsTestDatabase();
+const at = (value: string) => new Date(value);
+// Monday 2026-12-07 in Europe/Berlin (UTC+1).
+const monday = (from: string, to: string): [Date, Date] => [
+  at(`2026-12-07T${from}:00Z`),
+  at(`2026-12-07T${to}:00Z`),
+];
+
+describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
+  let prisma: PrismaService;
+  let f: PublicationFixture;
+  let periodId: string;
+
+  const assertBookable = (resourceId: string, from: Date, to: Date) =>
+    prisma.$transaction((client) =>
+      f.bookingConstraint.assertAvailable(
+        f.tenantA,
+        f.workspaceA,
+        resourceId,
+        from,
+        to,
+        client as unknown as TransactionContext
+      )
+    );
+  const windows = (resourceId: string) =>
+    f.bookingWindows.windows(
+      f.scope,
+      resourceId,
+      at("2026-12-07T00:00:00Z"),
+      at("2026-12-08T00:00:00Z")
+    );
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url!;
+    prisma = new PrismaService();
+    await prisma.$connect();
+    f = await publicationFixture(prisma);
+    periodId = (await f.createPeriod()).id;
+    await f.addShift(periodId, {
+      date: "2026-12-07",
+      startTime: "09:00",
+      endTime: "13:00",
+      label: "Front desk",
+      staffId: f.lena.id,
+    });
+    await f.publish(periodId);
+  });
+
+  afterAll(async () => {
+    await f?.cleanup();
+    await prisma?.$disconnect();
+  });
+
+  it("leaves Booking unchanged under the default NONE policy", async () => {
+    expect((await f.settings.get(f.ctx())).bookingConstraint).toBe("NONE");
+    const people = await f.peopleWindows.windows(
+      f.scope,
+      f.resourceId,
+      at("2026-12-07T00:00:00Z"),
+      at("2026-12-08T00:00:00Z")
+    );
+    // Identical result object shape and values: the Shifts read path returns null and is ignored.
+    expect(await windows(f.resourceId)).toEqual(people);
+    expect(people).toEqual([
+      { startAt: "2026-12-07T07:00:00.000Z", endAt: "2026-12-07T19:00:00.000Z" },
+    ]);
+    expect(
+      await f.schedule.bookingWindows(f.scope, f.resourceId, ...monday("00:00", "23:00"))
+    ).toBeNull();
+    await expect(
+      assertBookable(f.resourceId, ...monday("15:00", "16:00"))
+    ).resolves.toBeUndefined();
+  });
+
+  it("restricts staff-linked resources to published shifts ∩ People windows under PUBLISHED_SHIFTS", async () => {
+    const updated = await f.setPolicy("PUBLISHED_SHIFTS");
+    expect(updated).toMatchObject({ bookingConstraint: "PUBLISHED_SHIFTS", version: 2 });
+    const audit = await prisma.auditLog.findFirst({
+      where: { tenantId: f.tenantA, action: "shifts.settings.updated" },
+    });
+    expect(JSON.parse(audit?.details ?? "{}")).toMatchObject({
+      previousBookingConstraint: "NONE",
+      bookingConstraint: "PUBLISHED_SHIFTS",
+    });
+    expect(await windows(f.resourceId)).toEqual([
+      { startAt: "2026-12-07T08:00:00.000Z", endAt: "2026-12-07T12:00:00.000Z" },
+    ]);
+    await expect(
+      assertBookable(f.resourceId, ...monday("09:00", "10:00"))
+    ).resolves.toBeUndefined();
+    await expect(assertBookable(f.resourceId, ...monday("11:30", "12:30"))).rejects.toThrow(
+      "Booking:StaffUnavailable"
+    );
+    await expect(assertBookable(f.resourceId, ...monday("15:00", "16:00"))).rejects.toThrow(
+      "Booking:StaffUnavailable"
+    );
+    // Resources no staff profile links to keep their Booking-only rules.
+    expect(
+      await f.schedule.bookingWindows(f.scope, f.unlinkedResourceId, ...monday("00:00", "23:00"))
+    ).toBeNull();
+    await expect(
+      assertBookable(f.unlinkedResourceId, ...monday("15:00", "16:00"))
+    ).resolves.toBeUndefined();
+  });
+
+  it("never lets draft roster changes change reservable slots", async () => {
+    await f.addShift(periodId, {
+      date: "2026-12-07",
+      startTime: "15:00",
+      endTime: "18:00",
+      label: "Late desk",
+      staffId: f.lena.id,
+    });
+    await expect(assertBookable(f.resourceId, ...monday("15:00", "16:00"))).rejects.toThrow(
+      "Booking:StaffUnavailable"
+    );
+    expect(await windows(f.resourceId)).toHaveLength(1);
+    await f.publish(periodId);
+    await expect(
+      assertBookable(f.resourceId, ...monday("15:00", "16:00"))
+    ).resolves.toBeUndefined();
+    expect(await windows(f.resourceId)).toEqual([
+      { startAt: "2026-12-07T08:00:00.000Z", endAt: "2026-12-07T12:00:00.000Z" },
+      { startAt: "2026-12-07T14:00:00.000Z", endAt: "2026-12-07T17:00:00.000Z" },
+    ]);
+  });
+
+  it("reports existing bookings outside the new publication as exceptions without cancelling them", async () => {
+    const bookingId = randomUUID();
+    // Created while it fit; a later publication removes the covering shift.
+    await prisma.booking.create({
+      data: {
+        id: bookingId,
+        tenantId: f.tenantA,
+        workspaceId: f.workspaceA,
+        status: "CONFIRMED",
+        startAt: at("2026-12-07T14:30:00Z"),
+        endAt: at("2026-12-07T15:30:00Z"),
+        bookedByName: "Synthetic customer",
+        bookedByEmail: "customer@example.invalid",
+        allocations: {
+          create: {
+            tenantId: f.tenantA,
+            resourceId: f.resourceId,
+            startAt: at("2026-12-07T14:30:00Z"),
+            endAt: at("2026-12-07T15:30:00Z"),
+          },
+        },
+      },
+    });
+    expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([]);
+    const period = await f.periods.detail(periodId, f.ctx());
+    const late = period.shifts.find((shift) => shift.label === "Late desk");
+    await f.shifts.remove(periodId, late!.id, { version: period.version }, f.key(), f.ctx());
+    // Draft removal alone changes nothing.
+    expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([]);
+    await f.publish(periodId);
+    const result = await f.exceptions.list(periodId, f.ctx("viewer"));
+    expect(result).toMatchObject({
+      periodId,
+      publishedVersion: 3,
+      bookingConstraint: "PUBLISHED_SHIFTS",
+      truncated: false,
+    });
+    expect(result.items).toEqual([
+      {
+        staffId: f.lena.id,
+        staffDisplayName: "Lena",
+        commitmentId: bookingId,
+        kind: "booking",
+        startAt: "2026-12-07T14:30:00.000Z",
+        endAt: "2026-12-07T15:30:00.000Z",
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("customer@example.invalid");
+    expect(JSON.stringify(result)).not.toContain("Synthetic customer");
+    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
+    expect(booking.status).toBe("CONFIRMED");
+    expect(booking.cancelledAt).toBeNull();
+    // New bookings in the removed slot are now rejected.
+    await expect(assertBookable(f.resourceId, ...monday("15:00", "16:00"))).rejects.toThrow(
+      "Booking:StaffUnavailable"
+    );
+  });
+
+  it("ignores the policy when Shifts is disabled for the tenant", async () => {
+    await retryWriteConflict(() =>
+      f.entitlementService.updateAppEnablement(f.tenantA, "shifts", false, f.users.manager)
+    );
+    try {
+      expect(
+        await f.schedule.bookingWindows(f.scope, f.resourceId, ...monday("00:00", "23:00"))
+      ).toBeNull();
+      await expect(
+        assertBookable(f.resourceId, ...monday("15:00", "16:00"))
+      ).resolves.toBeUndefined();
+    } finally {
+      await retryWriteConflict(() =>
+        f.entitlementService.updateAppEnablement(f.tenantA, "shifts", true, f.users.manager)
+      );
+    }
+  });
+});
