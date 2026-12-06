@@ -193,7 +193,8 @@ export class CoachingEngagementsPublicController {
   }
 
   @Get("prep/:sessionId/:token")
-  async getPrep(@Param("sessionId") sessionId: string, @Param("token") token: string) {
+  @Header("Cache-Control", "no-store")
+  async getPrep(@Param("sessionId") sessionId: string, @Param("token") token: unknown) {
     const session = await this.scopes.findSessionScope(sessionId);
     const input = GetCoachingPrepFormInputSchema.parse({ sessionId, token });
     return mapResultToHttp(
@@ -207,9 +208,10 @@ export class CoachingEngagementsPublicController {
   }
 
   @Post("prep/:sessionId/:token")
+  @Header("Cache-Control", "no-store")
   async submitPrep(
     @Param("sessionId") sessionId: string,
-    @Param("token") token: string,
+    @Param("token") token: unknown,
     @Body() body: unknown
   ) {
     const session = await this.scopes.findSessionScope(sessionId);
@@ -226,6 +228,22 @@ export class CoachingEngagementsPublicController {
         correlationId: `coaching-prep-submit:${sessionId}`,
       })
     );
+  }
+
+  @Post("prep-form/:sessionId/view")
+  @Header("Cache-Control", "private, no-store")
+  viewPrepForm(@Param("sessionId") sessionId: string, @Body("token") token: unknown) {
+    return this.getPrep(sessionId, token);
+  }
+
+  @Post("prep-form/:sessionId/submit")
+  @Header("Cache-Control", "private, no-store")
+  submitPrepForm(
+    @Param("sessionId") sessionId: string,
+    @Body("token") token: unknown,
+    @Body() body: unknown
+  ) {
+    return this.submitPrep(sessionId, token, body);
   }
 
   @Get("debrief/:sessionId/:token")

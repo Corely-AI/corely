@@ -15,6 +15,7 @@ const appointmentSelection = {
   startAt: true,
   endAt: true,
   status: true,
+  prepDocumentId: true,
   engagement: {
     select: {
       id: true,
@@ -46,6 +47,7 @@ const jsonText = (value: Prisma.JsonValue | undefined, field: string) => {
 type BookingRefs = {
   hold: Awaited<ReturnType<CoachingBookingHolds["get"]>>;
   signatureDeadline: string | null;
+  prepRequired?: boolean;
 };
 
 function mapAppointment(appointment: Appointment, refs: BookingRefs): CoachingClientAppointment {
@@ -60,7 +62,11 @@ function mapAppointment(appointment: Appointment, refs: BookingRefs): CoachingCl
   } else if (appointment.status === "completed") {
     status = "completed";
   } else if (refs.hold?.status === "CONFIRMED") {
-    status = "confirmed";
+    status = refs.prepRequired
+      ? appointment.prepDocumentId
+        ? "ready_for_session"
+        : "preparation_due"
+      : "confirmed";
   } else if (engagement.status === "pending_signature") {
     status = "awaiting_signature";
   } else if (engagement.status === "pending_payment" || engagement.status === "draft") {
@@ -81,6 +87,7 @@ function mapAppointment(appointment: Appointment, refs: BookingRefs): CoachingCl
     bookingId: refs.hold?.confirmedBookingId ?? null,
     signatureDeadline: refs.signatureDeadline,
     invoiceId: engagement.invoiceId,
+    ...(appointment.prepDocumentId && { hasPreparationResponse: true }),
     signRequestId: jsonText(engagement.timeline[0]?.metadataJson, "requestId"),
   };
 }
@@ -173,6 +180,10 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
       workspaceId,
       holdId: checkout.bookingHoldId,
     });
-    return { hold, signatureDeadline: checkout.signatureDeadline };
+    return {
+      hold,
+      signatureDeadline: checkout.signatureDeadline,
+      prepRequired: Boolean(checkout.prep),
+    };
   }
 }

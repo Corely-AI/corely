@@ -1,3 +1,4 @@
+import { PaidCoachingPrepAccess } from "./application/paid-coaching-prep-access";
 import type { Provider } from "@nestjs/common";
 import {
   AUDIT_PORT,
@@ -25,9 +26,12 @@ import { SubmitCoachingDebriefUseCase } from "./application/use-cases/submit-coa
 export const sessionProviders: Provider[] = [
   {
     provide: GetCoachingPrepFormUseCase,
-    useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
-      new GetCoachingPrepFormUseCase({ logger, repo }),
-    inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
+    useFactory: (
+      repo: PrismaCoachingEngagementRepositoryAdapter,
+      logger: NestLoggerAdapter,
+      prepAccess: PaidCoachingPrepAccess
+    ) => new GetCoachingPrepFormUseCase({ logger, repo, prepAccess }),
+    inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter, PaidCoachingPrepAccess],
   },
   {
     provide: SubmitCoachingPrepFormUseCase,
@@ -39,9 +43,11 @@ export const sessionProviders: Provider[] = [
       audit: AuditPort,
       outbox: OutboxPort,
       uow: UnitOfWorkPort,
-      logger: NestLoggerAdapter
+      logger: NestLoggerAdapter,
+      prepAccess: PaidCoachingPrepAccess
     ) =>
       new SubmitCoachingPrepFormUseCase({
+        prepAccess,
         logger,
         repo,
         artifactService,
@@ -60,6 +66,7 @@ export const sessionProviders: Provider[] = [
       OUTBOX_PORT,
       UNIT_OF_WORK,
       NestLoggerAdapter,
+      PaidCoachingPrepAccess,
     ],
   },
   {

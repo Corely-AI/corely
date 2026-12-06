@@ -4,6 +4,14 @@ import { resolveLocalizedText } from "../../../../coaching-engagements/domain/co
 export const buildAbsoluteUrl = (baseUrl: string, path: string) =>
   new URL(path, baseUrl).toString();
 
+const escapeHtml = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+
 export const buildEmailMessage = (params: {
   heading: string;
   body: string[];
@@ -11,10 +19,10 @@ export const buildEmailMessage = (params: {
   ctaUrl?: string;
 }) => {
   const html = [
-    `<h2>${params.heading}</h2>`,
-    ...params.body.map((line) => `<p>${line}</p>`),
+    `<h2>${escapeHtml(params.heading)}</h2>`,
+    ...params.body.map((line) => `<p>${escapeHtml(line)}</p>`),
     params.ctaLabel && params.ctaUrl
-      ? `<p><a href="${params.ctaUrl}">${params.ctaLabel}</a></p>`
+      ? `<p><a href="${escapeHtml(params.ctaUrl)}">${escapeHtml(params.ctaLabel)}</a></p>`
       : "",
   ]
     .filter(Boolean)

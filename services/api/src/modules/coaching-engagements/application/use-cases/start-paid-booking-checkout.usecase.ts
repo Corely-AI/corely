@@ -147,6 +147,8 @@ export class StartPaidBookingCheckoutUseCase {
               priceCents: service.priceCents,
               currency: service.currency,
               sessionDurationMinutes: service.durationMinutes,
+              prepFormTemplate: service.prep?.template,
+              prepFormSendHoursBeforeSession: service.prep?.hoursBeforeSession,
             }),
             session: { startAt: sessionStart.toISOString(), endAt: sessionEnd.toISOString() },
           },
@@ -171,6 +173,7 @@ export class StartPaidBookingCheckoutUseCase {
           signConsent: service.signConsent,
           checkoutExpiresAt: expiry.toISOString(),
           signatureDeadline: signatureDeadline.toISOString(),
+          prep: service.prep,
         };
         await this.store.save({ ...scope, engagementId }, snapshot, tx);
         const paymentId = this.ids.newId();

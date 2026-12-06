@@ -1,3 +1,5 @@
+import type { PaidCoachingPrepAccess } from "../paid-coaching-prep-access";
+import { areCoachingAnswersValid } from "../../domain/prep-answers";
 import {
   AUDIT_PORT,
   BaseUseCase,
@@ -36,6 +38,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
     private readonly deps: {
       logger: LoggerPort;
       repo: CoachingEngagementRepositoryPort;
+      prepAccess: PaidCoachingPrepAccess;
       artifactService: CoachingArtifactService;
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
@@ -54,50 +57,77 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
     if (!ctx.tenantId || !ctx.workspaceId) {
       return err(new ValidationError("tenantId and workspaceId are required"));
     }
-    const session = await this.deps.repo.findSessionByPrepTokenHash(
-      ctx.tenantId,
-      input.sessionId,
-      hashCoachingAccessToken(input.token)
-    );
-    if (!session) {
-      return err(new ValidationError("Invalid prep form token"));
-    }
+    const { tenantId, workspaceId } = ctx;
+    const tokenHash = hashCoachingAccessToken(input.token);
+    return this.uow!.withinTransaction(async (tx) => {
+      const initial = await this.deps.repo.findSessionByPrepTokenHash(
+        tenantId,
+        input.sessionId,
+        tokenHash,
+        tx
+      );
+      if (!initial || initial.workspaceId !== workspaceId) {
+        return err(new ValidationError("Invalid prep form token"));
+      }
+      const scope = { tenantId, workspaceId, engagementId: initial.engagementId };
+      await this.deps.prepAccess.lock(scope, tx);
+      const session = await this.deps.repo.findSessionByPrepTokenHash(
+        tenantId,
+        input.sessionId,
+        tokenHash,
+        tx
+      );
+      if (!session || session.workspaceId !== workspaceId) {
+        return err(new ValidationError("Invalid prep form token"));
+      }
+      const access = await this.deps.prepAccess.resolve(scope, tx);
+      if (access.kind === "unavailable") {
+        return err(new ValidationError("Prep form not available"));
+      }
+      if (session.prepSubmittedAt && session.prepDocumentId) {
+        return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
+      }
+      if (
+        access.kind === "confirmed" &&
+        (session.status !== "scheduled" ||
+          this.deps.clock.now() >= session.startAt ||
+          !areCoachingAnswersValid(access.config.template.questions, input.answers))
+      ) {
+        return err(new ValidationError("Check the answers and submit before the session starts."));
+      }
 
-    if (session.prepSubmittedAt && session.prepDocumentId) {
-      return ok({ submitted: true, session: toCoachingSessionDto(session) });
-    }
+      const now = this.deps.clock.now();
+      const document = await this.deps.artifactService.createPdfArtifact({
+        tenantId: ctx.tenantId,
+        title: `Coaching Prep Response ${session.id}`,
+        objectPath: `engagements/${session.engagement.id}/sessions/${session.id}/prep`,
+        links: [
+          { entityType: "COACHING_ENGAGEMENT", entityId: session.engagement.id },
+          { entityType: "COACHING_SESSION", entityId: session.id },
+          { entityType: "PARTY", entityId: session.engagement.clientPartyId },
+        ],
+        bytes: buildSimplePdf([
+          `Prep response for session ${session.id}`,
+          `Submitted by: ${input.submittedByName ?? "Unknown"}`,
+          `Submitted at: ${now.toISOString()}`,
+          ...Object.entries(input.answers).map(
+            ([key, value]) => `${key}: ${JSON.stringify(value)}`
+          ),
+        ]),
+      });
 
-    const now = this.deps.clock.now();
-    const document = await this.deps.artifactService.createPdfArtifact({
-      tenantId: ctx.tenantId,
-      title: `Coaching Prep Response ${session.id}`,
-      objectPath: `engagements/${session.engagement.id}/sessions/${session.id}/prep`,
-      links: [
-        { entityType: "COACHING_ENGAGEMENT", entityId: session.engagement.id },
-        { entityType: "COACHING_SESSION", entityId: session.id },
-        { entityType: "PARTY", entityId: session.engagement.clientPartyId },
-      ],
-      bytes: buildSimplePdf([
-        `Prep response for session ${session.id}`,
-        `Submitted by: ${input.submittedByName ?? "Unknown"}`,
-        `Submitted at: ${now.toISOString()}`,
-        ...Object.entries(input.answers).map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
-      ]),
-    });
+      const previousStatus = session.engagement.status;
+      session.prepSubmittedAt = now;
+      session.prepDocumentId = document.documentId;
+      session.updatedAt = now;
+      session.engagement.status = resolveGatedStatus(session.engagement.offer, {
+        paymentStatus: session.engagement.paymentStatus,
+        contractStatus: session.engagement.contractStatus,
+        prepRequired: true,
+        prepSubmitted: true,
+      });
+      session.engagement.updatedAt = now;
 
-    const previousStatus = session.engagement.status;
-    session.prepSubmittedAt = now;
-    session.prepDocumentId = document.documentId;
-    session.updatedAt = now;
-    session.engagement.status = resolveGatedStatus(session.engagement.offer, {
-      paymentStatus: session.engagement.paymentStatus,
-      contractStatus: session.engagement.contractStatus,
-      prepRequired: true,
-      prepSubmitted: true,
-    });
-    session.engagement.updatedAt = now;
-
-    await this.uow!.withinTransaction(async (tx) => {
       await this.deps.repo.updateSession(session, tx);
       await this.deps.repo.updateEngagement(session.engagement, tx);
       await this.deps.repo.createTimelineEntry(
@@ -141,8 +171,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
         },
         tx
       );
+      return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
     });
-
-    return ok({ submitted: true, session: toCoachingSessionDto(session) });
   }
 }

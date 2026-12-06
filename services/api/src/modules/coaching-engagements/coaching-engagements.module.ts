@@ -1,3 +1,5 @@
+import { CoachingBookingHolds } from "../booking/public";
+import { PaidCoachingPrepAccess } from "./application/paid-coaching-prep-access";
 import { CoachingBookingPaymentStore } from "./infrastructure/persist/coaching-booking-payment.store";
 import { paymentProviders } from "./coaching-payment.providers";
 import { sessionProviders } from "./coaching-session.providers";
@@ -121,6 +123,21 @@ import { GetCoachingClientHistoryUseCase } from "./application/use-cases/get-coa
     CoachingSignedAgreement,
     PaidCoachingBookingResolution,
     CoachingBookingCheckoutStore,
+    {
+      provide: PaidCoachingPrepAccess,
+      useFactory: (
+        checkouts: CoachingBookingCheckoutStore,
+        bookings: CoachingBookingHolds,
+        repository: PrismaCoachingEngagementRepositoryAdapter,
+        artifacts: CoachingArtifactService
+      ) => new PaidCoachingPrepAccess(checkouts, bookings, repository, artifacts),
+      inject: [
+        CoachingBookingCheckoutStore,
+        CoachingBookingHolds,
+        PrismaCoachingEngagementRepositoryAdapter,
+        CoachingArtifactService,
+      ],
+    },
     NestLoggerAdapter,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,
@@ -450,6 +467,7 @@ import { GetCoachingClientHistoryUseCase } from "./application/use-cases/get-coa
     CoachingSignedAgreement,
     PaidCoachingBookingResolution,
     CoachingBookingCheckoutStore,
+    PaidCoachingPrepAccess,
     CoachingEngagementsApplication,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,
