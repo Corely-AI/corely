@@ -3343,6 +3343,26 @@
     }
   },
   "crm": {
+    "coaching": {
+      "title": "Coaching",
+      "next": "Nächster Termin",
+      "empty": "Für diese Person gibt es keine Coaching-Termine.",
+      "history": "Terminverlauf",
+      "newer": "Neuere Termine",
+      "older": "Ältere Termine",
+      "deadline": "Unterschrift fällig am {{date}}",
+      "engagement": "Auftrag und Zahlung ansehen",
+      "booking": "Buchung ansehen",
+      "invoice": "Rechnung ansehen",
+      "agreement": "Signaturanfrage ansehen",
+      "status": {
+        "awaiting_payment": "Zahlung ausstehend",
+        "awaiting_signature": "Unterschrift ausstehend",
+        "confirmed": "Bestätigt",
+        "released": "Freigegeben",
+        "completed": "Abgeschlossen"
+      }
+    },
     "fields": {
       "types": {
         "TEXT": "Text",
