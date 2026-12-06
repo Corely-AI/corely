@@ -34,3 +34,14 @@ export const SignPublicationSchema = z.object({
   profile: z.literal("static-pdf-v1"),
 });
 export type SignPublication = z.infer<typeof SignPublicationSchema>;
+
+export const SignPublishedSingleSignerTemplateListSchema = z.object({
+  items: z.array(
+    z.object({
+      templateId: SignTemplateIdSchema,
+      title: SignDraftSchema.shape.title,
+      revisions: z.array(SignDraftSchema.shape.revision).nonempty(),
+    })
+  ),
+  nextCursor: SignTemplateIdSchema.nullable(),
+});
