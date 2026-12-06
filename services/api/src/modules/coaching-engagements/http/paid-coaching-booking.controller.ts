@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  Inject,
   NotFoundException,
   Param,
   Post,
@@ -10,6 +11,7 @@ import {
   Req,
 } from "@nestjs/common";
 import { EnvService } from "@corely/config";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "@corely/kernel";
 import {
   GetPaidCoachingReceiptSchema,
   PublicBookingAvailabilityInputSchema,
@@ -29,6 +31,7 @@ import {
   LegacyPublicBookingRateLimit,
 } from "../../booking/public";
 import { CoachingClientVerification } from "../application/coaching-client-verification";
+import { resolvePaidCoachingWindow } from "../application/paid-coaching-window";
 import { StartPaidBookingCheckoutUseCase } from "../application/use-cases/start-paid-booking-checkout.usecase";
 
 @Controller("public/coaching/:serviceId")
@@ -39,7 +42,8 @@ export class PaidCoachingBookingController {
     private readonly availability: LegacyPublicBookingAvailabilityUseCase,
     private readonly verification: CoachingClientVerification,
     private readonly checkout: StartPaidBookingCheckoutUseCase,
-    private readonly env: EnvService
+    private readonly env: EnvService,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
   @Get()
@@ -67,10 +71,16 @@ export class PaidCoachingBookingController {
     const { service, scope } = await this.resolve(serviceId, req);
     const input = PublicBookingAvailabilityInputSchema.parse({ ...(query as object), serviceId });
     const slots = await this.availability.forPaidService(input, scope, "UTC", service.resourceId);
-    const minimumStart = Date.now() + (10 + service.signatureDeadlineMinutesBeforeStart) * 60_000;
+    const now = this.clock.now();
+    const isEligible = (startAt: string) =>
+      resolvePaidCoachingWindow(
+        new Date(startAt),
+        service.signatureDeadlineMinutesBeforeStart,
+        now
+      ) !== null;
     return {
       ...slots,
-      timeSlots: slots.timeSlots.filter((slot) => Date.parse(slot.startAt) > minimumStart),
+      timeSlots: slots.timeSlots.filter((slot) => isEligible(slot.startAt)),
     };
   }
 
