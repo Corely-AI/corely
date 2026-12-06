@@ -146,8 +146,6 @@ const getLocalizedValue = (
   return value[localeDefault] ?? value.en ?? Object.values(value)[0] ?? "";
 };
 
-
-
 const availabilityToWeeklySlots = (availability: AvailabilityState): CoachingAvailabilitySlot[] =>
   DAYS.filter(({ dayOfWeek }) => availability[dayOfWeek]?.enabled).map(({ dayOfWeek }) => ({
     dayOfWeek,
