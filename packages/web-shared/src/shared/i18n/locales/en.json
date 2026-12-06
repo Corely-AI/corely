@@ -5411,6 +5411,9 @@
       "required-tags": "Required tags"
     },
     "booking-paid-coaching-settings": {
+      "retry": "Retry",
+      "consent-error": "Enter consent text before saving.",
+      "no-templates": "Publish a one-recipient Corely Sign template to configure coaching.",
       "title": "Paid 1:1 coaching",
       "private-first": "Save the service as inactive to configure a private paid coaching offer.",
       "private-preview": "This offer is private. Review the saved duration, price and signing terms before sharing.",

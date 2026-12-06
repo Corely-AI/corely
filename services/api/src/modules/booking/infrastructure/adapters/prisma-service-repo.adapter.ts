@@ -125,8 +125,8 @@ export class PrismaServiceRepoAdapter implements ServiceRepositoryPort {
     return this.mapToDomain(updated);
   }
 
-  async delete(id: string, tenantId: string): Promise<void> {
-    await this.prisma.bookingServiceOffering.delete({
+  async delete(id: string, tenantId: string, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).bookingServiceOffering.delete({
       where: { id, tenantId },
     });
   }

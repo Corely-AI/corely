@@ -131,7 +131,9 @@ export async function completeFixtureCeremony(
         email: recipients[0].email,
       }),
     },
-    new PrismaUnitOfWork(db)
+    new PrismaUnitOfWork(db),
+    { get: async () => null },
+    { now: () => new Date() }
   );
   const req = await coaching.prepare(f.ctx, engagement.id, input, requestKey);
   expect((await coaching.prepare(f.ctx, engagement.id, input, requestKey)).requestId).toBe(

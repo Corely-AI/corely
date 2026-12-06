@@ -29,11 +29,10 @@ import { PrismaCoachingEngagementRepositoryAdapter } from "../../infrastructure/
 import { CoachingPaymentProviderRegistryService } from "../../infrastructure/payments/coaching-payment-provider-registry.service";
 import { BookCoachingEngagementUseCase } from "./book-coaching-engagement.usecase";
 import { CoachingClientVerification } from "../coaching-client-verification";
+import { resolvePaidCoachingWindow } from "../paid-coaching-window";
 
 type Scope = { tenantId: string; workspaceId: string };
 type PaidService = NonNullable<Awaited<ReturnType<GetPaidCoachingServiceUseCase["execute"]>>>;
-
-const CHECKOUT_WINDOW_MS = 10 * 60_000;
 
 @Injectable()
 export class StartPaidBookingCheckoutUseCase {
@@ -71,19 +70,20 @@ export class StartPaidBookingCheckoutUseCase {
       ]),
       async (tx) => {
         const now = this.clock.now();
-        const expiry = new Date(now.getTime() + CHECKOUT_WINDOW_MS);
-        const signatureDeadline = new Date(
-          startAt.getTime() - service.signatureDeadlineMinutesBeforeStart * 60_000
+        const window = resolvePaidCoachingWindow(
+          startAt,
+          service.signatureDeadlineMinutesBeforeStart,
+          now
         );
+        if (!window) {
+          throw new BadRequestException("Choose a slot within the available signing window");
+        }
+        const { checkoutExpiresAt: expiry, signatureDeadline } = window;
         const endAt = new Date(
           startAt.getTime() +
             (service.bufferBeforeMinutes + service.durationMinutes + service.bufferAfterMinutes) *
               60_000
         );
-        if (!(expiry < signatureDeadline)) {
-          throw new BadRequestException("Choose a later coaching slot");
-        }
-
         const slots = await this.availability.forPaidService(
           {
             serviceId: service.serviceId,
