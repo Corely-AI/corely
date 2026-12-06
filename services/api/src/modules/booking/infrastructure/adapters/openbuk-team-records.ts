@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
-import type { OpenBukStudio, OpenBukTeamUpdate } from "@corely/contracts";
+import type { OpenBukSetup, OpenBukStudio, OpenBukTeamUpdate } from "@corely/contracts";
 import { Prisma, type BookingAvailabilityRule } from "@prisma/client";
+import type { PaidCoachingServiceMutation } from "../../application/paid-coaching-service-mutation";
 import type { StudioScope } from "../../application/ports/openbuk-repository.port";
 
 export function findTeamCommitments(
@@ -33,6 +34,7 @@ export async function writeTeamRecords({
   staffRows,
   serviceRows,
   lock,
+  guardPaidCoachingUpdate,
 }: {
   client: Prisma.TransactionClient;
   scope: StudioScope;
@@ -42,6 +44,7 @@ export async function writeTeamRecords({
   staffRows: ReadonlyMap<string, unknown>;
   serviceRows: ReadonlyMap<string, unknown>;
   lock: (key: string) => Promise<void>;
+  guardPaidCoachingUpdate: (id: string, change: PaidCoachingServiceMutation) => Promise<void>;
 }) {
   // Existing records must explicitly be archived instead of disappearing.
   const validate = (
@@ -56,8 +59,13 @@ export async function writeTeamRecords({
   for (const id of input.staff.map((staff) => staff.id).sort()) {
     await lock(id);
   }
-  for (const id of input.services.map((service) => service.id).sort()) {
-    await lock(`service:${id}`);
+  for (const service of [...input.services].sort((left, right) => (left.id < right.id ? -1 : 1))) {
+    await lock(`service:${service.id}`);
+    await guardPaidCoachingUpdate(service.id, {
+      isActive: service.active,
+      priceCents:
+        service.id === config.serviceId && !service.create ? undefined : service.priceCents,
+    });
   }
   try {
     for (const member of input.staff) {
@@ -115,4 +123,68 @@ export async function writeTeamRecords({
     }
     throw error;
   }
+}
+
+export async function writePrimaryStudioRecords({
+  client,
+  scope,
+  input,
+  serviceId,
+  staffId,
+  keepPrivate,
+}: {
+  client: Prisma.TransactionClient;
+  scope: StudioScope;
+  input: OpenBukSetup;
+  serviceId: string;
+  staffId: string;
+  keepPrivate: boolean;
+}) {
+  const service = {
+    name: input.serviceName,
+    durationMinutes: input.durationMinutes,
+    priceCents: input.priceCents,
+    currency: input.currency,
+    bufferBeforeMinutes: input.bufferBeforeMinutes,
+    bufferAfterMinutes: input.bufferAfterMinutes,
+  };
+  await client.bookingServiceOffering.upsert({
+    where: { id: serviceId, ...scope },
+    create: {
+      id: serviceId,
+      ...scope,
+      ...service,
+      isActive: !keepPrivate,
+      requiredResourceTypes: ["STAFF"],
+      requiredTags: [],
+    },
+    update: service,
+  });
+  await client.bookingResource.upsert({
+    where: { id: staffId, ...scope },
+    create: {
+      id: staffId,
+      ...scope,
+      name: input.staffName,
+      type: "STAFF",
+      capacity: 1,
+      tags: [],
+    },
+    update: { name: input.staffName },
+  });
+  await client.bookingAvailabilityRule.upsert({
+    where: { tenantId_resourceId: { tenantId: scope.tenantId, resourceId: staffId } },
+    create: {
+      tenantId: scope.tenantId,
+      resourceId: staffId,
+      timezone: input.timezone,
+      weeklySlots: input.weeklyHours,
+      blackouts: input.blockedTimes,
+    },
+    update: {
+      timezone: input.timezone,
+      weeklySlots: input.weeklyHours,
+      blackouts: input.blockedTimes,
+    },
+  });
 }

@@ -125,6 +125,26 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
     return this.mapToDomain(updated);
   }
 
+  async hasActiveForService(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    now: Date,
+    transaction: TransactionContext
+  ): Promise<boolean> {
+    const hold = await getPrismaClient(this.prisma, transaction).bookingHold.findFirst({
+      where: {
+        tenantId,
+        workspaceId,
+        serviceOfferingId: serviceId,
+        status: "ACTIVE",
+        expiresAt: { gt: now },
+      },
+      select: { id: true },
+    });
+    return Boolean(hold);
+  }
+
   async hasActiveOverlap(
     tenantId: string,
     resourceId: string,

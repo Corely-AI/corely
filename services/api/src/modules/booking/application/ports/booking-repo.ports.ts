@@ -52,15 +52,15 @@ export interface ServicePage {
 
 export interface ServiceRepositoryPort {
   create(service: ServiceOffering): Promise<ServiceOffering>;
-  findById(id: string, tenantId: string): Promise<ServiceOffering | null>;
+  findById(id: string, tenantId: string, tx?: TransactionContext): Promise<ServiceOffering | null>;
   findMany(
     tenantId: string,
     filters: ServiceFilters,
     page: number,
     pageSize: number
   ): Promise<ServicePage>;
-  update(service: ServiceOffering): Promise<ServiceOffering>;
-  delete(id: string, tenantId: string): Promise<void>;
+  update(service: ServiceOffering, tx?: TransactionContext): Promise<ServiceOffering>;
+  delete(id: string, tenantId: string, tx?: TransactionContext): Promise<void>;
 }
 
 export const SERVICE_REPOSITORY = "booking/service-repository";
@@ -152,6 +152,13 @@ export const BOOKING_REPOSITORY = "booking/booking-repository";
 // ─── Hold Repository ──────────────────────────────────────────────────────────
 
 export interface HoldRepositoryPort {
+  hasActiveForService(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    now: Date,
+    transaction: TransactionContext
+  ): Promise<boolean>;
   create(hold: BookingHold, tx?: TransactionContext): Promise<BookingHold>;
   findById(id: string, tenantId: string): Promise<BookingHold | null>;
   update(hold: BookingHold): Promise<BookingHold>;

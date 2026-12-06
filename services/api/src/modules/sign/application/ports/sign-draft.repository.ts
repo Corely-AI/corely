@@ -17,6 +17,7 @@ export abstract class SignDraftRepository {
     tx: TransactionContext
   ): Promise<void>;
   abstract list(scope: SignScope, cursor: string | null): Promise<SignDraftSummary[]>;
+  abstract publishedVersions(scope: SignScope, templateIds: string[]): Promise<SignDraft[]>;
   abstract version(
     scope: SignScope,
     id: string,
