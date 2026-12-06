@@ -302,6 +302,11 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
       : null;
   }
 
+  async lockSession(tenantId: string, sessionId: string, tx: TransactionContext) {
+    const client = getPrismaClient(this.prisma, tx);
+    await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${tenantId + ":coaching-session:" + sessionId}, 0))::text`;
+  }
+
   nativeAgreementEvent(
     tenantId: string,
     workspaceId: string,

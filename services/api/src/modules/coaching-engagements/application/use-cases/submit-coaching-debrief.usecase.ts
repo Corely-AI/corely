@@ -11,6 +11,7 @@ import {
   type OutboxPort,
   type Result,
   type UnitOfWorkPort,
+  type TransactionContext,
   type UseCaseContext,
   type UseCaseError,
   err,
@@ -23,6 +24,7 @@ import {
 } from "@corely/contracts";
 import { buildSimplePdf } from "../../domain/simple-pdf";
 import { hashCoachingAccessToken } from "../../domain/coaching-tokens";
+import { validCoachingAnswers } from "../../domain/coaching-questionnaire-validation";
 import { type CoachingArtifactService } from "../../infrastructure/documents/coaching-artifact.service";
 import { toCoachingEngagementDto, toCoachingSessionDto } from "../mappers/coaching-dto.mapper";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
@@ -34,7 +36,9 @@ export class SubmitCoachingDebriefUseCase extends BaseUseCase<
   constructor(
     private readonly deps: {
       logger: LoggerPort;
-      repo: CoachingEngagementRepositoryPort;
+      repo: CoachingEngagementRepositoryPort & {
+        lockSession(tenantId: string, sessionId: string, tx: TransactionContext): Promise<void>;
+      };
       artifactService: CoachingArtifactService;
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
@@ -43,51 +47,75 @@ export class SubmitCoachingDebriefUseCase extends BaseUseCase<
       uow: UnitOfWorkPort;
     }
   ) {
-    super({ logger: deps.logger, uow: deps.uow });
+    super({ logger: deps.logger });
   }
 
   protected async handle(
     input: SubmitCoachingDebriefInput,
     ctx: UseCaseContext
   ): Promise<Result<SubmitCoachingDebriefOutput, UseCaseError>> {
-    if (!ctx.tenantId || !ctx.workspaceId) {
+    const { tenantId, workspaceId } = ctx;
+    if (!tenantId || !workspaceId) {
       return err(new ValidationError("tenantId and workspaceId are required"));
     }
-    const session = await this.deps.repo.findSessionByDebriefTokenHash(
-      ctx.tenantId,
-      input.sessionId,
-      hashCoachingAccessToken(input.token)
-    );
-    if (!session) {
-      return err(new ValidationError("Invalid debrief token"));
-    }
+    return this.deps.uow.withinTransaction(async (tx) => {
+      await this.deps.repo.lockSession(tenantId, input.sessionId, tx);
+      const session = await this.deps.repo.findSessionByDebriefTokenHash(
+        tenantId,
+        input.sessionId,
+        hashCoachingAccessToken(input.token),
+        tx
+      );
+      if (
+        !session ||
+        session.workspaceId !== workspaceId ||
+        session.status !== "completed" ||
+        !session.engagement.offer.debriefTemplate
+      ) {
+        return err(new ValidationError("Invalid debrief token"));
+      }
+      const snapshot = () =>
+        ok({
+          submitted: true as const,
+          session: toCoachingSessionDto(session),
+          engagement: {
+            ...toCoachingEngagementDto(session.engagement, session.engagement.offer),
+            latestSummary: null,
+          },
+        });
+      if (session.debriefSubmittedAt) {
+        return snapshot();
+      }
+      if (!validCoachingAnswers(session.engagement.offer.debriefTemplate, input.answers)) {
+        return err(new ValidationError("Debrief answers do not match the questionnaire"));
+      }
 
-    const now = this.deps.clock.now();
-    const document = await this.deps.artifactService.createPdfArtifact({
-      tenantId: ctx.tenantId,
-      title: `Coaching Debrief ${session.id}`,
-      objectPath: `engagements/${session.engagement.id}/sessions/${session.id}/debrief`,
-      links: [
-        { entityType: "COACHING_ENGAGEMENT", entityId: session.engagement.id },
-        { entityType: "COACHING_SESSION", entityId: session.id },
-        { entityType: "PARTY", entityId: session.engagement.clientPartyId },
-      ],
-      bytes: buildSimplePdf([
-        `Debrief response for session ${session.id}`,
-        `Submitted by: ${input.submittedByName ?? "Unknown"}`,
-        `Submitted at: ${now.toISOString()}`,
-        ...Object.entries(input.answers).map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
-      ]),
-    });
+      const now = this.deps.clock.now();
+      const document = await this.deps.artifactService.createPdfArtifact({
+        tenantId,
+        title: `Coaching Debrief ${session.id}`,
+        objectPath: `engagements/${session.engagement.id}/sessions/${session.id}/debrief`,
+        links: [
+          { entityType: "COACHING_ENGAGEMENT", entityId: session.engagement.id },
+          { entityType: "COACHING_SESSION", entityId: session.id },
+        ],
+        bytes: buildSimplePdf([
+          `Debrief response for session ${session.id}`,
+          `Submitted by: ${input.submittedByName ?? "Unknown"}`,
+          `Submitted at: ${now.toISOString()}`,
+          ...Object.entries(input.answers).map(
+            ([key, value]) => `${key}: ${JSON.stringify(value)}`
+          ),
+        ]),
+      });
 
-    const previousStatus = session.engagement.status;
-    session.debriefSubmittedAt = now;
-    session.debriefDocumentId = document.documentId;
-    session.updatedAt = now;
-    session.engagement.status = "completed";
-    session.engagement.updatedAt = now;
+      const previousStatus = session.engagement.status;
+      session.debriefSubmittedAt = now;
+      session.debriefDocumentId = document.documentId;
+      session.updatedAt = now;
+      session.engagement.status = "completed";
+      session.engagement.updatedAt = now;
 
-    await this.uow!.withinTransaction(async (tx) => {
       await this.deps.repo.updateSession(session, tx);
       await this.deps.repo.updateEngagement(session.engagement, tx);
       await this.deps.repo.createTimelineEntry(
@@ -131,12 +159,7 @@ export class SubmitCoachingDebriefUseCase extends BaseUseCase<
         },
         tx
       );
-    });
-
-    return ok({
-      submitted: true,
-      session: toCoachingSessionDto(session),
-      engagement: toCoachingEngagementDto(session.engagement, session.engagement.offer),
+      return snapshot();
     });
   }
 }

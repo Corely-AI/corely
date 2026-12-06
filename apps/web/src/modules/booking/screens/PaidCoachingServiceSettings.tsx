@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
 import {
   ApprovedPaidCoachingPolicySchema,
+  PaidCoachingDebriefSchema,
   PaidCoachingPolicySchema,
   PaidCoachingPreparationSchema,
   SignDraftListSchema,
@@ -31,6 +32,11 @@ import { apiClient } from "@/lib/api-client";
 import { bookingApi } from "@/lib/booking-api";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { z } from "zod";
+import {
+  PaidCoachingDebriefFields,
+  toDebriefSettings,
+  toDebriefSettingsDraft,
+} from "./paid-coaching-debrief-fields";
 
 const policyOutputSchema = z.object({ policy: ApprovedPaidCoachingPolicySchema.nullable() });
 const defaults: PaidCoachingPolicy = {
@@ -62,6 +68,8 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   const { activeWorkspace } = useWorkspace();
   const [copied, setCopied] = useState(false);
   const [prepDraft, setPrepDraft] = useState(prepDefaults);
+  const [debrief, setDebrief] = useState(toDebriefSettingsDraft);
+  const [debriefInvalid, setDebriefInvalid] = useState(false);
   const endpoint = "/booking/services/" + encodeURIComponent(service.id) + "/paid-coaching";
   const queryKey = ["booking", service.workspaceId, service.id, "paid-coaching"];
   const enabled = !service.isActive && Boolean(service.workspaceId);
@@ -126,6 +134,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
             }
           : prepDefaults
       );
+      setDebrief(toDebriefSettingsDraft(saved.debrief));
       form.reset({
         resourceId: saved.resourceId,
         signTemplateId: saved.signTemplateId,
@@ -144,8 +153,15 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
     onSuccess: (value) => queries.setQueryData(queryKey, value),
   });
   function saveSettings(values: PaidCoachingPolicy) {
+    const draft = toDebriefSettings(debrief, policy.data?.policy?.debrief);
+    const parsedDebrief = PaidCoachingDebriefSchema.optional().safeParse(draft);
+    setDebriefInvalid(!parsedDebrief.success);
+    if (!parsedDebrief.success) {
+      return;
+    }
+    const proposed = { ...values, debrief: parsedDebrief.data };
     if (!prepDraft.enabled) {
-      save.mutate({ ...values, prep: undefined });
+      save.mutate({ ...proposed, prep: undefined });
       return;
     }
     const { hoursBeforeSession, emailSubject, emailBody, meetingUrl, templateTitle, questions } =
@@ -162,7 +178,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
       return;
     }
     form.clearErrors("prep");
-    save.mutate({ ...values, prep: prep.data });
+    save.mutate({ ...proposed, prep: prep.data });
   }
 
   const slug = activeWorkspace?.id === service.workspaceId ? activeWorkspace?.slug : undefined;
@@ -404,6 +420,12 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
                 </>
               ) : null}
             </fieldset>
+            <PaidCoachingDebriefFields draft={debrief} onChange={setDebrief} />
+            {debriefInvalid && (
+              <p role="alert" className="text-sm text-destructive">
+                {uiCopy("debrief.invalid")}
+              </p>
+            )}
             {Object.keys(errors).length ? (
               <p role="alert" className="text-sm text-destructive">
                 {uiCopy(errors.prep ? "prep-invalid" : "invalid")}

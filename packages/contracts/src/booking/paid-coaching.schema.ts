@@ -29,6 +29,28 @@ export const PaidCoachingPreparationSchema = z
   .strict();
 
 export type PaidCoachingPreparation = z.infer<typeof PaidCoachingPreparationSchema>;
+export const PaidCoachingDebriefSchema = z
+  .object({
+    template: CoachingQuestionnaireTemplateSchema.refine((value) => {
+      const keys = new Set(value.questions.map(({ key }) => key));
+      return (
+        value.questions.length >= 1 &&
+        value.questions.length <= 20 &&
+        keys.size === value.questions.length
+      );
+    }),
+    delayMinutes: z.number().int().min(0).max(10_080),
+    emailSubject: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^[^\r\n]+$/),
+    emailBody: z.string().trim().min(1).max(4000),
+  })
+  .strict();
+
+export type PaidCoachingDebrief = z.infer<typeof PaidCoachingDebriefSchema>;
 
 export const PaidCoachingPolicySchema = z
   .object({
@@ -40,6 +62,7 @@ export const PaidCoachingPolicySchema = z
     refundPolicy: z.literal("FULL_REFUND"),
     autoSendAfterPayment: z.boolean(),
     prep: PaidCoachingPreparationSchema.optional(),
+    debrief: PaidCoachingDebriefSchema.optional(),
   })
   .strict();
 

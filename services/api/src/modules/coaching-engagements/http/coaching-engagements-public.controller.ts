@@ -229,6 +229,7 @@ export class CoachingEngagementsPublicController {
   }
 
   @Get("debrief/:sessionId/:token")
+  @Header("Cache-Control", "private, no-store")
   async getDebrief(@Param("sessionId") sessionId: string, @Param("token") token: string) {
     const session = await this.scopes.findSessionScope(sessionId);
     const input = GetCoachingDebriefFormInputSchema.parse({ sessionId, token });
@@ -243,6 +244,7 @@ export class CoachingEngagementsPublicController {
   }
 
   @Post("debrief/:sessionId/:token")
+  @Header("Cache-Control", "private, no-store")
   async submitDebrief(
     @Param("sessionId") sessionId: string,
     @Param("token") token: string,

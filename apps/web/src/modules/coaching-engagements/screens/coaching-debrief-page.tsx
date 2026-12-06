@@ -1,0 +1,157 @@
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useLocation, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import {
+  GetCoachingDebriefFormOutputSchema,
+  type CoachingPublicQuestionnaire,
+} from "@corely/contracts";
+import { Button, Input, LoadingSkeleton, Textarea } from "@corely/ui";
+import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+
+type Question = CoachingPublicQuestionnaire["questions"][number];
+
+export default function CoachingDebriefPage() {
+  const { t } = useTranslation();
+  const { sessionId } = useParams();
+  const { hash } = useLocation();
+  const token = hash.slice(1);
+  const [submitted, setSubmitted] = useState(false);
+  const path =
+    defaultApiBaseUrl +
+    "/coaching/public/debrief/" +
+    encodeURIComponent(sessionId ?? "") +
+    "/" +
+    encodeURIComponent(token);
+  const available = Boolean(sessionId) && /^[a-zA-Z0-9_-]+$/.test(token);
+  const form = useQuery({
+    queryKey: ["coaching-debrief", sessionId, token],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(path, {
+        signal,
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) throw new Error("Debrief unavailable");
+      return GetCoachingDebriefFormOutputSchema.parse(await response.json()).questionnaire;
+    },
+    enabled: available,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    meta: { persist: false },
+  });
+  const send = useMutation({
+    mutationFn: async ({ data, questions }: { data: FormData; questions: Question[] }) => {
+      const answers = Object.fromEntries(
+        questions.map((question) => {
+          const values = data.getAll(question.key);
+          const value = values[0] ?? "";
+          return [
+            question.key,
+            question.type === "multi_select"
+              ? values
+              : question.type === "boolean" && value !== ""
+                ? value === "true"
+                : value,
+          ];
+        })
+      );
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answers }),
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+      });
+      if (!response.ok) throw new Error("Debrief submission failed");
+    },
+    onSuccess: () => setSubmitted(true),
+  });
+
+  return (
+    <main className="mx-auto max-w-xl space-y-4 p-5 sm:py-12">
+      {submitted ? (
+        <p role="status">{t("crm.coaching.debrief.thankYou")}</p>
+      ) : !available || form.isError ? (
+        <p role="alert">{t("crm.coaching.debrief.unavailable")}</p>
+      ) : form.isPending ? (
+        <LoadingSkeleton variant="cards" label={t("common.loading")} />
+      ) : (
+        <>
+          <h1 className="text-h1">{form.data.title}</h1>
+          {form.data.description && <p>{form.data.description}</p>}
+          <form
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!send.isPending)
+                send.mutate({
+                  data: new FormData(event.currentTarget),
+                  questions: form.data.questions,
+                });
+            }}
+          >
+            {form.data.questions.map((question) => (
+              <QuestionField key={question.key} question={question} />
+            ))}
+            {send.isError && <p role="alert">{t("common.error")}</p>}
+            <Button type="submit" disabled={send.isPending}>
+              {t("crm.coaching.debrief.send")}
+            </Button>
+          </form>
+        </>
+      )}
+    </main>
+  );
+}
+
+function QuestionField({ question }: { question: Question }) {
+  const { t } = useTranslation();
+  const field = { name: question.key, required: question.required };
+  if (question.type === "multi_select") {
+    return (
+      <fieldset className="space-y-2">
+        <legend>{question.labelResolved}</legend>
+        {question.helpTextResolved && (
+          <p className="text-sm text-muted-foreground">{question.helpTextResolved}</p>
+        )}
+        {question.optionsResolved.map((option) => (
+          <label key={option.value} className="flex items-center gap-2">
+            <input type="checkbox" name={question.key} value={option.value} />
+            {option.labelResolved}
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
+  return (
+    <label className="flex flex-col gap-2">
+      {question.labelResolved}
+      {question.helpTextResolved && (
+        <span className="text-sm text-muted-foreground">{question.helpTextResolved}</span>
+      )}
+      {question.type === "long_text" ? (
+        <Textarea {...field} maxLength={8000} />
+      ) : question.type === "short_text" ? (
+        <Input {...field} maxLength={8000} />
+      ) : (
+        <select className="w-full rounded-md border bg-background p-2" {...field}>
+          <option value="">{t("crm.coaching.debrief.choose")}</option>
+          {question.type === "boolean" ? (
+            <>
+              <option value="true">{t("crm.coaching.debrief.yes")}</option>
+              <option value="false">{t("crm.coaching.debrief.no")}</option>
+            </>
+          ) : (
+            question.optionsResolved.map((option) => (
+              <option value={option.value} key={option.value}>
+                {option.labelResolved}
+              </option>
+            ))
+          )}
+        </select>
+      )}
+    </label>
+  );
+}

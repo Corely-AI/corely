@@ -3345,6 +3345,19 @@
   },
   "crm": {
     "coaching": {
+      "complete": "Termin abschließen",
+      "privateNote": "Private Terminnotiz",
+      "privateNoteHelp": "Nur der zugewiesene Coach kann diese Notiz lesen.",
+      "debrief": {
+        "pending": "Nachbereitung ausstehend",
+        "submitted": "Nachbereitung eingereicht",
+        "send": "Nachbereitung absenden",
+        "thankYou": "Ihre Antworten wurden gesendet.",
+        "unavailable": "Dieses Formular ist nicht verfügbar.",
+        "choose": "Antwort auswählen",
+        "yes": "Ja",
+        "no": "Nein"
+      },
       "title": "Coaching",
       "next": "Nächster Termin",
       "empty": "Für diese Person gibt es keine Coaching-Termine.",
@@ -5386,6 +5399,15 @@
       "checkout-link": "Buchungslink für Kunden",
       "checkout-copy": "Link kopieren",
       "checkout-copied": "Kopiert",
+      "debrief": {
+        "title": "Nachbesprechung",
+        "enabled": "Nachbesprechung nach Abschluss senden",
+        "questions": "Fragen (eine pro Zeile)",
+        "delay": "Minuten nach Abschluss",
+        "subject": "E-Mail-Betreff",
+        "body": "E-Mail-Nachricht",
+        "invalid": "Gib 1 bis 20 Fragen, die Wartezeit und den E-Mail-Text ein."
+      },
       "title": "Bezahltes Einzelcoaching",
       "private-first": "Speichern Sie die Dienstleistung als inaktiv, um ein privates Coaching-Angebot einzurichten.",
       "private-preview": "Dieses Angebot ist privat. Prüfen Sie die Dauer, den Preis und die Unterschriftsbedingungen vor der Freigabe.",

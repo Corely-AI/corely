@@ -1,6 +1,7 @@
 import { LegacyInvoiceObservation } from "./legacy-invoice-observation";
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import CoachingDebriefPage from "../../modules/coaching-engagements/screens/coaching-debrief-page";
 import { PublicFormPage } from "../../modules/forms";
 import { PublicCmsListPage, PublicCmsPostPage } from "../../modules/cms";
 import { PublicRentalsListScreen, PublicRentalDetailScreen } from "../../modules/rentals";
@@ -135,6 +136,7 @@ export const Router = () => (
         }
       />
       <Route path="/f/:publicId" element={<PublicFormPage />} />
+      <Route path="/coaching/debrief/:sessionId" element={<CoachingDebriefPage />} />
       <Route element={<PublicWorkspaceProvider />}>
         <Route path="/w/:workspaceSlug/cms" element={<PublicCmsListPage />} />
         <Route path="/w/:workspaceSlug/cms/:slug" element={<PublicCmsPostPage />} />
