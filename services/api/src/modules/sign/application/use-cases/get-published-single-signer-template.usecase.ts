@@ -3,6 +3,13 @@ import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import { SignDraftRepository } from "../ports/sign-draft.repository";
 import { SignAccessService } from "../services/sign-access.service";
 
+export const singleSignerTemplatePermissions = [
+  "sign.templates.manage",
+  "sign.requests.create",
+  "sign.requests.read",
+  "sign.requests.send",
+] as const;
+
 @Injectable()
 export class GetPublishedSingleSignerTemplateUseCase {
   constructor(

@@ -1,4 +1,3 @@
-import type { PrismaCoachingEngagementRepositoryAdapter } from "../../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingBookingPaymentStore } from "../../infrastructure/persist/coaching-booking-payment.store";
 import { Injectable, Inject, ServiceUnavailableException } from "@nestjs/common";
 import {
@@ -26,6 +25,7 @@ import {
   CoachingBookingCheckoutStore,
   type CoachingBookingCheckout,
 } from "../../infrastructure/persist/coaching-booking-checkout.store";
+import { PaidCoachingBookingResolution } from "../paid-coaching-booking-resolution";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 import {
   type CoachingPaymentProviderRegistryPort,
@@ -39,8 +39,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
     @Inject("coaching-engagements/logger")
     private readonly logger: { info: (...args: any[]) => void },
     @Inject("coaching-engagements/repo")
-    private readonly repo: CoachingEngagementRepositoryPort &
-      Pick<PrismaCoachingEngagementRepositoryAdapter, "lockInvoiceIssuance">,
+    private readonly repo: CoachingEngagementRepositoryPort,
     @Inject("coaching-engagements/payment-provider-registry")
     private readonly paymentProviders: CoachingPaymentProviderRegistryPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
@@ -49,7 +48,8 @@ export class ProcessCoachingPaymentWebhookUseCase {
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     private readonly checkoutStore: CoachingBookingCheckoutStore,
-    private readonly bookingHolds: CoachingBookingHolds
+    private readonly bookingHolds: CoachingBookingHolds,
+    private readonly bookingResolution: PaidCoachingBookingResolution
   ) {}
 
   async execute(providerName: string, rawBody: Buffer, signature?: string): Promise<void> {
@@ -83,29 +83,21 @@ export class ProcessCoachingPaymentWebhookUseCase {
         parsed.provider !== payment.provider ||
         parsed.providerAccount ||
         parsed.engagementId !== payment.engagementId ||
+        !parsed.paymentRef ||
         parsed.paymentRef !== payment.providerPaymentRef ||
         parsed.refundedAmountCents !== payment.amountCents
       ) {
         return;
       }
-      await this.uow.withinTransaction(async (tx) => {
-        const scope = {
-          tenantId: payment.tenantId,
-          workspaceId,
-          engagementId: payment.engagementId,
-        };
-        await this.repo.lockInvoiceIssuance(scope, tx);
-        const current = await this.repo.findPaymentById(payment.tenantId, payment.id, tx);
-        const engagement = await this.repo.findEngagementById(
-          payment.tenantId,
-          workspaceId,
-          payment.engagementId,
-          tx
-        );
-        if (current?.status === "captured" && engagement?.contractStatus === "failed") {
-          await this.handleRefunded(payment.tenantId, engagement, current, parsed, tx);
+      await this.bookingResolution.reconcileProviderRefund(
+        { tenantId: payment.tenantId, workspaceId, engagementId: payment.engagementId },
+        {
+          paymentId: payment.id,
+          paymentRef: parsed.paymentRef,
+          refundRef: parsed.refundRef,
+          amountCents: parsed.refundedAmountCents,
         }
-      });
+      );
       return;
     }
     if (checkout && parsed.status === "failed") {
@@ -449,59 +441,44 @@ export class ProcessCoachingPaymentWebhookUseCase {
     tenantId: string,
     engagement: CoachingEngagementRecord & { offer: any },
     payment: CoachingPaymentRecord,
-    parsed: CoachingPaymentProviderWebhookEvent,
-    tx?: TransactionContext
+    parsed: CoachingPaymentProviderWebhookEvent
   ) {
     const now = this.clock.now();
-    const updatedPayment = await this.repo.updatePayment(
-      {
-        ...payment,
-        status: "refunded",
-        providerPaymentRef: parsed.paymentRef ?? payment.providerPaymentRef,
-        providerRefundRef: parsed.refundRef ?? payment.providerRefundRef,
-        refundedAmountCents: parsed.refundedAmountCents ?? payment.amountCents,
-        refundedAt: payment.refundedAt ?? now,
-        ...(tx ? { failureCode: null, failureMessage: null } : {}),
-        updatedAt: now,
-      },
-      tx
-    );
+    const updatedPayment = await this.repo.updatePayment({
+      ...payment,
+      status: "refunded",
+      providerPaymentRef: parsed.paymentRef ?? payment.providerPaymentRef,
+      providerRefundRef: parsed.refundRef ?? payment.providerRefundRef,
+      refundedAmountCents: parsed.refundedAmountCents ?? payment.amountCents,
+      refundedAt: payment.refundedAt ?? now,
+      updatedAt: now,
+    });
 
-    await this.repo.createTimelineEntry(
-      {
-        id: this.idGenerator.newId(),
-        tenantId,
-        workspaceId: engagement.workspaceId,
-        engagementId: engagement.id,
-        eventType: COACHING_EVENTS.PAYMENT_REFUNDED,
-        stateFrom: engagement.status,
-        stateTo: engagement.status,
-        actorUserId: null,
-        metadata: {
-          paymentId: updatedPayment.id,
-          refundRef: updatedPayment.providerRefundRef,
-          refundedAmountCents: updatedPayment.refundedAmountCents,
-        },
-        occurredAt: now,
-        createdAt: now,
+    await this.repo.createTimelineEntry({
+      id: this.idGenerator.newId(),
+      tenantId,
+      workspaceId: engagement.workspaceId,
+      engagementId: engagement.id,
+      eventType: COACHING_EVENTS.PAYMENT_REFUNDED,
+      stateFrom: engagement.status,
+      stateTo: engagement.status,
+      actorUserId: null,
+      metadata: {
+        paymentId: updatedPayment.id,
+        refundRef: updatedPayment.providerRefundRef,
+        refundedAmountCents: updatedPayment.refundedAmountCents,
       },
-      tx
-    );
-    await this.audit.log(
-      {
-        tenantId,
-        userId: "system",
-        action: "coaching.payment.refunded",
-        entityType: "CoachingPayment",
-        entityId: updatedPayment.id,
-        metadata: {
-          engagementId: engagement.id,
-          invoiceId: engagement.invoiceId,
-          refundRef: updatedPayment.providerRefundRef,
-        },
-      },
-      tx
-    );
+      occurredAt: now,
+      createdAt: now,
+    });
+    await this.audit.log({
+      tenantId,
+      userId: "system",
+      action: "coaching.payment.refunded",
+      entityType: "CoachingPayment",
+      entityId: updatedPayment.id,
+      metadata: { engagementId: engagement.id },
+    });
   }
 
   private asRecord(value: unknown): Record<string, unknown> {

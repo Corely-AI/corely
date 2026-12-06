@@ -7,12 +7,15 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
+  CLOCK_PORT_TOKEN,
   UNIT_OF_WORK,
+  type ClockPort,
   type TransactionContext,
   type UnitOfWorkPort,
   type UseCaseContext,
 } from "@corely/kernel";
 import { CreateSignRequestDraftSchema, type SignRequestDraft } from "@corely/contracts";
+import { CoachingBookingHolds } from "../../booking/public";
 import { CreateSignRequestDraftUseCase, SendSignRequestUseCase } from "../../sign/public";
 import { CUSTOMER_QUERY_PORT, type CustomerQueryPort } from "../../party/public";
 import { canManageEngagement } from "../domain/coaching-state.machine";
@@ -23,6 +26,10 @@ interface AgreementRepository extends Pick<
   CoachingEngagementRepositoryPort,
   "findEngagementById" | "createTimelineEntry"
 > {
+  lockInvoiceIssuance(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    tx: TransactionContext
+  ): Promise<void>;
   nativeAgreementEvent(
     tenantId: string,
     workspaceId: string,
@@ -76,13 +83,16 @@ export class NativeCoachingAgreements {
     private readonly createSignRequestDraft: CreateSignRequestDraftUseCase,
     private readonly sendSignRequest: SendSignRequestUseCase,
     @Inject(CUSTOMER_QUERY_PORT) private readonly customers: CustomerQueryPort,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(CoachingBookingHolds) private readonly holds: Pick<CoachingBookingHolds, "get">,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
   async sendPaid(agreement: PaidCoachingAgreement): Promise<void> {
     const { tenantId, workspaceId, engagementId, approvedByUserId: userId } = agreement;
     const ctx: UseCaseContext = { tenantId, workspaceId, userId };
-    const draft = await this.uow.withinTransaction(async (tx) => {
+    await this.uow.withinTransaction(async (tx) => {
+      await this.repo.lockInvoiceIssuance({ tenantId, workspaceId, engagementId }, tx);
       const engagement = await this.repo.findEngagementById(
         tenantId,
         workspaceId,
@@ -95,7 +105,20 @@ export class NativeCoachingAgreements {
         engagement.paymentStatus !== "captured" ||
         engagement.contractStatus !== "pending"
       ) {
-        return null;
+        return;
+      }
+      const hold = await this.holds.get(
+        { tenantId, workspaceId, holdId: agreement.bookingHoldId },
+        tx
+      );
+      const now = this.clock.now();
+      if (
+        hold?.status !== "ACTIVE" ||
+        hold.bookedByPartyId !== agreement.clientPartyId ||
+        hold.expiresAt <= now ||
+        new Date(agreement.signatureDeadline) <= now
+      ) {
+        return;
       }
 
       const draft = await this.createSignRequestDraft.execute(
@@ -117,18 +140,18 @@ export class NativeCoachingAgreements {
       );
 
       await this.bindDraft(engagement, userId, draft, tx, agreement.bookingHoldId);
-      return draft;
-    });
-    if (!draft) {
-      return;
-    }
-
-    await this.sendSignRequest.execute(ctx, draft.requestId, {
-      confirm: true,
-      expiresAt: agreement.signatureDeadline,
-      consent: agreement.signConsent,
-      invitation: "Review and sign the agreement to confirm your paid coaching appointment.",
-      canonicalSha256: draft.canonicalSha256,
+      await this.sendSignRequest.execute(
+        ctx,
+        draft.requestId,
+        {
+          confirm: true,
+          expiresAt: agreement.signatureDeadline,
+          consent: agreement.signConsent,
+          invitation: "Review and sign the agreement to confirm your paid coaching appointment.",
+          canonicalSha256: draft.canonicalSha256,
+        },
+        tx
+      );
     });
   }
   prepare(ctx: UseCaseContext, engagementId: string, body: unknown, key: string) {
