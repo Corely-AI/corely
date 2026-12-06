@@ -12,7 +12,7 @@
 - Branch and intended PR base: `337-shift-publication-booking` →
   `290-shifts-coverage-rosters` (epic branch). Until #689 merges, the PR diff
   also shows the SHIFT-01 commits.
-- PR: Draft, linked from #337.
+- PR: [#694](https://github.com/Corely-AI/corely/pull/694) (Draft).
 - Goal and acceptance criteria (issue #337):
   - Publishing creates an auditable version with staff-visible changes and
     notification preferences: done (change summary on the publication and in the
