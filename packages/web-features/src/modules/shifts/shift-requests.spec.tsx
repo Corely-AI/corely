@@ -50,11 +50,11 @@ describe("Shift claims and swaps from My shifts", () => {
   it("claims an open shift after confirming and links to the submitted request", async () => {
     const requests = setup(mockRequestsClient());
     const section = await screen.findByRole("region", { name: "Open shifts you can take" });
+    const item = cardOf(await within(section).findByText("Bar"));
     expect(requests.openShifts).toHaveBeenCalledWith(
       { from: "2026-12-07", to: "2026-12-20" },
       expect.any(AbortSignal)
     );
-    const item = cardOf(await within(section).findByText("Bar"));
     expect(within(item).getByText(/outside your working hours/)).toBeInTheDocument();
 
     fireEvent.click(within(item).getByRole("button", { name: "Claim shift" }));
@@ -106,9 +106,11 @@ describe("Shift claims and swaps from My shifts", () => {
     const front = cardOf(await screen.findByText("Front desk"));
     fireEvent.click(within(front).getByRole("button", { name: "Request swap" }));
     const dialog = await screen.findByRole("dialog", { name: "Request a swap" });
-    expect(requests.swapOptions).toHaveBeenCalledWith(
-      { periodId, shiftId: myShiftId },
-      expect.any(AbortSignal)
+    await waitFor(() =>
+      expect(requests.swapOptions).toHaveBeenCalledWith(
+        { periodId, shiftId: myShiftId },
+        expect.any(AbortSignal)
+      )
     );
     const send = within(dialog).getByRole("button", { name: "Send request" });
     expect(send).toBeDisabled();
