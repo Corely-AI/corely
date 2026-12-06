@@ -726,6 +726,51 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
     };
   }
 
+  async reservePrepToken(
+    scope: { tenantId: string; workspaceId: string; sessionId: string },
+    token: { raw: string; hash: string }
+  ) {
+    await this.prisma.coachingSession.updateMany({
+      where: {
+        id: scope.sessionId,
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        status: "scheduled",
+        prepAccessTokenHash: null,
+        prepSubmittedAt: null,
+      },
+      data: { prepAccessToken: token.raw, prepAccessTokenHash: token.hash },
+    });
+    const row = await this.prisma.coachingSession.findFirst({
+      where: {
+        id: scope.sessionId,
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        status: "scheduled",
+      },
+      select: { prepAccessToken: true },
+    });
+    return row?.prepAccessToken ?? null;
+  }
+
+  async markPrepRequested(
+    scope: { tenantId: string; workspaceId: string; sessionId: string },
+    now: Date,
+    tx: TransactionContext
+  ) {
+    const result = await getPrismaClient(this.prisma, tx).coachingSession.updateMany({
+      where: {
+        id: scope.sessionId,
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        status: "scheduled",
+        prepRequestedAt: null,
+      },
+      data: { prepRequestedAt: now, updatedAt: now },
+    });
+    return result.count === 1;
+  }
+
   async findSessionByPrepTokenHash(
     tenantId: string,
     sessionId: string,

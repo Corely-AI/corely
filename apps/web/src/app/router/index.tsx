@@ -35,6 +35,10 @@ const PaidCoachingBookingPage = React.lazy(
   () => import("../../modules/coaching-engagements/screens/PaidCoachingBookingPage")
 );
 
+const PaidCoachingPreparationPage = React.lazy(
+  () => import("../../modules/coaching-engagements/screens/PaidCoachingPreparationPage")
+);
+
 // OpenBuk owns its branded layout and stylesheet in the shared web build.
 function OpenBukEntry() {
   React.useEffect(() => window.location.reload(), []);
@@ -70,6 +74,14 @@ export const Router = () => (
         element={
           <React.Suspense fallback={<PageLoadingSkeleton />}>
             <PaidCoachingBookingPage />
+          </React.Suspense>
+        }
+      />
+      <Route
+        path="/coaching/prep/:sessionId/:token"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton />}>
+            <PaidCoachingPreparationPage />
           </React.Suspense>
         }
       />

@@ -1,4 +1,9 @@
-import { useEffect } from "react";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import {
+  templateToQuestionText,
+  toQuestionnaireTemplate,
+} from "../../coaching-engagements/lib/questionnaire-draft";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +11,7 @@ import { normalizeError } from "@corely/api-client";
 import {
   ApprovedPaidCoachingPolicySchema,
   PaidCoachingPolicySchema,
+  PaidCoachingPreparationSchema,
   SignDraftListSchema,
   type PaidCoachingPolicy,
   type ServiceOfferingDto,
@@ -37,12 +43,25 @@ const defaults: PaidCoachingPolicy = {
   autoSendAfterPayment: false,
 };
 
+const prepDefaults = {
+  enabled: false,
+  templateTitle: "",
+  questions: "",
+  hoursBeforeSession: 24,
+  emailSubject: "",
+  emailBody: "",
+  meetingUrl: "",
+};
+
 const selectClass =
   "flex min-h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
 export function PaidCoachingServiceSettings({ service }: { service: ServiceOfferingDto }) {
   const uiCopy = useUiCopy("ui.booking-paid-coaching-settings");
   const queries = useQueryClient();
+  const { activeWorkspace } = useWorkspace();
+  const [copied, setCopied] = useState(false);
+  const [prepDraft, setPrepDraft] = useState(prepDefaults);
   const endpoint = "/booking/services/" + encodeURIComponent(service.id) + "/paid-coaching";
   const queryKey = ["booking", service.workspaceId, service.id, "paid-coaching"];
   const enabled = !service.isActive && Boolean(service.workspaceId);
@@ -96,6 +115,17 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   useEffect(() => {
     const saved = policy.data?.policy;
     if (saved) {
+      const prep = saved.prep;
+      setPrepDraft(
+        prep
+          ? {
+              ...prep,
+              enabled: true,
+              templateTitle: prep.template.title.en ?? Object.values(prep.template.title)[0] ?? "",
+              questions: templateToQuestionText(prep.template, "en"),
+            }
+          : prepDefaults
+      );
       form.reset({
         resourceId: saved.resourceId,
         signTemplateId: saved.signTemplateId,
@@ -113,6 +143,36 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
       policyOutputSchema.parse(await apiClient.put(endpoint, values)),
     onSuccess: (value) => queries.setQueryData(queryKey, value),
   });
+  function saveSettings(values: PaidCoachingPolicy) {
+    if (!prepDraft.enabled) {
+      save.mutate({ ...values, prep: undefined });
+      return;
+    }
+    const { hoursBeforeSession, emailSubject, emailBody, meetingUrl, templateTitle, questions } =
+      prepDraft;
+    const prep = PaidCoachingPreparationSchema.safeParse({
+      hoursBeforeSession,
+      emailSubject,
+      emailBody,
+      meetingUrl,
+      template: toQuestionnaireTemplate(templateTitle.trim(), "en", questions),
+    });
+    if (!templateTitle.trim() || !prep.success) {
+      form.setError("prep", { type: "validate" });
+      return;
+    }
+    form.clearErrors("prep");
+    save.mutate({ ...values, prep: prep.data });
+  }
+
+  const slug = activeWorkspace?.id === service.workspaceId ? activeWorkspace?.slug : undefined;
+  const checkoutUrl =
+    slug && policy.data?.policy?.autoSendAfterPayment
+      ? new URL(
+          "/w/" + encodeURIComponent(slug) + "/coaching/" + encodeURIComponent(service.id),
+          window.location.origin
+        ).toString()
+      : null;
   const errors = form.formState.errors;
   const enabledSend = form.watch("autoSendAfterPayment");
   const selectedTemplate = form.register("signTemplateId");
@@ -123,6 +183,32 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
         <CardTitle>{uiCopy("title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {checkoutUrl ? (
+          <div className="space-y-2">
+            <Label htmlFor="coaching-booking-link">{uiCopy("checkout-link")}</Label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                id="coaching-booking-link"
+                className="min-w-40 flex-1"
+                value={checkoutUrl}
+                readOnly
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard.writeText(checkoutUrl).then(
+                    () => setCopied(true),
+                    () => document.getElementById("coaching-booking-link")?.focus()
+                  );
+                }}
+              >
+                {uiCopy(copied ? "checkout-copied" : "checkout-copy")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
         {!enabled ? (
           <p className="text-sm text-muted-foreground">{uiCopy("private-first")}</p>
         ) : null}
@@ -137,7 +223,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
           </p>
         ) : null}
         {enabled && policy.isSuccess && resources.isSuccess && templates.isSuccess ? (
-          <form onSubmit={form.handleSubmit((values) => save.mutate(values))} className="space-y-4">
+          <form onSubmit={form.handleSubmit(saveSettings)} className="space-y-4">
             <p className="text-sm text-muted-foreground">{uiCopy("private-preview")}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -168,8 +254,9 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
                     const revision = templates.data.find(
                       (item) => item.templateId === event.target.value
                     )?.revision;
-                    if (revision)
-                      {form.setValue("signTemplateRevision", revision, { shouldDirty: true });}
+                    if (revision) {
+                      form.setValue("signTemplateRevision", revision, { shouldDirty: true });
+                    }
                   }}
                 >
                   <option value="">{uiCopy("choose")}</option>
@@ -221,9 +308,105 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
               {uiCopy("auto-send")}
             </label>
             <p className="text-sm text-muted-foreground">{uiCopy("full-refund")}</p>
+            <fieldset className="space-y-4 rounded-md border p-4">
+              <legend className="px-1 text-sm font-medium">{uiCopy("prep-title")}</legend>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={prepDraft.enabled}
+                  onCheckedChange={(checked) =>
+                    setPrepDraft({ ...prepDraft, enabled: checked === true })
+                  }
+                />
+                {uiCopy("prep-enable")}
+              </label>
+              {prepDraft.enabled ? (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="coaching-prep-title">{uiCopy("prep-questionnaire")}</Label>
+                    <Input
+                      id="coaching-prep-title"
+                      required
+                      value={prepDraft.templateTitle}
+                      onChange={(event) =>
+                        setPrepDraft({ ...prepDraft, templateTitle: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="coaching-prep-questions">{uiCopy("prep-questions")}</Label>
+                    <Textarea
+                      id="coaching-prep-questions"
+                      required
+                      value={prepDraft.questions}
+                      onChange={(event) =>
+                        setPrepDraft({ ...prepDraft, questions: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="coaching-prep-hours">{uiCopy("prep-lead")}</Label>
+                    <Input
+                      id="coaching-prep-hours"
+                      required
+                      type="number"
+                      min={0}
+                      max={720}
+                      value={
+                        Number.isNaN(prepDraft.hoursBeforeSession)
+                          ? ""
+                          : prepDraft.hoursBeforeSession
+                      }
+                      onChange={(event) =>
+                        setPrepDraft({
+                          ...prepDraft,
+                          hoursBeforeSession: event.currentTarget.valueAsNumber,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="coaching-prep-subject">{uiCopy("prep-subject")}</Label>
+                    <Input
+                      id="coaching-prep-subject"
+                      required
+                      maxLength={140}
+                      value={prepDraft.emailSubject}
+                      onChange={(event) =>
+                        setPrepDraft({ ...prepDraft, emailSubject: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="coaching-prep-email">{uiCopy("prep-email")}</Label>
+                    <Textarea
+                      id="coaching-prep-email"
+                      required
+                      maxLength={3000}
+                      value={prepDraft.emailBody}
+                      onChange={(event) =>
+                        setPrepDraft({ ...prepDraft, emailBody: event.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="coaching-prep-meeting">{uiCopy("prep-meeting")}</Label>
+                    <Input
+                      id="coaching-prep-meeting"
+                      required
+                      type="url"
+                      maxLength={2048}
+                      value={prepDraft.meetingUrl}
+                      onChange={(event) =>
+                        setPrepDraft({ ...prepDraft, meetingUrl: event.target.value })
+                      }
+                    />
+                  </div>
+                </>
+              ) : null}
+            </fieldset>
             {Object.keys(errors).length ? (
               <p role="alert" className="text-sm text-destructive">
-                {uiCopy("invalid")}
+                {uiCopy(errors.prep ? "prep-invalid" : "invalid")}
               </p>
             ) : null}
             {save.isError ? (

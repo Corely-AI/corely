@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FixedClock } from "@corely/kernel";
 import { PrepFormDispatchService } from "../services/prep-form-dispatch.service";
+
+vi.mock("../../../../../coaching-engagements/public", () => ({
+  PaidCoachingPrepAccess: class {},
+}));
 
 describe("PrepFormDispatchService", () => {
   it("is retry-safe once a prep request has already been recorded", async () => {
@@ -66,7 +70,11 @@ describe("PrepFormDispatchService", () => {
       emailSender as any,
       { newId: () => "timeline-1" } as any,
       new FixedClock(now),
-      { API_BASE_URL: "https://api.example.com" } as any
+      { API_BASE_URL: "https://api.example.com" } as any,
+      { resolve: async () => ({ kind: "legacy" }) } as unknown as ConstructorParameters<
+        typeof PrepFormDispatchService
+      >[6],
+      {} as ConstructorParameters<typeof PrepFormDispatchService>[7]
     );
 
     await service.dispatchIfDue({
@@ -94,5 +102,81 @@ describe("PrepFormDispatchService", () => {
         idempotencyKey: "coaching-prep-request:session-1",
       })
     );
+  });
+
+  it("waits for confirmation and for the lead window, then retries with the same token", async () => {
+    const now = new Date("2026-03-20T10:00:00.000Z");
+    const startAt = new Date("2026-03-20T12:00:00.000Z");
+    const scope = { tenantId: "tenant-1", workspaceId: "ws-1", sessionId: "session-1" };
+    const session = {
+      id: scope.sessionId,
+      startAt,
+      status: "scheduled",
+      prepRequestedAt: null as Date | null,
+      engagement: {
+        id: "engagement-1",
+        paymentStatus: "captured",
+        contractStatus: "signed",
+        offer: {
+          prepFormTemplate: {},
+          prepFormSendHoursBeforeSession: 1,
+          paymentRequired: true,
+          contractRequired: true,
+        },
+      },
+    };
+    const resolve = vi.fn().mockResolvedValue({
+      kind: "confirmed",
+      clientEmail: "client@example.test",
+      config: {
+        emailSubject: "Preparation",
+        emailBody: "Questions <for> you.",
+        hoursBeforeSession: 1,
+      },
+    });
+    const repo = {
+      findSessionById: vi.fn().mockResolvedValue(session),
+      reservePrepToken: vi.fn().mockResolvedValue("stable-token"),
+      markPrepRequested: vi.fn().mockImplementation((_scope: unknown, date: Date) => {
+        session.prepRequestedAt = date;
+        return true;
+      }),
+      createTimelineEntry: vi.fn(),
+    };
+    const sendEmail = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Temporary provider failure"))
+      .mockResolvedValue({});
+    const service = new PrepFormDispatchService(
+      repo as unknown as ConstructorParameters<typeof PrepFormDispatchService>[0],
+      {} as ConstructorParameters<typeof PrepFormDispatchService>[1],
+      { sendEmail },
+      { newId: () => "timeline" },
+      new FixedClock(now),
+      { WEB_BASE_URL: "https://app.example.test" } as ConstructorParameters<
+        typeof PrepFormDispatchService
+      >[5],
+      { resolve } as unknown as ConstructorParameters<typeof PrepFormDispatchService>[6],
+      { withinTransaction: (run: (tx: object) => unknown) => run({}) } as ConstructorParameters<
+        typeof PrepFormDispatchService
+      >[7]
+    );
+    expect(await service.dispatchIfDue(scope)).toBe("not_due");
+    const due = { ...scope, now: new Date("2026-03-20T11:30:00.000Z") };
+    resolve.mockResolvedValueOnce({ kind: "unavailable" });
+    expect(await service.dispatchIfDue(due)).toBe("skipped");
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    await expect(service.dispatchIfDue(due)).rejects.toThrow("Temporary provider failure");
+    expect(session.prepRequestedAt).toBeNull();
+    expect(await service.dispatchIfDue(due)).toBe("sent");
+    expect(await service.dispatchIfDue(due)).toBe("skipped");
+    expect(sendEmail.mock.calls[0]).toEqual(sendEmail.mock.calls[1]);
+    expect(sendEmail.mock.calls[0][0]).toMatchObject({
+      subject: "Preparation",
+      html: '<h2>Preparation</h2><p>Questions &lt;for&gt; you.</p><p><a href="https://app.example.test/coaching/prep/session-1/stable-token">Open preparation form</a></p>',
+      idempotencyKey: "coaching-prep-request:session-1",
+    });
+    expect(repo.createTimelineEntry).toHaveBeenCalledTimes(1);
   });
 });

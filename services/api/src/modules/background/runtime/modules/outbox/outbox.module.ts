@@ -95,7 +95,10 @@ import {
 } from "../coaching/handlers/paid-coaching-booking.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
-import { CoachingPrepFormRequestedHandler } from "../coaching/handlers/coaching-prep-form-requested.handler";
+import {
+  CoachingPrepFormRequestedHandler,
+  PaidCoachingPreparationConfirmedHandler,
+} from "../coaching/handlers/coaching-prep-form-requested.handler";
 import { CoachingPrepFormSubmittedHandler } from "../coaching/handlers/coaching-prep-form-submitted.handler";
 import { CoachingSessionCompletedHandler } from "../coaching/handlers/coaching-session-completed.handler";
 import { CoachingDebriefRequestedHandler } from "../coaching/handlers/coaching-debrief-requested.handler";
@@ -160,6 +163,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     PaidCoachingReleasedHandler,
     CoachingContractSignedHandler,
     CoachingPrepFormRequestedHandler,
+    PaidCoachingPreparationConfirmedHandler,
     CoachingPrepFormSubmittedHandler,
     CoachingSessionCompletedHandler,
     CoachingDebriefRequestedHandler,
@@ -216,6 +220,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         paidCoachingReleasedHandler: PaidCoachingReleasedHandler,
         coachingContractSignedHandler: CoachingContractSignedHandler,
         coachingPrepFormRequestedHandler: CoachingPrepFormRequestedHandler,
+        paidCoachingPreparationConfirmedHandler: PaidCoachingPreparationConfirmedHandler,
         coachingPrepFormSubmittedHandler: CoachingPrepFormSubmittedHandler,
         coachingSessionCompletedHandler: CoachingSessionCompletedHandler,
         coachingDebriefRequestedHandler: CoachingDebriefRequestedHandler,
@@ -283,6 +288,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           paidCoachingReleasedHandler,
           coachingContractSignedHandler,
           coachingPrepFormRequestedHandler,
+          paidCoachingPreparationConfirmedHandler,
           coachingPrepFormSubmittedHandler,
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -311,6 +317,7 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         PaidCoachingReleasedHandler,
         CoachingContractSignedHandler,
         CoachingPrepFormRequestedHandler,
+        PaidCoachingPreparationConfirmedHandler,
         CoachingPrepFormSubmittedHandler,
         CoachingSessionCompletedHandler,
         CoachingDebriefRequestedHandler,

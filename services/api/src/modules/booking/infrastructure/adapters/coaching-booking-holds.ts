@@ -81,6 +81,23 @@ export class CoachingBookingHolds {
     });
   }
 
+  async getConfirmedBooking(scope: CoachingHoldScope, transaction?: TransactionContext) {
+    const hold = await this.get(scope, transaction);
+    if (hold?.status !== "CONFIRMED" || !hold.confirmedBookingId) {
+      return null;
+    }
+    return getPrismaClient(this.prisma, transaction).booking.findFirst({
+      where: {
+        id: hold.confirmedBookingId,
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        holdId: scope.holdId,
+        status: "CONFIRMED",
+      },
+      select: { id: true },
+    });
+  }
+
   async extend(scope: CoachingHoldScope, expiresAt: Date, transaction: TransactionContext) {
     if (!(await this.storage.get(this.key(scope), transaction))) {
       return false;

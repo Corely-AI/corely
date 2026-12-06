@@ -961,6 +961,7 @@
         "year-end": "Year-End Filing",
         "other": "Tax Filing"
       },
+
       "status": {
         "draft": "Draft",
         "needsFix": "Needs attention",
@@ -3391,8 +3392,11 @@
       "booking": "View booking",
       "invoice": "View invoice",
       "agreement": "View signing request",
+      "preparation_response": "Download preparation answers",
       "status": {
         "awaiting_payment": "Awaiting payment",
+        "preparation_due": "Preparation due",
+        "ready_for_session": "Ready for session",
         "awaiting_signature": "Awaiting signature",
         "confirmed": "Confirmed",
         "released": "Released",
@@ -5410,7 +5414,31 @@
       "none": "None",
       "required-tags": "Required tags"
     },
+    "coaching-preparation": {
+      "loading": "Loading preparation form…",
+      "unavailable": "This preparation form is unavailable.",
+      "submitted": "Answers received. Check your email for the meeting link.",
+      "submission-error": "Could not submit your answers. Check the form and try again.",
+      "required-choice": "Select at least one answer for every required question.",
+      "send": "Submit answers",
+      "sending": "Sending…",
+      "choose": "Choose an answer",
+      "yes": "Yes",
+      "no": "No"
+    },
     "booking-paid-coaching-settings": {
+      "prep-title": "Preparation",
+      "prep-enable": "Require a questionnaire before sharing the meeting link",
+      "prep-questionnaire": "Questionnaire title",
+      "prep-questions": "Questions (one per line)",
+      "prep-lead": "Send before the session (hours)",
+      "prep-subject": "Reminder subject",
+      "prep-email": "Reminder message",
+      "prep-meeting": "HTTPS meeting URL",
+      "prep-invalid": "Enter a title, at least one question, the reminder details and an HTTPS meeting URL.",
+      "checkout-link": "Client booking link",
+      "checkout-copy": "Copy link",
+      "checkout-copied": "Copied",
       "title": "Paid 1:1 coaching",
       "private-first": "Save the service as inactive to configure a private paid coaching offer.",
       "private-preview": "This offer is private. Review the saved duration, price and signing terms before sharing.",

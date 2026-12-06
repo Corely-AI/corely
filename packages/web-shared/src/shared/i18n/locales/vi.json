@@ -936,6 +936,7 @@
         "year-end": "Tờ khai cuối năm",
         "other": "Tờ khai thuế"
       },
+
       "status": {
         "draft": "Nháp",
         "needsFix": "Cần xử lý",
@@ -3366,8 +3367,11 @@
       "booking": "Xem đặt lịch",
       "invoice": "Xem hóa đơn",
       "agreement": "Xem yêu cầu ký",
+      "preparation_response": "Tải câu trả lời chuẩn bị",
       "status": {
         "awaiting_payment": "Chờ thanh toán",
+        "preparation_due": "Cần chuẩn bị",
+        "ready_for_session": "Sẵn sàng cho buổi gặp",
         "awaiting_signature": "Chờ ký",
         "confirmed": "Đã xác nhận",
         "released": "Đã giải phóng",
@@ -5369,7 +5373,31 @@
       "none": "không có",
       "required-tags": "Thẻ bắt buộc"
     },
+    "coaching-preparation": {
+      "loading": "Đang tải biểu mẫu chuẩn bị…",
+      "unavailable": "Biểu mẫu chuẩn bị này không khả dụng.",
+      "submitted": "Đã nhận câu trả lời. Hãy kiểm tra email để nhận liên kết buổi gặp.",
+      "submission-error": "Không thể gửi câu trả lời. Hãy kiểm tra biểu mẫu và thử lại.",
+      "required-choice": "Chọn ít nhất một câu trả lời cho mỗi câu hỏi bắt buộc.",
+      "send": "Gửi câu trả lời",
+      "sending": "Đang gửi…",
+      "choose": "Chọn câu trả lời",
+      "yes": "Có",
+      "no": "Không"
+    },
     "booking-paid-coaching-settings": {
+      "prep-title": "Chuẩn bị",
+      "prep-enable": "Yêu cầu trả lời bảng câu hỏi trước khi gửi liên kết buổi gặp",
+      "prep-questionnaire": "Tiêu đề bảng câu hỏi",
+      "prep-questions": "Câu hỏi (mỗi dòng một câu)",
+      "prep-lead": "Gửi trước buổi gặp (giờ)",
+      "prep-subject": "Tiêu đề email nhắc",
+      "prep-email": "Nội dung email nhắc",
+      "prep-meeting": "Liên kết buổi gặp HTTPS",
+      "prep-invalid": "Nhập tiêu đề, ít nhất một câu hỏi, nội dung nhắc và liên kết buổi gặp HTTPS.",
+      "checkout-link": "Liên kết đặt lịch cho khách",
+      "checkout-copy": "Sao chép liên kết",
+      "checkout-copied": "Đã sao chép",
       "title": "Huấn luyện 1:1 có thu phí",
       "private-first": "Lưu dịch vụ ở trạng thái không hoạt động để thiết lập gói huấn luyện riêng tư.",
       "private-preview": "Gói này ở chế độ riêng tư. Hãy xem lại thời lượng, giá và điều khoản ký trước khi chia sẻ.",

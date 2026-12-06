@@ -1,3 +1,4 @@
+import type { PaidCoachingPrepAccess } from "../paid-coaching-prep-access";
 import {
   BaseUseCase,
   ValidationError,
@@ -21,6 +22,7 @@ export class GetCoachingPrepFormUseCase extends BaseUseCase<
     private readonly deps: {
       logger: LoggerPort;
       repo: CoachingEngagementRepositoryPort;
+      prepAccess: PaidCoachingPrepAccess;
     }
   ) {
     super({ logger: deps.logger });
@@ -38,16 +40,31 @@ export class GetCoachingPrepFormUseCase extends BaseUseCase<
       input.sessionId,
       hashCoachingAccessToken(input.token)
     );
-    if (!session || !session.engagement.offer.prepFormTemplate) {
+    if (
+      !session ||
+      session.workspaceId !== ctx.workspaceId ||
+      !session.engagement.offer.prepFormTemplate
+    ) {
       return err(new ValidationError("Prep form not available"));
     }
 
+    const access = await this.deps.prepAccess.resolve({
+      tenantId: session.tenantId,
+      workspaceId: session.workspaceId,
+      engagementId: session.engagementId,
+    });
+    if (access.kind === "unavailable") {
+      return err(new ValidationError("Prep form not available"));
+    }
     return ok({
       questionnaire: resolveQuestionnaireTemplate({
         sessionId: session.id,
         engagementId: session.engagement.id,
         locale: session.engagement.locale,
-        template: session.engagement.offer.prepFormTemplate,
+        template:
+          access.kind === "confirmed"
+            ? access.config.template
+            : session.engagement.offer.prepFormTemplate,
       }),
     });
   }

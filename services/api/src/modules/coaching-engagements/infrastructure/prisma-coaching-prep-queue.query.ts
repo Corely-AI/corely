@@ -5,10 +5,11 @@ import { PrismaService } from "@corely/data";
 export class CoachingPrepQueueQuery {
   constructor(private readonly prisma: PrismaService) {}
 
-  list(limit: number) {
+  list(limit: number, now = new Date()) {
     return this.prisma.coachingSession.findMany({
       where: {
         status: "scheduled",
+        startAt: { gt: now },
         prepRequestedAt: null,
         prepSubmittedAt: null,
         engagement: {

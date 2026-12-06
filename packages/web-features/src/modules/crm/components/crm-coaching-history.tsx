@@ -1,8 +1,12 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CoachingClientHistorySchema, type CoachingClientAppointment } from "@corely/contracts";
+import {
+  CoachingClientHistorySchema,
+  CoachingPrepDownloadSchema,
+  type CoachingClientAppointment,
+} from "@corely/contracts";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
@@ -50,7 +54,10 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
           {history.data.nextAppointment && (
             <div className="space-y-2">
               <h3 className="font-semibold">{t("crm.coaching.next")}</h3>
-              <Appointment appointment={history.data.nextAppointment} />
+              <Appointment
+                clientPartyId={clientPartyId}
+                appointment={history.data.nextAppointment}
+              />
             </div>
           )}
           {history.data.appointments.length === 0 && (
@@ -62,7 +69,7 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
               <ul className="space-y-2">
                 {history.data.appointments.map((appointment) => (
                   <li key={appointment.sessionId}>
-                    <Appointment appointment={appointment} />
+                    <Appointment clientPartyId={clientPartyId} appointment={appointment} />
                   </li>
                 ))}
               </ul>
@@ -88,8 +95,26 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
   );
 }
 
-function Appointment({ appointment }: { appointment: CoachingClientAppointment }) {
+function Appointment({
+  appointment,
+  clientPartyId,
+}: {
+  appointment: CoachingClientAppointment;
+  clientPartyId: string;
+}) {
   const { t, i18n } = useTranslation();
+  const response = useMutation({
+    mutationFn: async () =>
+      CoachingPrepDownloadSchema.parse(
+        await apiClient.get(
+          "/coaching-engagements/clients/" +
+            encodeURIComponent(clientPartyId) +
+            "/preparation/" +
+            encodeURIComponent(appointment.sessionId)
+        )
+      ),
+    onSuccess: ({ url }) => window.location.assign(url),
+  });
   const formatDate = (time: string) =>
     new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(
       new Date(time)
@@ -127,7 +152,18 @@ function Appointment({ appointment }: { appointment: CoachingClientAppointment }
             {t("crm.coaching.agreement")}
           </Link>
         )}
+        {appointment.hasPreparationResponse && (
+          <button
+            type="button"
+            className="underline"
+            disabled={response.isPending}
+            onClick={() => response.mutate()}
+          >
+            {t(response.isPending ? "common.loading" : "crm.coaching.preparation_response")}
+          </button>
+        )}
       </div>
+      {response.isError && <p role="alert">{t("common.error")}</p>}
     </div>
   );
 }

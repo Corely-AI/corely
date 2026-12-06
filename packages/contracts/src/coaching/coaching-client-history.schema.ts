@@ -12,11 +12,20 @@ export const CoachingClientAppointmentSchema = z.object({
   title: z.string(),
   startAt: utcInstantSchema,
   endAt: utcInstantSchema,
-  status: z.enum(["awaiting_payment", "awaiting_signature", "confirmed", "released", "completed"]),
+  status: z.enum([
+    "awaiting_payment",
+    "awaiting_signature",
+    "confirmed",
+    "preparation_due",
+    "ready_for_session",
+    "released",
+    "completed",
+  ]),
   paymentStatus: CoachingPaymentStatusSchema,
   signatureDeadline: utcInstantSchema.nullable(),
   bookingId: z.string().nullable(),
   invoiceId: z.string().nullable(),
+  hasPreparationResponse: z.boolean().optional(),
   signRequestId: z.string().nullable(),
 });
 
@@ -28,3 +37,5 @@ export const CoachingClientHistorySchema = z.object({
 
 export type CoachingClientAppointment = z.infer<typeof CoachingClientAppointmentSchema>;
 export type CoachingClientHistory = z.infer<typeof CoachingClientHistorySchema>;
+
+export const CoachingPrepDownloadSchema = z.object({ url: z.string().url() });

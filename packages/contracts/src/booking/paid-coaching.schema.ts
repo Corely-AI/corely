@@ -1,4 +1,34 @@
 import { z } from "zod";
+import { CoachingQuestionnaireTemplateSchema } from "../coaching/coaching.types";
+
+export const PaidCoachingPreparationSchema = z
+  .object({
+    template: CoachingQuestionnaireTemplateSchema.extend({
+      questions: CoachingQuestionnaireTemplateSchema.shape.questions.removeDefault().min(1).max(25),
+    }).refine(
+      ({ questions }) => new Set(questions.map(({ key }) => key)).size === questions.length,
+      "Question keys must be distinct."
+    ),
+    hoursBeforeSession: z.number().int().min(0).max(720),
+    emailSubject: z.string().trim().min(1).max(140),
+    emailBody: z.string().trim().min(1).max(3000),
+    meetingUrl: z
+      .string()
+      .trim()
+      .max(2048)
+      .url()
+      .refine((value) => {
+        try {
+          const url = new URL(value);
+          return url.protocol === "https:" && !url.username && !url.password;
+        } catch {
+          return false;
+        }
+      }, "Enter an HTTPS meeting URL."),
+  })
+  .strict();
+
+export type PaidCoachingPreparation = z.infer<typeof PaidCoachingPreparationSchema>;
 
 export const PaidCoachingPolicySchema = z
   .object({
@@ -9,6 +39,7 @@ export const PaidCoachingPolicySchema = z
     signatureDeadlineMinutesBeforeStart: z.number().int().positive().max(43200),
     refundPolicy: z.literal("FULL_REFUND"),
     autoSendAfterPayment: z.boolean(),
+    prep: PaidCoachingPreparationSchema.optional(),
   })
   .strict();
 

@@ -935,6 +935,7 @@
         "year-end": "Jahresabschluss",
         "other": "Steuermeldung"
       },
+
       "status": {
         "draft": "Entwurf",
         "needsFix": "Handlung erforderlich",
@@ -3355,8 +3356,11 @@
       "booking": "Buchung ansehen",
       "invoice": "Rechnung ansehen",
       "agreement": "Signaturanfrage ansehen",
+      "preparation_response": "Vorbereitungsantworten herunterladen",
       "status": {
         "awaiting_payment": "Zahlung ausstehend",
+        "preparation_due": "Vorbereitung fällig",
+        "ready_for_session": "Bereit für den Termin",
         "awaiting_signature": "Unterschrift ausstehend",
         "confirmed": "Bestätigt",
         "released": "Freigegeben",
@@ -5357,7 +5361,31 @@
       "none": "Keine",
       "required-tags": "Erforderliche Tags"
     },
+    "coaching-preparation": {
+      "loading": "Vorbereitungsformular wird geladen…",
+      "unavailable": "Dieses Vorbereitungsformular ist nicht verfügbar.",
+      "submitted": "Antworten erhalten. Den Meeting-Link findest du in deinem Postfach.",
+      "submission-error": "Die Antworten konnten nicht gesendet werden. Prüfe das Formular und versuche es erneut.",
+      "required-choice": "Wähle mindestens eine Antwort für jede Pflichtfrage.",
+      "send": "Antworten senden",
+      "sending": "Wird gesendet…",
+      "choose": "Antwort auswählen",
+      "yes": "Ja",
+      "no": "Nein"
+    },
     "booking-paid-coaching-settings": {
+      "prep-title": "Vorbereitung",
+      "prep-enable": "Fragebogen vor Freigabe des Meeting-Links verlangen",
+      "prep-questionnaire": "Titel des Fragebogens",
+      "prep-questions": "Fragen (eine pro Zeile)",
+      "prep-lead": "Vor dem Termin senden (Stunden)",
+      "prep-subject": "Betreff der Erinnerung",
+      "prep-email": "Text der Erinnerung",
+      "prep-meeting": "HTTPS-Meeting-Link",
+      "prep-invalid": "Gib einen Titel, mindestens eine Frage, den Erinnerungstext und einen HTTPS-Meeting-Link ein.",
+      "checkout-link": "Buchungslink für Kunden",
+      "checkout-copy": "Link kopieren",
+      "checkout-copied": "Kopiert",
       "title": "Bezahltes Einzelcoaching",
       "private-first": "Speichern Sie die Dienstleistung als inaktiv, um ein privates Coaching-Angebot einzurichten.",
       "private-preview": "Dieses Angebot ist privat. Prüfen Sie die Dauer, den Preis und die Unterschriftsbedingungen vor der Freigabe.",
