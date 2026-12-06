@@ -70,7 +70,9 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
       this.checkouts.getByEngagement(scope),
       this.agreements.read(scope),
     ]);
-    if (!checkout || !bytes) throw new Error("Confirmed coaching booking is missing its agreement");
+    if (!checkout || !bytes) {
+      throw new Error("Confirmed coaching booking is missing its agreement");
+    }
     await this.sender.sendEmail({
       tenantId: event.tenantId,
       to: [checkout.clientEmail],

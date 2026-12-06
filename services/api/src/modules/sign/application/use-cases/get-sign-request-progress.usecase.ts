@@ -22,9 +22,13 @@ export class GetSignRequestProgressUseCase {
   async workflowSnapshot(ref: RequestRef, tx: TransactionContext) {
     await this.repo.lock(ref, tx);
     const ceremony = await this.repo.ceremony(ref, tx);
-    if (!ceremony) return null;
+    if (!ceremony) {
+      return null;
+    }
     const [signer, ...others] = await this.repo.signers(ref, tx);
-    if (!signer || others.length) return null;
+    if (!signer || others.length) {
+      return null;
+    }
     return {
       acceptedAt: signer.acceptedAt,
       artifactSha256: ceremony.status === "COMPLETED" ? ceremony.artifactSha256 : null,
