@@ -78,7 +78,9 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
       this.agreements.read(scope),
       this.workspaces.getWorkspaceById(scope.tenantId, workspaceId),
     ]);
-    if (!checkout || !bytes) throw new Error("Confirmed coaching booking is missing its agreement");
+    if (!checkout || !bytes) {
+      throw new Error("Confirmed coaching booking is missing its agreement");
+    }
     const documentsUrl =
       workspace?.slug && this.env.WEB_BASE_URL
         ? new URL(
