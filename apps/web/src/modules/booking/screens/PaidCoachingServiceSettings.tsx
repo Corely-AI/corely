@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +6,7 @@ import { normalizeError } from "@corely/api-client";
 import {
   ApprovedPaidCoachingPolicySchema,
   PaidCoachingPolicySchema,
-  SignDraftListSchema,
+  SignPublishedSingleSignerTemplateListSchema,
   type PaidCoachingPolicy,
   type ServiceOfferingDto,
 } from "@corely/contracts";
@@ -25,12 +25,13 @@ import { apiClient } from "@/lib/api-client";
 import { bookingApi } from "@/lib/booking-api";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { z } from "zod";
+import { toast } from "sonner";
 
 const policyOutputSchema = z.object({ policy: ApprovedPaidCoachingPolicySchema.nullable() });
 const defaults: PaidCoachingPolicy = {
   resourceId: "",
   signTemplateId: "",
-  signTemplateRevision: 1,
+  signTemplateRevision: 0,
   signConsent: "",
   signatureDeadlineMinutesBeforeStart: 1440,
   refundPolicy: "FULL_REFUND",
@@ -77,17 +78,20 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   const templates = useQuery({
     queryKey: ["sign", service.workspaceId, "paid-coaching-templates"],
     queryFn: async () => {
-      const first = SignDraftListSchema.parse(await apiClient.get("/sign/templates"));
+      const endpoint = "/sign/templates/published/single-signer";
+      const first = SignPublishedSingleSignerTemplateListSchema.parse(
+        await apiClient.get(endpoint)
+      );
       const items = [...first.items];
       let cursor = first.nextCursor;
       while (cursor) {
-        const next = SignDraftListSchema.parse(
-          await apiClient.get("/sign/templates?cursor=" + encodeURIComponent(cursor))
+        const next = SignPublishedSingleSignerTemplateListSchema.parse(
+          await apiClient.get(endpoint + "?cursor=" + encodeURIComponent(cursor))
         );
         items.push(...next.items);
         cursor = next.nextCursor;
       }
-      return items.filter((template) => !template.archived);
+      return items;
     },
     enabled,
     retry: false,
@@ -116,6 +120,48 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   const errors = form.formState.errors;
   const enabledSend = form.watch("autoSendAfterPayment");
   const selectedTemplate = form.register("signTemplateId");
+  const templateId = form.watch("signTemplateId");
+  const revision = form.watch("signTemplateRevision");
+  const revisions =
+    templates.data?.find((template) => template.templateId === templateId)?.revisions ?? [];
+  const loadError = enabled && (policy.isError || resources.isError || templates.isError);
+  const retrying = policy.isFetching || resources.isFetching || templates.isFetching;
+  const lastLoadError = useRef("");
+  const loadErrorKey = [
+    policy.errorUpdateCount,
+    resources.errorUpdateCount,
+    templates.errorUpdateCount,
+  ].join(":");
+  const loadErrorMessage = uiCopy("load-error");
+
+  useEffect(() => {
+    if (loadError && lastLoadError.current !== loadErrorKey) {
+      lastLoadError.current = loadErrorKey;
+      toast.error(loadErrorMessage, { id: "paid-coaching-settings:" + service.id });
+    }
+  }, [loadError, loadErrorKey, loadErrorMessage, service.id]);
+
+  function retryFailedQueries() {
+    for (const query of [policy, resources, templates]) {
+      if (query.isError) {
+        void query.refetch();
+      }
+    }
+  }
+
+  function saveSettings(values: PaidCoachingPolicy) {
+    if (save.isPending) {
+      return;
+    }
+    const selected = templates.data?.find(
+      (template) => template.templateId === values.signTemplateId
+    );
+    if (!selected?.revisions.includes(values.signTemplateRevision)) {
+      form.setError("signTemplateRevision", { type: "validate" });
+      return;
+    }
+    save.mutate(values);
+  }
 
   return (
     <Card>
@@ -131,114 +177,143 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
             {uiCopy("loading")}
           </p>
         ) : null}
-        {enabled && (policy.isError || resources.isError || templates.isError) ? (
-          <p role="alert" className="text-sm text-destructive">
-            {uiCopy("load-error")}
-          </p>
+        {loadError ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-sm text-destructive">
+              {loadErrorMessage}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={retrying}
+              onClick={retryFailedQueries}
+            >
+              {uiCopy(retrying ? "loading" : "retry")}
+            </Button>
+          </div>
         ) : null}
         {enabled && policy.isSuccess && resources.isSuccess && templates.isSuccess ? (
-          <form onSubmit={form.handleSubmit((values) => save.mutate(values))} className="space-y-4">
-            <p className="text-sm text-muted-foreground">{uiCopy("private-preview")}</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="coaching-resource">{uiCopy("resource")}</Label>
-                <select
-                  id="coaching-resource"
-                  className={selectClass}
-                  {...form.register("resourceId")}
-                  required
-                >
-                  <option value="">{uiCopy("choose")}</option>
-                  {resources.data.map((resource) => (
-                    <option key={resource.id} value={resource.id}>
-                      {resource.name}
-                    </option>
-                  ))}
-                </select>
+          <form onSubmit={form.handleSubmit(saveSettings)}>
+            <fieldset disabled={save.isPending} className="space-y-4">
+              <p className="text-sm text-muted-foreground">{uiCopy("private-preview")}</p>
+              {templates.data.length === 0 && <p className="text-sm">{uiCopy("no-templates")}</p>}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="coaching-resource">{uiCopy("resource")}</Label>
+                  <select
+                    id="coaching-resource"
+                    className={selectClass}
+                    {...form.register("resourceId")}
+                    required
+                  >
+                    <option value="">{uiCopy("choose")}</option>
+                    {resources.data.map((resource) => (
+                      <option key={resource.id} value={resource.id}>
+                        {resource.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="coaching-template">{uiCopy("template")}</Label>
+                  <select
+                    id="coaching-template"
+                    className={selectClass}
+                    {...selectedTemplate}
+                    required
+                    onChange={(event) => {
+                      void selectedTemplate.onChange(event);
+                      const latest = templates.data.find(
+                        (item) => item.templateId === event.target.value
+                      )?.revisions[0];
+                      form.setValue("signTemplateRevision", latest ?? 0, { shouldDirty: true });
+                    }}
+                  >
+                    <option value="">{uiCopy("choose")}</option>
+                    {templates.data.map((template) => (
+                      <option key={template.templateId} value={template.templateId}>
+                        {template.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="coaching-revision">{uiCopy("revision")}</Label>
+                  <select
+                    id="coaching-revision"
+                    className={selectClass}
+                    required
+                    value={revisions.includes(revision) ? revision : ""}
+                    {...form.register("signTemplateRevision", { valueAsNumber: true })}
+                  >
+                    <option value="">{uiCopy("choose")}</option>
+                    {revisions.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="coaching-deadline">{uiCopy("deadline")}</Label>
+                  <Input
+                    id="coaching-deadline"
+                    type="number"
+                    min={1}
+                    max={43200}
+                    required
+                    {...form.register("signatureDeadlineMinutesBeforeStart", {
+                      valueAsNumber: true,
+                    })}
+                  />
+                </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="coaching-template">{uiCopy("template")}</Label>
-                <select
-                  id="coaching-template"
-                  className={selectClass}
-                  {...selectedTemplate}
+                <Label htmlFor="coaching-consent">{uiCopy("consent")}</Label>
+                <Textarea
+                  id="coaching-consent"
                   required
-                  onChange={(event) => {
-                    void selectedTemplate.onChange(event);
-                    const revision = templates.data.find(
-                      (item) => item.templateId === event.target.value
-                    )?.revision;
-                    if (revision)
-                      {form.setValue("signTemplateRevision", revision, { shouldDirty: true });}
-                  }}
-                >
-                  <option value="">{uiCopy("choose")}</option>
-                  {templates.data.map((template) => (
-                    <option key={template.templateId} value={template.templateId}>
-                      {template.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="coaching-revision">{uiCopy("revision")}</Label>
-                <Input
-                  id="coaching-revision"
-                  type="number"
-                  min={1}
-                  required
-                  {...form.register("signTemplateRevision", { valueAsNumber: true })}
+                  maxLength={2000}
+                  aria-invalid={Boolean(errors.signConsent)}
+                  aria-describedby={errors.signConsent ? "coaching-consent-error" : undefined}
+                  {...form.register("signConsent")}
                 />
+                {errors.signConsent ? (
+                  <p id="coaching-consent-error" className="text-sm text-destructive">
+                    {uiCopy("consent-error")}
+                  </p>
+                ) : null}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="coaching-deadline">{uiCopy("deadline")}</Label>
-                <Input
-                  id="coaching-deadline"
-                  type="number"
-                  min={1}
-                  max={43200}
-                  required
-                  {...form.register("signatureDeadlineMinutesBeforeStart", { valueAsNumber: true })}
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={enabledSend}
+                  disabled={save.isPending}
+                  onCheckedChange={(checked) =>
+                    form.setValue("autoSendAfterPayment", checked === true, { shouldDirty: true })
+                  }
                 />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="coaching-consent">{uiCopy("consent")}</Label>
-              <Textarea
-                id="coaching-consent"
-                required
-                maxLength={2000}
-                {...form.register("signConsent")}
-              />
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={enabledSend}
-                onCheckedChange={(checked) =>
-                  form.setValue("autoSendAfterPayment", checked === true, { shouldDirty: true })
-                }
-              />
-              {uiCopy("auto-send")}
-            </label>
-            <p className="text-sm text-muted-foreground">{uiCopy("full-refund")}</p>
-            {Object.keys(errors).length ? (
-              <p role="alert" className="text-sm text-destructive">
-                {uiCopy("invalid")}
-              </p>
-            ) : null}
-            {save.isError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {normalizeError(save.error).detail || uiCopy("save-error")}
-              </p>
-            ) : null}
-            {save.isSuccess ? (
-              <p role="status" className="text-sm">
-                {uiCopy("saved")}
-              </p>
-            ) : null}
-            <Button type="submit" disabled={save.isPending}>
-              {uiCopy("save")}
-            </Button>
+                {uiCopy("auto-send")}
+              </label>
+              <p className="text-sm text-muted-foreground">{uiCopy("full-refund")}</p>
+              {Object.keys(errors).length ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {uiCopy("invalid")}
+                </p>
+              ) : null}
+              {save.isError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {normalizeError(save.error).detail || uiCopy("save-error")}
+                </p>
+              ) : null}
+              {save.isSuccess ? (
+                <p role="status" className="text-sm">
+                  {uiCopy("saved")}
+                </p>
+              ) : null}
+              <Button type="submit" disabled={save.isPending || templates.data.length === 0}>
+                {uiCopy("save")}
+              </Button>
+            </fieldset>
           </form>
         ) : null}
       </CardContent>

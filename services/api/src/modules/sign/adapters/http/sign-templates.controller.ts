@@ -9,7 +9,10 @@ import {
 } from "../../application/use-cases";
 import { Body, Controller, Get, Query, Param, Put, Req, UseGuards, Header } from "@nestjs/common";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
-import { toAuthenticatedWorkspaceContext, type ContextAwareRequest } from "../../../../shared/request-context";
+import {
+  toAuthenticatedWorkspaceContext,
+  type ContextAwareRequest,
+} from "../../../../shared/request-context";
 import { resolveIdempotencyKey } from "../../../../shared/http/usecase-mappers";
 
 @Controller("sign/templates")
@@ -28,6 +31,14 @@ export class SignTemplatesController {
   @Header("Cache-Control", "private, no-store")
   list(@Req() req: ContextAwareRequest, @Query("cursor") cursor?: string) {
     return this.listSignTemplates.execute(toAuthenticatedWorkspaceContext(req), cursor);
+  }
+  @Get("published/single-signer")
+  @Header("Cache-Control", "private, no-store")
+  listPublishedSingleSigner(@Req() req: ContextAwareRequest, @Query("cursor") cursor?: string) {
+    return this.listSignTemplates.publishedSingleSigner(
+      toAuthenticatedWorkspaceContext(req),
+      cursor
+    );
   }
   @Put(":id/versions/:revision")
   @Header("Cache-Control", "private, no-store")
