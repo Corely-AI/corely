@@ -59,15 +59,32 @@ export function readySnapshotIds(periods: TimePeriod[], batches: TimeExportBatch
     .filter((id) => !exported.has(id));
 }
 
-type DayTotals = { workedSeconds: number; breakSeconds: number; recordIds: string[] };
-
-/** Per-day counted totals of a snapshot; records that count nothing are not referenced. */
-function dayTotals(snapshot: TimePeriodSnapshot): Map<string, DayTotals> {
-  const counted = new Set(
+export function countedRecordIds(snapshot: TimePeriodSnapshot): Set<string> {
+  return new Set(
     snapshot.content.records
       .filter((record) => record.countedSeconds > 0)
       .map((record) => record.recordId)
   );
+}
+
+/** Equal day totals can still require a new export baseline after cross-zone reassignment. */
+export function hasAttributionChange(
+  snapshot: TimePeriodSnapshot,
+  previous: TimePeriodSnapshot | null
+): boolean {
+  if (!previous || previous.content.timeZone === snapshot.content.timeZone) {
+    return false;
+  }
+  const current = countedRecordIds(snapshot);
+  const before = countedRecordIds(previous);
+  return before.size !== current.size || [...before].some((id) => !current.has(id));
+}
+
+type DayTotals = { workedSeconds: number; breakSeconds: number; recordIds: string[] };
+
+/** Per-day counted totals of a snapshot; records that count nothing are not referenced. */
+function dayTotals(snapshot: TimePeriodSnapshot): Map<string, DayTotals> {
+  const counted = countedRecordIds(snapshot);
   return new Map(
     snapshot.content.days.map((day) => [
       day.workDate,

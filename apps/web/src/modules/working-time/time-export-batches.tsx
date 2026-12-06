@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@corely/ui";
-import { formatDateTime, formatWorkDate } from "./working-time-format";
+import { formatDateTime, formatMonth, formatWorkDate } from "./working-time-format";
 
 /** Signed duration for export lines, e.g. "+0:30 h" or "−4:15 h". */
 export function formatDelta(seconds: number, signed: boolean) {
@@ -106,7 +106,7 @@ export function ExportBatches({
   batches: TimeExportBatch[];
   downloading: string | null;
   downloadFailed: boolean;
-  onDownload: (batch: TimeExportBatch) => void;
+  onDownload: (batch: Pick<TimeExportBatch, "id" | "month">) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState<string | null>(batches[0]?.id ?? null);
@@ -171,6 +171,19 @@ export function ExportBatches({
                   <Download className="mr-1 h-4 w-4" />
                   {t("workingTime.exports.download")}
                 </Button>
+                {batch.relatedBatches?.map((related) => (
+                  <Button
+                    key={related.id}
+                    variant="outline"
+                    size="sm"
+                    disabled={downloading === related.id}
+                    onClick={() => onDownload(related)}
+                  >
+                    {t("workingTime.exports.downloadRelated", {
+                      month: formatMonth(related.month, i18n.language),
+                    })}
+                  </Button>
+                ))}
               </div>
             </div>
             {open === batch.id &&

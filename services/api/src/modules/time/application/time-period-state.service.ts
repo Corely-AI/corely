@@ -14,7 +14,7 @@ import {
   type OutboxPort,
   type TransactionContext,
 } from "@corely/kernel";
-import { hasExportDelta } from "../domain/time-export";
+import { hasAttributionChange, hasExportDelta } from "../domain/time-export";
 import {
   affectedMonths,
   evaluatePeriod,
@@ -118,7 +118,11 @@ export class TimePeriodStateService {
       return null;
     }
     const previous = await this.periods.snapshot(scope, last, tx);
-    return previous && !hasExportDelta(snapshot, previous) ? (exported.get(last) ?? null) : null;
+    return previous &&
+      !hasExportDelta(snapshot, previous) &&
+      !hasAttributionChange(snapshot, previous)
+      ? (exported.get(last) ?? null)
+      : null;
   }
 
   private needsZoneReconciliation(

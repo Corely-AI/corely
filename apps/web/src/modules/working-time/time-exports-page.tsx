@@ -32,9 +32,16 @@ import { saveCsv, useTimePeriodScope } from "./time-period-api";
 import { PeriodStatusBadge, periodErrorKey } from "./time-period-shared";
 import { LoadError, MonthSwitcher } from "./time-shared";
 import { useRequestedMonth, useTimeCommand } from "./use-working-time";
-import { formatDateTime, formatDuration, statusOf } from "./working-time-format";
+import { formatDateTime, formatDuration, formatMonth, statusOf } from "./working-time-format";
 
 type Ready = TimeExportOverview["ready"][number];
+
+const companionIds = (items: Ready[]) =>
+  [
+    ...new Set(
+      items.flatMap((item) => item.reconciliation?.map(({ snapshotId }) => snapshotId) ?? [])
+    ),
+  ].sort();
 
 function ReadyList({
   items,
@@ -78,7 +85,11 @@ function ReadyList({
               </span>
               {item.kind === "adjustment" && (
                 <span className="block text-sm text-muted-foreground">
-                  {t("workingTime.exports.adjustmentHint")}
+                  {t(
+                    item.attributionOnly
+                      ? "workingTime.exports.attributionOnly"
+                      : "workingTime.exports.adjustmentHint"
+                  )}
                 </span>
               )}
             </Label>
@@ -92,6 +103,8 @@ function ReadyList({
 function ConfirmDialog({
   count,
   adjustments,
+  relatedMonths,
+  month,
   pending,
   failed,
   stale,
@@ -100,13 +113,15 @@ function ConfirmDialog({
 }: {
   count: number;
   adjustments: number;
+  relatedMonths: string[];
+  month: string;
   pending: boolean;
   failed: string | null;
   stale: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="sm:max-w-lg">
@@ -119,6 +134,16 @@ function ConfirmDialog({
         {adjustments > 0 && (
           <p className="text-sm">
             {t("workingTime.exports.confirmAdjustments", { total: adjustments })}
+          </p>
+        )}
+        {relatedMonths.length > 0 && (
+          <p className="text-sm">
+            {t("workingTime.exports.reconcileTogether", {
+              months: [month, ...relatedMonths]
+                .sort()
+                .map((value) => formatMonth(value, i18n.language))
+                .join(", "),
+            })}
           </p>
         )}
         {failed && (
@@ -183,7 +208,7 @@ export function TimeExportsPage() {
     setCreated(null);
     command.reset();
   };
-  const download = async (batch: TimeExportBatch) => {
+  const download = async (batch: Pick<TimeExportBatch, "id" | "month">) => {
     setDownloading(batch.id);
     setDownloadFailed(false);
     try {
@@ -196,14 +221,19 @@ export function TimeExportsPage() {
     }
   };
   const chosen = (data?.ready ?? []).filter((item) => selected.includes(item.snapshotId));
-  const tooMany = chosen.length > TIME_EXPORT_MAX_PERIODS;
+  const tooMany = chosen.length + companionIds(chosen).length > TIME_EXPORT_MAX_PERIODS;
   const scopeKey = JSON.stringify(scope.queryKey);
   const confirmationStale =
     confirmation !== null &&
     (confirmation.month !== data?.month ||
       confirmation.scope !== scopeKey ||
       confirmation.items.some(
-        (item) => !data?.ready.some((ready) => ready.snapshotId === item.snapshotId)
+        (item) =>
+          !data?.ready.some(
+            (ready) =>
+              ready.snapshotId === item.snapshotId &&
+              JSON.stringify(companionIds([ready])) === JSON.stringify(companionIds([item]))
+          )
       ));
 
   return (
@@ -227,6 +257,19 @@ export function TimeExportsPage() {
             >
               {t("workingTime.exports.download")}
             </Button>
+            {created.relatedBatches?.map((batch) => (
+              <Button
+                key={batch.id}
+                size="sm"
+                variant="outline"
+                disabled={downloading === batch.id}
+                onClick={() => void download(batch)}
+              >
+                {t("workingTime.exports.downloadRelated", {
+                  month: formatMonth(batch.month, locale),
+                })}
+              </Button>
+            ))}
           </AlertDescription>
         </Alert>
       )}
@@ -270,7 +313,11 @@ export function TimeExportsPage() {
               <EmptyState
                 icon={FileDown}
                 title={t("workingTime.exports.nothingReadyTitle")}
-                description={t("workingTime.exports.nothingReady")}
+                description={
+                  data.notReady.some((item) => item.blockedByMonths?.length)
+                    ? undefined
+                    : t("workingTime.exports.nothingReady")
+                }
               />
             ) : (
               <ReadyList
@@ -290,9 +337,6 @@ export function TimeExportsPage() {
               <h2 id="time-not-ready-heading" className="text-lg font-semibold">
                 {t("workingTime.exports.notReadyTitle")}
               </h2>
-              <p className="text-sm text-muted-foreground">
-                {t("workingTime.exports.notReadyHint")}
-              </p>
               <Card>
                 <CardContent className="divide-y divide-border p-0">
                   {data.notReady.map((item) => (
@@ -306,6 +350,20 @@ export function TimeExportsPage() {
                       >
                         {item.staffName}
                       </Link>
+                      {!!item.blockedByMonths?.length && (
+                        <p className="text-sm text-muted-foreground">
+                          {t("workingTime.exports.waitingFor")}{" "}
+                          {item.blockedByMonths.map((month) => (
+                            <Link
+                              key={month}
+                              className="mr-2 font-medium text-primary underline"
+                              to={`/time/exports?month=${encodeURIComponent(month)}`}
+                            >
+                              {formatMonth(month, locale)}
+                            </Link>
+                          ))}
+                        </p>
+                      )}
                       <PeriodStatusBadge status={item.status} />
                     </div>
                   ))}
@@ -374,7 +432,18 @@ export function TimeExportsPage() {
       {confirmation && (
         <ConfirmDialog
           count={confirmation.items.length}
-          adjustments={confirmation.items.filter((item) => item.kind === "adjustment").length}
+          month={confirmation.month}
+          adjustments={
+            confirmation.items.filter((item) => item.kind === "adjustment" && !item.attributionOnly)
+              .length
+          }
+          relatedMonths={[
+            ...new Set(
+              confirmation.items.flatMap(
+                (item) => item.reconciliation?.map(({ month }) => month) ?? []
+              )
+            ),
+          ].sort()}
           pending={command.isPending}
           stale={confirmationStale}
           failed={
@@ -391,6 +460,7 @@ export function TimeExportsPage() {
               {
                 month: confirmation.month,
                 snapshotIds: confirmation.items.map((item) => item.snapshotId),
+                reconciliationSnapshotIds: companionIds(confirmation.items),
               },
               {
                 onSuccess: (batch) => {

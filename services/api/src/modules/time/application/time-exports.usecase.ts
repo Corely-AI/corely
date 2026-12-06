@@ -2,6 +2,7 @@ import { ConflictException, Inject, Injectable, NotFoundException } from "@nestj
 import { randomUUID } from "node:crypto";
 import {
   CreateTimeExportSchema,
+  TIME_EXPORT_MAX_PERIODS,
   TimeMonthQuerySchema,
   type TimeExportBatch,
   type TimeExportOverview,
@@ -21,15 +22,24 @@ import {
 import { exportFileName, renderExportCsv } from "../domain/time-export-csv";
 import {
   buildExportBatch,
+  countedRecordIds,
+  exportedSnapshotIds,
+  hasAttributionChange,
   hasExportDelta,
   previousExport,
   readySnapshotIds,
   type ExportItem,
 } from "../domain/time-export";
-import { hasNewReviewFindings } from "../domain/time-period";
+import { hasNewReviewFindings, snapshotId } from "../domain/time-period";
 import { addMonths, monthOf } from "../domain/time-zone";
 import { TimeAccessService } from "./time-access.service";
 import { TimePeriodStateService } from "./time-period-state.service";
+import {
+  canExport,
+  planReconciliation,
+  type Candidate,
+  type ExportPlan,
+} from "./time-export-reconciliation";
 import { TIME_PERIOD_PERMISSIONS as PP } from "./time-period-access";
 import {
   TIME_REPOSITORY,
@@ -40,12 +50,6 @@ import {
   TIME_PERIOD_REPOSITORY,
   type TimePeriodRepositoryPort,
 } from "./ports/time-period-repository.port";
-
-type Candidate = {
-  snapshot: TimePeriodSnapshot;
-  previous: ExportItem["previous"];
-  delta: boolean;
-};
 
 const batchIdOf = (value: unknown) =>
   typeof value === "object" && value !== null && "batchId" in value
@@ -81,10 +85,19 @@ export class TimeExportsUseCase {
     ]);
     const names = new Map(staff.map((member) => [member.id, member.displayName]));
     const periods = await this.state.reconcileZone(auth.scope, storedPeriods, timeZone);
-    const candidates = await this.candidates(auth.scope, periods, batches, { timeZone });
-    const ready = candidates
-      .filter((item) => item.delta)
-      .map(({ snapshot, previous }) => ({
+    const plans = await this.plans(auth.scope, periods, batches, month, timeZone);
+    const ready = plans
+      .filter(({ candidate, blockedByMonths }) => canExport(candidate) && !blockedByMonths.length)
+      .map(({ candidate: { snapshot, previous, attributionOnly }, companions }) => ({
+        ...(attributionOnly ? { attributionOnly } : {}),
+        ...(companions.length
+          ? {
+              reconciliation: companions.map(({ snapshot }) => ({
+                snapshotId: snapshot.id,
+                month: snapshot.month,
+              })),
+            }
+          : {}),
         staffId: snapshot.staffId,
         staffName: names.get(snapshot.staffId) ?? "",
         snapshotId: snapshot.id,
@@ -96,17 +109,32 @@ export class TimeExportsUseCase {
         workedSeconds: snapshot.content.workedSeconds,
         breakSeconds: snapshot.content.breakSeconds,
       }));
-    const unchanged = candidates
-      .filter((item) => !item.delta && item.previous)
-      .map(({ snapshot, previous }) => ({
+    const unchanged = plans
+      .filter(
+        ({ candidate, blockedByMonths }) =>
+          !canExport(candidate) && candidate.previous && !blockedByMonths.length
+      )
+      .map(({ candidate: { snapshot, previous } }) => ({
         staffId: snapshot.staffId,
         staffName: names.get(snapshot.staffId) ?? "",
         snapshotId: snapshot.id,
         approvalVersion: snapshot.approvalVersion,
         exportedBatchId: previous?.export.batchId ?? "",
       }));
-    const approved = new Set(
-      periods.filter((period) => period.status === "approved").map((period) => period.staffId)
+    const exported = exportedSnapshotIds(batches);
+    const covered = new Set([
+      ...ready.map((item) => item.staffId),
+      ...unchanged.map((item) => item.staffId),
+      ...periods
+        .filter(
+          (period) =>
+            period.status === "approved" &&
+            exported.has(snapshotId(period.staffId, period.month, period.latestApprovalVersion))
+        )
+        .map((period) => period.staffId),
+    ]);
+    const blocked = new Map(
+      plans.map(({ candidate, blockedByMonths }) => [candidate.snapshot.staffId, blockedByMonths])
     );
     const stored = new Map(periods.map((period) => [period.staffId, period.status]));
     return {
@@ -120,12 +148,13 @@ export class TimeExportsUseCase {
       ),
       notReady: staff
         .filter(
-          (member) => !approved.has(member.id) && (!member.archivedAt || stored.has(member.id))
+          (member) => !covered.has(member.id) && (!member.archivedAt || stored.has(member.id))
         )
         .map((member) => ({
           staffId: member.id,
           staffName: member.displayName,
           status: stored.get(member.id) ?? ("open" as const),
+          ...(blocked.get(member.id)?.length ? { blockedByMonths: blocked.get(member.id) } : {}),
         }))
         .sort(
           (a, b) => a.staffName.localeCompare(b.staffName) || a.staffId.localeCompare(b.staffId)
@@ -142,9 +171,15 @@ export class TimeExportsUseCase {
   ): Promise<TimeExportBatch> {
     const initial = await this.access.authorize(ctx, [PP.export]);
     const input = CreateTimeExportSchema.parse(body);
+    const requested = [...new Set(input.snapshotIds)];
+    const requestedCompanions = [...new Set(input.reconciliationSnapshotIds ?? [])].sort();
     const { commandKey, fingerprint } = this.access.commandIdentity(
       "export.create",
-      { month: input.month, snapshotIds: [...new Set(input.snapshotIds)].sort() },
+      {
+        month: input.month,
+        snapshotIds: [...requested].sort(),
+        ...(requestedCompanions.length ? { reconciliationSnapshotIds: requestedCompanions } : {}),
+      },
       key,
       initial.userId
     );
@@ -167,78 +202,81 @@ export class TimeExportsUseCase {
         this.periods.exportsForMonth(auth.scope, input.month, tx),
         this.access.listStaff(auth.scope, tx),
       ]);
-      const requested = [...new Set(input.snapshotIds)];
       const timeZone = await this.access.timeZone(auth.scope);
-      const candidates = await this.candidates(auth.scope, periods, batches, {
+      const plans = await this.plans(
+        auth.scope,
+        periods,
+        batches,
+        input.month,
         timeZone,
-        requested: new Set(requested),
         tx,
-      });
-      const ready = new Map(
-        candidates.filter((item) => item.delta).map((item) => [item.snapshot.id, item])
+        new Set(requested)
+      );
+      const ready = new Set(
+        plans
+          .filter(
+            ({ candidate, blockedByMonths }) => canExport(candidate) && !blockedByMonths.length
+          )
+          .map(({ candidate }) => candidate.snapshot.id)
+      );
+      const companions = new Map(
+        plans.flatMap(({ companions }) =>
+          companions.map((candidate) => [candidate.snapshot.id, candidate] as const)
+        )
       );
       const notReady = requested.filter((id) => !ready.has(id));
-      if (notReady.length > 0) {
+      if (
+        notReady.length ||
+        requested.length + companions.size > TIME_EXPORT_MAX_PERIODS ||
+        JSON.stringify([...companions.keys()].sort()) !== JSON.stringify(requestedCompanions)
+      ) {
         throw new ConflictException({
-          message: "Some periods are no longer ready to export",
+          message:
+            "Some periods are no longer ready to export or the reconciliation selection changed",
           code: "Time:ExportNotReady",
           details: { notReady },
         });
       }
       const names = new Map(staff.map((member) => [member.id, member.displayName]));
-      const items: ExportItem[] = requested.map((id) => {
-        const { snapshot, previous } = ready.get(id) as Candidate;
-        return { snapshot, staffName: names.get(snapshot.staffId) ?? "", previous };
-      });
-      // Lines carry their snapshot's zone; one batch never mixes zones, so its totals and the
-      // batch time zone always describe the same local days.
-      const zones = [...new Set(items.map((item) => item.snapshot.content.timeZone))];
-      if (zones.length > 1) {
-        throw new ConflictException({
-          message: "Selected periods were approved in different time zones; export them separately",
-          code: "Time:ExportMixedTimeZones",
-          details: { timeZones: zones.sort() },
-        });
+      const byMonth = new Map<string, ExportItem[]>();
+      for (const { snapshot, previous } of [
+        ...plans.map(({ candidate }) => candidate),
+        ...companions.values(),
+      ]) {
+        const items = byMonth.get(snapshot.month) ?? [];
+        items.push({ snapshot, staffName: names.get(snapshot.staffId) ?? "", previous });
+        byMonth.set(snapshot.month, items);
       }
-      const batch = buildExportBatch({
-        id: randomUUID(),
-        workspaceId: auth.scope.workspaceId,
-        month: input.month,
-        sequence: Math.max(0, ...batches.map((item) => item.sequence)) + 1,
-        timeZone: zones[0],
-        createdBy: auth.userId,
-        createdAt: this.clock.now().toISOString(),
-        items,
-      });
-      await this.periods.createExport(auth.scope, batch, tx);
-      const metadata = {
-        workspaceId: batch.workspaceId,
-        batchId: batch.id,
-        month: batch.month,
-        schemaVersion: batch.schemaVersion,
-        snapshotIds: batch.periods.map((period) => period.snapshotId),
-        ...batch.totals,
-      };
-      await this.audit.log(
-        {
-          tenantId: auth.scope.tenantId,
-          userId: auth.userId,
-          action: "time.export.created",
-          entityType: "TimeExportBatch",
-          entityId: batch.id,
-          metadata,
-        },
-        tx
-      );
-      await this.outbox.enqueue(
-        {
-          tenantId: auth.scope.tenantId,
-          eventType: "time.export.created",
-          payload: metadata,
-          correlationId: ctx.correlationId,
-        },
-        tx
-      );
+      const createdAt = this.clock.now().toISOString();
+      const created = new Map<string, TimeExportBatch>();
+      for (const [month, items] of byMonth) {
+        const earlier =
+          month === input.month
+            ? batches
+            : await this.periods.exportsForMonth(auth.scope, month, tx);
+        created.set(
+          month,
+          buildExportBatch({
+            id: randomUUID(),
+            workspaceId: auth.scope.workspaceId,
+            month,
+            sequence: Math.max(0, ...earlier.map((item) => item.sequence)) + 1,
+            timeZone,
+            createdBy: auth.userId,
+            createdAt,
+            items,
+          })
+        );
+      }
+      for (const entry of created.values()) {
+        if (created.size > 1) {
+          entry.relatedBatches = [...created.values()]
+            .filter(({ id }) => id !== entry.id)
+            .map(({ id, month, sequence }) => ({ id, month, sequence }));
+        }
+        await this.persistBatch(auth.scope, entry, auth.userId, ctx.correlationId, tx);
+      }
+      const batch = created.get(input.month)!;
       await this.repo.saveReplay(
         auth.scope,
         commandKey,
@@ -247,6 +285,44 @@ export class TimeExportsUseCase {
       );
       return batch;
     });
+  }
+
+  private async persistBatch(
+    scope: TimeScope,
+    batch: TimeExportBatch,
+    userId: string,
+    correlationId: string | undefined,
+    tx: TransactionContext
+  ) {
+    await this.periods.createExport(scope, batch, tx);
+    const metadata = {
+      workspaceId: batch.workspaceId,
+      batchId: batch.id,
+      month: batch.month,
+      schemaVersion: batch.schemaVersion,
+      snapshotIds: batch.periods.map((period) => period.snapshotId),
+      ...batch.totals,
+    };
+    await this.audit.log(
+      {
+        tenantId: scope.tenantId,
+        userId,
+        action: "time.export.created",
+        entityType: "TimeExportBatch",
+        entityId: batch.id,
+        metadata,
+      },
+      tx
+    );
+    await this.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: "time.export.created",
+        payload: metadata,
+        correlationId,
+      },
+      tx
+    );
   }
 
   /** Render the stored batch as CSV schema v1; every download is audited. */
@@ -267,30 +343,26 @@ export class TimeExportsUseCase {
     return { fileName: exportFileName(batch), csv: renderExportCsv(batch) };
   }
 
-  /**
-   * Approved periods whose latest snapshot is in no batch yet, with the earlier export they
-   * adjust. `delta` is false for a re-approval whose per-day totals equal the last export: the
-   * earlier batch covers it and it is never exported as an empty adjustment.
-   */
-  private async candidates(
+  private async plans(
     scope: TimeScope,
     periods: TimePeriod[],
     batches: TimeExportBatch[],
-    {
-      timeZone,
-      requested,
-      tx,
-    }: { timeZone: string; requested?: ReadonlySet<string>; tx?: TransactionContext }
-  ): Promise<Candidate[]> {
-    const result: Candidate[] = [];
-    const neighboringBatches = new Map<string, TimeExportBatch[]>();
-    for (const id of readySnapshotIds(periods, batches)) {
-      if (requested && !requested.has(id)) {
-        continue;
-      }
+    month: string,
+    timeZone: string,
+    tx?: TransactionContext,
+    requested?: ReadonlySet<string>
+  ): Promise<ExportPlan[]> {
+    const batchesByMonth = new Map([[month, batches]]);
+    const getBatches = async (target: string) => {
+      const loaded =
+        batchesByMonth.get(target) ?? (await this.periods.exportsForMonth(scope, target, tx));
+      batchesByMonth.set(target, loaded);
+      return loaded;
+    };
+    const getCandidate = async (id: string, earlier: TimeExportBatch[]) => {
       const snapshot = await this.periods.snapshot(scope, id, tx);
       if (!snapshot || snapshot.content.timeZone !== timeZone) {
-        continue;
+        return null;
       }
       const { evaluation } = await this.state.evaluateMonth(
         scope,
@@ -302,59 +374,64 @@ export class TimeExportsUseCase {
         evaluation.contentHash !== snapshot.snapshotHash ||
         hasNewReviewFindings(evaluation, snapshot)
       ) {
-        continue;
+        return null;
       }
-      const found = previousExport(batches, snapshot.staffId);
+      const found = previousExport(earlier, snapshot.staffId);
       const previous = found
         ? { export: found, snapshot: await this.requireSnapshot(scope, found.snapshotId, tx) }
         : null;
       const delta = hasExportDelta(snapshot, previous?.snapshot ?? null);
-      if (delta && (await this.hasUnreconciledExport(scope, snapshot, neighboringBatches, tx))) {
+      return {
+        snapshot,
+        previous,
+        delta,
+        attributionOnly: !delta && hasAttributionChange(snapshot, previous?.snapshot ?? null),
+      };
+    };
+    const result: ExportPlan[] = [];
+    for (const id of readySnapshotIds(periods, batches).filter(
+      (id) => !requested || requested.has(id)
+    )) {
+      const candidate = await getCandidate(id, batches);
+      if (!candidate) {
         continue;
       }
-      result.push({ snapshot, previous, delta });
+      const { staffId } = candidate.snapshot;
+      result.push(
+        await planReconciliation(
+          candidate,
+          async (target) => {
+            const earlier = await getBatches(target);
+            const period = await this.periods.period(scope, staffId, target, tx);
+            const [id] = readySnapshotIds(period ? [period] : [], earlier);
+            return id ? getCandidate(id, earlier) : null;
+          },
+          async (snapshot) => {
+            const counted = countedRecordIds(snapshot);
+            const dependencies: string[] = [];
+            for (const offset of [-1, 1]) {
+              if (!counted.size) {
+                break;
+              }
+              const target = addMonths(snapshot.month, offset);
+              const previous = previousExport(await getBatches(target), staffId);
+              if (!previous) {
+                continue;
+              }
+              const delivered = await this.requireSnapshot(scope, previous.snapshotId, tx);
+              if (
+                delivered.content.timeZone !== timeZone &&
+                [...countedRecordIds(delivered)].some((id) => counted.has(id))
+              ) {
+                dependencies.push(target);
+              }
+            }
+            return dependencies;
+          }
+        )
+      );
     }
     return result;
-  }
-
-  /** A time-zone change can move a record only to a neighboring month. Check the last batch
-   * for that month so a delivered negative adjustment releases the destination month. */
-  private async hasUnreconciledExport(
-    scope: TimeScope,
-    snapshot: TimePeriodSnapshot,
-    neighboringBatches: Map<string, TimeExportBatch[]>,
-    tx?: TransactionContext
-  ): Promise<boolean> {
-    const counted = new Set(
-      snapshot.content.records
-        .filter((record) => record.countedSeconds > 0)
-        .map((record) => record.recordId)
-    );
-    if (counted.size === 0) {
-      return false;
-    }
-    for (const offset of [-1, 1]) {
-      const month = addMonths(snapshot.month, offset);
-      let batches = neighboringBatches.get(month);
-      if (!batches) {
-        batches = await this.periods.exportsForMonth(scope, month, tx);
-        neighboringBatches.set(month, batches);
-      }
-      const latest = previousExport(batches, snapshot.staffId);
-      if (!latest) {
-        continue;
-      }
-      const delivered = await this.requireSnapshot(scope, latest.snapshotId, tx);
-      if (
-        delivered.content.timeZone !== snapshot.content.timeZone &&
-        delivered.content.records.some(
-          (record) => record.countedSeconds > 0 && counted.has(record.recordId)
-        )
-      ) {
-        return true;
-      }
-    }
-    return false;
   }
 
   private async requireSnapshot(

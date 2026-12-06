@@ -67,6 +67,13 @@ export const TimeExportTotalsSchema = z
   .strict();
 export type TimeExportTotals = z.infer<typeof TimeExportTotalsSchema>;
 
+const RelatedBatchSchema = z.object({
+  id,
+  month: TimeMonthSchema,
+  sequence: z.number().int().positive(),
+});
+const ReconciliationSnapshotSchema = z.object({ snapshotId: id, month: TimeMonthSchema });
+
 export const TimeExportBatchSchema = z
   .object({
     id,
@@ -81,6 +88,7 @@ export const TimeExportBatchSchema = z
     periods: z.array(TimeExportPeriodSchema),
     lines: z.array(TimeExportLineSchema),
     totals: TimeExportTotalsSchema,
+    relatedBatches: z.array(RelatedBatchSchema).optional(),
   })
   .strict();
 export type TimeExportBatch = z.infer<typeof TimeExportBatchSchema>;
@@ -96,6 +104,7 @@ export const CreateTimeExportSchema = z
     month: TimeMonthSchema,
     /** Snapshots the caller reviewed as ready; each is revalidated on the server. */
     snapshotIds: z.array(id).min(1).max(TIME_EXPORT_MAX_PERIODS),
+    reconciliationSnapshotIds: z.array(id).max(TIME_EXPORT_MAX_PERIODS).optional(),
   })
   .strict();
 export type CreateTimeExport = z.infer<typeof CreateTimeExportSchema>;
@@ -109,6 +118,8 @@ export const TimeExportReadySchema = z.object({
   approvedAt: instant,
   kind: TimeExportLineTypeSchema,
   previousBatchId: id.nullable(),
+  reconciliation: z.array(ReconciliationSnapshotSchema).optional(),
+  attributionOnly: z.boolean().optional(),
   workedSeconds: z.number().int().nonnegative(),
   breakSeconds: z.number().int().nonnegative(),
 });
@@ -118,17 +129,18 @@ export const TimeExportOverviewSchema = z.object({
   month: TimeMonthSchema,
   timeZone: z.string(),
   ready: z.array(TimeExportReadySchema),
-  /** Staff whose period is not approved (or needs re-approval) and so cannot be exported. */
+  /** Periods without an eligible approval, including approvals waiting for another month. */
   notReady: z.array(
     z.object({
       staffId: id,
       staffName: z.string(),
       status: TimePeriodStatusSchema,
+      blockedByMonths: z.array(TimeMonthSchema).optional(),
     })
   ),
   /**
-   * Re-approved periods whose per-day totals equal their last export: nothing to export (no
-   * zero-line adjustment batches); the earlier batch still covers them.
+   * Re-approved periods whose daily totals and cross-zone attribution require no new export.
+   * The earlier batch still covers them.
    */
   unchanged: z.array(
     z.object({

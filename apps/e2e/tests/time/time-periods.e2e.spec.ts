@@ -1,5 +1,6 @@
+import { TimeExportBatchSchema } from "@corely/contracts";
 import { expect, test, type Page } from "@playwright/test";
-import { mobile, noHorizontalOverflow, open, shot } from "./time-helpers";
+import { desktop, mobile, noHorizontalOverflow, open, shot } from "./time-helpers";
 import { MONTH, TimeApiState } from "./time-mock";
 
 // Synthetic period review and payroll export (TIME-03); run with `playwright.time.config.ts`.
@@ -145,6 +146,96 @@ test("reviewer returns, approves and exports a month with later adjustments", as
   } finally {
     await reviewer.context.close();
     await staff.context.close();
+  }
+});
+
+test("shows a blocked approval and confirms a linked month export", async ({
+  browser,
+}, testInfo) => {
+  const state = new TimeApiState();
+  state.connected();
+  state.linkDefaults();
+  state.stopTimer();
+  const { page, context } = await open(browser, state, "reviewer");
+  const companion = { snapshotId: "snap-staff-ada-december-2", month: "2026-12" };
+  let approvedCompanion = false;
+  try {
+    await page.goto(staffPage);
+    await approveMonth(page, "Approve month");
+    await page.route(
+      (url) => url.pathname === "/api/time/exports",
+      async (route) => {
+        const request = route.request();
+        if (request.method() === "POST") {
+          const input = request.postDataJSON();
+          expect(input.reconciliationSnapshotIds).toEqual([companion.snapshotId]);
+          const response = state.periods.handle("/time/exports", "POST", MONTH, input, true);
+          await route.fulfill({
+            status: response?.status ?? 201,
+            json: {
+              ...TimeExportBatchSchema.parse(response?.json),
+              relatedBatches: [{ id: "batch-december-2", month: companion.month, sequence: 2 }],
+            },
+          });
+          return;
+        }
+        const overview = state.periods.overview(MONTH);
+        await route.fulfill({
+          json: approvedCompanion
+            ? {
+                ...overview,
+                ready: overview.ready.map((item) => ({
+                  ...item,
+                  kind: "adjustment",
+                  attributionOnly: true,
+                  reconciliation: [companion],
+                })),
+              }
+            : {
+                ...overview,
+                ready: [],
+                notReady: [
+                  ...overview.notReady,
+                  {
+                    staffId: "staff-ada",
+                    staffName: "Ada Synthetic",
+                    status: "approved",
+                    blockedByMonths: [companion.month],
+                  },
+                ],
+              },
+        });
+      }
+    );
+
+    await page.setViewportSize(mobile);
+    await page.goto(`/time/exports?month=${MONTH}`);
+    await expect(page.getByRole("link", { name: "December 2026" })).toHaveAttribute(
+      "href",
+      "/time/exports?month=2026-12"
+    );
+    await expect(page.getByRole("link", { name: "Ada Synthetic" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Create export/ })).toHaveCount(0);
+    await noHorizontalOverflow(page);
+    await page.getByRole("heading", { name: "Not ready" }).scrollIntoViewIfNeeded();
+    await page.getByRole("link", { name: "December 2026" }).scrollIntoViewIfNeeded();
+    await shot(page, testInfo, "time-reconciliation-blocked-mobile.png");
+
+    approvedCompanion = true;
+    await page.setViewportSize(desktop);
+    await page.reload();
+    await expect(page.getByText(/Day totals are unchanged/)).toBeVisible();
+    await page.getByRole("button", { name: "Create export (1)" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(/exported together.*December 2026/)).toBeVisible();
+    await shot(page, testInfo, "time-reconciliation-confirm-desktop.png");
+    await dialog.getByRole("button", { name: "Create export" }).click();
+    await expect(
+      page.getByRole("button", { name: "Download CSV for December 2026" })
+    ).toBeVisible();
+    await shot(page, testInfo, "time-reconciliation-created-desktop.png");
+  } finally {
+    await context.close();
   }
 });
 

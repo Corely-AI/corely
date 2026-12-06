@@ -217,10 +217,8 @@ correction ids therefore never reopen a period on their own.
 - Time reads reconcile stale-zone approvals under the workspace writer lock and record
   `timeZoneChanged`. This covers unexported approvals and exported periods with counted
   records moving to another month. Export creation rejects stale-zone snapshots. Delivered
-  batches retain their historical zone and totals. When a record moves across a month boundary
-  after a zone change, re-approve and export the original month's adjustment before exporting
-  the destination month. The export gate blocks records still counted in a neighboring month's
-  last delivered snapshot from a different zone.
+  batches retain their historical zone and totals. The export gate checks whether records are
+  still counted in a neighboring month's last export from a different zone.
 - History is capped at 500 events: the first event plus the latest 499 are kept, so a long-lived
   month never exceeds the contract limit or the storage value limit.
 - Own periods: the reviewer's own month is detected through the staff profile's linked account,
@@ -232,10 +230,10 @@ correction ids therefore never reopen a period on their own.
 
 ## Exports
 
-An export batch contains approved snapshots that are not in any batch yet and that change at
-least one exported day (see below); each snapshot belongs
-to at most one batch, checked inside the workspace-locked transaction, so retries (same
-idempotency key) return the same batch and concurrent requests never count a period twice. The
+An export batch contains approved snapshots that change an exported day or reconcile record
+attribution after a time-zone change. Each snapshot belongs to at most one batch, checked
+inside the workspace-locked transaction. Retrying with the same idempotency key returns the
+same result. The
 client sends the snapshot ids it reviewed (`Time:ExportNotReady` when one is no longer ready).
 Batches are numbered per workspace month (`sequence`) and never change.
 
@@ -247,13 +245,28 @@ Batches are numbered per workspace month (`sequence`) and never change.
 - Re-approved without any per-day change since the last export (for example after a provider
   edit that moved an entry within its day): the snapshot is not ready, the overview lists it under
   `unchanged` with the batch that already covers it, and creating an export for it returns
-  `409 Time:ExportNotReady`. Batches never contain zero-line adjustments.
-- Time zone: the batch time zone is taken from its snapshots (the zone each period was approved
-  in), not from the current workspace setting. Periods approved in different zones cannot share a
-  batch (`409 Time:ExportMixedTimeZones`); export them separately.
+  `409 Time:ExportNotReady`. A cross-zone change in record attribution is the exception below.
+- Time zone: all snapshots in one batch use the current workspace zone. Each batch retains
+  the zone recorded at creation.
 - Size: lines are stored in chunks, so a batch is not limited by the 1 MiB extension-storage value
   limit; at most 50 periods per batch keeps requests and the review dialog manageable.
 - Audit `time.export.created` (also outbox) and `time.export.downloaded`.
+
+### Reconciling months after a time-zone change
+
+- **One-way move.** Open the originating month from the waiting period in the export overview.
+  Re-approve and export it first, then export the destination month. If another record filled
+  the same hours on the same day, the originating month's adjustment has no payroll lines.
+  Creating it records the new snapshot as the export baseline without changing daily totals.
+- **Mutual dependency.** Re-approve every month in the group. Confirm the linked months in the
+  export dialog. Corely commits one batch per month in a single transaction and links the
+  resulting batches in export history. Deliver their CSVs together and have the recipient
+  apply the group together. If a month also depends on a month outside the group, export that
+  prerequisite first.
+- API clients send the listed `reconciliationSnapshotIds` with the selected `snapshotIds`.
+  A stale or incomplete selection returns `409 Time:ExportNotReady`. The response and stored
+  batches identify the companion files in `relatedBatches`. The 50-snapshot command limit
+  includes those companion snapshots.
 
 ### Delivering export batches
 

@@ -398,51 +398,6 @@ describe.skipIf(!timeTestsEnabled)("Working-time exports", () => {
     expect((await s.createExport([`${s.annaId}:2026-11:v2`])).status).toBe(201);
   });
 
-  it("requires the old month's offset before delivering a shift in the new month", async () => {
-    f.clockify.entries
-      .get("cu-anna")!
-      .push(entry("boundary", "cu-anna", "2026-11-30T23:30:00.000Z", "2026-12-01T00:30:00.000Z"));
-    expect(
-      (await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-12" })).body
-        .created
-    ).toBe(1);
-    const path = `/time/periods/${s.annaId}/2026-12`;
-    async function approveDecember() {
-      const current = (await f.http("get", path)).body;
-      return f.http("post", `${path}/approve`, "manager", {
-        version: current.version,
-        contentHash: current.contentHash,
-        acknowledgedWarnings: [],
-      });
-    }
-    const exportDecember = (version: number) =>
-      f.http("post", "/time/exports", "manager", {
-        month: "2026-12",
-        snapshotIds: [`${s.annaId}:2026-12:v${version}`],
-      });
-    expect((await approveDecember()).status).toBe(200);
-    const delivered = await exportDecember(1);
-    expect(delivered.status).toBe(201);
-    expect(delivered.body.totals.workedSeconds).toBe(3600);
-    f.setTimeZone("UTC");
-
-    expect((await s.approve()).status).toBe(200);
-    const novemberId = `${s.annaId}:2026-11:v1`;
-    expect((await s.exportOverview()).body.ready).toEqual([]);
-    expect((await s.createExport([novemberId])).body.code).toBe("Time:ExportNotReady");
-    expect((await f.http("get", path)).body).toMatchObject({
-      status: "changedAfterApproval",
-      history: expect.arrayContaining([expect.objectContaining({ reasonCode: "timeZoneChanged" })]),
-    });
-    expect((await approveDecember()).status).toBe(200);
-    const offset = await exportDecember(2);
-    expect(offset.status).toBe(201);
-    expect(offset.body.totals.workedSeconds).toBe(-3600);
-    expect((await s.createExport([novemberId])).status).toBe(201);
-    const original = await f.http("get", `/time/exports/${delivered.body.id}/csv`);
-    expect(original.text).toContain("Europe/Berlin");
-  });
-
   it("exports the approved local days and preserves the batch after a time-zone change", async () => {
     f.clockify.entries.set("cu-anna", [
       ...f.clockify.entries.get("cu-anna")!,
