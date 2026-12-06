@@ -29,6 +29,7 @@ import {
   GetVendorBillInputSchema,
   ListVendorBillsInputSchema,
   RecordBillPaymentInputSchema,
+  ReverseBillPaymentInputSchema,
   ListBillPaymentsInputSchema,
   GetPurchasingSettingsInputSchema,
   UpdatePurchasingSettingsInputSchema,
@@ -199,7 +200,10 @@ export class PurchasingController {
       vendorBillId: id,
     });
     const ctx = buildUseCaseContext(req);
-    const result = await this.app.voidVendorBill.execute(input, ctx);
+    const result = await this.app.voidVendorBill.execute(
+      { ...input, idempotencyKey: input.idempotencyKey || resolveIdempotencyKey(req) },
+      ctx
+    );
     return mapResultToHttp(result);
   }
 
@@ -238,6 +242,27 @@ export class PurchasingController {
     const input = RecordBillPaymentInputSchema.parse({ ...(body as object), vendorBillId: id });
     const ctx = buildUseCaseContext(req);
     const result = await this.app.recordBillPayment.execute(
+      { ...input, idempotencyKey: input.idempotencyKey || resolveIdempotencyKey(req) },
+      ctx
+    );
+    return mapResultToHttp(result);
+  }
+
+  @Post("vendor-bills/:id/payments/:paymentId/reverse")
+  @RequirePermission("purchasing.write")
+  async reverseBillPayment(
+    @Param("id") id: string,
+    @Param("paymentId") paymentId: string,
+    @Body() body: unknown,
+    @Req() req: Request
+  ) {
+    const input = ReverseBillPaymentInputSchema.parse({
+      ...(typeof body === "object" && body !== null ? body : {}),
+      vendorBillId: id,
+      paymentId,
+    });
+    const ctx = buildUseCaseContext(req);
+    const result = await this.app.reverseBillPayment.execute(
       { ...input, idempotencyKey: input.idempotencyKey || resolveIdempotencyKey(req) },
       ctx
     );

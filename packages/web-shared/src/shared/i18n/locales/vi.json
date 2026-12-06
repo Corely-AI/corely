@@ -4605,6 +4605,22 @@
       "emptyDescription": "Tạo hóa đơn hoặc chuyển tiếp hóa đơn qua email để bắt đầu.",
       "columns": {
         "number": "Số hóa đơn"
+      },
+      "correction": {
+        "correctBill": "Điều chỉnh hóa đơn",
+        "correctBillTitle": "Điều chỉnh hóa đơn đã ghi sổ",
+        "correctBillDescription": "Bút toán của hóa đơn được đảo vào ngày đảo và hóa đơn bị hủy. Bút toán gốc vẫn được giữ trong sổ.",
+        "correctBillConfirm": "Đảo bút toán và hủy",
+        "reversePayment": "Đảo khoản thanh toán",
+        "reversePaymentTitle": "Đảo khoản thanh toán",
+        "reversePaymentDescription": "Bút toán thanh toán được đảo vào ngày đảo và số tiền lại đến hạn. Khoản thanh toán vẫn được lưu với trạng thái đã đảo.",
+        "reversePaymentConfirm": "Đảo khoản thanh toán",
+        "reversalDate": "Ngày đảo",
+        "reason": "Lý do",
+        "reasonPlaceholder": "Ví dụ: nhà cung cấp đã phát hành giấy báo có",
+        "paymentsFirst": "Để điều chỉnh hóa đơn này, hãy đảo các khoản thanh toán trước.",
+        "reversed": "Đã đảo",
+        "reversalJournal": "Bút toán đảo"
       }
     },
     "fields": {

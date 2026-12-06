@@ -4647,6 +4647,22 @@
       "emptyDescription": "Create a bill or forward an invoice to get started.",
       "columns": {
         "number": "Bill number"
+      },
+      "correction": {
+        "correctBill": "Correct bill",
+        "correctBillTitle": "Correct posted bill",
+        "correctBillDescription": "The bill journal is reversed on the reversal date and the bill is voided. The original entry stays in the ledger.",
+        "correctBillConfirm": "Reverse and void",
+        "reversePayment": "Reverse payment",
+        "reversePaymentTitle": "Reverse payment",
+        "reversePaymentDescription": "The payment journal is reversed on the reversal date and the amount is due again. The payment stays on record as reversed.",
+        "reversePaymentConfirm": "Reverse payment",
+        "reversalDate": "Reversal date",
+        "reason": "Reason",
+        "reasonPlaceholder": "For example: the supplier issued a credit note",
+        "paymentsFirst": "To correct this bill, reverse its payments first.",
+        "reversed": "Reversed",
+        "reversalJournal": "Reversal journal entry"
       }
     },
     "fields": {

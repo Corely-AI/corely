@@ -53,22 +53,26 @@ export async function purchasingLedgerContext(
  * Runs a purchasing posting so that the journal, the purchasing records and the replay result
  * commit together on a statutory ledger. A failed posting (for example in a closed period) then
  * leaves no managed-source draft behind, and a retry cannot post the same document twice.
- * Ledgers without a statutory profile keep their existing behaviour.
+ * Callers can also opt into the same transaction boundary for a non-statutory ledger.
  */
 export function withPurchasingLedgerTransaction<T>(
   ctx: UseCaseContext,
   ledgerCtx: UseCaseContext,
   unitOfWork: UnitOfWorkPort | undefined,
-  run: (ledger: UseCaseContext, tx?: TransactionContext) => Promise<T>
+  run: (ledger: UseCaseContext, tx?: TransactionContext) => Promise<T>,
+  options?: { atomicWithoutProfile: boolean }
 ): Promise<T> {
-  if (ledgerCtx === ctx) {
+  if (ledgerCtx === ctx && !options?.atomicWithoutProfile) {
     return run(ctx);
-  }
-  if (!unitOfWork) {
-    throw new Error("Statutory purchasing postings require a transaction boundary.");
   }
   if (ctx.transaction) {
     return run({ ...ledgerCtx, transaction: ctx.transaction }, ctx.transaction);
   }
-  return unitOfWork.withinTransaction((tx) => run({ ...ledgerCtx, transaction: tx }, tx));
+  if (unitOfWork) {
+    return unitOfWork.withinTransaction((tx) => run({ ...ledgerCtx, transaction: tx }, tx));
+  }
+  if (ledgerCtx !== ctx) {
+    throw new Error("Statutory purchasing postings require a transaction boundary.");
+  }
+  return run(ctx);
 }

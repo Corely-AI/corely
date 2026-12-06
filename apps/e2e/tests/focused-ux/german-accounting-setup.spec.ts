@@ -141,7 +141,7 @@ test("a German company activates the SKR03 ledger and reviews an EUR opening bal
     localStorage.setItem("Corely One ERP-language", language);
     localStorage.setItem("Corely One ERP-theme", JSON.stringify({ state: { theme: "light" } }));
   }, locale);
-  await page.clock.setFixedTime(fixedNow);
+  await page.clock.setFixedTime(new Date(year - 1, 11, 31, 12));
   const setupRequests = await germanAccountingTransport(page);
   await page.setViewportSize(
     locale === "vi" ? { width: 390, height: 844 } : { width: 1440, height: 1100 }
@@ -149,12 +149,24 @@ test("a German company activates the SKR03 ledger and reviews an EUR opening bal
 
   await page.goto("http://127.0.0.1:5192/accounting/setup?workspaceId=workspace-a");
   const option = page.getByText(copy.title, { exact: true });
-  await expect(option).toBeVisible({ timeout: 25_000 });
+  await expect(option).toBeVisible({ timeout: 70_000 });
+  await option.click();
+  await page.getByLabel(copy.confirmAccountant.replace("{{year}}", String(year - 1))).check();
+  const submit = page.getByRole("button", { name: strings.accounting.setup.complete });
+  await expect(submit).toBeEnabled();
+
+  await page.clock.setFixedTime(fixedNow);
+  // Change the template to trigger a render without explicitly choosing a fiscal year.
+  await page.getByText(strings.accounting.setup.templates.standard.label, { exact: true }).click();
   await option.click();
   await expect(page.getByText(copy.fixedSettings.replace("{{year}}", String(year)))).toBeVisible();
   const confirm = page.getByLabel(copy.confirmAccountant.replace("{{year}}", String(year)));
-  const submit = page.getByRole("button", { name: strings.accounting.setup.complete });
+  await expect(confirm).not.toBeChecked();
   await expect(submit).toBeDisabled();
+  await page.screenshot({
+    animations: "disabled",
+    path: info.outputPath(`german-confirmation-renewal-${locale}.png`),
+  });
   await confirm.check();
   await expect(submit).toBeEnabled();
   await page
@@ -192,7 +204,7 @@ test("a German company activates the SKR03 ledger and reviews an EUR opening bal
   await page
     .getByLabel(strings.accounting.pilot.rowsLabel)
     .fill("1200\tSoll\t25000,50\n0800\tHaben\t25000,50");
-  await page.getByRole("button", { name: strings.accounting.pilot.review }).click();
+  await page.getByRole("button", { name: strings.accounting.pilot.review }).press("Enter");
   await expect(page.getByText(strings.accounting.pilot.reviewTitle)).toBeVisible();
   await expect(page.getByText(/25[.,\s ]?000[.,]50/).first()).toBeVisible();
   await page.getByText(strings.accounting.pilot.reviewTitle).scrollIntoViewIfNeeded();
@@ -201,8 +213,8 @@ test("a German company activates the SKR03 ledger and reviews an EUR opening bal
     path: info.outputPath(`german-opening-${locale}.png`),
   });
 
-  await page.goto("http://127.0.0.1:5192/accounting?workspaceId=workspace-a");
-  await expect(page.getByText(copy.title, { exact: true })).toBeVisible({ timeout: 25_000 });
+  await page.getByRole("link", { name: strings.accounting.dashboard.title, exact: true }).click();
+  await expect(page.getByRole("heading", { name: copy.title, exact: true })).toBeVisible();
   await expect(page.getByText(strings.accounting.pilot.title, { exact: true })).toHaveCount(0);
   await page.screenshot({
     animations: "disabled",

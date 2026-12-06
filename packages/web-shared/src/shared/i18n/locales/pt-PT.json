@@ -3665,6 +3665,24 @@
       "promptPo": "Elabore um pedido de compra de 50 portáteis Dell",
       "promptPoLabel": "Rascunho do pedido de compra",
       "placeholder": "Pergunte qualquer coisa ao assistente de compras..."
+    },
+    "vendorBills": {
+      "correction": {
+        "correctBill": "Corrigir fatura",
+        "correctBillTitle": "Corrigir fatura lançada",
+        "correctBillDescription": "O lançamento da fatura é estornado na data de estorno e a fatura é anulada. O lançamento original permanece no diário.",
+        "correctBillConfirm": "Estornar e anular",
+        "reversePayment": "Estornar pagamento",
+        "reversePaymentTitle": "Estornar pagamento",
+        "reversePaymentDescription": "O lançamento do pagamento é estornado na data de estorno e o valor volta a estar em dívida. O pagamento fica registado como estornado.",
+        "reversePaymentConfirm": "Estornar pagamento",
+        "reversalDate": "Data de estorno",
+        "reason": "Motivo",
+        "reasonPlaceholder": "Por exemplo: o fornecedor emitiu uma nota de crédito",
+        "paymentsFirst": "Para corrigir esta fatura, estorne primeiro os respetivos pagamentos.",
+        "reversed": "Estornado",
+        "reversalJournal": "Lançamento de estorno"
+      }
     }
   },
   "workspace": {

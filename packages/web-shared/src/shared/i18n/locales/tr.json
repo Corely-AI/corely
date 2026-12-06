@@ -3660,6 +3660,24 @@
       "promptPo": "Dell'den 50 dizüstü bilgisayar için satın alma siparişi taslağı hazırlayın",
       "promptPoLabel": "Taslak PO",
       "placeholder": "Satın alma asistanına her şeyi sorun..."
+    },
+    "vendorBills": {
+      "correction": {
+        "correctBill": "Faturayı düzelt",
+        "correctBillTitle": "Kaydedilmiş faturayı düzelt",
+        "correctBillDescription": "Fatura yevmiye kaydı ters kayıt tarihinde ters çevrilir ve fatura iptal edilir. Asıl kayıt defterde kalır.",
+        "correctBillConfirm": "Ters çevir ve iptal et",
+        "reversePayment": "Ödemeyi ters çevir",
+        "reversePaymentTitle": "Ödemeyi ters çevir",
+        "reversePaymentDescription": "Ödeme yevmiye kaydı ters kayıt tarihinde ters çevrilir ve tutar yeniden vadesi gelmiş olur. Ödeme, ters çevrilmiş olarak kayıtta kalır.",
+        "reversePaymentConfirm": "Ödemeyi ters çevir",
+        "reversalDate": "Ters kayıt tarihi",
+        "reason": "Gerekçe",
+        "reasonPlaceholder": "Örneğin: tedarikçi bir alacak dekontu düzenledi",
+        "paymentsFirst": "Bu faturayı düzeltmek için önce ödemelerini ters çevirin.",
+        "reversed": "Ters çevrildi",
+        "reversalJournal": "Ters kayıt"
+      }
     }
   },
   "workspace": {

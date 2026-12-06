@@ -110,7 +110,15 @@ export type BillPayment = {
   recordedAt: Date;
   recordedByUserId?: string | null;
   journalEntryId?: string | null;
+  /** Set when Purchasing reversed the payment journal; a reversed payment no longer counts. */
+  reversedAt?: Date | null;
+  reversalJournalEntryId?: string | null;
+  reversalReason?: string | null;
 };
+
+/** Payments that still settle the bill. Reversed payments stay on record for the audit trail. */
+export const activeBillPayments = (payments: BillPayment[]): BillPayment[] =>
+  payments.filter((payment) => !payment.reversedAt);
 
 export type PurchasingSettingsProps = {
   id: string;

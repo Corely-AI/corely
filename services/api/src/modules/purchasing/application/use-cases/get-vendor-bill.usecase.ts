@@ -10,6 +10,7 @@ import {
 } from "@corely/kernel";
 import type { GetVendorBillInput, GetVendorBillOutput } from "@corely/contracts";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
+import { purchasingLedgerContext } from "../statutory-ledger-context";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
 
 @RequireTenant()
@@ -33,6 +34,13 @@ export class GetVendorBillUseCase extends BaseUseCase<GetVendorBillInput, GetVen
       return err(new NotFoundError("Vendor bill not found"));
     }
 
-    return ok({ vendorBill: toVendorBillDto(vendorBill) });
+    const dto = toVendorBillDto(vendorBill);
+    const posted = ["POSTED", "PARTIALLY_PAID", "PAID"].includes(vendorBill.status);
+    if (posted && vendorBill.postedJournalEntryId && vendorBill.amountScale !== 0) {
+      // Tells the backoffice to offer correction by reversal. The commands re-check this.
+      const ledgerCtx = await purchasingLedgerContext(ctx, this.services);
+      dto.correctionByReversal = Boolean(ledgerCtx && ledgerCtx !== ctx);
+    }
+    return ok({ vendorBill: dto });
   }
 }

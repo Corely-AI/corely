@@ -19,6 +19,7 @@ import type { ListVendorBillsUseCase } from "./use-cases/list-vendor-bills.useca
 
 import type { RecordBillPaymentUseCase } from "./use-cases/record-bill-payment.usecase";
 import type { ListBillPaymentsUseCase } from "./use-cases/list-bill-payments.usecase";
+import type { ReverseBillPaymentUseCase } from "./use-cases/reverse-bill-payment.usecase";
 
 import type { GetPurchasingSettingsUseCase } from "./use-cases/get-purchasing-settings.usecase";
 import type { UpdatePurchasingSettingsUseCase } from "./use-cases/update-purchasing-settings.usecase";
@@ -52,6 +53,7 @@ export class PurchasingApplication {
     // Payments
     public readonly recordBillPayment: RecordBillPaymentUseCase,
     public readonly listBillPayments: ListBillPaymentsUseCase,
+    public readonly reverseBillPayment: ReverseBillPaymentUseCase,
     // Settings & Mappings
     public readonly getSettings: GetPurchasingSettingsUseCase,
     public readonly updateSettings: UpdatePurchasingSettingsUseCase,
