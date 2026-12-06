@@ -46,17 +46,15 @@ async function fixture(savedGrant = grant) {
   };
   const invoices = {
     getInvoiceById: {
-      execute: vi
-        .fn()
-        .mockResolvedValue(
-          ok({
-            invoice: {
-              number: "I-1",
-              issuedAt: now.toISOString(),
-              customerPartyId: "another-client",
-            },
-          })
-        ),
+      execute: vi.fn().mockResolvedValue(
+        ok({
+          invoice: {
+            number: "I-1",
+            issuedAt: now.toISOString(),
+            customerPartyId: "another-client",
+          },
+        })
+      ),
     },
   };
   const invoice = { execute: vi.fn() };
