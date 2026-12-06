@@ -18,6 +18,15 @@ import {
   type ServiceOfferingDto,
 } from "@corely/contracts";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
   Button,
   Card,
   CardContent,
@@ -151,6 +160,15 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
       policyOutputSchema.parse(await apiClient.put(endpoint, values)),
     onSuccess: (value) => queries.setQueryData(queryKey, value),
   });
+  const restore = useMutation({
+    mutationFn: async () => policyOutputSchema.parse(await apiClient.delete(endpoint)),
+    onSuccess: (value) => {
+      save.reset();
+      form.reset(defaults);
+      queries.setQueryData(queryKey, value);
+      toast.success(uiCopy("restored"));
+    },
+  });
 
   const slug = activeWorkspace?.id === service.workspaceId ? activeWorkspace?.slug : undefined;
   const checkoutUrl =
@@ -193,7 +211,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   }
 
   function saveSettings(values: PaidCoachingPolicy) {
-    if (save.isPending) {
+    if (save.isPending || restore.isPending) {
       return;
     }
     const selected = templates.data?.find(
@@ -286,9 +304,43 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
             </Button>
           </div>
         ) : null}
+        {enabled && policy.data?.policy ? (
+          <div className="space-y-2">
+            {restore.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {uiCopy(
+                  normalizeError(restore.error).status === 409 ? "restore-blocked" : "restore-error"
+                )}
+              </p>
+            ) : null}
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={save.isPending || restore.isPending}
+                >
+                  {uiCopy(restore.isPending ? "restoring" : "restore")}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{uiCopy("restore-title")}</AlertDialogTitle>
+                  <AlertDialogDescription>{uiCopy("restore-description")}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{uiCopy("restore-cancel")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => restore.mutate()}>
+                    {uiCopy("restore")}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        ) : null}
         {enabled && policy.isSuccess && resources.isSuccess && templates.isSuccess ? (
           <form onSubmit={form.handleSubmit(saveSettings)}>
-            <fieldset disabled={save.isPending} className="space-y-4">
+            <fieldset disabled={save.isPending || restore.isPending} className="space-y-4">
               <p className="text-sm text-muted-foreground">{uiCopy("private-preview")}</p>
               {templates.data.length === 0 && <p className="text-sm">{uiCopy("no-templates")}</p>}
               <div className="grid gap-4 sm:grid-cols-2">
