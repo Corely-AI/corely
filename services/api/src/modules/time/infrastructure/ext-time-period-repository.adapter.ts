@@ -136,6 +136,18 @@ export class ExtTimePeriodRepositoryAdapter implements TimePeriodRepositoryPort 
     }
   }
 
+  async exportHeaders(scope: TimeScope, tx?: TransactionContext) {
+    const { tenantId, moduleId, scope: prefix } = keyFor(scope, "exports:", "");
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: { tenantId, moduleId, scope: { startsWith: prefix } },
+      select: { value: true },
+    });
+    return rows.map(({ value }) => {
+      const { lines: _lines, ...header } = HeaderSchema.parse(value).batch;
+      return header;
+    });
+  }
+
   async exportsForMonth(scope: TimeScope, month: string, tx?: TransactionContext) {
     const headers = await this.list(scope, `exports:${month}`, tx);
     const chunks = await this.list(scope, `export-lines:${month}`, tx);
@@ -208,7 +220,7 @@ export class ExtTimePeriodRepositoryAdapter implements TimePeriodRepositoryPort 
     }
     await this.create(scope, "export-index", parsed.id, { month: parsed.month }, tx);
     // Insert-only: a snapshot that is already in a batch violates the unique key.
-    for (const period of parsed.periods) {
+    for (const period of parsed.offset ? [] : parsed.periods) {
       await this.create(
         scope,
         "export-snapshots",

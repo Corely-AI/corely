@@ -8434,6 +8434,8 @@
       "reconcileTogether": "Questi mesi verranno esportati insieme. Invia i CSV come un’unica riconciliazione: {{months}}.",
       "downloadRelated": "Scarica il CSV di {{month}}",
       "waitingFor": "Esporta la rettifica di",
+      "offset": "Esporta lo storno",
+      "offsetConfirm": "Le ore precedenti di questa persona per il mese vengono stornate temporaneamente. Invia lo storno prima di esportare le nuove ore.",
       "unchangedTitle": "Già esportato",
       "unchangedHint": "Approvato di nuovo senza modifiche ai giorni esportati. Non c’è nulla di nuovo da esportare.",
       "unchangedMeta": "Versione {{version}} · corrisponde al lotto n. {{sequence}}",

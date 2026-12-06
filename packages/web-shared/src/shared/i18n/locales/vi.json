@@ -9462,6 +9462,8 @@
       "reconcileTogether": "Các tháng này sẽ được xuất cùng nhau. Hãy gửi các tệp CSV trong cùng một lần đối soát: {{months}}.",
       "downloadRelated": "Tải CSV cho {{month}}",
       "waitingFor": "Xuất điều chỉnh cho",
+      "offset": "Xuất bút toán đảo",
+      "offsetConfirm": "Thao tác này tạm thời đảo số giờ đã xuất của nhân viên trong tháng. Gửi bút toán đảo trước khi xuất số giờ thay thế.",
       "unchangedTitle": "Đã xuất",
       "unchangedHint": "Đã duyệt lại nhưng các ngày đã xuất không thay đổi. Không có gì mới để xuất.",
       "unchangedMeta": "Phiên bản {{version}} · khớp với lô #{{sequence}}",

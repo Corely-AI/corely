@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
 import { entry, timeFixture, timeTestDatabaseUrl, timeTestsEnabled } from "./time-fixture";
+import { addMonths } from "../domain/time-zone";
 import { periodScenario } from "./time-period-scenario";
 
 describe.skipIf(!timeTestsEnabled)("Working-time export reconciliation", () => {
@@ -23,6 +24,182 @@ describe.skipIf(!timeTestsEnabled)("Working-time export reconciliation", () => {
   afterEach(async () => {
     await f?.cleanup();
   });
+
+  async function approveMonth(staffId: string, month: string) {
+    const path = `/time/periods/${staffId}/${month}`;
+    const { body } = await f.http("get", path);
+    const result = await f.http("post", `${path}/approve`, "manager", {
+      version: body.version,
+      contentHash: body.contentHash,
+      acknowledgedWarnings: [],
+    });
+    expect(result.status).toBe(200);
+  }
+
+  const exportMonth = (
+    staffId: string,
+    month: string,
+    version: number,
+    extra: object = {},
+    key = randomUUID()
+  ) =>
+    f.http(
+      "post",
+      "/time/exports",
+      "manager",
+      {
+        month,
+        snapshotIds: [`${staffId}:${month}:v${version}`],
+        ...extra,
+      },
+      { key }
+    );
+
+  it("uses the covered approval's record attribution after a zone change", async () => {
+    f.clockify.entries
+      .get("cu-anna")!
+      .push(entry("paid-old", "cu-anna", "2026-11-30T18:00:00.000Z", "2026-11-30T19:00:00.000Z"));
+    await f.http("post", "/time/sources/clockify/sync");
+    await approveMonth(s.annaId, "2026-11");
+    const delivered = await exportMonth(s.annaId, "2026-11", 1);
+    expect(delivered.status).toBe(201);
+
+    const voided = await f.http("post", "/time/me/corrections", "staff", {
+      kind: "void",
+      recordId: "clockify:paid-old",
+      reason: "Synthetic substitution",
+    });
+    const added = await f.http("post", "/time/me/corrections", "staff", {
+      kind: "add",
+      startAt: "2026-11-30T20:00:00.000Z",
+      endAt: "2026-11-30T21:00:00.000Z",
+      type: "REGULAR",
+      reason: "Synthetic substitution",
+    });
+    for (const response of [voided, added]) {
+      expect(response.status).toBe(201);
+      expect((await s.decide(response.body.id)).status).toBe(201);
+    }
+    await approveMonth(s.annaId, "2026-11");
+    expect((await s.exportOverview()).body.unchanged).toEqual([
+      expect.objectContaining({
+        snapshotId: `${s.annaId}:2026-11:v2`,
+        exportedBatchId: delivered.body.id,
+      }),
+    ]);
+    f.setTimeZone("Asia/Tokyo");
+    await approveMonth(s.annaId, "2026-12");
+    expect((await exportMonth(s.annaId, "2026-12", 1)).body.code).toBe("Time:ExportNotReady");
+    await approveMonth(s.annaId, "2026-11");
+    const adjustment = await exportMonth(s.annaId, "2026-11", 3);
+    expect(adjustment.status).toBe(201);
+    expect(adjustment.body.lines).toContainEqual(
+      expect.objectContaining({
+        workDate: "2026-11-30",
+        workedSeconds: -3600,
+        adjustsBatchId: delivered.body.id,
+      })
+    );
+    expect((await exportMonth(s.annaId, "2026-12", 1)).status).toBe(201);
+  });
+
+  it("waits for the original staff member's offset after a cross-zone relink", async () => {
+    const ben = await f.createStaff("Ben");
+    const link = (staffId: string, providerUserId: string | null) =>
+      f.http("put", `/time/sources/links/${staffId}`, "manager", { providerUserId });
+    expect((await link(ben.id, "cu-ben")).status).toBe(200);
+    f.clockify.entries.set("cu-ben", [
+      entry("relinked", "cu-ben", "2026-11-30T23:30:00.000Z", "2026-12-01T00:30:00.000Z"),
+    ]);
+    await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-12" });
+    await approveMonth(ben.id, "2026-12");
+    const delivered = await exportMonth(ben.id, "2026-12", 1);
+    expect(delivered.status).toBe(201);
+
+    f.setTimeZone("UTC");
+    expect((await link(ben.id, null)).status).toBe(200);
+    expect((await link(s.annaId, "cu-ben")).status).toBe(200);
+    await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-11" });
+    await approveMonth(s.annaId, "2026-11");
+    expect((await exportMonth(s.annaId, "2026-11", 1)).body.code).toBe("Time:ExportNotReady");
+    await approveMonth(ben.id, "2026-12");
+    const offset = await exportMonth(ben.id, "2026-12", 2);
+    expect(offset.status).toBe(201);
+    expect(offset.body.totals.workedSeconds).toBe(-3600);
+    expect((await exportMonth(s.annaId, "2026-11", 1)).status).toBe(201);
+  });
+
+  it("unblocks a 51-approval group through one offset and exports the updated hours once", async () => {
+    const months = Array.from({ length: 51 }, (_, index) => addMonths("2022-01", index));
+    const input = (revised: boolean) =>
+      months.slice(0, -1).flatMap((month, index) => {
+        const pair = [month, months[index + 1]];
+        return pair.map((_, side) => {
+          const target = revised ? 1 - side : side;
+          const date = `${pair[target]}-${target === 0 ? "10" : "20"}`;
+          return entry(
+            `shift-${index}-${side}`,
+            "cu-anna",
+            `${date}T08:00:00.000Z`,
+            `${date}T09:00:00.000Z`
+          );
+        });
+      });
+    f.clockify.entries.set("cu-anna", input(false));
+    await f.http("post", "/time/sources/clockify/sync");
+    let originalBatchId = "";
+    for (const month of months) {
+      await approveMonth(s.annaId, month);
+      const exported = await exportMonth(s.annaId, month, 1);
+      expect(exported.status).toBe(201);
+      if (month === months[0]) {
+        originalBatchId = exported.body.id;
+      }
+    }
+
+    f.setTimeZone("UTC");
+    f.clockify.entries.set("cu-anna", input(true));
+    await f.http("post", "/time/sources/clockify/sync");
+    for (const month of months) {
+      await approveMonth(s.annaId, month);
+    }
+    const root = months[0];
+    const blocked = await f.http("get", `/time/exports?month=${root}`);
+    expect(blocked.body.notReady).toContainEqual(
+      expect.objectContaining({
+        staffId: s.annaId,
+        offset: { snapshotId: `${s.annaId}:${root}:v2`, previousBatchId: originalBatchId },
+      })
+    );
+    expect((await exportMonth(s.annaId, root, 2)).body.code).toBe("Time:ExportNotReady");
+    const key = randomUUID();
+    const offset = await exportMonth(s.annaId, root, 2, { offsetBatchId: originalBatchId }, key);
+    expect(offset.status).toBe(201);
+    expect(offset.body).toMatchObject({
+      offset: true,
+      timeZone: "Europe/Berlin",
+      totals: { workedSeconds: -3600 },
+    });
+    expect(
+      (await exportMonth(s.annaId, root, 2, { offsetBatchId: originalBatchId }, key)).body
+    ).toEqual(offset.body);
+    expect((await exportMonth(s.annaId, root, 2, { offsetBatchId: originalBatchId })).status).toBe(
+      409
+    );
+    expect((await exportMonth(s.annaId, root, 2)).status).toBe(409);
+
+    const group = await exportMonth(s.annaId, months[1], 2, {
+      reconciliationSnapshotIds: months.slice(2).map((month) => `${s.annaId}:${month}:v2`),
+    });
+    expect(group.status).toBe(201);
+    expect(group.body.relatedBatches).toHaveLength(49);
+    const restored = await exportMonth(s.annaId, root, 2);
+    expect(restored.status).toBe(201);
+    expect(restored.body.lines).toEqual([
+      expect.objectContaining({ workedSeconds: 3600, adjustsBatchId: offset.body.id }),
+    ]);
+    expect((await exportMonth(s.annaId, root, 2)).status).toBe(409);
+  }, 120000);
 
   it.each([false, true])(
     "reconciles an originating month before delivery (same totals: %s)",

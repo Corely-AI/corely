@@ -127,7 +127,10 @@ export function ExportBatches({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <p className="font-medium">
-                  {t("workingTime.exports.batchTitle", { sequence: batch.sequence })}
+                  {t("workingTime.exports.batchTitle", { sequence: batch.sequence })}{" "}
+                  {batch.offset && (
+                    <Badge variant="warning">{t("workingTime.exports.offset")}</Badge>
+                  )}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {t("workingTime.exports.batchMeta", {

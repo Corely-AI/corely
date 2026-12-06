@@ -13,6 +13,7 @@ export interface PreviousExport {
   batchId: string;
   /** Latest exported line per work date (period line or a later adjustment). */
   lastLines: Map<string, { batchId: string; lineId: string }>;
+  offset?: true;
 }
 
 export interface ExportItem {
@@ -25,11 +26,17 @@ const chronological = (batches: TimeExportBatch[]) =>
   [...batches].sort((a, b) => a.sequence - b.sequence);
 
 export const exportedSnapshotIds = (batches: TimeExportBatch[]) =>
-  new Set(batches.flatMap((batch) => batch.periods.map((period) => period.snapshotId)));
+  new Set(
+    batches
+      .filter((batch) => !batch.offset)
+      .flatMap((batch) => batch.periods.map((period) => period.snapshotId))
+  );
 
 /** Batch that exported a snapshot, if any. */
 export const batchOfSnapshot = (batches: TimeExportBatch[], id: string) =>
-  batches.find((batch) => batch.periods.some((period) => period.snapshotId === id)) ?? null;
+  batches.find(
+    (batch) => !batch.offset && batch.periods.some((period) => period.snapshotId === id)
+  ) ?? null;
 
 /** The most recent export of a staff member's month across earlier batches. */
 export function previousExport(batches: TimeExportBatch[], staffId: string): PreviousExport | null {
@@ -45,7 +52,12 @@ export function previousExport(batches: TimeExportBatch[], staffId: string): Pre
         lastLines.set(line.workDate, { batchId: batch.id, lineId: line.lineId });
       }
     }
-    result = { snapshotId: period.snapshotId, batchId: batch.id, lastLines };
+    result = {
+      snapshotId: period.snapshotId,
+      batchId: batch.id,
+      lastLines,
+      ...(batch.offset ? { offset: true as const } : {}),
+    };
   }
   return result;
 }
@@ -78,6 +90,14 @@ export function hasAttributionChange(
   const current = countedRecordIds(snapshot);
   const before = countedRecordIds(previous);
   return before.size !== current.size || [...before].some((id) => !current.has(id));
+}
+
+/** Effective balance after an explicit reversal of an exported month. */
+export function withoutExportedTime(snapshot: TimePeriodSnapshot): TimePeriodSnapshot {
+  return {
+    ...snapshot,
+    content: { ...snapshot.content, records: [], days: [], workedSeconds: 0, breakSeconds: 0 },
+  };
 }
 
 type DayTotals = { workedSeconds: number; breakSeconds: number; recordIds: string[] };

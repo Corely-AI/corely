@@ -8439,6 +8439,8 @@
       "reconcileTogether": "Te miesiące zostaną wyeksportowane razem. Przekaż pliki CSV w ramach jednego uzgodnienia: {{months}}.",
       "downloadRelated": "Pobierz CSV za {{month}}",
       "waitingFor": "Wyeksportuj korektę za",
+      "offset": "Eksportuj storno",
+      "offsetConfirm": "Poprzednie godziny tej osoby za ten miesiąc zostaną tymczasowo wycofane. Prześlij storno przed eksportem nowych godzin.",
       "unchangedTitle": "Już wyeksportowano",
       "unchangedHint": "Zatwierdzono ponownie bez zmian w wyeksportowanych dniach. Nie ma nic nowego do eksportu.",
       "unchangedMeta": "Wersja {{version}} · zgodna z partią nr {{sequence}}",

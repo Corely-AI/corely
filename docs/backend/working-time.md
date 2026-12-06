@@ -218,7 +218,8 @@ correction ids therefore never reopen a period on their own.
   `timeZoneChanged`. This covers unexported approvals and exported periods with counted
   records moving to another month. Export creation rejects stale-zone snapshots. Delivered
   batches retain their historical zone and totals. The export gate checks whether records are
-  still counted in a neighboring month's last export from a different zone.
+  still attributed to a previous-zone export anywhere in the workspace, including exports
+  under a different staff member after a Clockify relink.
 - History is capped at 500 events: the first event plus the latest 499 are kept, so a long-lived
   month never exceeds the contract limit or the storage value limit.
 - Own periods: the reviewer's own month is detected through the staff profile's linked account,
@@ -255,18 +256,30 @@ Batches are numbered per workspace month (`sequence`) and never change.
 ### Reconciling months after a time-zone change
 
 - **One-way move.** Open the originating month from the waiting period in the export overview.
-  Re-approve and export it first, then export the destination month. If another record filled
+  Re-approve and export the original staff member's month first, then export the destination.
+  If another record filled
   the same hours on the same day, the originating month's adjustment has no payroll lines.
   Creating it records the new snapshot as the export baseline without changing daily totals.
 - **Mutual dependency.** Re-approve every month in the group. Confirm the linked months in the
   export dialog. Corely commits one batch per month in a single transaction and links the
   resulting batches in export history. Deliver their CSVs together and have the recipient
-  apply the group together. If a month also depends on a month outside the group, export that
+  apply the group together. If a month also depends on a period outside the group, export that
   prerequisite first.
+- **Groups over 50 approvals.** Open a blocked period that offers **Export offset** and confirm
+  the counter-entry. It reverses that person's earlier totals for the selected month using the
+  original local dates and zone. Deliver the offset first. Then complete any newly available
+  groups and export the staged month's current approval when its prerequisites are clear.
+  Repeat with another month if the remaining group still exceeds the limit. The current approval
+  and recorded hours stay available for the eventual replacement export.
+- **Attribution for covered approvals.** A same-zone approval with unchanged daily totals carries
+  the current record attribution even when the earlier batch covers the amounts. Adjustment lines
+  continue to reference the immutable batches and lines that supplied those amounts.
 - API clients send the listed `reconciliationSnapshotIds` with the selected `snapshotIds`.
   A stale or incomplete selection returns `409 Time:ExportNotReady`. The response and stored
   batches identify the companion files in `relatedBatches`. The 50-snapshot command limit
-  includes those companion snapshots.
+  includes those companion snapshots. To stage a recovery offset, send the one current
+  `snapshotId` in `snapshotIds` and the offered `offsetBatchId`. The returned batch is marked
+  `offset` and preserves the prior batch and line references.
 
 ### Delivering export batches
 

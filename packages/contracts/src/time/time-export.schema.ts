@@ -89,6 +89,7 @@ export const TimeExportBatchSchema = z
     lines: z.array(TimeExportLineSchema),
     totals: TimeExportTotalsSchema,
     relatedBatches: z.array(RelatedBatchSchema).optional(),
+    offset: z.literal(true).optional(),
   })
   .strict();
 export type TimeExportBatch = z.infer<typeof TimeExportBatchSchema>;
@@ -105,6 +106,7 @@ export const CreateTimeExportSchema = z
     /** Snapshots the caller reviewed as ready; each is revalidated on the server. */
     snapshotIds: z.array(id).min(1).max(TIME_EXPORT_MAX_PERIODS),
     reconciliationSnapshotIds: z.array(id).max(TIME_EXPORT_MAX_PERIODS).optional(),
+    offsetBatchId: id.optional(),
   })
   .strict();
 export type CreateTimeExport = z.infer<typeof CreateTimeExportSchema>;
@@ -136,6 +138,7 @@ export const TimeExportOverviewSchema = z.object({
       staffName: z.string(),
       status: TimePeriodStatusSchema,
       blockedByMonths: z.array(TimeMonthSchema).optional(),
+      offset: z.object({ snapshotId: id, previousBatchId: id }).optional(),
     })
   ),
   /**

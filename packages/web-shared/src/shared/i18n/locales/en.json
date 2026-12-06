@@ -9503,6 +9503,8 @@
       "reconcileTogether": "These months will be exported together. Deliver their CSVs as one reconciliation: {{months}}.",
       "downloadRelated": "Download CSV for {{month}}",
       "waitingFor": "Export the adjustment for",
+      "offset": "Export offset",
+      "offsetConfirm": "This temporarily reverses the earlier hours for this person and month. Send this offset before exporting the replacement hours.",
       "unchangedTitle": "Already exported",
       "unchangedHint": "Approved again without changes to the exported days. There is nothing new to export.",
       "unchangedMeta": "Version {{version}} · matches batch #{{sequence}}",

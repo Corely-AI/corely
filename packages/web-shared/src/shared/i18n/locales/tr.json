@@ -8429,6 +8429,8 @@
       "reconcileTogether": "Bu aylar birlikte dışa aktarılacak. CSV dosyalarını tek bir uzlaştırma olarak iletin: {{months}}.",
       "downloadRelated": "{{month}} için CSV indir",
       "waitingFor": "Şu aya ait düzeltmeyi dışa aktarın:",
+      "offset": "Ters kaydı dışa aktar",
+      "offsetConfirm": "Bu kişinin önceki aylık saatleri geçici olarak geri alınır. Yeni saatleri dışa aktarmadan önce ters kaydı gönderin.",
       "unchangedTitle": "Zaten dışa aktarıldı",
       "unchangedHint": "Dışa aktarılan günlerde değişiklik olmadan yeniden onaylandı. Dışa aktarılacak yeni bir şey yok.",
       "unchangedMeta": "Sürüm {{version}} · #{{sequence}} numaralı toplu işle aynı",

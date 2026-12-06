@@ -17,16 +17,11 @@ import {
   Card,
   CardContent,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   EmptyState,
   Label,
   LoadingSkeleton,
 } from "@corely/ui";
+import { TimeExportConfirmation } from "./time-export-confirmation";
 import { ExportBatches } from "./time-export-batches";
 import { saveCsv, useTimePeriodScope } from "./time-period-api";
 import { PeriodStatusBadge, periodErrorKey } from "./time-period-shared";
@@ -36,12 +31,18 @@ import { formatDateTime, formatDuration, formatMonth, statusOf } from "./working
 
 type Ready = TimeExportOverview["ready"][number];
 
-const companionIds = (items: Ready[]) =>
-  [
+type Offset = NonNullable<TimeExportOverview["notReady"][number]["offset"]>;
+
+const companionIds = (items: Ready[]) => {
+  const selected = new Set(items.map(({ snapshotId }) => snapshotId));
+  return [
     ...new Set(
-      items.flatMap((item) => item.reconciliation?.map(({ snapshotId }) => snapshotId) ?? [])
+      items
+        .flatMap((item) => item.reconciliation?.map(({ snapshotId }) => snapshotId) ?? [])
+        .filter((id) => !selected.has(id))
     ),
   ].sort();
+};
 
 function ReadyList({
   items,
@@ -100,70 +101,6 @@ function ReadyList({
   );
 }
 
-function ConfirmDialog({
-  count,
-  adjustments,
-  relatedMonths,
-  month,
-  pending,
-  failed,
-  stale,
-  onClose,
-  onConfirm,
-}: {
-  count: number;
-  adjustments: number;
-  relatedMonths: string[];
-  month: string;
-  pending: boolean;
-  failed: string | null;
-  stale: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("workingTime.exports.confirmTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("workingTime.exports.confirmHint", { total: count })}
-          </DialogDescription>
-        </DialogHeader>
-        {adjustments > 0 && (
-          <p className="text-sm">
-            {t("workingTime.exports.confirmAdjustments", { total: adjustments })}
-          </p>
-        )}
-        {relatedMonths.length > 0 && (
-          <p className="text-sm">
-            {t("workingTime.exports.reconcileTogether", {
-              months: [month, ...relatedMonths]
-                .sort()
-                .map((value) => formatMonth(value, i18n.language))
-                .join(", "),
-            })}
-          </p>
-        )}
-        {failed && (
-          <Alert variant="destructive">
-            <AlertDescription>{failed}</AlertDescription>
-          </Alert>
-        )}
-        <DialogFooter className="gap-2">
-          <Button variant="outline" disabled={pending} onClick={onClose}>
-            {t("workingTime.cancel")}
-          </Button>
-          <Button disabled={pending || stale} onClick={onConfirm}>
-            {t("workingTime.exports.create")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /**
  * "Time exports": approved periods ready for payroll, staff still blocking the month, and the
  * immutable batch history. The server revalidates every selected snapshot when a batch is created.
@@ -178,6 +115,7 @@ export function TimeExportsPage() {
     month: string;
     scope: string;
     items: Ready[];
+    offset?: Offset;
   } | null>(null);
   const [created, setCreated] = useState<TimeExportBatch | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -227,6 +165,12 @@ export function TimeExportsPage() {
     confirmation !== null &&
     (confirmation.month !== data?.month ||
       confirmation.scope !== scopeKey ||
+      (confirmation.offset &&
+        !data?.notReady.some(
+          ({ offset }) =>
+            offset?.snapshotId === confirmation.offset?.snapshotId &&
+            offset?.previousBatchId === confirmation.offset?.previousBatchId
+        )) ||
       confirmation.items.some(
         (item) =>
           !data?.ready.some(
@@ -235,6 +179,9 @@ export function TimeExportsPage() {
               JSON.stringify(companionIds([ready])) === JSON.stringify(companionIds([item]))
           )
       ));
+
+  const confirmedOffset = confirmation?.offset;
+  const confirmedCompanions = confirmation ? companionIds(confirmation.items) : [];
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
@@ -365,6 +312,22 @@ export function TimeExportsPage() {
                         </p>
                       )}
                       <PeriodStatusBadge status={item.status} />
+                      {item.offset && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setConfirmation({
+                              month: data.month,
+                              scope: scopeKey,
+                              items: [],
+                              offset: item.offset,
+                            })
+                          }
+                        >
+                          {t("workingTime.exports.offset")}
+                        </Button>
+                      )}
                     </div>
                   ))}
                 </CardContent>
@@ -430,8 +393,9 @@ export function TimeExportsPage() {
         </>
       )}
       {confirmation && (
-        <ConfirmDialog
+        <TimeExportConfirmation
           count={confirmation.items.length}
+          offset={Boolean(confirmedOffset)}
           month={confirmation.month}
           adjustments={
             confirmation.items.filter((item) => item.kind === "adjustment" && !item.attributionOnly)
@@ -445,7 +409,7 @@ export function TimeExportsPage() {
             ),
           ].sort()}
           pending={command.isPending}
-          stale={confirmationStale}
+          stale={Boolean(confirmationStale)}
           failed={
             confirmationStale
               ? t("workingTime.exports.error.notReady")
@@ -459,8 +423,13 @@ export function TimeExportsPage() {
             command.mutate(
               {
                 month: confirmation.month,
-                snapshotIds: confirmation.items.map((item) => item.snapshotId),
-                reconciliationSnapshotIds: companionIds(confirmation.items),
+                snapshotIds: confirmedOffset
+                  ? [confirmedOffset.snapshotId]
+                  : confirmation.items.map((item) => item.snapshotId),
+                ...(confirmedOffset ? { offsetBatchId: confirmedOffset.previousBatchId } : {}),
+                ...(confirmedCompanions.length
+                  ? { reconciliationSnapshotIds: confirmedCompanions }
+                  : {}),
               },
               {
                 onSuccess: (batch) => {

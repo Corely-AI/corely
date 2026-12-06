@@ -168,6 +168,15 @@ test("shows a blocked approval and confirms a linked month export", async ({
         const request = route.request();
         if (request.method() === "POST") {
           const input = request.postDataJSON();
+          if (input.offsetBatchId) {
+            expect(input).toMatchObject({
+              month: MONTH,
+              offsetBatchId: "paid-november",
+              snapshotIds: ["snap-staff-ada-1"],
+            });
+            await route.fulfill({ status: 409, json: { code: "Time:ExportNotReady" } });
+            return;
+          }
           expect(input.reconciliationSnapshotIds).toEqual([companion.snapshotId]);
           const response = state.periods.handle("/time/exports", "POST", MONTH, input, true);
           await route.fulfill({
@@ -201,6 +210,7 @@ test("shows a blocked approval and confirms a linked month export", async ({
                     staffName: "Ada Synthetic",
                     status: "approved",
                     blockedByMonths: [companion.month],
+                    offset: { snapshotId: "snap-staff-ada-1", previousBatchId: "paid-november" },
                   },
                 ],
               },
@@ -219,7 +229,15 @@ test("shows a blocked approval and confirms a linked month export", async ({
     await noHorizontalOverflow(page);
     await page.getByRole("heading", { name: "Not ready" }).scrollIntoViewIfNeeded();
     await page.getByRole("link", { name: "December 2026" }).scrollIntoViewIfNeeded();
-    await shot(page, testInfo, "time-reconciliation-blocked-mobile.png");
+    await shot(page, testInfo, "time-offset-blocked-mobile.png");
+
+    await page.getByRole("button", { name: "Export offset" }).click();
+    const offsetDialog = page.getByRole("dialog");
+    await expect(offsetDialog.getByText(/temporarily reverses the earlier hours/)).toBeVisible();
+    await shot(page, testInfo, "time-offset-confirm-mobile.png");
+    await offsetDialog.getByRole("button", { name: "Export offset" }).click();
+    await expect(offsetDialog.getByText(/no longer ready/)).toBeVisible();
+    await offsetDialog.getByRole("button", { name: "Cancel" }).click();
 
     approvedCompanion = true;
     await page.setViewportSize(desktop);

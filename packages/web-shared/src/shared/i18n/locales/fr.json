@@ -8434,6 +8434,8 @@
       "reconcileTogether": "Ces mois seront exportés ensemble. Transmettez leurs CSV dans un même rapprochement : {{months}}.",
       "downloadRelated": "Télécharger le CSV de {{month}}",
       "waitingFor": "Exportez la régularisation de",
+      "offset": "Exporter la contrepassation",
+      "offsetConfirm": "Les heures précédentes de cette personne pour ce mois sont temporairement annulées. Transmettez la contrepassation avant les nouvelles heures.",
       "unchangedTitle": "Déjà exporté",
       "unchangedHint": "Approuvé à nouveau sans modification des jours exportés. Il n’y a rien de nouveau à exporter.",
       "unchangedMeta": "Version {{version}} · identique au lot n° {{sequence}}",

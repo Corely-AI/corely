@@ -9450,6 +9450,8 @@
       "reconcileTogether": "Diese Monate werden gemeinsam exportiert. Übermitteln Sie die CSV-Dateien zusammen: {{months}}.",
       "downloadRelated": "CSV für {{month}} herunterladen",
       "waitingFor": "Korrekturexport erforderlich für",
+      "offset": "Gegenbuchung exportieren",
+      "offsetConfirm": "Die früher exportierten Stunden für diese Person und diesen Monat werden vorübergehend zurückgebucht. Übermitteln Sie die Gegenbuchung vor den neu exportierten Stunden.",
       "unchangedTitle": "Bereits exportiert",
       "unchangedHint": "Erneut freigegeben, ohne dass sich die exportierten Tage geändert haben. Es gibt nichts Neues zu exportieren.",
       "unchangedMeta": "Version {{version}} · entspricht Export #{{sequence}}",

@@ -8434,6 +8434,8 @@
       "reconcileTogether": "Estes meses serão exportados em conjunto. Entregue os CSV como uma única reconciliação: {{months}}.",
       "downloadRelated": "Transferir CSV de {{month}}",
       "waitingFor": "Exporte o ajuste de",
+      "offset": "Exportar a reversão",
+      "offsetConfirm": "As horas anteriores desta pessoa e mês são revertidas temporariamente. Envie a reversão antes de exportar as novas horas.",
       "unchangedTitle": "Já exportado",
       "unchangedHint": "Aprovado novamente sem alterações aos dias exportados. Não há nada de novo para exportar.",
       "unchangedMeta": "Versão {{version}} · corresponde ao lote n.º {{sequence}}",

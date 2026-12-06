@@ -22,21 +22,22 @@ import {
 import { exportFileName, renderExportCsv } from "../domain/time-export-csv";
 import {
   buildExportBatch,
-  countedRecordIds,
   exportedSnapshotIds,
   hasAttributionChange,
   hasExportDelta,
   previousExport,
   readySnapshotIds,
+  withoutExportedTime,
   type ExportItem,
 } from "../domain/time-export";
 import { hasNewReviewFindings, snapshotId } from "../domain/time-period";
-import { addMonths, monthOf } from "../domain/time-zone";
+import { monthOf } from "../domain/time-zone";
 import { TimeAccessService } from "./time-access.service";
 import { TimePeriodStateService } from "./time-period-state.service";
 import {
   canExport,
   planReconciliation,
+  outstandingExports,
   type Candidate,
   type ExportPlan,
 } from "./time-export-reconciliation";
@@ -134,7 +135,20 @@ export class TimeExportsUseCase {
         .map((period) => period.staffId),
     ]);
     const blocked = new Map(
-      plans.map(({ candidate, blockedByMonths }) => [candidate.snapshot.staffId, blockedByMonths])
+      plans.map(({ candidate, blockedByMonths, canOffset }) => [
+        candidate.snapshot.staffId,
+        {
+          blockedByMonths,
+          ...(canOffset && candidate.previous
+            ? {
+                offset: {
+                  snapshotId: candidate.snapshot.id,
+                  previousBatchId: candidate.previous.export.batchId,
+                },
+              }
+            : {}),
+        },
+      ])
     );
     const stored = new Map(periods.map((period) => [period.staffId, period.status]));
     return {
@@ -154,7 +168,7 @@ export class TimeExportsUseCase {
           staffId: member.id,
           staffName: member.displayName,
           status: stored.get(member.id) ?? ("open" as const),
-          ...(blocked.get(member.id)?.length ? { blockedByMonths: blocked.get(member.id) } : {}),
+          ...blocked.get(member.id),
         }))
         .sort(
           (a, b) => a.staffName.localeCompare(b.staffName) || a.staffId.localeCompare(b.staffId)
@@ -179,6 +193,7 @@ export class TimeExportsUseCase {
         month: input.month,
         snapshotIds: [...requested].sort(),
         ...(requestedCompanions.length ? { reconciliationSnapshotIds: requestedCompanions } : {}),
+        ...(input.offsetBatchId ? { offsetBatchId: input.offsetBatchId } : {}),
       },
       key,
       initial.userId
@@ -212,6 +227,48 @@ export class TimeExportsUseCase {
         tx,
         new Set(requested)
       );
+      if (input.offsetBatchId) {
+        const [plan] = plans;
+        const previous = plan?.candidate.previous;
+        if (
+          requested.length !== 1 ||
+          requestedCompanions.length ||
+          !plan?.canOffset ||
+          !previous ||
+          previous.export.batchId !== input.offsetBatchId
+        ) {
+          throw new ConflictException({
+            message: "The offset is no longer available",
+            code: "Time:ExportNotReady",
+          });
+        }
+        const offset = buildExportBatch({
+          id: randomUUID(),
+          workspaceId: auth.scope.workspaceId,
+          month: input.month,
+          sequence: this.nextSequence(batches),
+          timeZone: previous.snapshot.content.timeZone,
+          createdBy: auth.userId,
+          createdAt: this.clock.now().toISOString(),
+          items: [
+            {
+              snapshot: withoutExportedTime(previous.snapshot),
+              previous,
+              staffName:
+                staff.find((member) => member.id === previous.snapshot.staffId)?.displayName ?? "",
+            },
+          ],
+        });
+        offset.offset = true;
+        await this.persistBatch(auth.scope, offset, auth.userId, ctx.correlationId, tx);
+        await this.repo.saveReplay(
+          auth.scope,
+          commandKey,
+          { fingerprint, result: { batchId: offset.id } },
+          tx
+        );
+        return offset;
+      }
       const ready = new Set(
         plans
           .filter(
@@ -221,7 +278,9 @@ export class TimeExportsUseCase {
       );
       const companions = new Map(
         plans.flatMap(({ companions }) =>
-          companions.map((candidate) => [candidate.snapshot.id, candidate] as const)
+          companions
+            .filter(({ snapshot }) => !ready.has(snapshot.id))
+            .map((candidate) => [candidate.snapshot.id, candidate] as const)
         )
       );
       const notReady = requested.filter((id) => !ready.has(id));
@@ -260,7 +319,7 @@ export class TimeExportsUseCase {
             id: randomUUID(),
             workspaceId: auth.scope.workspaceId,
             month,
-            sequence: Math.max(0, ...earlier.map((item) => item.sequence)) + 1,
+            sequence: this.nextSequence(earlier),
             timeZone,
             createdBy: auth.userId,
             createdAt,
@@ -287,6 +346,10 @@ export class TimeExportsUseCase {
     });
   }
 
+  private nextSequence(batches: TimeExportBatch[]) {
+    return Math.max(0, ...batches.map((item) => item.sequence)) + 1;
+  }
+
   private async persistBatch(
     scope: TimeScope,
     batch: TimeExportBatch,
@@ -300,6 +363,7 @@ export class TimeExportsUseCase {
       batchId: batch.id,
       month: batch.month,
       schemaVersion: batch.schemaVersion,
+      ...(batch.offset ? { offset: true } : {}),
       snapshotIds: batch.periods.map((period) => period.snapshotId),
       ...batch.totals,
     };
@@ -377,9 +441,11 @@ export class TimeExportsUseCase {
         return null;
       }
       const found = previousExport(earlier, snapshot.staffId);
-      const previous = found
-        ? { export: found, snapshot: await this.requireSnapshot(scope, found.snapshotId, tx) }
-        : null;
+      const paid = found ? await this.requireSnapshot(scope, found.snapshotId, tx) : null;
+      const previous =
+        found && paid
+          ? { export: found, snapshot: found.offset ? withoutExportedTime(paid) : paid }
+          : null;
       const delta = hasExportDelta(snapshot, previous?.snapshot ?? null);
       return {
         snapshot,
@@ -389,6 +455,7 @@ export class TimeExportsUseCase {
       };
     };
     const result: ExportPlan[] = [];
+    let dependencies: Awaited<ReturnType<typeof outstandingExports>> | undefined;
     for (const id of readySnapshotIds(periods, batches).filter(
       (id) => !requested || requested.has(id)
     )) {
@@ -396,38 +463,23 @@ export class TimeExportsUseCase {
       if (!candidate) {
         continue;
       }
-      const { staffId } = candidate.snapshot;
+      dependencies ??= await outstandingExports(
+        this.periods,
+        scope,
+        timeZone,
+        (snapshotId) => this.requireSnapshot(scope, snapshotId, tx),
+        tx
+      );
       result.push(
         await planReconciliation(
           candidate,
-          async (target) => {
+          async ({ staffId, month: target }) => {
             const earlier = await getBatches(target);
             const period = await this.periods.period(scope, staffId, target, tx);
             const [id] = readySnapshotIds(period ? [period] : [], earlier);
             return id ? getCandidate(id, earlier) : null;
           },
-          async (snapshot) => {
-            const counted = countedRecordIds(snapshot);
-            const dependencies: string[] = [];
-            for (const offset of [-1, 1]) {
-              if (!counted.size) {
-                break;
-              }
-              const target = addMonths(snapshot.month, offset);
-              const previous = previousExport(await getBatches(target), staffId);
-              if (!previous) {
-                continue;
-              }
-              const delivered = await this.requireSnapshot(scope, previous.snapshotId, tx);
-              if (
-                delivered.content.timeZone !== timeZone &&
-                [...countedRecordIds(delivered)].some((id) => counted.has(id))
-              ) {
-                dependencies.push(target);
-              }
-            }
-            return dependencies;
-          }
+          async (snapshot) => dependencies!(snapshot)
         )
       );
     }
