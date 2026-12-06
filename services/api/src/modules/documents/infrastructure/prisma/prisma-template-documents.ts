@@ -14,8 +14,9 @@ function verify(owner: TemplateDocumentOwner, bytes: Buffer) {
     bytes.length > (owner.templateId.startsWith("signed-request/") ? 32 : 10) * 1024 * 1024 ||
     bytes.subarray(0, 5).toString("ascii") !== "%PDF-" ||
     createHash("sha256").update(bytes).digest("hex") !== owner.sha256
-  )
+  ) {
     throw Error("Template PDF integrity check failed");
+  }
 }
 @Injectable()
 export class PrismaTemplateDocuments extends TemplateDocuments {
@@ -85,7 +86,9 @@ export class PrismaTemplateDocuments extends TemplateDocuments {
         document: { status: "READY", archivedAt: null },
       },
     });
-    if (!file) return null;
+    if (!file) {
+      return null;
+    }
     const bytes = await this.storage.getObject({
       tenantId: owner.tenantId,
       objectKey: file.objectKey,

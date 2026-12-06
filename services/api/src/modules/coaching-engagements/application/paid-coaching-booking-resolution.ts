@@ -69,7 +69,9 @@ export class PaidCoachingBookingResolution {
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lockInvoiceIssuance(scope, tx);
       const checkout = await this.checkouts.getByEngagement(scope, tx);
-      if (!checkout) return;
+      if (!checkout) {
+        return;
+      }
       const engagement = await this.repo.findEngagementById(
         tenantId,
         workspaceId,
@@ -85,7 +87,9 @@ export class PaidCoachingBookingResolution {
         return;
       }
       const payment = await this.repo.findLatestPaymentByEngagement(tenantId, engagementId, tx);
-      if (!payment || payment.workspaceId !== workspaceId || payment.status !== "captured") return;
+      if (!payment || payment.workspaceId !== workspaceId || payment.status !== "captured") {
+        return;
+      }
 
       const holdScope = { tenantId, workspaceId, holdId: checkout.bookingHoldId };
       const hold = await this.holds.get(holdScope, tx);
@@ -93,13 +97,16 @@ export class PaidCoachingBookingResolution {
         hold &&
         (hold.bookedByPartyId !== checkout.clientPartyId ||
           hold.serviceOfferingId !== checkout.serviceOfferingId)
-      )
+      ) {
         return;
+      }
       const requestId = await this.repo.findPaidBookingAgreement(
         { ...scope, bookingHoldId: checkout.bookingHoldId },
         tx
       );
-      if (completedRequestId && requestId !== completedRequestId) return;
+      if (completedRequestId && requestId !== completedRequestId) {
+        return;
+      }
       const agreement = requestId
         ? await this.sign.workflowSnapshot({ tenantId, workspaceId, requestId }, tx)
         : null;
@@ -203,11 +210,17 @@ export class PaidCoachingBookingResolution {
   async refund(scope: Scope, paymentId: string) {
     const { tenantId, workspaceId, engagementId } = scope;
     const checkout = await this.checkouts.getByEngagement(scope);
-    if (!checkout) return;
+    if (!checkout) {
+      return;
+    }
     const engagement = await this.repo.findEngagementById(tenantId, workspaceId, engagementId);
-    if (engagement?.contractStatus !== "failed") return;
+    if (engagement?.contractStatus !== "failed") {
+      return;
+    }
     const hold = await this.holds.get({ tenantId, workspaceId, holdId: checkout.bookingHoldId });
-    if (hold?.status === "CONFIRMED" || hold?.status === "ACTIVE") return;
+    if (hold?.status === "CONFIRMED" || hold?.status === "ACTIVE") {
+      return;
+    }
     const payment = await this.repo.findPaymentById(tenantId, paymentId);
     if (
       !payment ||
@@ -215,8 +228,9 @@ export class PaidCoachingBookingResolution {
       payment.engagementId !== engagementId ||
       payment.status !== "captured" ||
       !payment.providerPaymentRef
-    )
+    ) {
       return;
+    }
     const refund = await this.providers
       .get(payment.provider)
       .refundPayment({
@@ -239,7 +253,9 @@ export class PaidCoachingBookingResolution {
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lockInvoiceIssuance(scope, tx);
       const current = await this.repo.findPaymentById(tenantId, paymentId, tx);
-      if (current?.status !== "captured") return;
+      if (current?.status !== "captured") {
+        return;
+      }
       const now = this.clock.now();
       await this.repo.updatePayment(
         {
@@ -277,7 +293,9 @@ export class PaidCoachingBookingResolution {
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lockInvoiceIssuance(scope, tx);
       const current = await this.repo.findPaymentById(scope.tenantId, paymentId, tx);
-      if (current?.status !== "captured") return;
+      if (current?.status !== "captured") {
+        return;
+      }
       await this.repo.updatePayment(
         {
           ...current,
@@ -303,17 +321,24 @@ export class CoachingSignedAgreement {
   async read(scope: Scope): Promise<Buffer | null> {
     const { tenantId, workspaceId, engagementId } = scope;
     const engagement = await this.repo.findEngagementById(tenantId, workspaceId, engagementId);
-    if (engagement?.contractStatus !== "signed" || !engagement.signedContractDocumentId)
+    if (engagement?.contractStatus !== "signed" || !engagement.signedContractDocumentId) {
       return null;
+    }
     const checkout = await this.checkouts.getByEngagement(scope);
-    if (!checkout || checkout.clientPartyId !== engagement.clientPartyId) return null;
+    if (!checkout || checkout.clientPartyId !== engagement.clientPartyId) {
+      return null;
+    }
     const requestId = await this.repo.findPaidBookingAgreement({
       ...scope,
       bookingHoldId: checkout.bookingHoldId,
     });
-    if (!requestId) return null;
+    if (!requestId) {
+      return null;
+    }
     const sha256 = await this.repo.findVerifiedAgreement(scope, requestId);
-    if (!sha256) return null;
+    if (!sha256) {
+      return null;
+    }
     const owner = signedArtifactOwner({ tenantId, workspaceId, requestId }, sha256);
     return templateDocumentId(owner) === engagement.signedContractDocumentId
       ? this.documents.read(owner)
