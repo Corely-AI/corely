@@ -152,6 +152,13 @@ export const BOOKING_REPOSITORY = "booking/booking-repository";
 // ─── Hold Repository ──────────────────────────────────────────────────────────
 
 export interface HoldRepositoryPort {
+  hasActiveForService(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    now: Date,
+    transaction: TransactionContext
+  ): Promise<boolean>;
   create(hold: BookingHold, tx?: TransactionContext): Promise<BookingHold>;
   findById(id: string, tenantId: string): Promise<BookingHold | null>;
   update(hold: BookingHold): Promise<BookingHold>;
