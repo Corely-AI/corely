@@ -7,6 +7,7 @@ import type { GetPublishedSingleSignerTemplateUseCase } from "../../../sign/publ
 import { BookingResource, ServiceOffering } from "../../domain/booking.entities";
 import type {
   BookingRepositoryPort,
+  HoldRepositoryPort,
   ResourceRepositoryPort,
   ServiceRepositoryPort,
 } from "../ports/booking-repo.ports";
@@ -81,6 +82,9 @@ function setup() {
     now,
     now
   );
+  const holds = mock<HoldRepositoryPort>();
+  holds.hasActiveForService.mockResolvedValue(false);
+  let hasHistory = false;
   let saved: ApprovedPaidCoachingPolicy | null = null;
   services.findById.mockResolvedValue(service);
   services.update.mockImplementation(async (value) => value);
@@ -88,8 +92,13 @@ function setup() {
   access.canReadWorkspace.mockResolvedValue(true);
   templates.execute.mockResolvedValue({ roleId: "client" });
   policies.get.mockImplementation(async () => saved);
+  policies.hasHistory.mockImplementation(async () => hasHistory);
+  policies.restoreStandard.mockImplementation(async () => {
+    saved = null;
+  });
   policies.set.mockImplementation(async (_tenant, _workspace, _service, value) => {
     saved = value;
+    hasHistory = true;
   });
   uow.withinTransaction.mockImplementation(async (run) => run(tx));
   const manage = new ManagePaidCoachingServiceUseCase(
@@ -100,13 +109,17 @@ function setup() {
     access,
     templates,
     uow,
-    audit
+    audit,
+    holds,
+    { now: () => now }
   );
-  const read = new GetPaidCoachingServiceUseCase(services, resources, policies);
+  const read = new GetPaidCoachingServiceUseCase(services, resources, policies, bookings);
   const update = new UpdateServiceOfferingUseCase(services, audit, bookings, policies, uow, access);
   const remove = new DeleteServiceOfferingUseCase(services, audit, bookings, policies, uow);
   return {
     remove,
+    holds,
+    now,
     manage,
     read,
     update,
@@ -123,6 +136,57 @@ function setup() {
 }
 
 describe("paid coaching service settings", () => {
+  it("keeps the policy when a reservation is live and prevents reopening checkout after restoration", async () => {
+    const { manage, read, holds, policies, tx, now, audit, services, remove, update } = setup();
+    await manage.put(context, "service", input);
+    holds.hasActiveForService.mockResolvedValueOnce(true);
+
+    await expect(manage.restoreStandard(context, "service")).rejects.toThrow(
+      "PaidCoaching:ActiveReservations"
+    );
+    expect(holds.hasActiveForService).toHaveBeenCalledWith(
+      "tenant",
+      "workspace",
+      "service",
+      now,
+      tx
+    );
+    expect(policies.restoreStandard).not.toHaveBeenCalled();
+    await expect(read.lockForCheckout("tenant", "workspace", "service", tx)).resolves.toMatchObject(
+      {
+        serviceId: "service",
+      }
+    );
+
+    await expect(manage.restoreStandard(context, "service")).resolves.toBeNull();
+    await expect(manage.restoreStandard(context, "service")).resolves.toBeNull();
+    expect(policies.restoreStandard).toHaveBeenCalledOnce();
+    await expect(read.lockForCheckout("tenant", "workspace", "service", tx)).resolves.toBeNull();
+    expect(services.update).not.toHaveBeenCalled();
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "booking.service.paid_coaching_restored" }),
+      tx
+    );
+    await expect(
+      update.execute({ serviceId: "service", isActive: true }, context)
+    ).resolves.toMatchObject({
+      isActive: true,
+    });
+    await expect(remove.execute("service", context)).rejects.toBeInstanceOf(ConflictException);
+    expect(services.delete).not.toHaveBeenCalled();
+  });
+
+  it("requires workspace Booking manager access to restore standard booking", async () => {
+    const { access, manage, policies } = setup();
+    await manage.put(context, "service", input);
+    access.canReadWorkspace.mockResolvedValue(false);
+
+    await expect(manage.restoreStandard(context, "service")).rejects.toBeInstanceOf(
+      ForbiddenException
+    );
+    expect(policies.restoreStandard).not.toHaveBeenCalled();
+  });
+
   it("saves an approved published revision and round-trips the policy", async () => {
     const { manage, read, policies, audit, bookings, tx } = setup();
     const policy = await manage.put(context, "service", input);
