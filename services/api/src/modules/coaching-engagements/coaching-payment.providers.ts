@@ -16,6 +16,7 @@ import {
 import { InvoicesApplication } from "../invoices/application/invoices.application";
 import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
+import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
 import { CoachingPaymentProviderRegistryService } from "./infrastructure/payments/coaching-payment-provider-registry.service";
 import { BookCoachingEngagementUseCase } from "./application/use-cases/book-coaching-engagement.usecase";
 import { CreateCoachingCheckoutSessionUseCase } from "./application/use-cases/create-coaching-checkout-session.usecase";
@@ -29,6 +30,7 @@ export const paymentProviders: Provider[] = [
     provide: CreateCoachingCheckoutSessionUseCase,
     useFactory: (
       repo: PrismaCoachingEngagementRepositoryAdapter,
+      checkouts: CoachingBookingCheckoutStore,
       paymentProviders: CoachingPaymentProviderRegistryService,
       customerQuery: CustomerQueryPort,
       idGenerator: IdGeneratorPort,
@@ -39,6 +41,7 @@ export const paymentProviders: Provider[] = [
       new CreateCoachingCheckoutSessionUseCase({
         logger,
         repo,
+        checkouts,
         paymentProviders,
         customerQuery,
         idGenerator,
@@ -47,6 +50,7 @@ export const paymentProviders: Provider[] = [
       }),
     inject: [
       PrismaCoachingEngagementRepositoryAdapter,
+      CoachingBookingCheckoutStore,
       CoachingPaymentProviderRegistryService,
       CUSTOMER_QUERY_PORT,
       ID_GENERATOR_TOKEN,
