@@ -12,3 +12,5 @@ Chromium rendered the public Backoffice route with synthetic API responses. The 
 - [Receipt awaiting signature at 390 px](699-assets/awaiting-signature.png)
 
 The six focused webhook checks cover mismatched session, price, currency, merchant and engagement, and redelivery if the event arrives before the checkout session is stored. The browser check used Stripe and email fixtures.
+
+The PostgreSQL contention check ran against a migrated disposable database. Two connections competed for the same slot and only one hold was created. The test also verified workspace isolation and a replacement reservation after cancellation.
