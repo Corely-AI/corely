@@ -205,4 +205,33 @@ describe("paid coaching service settings", () => {
       update.execute({ serviceId: "service", priceCents: 1 }, context)
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+  it("keeps configured pricing usable without changing ordinary service pricing", async () => {
+    const { manage, read, update, services, service } = setup();
+    await expect(
+      update.execute({ serviceId: "service", priceCents: 0 }, context)
+    ).resolves.toMatchObject({ priceCents: 0 });
+    await update.execute({ serviceId: "service", priceCents: 15000 }, context);
+    await manage.put(context, "service", input);
+    services.update.mockClear();
+
+    for (const priceCents of [null, 0, -1]) {
+      await expect(update.execute({ serviceId: "service", priceCents }, context)).rejects.toThrow(
+        "positive price"
+      );
+    }
+    await expect(update.execute({ serviceId: "service", currency: null }, context)).rejects.toThrow(
+      "three-letter currency"
+    );
+    expect(services.update).not.toHaveBeenCalled();
+    expect(service).toMatchObject({ priceCents: 15000, currency: "EUR" });
+
+    await update.execute(
+      { serviceId: "service", name: "Private coaching", priceCents: 16000 },
+      context
+    );
+    expect(await read.execute("tenant", "workspace", "service")).toMatchObject({
+      serviceName: "Private coaching",
+      priceCents: 16000,
+    });
+  });
 });

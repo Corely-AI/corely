@@ -24,6 +24,12 @@ import type {
   OpenBukSelection,
   OpenBukTeamConfiguration,
 } from "../../application/ports/openbuk-repository.port";
+import {
+  assertPaidCoachingServiceMutation,
+  type PaidCoachingServiceMutation,
+} from "../../application/paid-coaching-service-mutation";
+import { paidCoachingServiceLock } from "../../application/ports/paid-coaching-policy.port";
+import { PaidCoachingPolicyStore } from "./paid-coaching-policy.store";
 import { findTeamCommitments, writeTeamRecords } from "./openbuk-team-records";
 import { listStudioAppointments, settingsKey, snapshotKey } from "./openbuk-appointment-records";
 
@@ -34,10 +40,14 @@ const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
 
 @Injectable()
 export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
+  private readonly paidCoaching: PaidCoachingPolicyStore;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly kv: PrismaExtKvAdapter
-  ) {}
+  ) {
+    this.paidCoaching = new PaidCoachingPolicyStore(kv);
+  }
 
   async lock(scope: StudioScope, key: string, tx: TransactionContext) {
     const client = getPrismaClient(this.prisma, tx);
@@ -284,6 +294,9 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
       staffRows: roster.staffRows,
       serviceRows: roster.serviceRows,
       lock: (key) => this.lock(scope, key, tx),
+      guardPaidCoachingUpdate: async (id, change) => {
+        await this.guardPaidCoachingUpdate(scope, id, change, tx);
+      },
     });
     const value: OpenBukTeamConfiguration = {
       revision: input.updateId,
@@ -310,12 +323,14 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
       bufferBeforeMinutes: input.bufferBeforeMinutes,
       bufferAfterMinutes: input.bufferAfterMinutes,
     };
+    const keepPrivate = await this.guardPaidCoachingUpdate(scope, serviceId, service, tx);
     await client.bookingServiceOffering.upsert({
       where: { id: serviceId, ...scope },
       create: {
         id: serviceId,
         ...scope,
         ...service,
+        isActive: !keepPrivate,
         requiredResourceTypes: ["STAFF"],
         requiredTags: [],
       },
@@ -351,6 +366,21 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
     const studio = { ...input, slug, serviceId, staffId };
     await this.kv.set({ ...settingsKey(scope), value: studio }, tx);
     return studio;
+  }
+
+  private async guardPaidCoachingUpdate(
+    scope: StudioScope,
+    serviceId: string,
+    change: PaidCoachingServiceMutation,
+    tx: TransactionContext
+  ): Promise<boolean> {
+    // Use the same transaction key as Booking's paid-coaching policy and service writers.
+    await this.lock(scope, `booking-mutation:${paidCoachingServiceLock(serviceId)}`, tx);
+    const policy = await this.paidCoaching.get(scope.tenantId, scope.workspaceId, serviceId, tx);
+    if (policy) {
+      assertPaidCoachingServiceMutation(change);
+    }
+    return Boolean(policy);
   }
 
   async occupied(

@@ -1,7 +1,8 @@
 import type { UnitOfWorkPort, UseCaseContext } from "@corely/kernel";
 import type { BookingRepositoryPort, ServiceRepositoryPort } from "../ports/booking-repo.ports";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
-import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { assertPaidCoachingServiceMutation } from "../paid-coaching-service-mutation";
 import type { ResourceType } from "../../domain/booking.entities";
 import {
   paidCoachingServiceLock,
@@ -53,9 +54,7 @@ export class UpdateServiceOfferingUseCase {
         ) {
           throw new ForbiddenException("Workspace Booking manager access required.");
         }
-        if (input.isActive === true) {
-          throw new ConflictException("Paid coaching services stay private in standard Booking.");
-        }
+        assertPaidCoachingServiceMutation(input);
       }
 
       service.update({
