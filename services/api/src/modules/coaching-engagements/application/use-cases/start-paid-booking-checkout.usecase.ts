@@ -238,6 +238,31 @@ export class StartPaidBookingCheckoutUseCase {
     return { ...prepared, checkoutUrl: result.checkoutUrl };
   }
 
+  async requestReceiptVerification(
+    scope: Scope,
+    serviceOfferingId: string,
+    engagementId: string,
+    email: string,
+    url: URL
+  ) {
+    const checkout = await this.store.getByEngagement({ ...scope, engagementId });
+    if (
+      !checkout ||
+      checkout.serviceOfferingId !== serviceOfferingId ||
+      checkout.clientEmail.toLowerCase() !== email.toLowerCase()
+    ) {
+      return;
+    }
+    url.searchParams.set("receipt", engagementId);
+    await this.verification.request(
+      scope,
+      serviceOfferingId,
+      checkout.clientName,
+      checkout.clientEmail,
+      url
+    );
+  }
+
   async receipt(
     scope: Scope,
     serviceOfferingId: string,

@@ -17,3 +17,7 @@ export const GetPaidCoachingReceiptSchema = z.object({
   engagementId: z.string().min(1).max(128),
   verificationToken,
 });
+
+export const RequestPaidCoachingReceiptVerificationSchema = GetPaidCoachingReceiptSchema.pick({
+  engagementId: true,
+}).merge(RequestCoachingBookingVerificationSchema.pick({ email: true }));
