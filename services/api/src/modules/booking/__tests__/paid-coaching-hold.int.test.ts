@@ -144,7 +144,18 @@ it.skipIf(!enabled)(
         )
       ).resolves.toMatchObject({ priceCents: 15000 });
 
+      const signingDeadline = new Date(time + 60 * 60_000);
+      await expect(
+        b.uow.withinTransaction((tx) =>
+          b.holds.extend({ ...scope, holdId: replacement.id }, signingDeadline, tx)
+        )
+      ).resolves.toBe(true);
       now = replacement.expiresAt;
+      await expect(a.manage.restoreStandard(context, serviceOfferingId)).rejects.toThrow(
+        "PaidCoaching:ActiveReservations"
+      );
+
+      now = signingDeadline;
       await expect(a.manage.restoreStandard(context, serviceOfferingId)).resolves.toBeNull();
       await expect(
         b.uow.withinTransaction((tx) =>
@@ -153,12 +164,12 @@ it.skipIf(!enabled)(
       ).resolves.toBeNull();
       await expect(
         b.uow.withinTransaction((tx) =>
-          b.holds.extend({ ...scope, holdId: replacement.id }, new Date(time + 60 * 60_000), tx)
+          b.holds.extend({ ...scope, holdId: replacement.id }, new Date(time + 90 * 60_000), tx)
         )
       ).resolves.toBe(false);
       expect(await a.holds.get({ ...scope, holdId: replacement.id })).toMatchObject({
         serviceOfferingId,
-        expiresAt: scope.expiresAt,
+        expiresAt: signingDeadline,
         bookedByPartyId: clientPartyId,
       });
       expect(await a.holds.get({ ...scope, holdId })).toMatchObject({ status: "CANCELLED" });

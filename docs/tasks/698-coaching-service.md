@@ -37,3 +37,14 @@ Chromium verified the retry, revision selection, whitespace-only consent, pendin
 
 - [Desktop load retry and error toast](698-assets/coaching-review-retry.png)
 - [Mobile consent validation](698-assets/coaching-review-consent.png)
+
+### Restore standard booking
+
+In Backoffice, open the service editor and choose **Restore standard booking** in **Paid 1:1 coaching**. Booking waits for pending reservations to be confirmed, cancelled or expire. The manager can pause new coaching checkouts while the pending reservations finish.
+
+The service stays private until a manager activates it in Booking. The switch preserves the service and its history. Existing invoices, payment records, receipts and agreements stay linked. The checkout and payment handlers share the restoration lock for starting and extending provisional holds. A late capture after expiration continues through the existing release and refund workflow.
+
+Chromium verified cancelling the switch, the pending-reservation message, and a successful retry on desktop and phone with synthetic API responses. The Booking integration test used disposable PostgreSQL to verify live checkout and signing holds, scope, expired holds and service retention.
+
+- [Desktop confirmation](698-assets/coaching-restore-confirmation.png)
+- [Mobile pending-reservations message](698-assets/coaching-restore-pending.png)
