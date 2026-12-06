@@ -30,7 +30,11 @@ import {
 } from "../../application/paid-coaching-service-mutation";
 import { paidCoachingServiceLock } from "../../application/ports/paid-coaching-policy.port";
 import { PaidCoachingPolicyStore } from "./paid-coaching-policy.store";
-import { findTeamCommitments, writeTeamRecords } from "./openbuk-team-records";
+import {
+  findTeamCommitments,
+  writePrimaryStudioRecords,
+  writeTeamRecords,
+} from "./openbuk-team-records";
 import { listStudioAppointments, settingsKey, snapshotKey } from "./openbuk-appointment-records";
 
 const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
@@ -309,59 +313,24 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
   }
 
   async configure(scope: StudioScope, input: OpenBukSetup, slug: string, tx: TransactionContext) {
-    const client = getPrismaClient(this.prisma, tx);
     const old = await this.kv.get(settingsKey(scope), tx);
     const existing = old ? OpenBukStudioSchema.parse(old.value) : null;
     const serviceId = existing?.serviceId ?? randomUUID();
     const staffId = existing?.staffId ?? randomUUID();
     await this.lock(scope, staffId, tx);
-    const service = {
-      name: input.serviceName,
-      durationMinutes: input.durationMinutes,
-      priceCents: input.priceCents,
-      currency: input.currency,
-      bufferBeforeMinutes: input.bufferBeforeMinutes,
-      bufferAfterMinutes: input.bufferAfterMinutes,
-    };
-    const keepPrivate = await this.guardPaidCoachingUpdate(scope, serviceId, service, tx);
-    await client.bookingServiceOffering.upsert({
-      where: { id: serviceId, ...scope },
-      create: {
-        id: serviceId,
-        ...scope,
-        ...service,
-        isActive: !keepPrivate,
-        requiredResourceTypes: ["STAFF"],
-        requiredTags: [],
-      },
-      update: service,
-    });
-    await client.bookingResource.upsert({
-      where: { id: staffId, ...scope },
-      create: {
-        id: staffId,
-        ...scope,
-        name: input.staffName,
-        type: "STAFF",
-        capacity: 1,
-        tags: [],
-      },
-      update: { name: input.staffName },
-    });
-    await client.bookingAvailabilityRule.upsert({
-      where: { tenantId_resourceId: { tenantId: scope.tenantId, resourceId: staffId } },
-      create: {
-        tenantId: scope.tenantId,
-        resourceId: staffId,
-        timezone: input.timezone,
-        weeklySlots: input.weeklyHours,
-        blackouts: input.blockedTimes,
-      },
-      update: {
-        timezone: input.timezone,
-        weeklySlots: input.weeklyHours,
-        blackouts: input.blockedTimes,
-      },
+    const keepPrivate = await this.guardPaidCoachingUpdate(
+      scope,
+      serviceId,
+      { priceCents: input.priceCents, currency: input.currency },
+      tx
+    );
+    await writePrimaryStudioRecords({
+      client: getPrismaClient(this.prisma, tx),
+      scope,
+      input,
+      serviceId,
+      staffId,
+      keepPrivate,
     });
     const studio = { ...input, slug, serviceId, staffId };
     await this.kv.set({ ...settingsKey(scope), value: studio }, tx);
