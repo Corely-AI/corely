@@ -112,10 +112,7 @@ export function deriveShiftInterval(
   interval: CivilShiftInterval,
   timezone: string
 ): DerivedShiftInterval {
-  if (interval.startTime === interval.endTime) {
-    throw new ShiftsRuleViolation("INVALID_INTERVAL", "Start and end times must differ");
-  }
-  const overnight = interval.endTime < interval.startTime;
+  const overnight = interval.endTime <= interval.startTime;
   const start = zonedInstant(interval.date, interval.startTime, timezone);
   if (start === null) {
     throw new ShiftsRuleViolation(

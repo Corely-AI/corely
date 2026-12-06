@@ -52,9 +52,9 @@ reserves ≤ 200 coverage requirements per period for SHIFT-02.
 
 - A period has one IANA timezone (validated with `Intl`), fixed at creation.
 - A shift has a civil `date` (the day it starts), `startTime` and `endTime`
-  (`HH:mm`). `endTime <= startTime` ends on the next civil day; equal times are
-  rejected. A shift must start on a day inside the period; an overnight shift on
-  the last day may end after it.
+  (`HH:mm`). `endTime <= startTime` ends on the next civil day. Equal times are valid
+  when the interval is at most 24 hours of elapsed time. A shift must start inside the
+  period and may end on the following day.
 - The server derives `startsAt`/`endsAt` (UTC ISO) from the period timezone.
   Nonexistent local times (DST gap, e.g. 02:30 on 29 March 2026 in
   `Europe/Berlin`) are rejected. Ambiguous times (DST fold) use the **first**
@@ -147,6 +147,14 @@ Audit actions (metadata carries workspace, versions and record ids only):
 `shifts.shift.changed` (`change: added|updated|removed`, shift id, date, staff
 reference), `shifts.template.created|updated|archived|applied`,
 `shifts.roster.published`.
+
+Before the downstream publication handler is enabled, the poller marks publication events
+terminally failed. Enabling the handler later will only process new events. Use the immutable
+publication history as the source for any explicitly planned backfill of earlier versions.
+
+Disablement denies commands that authorize after the change. A publication that already passed
+its entitlement check can still finish. For a strict cutoff, stop new planning writes and wait
+for in-flight publications to finish before disabling the app.
 
 Outbox: `shifts.roster.published` with `{ workspaceId, periodId, version }`
 (`ShiftsRosterPublishedEventSchema`). SHIFT-01 registers **no handler**; until

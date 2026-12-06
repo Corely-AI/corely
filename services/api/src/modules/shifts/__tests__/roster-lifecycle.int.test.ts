@@ -156,12 +156,18 @@ describe.skipIf(!url)(
       const scope = { tenantId: f.tenantA, workspaceId: f.workspaceA };
       expect(await f.repo.getPublication(scope, period.id, 1)).toBeNull();
       expect((await f.repo.getPeriod(scope, period.id))?.status).toBe("DRAFT");
+      const publishedAudits = () =>
+        prisma.auditLog.count({
+          where: { tenantId: f.tenantA, entityId: period.id, action: "shifts.roster.published" },
+        });
+      expect(await publishedAudits()).toBe(0);
       const retry = await send("post", `/periods/${period.id}/publish`, {
         body: { version: 1 },
         key,
       });
       expect(retry.status).toBe(201);
       expect(retry.body.publishedVersion).toBe(1);
+      expect(await publishedAudits()).toBe(1);
     });
 
     it("validates intervals, period bounds and DST against the period timezone", async () => {
@@ -172,9 +178,6 @@ describe.skipIf(!url)(
         400
       );
       expect((await add({ date: "2026-03-30" })).status).toBe(400);
-      expect((await add({ date: "2026-03-29", startTime: "09:00", endTime: "09:00" })).status).toBe(
-        400
-      );
       expect((await add({ date: "2026-02-30" })).status).toBe(400);
       const night = await add({ date: "2026-03-28", startTime: "22:00", endTime: "06:00" });
       expect(night.status).toBe(201);

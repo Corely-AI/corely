@@ -14,7 +14,7 @@ const name = z.string().trim().min(1).max(SHIFTS_LIMITS.nameMax);
 
 /**
  * Manager-entered civil interval. `endTime <= startTime` means the shift ends on the next civil
- * day; equal times are rejected. Instants are always derived by the server.
+ * day. Instants and elapsed duration are always derived by the server.
  */
 export const PlannedShiftInputSchema = z
   .object({
@@ -28,11 +28,7 @@ export const PlannedShiftInputSchema = z
       .default(null)
       .transform((value) => (value ? value : null)),
   })
-  .strict()
-  .refine((value) => value.startTime !== value.endTime, {
-    message: "Start and end times must differ",
-    path: ["endTime"],
-  });
+  .strict();
 
 /** A planned (not worked, not booked) shift. `staffId: null` is an open shift. */
 export const PlannedShiftSchema = z

@@ -84,9 +84,7 @@ describe("roster period bounds", () => {
     expect(PlannedShiftInputSchema.safeParse({ ...fields(), startTime: "9:00" }).success).toBe(
       false
     );
-    expect(PlannedShiftInputSchema.safeParse({ ...fields(), endTime: "09:00" }).success).toBe(
-      false
-    );
+    expect(PlannedShiftInputSchema.safeParse({ ...fields(), endTime: "09:00" }).success).toBe(true);
     expect(PlannedShiftInputSchema.safeParse({ ...fields(), label: "x".repeat(81) }).success).toBe(
       false
     );

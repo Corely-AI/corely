@@ -94,12 +94,23 @@ describe("deriveShiftInterval", () => {
     ).toBe(540);
   });
 
-  it("rejects equal times, gap times and intervals longer than 24 hours", () => {
+  it("accepts equal wall times when the elapsed shift fits within 24 hours", () => {
+    expect(
+      deriveShiftInterval({ date: "2026-12-07", startTime: "09:00", endTime: "09:00" }, berlin)
+        .durationMinutes
+    ).toBe(1440);
+    expect(
+      deriveShiftInterval({ date: "2026-03-28", startTime: "09:00", endTime: "09:00" }, berlin)
+        .durationMinutes
+    ).toBe(1380);
     expect(
       violation(() =>
-        deriveShiftInterval({ date: "2026-12-07", startTime: "09:00", endTime: "09:00" }, berlin)
+        deriveShiftInterval({ date: "2026-10-24", startTime: "09:00", endTime: "09:00" }, berlin)
       )
-    ).toBe("INVALID_INTERVAL");
+    ).toBe("INTERVAL_TOO_LONG");
+  });
+
+  it("rejects gap times and intervals longer than 24 hours", () => {
     expect(
       violation(() =>
         deriveShiftInterval({ date: "2026-03-29", startTime: "02:15", endTime: "08:00" }, berlin)

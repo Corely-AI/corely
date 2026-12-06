@@ -29,6 +29,6 @@ export function ShiftRostersPage({ view }: { view: "list" | "detail" }) {
       locale={locale}
     />
   ) : (
-    <RosterList key={scopeKey} client={client} locale={locale} />
+    <RosterList key={scopeKey} client={client} locale={locale} retryScope={scopeKey} />
   );
 }
