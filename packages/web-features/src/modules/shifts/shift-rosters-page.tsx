@@ -5,6 +5,7 @@ import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { createShiftsClient } from "./shifts-client";
+import { createShiftsPublicationClient } from "./shifts-publication-client";
 import { RosterDetail } from "./roster-detail";
 import { RosterList } from "./roster-list";
 
@@ -19,6 +20,10 @@ export function ShiftRostersPage({ view }: { view: "list" | "detail" }) {
     () => createShiftsClient(apiClient, activeWorkspaceId ?? ""),
     [activeWorkspaceId]
   );
+  const publication = useMemo(
+    () => createShiftsPublicationClient(apiClient, activeWorkspaceId ?? ""),
+    [activeWorkspaceId]
+  );
   // Re-mount on identity/workspace change so no previous workspace's roster stays visible.
   const scopeKey = JSON.stringify([user?.userId, user?.activeTenantId, activeWorkspaceId]);
   return view === "detail" ? (
@@ -27,6 +32,7 @@ export function ShiftRostersPage({ view }: { view: "list" | "detail" }) {
       client={client}
       periodId={periodId}
       locale={locale}
+      publication={publication}
     />
   ) : (
     <RosterList key={scopeKey} client={client} locale={locale} />

@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   PublishRosterPeriodSchema,
   SHIFTS_ROSTER_PUBLISHED_EVENT,
+  type RosterPeriod,
   type RosterPeriodView,
   type RosterPublication,
   type RosterPublicationList,
@@ -18,6 +19,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import { z } from "zod";
+import { affectedStaffIds, summarizeRosterChanges } from "../domain/publication-diff";
 import { assignedStaffIds, publishRosterPeriod } from "../domain/roster-period";
 import {
   RosterPermissionSets,
@@ -66,46 +68,73 @@ export class RosterPublicationsUseCase {
         if (current.version !== input.version) {
           throw staleVersion();
         }
-        // Staff archived or removed since assignment cannot be published.
-        await this.staff.assertAssignable(auth.scope, assignedStaffIds(current.shifts), tx);
-        const { period, publication } = publishRosterPeriod(current, {
-          now: changeContext(this.clock).now,
-          userId: auth.userId,
-        });
-        await this.repo.insertPublication(auth.scope, publication, tx);
-        await this.repo.savePeriod(auth.scope, period, tx);
-        await recordShiftsAudit(
-          this.audit,
-          auth,
-          {
-            action: "shifts.roster.published",
-            entityType: "RosterPeriod",
-            entityId: period.id,
-            metadata: {
-              version: publication.version,
-              sourceDraftVersion: publication.sourceDraftVersion,
-              shiftCount: publication.shifts.length,
-            },
-          },
-          tx
-        );
-        const payload: ShiftsRosterPublishedEvent = {
-          workspaceId: auth.scope.workspaceId,
-          periodId: period.id,
-          version: publication.version,
-        };
-        await this.outbox.enqueue(
-          {
-            tenantId: auth.scope.tenantId,
-            eventType: SHIFTS_ROSTER_PUBLISHED_EVENT,
-            payload,
-            correlationId: ctx.correlationId,
-          },
-          tx
-        );
+        const { period } = await this.publishInTransaction(auth, current, tx, ctx.correlationId);
         return { result: toRosterView(period, auth), reference: { kind: "period", id: periodId } };
       },
     });
+  }
+
+  /**
+   * Publishes `current` (already loaded and version-checked) inside the caller's Shifts
+   * transaction: staff re-validation, immutable snapshot with its change summary, period pointer,
+   * audit and the `shifts.roster.published` outbox event. SHIFT-04 reuses this entry point to
+   * publish an approved claim/swap; callers own idempotency (the command runner or a ledger).
+   */
+  async publishInTransaction(
+    actor: Pick<ShiftsAuthorization, "scope" | "userId">,
+    current: RosterPeriod,
+    tx: TransactionContext,
+    correlationId?: string
+  ): Promise<{ period: RosterPeriod; publication: RosterPublication }> {
+    // Staff archived or removed since assignment cannot be published.
+    await this.staff.assertAssignable(actor.scope, assignedStaffIds(current.shifts), tx);
+    const { period, publication: snapshot } = publishRosterPeriod(current, {
+      now: changeContext(this.clock).now,
+      userId: actor.userId,
+    });
+    const previous =
+      current.publishedVersion === null
+        ? null
+        : await this.repo.getPublication(actor.scope, current.id, current.publishedVersion, tx);
+    const changeSummary = summarizeRosterChanges(previous, snapshot.shifts);
+    const publication: RosterPublication = { ...snapshot, changeSummary };
+    await this.repo.insertPublication(actor.scope, publication, tx);
+    await this.repo.savePeriod(actor.scope, period, tx);
+    const affected = affectedStaffIds(changeSummary);
+    await recordShiftsAudit(
+      this.audit,
+      actor,
+      {
+        action: "shifts.roster.published",
+        entityType: "RosterPeriod",
+        entityId: period.id,
+        metadata: {
+          version: publication.version,
+          previousVersion: changeSummary.previousVersion,
+          sourceDraftVersion: publication.sourceDraftVersion,
+          shiftCount: publication.shifts.length,
+          affectedStaffCount: affected.length,
+          changes: changeSummary.totals,
+        },
+      },
+      tx
+    );
+    const payload: ShiftsRosterPublishedEvent = {
+      workspaceId: actor.scope.workspaceId,
+      periodId: period.id,
+      version: publication.version,
+      affectedStaffIds: affected,
+    };
+    await this.outbox.enqueue(
+      {
+        tenantId: actor.scope.tenantId,
+        eventType: SHIFTS_ROSTER_PUBLISHED_EVENT,
+        payload,
+        correlationId,
+      },
+      tx
+    );
+    return { period, publication };
   }
 
   async list(periodId: string, ctx: UseCaseContext): Promise<RosterPublicationList> {

@@ -3,8 +3,10 @@ import {
   SHIFTS_LIMITS,
   ShiftsExpectedVersionSchema,
   ShiftsLocalDateSchema,
+  ShiftsStaffIdSchema,
   ShiftsTimezoneSchema,
 } from "./common.schema";
+import { RosterChangeSummarySchema } from "./publication-changes.schema";
 import { PlannedShiftSchema } from "./roster.schema";
 
 /** Immutable snapshot of a roster period at publication time. History is never rewritten. */
@@ -19,6 +21,8 @@ export const RosterPublicationSchema = z
     startDate: ShiftsLocalDateSchema,
     endDate: ShiftsLocalDateSchema,
     shifts: z.array(PlannedShiftSchema).max(SHIFTS_LIMITS.shiftsPerPeriod),
+    /** Difference to the previous publication (SHIFT-03); absent on earlier snapshots. */
+    changeSummary: RosterChangeSummarySchema.optional(),
   })
   .strict();
 
@@ -41,6 +45,8 @@ export const ShiftsRosterPublishedEventSchema = z
     workspaceId: z.string().min(1),
     periodId: z.string().uuid(),
     version: z.number().int().positive(),
+    /** Staff whose own shifts changed against the previous publication (SHIFT-03). */
+    affectedStaffIds: z.array(ShiftsStaffIdSchema).optional(),
   })
   .passthrough();
 

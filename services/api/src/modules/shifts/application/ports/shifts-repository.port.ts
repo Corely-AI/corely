@@ -10,7 +10,9 @@ export interface ShiftsScope {
 /** What a replayed command returns: the referenced aggregate, read again without re-executing. */
 export type ShiftsResultReference =
   | { kind: "period"; id: string }
-  | { kind: "template"; id: string };
+  | { kind: "template"; id: string }
+  | { kind: "settings"; id: string }
+  | { kind: "preferences"; id: string };
 
 export interface ShiftsReplay {
   fingerprint: string;

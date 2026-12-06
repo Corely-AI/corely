@@ -21,6 +21,8 @@ import {
 } from "./shifts-copy";
 import { ShiftDialog } from "./shift-dialog";
 import { statusLabel } from "./roster-list";
+import { RosterPublicationSection } from "./roster-publication-section";
+import type { ShiftsPublicationClient } from "./shifts-publication-client";
 
 type Loaded = {
   period: RosterPeriodView;
@@ -35,11 +37,14 @@ export function RosterDetail({
   periodId,
   locale = "en",
   backHref = "/shifts/rosters",
+  publication,
 }: {
   client: ShiftsClient;
   periodId: string;
   locale?: string;
   backHref?: string;
+  /** SHIFT-03: publish confirmation with change summary, booking policy and exceptions. */
+  publication?: ShiftsPublicationClient;
 }) {
   const t = shiftsCopy(locale);
   const [data, setData] = useState<Loaded>();
@@ -51,6 +56,7 @@ export function RosterDetail({
   const [editing, setEditing] = useState<Editing>(null);
   const [confirm, setConfirm] = useState<{ kind: "archive" } | { kind: "remove"; id: string }>();
   const [templateId, setTemplateId] = useState("");
+  const [publishing, setPublishing] = useState(false);
   const keys = useRef(new Map<string, string>());
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -202,7 +208,11 @@ export function RosterDetail({
             <Button
               variant={canManage ? "outline" : "default"}
               disabled={busy || !canPublish}
-              onClick={() => void command("/publish", { version: period.version })}
+              onClick={() =>
+                publication
+                  ? setPublishing(true)
+                  : void command("/publish", { version: period.version })
+              }
             >
               {canPublish ? t.publish : t.nothingToPublish}
             </Button>
@@ -394,6 +404,18 @@ export function RosterDetail({
           ))}
         </ol>
       </section>
+
+      {publication && (
+        <RosterPublicationSection
+          {...{ period, locale, busy, publishing, client: publication, staff: data.staff }}
+          onClosePublish={() => setPublishing(false)}
+          onPublish={() =>
+            void command("/publish", { version: period.version }).finally(() =>
+              setPublishing(false)
+            )
+          }
+        />
+      )}
 
       <section aria-labelledby="publication-history" className="space-y-2">
         <h2 id="publication-history" className="text-lg font-semibold">

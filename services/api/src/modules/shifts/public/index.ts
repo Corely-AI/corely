@@ -40,3 +40,29 @@ export {
 } from "../domain/shift-interval";
 export { ShiftsRuleViolation, type ShiftsRuleCode } from "../domain/shifts-rule-violation";
 export { shiftsAppManifest } from "../shifts.manifest";
+// SHIFT-03: published-schedule read model (Booking), publication notifications (background),
+// settings and the in-transaction publish entry point (SHIFT-04 claims/swaps).
+export { ShiftsPublishedSchedule } from "../application/shifts-published-schedule.service";
+export {
+  ShiftsPublicationNotifier,
+  publicationNotificationKey,
+  type ShiftsNotificationSink,
+  type ShiftsPublicationDelivery,
+} from "../application/shifts-publication-notifier.service";
+export { RosterPublicationsUseCase } from "../application/roster-publications.usecase";
+export {
+  DEFAULT_SHIFTS_SETTINGS,
+  currentShiftsSettings,
+} from "../application/shifts-settings.usecase";
+export {
+  SHIFTS_SETTINGS_REPOSITORY,
+  type ShiftsSettingsRepositoryPort,
+} from "../application/ports/shifts-settings.port";
+export {
+  affectedStaffIds,
+  ownShiftChanges,
+  planPublicationDelivery,
+  shiftChanges,
+  summarizeRosterChanges,
+} from "../domain/publication-diff";
+export { coversInterval, mergeWindows, type ScheduleWindow } from "../domain/published-windows";

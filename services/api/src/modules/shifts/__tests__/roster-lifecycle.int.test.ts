@@ -62,6 +62,8 @@ describe.skipIf(!url)(
         workspaceId: f.workspaceA,
         periodId: period.id,
         version: 1,
+        // SHIFT-03 adds the staff whose own shifts changed (additive, passthrough payload).
+        affectedStaffIds: expect.any(Array),
       });
       expect(
         (await send("post", `/periods/${period.id}/publish`, { body: { version: 4 } })).status

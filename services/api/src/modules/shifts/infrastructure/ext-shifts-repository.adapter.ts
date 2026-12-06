@@ -25,6 +25,8 @@ const replaySchema = z
     reference: z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("period"), id: z.string() }).strict(),
       z.object({ kind: z.literal("template"), id: z.string() }).strict(),
+      z.object({ kind: z.literal("settings"), id: z.string() }).strict(),
+      z.object({ kind: z.literal("preferences"), id: z.string() }).strict(),
     ]),
   })
   .strict();

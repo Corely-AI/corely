@@ -1,9 +1,12 @@
 import React from "react";
 import { Route } from "react-router-dom";
 import { RequireSurface } from "@corely/web-shared/shared/permissions";
-import { ShiftRostersPage } from "@corely/web-features/modules/shifts";
+import { MyShiftsPage, ShiftRostersPage } from "@corely/web-features/modules/shifts";
 
-/** Manager roster planning. Backend permissions and app enablement are enforced by the API. */
+/**
+ * Manager roster planning and staff self-service. Backend permissions and app enablement are
+ * enforced by the API.
+ */
 export const shiftsRoutes = (
   <>
     <Route
@@ -19,6 +22,14 @@ export const shiftsRoutes = (
       element={
         <RequireSurface surfaces={["platform"]}>
           <ShiftRostersPage view="detail" />
+        </RequireSurface>
+      }
+    />
+    <Route
+      path="/shifts/me"
+      element={
+        <RequireSurface surfaces={["platform"]}>
+          <MyShiftsPage />
         </RequireSurface>
       }
     />

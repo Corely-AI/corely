@@ -39,5 +39,17 @@ export const shiftsAppManifest: AppManifest = {
       requiresPermissions: ["shifts.roster.read"],
       requiresCapabilities: ["shifts.roster"],
     },
+    {
+      id: "my-shifts",
+      scope: "web",
+      section: "team",
+      labelKey: "nav.myShifts",
+      defaultLabel: "My shifts",
+      route: "/shifts/me",
+      icon: "Calendar",
+      order: 4,
+      requiresPermissions: ["shifts.self.read"],
+      requiresCapabilities: ["shifts.roster"],
+    },
   ],
 };

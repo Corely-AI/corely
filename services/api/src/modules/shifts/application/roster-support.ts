@@ -56,7 +56,7 @@ export function changeContext(clock: ClockPort): RosterChangeContext {
 
 export interface ShiftsAuditEntry {
   action: string;
-  entityType: "RosterPeriod" | "ShiftTemplate";
+  entityType: "RosterPeriod" | "ShiftTemplate" | "ShiftsSettings";
   entityId: string;
   metadata: Record<string, unknown>;
 }
@@ -64,7 +64,7 @@ export interface ShiftsAuditEntry {
 /** Audit rows carry workspace and record references only; never personnel details. */
 export async function recordShiftsAudit(
   audit: AuditPort,
-  auth: ShiftsAuthorization,
+  auth: Pick<ShiftsAuthorization, "scope" | "userId">,
   entry: ShiftsAuditEntry,
   tx: TransactionContext
 ): Promise<void> {

@@ -178,3 +178,136 @@ locales are first drafts for native review).
   `ShiftsCommandRunner` (idempotency, locking, replay, rule mapping),
   `ShiftsStaffService.assertAssignable`, `SHIFTS_REPOSITORY` port and
   `SHIFTS_STAFF_DIRECTORY` port; all exported from `shifts/public`.
+
+## SHIFT-03: publication changes, notifications, self-schedule and booking policy
+
+[SHIFT-03 / #337](https://github.com/Corely-AI/corely/issues/337) builds on the
+roster model above. It adds no table, schema or migration. Where it supersedes a
+SHIFT-01 note above, this section wins: the `settings` scope is now written,
+`shifts.self.read` has an endpoint, and `shifts.roster.published` has a handler.
+
+### Change summary on publish
+
+Publishing compares the new snapshot with the previous publication of the same
+period (`domain/publication-diff.ts`). Shifts are matched by id. A shift is
+**changed** when its date, times, instants, label or note differ. A reassignment
+counts as **removed** for the old staff member and **added** for the new one.
+The result is stored on the immutable publication as `changeSummary`
+(`{previousVersion, staff[{staffId, added, removed, changed}], openShifts, totals}`,
+shift ids only). Publications written before SHIFT-03 have no `changeSummary`.
+The audit entry adds `previousVersion`, `affectedStaffCount` and the totals.
+
+The outbox payload keeps `{workspaceId, periodId, version}` and adds
+`affectedStaffIds`. `GET /periods/:id/publish-preview` returns the same summary
+for the current draft against the latest publication without writing anything.
+
+Publishing does **not** warn about coverage gaps yet. Coverage is SHIFT-02, and
+the two are wired together when both branches are integrated.
+
+### Notifications (`shifts.roster.published` handler)
+
+`ShiftsRosterPublishedHandler` (background outbox runtime) calls
+`ShiftsPublicationNotifier.deliver`. Under the Shifts workspace lock it:
+
+1. Skips the event when the period is missing or archived, when the event
+   version is older than the period's latest publication (late or replayed
+   events), or when that version was already delivered.
+2. Diffs the latest publication against the **last delivered** version
+   (`deliveries` ledger, below), not against `version - 1`. If two versions are
+   published before the handler runs, staff get one notification that covers
+   both changes.
+3. Notifies each affected staff member whose People profile is not archived, has
+   a linked account, still has `shifts.self.read` and has not opted out. It uses
+   the Notifications `PublishNotificationUseCase` in the same transaction.
+4. Records the delivered version.
+
+The Notifications dedupe key
+`shifts.roster.published:<periodId>:<version>:<staffId>` enforces "at most once"
+for each (period, version, staff member), including across retries. The text is
+English. `data` carries `{periodId, version, added, changed, removed}` so a client
+can localize it, and the link is `/shifts/me`. The Notifications platform has no
+per-type preference store, so Shifts keeps its own per-user choice
+(`publicationNotifications`, default on).
+
+### Booking policy
+
+`bookingConstraint` is a workspace setting (`GET`/`PATCH /shifts/settings`,
+`shifts.roster.read` + `shifts.roster.publish`, optimistic `version`,
+`Idempotency-Key`, audit `shifts.settings.updated` with previous and new values).
+
+| Value              | Effect on staff-linked Booking resources                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NONE` (default)   | Unchanged: People availability only. Shifts is not consulted for the result.                                                                 |
+| `PUBLISHED_SHIFTS` | Reservable only inside the staff member's shifts in the **latest publication** of non-archived periods, intersected with People availability |
+
+Policy decisions:
+
+- Draft changes never affect Booking. Only the latest publication of each period
+  counts, and archived periods count as no shifts.
+- Under `PUBLISHED_SHIFTS`, a date with no published shift for that staff member
+  is not reservable, including dates no published period covers.
+- The policy applies only while Shifts (and People) are enabled for the tenant.
+  Resources no staff profile links to keep existing Booking behavior. A resource
+  linked to an archived profile or to more than one profile gets no reservable
+  time under this policy.
+- Existing bookings are never cancelled or moved. Bookings that fall outside the
+  published shifts appear as **booking exceptions** for managers to review.
+- Booking re-reads the windows inside its own write transaction, so a booking that
+  races a publish is checked against whatever was committed. A booking committed
+  just before a publish can end up outside the new shifts; it then shows up as an
+  exception.
+
+Integration: Booking owns `BOOKING_STAFF_SCHEDULE` (a port) and composes it with
+People windows in `BookingStaffWindows` (OpenBuk slot calculation) and
+`BookingStaffConstraintAdapter` (booking, hold and move writes). Shifts provides
+the implementation, `ShiftsPublishedSchedule.bookingWindows`, which returns
+`null` when the policy is `NONE` or Shifts is disabled. Booking then behaves
+exactly as before. Shifts reads Booking only through Booking's public
+`StaffBookingAdapter` facts. Neither module reads the other's tables.
+`BookingModule` imports `ShiftsModule`, and Shifts imports neither Booking nor
+Notifications modules, so no Nest import cycle exists.
+
+`GET /periods/:id/booking-exceptions` (`shifts.roster.read`) evaluates live and
+upcoming bookings and holds of staff-linked resources from now to the end of the
+period against the latest publication. It returns
+`{periodId, publishedVersion, bookingConstraint, evaluatedAt, items, truncated}`
+(at most 200 items: staff, booking or hold id, kind, interval; no customer data).
+Exceptions are listed under either policy. The response names the policy so the
+UI can say that `NONE` does not enforce them.
+
+### Staff self-schedule
+
+`GET /shifts/me?from&to` (`shifts.self.read`) resolves the caller's staff profile
+through People `StaffOperationsLookup.forAccount`. It returns only the caller's own
+shifts from the latest publication of each non-archived period overlapping the
+range. The default range is 28 days from today (UTC), and the maximum is 62 days.
+Each shift is marked `ADDED` or `CHANGED` against the previous publication, and
+removed shifts are listed separately. Unlinked accounts get `linked: false`.
+`GET`/`PATCH /shifts/me/preferences` read and update the caller's notification
+choice. No other person's shifts, names or open shifts are exposed.
+
+### Additional storage (`ext.kv`, moduleId `shifts`)
+
+| Scope                        | Key         | Value                                                  |
+| ---------------------------- | ----------- | ------------------------------------------------------ |
+| `workspace:<id>:settings`    | `workspace` | `ShiftsSettings` (`version`, `bookingConstraint`, ...) |
+| `workspace:<id>:preferences` | user id     | `MyShiftsPreferences`                                  |
+| `workspace:<id>:deliveries`  | period id   | `{ version }` last notified publication                |
+
+### Web
+
+- Roster detail: **Publish version** opens a confirmation that shows the change
+  summary per staff member and for open shifts. If the preview fails, the user
+  can still publish. A Booking panel shows the policy (editable with publish
+  permission, read-only otherwise) and the booking exceptions.
+- `/shifts/me`: mobile-first own schedule ("My shifts", `nav.myShifts`, requires
+  `shifts.self.read`), grouped by day with New/Changed markers, removed shifts,
+  version and freshness, paging by 14 days and the notification choice.
+- Copy: `locales/shifts-publication-copy.json`.
+
+### Reuse for later tickets
+
+`shifts/public` exports `RosterPublicationsUseCase.publishInTransaction` (publish
+inside an existing transaction, for example after an approved swap),
+`ShiftsPublicationNotifier`, `publicationNotificationKey`,
+`ShiftsPublishedSchedule`, `currentShiftsSettings` and the diff helpers.

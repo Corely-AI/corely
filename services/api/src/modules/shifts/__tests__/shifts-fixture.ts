@@ -323,6 +323,15 @@ export async function shiftsFixture(
     staffRepo,
     ctx,
     cleanup,
+    // SHIFT-03: shared request guard, clock and outbox for additional controllers and use cases.
+    auth,
+    clock,
+    outbox,
+    audit,
+    access,
+    runner,
+    kv,
+    entitlements,
   };
 }
 export type ShiftsFixture = Awaited<ReturnType<typeof shiftsFixture>>;

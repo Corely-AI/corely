@@ -11,3 +11,13 @@ export {
   type ShiftsCopy,
   type ShiftsErrorKind,
 } from "./shifts-copy";
+export { MyShiftsPage } from "./my-shifts-page";
+export { MyShifts } from "./my-shifts";
+export { PublishConfirmation } from "./publish-confirmation";
+export { RosterBookingPanel } from "./roster-booking-panel";
+export { RosterPublicationSection } from "./roster-publication-section";
+export {
+  createShiftsPublicationClient,
+  type ShiftsPublicationClient,
+} from "./shifts-publication-client";
+export { shiftsPublicationCopy, type ShiftsPublicationCopy } from "./shifts-publication-copy";
