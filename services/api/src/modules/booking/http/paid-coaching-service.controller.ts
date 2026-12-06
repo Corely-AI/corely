@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Put, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, Param, Put, Req, UseGuards } from "@nestjs/common";
 import { PaidCoachingPolicySchema } from "@corely/contracts";
 import { RequireTenant } from "@corely/kernel";
 import type { Request } from "express";
@@ -16,6 +16,12 @@ export class PaidCoachingServiceController {
   @Header("Cache-Control", "private, no-store")
   async get(@Req() request: Request, @Param("id") id: string) {
     return { policy: await this.services.get(buildUseCaseContext(request), id) };
+  }
+
+  @Delete()
+  @Header("Cache-Control", "private, no-store")
+  async restoreStandard(@Req() request: Request, @Param("id") id: string) {
+    return { policy: await this.services.restoreStandard(buildUseCaseContext(request), id) };
   }
 
   @Put()
