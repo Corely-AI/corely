@@ -6,7 +6,8 @@ export async function assertBookingServiceAvailable(
   tx: Prisma.TransactionClient,
   tenantId: string,
   workspaceId: string | null,
-  serviceId: string | null
+  serviceId: string | null,
+  visibility: "active" | "private-coaching" = "active"
 ) {
   if (!serviceId) {
     return;
@@ -16,8 +17,9 @@ export async function assertBookingServiceAvailable(
     where: {
       id: serviceId,
       tenantId,
-      isActive: true,
-      OR: [{ workspaceId }, { workspaceId: null }],
+      ...(visibility === "active"
+        ? { isActive: true, OR: [{ workspaceId }, { workspaceId: null }] }
+        : { isActive: false, workspaceId }),
     },
     select: { id: true },
   });

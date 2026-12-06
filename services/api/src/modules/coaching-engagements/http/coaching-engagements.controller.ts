@@ -25,6 +25,7 @@ import {
   RefundCoachingPaymentInputSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { RbacGuard, RequirePermission } from "@/modules/identity/public";
 import { CoachingEngagementsApplication } from "../application/coaching-engagements.application";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { toCoachingSessionDto } from "../application/mappers/coaching-dto.mapper";
@@ -103,6 +104,8 @@ export class CoachingEngagementsController {
   }
 
   @Post("coaching-sessions/:sessionId/complete")
+  @UseGuards(RbacGuard)
+  @RequirePermission("coaching.sessions.manage")
   async completeSession(
     @Param("sessionId") sessionId: string,
     @Body() body: unknown,

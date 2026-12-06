@@ -98,11 +98,21 @@ export class CreateBookingUseCase {
     });
   }
 
+  /** Called by Booking after validating a canonical paid coaching hold. */
+  async confirmCoachingHold(
+    input: { holdId: string; bookedByPartyId: string },
+    ctx: UseCaseContext & { tenantId: string; workspaceId: string },
+    tx: TransactionContext
+  ): Promise<BookingEntity> {
+    return this.create(input, ctx, ctx.tenantId, tx, "private-coaching");
+  }
+
   private async create(
     input: CreateBookingInput,
     ctx: UseCaseContext,
     tenantId: string,
-    tx: TransactionContext
+    tx: TransactionContext,
+    visibility: "active" | "private-coaching" = "active"
   ) {
     const now = this.clock.now();
     let startAt: Date;
@@ -113,12 +123,15 @@ export class CreateBookingUseCase {
 
     // Resolve hold if provided
     if (input.holdId) {
-      hold = await this.holdRepo.findById(input.holdId, tenantId);
+      hold = await this.holdRepo.findById(input.holdId, tenantId, tx);
       if (!hold || hold.workspaceId !== (ctx.workspaceId ?? null)) {
         throw new NotFoundException(`Hold ${input.holdId} not found`);
       }
       if (hold.effectiveStatus !== "ACTIVE") {
         throw new ConflictException(`Hold ${input.holdId} is no longer active`);
+      }
+      if (visibility === "private-coaching" && hold.bookedByPartyId !== input.bookedByPartyId) {
+        throw new ConflictException("Paid coaching hold belongs to another client");
       }
 
       startAt = hold.startAt;
@@ -189,7 +202,7 @@ export class CreateBookingUseCase {
         )
     );
 
-    const created = await this.bookingRepo.create(booking, allocations, tx);
+    const created = await this.bookingRepo.create(booking, allocations, tx, visibility);
 
     await this.audit.log(
       {

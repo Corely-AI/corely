@@ -1,7 +1,12 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { SendSignRequestSchema } from "@corely/contracts";
-import { UNIT_OF_WORK, type UnitOfWorkPort, type UseCaseContext } from "@corely/kernel";
+import {
+  UNIT_OF_WORK,
+  type TransactionContext,
+  type UnitOfWorkPort,
+  type UseCaseContext,
+} from "@corely/kernel";
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
 import { CeremonyRepository } from "../ports/ceremony.repository";
 import { SignDraftRepository } from "../ports/sign-draft.repository";
@@ -22,9 +27,9 @@ export class SendSignRequestUseCase {
     private readonly requestAccess: SignRequestAccessService
   ) {}
 
-  execute(ctx: UseCaseContext, id: string, body: unknown) {
+  execute(ctx: UseCaseContext, id: string, body: unknown, transaction?: TransactionContext) {
     const input = SendSignRequestSchema.parse(body);
-    return this.uow.withinTransaction(async (tx) => {
+    const write = async (tx: TransactionContext) => {
       const { ref, draft, userId } = await this.requestAccess.requireOwner(
         ctx,
         id,
@@ -90,6 +95,7 @@ export class SendSignRequestUseCase {
         await this.transitions.invite(ref, s, userId, tx);
       }
       await this.transitions.recordEvent(ref, userId, "sign.request.sent.v1", tx);
-    });
+    };
+    return transaction ? write(transaction) : this.uow.withinTransaction(write);
   }
 }

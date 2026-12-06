@@ -3,6 +3,7 @@ import { BackgroundInternalController } from "./background-internal.controller";
 import type { OutboxPollerService } from "./runtime/modules/outbox/outbox-poller.service";
 import type { InvoicePdfService } from "./runtime/modules/invoices/application/invoice-pdf.service";
 import type { TrialExpiryRunnerService } from "./runtime/modules/billing/trial-expiry-runner.service";
+import type { PaidCoachingExpiryRunner } from "./runtime/modules/coaching/handlers/paid-coaching-booking.handler";
 import type { CoachingPrepReminderRunnerService } from "./runtime/modules/coaching/coaching-prep-reminder-runner.service";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExecutionContext } from "@nestjs/common";
@@ -72,6 +73,7 @@ describe("Recurring background boundary", () => {
       const coaching = mockDeep<CoachingPrepReminderRunnerService>();
       coaching.run.mockResolvedValue(report);
       const generation = mockDeep<RecurringGenerationUseCase>();
+      const expiry = mockDeep<PaidCoachingExpiryRunner>();
       generation.run.mockResolvedValue(report);
       const controller = new BackgroundInternalController(
         poller,
@@ -79,11 +81,17 @@ describe("Recurring background boundary", () => {
         mockDeep<TrialExpiryRunnerService>(),
         coaching,
         generation,
-        { WORKER_API_SERVICE_TOKEN: configured ? "test-token" : "" } as EnvService
+        { WORKER_API_SERVICE_TOKEN: configured ? "test-token" : "" } as EnvService,
+        expiry
       );
       await controller.runOutbox({ limit: 100 });
-      if (configured) expect(generation.run).toHaveBeenCalledWith(25, 30000);
-      else expect(generation.run).not.toHaveBeenCalled();
+      if (configured) {
+        expect(expiry.expire).toHaveBeenCalledWith(100);
+        expect(generation.run).toHaveBeenCalledWith(25, 30000);
+      } else {
+        expect(expiry.expire).not.toHaveBeenCalled();
+        expect(generation.run).not.toHaveBeenCalled();
+      }
     }
   );
   it("acknowledges all seven checklist facts and fails malformed payloads permanently", async () => {

@@ -22,7 +22,7 @@ export class CoachingPrepReminderRunnerService implements Runner {
     let skippedCount = 0;
     let errorCount = 0;
 
-    const dueSessions = await this.sessions.list(ctx.budgets.perRunnerMaxItems);
+    const dueSessions = await this.sessions.list(ctx.budgets.perRunnerMaxItems, now);
 
     for (const session of dueSessions) {
       if (Date.now() - startTime > ctx.budgets.perRunnerMaxMs) {

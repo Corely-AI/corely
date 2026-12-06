@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { UnitOfWorkPort, TransactionContext } from "@corely/kernel";
 import { Prisma } from "@prisma/client";
+import { withOutboxDispatch } from "./outbox-after-commit";
 import { PrismaService } from "../prisma/prisma.service";
 
 /**
@@ -12,11 +13,10 @@ export class PrismaUnitOfWork implements UnitOfWorkPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async withinTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(async (prismaTransaction) => {
-      // Cast the Prisma transaction client to TransactionContext
-      // This is safe because TransactionContext is an opaque type
-      return fn(prismaTransaction as unknown as TransactionContext);
-    });
+    return withOutboxDispatch(
+      (run) => this.prisma.$transaction((client) => run(client as unknown as TransactionContext)),
+      fn
+    );
   }
 }
 

@@ -18,6 +18,9 @@ export interface CoachingPaymentProviderWebhookEvent {
   failureCode: string | null;
   failureMessage: string | null;
   refundedAmountCents: number | null;
+  amountCents?: number | null;
+  currency?: string | null;
+  providerAccount?: string | null;
   rawPayload: unknown;
 }
 
@@ -40,9 +43,18 @@ export interface CoachingPaymentProviderPort {
     checkoutUrl: string;
   }>;
 
-  refundPayment(input: { paymentRef: string; amountCents?: number; reason?: string }): Promise<{
+  closeCheckoutSession(checkoutSessionId: string): Promise<void>;
+
+  refundPayment(input: {
+    paymentRef: string;
+    amountCents?: number;
+    reason?: string;
+    idempotencyKey?: string;
+    refundRef?: string;
+  }): Promise<{
     refundRef: string;
     refundedAmountCents: number | null;
+    outcome: "pending" | "succeeded" | "failed";
   }>;
 
   verifyAndParseWebhook(input: {

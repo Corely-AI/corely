@@ -81,20 +81,32 @@ import { DirectoryWorkerModule } from "../directory/directory-worker.module";
 import { DirectoryLeadCreatedHandler } from "../directory/handlers/directory-lead-created.handler";
 import { NotificationIntentHandler } from "../notifications/handlers/notification-intent.handler";
 import { CoachingEngagementsModule } from "../../../../coaching-engagements";
+import { BookingModule } from "../../../../booking";
 import { PartyModule } from "../../../../party";
 import { DocumentsModule } from "../../../../documents";
 import { InvoicesModule } from "../../../../invoices/invoices.module";
 import { VietnameseEInvoiceModule } from "../../../../invoices/vietnamese-einvoice.module";
 import { VietnameseEInvoiceJobHandler } from "../../../../invoices/adapters/vietnamese-einvoice-job.handler";
 import { CoachingBookingRequestedHandler } from "../coaching/handlers/coaching-booking-requested.handler";
+import {
+  PaidCoachingConfirmedHandler,
+  PaidCoachingExpiryRunner,
+  PaidCoachingDeadlineHandler,
+  PaidCoachingReleasedHandler,
+} from "../coaching/handlers/paid-coaching-booking.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
-import { CoachingPrepFormRequestedHandler } from "../coaching/handlers/coaching-prep-form-requested.handler";
+import {
+  CoachingPrepFormRequestedHandler,
+  PaidCoachingPreparationConfirmedHandler,
+  PaidCoachingPreparationRescheduledHandler,
+} from "../coaching/handlers/coaching-prep-form-requested.handler";
 import { CoachingPrepFormSubmittedHandler } from "../coaching/handlers/coaching-prep-form-submitted.handler";
 import { CoachingSessionCompletedHandler } from "../coaching/handlers/coaching-session-completed.handler";
 import { CoachingDebriefRequestedHandler } from "../coaching/handlers/coaching-debrief-requested.handler";
 import { CoachingExportBundleRequestedHandler } from "../coaching/handlers/coaching-export-bundle-requested.handler";
 import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
+import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
 
 // ... imports
 
@@ -115,11 +127,13 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     NotificationApplicationModule,
     OperationalRequestsModule,
     CoachingEngagementsModule,
+    BookingModule,
     PartyModule,
     DocumentsModule,
     InvoicesModule,
     VietnameseEInvoiceModule,
     CoachingWorkerModule,
+    WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
   ],
@@ -148,8 +162,14 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
     PlatformEntityDeletedHandler,
     CoachingBookingRequestedHandler,
     CoachingPaymentCapturedHandler,
+    PaidCoachingExpiryRunner,
+    PaidCoachingDeadlineHandler,
+    PaidCoachingConfirmedHandler,
+    PaidCoachingReleasedHandler,
     CoachingContractSignedHandler,
     CoachingPrepFormRequestedHandler,
+    PaidCoachingPreparationConfirmedHandler,
+    PaidCoachingPreparationRescheduledHandler,
     CoachingPrepFormSubmittedHandler,
     CoachingSessionCompletedHandler,
     CoachingDebriefRequestedHandler,
@@ -202,8 +222,13 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         requestReminderHandler: OperationalRequestReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
+        paidCoachingConfirmedHandler: PaidCoachingConfirmedHandler,
+        paidCoachingReleasedHandler: PaidCoachingReleasedHandler,
+        paidCoachingDeadlineHandler: PaidCoachingDeadlineHandler,
         coachingContractSignedHandler: CoachingContractSignedHandler,
         coachingPrepFormRequestedHandler: CoachingPrepFormRequestedHandler,
+        paidCoachingPreparationConfirmedHandler: PaidCoachingPreparationConfirmedHandler,
+        paidCoachingPreparationRescheduledHandler: PaidCoachingPreparationRescheduledHandler,
         coachingPrepFormSubmittedHandler: CoachingPrepFormSubmittedHandler,
         coachingSessionCompletedHandler: CoachingSessionCompletedHandler,
         coachingDebriefRequestedHandler: CoachingDebriefRequestedHandler,
@@ -267,8 +292,13 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
           requestReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
+          paidCoachingConfirmedHandler,
+          paidCoachingReleasedHandler,
+          paidCoachingDeadlineHandler,
           coachingContractSignedHandler,
           coachingPrepFormRequestedHandler,
+          paidCoachingPreparationConfirmedHandler,
+          paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -293,8 +323,13 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
         OperationalRequestReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
+        PaidCoachingConfirmedHandler,
+        PaidCoachingReleasedHandler,
+        PaidCoachingDeadlineHandler,
         CoachingContractSignedHandler,
         CoachingPrepFormRequestedHandler,
+        PaidCoachingPreparationConfirmedHandler,
+        PaidCoachingPreparationRescheduledHandler,
         CoachingPrepFormSubmittedHandler,
         CoachingSessionCompletedHandler,
         CoachingDebriefRequestedHandler,
@@ -316,6 +351,6 @@ import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
       ],
     },
   ],
-  exports: [OutboxPollerService],
+  exports: [OutboxPollerService, PaidCoachingExpiryRunner],
 })
 export class OutboxModule {}

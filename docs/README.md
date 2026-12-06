@@ -163,6 +163,7 @@ Deployment, configuration, and infrastructure.
 - [Configuration](./devops/configuration.md)
 - [Corely Sign production configuration](./devops/corely-sign.md)
 - [Background Runtime](./devops/background-runtime.md)
+- [Self-hosted background jobs](./devops/self-hosted-background.md) — Cloud Tasks setup, local scheduling, and coaching payment recovery
 - [Vercel Queues for workflows](./tasks/447-vercel-workflow-queues.md)
 - [Customization](./devops/customization.md)
 - [Licensing](./devops/licensing.md)

@@ -3,6 +3,10 @@ import {
   AUDIT_PORT,
   CLOCK_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
+  OUTBOX_PORT,
+  type OutboxPort,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
@@ -14,6 +18,7 @@ import {
   type CustomerQueryPort,
 } from "../party/application/ports/customer-query.port";
 import { InvoicesApplication } from "../invoices/application/invoices.application";
+import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "./infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingPaymentProviderRegistryService } from "./infrastructure/payments/coaching-payment-provider-registry.service";
 import { BookCoachingEngagementUseCase } from "./application/use-cases/book-coaching-engagement.usecase";
@@ -28,6 +33,7 @@ export const paymentProviders: Provider[] = [
     provide: CreateCoachingCheckoutSessionUseCase,
     useFactory: (
       repo: PrismaCoachingEngagementRepositoryAdapter,
+      checkouts: CoachingBookingCheckoutStore,
       paymentProviders: CoachingPaymentProviderRegistryService,
       customerQuery: CustomerQueryPort,
       idGenerator: IdGeneratorPort,
@@ -38,6 +44,7 @@ export const paymentProviders: Provider[] = [
       new CreateCoachingCheckoutSessionUseCase({
         logger,
         repo,
+        checkouts,
         paymentProviders,
         customerQuery,
         idGenerator,
@@ -46,6 +53,7 @@ export const paymentProviders: Provider[] = [
       }),
     inject: [
       PrismaCoachingEngagementRepositoryAdapter,
+      CoachingBookingCheckoutStore,
       CoachingPaymentProviderRegistryService,
       CUSTOMER_QUERY_PORT,
       ID_GENERATOR_TOKEN,
@@ -96,7 +104,10 @@ export const paymentProviders: Provider[] = [
       idGenerator: IdGeneratorPort,
       clock: ClockPort,
       audit: AuditPort,
-      logger: NestLoggerAdapter
+      logger: NestLoggerAdapter,
+      checkouts: CoachingBookingCheckoutStore,
+      uow: UnitOfWorkPort,
+      outbox: OutboxPort
     ) =>
       new RefundCoachingPaymentUseCase({
         logger,
@@ -105,6 +116,9 @@ export const paymentProviders: Provider[] = [
         idGenerator,
         clock,
         audit,
+        checkouts,
+        uow,
+        outbox,
       }),
     inject: [
       PrismaCoachingEngagementRepositoryAdapter,
@@ -113,6 +127,9 @@ export const paymentProviders: Provider[] = [
       CLOCK_PORT_TOKEN,
       AUDIT_PORT,
       NestLoggerAdapter,
+      CoachingBookingCheckoutStore,
+      UNIT_OF_WORK,
+      OUTBOX_PORT,
     ],
   },
   {

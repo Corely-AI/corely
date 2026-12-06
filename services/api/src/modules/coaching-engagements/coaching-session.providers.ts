@@ -1,15 +1,16 @@
+import { CoachingBookingHolds } from "../booking/public";
+import { PaidCoachingPrepAccess } from "./application/paid-coaching-prep-access";
 import type { Provider } from "@nestjs/common";
+import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import {
   AUDIT_PORT,
   CLOCK_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
-  IDEMPOTENCY_PORT,
   OUTBOX_PORT,
   UNIT_OF_WORK,
   type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
-  type IdempotencyPort,
   type OutboxPort,
   type UnitOfWorkPort,
 } from "@corely/kernel";
@@ -22,12 +23,17 @@ import { CompleteCoachingSessionUseCase } from "./application/use-cases/complete
 import { GetCoachingDebriefFormUseCase } from "./application/use-cases/get-coaching-debrief-form.usecase";
 import { SubmitCoachingDebriefUseCase } from "./application/use-cases/submit-coaching-debrief.usecase";
 
+import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
+
 export const sessionProviders: Provider[] = [
   {
     provide: GetCoachingPrepFormUseCase,
-    useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
-      new GetCoachingPrepFormUseCase({ logger, repo }),
-    inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
+    useFactory: (
+      repo: PrismaCoachingEngagementRepositoryAdapter,
+      logger: NestLoggerAdapter,
+      prepAccess: PaidCoachingPrepAccess
+    ) => new GetCoachingPrepFormUseCase({ logger, repo, prepAccess }),
+    inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter, PaidCoachingPrepAccess],
   },
   {
     provide: SubmitCoachingPrepFormUseCase,
@@ -39,9 +45,11 @@ export const sessionProviders: Provider[] = [
       audit: AuditPort,
       outbox: OutboxPort,
       uow: UnitOfWorkPort,
-      logger: NestLoggerAdapter
+      logger: NestLoggerAdapter,
+      prepAccess: PaidCoachingPrepAccess
     ) =>
       new SubmitCoachingPrepFormUseCase({
+        prepAccess,
         logger,
         repo,
         artifactService,
@@ -60,40 +68,44 @@ export const sessionProviders: Provider[] = [
       OUTBOX_PORT,
       UNIT_OF_WORK,
       NestLoggerAdapter,
+      PaidCoachingPrepAccess,
     ],
   },
   {
     provide: CompleteCoachingSessionUseCase,
     useFactory: (
       repo: PrismaCoachingEngagementRepositoryAdapter,
-      artifactService: CoachingArtifactService,
+      privateStorage: ExtKvPort,
+      checkouts: CoachingBookingCheckoutStore,
+      bookings: CoachingBookingHolds,
       idGenerator: IdGeneratorPort,
       clock: ClockPort,
       audit: AuditPort,
       outbox: OutboxPort,
-      idempotency: IdempotencyPort,
       uow: UnitOfWorkPort,
       logger: NestLoggerAdapter
     ) =>
       new CompleteCoachingSessionUseCase({
         logger,
         repo,
-        artifactService,
+        privateStorage,
+        checkouts,
+        bookings,
         idGenerator,
         clock,
         audit,
         outbox,
-        idempotency,
         uow,
       }),
     inject: [
       PrismaCoachingEngagementRepositoryAdapter,
-      CoachingArtifactService,
+      EXT_KV_PORT,
+      CoachingBookingCheckoutStore,
+      CoachingBookingHolds,
       ID_GENERATOR_TOKEN,
       CLOCK_PORT_TOKEN,
       AUDIT_PORT,
       OUTBOX_PORT,
-      IDEMPOTENCY_PORT,
       UNIT_OF_WORK,
       NestLoggerAdapter,
     ],

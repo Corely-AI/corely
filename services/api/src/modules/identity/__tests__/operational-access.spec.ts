@@ -373,6 +373,8 @@ describe("Operational authorization HTTP and tool boundaries", () => {
       ...buildInvoiceWorkflowTools(mockDeep<InvoicesApplication>(), mockDeep<PartyApplication>()),
     ];
     const defaults = buildDefaultRoleGrants(buildPermissionCatalog());
+    expect(defaults.STAFF).toContainEqual({ key: "coaching.sessions.manage", effect: "ALLOW" });
+    expect(defaults.READ_ONLY.some(({ key }) => key === "coaching.sessions.manage")).toBe(false);
     const ctx = { userId: "user", tenantId: "tenant-a", workspaceId: "workspace-a" };
     const authorizer = new AuthorizeToolService(currentPermissions);
     expect(tools.every((tool) => tool.requiredPermissions?.length)).toBe(true);
