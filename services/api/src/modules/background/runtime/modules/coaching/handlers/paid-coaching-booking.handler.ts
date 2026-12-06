@@ -11,6 +11,8 @@ import {
   CoachingSignedAgreement,
   PAID_BOOKING_CONFIRMATION_EMAIL,
   PAID_BOOKING_RELEASED,
+  PAID_BOOKING_RECHECK,
+  paidBookingRecheckSchema,
   PaidCoachingBookingResolution,
 } from "../../../../../coaching-engagements/public";
 import type { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
@@ -36,6 +38,26 @@ export class PaidCoachingExpiryRunner {
         this.logger.error("Could not reconcile paid coaching booking " + scope.engagementId, error);
       }
     }
+  }
+}
+
+@Injectable()
+export class PaidCoachingDeadlineHandler implements EventHandler {
+  readonly eventType = PAID_BOOKING_RECHECK;
+  private readonly logger = new Logger(PaidCoachingDeadlineHandler.name);
+
+  constructor(private readonly resolution: PaidCoachingBookingResolution) {}
+
+  async handle(event: OutboxEvent) {
+    const { workspaceId, engagementId, deadline, dueAt } = paidBookingRecheckSchema.parse(
+      event.payload
+    );
+    await this.resolution.resolve({ tenantId: event.tenantId, workspaceId, engagementId });
+    this.logger.log({
+      event: "coaching.booking.deadline.processed",
+      deadline,
+      lagMs: Math.max(0, Date.now() - Date.parse(dueAt)),
+    });
   }
 }
 

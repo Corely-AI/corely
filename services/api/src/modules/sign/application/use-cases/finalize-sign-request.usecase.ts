@@ -172,7 +172,7 @@ export class FinalizeSignRequestUseCase {
           tx
         );
         await this.outbox.enqueue(
-          { tenantId: ref.tenantId, eventType: event, payload: metadata },
+          { tenantId: ref.tenantId, eventType: event, payload: metadata, dispatch: "outbox-only" },
           tx
         );
       });

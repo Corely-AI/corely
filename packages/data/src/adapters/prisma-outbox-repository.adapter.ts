@@ -90,6 +90,15 @@ export class OutboxRepository {
     }));
   }
 
+  async nextPendingAt(): Promise<Date | null> {
+    const next = await this.prisma.outboxEvent.findFirst({
+      where: { status: "PENDING" },
+      orderBy: { availableAt: "asc" },
+      select: { availableAt: true },
+    });
+    return next?.availableAt ?? null;
+  }
+
   async claimPending(options: OutboxClaimOptions) {
     const now = new Date();
     const lockUntil = new Date(now.getTime() + Math.max(1, options.leaseDurationMs));

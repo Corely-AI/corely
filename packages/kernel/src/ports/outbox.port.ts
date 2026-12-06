@@ -6,6 +6,7 @@ export type OutboxEventEnvelope = {
   tenantId: string | null;
   correlationId?: string;
   availableAt?: Date;
+  dispatch?: "outbox-only";
 };
 
 export interface OutboxPort {

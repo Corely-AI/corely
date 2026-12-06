@@ -103,7 +103,15 @@ describe("coaching session and debrief", () => {
       expect.objectContaining({ value: "private" }),
       tx
     );
-    expect(outbox.enqueue).toHaveBeenCalledTimes(1);
+    expect(outbox.enqueue).toHaveBeenCalledTimes(2);
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "coaching.debrief.requested",
+        availableAt: new Date("2026-12-06T09:45:00.000Z"),
+        dispatch: "outbox-only",
+      }),
+      tx
+    );
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         payload: expect.objectContaining({ debriefDueAt: "2026-12-06T09:45:00.000Z" }),

@@ -15,6 +15,9 @@ export class CoachingSessionCompletedHandler implements EventHandler {
 
   async handle(event: OutboxEvent): Promise<void> {
     const payload = CoachingSessionCompletedEventSchema.parse(event.payload);
+    if (payload.debriefScheduled) {
+      return;
+    }
     const session = await this.repo.findSessionById(
       event.tenantId,
       payload.workspaceId,

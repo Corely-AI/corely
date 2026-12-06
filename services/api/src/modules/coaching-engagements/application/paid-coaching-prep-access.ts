@@ -17,10 +17,14 @@ interface PrepCheckoutQuery {
 }
 
 interface PrepBookingQuery {
+  get(
+    scope: { tenantId: string; workspaceId: string; holdId: string },
+    tx?: TransactionContext
+  ): Promise<{ startAt: Date; endAt: Date; confirmedBookingId: string | null } | null>;
   getConfirmedBooking(
     scope: { tenantId: string; workspaceId: string; holdId: string },
     tx?: TransactionContext
-  ): Promise<{ id: string } | null>;
+  ): Promise<{ id: string; startAt: Date; endAt: Date } | null>;
 }
 
 interface PrepSessionRepository extends Pick<CoachingEngagementRepositoryPort, "findSessionById"> {
@@ -74,20 +78,25 @@ export class PaidCoachingPrepAccess {
     if (!checkout) {
       return { kind: "legacy" } as const;
     }
-    const booking = await this.bookings.getConfirmedBooking(
-      {
-        tenantId: scope.tenantId,
-        workspaceId: scope.workspaceId,
-        holdId: checkout.bookingHoldId,
-      },
-      tx
-    );
-    if (!checkout.prep || !booking) {
+    if (!checkout.prep) {
+      return { kind: "unavailable" } as const;
+    }
+    const holdScope = {
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      holdId: checkout.bookingHoldId,
+    };
+    const [booking, hold] = await Promise.all([
+      this.bookings.getConfirmedBooking(holdScope, tx),
+      this.bookings.get(holdScope, tx),
+    ]);
+    if (!booking || hold?.confirmedBookingId !== booking.id) {
       return { kind: "unavailable" } as const;
     }
     return {
       kind: "confirmed",
       config: checkout.prep,
+      appointment: { booking, hold },
       clientEmail: checkout.clientEmail,
       coachUserId: checkout.coachUserId,
     } as const;

@@ -44,7 +44,11 @@ function fixture(
   const checkoutPayments = mock<Dependencies[0]>();
   const holds = mock<Dependencies[10]>();
   const outbox = mock<Dependencies[7]>();
-  const checkout = { getByEngagement: vi.fn().mockResolvedValue({ bookingHoldId: "hold" }) };
+  const checkout = {
+    getByEngagement: vi
+      .fn()
+      .mockResolvedValue({ bookingHoldId: "hold", signatureDeadline: "2030-07-14T08:30:00.000Z" }),
+  };
   const provider = {
     getByWebhook: () => ({ verifyAndParseWebhook: async () => ({ ...captured, ...event }) }),
   };
@@ -68,6 +72,7 @@ function fixture(
     bookingResolution,
     checkout,
     checkoutPayments,
+    holds,
     repo,
     outbox,
     execute: () => useCase.execute("stripe", Buffer.alloc(0)),
@@ -88,10 +93,16 @@ describe("paid booking capture validation", () => {
   });
 
   it("claims a matching capture and hands it off within the reconciliation transaction", async () => {
-    const { execute, checkoutPayments, repo, outbox, withinTransaction } = fixture();
+    const { execute, checkoutPayments, repo, holds, outbox, withinTransaction } = fixture();
     const tx = mock<Parameters<Parameters<Dependencies[8]["withinTransaction"]>[0]>[0]>();
     withinTransaction.mockImplementation(async (run) => run(tx));
     checkoutPayments.claimBookingPaymentCapture.mockResolvedValueOnce(true);
+    holds.get.mockResolvedValue(
+      mock<NonNullable<Awaited<ReturnType<Dependencies[10]["get"]>>>>({
+        startAt: new Date("2030-07-14T09:00:00.000Z"),
+      })
+    );
+    holds.extend.mockResolvedValue(true);
     type Engagement = NonNullable<Awaited<ReturnType<typeof repo.findEngagementById>>>;
     const engagement = {
       ...mock<Engagement>(),
@@ -115,7 +126,22 @@ describe("paid booking capture validation", () => {
       "payment",
       tx
     );
-    expect(outbox.enqueue).toHaveBeenCalledTimes(1);
+    expect(outbox.enqueue).toHaveBeenCalledTimes(3);
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "coaching.booking.recheck.v1",
+        availableAt: new Date("2030-07-14T08:45:00.000Z"),
+        payload: expect.objectContaining({ deadline: "verification" }),
+      }),
+      tx
+    );
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "coaching.booking.recheck.v1",
+        payload: expect.objectContaining({ deadline: "signature" }),
+      }),
+      tx
+    );
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: "coaching.payment.captured" }),
       tx

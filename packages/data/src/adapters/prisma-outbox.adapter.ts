@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { OutboxPort, TransactionContext } from "@corely/kernel";
+import { type OutboxEventEnvelope, type OutboxPort, type TransactionContext } from "@corely/kernel";
 import { PrismaService } from "../prisma/prisma.service";
 import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
+import { deferOutboxDispatch } from "../uow/outbox-after-commit";
 import { scheduleOutboxDispatch } from "../outbox-dispatch-scheduler";
 
 /**
@@ -12,16 +13,7 @@ import { scheduleOutboxDispatch } from "../outbox-dispatch-scheduler";
 export class PrismaOutboxAdapter implements OutboxPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async enqueue(
-    event: {
-      eventType: string;
-      payload: unknown;
-      tenantId: string | null;
-      correlationId?: string;
-      availableAt?: Date;
-    },
-    tx?: TransactionContext
-  ): Promise<void> {
+  async enqueue(event: OutboxEventEnvelope, tx?: TransactionContext): Promise<void> {
     const client = getPrismaClient(this.prisma, tx);
 
     await client.outboxEvent.create({
@@ -34,8 +26,19 @@ export class PrismaOutboxAdapter implements OutboxPort {
       },
     });
 
-    void scheduleOutboxDispatch(event.availableAt ? { runAt: event.availableAt } : {}).catch(
-      () => undefined
-    );
+    const input = {
+      runAt: event.availableAt,
+      outboxOnly: event.dispatch === "outbox-only",
+    };
+    if (tx && deferOutboxDispatch(tx, input)) {
+      return;
+    }
+    if (input.outboxOnly) {
+      if (!tx) {
+        await scheduleOutboxDispatch(input);
+      }
+    } else {
+      void scheduleOutboxDispatch(input);
+    }
   }
 }

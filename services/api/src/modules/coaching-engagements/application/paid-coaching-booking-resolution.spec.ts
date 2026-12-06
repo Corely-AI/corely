@@ -127,6 +127,7 @@ function fixture() {
     holds,
     booking,
     sign,
+    clock,
     expire,
     outbox,
     providers,
@@ -172,6 +173,20 @@ describe("paid booking workflow", () => {
     );
   });
 
+  it("confirms a timely acceptance verified just before the reserved grace expires", async () => {
+    const { service, booking, clock, hold, sign, tx } = fixture();
+    clock.now.mockReturnValue(new Date(hold.expiresAt.getTime() - 1));
+    sign.workflowSnapshot.mockResolvedValue({ acceptedAt: receivedBeforeDeadline, artifactSha256 });
+
+    await service.resolve(scope, requestId);
+
+    expect(booking.confirmCoachingHold).toHaveBeenCalledWith(
+      { holdId: holdScope.holdId, bookedByPartyId: "client-party" },
+      { tenantId: scope.tenantId, workspaceId: scope.workspaceId, userId: "approver" },
+      tx
+    );
+  });
+
   it("waits for the sealed PDF and confirms one canonical booking on replay", async () => {
     const { service, booking, sign, outbox, engagement, tx } = fixture();
     sign.workflowSnapshot.mockResolvedValue({
@@ -195,12 +210,22 @@ describe("paid booking workflow", () => {
     };
     expect(outbox.enqueue).toHaveBeenNthCalledWith(
       1,
-      { tenantId: scope.tenantId, eventType: PAID_BOOKING_CONFIRMED, payload },
+      {
+        tenantId: scope.tenantId,
+        eventType: PAID_BOOKING_CONFIRMED,
+        dispatch: "outbox-only",
+        payload,
+      },
       tx
     );
     expect(outbox.enqueue).toHaveBeenNthCalledWith(
       2,
-      { tenantId: scope.tenantId, eventType: PAID_BOOKING_CONFIRMATION_EMAIL, payload },
+      {
+        tenantId: scope.tenantId,
+        eventType: PAID_BOOKING_CONFIRMATION_EMAIL,
+        dispatch: "outbox-only",
+        payload,
+      },
       tx
     );
   });
@@ -226,6 +251,7 @@ describe("paid booking workflow", () => {
       {
         tenantId: scope.tenantId,
         eventType: PAID_BOOKING_RELEASED,
+        dispatch: "outbox-only",
         payload: {
           workspaceId: scope.workspaceId,
           engagementId: scope.engagementId,

@@ -25,6 +25,7 @@ import {
   CoachingBookingCheckoutStore,
   type CoachingBookingCheckout,
 } from "../../infrastructure/persist/coaching-booking-checkout.store";
+import { scheduleCapturedBookingDeadlines } from "../paid-coaching-deadline";
 import { PaidCoachingBookingResolution } from "../paid-coaching-booking-resolution";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 import {
@@ -193,17 +194,13 @@ export class ProcessCoachingPaymentWebhookUseCase {
       if (!engagement) {
         throw new Error("Missing coaching engagement for checkout");
       }
-      const scope = { tenantId, workspaceId, holdId: checkout.bookingHoldId };
-      const hold = await this.bookingHolds.get(scope, tx);
-      if (hold) {
-        const graceUntil = new Date(
-          Math.min(
-            new Date(checkout.signatureDeadline).getTime() + 15 * 60_000,
-            hold.startAt.getTime() - 1
-          )
-        );
-        await this.bookingHolds.extend(scope, graceUntil, tx);
-      }
+      await scheduleCapturedBookingDeadlines(
+        this.outbox,
+        this.bookingHolds,
+        { tenantId, workspaceId, engagementId },
+        checkout,
+        tx
+      );
       await this.checkoutPayments.recordProviderEvent(
         {
           id: this.idGenerator.newId(),
@@ -342,6 +339,7 @@ export class ProcessCoachingPaymentWebhookUseCase {
       {
         tenantId,
         eventType: COACHING_EVENTS.PAYMENT_CAPTURED,
+        ...(tx ? { dispatch: "outbox-only" as const } : {}),
         payload: {
           workspaceId: updatedEngagement.workspaceId,
           engagementId: updatedEngagement.id,

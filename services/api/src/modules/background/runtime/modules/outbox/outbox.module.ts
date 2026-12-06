@@ -91,6 +91,7 @@ import { CoachingBookingRequestedHandler } from "../coaching/handlers/coaching-b
 import {
   PaidCoachingConfirmedHandler,
   PaidCoachingExpiryRunner,
+  PaidCoachingDeadlineHandler,
   PaidCoachingReleasedHandler,
 } from "../coaching/handlers/paid-coaching-booking.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
@@ -98,6 +99,7 @@ import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-con
 import {
   CoachingPrepFormRequestedHandler,
   PaidCoachingPreparationConfirmedHandler,
+  PaidCoachingPreparationRescheduledHandler,
 } from "../coaching/handlers/coaching-prep-form-requested.handler";
 import { CoachingPrepFormSubmittedHandler } from "../coaching/handlers/coaching-prep-form-submitted.handler";
 import { CoachingSessionCompletedHandler } from "../coaching/handlers/coaching-session-completed.handler";
@@ -161,11 +163,13 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     CoachingBookingRequestedHandler,
     CoachingPaymentCapturedHandler,
     PaidCoachingExpiryRunner,
+    PaidCoachingDeadlineHandler,
     PaidCoachingConfirmedHandler,
     PaidCoachingReleasedHandler,
     CoachingContractSignedHandler,
     CoachingPrepFormRequestedHandler,
     PaidCoachingPreparationConfirmedHandler,
+    PaidCoachingPreparationRescheduledHandler,
     CoachingPrepFormSubmittedHandler,
     CoachingSessionCompletedHandler,
     CoachingDebriefRequestedHandler,
@@ -220,9 +224,11 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
         paidCoachingConfirmedHandler: PaidCoachingConfirmedHandler,
         paidCoachingReleasedHandler: PaidCoachingReleasedHandler,
+        paidCoachingDeadlineHandler: PaidCoachingDeadlineHandler,
         coachingContractSignedHandler: CoachingContractSignedHandler,
         coachingPrepFormRequestedHandler: CoachingPrepFormRequestedHandler,
         paidCoachingPreparationConfirmedHandler: PaidCoachingPreparationConfirmedHandler,
+        paidCoachingPreparationRescheduledHandler: PaidCoachingPreparationRescheduledHandler,
         coachingPrepFormSubmittedHandler: CoachingPrepFormSubmittedHandler,
         coachingSessionCompletedHandler: CoachingSessionCompletedHandler,
         coachingDebriefRequestedHandler: CoachingDebriefRequestedHandler,
@@ -288,9 +294,11 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingPaymentCapturedHandler,
           paidCoachingConfirmedHandler,
           paidCoachingReleasedHandler,
+          paidCoachingDeadlineHandler,
           coachingContractSignedHandler,
           coachingPrepFormRequestedHandler,
           paidCoachingPreparationConfirmedHandler,
+          paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -317,9 +325,11 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CoachingPaymentCapturedHandler,
         PaidCoachingConfirmedHandler,
         PaidCoachingReleasedHandler,
+        PaidCoachingDeadlineHandler,
         CoachingContractSignedHandler,
         CoachingPrepFormRequestedHandler,
         PaidCoachingPreparationConfirmedHandler,
+        PaidCoachingPreparationRescheduledHandler,
         CoachingPrepFormSubmittedHandler,
         CoachingSessionCompletedHandler,
         CoachingDebriefRequestedHandler,

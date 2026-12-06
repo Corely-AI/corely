@@ -12,7 +12,7 @@ import { DocumentsApplication, ReadStoredInvoicePdfUseCase } from "../../documen
 import { InvoicesApplication } from "../../invoices/public";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
-import { CoachingSignedAgreement } from "./paid-coaching-booking-resolution";
+import { CoachingSignedAgreement } from "./coaching-signed-agreement";
 import { combineCoachingPdfs, clientPdfNames, type ClientPdfKind } from "./combine-coaching-pdfs";
 
 import {

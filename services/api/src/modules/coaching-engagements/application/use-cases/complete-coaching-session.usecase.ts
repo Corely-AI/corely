@@ -156,6 +156,20 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
         },
         tx
       );
+      const debriefScheduled = Boolean(checkout && debriefDueAt);
+      if (checkout && debriefDueAt) {
+        await this.deps.outbox.enqueue(
+          {
+            tenantId,
+            eventType: COACHING_EVENTS.DEBRIEF_REQUESTED,
+            correlationId: ctx.correlationId,
+            availableAt: new Date(debriefDueAt),
+            dispatch: "outbox-only",
+            payload: { workspaceId, engagementId: session.engagement.id, sessionId: session.id },
+          },
+          tx
+        );
+      }
       await this.deps.outbox.enqueue(
         {
           tenantId,
@@ -166,6 +180,7 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
             engagementId: session.engagement.id,
             sessionId: session.id,
             debriefDueAt,
+            ...(debriefScheduled ? { debriefScheduled } : {}),
           },
         },
         tx

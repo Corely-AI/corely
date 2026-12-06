@@ -89,6 +89,7 @@ export const CoachingSessionCompletedEventSchema = z.object({
   engagementId: z.string(),
   sessionId: z.string(),
   debriefDueAt: z.string().datetime().optional(),
+  debriefScheduled: z.boolean().optional(),
 });
 export type CoachingSessionCompletedEvent = z.infer<typeof CoachingSessionCompletedEventSchema>;
 

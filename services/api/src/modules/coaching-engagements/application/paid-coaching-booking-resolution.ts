@@ -12,13 +12,15 @@ import {
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import { CoachingBookingHolds, CreateBookingUseCase } from "../../booking/public";
-import { TemplateDocuments, templateDocumentId } from "../../documents/public";
+import { templateDocumentId } from "../../documents/public";
 import {
   ExpireSignRequestsUseCase,
   GetSignRequestProgressUseCase,
   signedArtifactOwner,
 } from "../../sign/public";
 import type { CoachingEngagementRecord, CoachingPaymentRecord } from "../domain/coaching.types";
+import { coachingPrepDueAt } from "./coaching-session-times";
+import { enqueuePaidCoachingPrep } from "./paid-coaching-deadline";
 import { resolvePaidBooking } from "../domain/paid-booking-resolution";
 import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
@@ -243,9 +245,41 @@ export class PaidCoachingBookingResolution {
           bookingId: booking.id,
           sessionId: payment.sessionId,
         };
-        await this.outbox.enqueue({ tenantId, eventType: PAID_BOOKING_CONFIRMED, payload }, tx);
+        let prepScheduled = false;
+        if (checkout.prep && payment.sessionId) {
+          const session = await this.repo.findSessionById(
+            tenantId,
+            workspaceId,
+            payment.sessionId,
+            tx
+          );
+          if (session?.engagementId === engagementId && session.status === "scheduled") {
+            await this.checkouts.bindPreparationBooking(scope, booking.id, session.id, tx);
+            await enqueuePaidCoachingPrep(
+              this.outbox,
+              { ...scope, sessionId: session.id },
+              coachingPrepDueAt(session.startAt, checkout.prep.hoursBeforeSession),
+              tx
+            );
+            prepScheduled = true;
+          }
+        }
         await this.outbox.enqueue(
-          { tenantId, eventType: PAID_BOOKING_CONFIRMATION_EMAIL, payload },
+          {
+            tenantId,
+            eventType: PAID_BOOKING_CONFIRMED,
+            dispatch: "outbox-only",
+            payload: prepScheduled ? { ...payload, prepScheduled } : payload,
+          },
+          tx
+        );
+        await this.outbox.enqueue(
+          {
+            tenantId,
+            eventType: PAID_BOOKING_CONFIRMATION_EMAIL,
+            dispatch: "outbox-only",
+            payload,
+          },
           tx
         );
       }
@@ -285,6 +319,7 @@ export class PaidCoachingBookingResolution {
             {
               tenantId,
               eventType: PAID_BOOKING_RELEASED,
+              dispatch: "outbox-only",
               payload: { workspaceId, engagementId, paymentId: payment.id },
             },
             tx
@@ -444,42 +479,5 @@ export class PaidCoachingBookingResolution {
         tx
       );
     });
-  }
-}
-
-@Injectable()
-export class CoachingSignedAgreement {
-  constructor(
-    private readonly repo: PrismaCoachingEngagementRepositoryAdapter,
-    private readonly checkouts: CoachingBookingCheckoutStore,
-    private readonly documents: TemplateDocuments
-  ) {}
-
-  /** Call after authorizing access to the scoped engagement. */
-  async read(scope: Scope): Promise<Buffer | null> {
-    const { tenantId, workspaceId, engagementId } = scope;
-    const engagement = await this.repo.findEngagementById(tenantId, workspaceId, engagementId);
-    if (engagement?.contractStatus !== "signed" || !engagement.signedContractDocumentId) {
-      return null;
-    }
-    const checkout = await this.checkouts.getByEngagement(scope);
-    if (!checkout || checkout.clientPartyId !== engagement.clientPartyId) {
-      return null;
-    }
-    const requestId = await this.repo.findPaidBookingAgreement({
-      ...scope,
-      bookingHoldId: checkout.bookingHoldId,
-    });
-    if (!requestId) {
-      return null;
-    }
-    const sha256 = await this.repo.findVerifiedAgreement(scope, requestId);
-    if (!sha256) {
-      return null;
-    }
-    const owner = signedArtifactOwner({ tenantId, workspaceId, requestId }, sha256);
-    return templateDocumentId(owner) === engagement.signedContractDocumentId
-      ? this.documents.read(owner)
-      : null;
   }
 }

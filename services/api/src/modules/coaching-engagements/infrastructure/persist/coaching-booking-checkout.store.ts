@@ -78,6 +78,42 @@ export class CoachingBookingCheckoutStore {
     );
   }
 
+  async bindPreparationBooking(
+    scope: CheckoutScope,
+    bookingId: string,
+    sessionId: string,
+    tx: TransactionContext
+  ) {
+    await this.storage.set(
+      {
+        ...this.prepBookingKey(scope, bookingId),
+        value: { engagementId: scope.engagementId, sessionId },
+      },
+      tx
+    );
+  }
+
+  async preparationForBooking(scope: Omit<CheckoutScope, "engagementId">, bookingId: string) {
+    const entry = await this.storage.get(this.prepBookingKey(scope, bookingId));
+    return entry
+      ? z
+          .object({ engagementId: z.string().min(1), sessionId: z.string().min(1) })
+          .parse(entry.value)
+      : null;
+  }
+
+  private prepBookingKey(
+    { tenantId, workspaceId }: Omit<CheckoutScope, "engagementId">,
+    bookingId: string
+  ) {
+    return {
+      tenantId,
+      moduleId: coachingBookingCheckoutNamespace.moduleId,
+      scope: `workspace:${workspaceId}:booking-preparation`,
+      key: bookingId,
+    };
+  }
+
   private key({ tenantId, workspaceId, engagementId }: CheckoutScope) {
     return {
       tenantId,

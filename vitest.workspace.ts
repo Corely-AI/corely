@@ -1,6 +1,7 @@
 import { defineWorkspace } from "vitest/config";
 
 export default defineWorkspace([
+  { root: "./packages/data", test: { name: "data", include: ["src/**/*.spec.ts"] } },
   { extends: "./packages/web-shared/vitest.config.ts", root: "./packages/web-shared" },
   {
     extends: "./services/api/vitest.config.ts",

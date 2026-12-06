@@ -1,4 +1,9 @@
-import { PaidCoachingPrepAccess } from "../../../../../coaching-engagements/public";
+import {
+  PaidCoachingPrepAccess,
+  coachingPrepDueAt,
+  coachingSessionTimes,
+  enqueuePaidCoachingPrep,
+} from "../../../../../coaching-engagements/public";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   CUSTOMER_QUERY_PORT,
@@ -8,6 +13,8 @@ import {
   CLOCK_PORT_TOKEN,
   EMAIL_SENDER_PORT,
   ID_GENERATOR_TOKEN,
+  OUTBOX_PORT,
+  type OutboxPort,
   UNIT_OF_WORK,
   type UnitOfWorkPort,
   type ClockPort,
@@ -23,10 +30,7 @@ import {
 } from "../../../../../coaching-engagements/domain/coaching-tokens";
 import { buildAbsoluteUrl, buildEmailMessage } from "../coaching-workflow.helpers";
 
-function resolvePrepDueAt(startAt: Date, hoursBeforeSession?: number | null) {
-  const leadHours = hoursBeforeSession ?? 0;
-  return new Date(startAt.getTime() - leadHours * 60 * 60 * 1000);
-}
+type PrepSession = { tenantId: string; workspaceId: string; sessionId: string };
 
 @Injectable()
 export class PrepFormDispatchService {
@@ -38,15 +42,18 @@ export class PrepFormDispatchService {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     private readonly env: EnvService,
     private readonly prepAccess: PaidCoachingPrepAccess,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
 
-  async dispatchIfDue(params: {
-    tenantId: string;
-    workspaceId: string;
-    sessionId: string;
-    now?: Date;
-  }): Promise<"sent" | "not_due" | "skipped"> {
+  dispatchScheduled(params: PrepSession) {
+    return this.dispatchIfDue(params, true);
+  }
+
+  async dispatchIfDue(
+    params: PrepSession & { now?: Date },
+    scheduleFuture = false
+  ): Promise<"sent" | "not_due" | "skipped"> {
     const now = params.now ?? this.clock.now();
     const session = await this.repo.findSessionById(
       params.tenantId,
@@ -79,16 +86,27 @@ export class PrepFormDispatchService {
       return "skipped";
     }
 
-    const dueAt = resolvePrepDueAt(
-      session.startAt,
+    const startAt =
+      access.kind === "confirmed"
+        ? coachingSessionTimes(session, access.appointment.hold, access.appointment.booking).startAt
+        : session.startAt;
+    const dueAt = coachingPrepDueAt(
+      startAt,
       access.kind === "confirmed"
         ? access.config.hoursBeforeSession
         : engagement.offer.prepFormSendHoursBeforeSession
     );
-    if (access.kind === "confirmed" && now >= session.startAt) {
+    if (access.kind === "confirmed" && now >= startAt) {
       return "skipped";
     }
     if (now < dueAt) {
+      if (access.kind === "confirmed" && scheduleFuture) {
+        await enqueuePaidCoachingPrep(
+          this.outbox,
+          { ...params, engagementId: engagement.id },
+          dueAt
+        );
+      }
       return "not_due";
     }
 

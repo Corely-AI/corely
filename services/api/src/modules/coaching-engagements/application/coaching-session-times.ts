@@ -15,3 +15,7 @@ export function coachingSessionTimes(
   const endAt = new Date(booking.endAt.getTime() - after);
   return startAt < endAt ? { startAt, endAt } : booking;
 }
+
+export function coachingPrepDueAt(startAt: Date, hoursBeforeSession?: number | null): Date {
+  return new Date(startAt.getTime() - (hoursBeforeSession ?? 0) * 60 * 60_000);
+}

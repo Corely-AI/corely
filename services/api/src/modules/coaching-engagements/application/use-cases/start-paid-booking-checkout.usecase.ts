@@ -9,6 +9,8 @@ import {
 import {
   CLOCK_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
+  OUTBOX_PORT,
+  type OutboxPort,
   TRANSACTIONAL_IDEMPOTENCY_PORT,
   isErr,
   type ClockPort,
@@ -31,6 +33,7 @@ import { PrismaCoachingEngagementRepositoryAdapter } from "../../infrastructure/
 import { CoachingPaymentProviderRegistryService } from "../../infrastructure/payments/coaching-payment-provider-registry.service";
 import { BookCoachingEngagementUseCase } from "./book-coaching-engagement.usecase";
 import { CoachingClientVerification } from "../coaching-client-verification";
+import { enqueuePaidBookingRecheck } from "../paid-coaching-deadline";
 import { resolvePaidCoachingWindow } from "../paid-coaching-window";
 
 type Scope = { tenantId: string; workspaceId: string };
@@ -51,7 +54,8 @@ export class StartPaidBookingCheckoutUseCase {
     private readonly providers: CoachingPaymentProviderRegistryService,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly ids: IdGeneratorPort,
-    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort,
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
 
   async execute(params: {
@@ -219,6 +223,13 @@ export class StartPaidBookingCheckoutUseCase {
             createdAt: now,
             updatedAt: now,
           },
+          tx
+        );
+        await enqueuePaidBookingRecheck(
+          this.outbox,
+          { ...scope, engagementId },
+          "checkout",
+          expiry,
           tx
         );
         return { engagementId, paymentId };

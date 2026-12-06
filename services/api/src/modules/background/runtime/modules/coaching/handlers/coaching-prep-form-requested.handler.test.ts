@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { FixedClock } from "@corely/kernel";
 import { PrepFormDispatchService } from "../services/prep-form-dispatch.service";
 
-vi.mock("../../../../../coaching-engagements/public", () => ({
+vi.mock("../../../../../coaching-engagements/public", async () => ({
   PaidCoachingPrepAccess: class {},
+  ...(await import("../../../../../coaching-engagements/application/coaching-session-times")),
+  ...(await import("../../../../../coaching-engagements/application/paid-coaching-deadline")),
 }));
 
 describe("PrepFormDispatchService", () => {
@@ -74,7 +76,8 @@ describe("PrepFormDispatchService", () => {
       { resolve: async () => ({ kind: "legacy" }) } as unknown as ConstructorParameters<
         typeof PrepFormDispatchService
       >[6],
-      {} as ConstructorParameters<typeof PrepFormDispatchService>[7]
+      {} as ConstructorParameters<typeof PrepFormDispatchService>[7],
+      { enqueue: vi.fn() }
     );
 
     await service.dispatchIfDue({
@@ -111,6 +114,7 @@ describe("PrepFormDispatchService", () => {
     const session = {
       id: scope.sessionId,
       startAt,
+      endAt: new Date("2026-03-20T13:00:00.000Z"),
       status: "scheduled",
       prepRequestedAt: null as Date | null,
       engagement: {
@@ -125,8 +129,15 @@ describe("PrepFormDispatchService", () => {
         },
       },
     };
+    const duration = { startAt, endAt: new Date("2026-03-20T13:00:00.000Z") };
+    const laterBooking = {
+      startAt: new Date("2026-03-20T14:00:00.000Z"),
+      endAt: new Date("2026-03-20T15:00:00.000Z"),
+    };
+    const outbox = { enqueue: vi.fn() };
     const resolve = vi.fn().mockResolvedValue({
       kind: "confirmed",
+      appointment: { booking: duration, hold: duration },
       clientEmail: "client@example.test",
       config: {
         emailSubject: "Preparation",
@@ -159,9 +170,23 @@ describe("PrepFormDispatchService", () => {
       { resolve } as unknown as ConstructorParameters<typeof PrepFormDispatchService>[6],
       { withinTransaction: (run: (tx: object) => unknown) => run({}) } as ConstructorParameters<
         typeof PrepFormDispatchService
-      >[7]
+      >[7],
+      outbox
     );
     expect(await service.dispatchIfDue(scope)).toBe("not_due");
+    resolve.mockResolvedValueOnce({
+      ...(await resolve()),
+      appointment: { booking: laterBooking, hold: duration },
+    });
+    expect(await service.dispatchScheduled(scope)).toBe("not_due");
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        availableAt: new Date("2026-03-20T13:00:00.000Z"),
+        dispatch: "outbox-only",
+      }),
+      undefined
+    );
+    expect(sendEmail).not.toHaveBeenCalled();
     const due = { ...scope, now: new Date("2026-03-20T11:30:00.000Z") };
     resolve.mockResolvedValueOnce({ kind: "unavailable" });
     expect(await service.dispatchIfDue(due)).toBe("skipped");

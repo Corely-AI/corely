@@ -21,7 +21,9 @@ function fixture() {
     prep: config,
   };
   const getByEngagement = vi.fn().mockResolvedValue(checkout);
-  const getConfirmedBooking = vi.fn().mockResolvedValue({ id: "booking" });
+  const getConfirmedBooking = vi
+    .fn()
+    .mockResolvedValue({ id: "booking", startAt: new Date(), endAt: new Date() });
   const findSessionById = vi.fn().mockResolvedValue({
     prepDocumentId: "document",
     engagement: { clientPartyId: "client", coachUserId: "coach", archivedAt: null },
@@ -31,7 +33,7 @@ function fixture() {
     .mockResolvedValue({ path: "https://documents.example.test/document" });
   const service = new PaidCoachingPrepAccess(
     { getByEngagement },
-    { getConfirmedBooking },
+    { getConfirmedBooking, get: vi.fn().mockResolvedValue({ confirmedBookingId: "booking" }) },
     { findSessionById, lockInvoiceIssuance: vi.fn() },
     { createSignedDownloadAttachment }
   );

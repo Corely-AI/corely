@@ -1,5 +1,5 @@
+export { CoachingSignedAgreement } from "../application/coaching-signed-agreement";
 export {
-  CoachingSignedAgreement,
   PaidCoachingBookingResolution,
   PAID_BOOKING_CONFIRMED,
   PAID_BOOKING_CONFIRMATION_EMAIL,
@@ -13,3 +13,11 @@ export { PaidCoachingPrepAccess } from "../application/paid-coaching-prep-access
 export { coachingSessionStorage } from "../application/coaching-session-private-storage";
 export type { CoachingEngagementRepositoryPort } from "../application/ports/coaching-engagement-repository.port";
 export type { CoachingEngagementRecord, CoachingSessionRecord } from "../domain/coaching.types";
+
+export {
+  PAID_BOOKING_RECHECK,
+  paidBookingRecheckSchema,
+  enqueuePaidCoachingPrep,
+} from "../application/paid-coaching-deadline";
+
+export { coachingPrepDueAt, coachingSessionTimes } from "../application/coaching-session-times";

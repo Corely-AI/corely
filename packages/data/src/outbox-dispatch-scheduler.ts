@@ -1,74 +1,95 @@
 import { createHash } from "node:crypto";
 import { CloudTasksClient } from "@google-cloud/tasks";
+import { Logger } from "@nestjs/common";
 
-type ScheduleOutboxDispatchInput = {
+export type OutboxDispatchInput = {
   runAt?: Date;
+  outboxOnly?: boolean;
 };
 
 const DEFAULT_DELAY_MS = 3_000;
 const DEFAULT_BUCKET_MS = 5_000;
 const DEFAULT_ENDPOINT_PATH = "/internal/background/outbox/run";
+const OUTBOX_ONLY_PATH = "/internal/background/outbox/drain";
+const SCHEDULE_HORIZON_MS = 29 * 24 * 60 * 60 * 1_000;
+const REQUEST_TIMEOUT_MS = 2_000;
+const logger = new Logger("OutboxDispatchScheduler");
 
 let client: CloudTasksClient | null = null;
 let queueInitPromise: Promise<void> | null = null;
 
-export async function scheduleOutboxDispatch(
-  input: ScheduleOutboxDispatchInput = {}
-): Promise<boolean> {
+export async function scheduleOutboxDispatch(input: OutboxDispatchInput = {}): Promise<boolean> {
   if (resolveDispatchDriver() !== "cloudtasks") {
     return false;
   }
 
-  const config = readConfig();
-  if (!config) {
-    return false;
-  }
-
-  const runAt = resolveRunAt(input.runAt);
-  const taskId = buildTaskId(runAt, config.bucketMs);
-  const targetUrl = new URL(
-    DEFAULT_ENDPOINT_PATH,
-    ensureTrailingSlash(config.apiBaseUrl)
-  ).toString();
-
-  const task: Parameters<CloudTasksClient["createTask"]>[0]["task"] = {
-    name: `${config.queuePath}/tasks/${taskId}`,
-    httpRequest: {
-      httpMethod: "POST",
-      url: targetUrl,
-      headers: {
-        "Content-Type": "application/json",
-        ...(config.serviceToken ? { "x-service-token": config.serviceToken } : {}),
-      },
-      body: Buffer.from(JSON.stringify({})),
-      ...(config.serviceAccountEmail
-        ? {
-            oidcToken: {
-              serviceAccountEmail: config.serviceAccountEmail,
-              audience: new URL(targetUrl).origin,
-            },
-          }
-        : {}),
-    },
-    scheduleTime: {
-      seconds: Math.floor(runAt.getTime() / 1000),
-      nanos: (runAt.getTime() % 1000) * 1_000_000,
-    },
-  };
-
-  const tasksClient = getClient();
-  await ensureQueue(tasksClient, config);
-
   try {
-    await tasksClient.createTask({
-      parent: config.queuePath,
-      task,
-    });
+    const config = readConfig();
+    if (!config) {
+      logger.warn("Cloud Tasks outbox dispatch configuration is incomplete");
+      return false;
+    }
+
+    const now = Date.now();
+    const requestedAt = input.runAt?.getTime() ?? now;
+    const dispatchDelayMs = readPositiveInt(process.env.OUTBOX_DISPATCH_DELAY_MS, DEFAULT_DELAY_MS);
+    const bucketMs = input.outboxOnly ? Math.min(60_000, config.bucketMs) : config.bucketMs;
+    const runAt = Math.max(now, requestedAt) + dispatchDelayMs;
+    // Round up dedicated wakes so a shared bucket cannot miss work due later in that bucket.
+    const desiredAt = input.outboxOnly ? Math.ceil(runAt / bucketMs) * bucketMs : runAt;
+    const checkpoint = input.outboxOnly && desiredAt > now + SCHEDULE_HORIZON_MS;
+    const deliveryAt = checkpoint
+      ? Math.min(
+          Math.floor((now + SCHEDULE_HORIZON_MS) / bucketMs) * bucketMs,
+          desiredAt - SCHEDULE_HORIZON_MS + bucketMs
+        )
+      : desiredAt;
+
+    const path = input.outboxOnly ? OUTBOX_ONLY_PATH : DEFAULT_ENDPOINT_PATH;
+    const targetUrl = new URL(path, ensureTrailingSlash(config.apiBaseUrl)).toString();
+    const taskKey = input.outboxOnly
+      ? JSON.stringify([path, deliveryAt, checkpoint ? desiredAt : null])
+      : `outbox:${Math.floor(deliveryAt / bucketMs)}`;
+    const taskId = createHash("sha256").update(taskKey).digest("hex").slice(0, 32);
+    const task: Parameters<CloudTasksClient["createTask"]>[0]["task"] = {
+      name: `${config.queuePath}/tasks/outbox-dispatch-${taskId}`,
+      httpRequest: {
+        httpMethod: "POST",
+        url: targetUrl,
+        headers: {
+          "Content-Type": "application/json",
+          ...(config.serviceToken ? { "x-service-token": config.serviceToken } : {}),
+        },
+        body: Buffer.from(
+          JSON.stringify(checkpoint ? { wakeAt: new Date(requestedAt).toISOString() } : {})
+        ),
+        ...(config.serviceAccountEmail
+          ? {
+              oidcToken: {
+                serviceAccountEmail: config.serviceAccountEmail,
+                audience: new URL(targetUrl).origin,
+              },
+            }
+          : {}),
+      },
+      scheduleTime: {
+        seconds: Math.floor(deliveryAt / 1000),
+        nanos: (deliveryAt % 1000) * 1_000_000,
+      },
+    };
+
+    const tasksClient = getClient();
+    await ensureQueue(tasksClient, config);
+    await tasksClient.createTask(
+      { parent: config.queuePath, task },
+      { timeout: REQUEST_TIMEOUT_MS }
+    );
     return true;
   } catch (error) {
     if (isAlreadyExistsError(error)) {
       return true;
     }
+    logger.warn("Cloud Tasks outbox wakeup failed; pending work remains in PostgreSQL");
     return false;
   }
 }
@@ -80,18 +101,6 @@ function resolveDispatchDriver(): string {
     process.env.JOB_SCHEDULER_DRIVER ??
     "disabled"
   );
-}
-
-function resolveRunAt(runAt: Date | undefined): Date {
-  const dispatchDelayMs = readPositiveInt(process.env.OUTBOX_DISPATCH_DELAY_MS, DEFAULT_DELAY_MS);
-  const baseTime = runAt?.getTime() ?? Date.now();
-  return new Date(baseTime + dispatchDelayMs);
-}
-
-function buildTaskId(runAt: Date, bucketMs: number): string {
-  const bucket = Math.floor(runAt.getTime() / bucketMs);
-  const hash = createHash("sha256").update(`outbox:${bucket}`).digest("hex").slice(0, 32);
-  return `outbox-dispatch-${hash}`;
 }
 
 function readConfig(): {
@@ -149,15 +158,15 @@ async function ensureQueue(
   if (!queueInitPromise) {
     queueInitPromise = (async () => {
       try {
-        await tasksClient.getQueue({ name: config.queuePath });
+        await tasksClient.getQueue({ name: config.queuePath }, { timeout: REQUEST_TIMEOUT_MS });
       } catch (error) {
         if (!isNotFoundError(error)) {
           throw error;
         }
-        await tasksClient.createQueue({
-          parent: config.locationPath,
-          queue: { name: config.queuePath },
-        });
+        await tasksClient.createQueue(
+          { parent: config.locationPath, queue: { name: config.queuePath } },
+          { timeout: REQUEST_TIMEOUT_MS }
+        );
       }
     })().catch((error) => {
       queueInitPromise = null;
