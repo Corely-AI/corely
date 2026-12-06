@@ -1,0 +1,30 @@
+---
+title: "Registrare l’orario di lavoro con Corely Time"
+description: "Importa le ore da Clockify, esamina le correzioni ed esporta i mesi approvati in CSV."
+---
+
+Corely Time è disponibile negli spazi di lavoro in cui è attivo. I dipendenti controllano le proprie registrazioni. Le persone autorizzate collegano Clockify, esaminano le correzioni, approvano i mesi ed esportano le ore per il sistema paghe esterno.
+
+## Collegare e sincronizzare Clockify
+
+1. Verifica che i profili dei dipendenti in People siano collegati ai rispettivi account Corely.
+2. Apri **Fonti dei tempi**. Inserisci l’ID dello spazio Clockify, la regione dei dati e una chiave API con accesso in lettura. Seleziona **Salva connessione**, poi **Verifica connessione**.
+3. Associa ogni profilo al relativo utente Clockify e seleziona **Sincronizza ora**. La sincronizzazione manuale comprende il mese corrente e quello precedente. Se è parziale, controlla gli utenti saltati e riprova dopo aver risolto il problema.
+
+## Controllare e correggere le proprie registrazioni
+
+Apri **Il mio tempo**, seleziona il mese e verifica orari di lavoro, pause e avvisi. Una registrazione appartiene alla data di inizio nel fuso orario dello spazio di lavoro, anche se supera la mezzanotte.
+
+Usa **Richiedi correzione** per modificare una registrazione o chiederne l’esclusione dai totali. Usa **Aggiungi intervallo mancante** per un intervallo mancante. Inserisci gli orari nel fuso indicato e specifica il motivo. La modifica diventa effettiva dopo l’approvazione. L’autore e i revisori autorizzati possono vedere il motivo e la nota della decisione. La cronologia conserva l’originale.
+
+## Esaminare e approvare un mese
+
+In **Revisione tempi** seleziona il dipendente e il mese e gestisci le richieste in sospeso. Un’altra persona autorizzata deve approvare le tue richieste e il tuo mese.
+
+Risolvi i blocchi, come timer attivi o intervalli non validi. Verifica e conferma gli avvisi di sovrapposizione e di pause fuori dall’orario di lavoro. Seleziona **Approva mese** oppure restituisci il mese con una nota. Modifiche alle ore approvate o nuovi avvisi rilevanti possono riaprire il mese.
+
+## Esportare le ore approvate
+
+Apri **Esportazioni tempi**, seleziona il mese e le approvazioni pronte, poi scegli **Crea esportazione** e scarica il CSV con ore di lavoro e pause. Retribuzioni e straordinari si calcolano nel sistema ricevente.
+
+Dopo una nuova approvazione, la rettifica contiene le differenze rispetto all’ultima esportazione. Se un cambio di fuso sposta ore già esportate, segui il collegamento al dipendente e al mese di origine. Consegna la rettifica prima del file del mese di destinazione. Se Corely esporta insieme più mesi collegati, consegna insieme i relativi CSV. Se è disponibile **Esporta lo storno**, concorda lo storno temporaneo con il destinatario e consegnalo prima delle ore sostitutive.

@@ -1,0 +1,30 @@
+---
+title: "Theo dõi giờ làm với Corely Time"
+description: "Nhập giờ làm từ Clockify, xét yêu cầu chỉnh sửa và xuất CSV cho các tháng đã duyệt."
+---
+
+Corely Time có sẵn trong các không gian làm việc đã bật ứng dụng. Nhân viên xem mục ghi của mình. Người có quyền kết nối Clockify, xét yêu cầu chỉnh sửa, duyệt tháng và xuất giờ làm để xử lý lương ở hệ thống bên ngoài.
+
+## Kết nối và đồng bộ Clockify
+
+1. Kiểm tra hồ sơ nhân viên trong People đã được liên kết với đúng tài khoản Corely.
+2. Mở **Nguồn thời gian**. Nhập mã không gian làm việc Clockify, khu vực dữ liệu và khóa API có quyền đọc. Chọn **Lưu kết nối** rồi **Kiểm tra kết nối**.
+3. Liên kết từng hồ sơ với tài khoản Clockify tương ứng và chọn **Đồng bộ ngay**. Đồng bộ thủ công nhập tháng hiện tại và tháng trước. Nếu đồng bộ một phần, kiểm tra những người bị bỏ qua rồi thử lại sau khi xử lý sự cố.
+
+## Xem và chỉnh sửa giờ của bạn
+
+Mở **Thời gian của tôi**, chọn tháng và kiểm tra giờ làm, giờ nghỉ và các cảnh báo. Mục ghi thuộc ngày bắt đầu theo múi giờ của không gian làm việc, kể cả khi kéo dài qua nửa đêm.
+
+Chọn **Yêu cầu điều chỉnh** để chỉnh giờ hoặc yêu cầu bỏ mục ghi khỏi tổng giờ. Dùng **Thêm khoảng còn thiếu** nếu thiếu mục ghi. Nhập giờ theo múi giờ hiển thị và nêu lý do. Thay đổi có hiệu lực sau khi được duyệt. Người yêu cầu và người có quyền xét duyệt có thể xem lý do và ghi chú quyết định. Lịch sử lưu dữ liệu gốc.
+
+## Xét và duyệt tháng
+
+Mở **Duyệt thời gian**, chọn nhân viên và tháng, rồi xử lý các yêu cầu đang chờ. Một người khác có quyền phải duyệt yêu cầu của bạn và tháng của bạn.
+
+Xử lý các vấn đề chặn duyệt, chẳng hạn bộ đếm giờ đang chạy hoặc khoảng thời gian không hợp lệ. Xem và xác nhận cảnh báo, chẳng hạn giờ chồng lấn hoặc giờ nghỉ ngoài thời gian làm việc. Chọn **Phê duyệt tháng** hoặc trả lại tháng kèm ghi chú. Thay đổi giờ đã duyệt hoặc cảnh báo mới có thể mở lại tháng.
+
+## Xuất giờ đã duyệt
+
+Mở **Xuất thời gian**, chọn tháng và các mục sẵn sàng xuất, chọn **Tạo bản xuất** rồi tải CSV. Tệp chứa giờ làm và giờ nghỉ. Hệ thống nhận tệp tính lương và làm thêm giờ.
+
+Sau khi duyệt lại, tệp điều chỉnh ghi phần chênh lệch so với lần xuất trước. Nếu đổi múi giờ làm chuyển giờ đã xuất sang tháng khác, mở liên kết tới nhân viên và tháng gốc rồi gửi tệp điều chỉnh trước tệp tháng đích. Khi Corely xuất các tháng liên kết cùng lúc, hãy gửi các tệp cùng nhau. Nếu có **Xuất bút toán đảo**, hãy thống nhất với bên nhận về bút toán đảo tạm thời và gửi tệp này trước giờ thay thế.

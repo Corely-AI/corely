@@ -1,0 +1,30 @@
+---
+title: "Corely Time ile çalışma süresini takip etme"
+description: "Clockify sürelerini içe aktarın, düzeltmeleri inceleyin ve onaylı ayları CSV olarak dışa aktarın."
+---
+
+Corely Time, etkinleştirildiği çalışma alanlarında kullanılabilir. Çalışanlar kendi kayıtlarını inceler. Yetkili kişiler Clockify'ı bağlar, düzeltme taleplerini ve ayları onaylar ve harici bordro süreci için süreleri dışa aktarır.
+
+## Clockify'ı bağlama ve eşitleme
+
+1. People'daki çalışan profillerinin ilgili Corely hesaplarına bağlı olduğunu doğrulayın.
+2. **Zaman kaynakları** bölümünü açın. Clockify çalışma alanı kimliğini, veri bölgesini ve okuma yetkili API anahtarını girin. **Bağlantıyı kaydet**, ardından **Bağlantıyı test et** seçeneğini kullanın.
+3. Her çalışan profilini ilgili Clockify kullanıcısına bağlayıp **Şimdi senkronize et** seçeneğini kullanın. Elle eşitleme bu ayı ve geçen ayı kapsar. Kısmi eşitlemede atlanan kullanıcıları kontrol edin ve sorun giderilince tekrar deneyin.
+
+## Kendi kayıtlarınızı inceleme ve düzeltme
+
+**Zamanım** bölümünü açın, ayı seçin ve çalışma sürelerini, molaları ve uyarıları kontrol edin. Gece yarısını aşan kayıtlar da çalışma alanı saat diliminde başladıkları güne aittir.
+
+Mevcut kaydı değiştirmek veya toplama katılmamasını istemek için **Düzeltme iste** seçeneğini kullanın. Eksik süre için **Eksik aralık ekle** seçeneğini kullanın. Saatleri gösterilen saat diliminde girip gerekçe yazın. Değişiklik onaydan sonra geçerli olur. Talebi yapan kişi ve yetkili inceleyiciler gerekçeyi ve karar notunu görebilir. Özgün kayıt geçmişte korunur.
+
+## Ayı inceleme ve onaylama
+
+**Zaman incelemesi** bölümünde çalışanı ve ayı seçip bekleyen talepleri karara bağlayın. Kendi taleplerinizi ve ayınızı başka bir yetkili kişi onaylar.
+
+Çalışan sayaçlar ve geçersiz süreler gibi engelleri giderin. Çakışmalar ve çalışma dışındaki molalar gibi uyarıları inceleyip kabul edin. **Ayı onayla** seçeneğini kullanın veya ayı bir notla iade edin. Onaylı süreler değiştiğinde veya yeni uyarılar oluştuğunda ay yeniden incelemeye açılabilir.
+
+## Onaylı süreleri dışa aktarma
+
+**Zaman dışa aktarımları** bölümünde ayı ve hazır onayları seçin. **Dışa aktarım oluştur** seçeneğini kullanıp CSV dosyasını indirin. Dosya çalışma ve mola sürelerini içerir. Ücret ve fazla mesai hesaplarını dosyayı alan sistem yapar.
+
+Yeniden onaydan sonraki düzeltme, önceki dışa aktarıma göre farkları içerir. Saat dilimi değişikliği daha önce dışa aktarılan saatleri taşırsa bağlantıdan asıl çalışanı ve ayı açın. Düzeltmeyi hedef ayın dosyasından önce iletin. Corely ilişkili ayları birlikte dışa aktardığında CSV'lerini birlikte iletin. **Ters kaydı dışa aktar** seçeneği sunulursa geçici ters kaydı alıcıyla koordine edin ve yerine geçecek saatlerden önce iletin.

@@ -30,7 +30,7 @@
               },
               {
                 "group": "Using Corely",
-                "pages": ["platform/navigation", "platform/modules"]
+                "pages": ["platform/navigation", "platform/modules", "time/working-time"]
               },
               {
                 "group": "Accounting",
@@ -91,7 +91,7 @@
               },
               {
                 "group": "Corely verwenden",
-                "pages": ["de/platform/navigation", "de/platform/modules"]
+                "pages": ["de/platform/navigation", "de/platform/modules", "de/time/working-time"]
               },
               {
                 "group": "Buchhaltung",
@@ -152,7 +152,7 @@
               },
               {
                 "group": "Dùng Corely",
-                "pages": ["vi/platform/navigation", "vi/platform/modules"]
+                "pages": ["vi/platform/navigation", "vi/platform/modules", "vi/time/working-time"]
               },
               {
                 "group": "Kế toán",
@@ -213,7 +213,7 @@
               },
               {
                 "group": "Corely’yi kullanma",
-                "pages": ["tr/platform/navigation", "tr/platform/modules"]
+                "pages": ["tr/platform/navigation", "tr/platform/modules", "tr/time/working-time"]
               },
               {
                 "group": "Muhasebe",
@@ -274,7 +274,7 @@
               },
               {
                 "group": "Korzystanie z Corely",
-                "pages": ["pl/platform/navigation", "pl/platform/modules"]
+                "pages": ["pl/platform/navigation", "pl/platform/modules", "pl/time/working-time"]
               },
               {
                 "group": "Księgowość",
@@ -335,7 +335,7 @@
               },
               {
                 "group": "Работа с Corely",
-                "pages": ["ru/platform/navigation", "ru/platform/modules"]
+                "pages": ["ru/platform/navigation", "ru/platform/modules", "ru/time/working-time"]
               },
               {
                 "group": "Бухгалтерский учёт",
@@ -396,7 +396,7 @@
               },
               {
                 "group": "Utilizar o Corely",
-                "pages": ["pt/platform/navigation", "pt/platform/modules"]
+                "pages": ["pt/platform/navigation", "pt/platform/modules", "pt/time/working-time"]
               },
               {
                 "group": "Contabilidade",
@@ -457,7 +457,7 @@
               },
               {
                 "group": "Usare Corely",
-                "pages": ["it/platform/navigation", "it/platform/modules"]
+                "pages": ["it/platform/navigation", "it/platform/modules", "it/time/working-time"]
               },
               {
                 "group": "Contabilità",
@@ -518,7 +518,7 @@
               },
               {
                 "group": "Utiliser Corely",
-                "pages": ["fr/platform/navigation", "fr/platform/modules"]
+                "pages": ["fr/platform/navigation", "fr/platform/modules", "fr/time/working-time"]
               },
               {
                 "group": "Comptabilité",
@@ -579,7 +579,7 @@
               },
               {
                 "group": "Usar Corely",
-                "pages": ["es/platform/navigation", "es/platform/modules"]
+                "pages": ["es/platform/navigation", "es/platform/modules", "es/time/working-time"]
               },
               {
                 "group": "Contabilidad",
