@@ -19,7 +19,7 @@ const checkoutSchema = z.object({
   signatureDeadline: z.string().datetime(),
 });
 
-export type CoachingBookingCheckout = z.infer<typeof checkoutSchema>;
+export type CoachingBookingCheckout = Required<z.infer<typeof checkoutSchema>>;
 
 interface CheckoutScope {
   tenantId: string;
@@ -36,7 +36,7 @@ export class CoachingBookingCheckoutStore {
     transaction?: TransactionContext
   ): Promise<CoachingBookingCheckout | null> {
     const entry = await this.storage.get(this.key(scope), transaction);
-    return entry ? checkoutSchema.parse(entry.value) : null;
+    return entry ? (checkoutSchema.parse(entry.value) as CoachingBookingCheckout) : null;
   }
 
   async save(

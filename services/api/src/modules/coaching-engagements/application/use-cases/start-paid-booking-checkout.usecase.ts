@@ -18,6 +18,7 @@ import {
 import { CoachingOfferInputSchema } from "@corely/contracts";
 import {
   CoachingBookingHolds,
+  type GetPaidCoachingServiceUseCase,
   LegacyPublicBookingAvailabilityUseCase,
 } from "../../../booking/public";
 import {
@@ -30,23 +31,7 @@ import { BookCoachingEngagementUseCase } from "./book-coaching-engagement.usecas
 import { CoachingClientVerification } from "../coaching-client-verification";
 
 type Scope = { tenantId: string; workspaceId: string };
-type PaidService = {
-  serviceId: string;
-  serviceName: string;
-  priceCents: number;
-  currency: string;
-  durationMinutes: number;
-  bufferBeforeMinutes: number;
-  bufferAfterMinutes: number;
-  resourceId: string;
-  coachUserId: string;
-  approvedByUserId: string;
-  signTemplateId: string;
-  signTemplateRevision: number;
-  signRoleId: string;
-  signConsent: string;
-  signatureDeadlineMinutesBeforeStart: number;
-};
+type PaidService = NonNullable<Awaited<ReturnType<GetPaidCoachingServiceUseCase["execute"]>>>;
 
 const CHECKOUT_WINDOW_MS = 10 * 60_000;
 
@@ -242,7 +227,7 @@ export class StartPaidBookingCheckoutUseCase {
       tenantId: scope.tenantId,
       engagementId: prepared.engagementId,
       paymentId: payment.id,
-      title: engagement.offer.title.en,
+      title: engagement.offer.title.en ?? service.serviceName,
       amountCents: payment.amountCents,
       currency: payment.currency,
       customerEmail: checkout.clientEmail,
