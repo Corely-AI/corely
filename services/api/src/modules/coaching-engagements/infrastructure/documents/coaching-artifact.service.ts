@@ -72,26 +72,28 @@ export class CoachingArtifactService {
     const prefix = `${this.tenantPrefix(input.tenantId)}/workspaces/${input.workspaceId}/coaching/${input.objectPath}/${documentId}/`;
     const objectKey = prefix + "response.pdf";
     const document = this.makePdfArtifact(input, documentId, objectKey);
-    let persisted = false;
-    let committed = false;
+    let persistenceStarted = false;
     try {
       await this.upload(input, objectKey);
-      const result = await submit({
+      return await submit({
         documentId,
         persist: async (tx) => {
+          persistenceStarted = true;
           await this.persist(input, document, tx);
-          persisted = true;
         },
       });
-      committed = persisted;
-      return result;
+    } catch (error) {
+      if (persistenceStarted) {
+        this.logger.warn(
+          `Retaining coaching PDF ${documentId} after a failed transaction response`
+        );
+      }
+      throw error;
     } finally {
-      if (!committed) {
+      // Once metadata persistence starts, a failed response alone cannot prove rollback.
+      if (!persistenceStarted) {
         try {
-          // A lost commit response must never delete a referenced artifact.
-          if (!persisted || !(await this.documentRepo.findById(input.tenantId, documentId))) {
-            await this.objectStorage.deleteObjectsByPrefix({ tenantId: input.tenantId, prefix });
-          }
+          await this.objectStorage.deleteObjectsByPrefix({ tenantId: input.tenantId, prefix });
         } catch (error) {
           this.logger.error("Could not clean up an unused coaching response", error);
         }

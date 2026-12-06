@@ -1,3 +1,4 @@
+import { coachingSessionTimes } from "../coaching-session-times";
 import type { PaidCoachingPrepAccess } from "../paid-coaching-prep-access";
 import { areCoachingAnswersValid } from "../../domain/prep-answers";
 import {
@@ -60,7 +61,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
     }
     const { tenantId, workspaceId } = ctx;
     const tokenHash = hashCoachingAccessToken(input.token);
-    const now = this.deps.clock.now();
+    const receivedAt = this.deps.clock.now();
     const readSubmission = async (tx?: TransactionContext) => {
       const session = await this.deps.repo.findSessionByPrepTokenHash(
         tenantId,
@@ -81,22 +82,25 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
       ) {
         return err(new ValidationError("Prep form not available"));
       }
+      const now = this.deps.clock.now();
       if (
         !(session.prepSubmittedAt && session.prepDocumentId) &&
         access.kind === "confirmed" &&
         (session.status !== "scheduled" ||
-          now >= session.startAt ||
+          now >=
+            coachingSessionTimes(session, access.appointment.hold, access.appointment.booking)
+              .startAt ||
           !areCoachingAnswersValid(access.config.template.questions, input.answers))
       ) {
         return err(new ValidationError("Check the answers and submit before the session starts."));
       }
-      return ok(session);
+      return ok({ session, now });
     };
     const initial = await readSubmission();
     if (isErr(initial)) {
       return initial;
     }
-    const candidate = initial.value;
+    const candidate = initial.value.session;
     if (candidate.prepSubmittedAt && candidate.prepDocumentId) {
       return ok({ submitted: true as const, session: toCoachingSessionDto(candidate) });
     }
@@ -114,7 +118,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
         bytes: buildSimplePdf([
           `Prep response for session ${candidate.id}`,
           `Submitted by: ${input.submittedByName ?? "Unknown"}`,
-          `Submitted at: ${now.toISOString()}`,
+          `Submitted at: ${receivedAt.toISOString()}`,
           ...Object.entries(input.answers).map(
             ([key, value]) => `${key}: ${JSON.stringify(value)}`
           ),
@@ -131,7 +135,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
           if (isErr(current)) {
             return current;
           }
-          const session = current.value;
+          const { session, now } = current.value;
           if (session.prepSubmittedAt && session.prepDocumentId) {
             return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
           }

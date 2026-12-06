@@ -70,6 +70,26 @@ export class StripeCoachingPaymentProviderAdapter implements CoachingPaymentProv
     return { checkoutSessionId: session.id, checkoutUrl: session.url };
   }
 
+  async closeCheckoutSession(checkoutSessionId: string): Promise<void> {
+    const stripe = this.getClient();
+    const options = { timeout: 2_000, maxNetworkRetries: 0 };
+    try {
+      await stripe.checkout.sessions.expire(
+        checkoutSessionId,
+        {},
+        { ...options, idempotencyKey: "coaching-checkout-close:" + checkoutSessionId }
+      );
+    } catch (error) {
+      if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) {
+        throw error;
+      }
+      const session = await stripe.checkout.sessions.retrieve(checkoutSessionId, {}, options);
+      if (session.status !== "expired" && session.status !== "complete") {
+        throw error;
+      }
+    }
+  }
+
   async refundPayment(input: {
     paymentRef: string;
     amountCents?: number;

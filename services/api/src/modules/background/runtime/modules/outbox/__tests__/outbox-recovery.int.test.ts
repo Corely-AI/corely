@@ -87,6 +87,31 @@ describe.skipIf(!disposable)("API outbox recovery", () => {
     }
   });
 
+  it("finds the next claim time from both pending work and live leases", async () => {
+    const lease = new Date(Date.now() + 60_000);
+    const later = new Date(lease.getTime() + 60_000);
+    await repo.enqueue({ tenantId, eventType, payload: {}, availableAt: later });
+    await prisma.outboxEvent.create({
+      data: {
+        tenantId,
+        eventType,
+        payloadJson: "{}",
+        status: "PROCESSING",
+        lockedUntil: lease,
+        lockedBy: "interrupted-worker",
+      },
+    });
+    try {
+      await expect(repo.nextClaimableAt()).resolves.toEqual(lease);
+      await prisma.outboxEvent.deleteMany({ where: { tenantId, status: "PROCESSING" } });
+      await expect(repo.nextClaimableAt()).resolves.toEqual(later);
+    } finally {
+      await prisma.outboxEvent.deleteMany({
+        where: { tenantId, status: { in: ["PENDING", "PROCESSING"] } },
+      });
+    }
+  });
+
   it("keeps a permanent failure terminal after delivery replaces a stale lease", async () => {
     const unhandled = eventType + ".unhandled";
     await repo.enqueue({ tenantId, eventType: unhandled, payload: {} });

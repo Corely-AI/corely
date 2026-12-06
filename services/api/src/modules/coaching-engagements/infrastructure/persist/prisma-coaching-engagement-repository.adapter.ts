@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import { type TransactionContext } from "@corely/kernel";
 import { getPrismaClient } from "@corely/data";
+import { CoachingBookingHolds } from "../../../booking/public";
 import { coachingBookingCheckoutNamespace } from "./coaching-booking-checkout.store";
 import {
   type CoachingEngagementRepositoryPort,
@@ -213,7 +214,10 @@ const mapProviderEvent = (row: any): CoachingPaymentProviderEventRecord => ({
 
 @Injectable()
 export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngagementRepositoryPort {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bookingHolds: CoachingBookingHolds
+  ) {}
   async lockInvoiceIssuance(
     scope: { tenantId: string; workspaceId: string; engagementId: string },
     tx: TransactionContext
@@ -280,10 +284,18 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
             AND (k.value ->> 'signatureDeadline')::timestamptz <= ${now})
           OR (e."paymentStatus" = 'pending'
             AND (k.value ->> 'checkoutExpiresAt')::timestamptz <= ${now}
-            AND EXISTS (
-              SELECT 1 FROM crm."CoachingSession" s
-              WHERE s."engagementId" = e.id AND s."tenantId" = e."tenantId"
-                AND s."workspaceId" = e."workspaceId" AND s.status = 'scheduled'
+            AND (
+              EXISTS (
+                SELECT 1 FROM crm."CoachingSession" s
+                WHERE s."engagementId" = e.id AND s."tenantId" = e."tenantId"
+                  AND s."workspaceId" = e."workspaceId" AND s.status = 'scheduled'
+              )
+              OR EXISTS (
+                SELECT 1 FROM crm."CoachingPayment" p
+                WHERE p."engagementId" = e.id AND p."tenantId" = e."tenantId"
+                  AND p."workspaceId" = e."workspaceId" AND p.status = 'pending'
+                  AND p."providerCheckoutUrl" IS NOT NULL AND p."providerCheckoutSessionId" IS NOT NULL
+              )
             ))
         )
       ORDER BY e.id
@@ -868,21 +880,60 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
     tx?: TransactionContext
   ): Promise<boolean> {
     const client = getPrismaClient(this.prisma, tx);
-    const conflict = await client.coachingSession.findFirst({
-      where: {
-        tenantId,
-        status: { not: "cancelled" },
-        startAt: { lt: endAt },
-        endAt: { gt: startAt },
-        ...(options?.excludeSessionId ? { id: { not: options.excludeSessionId } } : {}),
-        engagement: {
-          coachUserId,
-          archivedAt: null,
-        },
-      },
-      select: { id: true },
-    });
-    return Boolean(conflict);
+    const { moduleId, scopePrefix, scopeSuffix } = coachingBookingCheckoutNamespace;
+    const excluded = options?.excludeSessionId ?? null;
+    const candidates = await client.$queryRaw<
+      Array<{ workspaceId: string; holdId: string | null }>
+    >`
+      SELECT s."workspaceId",
+        CASE WHEN s.status = 'completed' THEN NULL ELSE checkout.value ->> 'bookingHoldId' END AS "holdId"
+      FROM crm."CoachingSession" s
+      JOIN crm."CoachingEngagement" e
+        ON e.id = s."engagementId" AND e."tenantId" = s."tenantId" AND e."workspaceId" = s."workspaceId"
+      LEFT JOIN ext."ExtKv" checkout
+        ON checkout."tenantId" = s."tenantId" AND checkout."moduleId" = ${moduleId}
+        AND checkout.scope = ${scopePrefix} || s."workspaceId" || ${scopeSuffix}
+        AND checkout.key = e.id
+      WHERE s."tenantId" = ${tenantId} AND e."coachUserId" = ${coachUserId}
+        AND e."archivedAt" IS NULL AND s.status <> 'cancelled'
+        AND (${excluded}::text IS NULL OR s.id <> ${excluded})
+        AND (
+          (checkout.id IS NOT NULL AND s.status <> 'completed')
+          OR (s."startAt" < ${endAt} AND s."endAt" > ${startAt})
+        )
+    `;
+    const holdsByWorkspace = new Map<string, string[]>();
+    for (const { workspaceId, holdId } of candidates) {
+      // Legacy and completed sessions own their stored interval.
+      if (!holdId) {
+        return true;
+      }
+      const ids = holdsByWorkspace.get(workspaceId) ?? [];
+      ids.push(holdId);
+      holdsByWorkspace.set(workspaceId, ids);
+    }
+    const now = new Date();
+    for (const [workspaceId, holdIds] of holdsByWorkspace) {
+      const appointments = await this.bookingHolds.listAppointments(
+        { tenantId, workspaceId, holdIds },
+        tx
+      );
+      if (
+        appointments.some((hold) => {
+          const interval =
+            hold.status === "CONFIRMED" &&
+            (hold.booking?.status === "CONFIRMED" || hold.booking?.status === "COMPLETED")
+              ? hold.booking
+              : hold.status === "ACTIVE" && hold.expiresAt > now
+                ? hold
+                : null;
+          return interval && interval.startAt < endAt && interval.endAt > startAt;
+        })
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async createBookingHold(hold: CoachingBookingHoldRecord, tx?: TransactionContext) {

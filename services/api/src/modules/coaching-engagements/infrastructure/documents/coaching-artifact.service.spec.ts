@@ -48,7 +48,7 @@ describe("staged coaching questionnaire artifacts", () => {
     expect(storage.deleteObjectsByPrefix).not.toHaveBeenCalled();
   });
 
-  it("removes staged contents for a lost submission race and after rollback", async () => {
+  it("removes staged contents when a submission loses the race before persisting metadata", async () => {
     const duplicate = setup();
     await expect(
       duplicate.service.withStagedPdfArtifact(input, async () => "already submitted")
@@ -60,27 +60,17 @@ describe("staged coaching questionnaire artifacts", () => {
         "/workspaces/workspace/coaching/engagements/engagement/sessions/session/prep/document/"
       ),
     });
-
-    const failed = setup();
-    await expect(
-      failed.service.withStagedPdfArtifact(input, async ({ persist }) => {
-        await persist(tx);
-        throw new Error("Transaction rolled back");
-      })
-    ).rejects.toThrow("Transaction rolled back");
-    expect(failed.documents.findById).toHaveBeenCalledWith("tenant", "document");
-    expect(failed.storage.deleteObjectsByPrefix).toHaveBeenCalledTimes(1);
   });
 
-  it("preserves the PDF if the metadata committed but the client did not receive confirmation", async () => {
+  it("preserves the PDF while an unacknowledged commit is still invisible", async () => {
     const { service, documents, storage } = setup();
     await expect(
       service.withStagedPdfArtifact(input, async ({ persist }) => {
         await persist(tx);
-        documents.findById.mockResolvedValue(documents.create.mock.calls[0][0]);
         throw new Error("Commit acknowledgment was lost");
       })
     ).rejects.toThrow("Commit acknowledgment was lost");
+    expect(documents.findById).not.toHaveBeenCalled();
     expect(storage.deleteObjectsByPrefix).not.toHaveBeenCalled();
   });
 });

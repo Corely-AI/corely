@@ -25,7 +25,11 @@ case "$due" in
   *) printf 'Unexpected outbox readiness result.\n' >&2; exit 1 ;;
 esac
 
-: "${CORELY_OUTBOX_DRAIN_ORIGIN:?Set CORELY_OUTBOX_DRAIN_ORIGIN to the internal Corely API origin}"
+: "${CORELY_OUTBOX_DRAIN_ORIGIN:?Set CORELY_OUTBOX_DRAIN_ORIGIN to the internal Corely API HTTPS origin}"
+case "$CORELY_OUTBOX_DRAIN_ORIGIN" in
+  https://*) ;;
+  *) printf 'The outbox drain origin must use HTTPS.\n' >&2; exit 1 ;;
+esac
 if [ -n "${WORKER_API_SERVICE_TOKEN_FILE:-}" ]; then
   token=$(cat "$WORKER_API_SERVICE_TOKEN_FILE")
 else
@@ -37,7 +41,7 @@ if [ -z "$token" ] || [ "$token" != "$(printf '%s' "$token" | tr -d '\r\n')" ]; 
 fi
 
 printf 'x-service-token: %s\n' "$token" |
-  curl --fail --silent --show-error --max-time 150 --proto '=http,https' \
+  curl --fail --silent --show-error --max-time 150 --proto '=https' \
     --header @- --header 'Content-Type: application/json' --data '{}' \
     "${CORELY_OUTBOX_DRAIN_ORIGIN%/}/internal/background/outbox/drain"
 printf '\n'

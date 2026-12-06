@@ -114,12 +114,15 @@ export class CoachingBookingHolds {
     return booking ? { hold, booking } : null;
   }
 
-  async listAppointments(scope: {
-    tenantId: string;
-    workspaceId: string;
-    clientPartyId: string;
-    holdIds: string[];
-  }) {
+  async listAppointments(
+    scope: {
+      tenantId: string;
+      workspaceId: string;
+      clientPartyId?: string;
+      holdIds: string[];
+    },
+    tx?: TransactionContext
+  ) {
     if (!scope.holdIds.length) {
       return [];
     }
@@ -133,11 +136,11 @@ export class CoachingBookingHolds {
     if (!markers.length) {
       return [];
     }
-    const holds = await this.prisma.bookingHold.findMany({
+    const holds = await getPrismaClient(this.prisma, tx).bookingHold.findMany({
       where: {
         tenantId: scope.tenantId,
         workspaceId: scope.workspaceId,
-        bookedByPartyId: scope.clientPartyId,
+        ...(scope.clientPartyId === undefined ? {} : { bookedByPartyId: scope.clientPartyId }),
         id: { in: markers.map(({ key }) => key) },
       },
       select: {
@@ -151,7 +154,7 @@ export class CoachingBookingHolds {
           where: {
             tenantId: scope.tenantId,
             workspaceId: scope.workspaceId,
-            bookedByPartyId: scope.clientPartyId,
+            ...(scope.clientPartyId === undefined ? {} : { bookedByPartyId: scope.clientPartyId }),
           },
           select: { id: true, status: true, startAt: true, endAt: true },
         },

@@ -1,3 +1,4 @@
+import { mock } from "vitest-mock-extended";
 import {
   AcceptSignRequestUseCase,
   CreateSignRequestDraftUseCase,
@@ -121,7 +122,7 @@ export async function completeFixtureCeremony(
     requestAccess
   );
   const coaching = new NativeCoachingAgreements(
-    new PrismaCoachingEngagementRepositoryAdapter(db),
+    new PrismaCoachingEngagementRepositoryAdapter(db, mock()),
     createSignRequestDraft,
     sendSignRequest,
     {

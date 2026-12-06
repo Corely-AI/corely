@@ -16,15 +16,22 @@ interface PrepCheckoutQuery {
   getByEngagement(scope: EngagementScope, tx?: TransactionContext): Promise<PrepCheckout | null>;
 }
 
+type PrepHold = { startAt: Date; endAt: Date; confirmedBookingId: string | null };
+type PrepBooking = { id: string; startAt: Date; endAt: Date };
+
 interface PrepBookingQuery {
   get(
     scope: { tenantId: string; workspaceId: string; holdId: string },
     tx?: TransactionContext
-  ): Promise<{ startAt: Date; endAt: Date; confirmedBookingId: string | null } | null>;
+  ): Promise<PrepHold | null>;
   getConfirmedBooking(
     scope: { tenantId: string; workspaceId: string; holdId: string },
     tx?: TransactionContext
-  ): Promise<{ id: string; startAt: Date; endAt: Date } | null>;
+  ): Promise<PrepBooking | null>;
+  lockConfirmedAppointment(
+    scope: { tenantId: string; workspaceId: string; holdId: string },
+    tx: TransactionContext
+  ): Promise<{ hold: PrepHold; booking: PrepBooking } | null>;
 }
 
 interface PrepSessionRepository extends Pick<CoachingEngagementRepositoryPort, "findSessionById"> {
@@ -86,19 +93,30 @@ export class PaidCoachingPrepAccess {
       workspaceId: scope.workspaceId,
       holdId: checkout.bookingHoldId,
     };
-    const [booking, hold] = await Promise.all([
-      this.bookings.getConfirmedBooking(holdScope, tx),
-      this.bookings.get(holdScope, tx),
-    ]);
-    if (!booking || hold?.confirmedBookingId !== booking.id) {
+    const appointment = tx
+      ? await this.bookings.lockConfirmedAppointment(holdScope, tx)
+      : await this.readConfirmedAppointment(holdScope);
+    if (!appointment) {
       return { kind: "unavailable" } as const;
     }
     return {
       kind: "confirmed",
       config: checkout.prep,
-      appointment: { booking, hold },
+      appointment,
       clientEmail: checkout.clientEmail,
       coachUserId: checkout.coachUserId,
     } as const;
+  }
+
+  private async readConfirmedAppointment(scope: {
+    tenantId: string;
+    workspaceId: string;
+    holdId: string;
+  }) {
+    const [booking, hold] = await Promise.all([
+      this.bookings.getConfirmedBooking(scope),
+      this.bookings.get(scope),
+    ]);
+    return booking && hold?.confirmedBookingId === booking.id ? { booking, hold } : null;
   }
 }

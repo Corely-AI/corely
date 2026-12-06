@@ -10,6 +10,8 @@ import {
   CLOCK_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
   OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type UnitOfWorkPort,
   type OutboxPort,
   TRANSACTIONAL_IDEMPOTENCY_PORT,
   isErr,
@@ -55,7 +57,8 @@ export class StartPaidBookingCheckoutUseCase {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(ID_GENERATOR_TOKEN) private readonly ids: IdGeneratorPort,
     @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort,
-    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
   ) {}
 
   async execute(params: {
@@ -280,8 +283,29 @@ export class StartPaidBookingCheckoutUseCase {
       successUrl: receiptUrl.toString(),
       cancelUrl: receiptUrl.toString(),
     });
-    await this.checkoutPayments.recordBookingCheckoutSession(scope.tenantId, payment.id, result);
-    if (new Date(checkout.checkoutExpiresAt) <= this.clock.now()) {
+    const expiry = new Date(checkout.checkoutExpiresAt);
+    await this.uow.withinTransaction(async (tx) => {
+      await this.repository.lockInvoiceIssuance(
+        { ...scope, engagementId: prepared.engagementId },
+        tx
+      );
+      await this.checkoutPayments.recordBookingCheckoutSession(
+        scope.tenantId,
+        payment.id,
+        result,
+        tx
+      );
+      if (expiry <= this.clock.now()) {
+        await enqueuePaidBookingRecheck(
+          this.outbox,
+          { ...scope, engagementId: prepared.engagementId },
+          "checkout",
+          expiry,
+          tx
+        );
+      }
+    });
+    if (expiry <= this.clock.now()) {
       throw new ConflictException("The coaching checkout has expired");
     }
     return { ...prepared, checkoutUrl: result.checkoutUrl };

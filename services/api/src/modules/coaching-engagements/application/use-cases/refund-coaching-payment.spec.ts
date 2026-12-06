@@ -40,7 +40,12 @@ function fixture(contractStatus: "pending" | "failed" | "signed", canonical: boo
       provider: "stripe",
       providerPaymentRef: "payment-intent",
       amountCents: 8500,
+      checkoutCreatedAt: now,
+      capturedAt: now,
+      failedAt: null,
+      refundedAt: null,
       createdAt: now,
+      updatedAt: now,
     })
   );
   const payment = repo.findLatestPaymentByEngagement;
@@ -61,17 +66,19 @@ function fixture(contractStatus: "pending" | "failed" | "signed", canonical: boo
   const uow = mock<Dependencies["uow"]>();
   const tx = mock<Parameters<Parameters<Dependencies["uow"]["withinTransaction"]>[0]>[0]>();
   uow.withinTransaction.mockImplementation(async (fn) => fn(tx));
+  const outbox = mock<Dependencies["outbox"]>();
   const useCase = new RefundCoachingPaymentUseCase({
     repo,
     uow,
     checkouts,
     paymentProviders,
+    outbox,
     clock: { now: () => now },
     logger: mock(),
     audit: mock(),
     idGenerator: { newId: () => "event" },
   });
-  return { useCase, repo, provider, tx };
+  return { useCase, repo, provider, outbox, tx };
 }
 
 describe("manual coaching refund", () => {
@@ -96,6 +103,48 @@ describe("manual coaching refund", () => {
     expect(repo.createTimelineEntry).toHaveBeenCalledTimes(1);
   });
 
+  it("rejects a changed amount while reconciling a pending provider refund", async () => {
+    const { useCase, repo, provider } = fixture("signed", true);
+    provider.refundPayment
+      .mockResolvedValueOnce({
+        outcome: "pending",
+        refundRef: "partial",
+        refundedAmountCents: 3000,
+      })
+      .mockResolvedValue({ outcome: "succeeded", refundRef: "partial", refundedAmountCents: 3000 });
+    await expect(useCase.execute({ ...input, amountCents: 3000 }, context)).resolves.toMatchObject({
+      value: { payment: { status: "captured" } },
+    });
+    await expect(useCase.execute(input, context)).resolves.toMatchObject({
+      error: { message: "The provider refund amount differs from the requested amount" },
+    });
+    expect(repo.updatePayment).toHaveBeenCalledTimes(1);
+    expect(repo.createTimelineEntry).not.toHaveBeenCalled();
+    await expect(useCase.execute({ ...input, amountCents: 3000 }, context)).resolves.toMatchObject({
+      value: { payment: { status: "refunded", refundedAmountCents: 3000 } },
+    });
+  });
+
+  it("lets authorized staff requeue the full release refund without issuing a second provider refund", async () => {
+    const { useCase, outbox, provider, tx } = fixture("failed", true);
+    await expect(
+      useCase.execute(input, { ...context, userId: "unassigned" })
+    ).resolves.toMatchObject({ ok: false });
+    await expect(useCase.execute({ ...input, amountCents: 3000 }, context)).resolves.toMatchObject({
+      ok: false,
+    });
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+    await expect(useCase.execute(input, context)).resolves.toMatchObject({ ok: true });
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "coaching.booking.released.v1",
+        payload: expect.objectContaining({ paymentId: "payment" }),
+      }),
+      tx
+    );
+    expect(provider.refundPayment).not.toHaveBeenCalled();
+  });
+
   it("reports a rejected refund without marking the payment refunded", async () => {
     const { useCase, repo, provider, tx } = fixture("signed", true);
     provider.refundPayment.mockResolvedValueOnce({
@@ -114,17 +163,14 @@ describe("manual coaching refund", () => {
     );
   });
 
-  it.each(["pending", "failed"] as const)(
-    "leaves a %s canonical payment for the booking release workflow",
-    async (contractStatus) => {
-      const { useCase, repo, provider } = fixture(contractStatus, true);
-      expect(await useCase.execute(input, context)).toMatchObject({
-        error: { message: "Refunds for unconfirmed paid bookings follow the Booking policy." },
-      });
-      expect(repo.updatePayment).not.toHaveBeenCalled();
-      expect(provider.refundPayment).not.toHaveBeenCalled();
-    }
-  );
+  it("leaves a pending canonical payment for the booking release workflow", async () => {
+    const { useCase, repo, provider } = fixture("pending", true);
+    expect(await useCase.execute(input, context)).toMatchObject({
+      error: { message: "Refunds for unconfirmed paid bookings follow the Booking policy." },
+    });
+    expect(repo.updatePayment).not.toHaveBeenCalled();
+    expect(provider.refundPayment).not.toHaveBeenCalled();
+  });
 
   it.each([
     { contractStatus: "pending", canonical: false },

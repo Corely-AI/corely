@@ -90,13 +90,24 @@ export class OutboxRepository {
     }));
   }
 
-  async nextPendingAt(): Promise<Date | null> {
-    const next = await this.prisma.outboxEvent.findFirst({
-      where: { status: "PENDING" },
-      orderBy: { availableAt: "asc" },
-      select: { availableAt: true },
-    });
-    return next?.availableAt ?? null;
+  async nextClaimableAt(): Promise<Date | null> {
+    const [pending, processing] = await Promise.all([
+      this.prisma.outboxEvent.findFirst({
+        where: { status: "PENDING" },
+        orderBy: { availableAt: "asc" },
+        select: { availableAt: true },
+      }),
+      this.prisma.outboxEvent.findFirst({
+        where: { status: "PROCESSING", lockedUntil: { not: null } },
+        orderBy: { lockedUntil: "asc" },
+        select: { lockedUntil: true },
+      }),
+    ]);
+    const lease = processing?.lockedUntil;
+    if (lease && (!pending || lease < pending.availableAt)) {
+      return lease;
+    }
+    return pending?.availableAt ?? null;
   }
 
   async claimPending(options: OutboxClaimOptions) {

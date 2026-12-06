@@ -99,7 +99,10 @@ export class ClientDocumentBundle {
     await this.grants.withLock(scope, async (tx) => {
       const state = grantState(await this.grants.get(scope, tx));
       if (state.pending?.hash === delivery.hash) {
-        const active = grantSchema.parse(delivery);
+        const active = grantSchema.parse({
+          ...delivery,
+          expiresAt: this.clock.now().getTime() + grantDurationMs,
+        });
         await this.grants.save(scope, state.rate ? { active, rate: state.rate } : { active }, tx);
       }
     });

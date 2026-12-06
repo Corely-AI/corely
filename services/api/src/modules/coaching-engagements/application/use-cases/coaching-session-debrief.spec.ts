@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { type TransactionContext } from "@corely/kernel";
 import { CompleteCoachingSessionUseCase } from "./complete-coaching-session.usecase";
+import { SubmitCoachingPrepFormUseCase } from "./submit-coaching-prep-form.usecase";
 import { SubmitCoachingDebriefUseCase } from "./submit-coaching-debrief.usecase";
 import type { CoachingSessionRecord } from "../../domain/coaching.types";
 import type { CoachingArtifactService } from "../../infrastructure/documents/coaching-artifact.service";
@@ -51,6 +52,7 @@ function setup() {
     lockSession: vi.fn(),
     findSessionById: vi.fn().mockResolvedValue(session),
     findSessionByDebriefTokenHash: vi.fn().mockResolvedValue(session),
+    findSessionByPrepTokenHash: vi.fn().mockResolvedValue(session),
     updateSession: vi.fn(),
     updateEngagement: vi.fn(),
     createTimelineEntry: vi.fn(),
@@ -155,6 +157,70 @@ describe("coaching session and debrief", () => {
     );
     expect(privateStorage.set).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "uses the current booking and rechecks the clock after staging, when the session has started: %s",
+    async (startsDuringUpload) => {
+      const { session, deps, persist } = setup();
+      const rescheduled = {
+        startAt: new Date("2026-12-06T10:00:00Z"),
+        endAt: new Date("2026-12-06T10:45:00Z"),
+      };
+      let time = new Date("2026-12-06T09:30:00Z");
+      const artifactService = {
+        withStagedPdfArtifact: vi.fn<CoachingArtifactService["withStagedPdfArtifact"]>(
+          async (_input, submit) => {
+            if (startsDuringUpload) {
+              time = rescheduled.startAt;
+            }
+            return submit({ documentId: "prep-document", persist });
+          }
+        ),
+      };
+      const prepAccess = {
+        lock: vi.fn(),
+        resolve: vi.fn().mockResolvedValue({
+          kind: "confirmed",
+          appointment: { hold: session, booking: rescheduled },
+          config: { template: { questions: [] } },
+        }),
+      };
+      const useCase = new SubmitCoachingPrepFormUseCase({
+        ...deps,
+        prepAccess,
+        artifactService,
+        clock: { now: () => time },
+      } as unknown as ConstructorParameters<typeof SubmitCoachingPrepFormUseCase>[0]);
+      const result = await useCase.execute(
+        { sessionId: session.id, token: "token", answers: {} },
+        ctx
+      );
+      expect(artifactService.withStagedPdfArtifact).toHaveBeenCalledOnce();
+      expect(result.ok).toBe(!startsDuringUpload);
+      expect(persist).toHaveBeenCalledTimes(startsDuringUpload ? 0 : 1);
+      expect(deps.repo.updateSession).toHaveBeenCalledTimes(startsDuringUpload ? 0 : 1);
+    }
+  );
+
+  it("keeps the effective interval when a rescheduled session is completed", async () => {
+    const { session, deps } = setup();
+    const times = {
+      startAt: new Date("2026-12-05T10:00:00Z"),
+      endAt: new Date("2026-12-05T10:45:00Z"),
+    };
+    deps.checkouts.getByEngagement.mockResolvedValue({ bookingHoldId: "hold" });
+    deps.bookings.lockConfirmedAppointment.mockResolvedValue({ hold: session, booking: times });
+    const useCase = new CompleteCoachingSessionUseCase(
+      deps as unknown as ConstructorParameters<typeof CompleteCoachingSessionUseCase>[0]
+    );
+    await expect(useCase.execute({ sessionId: session.id }, ctx)).resolves.toMatchObject({
+      ok: true,
+    });
+    expect(deps.repo.updateSession).toHaveBeenCalledWith(
+      expect.objectContaining({ ...times, status: "completed" }),
+      tx
+    );
   });
 
   it("validates the questionnaire and accepts one final submission", async () => {

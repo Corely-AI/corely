@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { PrismaService } from "@corely/data";
+import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { mock } from "vitest-mock-extended";
+import { CoachingBookingHolds } from "../../booking/public";
+import { PrismaCoachingEngagementRepositoryAdapter } from "./persist/prisma-coaching-engagement-repository.adapter";
 import { CoachingPrepQueueQuery } from "./prisma-coaching-prep-queue.query";
 import { coachingBookingCheckoutNamespace } from "./persist/coaching-booking-checkout.store";
 
@@ -10,7 +13,7 @@ const enabled = Boolean(
 );
 
 it.skipIf(!enabled)(
-  "queues due legacy forms and paid snapshots while dropping expired paid forms",
+  "uses canonical appointment times for preparation and coach conflicts",
   async () => {
     process.env.DATABASE_URL = databaseUrl;
     const prisma = new PrismaService();
@@ -20,7 +23,13 @@ it.skipIf(!enabled)(
     const template = { title: { en: "Preparation" }, questions: [] };
     const id = () => randomUUID();
 
-    async function create(minutesFromNow: number, prepHours: number | null, paid = false) {
+    async function create(
+      minutesFromNow: number,
+      prepHours: number | null,
+      canonicalMinutes?: number
+    ) {
+      const paid = canonicalMinutes !== undefined;
+      const coachUserId = id();
       const offerId = id();
       const engagementId = id();
       const sessionId = id();
@@ -45,7 +54,7 @@ it.skipIf(!enabled)(
           workspaceId,
           offerId,
           clientPartyId: id(),
-          coachUserId: id(),
+          coachUserId,
           paymentStatus: "captured",
           contractStatus: "signed",
         },
@@ -60,7 +69,42 @@ it.skipIf(!enabled)(
           endAt: new Date(startAt.getTime() + 45 * 60_000),
         },
       });
-      if (paid) {
+      if (canonicalMinutes !== undefined) {
+        const bookingId = id();
+        const holdId = id();
+        const canonicalStart = new Date(now.getTime() + canonicalMinutes * 60_000);
+        await prisma.bookingHold.create({
+          data: {
+            id: holdId,
+            tenantId,
+            workspaceId,
+            status: "CONFIRMED",
+            confirmedBookingId: bookingId,
+            startAt,
+            endAt: new Date(startAt.getTime() + 45 * 60_000),
+            expiresAt: now,
+          },
+        });
+        await prisma.booking.create({
+          data: {
+            id: bookingId,
+            tenantId,
+            workspaceId,
+            holdId,
+            status: "CONFIRMED",
+            startAt: canonicalStart,
+            endAt: new Date(canonicalStart.getTime() + 45 * 60_000),
+          },
+        });
+        await prisma.extKv.create({
+          data: {
+            tenantId,
+            moduleId: "booking",
+            scope: "workspace:" + workspaceId + ":coaching-holds",
+            key: holdId,
+            value: true,
+          },
+        });
         const { moduleId, scopePrefix, scopeSuffix } = coachingBookingCheckoutNamespace;
         await prisma.extKv.create({
           data: {
@@ -68,29 +112,57 @@ it.skipIf(!enabled)(
             moduleId,
             scope: scopePrefix + workspaceId + scopeSuffix,
             key: engagementId,
-            value: { prep: { template, hoursBeforeSession: 2 } },
+            value: { bookingHoldId: holdId, prep: { template, hoursBeforeSession: 2 } },
           },
         });
       }
-      return sessionId;
+      return { sessionId, coachUserId, startAt };
     }
 
     try {
-      await create(-30, 2, true);
+      await create(-30, 2, -30);
       const legacyNull = await create(-10, null);
       const legacyZero = await create(0, 0);
-      const snapshotOnly = await create(60, null, true);
+      await create(60, null, 180);
       await create(90, 0);
-      await create(180, 8, true);
-      const queue = await new CoachingPrepQueueQuery(prisma).list(3, now);
+      const rescheduled = await create(180, 8, 60);
+      const booking = new CoachingBookingHolds(
+        prisma,
+        new PrismaExtKvAdapter(prisma),
+        mock(),
+        { now: () => now },
+        mock()
+      );
+      const queue = await new CoachingPrepQueueQuery(prisma, booking).list(4, now);
       expect(queue).toEqual(
-        [legacyNull, legacyZero, snapshotOnly].map((sessionId) => ({
+        [legacyNull, legacyZero, rescheduled].map(({ sessionId }) => ({
           id: sessionId,
           tenantId,
           workspaceId,
         }))
       );
+      const repo = new PrismaCoachingEngagementRepositoryAdapter(prisma, booking);
+      const oneMinuteAfter = (date: Date) => new Date(date.getTime() + 60_000);
+      const currentStart = new Date(now.getTime() + 60 * 60_000);
+      await expect(
+        repo.hasCoachSessionConflict(
+          tenantId,
+          rescheduled.coachUserId,
+          rescheduled.startAt,
+          oneMinuteAfter(rescheduled.startAt)
+        )
+      ).resolves.toBe(false);
+      await expect(
+        repo.hasCoachSessionConflict(
+          tenantId,
+          rescheduled.coachUserId,
+          currentStart,
+          oneMinuteAfter(currentStart)
+        )
+      ).resolves.toBe(true);
     } finally {
+      await prisma.booking.deleteMany({ where: { tenantId } });
+      await prisma.bookingHold.deleteMany({ where: { tenantId } });
       await prisma.extKv.deleteMany({ where: { tenantId } });
       await prisma.coachingSession.deleteMany({ where: { tenantId } });
       await prisma.coachingEngagement.deleteMany({ where: { tenantId } });

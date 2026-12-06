@@ -19,7 +19,7 @@ let client: CloudTasksClient | null = null;
 let queueInitPromise: Promise<void> | null = null;
 
 export async function scheduleOutboxDispatch(input: OutboxDispatchInput = {}): Promise<boolean> {
-  if (resolveDispatchDriver() !== "cloudtasks") {
+  if (!isCloudTasksOutboxDispatchEnabled()) {
     return false;
   }
 
@@ -58,7 +58,11 @@ export async function scheduleOutboxDispatch(input: OutboxDispatchInput = {}): P
         url: targetUrl,
         headers: {
           "Content-Type": "application/json",
-          ...(config.serviceToken ? { "x-service-token": config.serviceToken } : {}),
+          ...(config.serviceToken
+            ? { "x-service-token": config.serviceToken }
+            : config.workerKey
+              ? { "x-worker-key": config.workerKey }
+              : {}),
         },
         body: Buffer.from(
           JSON.stringify(checkpoint ? { wakeAt: new Date(requestedAt).toISOString() } : {})
@@ -94,12 +98,12 @@ export async function scheduleOutboxDispatch(input: OutboxDispatchInput = {}): P
   }
 }
 
-function resolveDispatchDriver(): string {
+export function isCloudTasksOutboxDispatchEnabled(): boolean {
   return (
-    process.env.OUTBOX_DISPATCH_DRIVER ??
-    process.env.OUTBOX_DELIVERY_DRIVER ??
-    process.env.JOB_SCHEDULER_DRIVER ??
-    "disabled"
+    (process.env.OUTBOX_DISPATCH_DRIVER ??
+      process.env.OUTBOX_DELIVERY_DRIVER ??
+      process.env.JOB_SCHEDULER_DRIVER ??
+      "disabled") === "cloudtasks"
   );
 }
 
@@ -108,6 +112,7 @@ function readConfig(): {
   queuePath: string;
   serviceAccountEmail?: string;
   serviceToken?: string;
+  workerKey?: string;
   bucketMs: number;
   locationPath: string;
   queueName: string;
@@ -126,6 +131,7 @@ function readConfig(): {
   const tasksClient = getClient();
   const serviceAccountEmail = process.env.CLOUD_TASKS_INVOKER_SERVICE_ACCOUNT_EMAIL;
   const serviceToken = process.env.WORKER_API_SERVICE_TOKEN;
+  const workerKey = process.env.INTERNAL_WORKER_KEY;
 
   return {
     apiBaseUrl,
@@ -137,6 +143,7 @@ function readConfig(): {
     location,
     ...(serviceAccountEmail ? { serviceAccountEmail } : {}),
     ...(serviceToken ? { serviceToken } : {}),
+    ...(workerKey ? { workerKey } : {}),
   };
 }
 

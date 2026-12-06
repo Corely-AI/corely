@@ -13,6 +13,7 @@ import { BillingWorkerModule as BackgroundBillingModule } from "./runtime/module
 import { CoachingWorkerModule as BackgroundCoachingModule } from "./runtime/modules/coaching/coaching-worker.module";
 import { BackgroundInternalController } from "./background-internal.controller";
 import { OutboxDrainController } from "./outbox-drain.controller";
+import { DrainOutboxUseCase } from "./application/drain-outbox.usecase";
 import { BackgroundInternalGuard } from "./background-internal.guard";
 
 @Module({
@@ -31,6 +32,6 @@ import { BackgroundInternalGuard } from "./background-internal.guard";
     OutboxDrainController,
     RecurringTasksInternalController,
   ],
-  providers: [BackgroundInternalGuard, RecurringTasksInternalGuard],
+  providers: [BackgroundInternalGuard, RecurringTasksInternalGuard, DrainOutboxUseCase],
 })
 export class BackgroundModule {}

@@ -43,6 +43,8 @@ export interface CoachingPaymentProviderPort {
     checkoutUrl: string;
   }>;
 
+  closeCheckoutSession(checkoutSessionId: string): Promise<void>;
+
   refundPayment(input: {
     paymentRef: string;
     amountCents?: number;

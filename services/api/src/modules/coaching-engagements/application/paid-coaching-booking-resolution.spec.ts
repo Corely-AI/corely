@@ -163,6 +163,38 @@ describe("paid booking workflow", () => {
     expect(outbox.enqueue).not.toHaveBeenCalled();
   });
 
+  it("retries closing the provider checkout before cancelling the expired booking", async () => {
+    const { service, repo, engagement, holds, payment, providers, tx } = fixture();
+    engagement.paymentStatus = "pending";
+    payment.status = "pending";
+    payment.providerCheckoutSessionId = "stripe-checkout";
+    payment.providerCheckoutUrl = "https://checkout.example.test";
+    repo.findSessionById.mockResolvedValue(
+      mock<CoachingSessionRecord>({
+        id: "session",
+        engagementId: scope.engagementId,
+        status: "scheduled",
+      })
+    );
+    const provider = mock<ReturnType<Deps[10]["get"]>>();
+    provider.closeCheckoutSession.mockRejectedValueOnce(new Error("Provider unavailable"));
+    providers.get.mockReturnValue(provider);
+
+    await expect(service.resolve(scope)).rejects.toThrow("Provider unavailable");
+    expect(holds.cancel).not.toHaveBeenCalled();
+    await service.resolve(scope);
+    expect(provider.closeCheckoutSession).toHaveBeenLastCalledWith("stripe-checkout");
+    expect(repo.updatePayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "pending",
+        providerCheckoutUrl: null,
+        providerCheckoutSessionId: "stripe-checkout",
+      }),
+      tx
+    );
+    expect(holds.cancel).toHaveBeenCalledWith(holdScope, tx);
+  });
+
   it("releases a captured reservation that can no longer send an agreement", async () => {
     const { service, repo, outbox } = fixture();
     repo.findPaidBookingAgreement.mockResolvedValue(null);

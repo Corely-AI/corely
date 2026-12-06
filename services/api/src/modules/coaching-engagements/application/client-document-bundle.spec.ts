@@ -14,7 +14,7 @@ const grant = {
   expiresAt: now.getTime() + 1,
 };
 
-async function fixture(savedGrant = grant) {
+async function fixture(savedGrant = grant, clock = { now: () => now }) {
   const document = await PDFDocument.create();
   document.addPage();
   const bytes = Buffer.from(await document.save());
@@ -79,7 +79,7 @@ async function fixture(savedGrant = grant) {
     invoices as unknown as Dependencies[4],
     invoice as unknown as Dependencies[5],
     agreement as unknown as Dependencies[6],
-    { now: () => now },
+    clock,
     email
   );
   return { bundle, documents, invoice, agreement, session, storage, email };
@@ -137,6 +137,21 @@ describe("client document allowlist", () => {
     expect(active.rate.count).toBe(1);
     await expect(bundle.list(scope, issuedToken)).resolves.toContain("preparation");
     await expect(bundle.list(scope, token)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("starts the grant lifetime after email delivery finishes", async () => {
+    let time = now;
+    const { bundle, email } = await fixture(grant, { now: () => time });
+    email.sendEmail.mockImplementation(async () => {
+      time = new Date(now.getTime() + 31 * 60_000);
+    });
+    await bundle.sendLink(
+      scope,
+      "client@example.test",
+      new URL("https://example.test/booking/documents")
+    );
+    const issuedToken = email.sendEmail.mock.calls[0][0].text.split("#").at(-1);
+    await expect(bundle.list(scope, issuedToken)).resolves.toContain("preparation");
   });
 
   it("uses the current submitted document, skipping staff notes and an invoice belonging to another client", async () => {

@@ -66,12 +66,22 @@ export class FakeStripeCoachingPaymentProviderAdapter
     };
   }
 
+  async closeCheckoutSession(_checkoutSessionId: string): Promise<void> {}
+
   async refundPayment(input: {
     paymentRef: string;
     amountCents?: number;
     reason?: string;
     idempotencyKey?: string;
+    refundRef?: string;
   }): Promise<{ refundRef: string; refundedAmountCents: number | null; outcome: "succeeded" }> {
+    if (input.refundRef) {
+      const existing = this.refunds.get(input.refundRef);
+      if (!existing) {
+        throw new Error("Unrecognized fake Stripe refund reference");
+      }
+      return existing;
+    }
     const replay = input.idempotencyKey ? this.refunds.get(input.idempotencyKey) : undefined;
     if (replay) {
       return replay;
@@ -82,6 +92,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
       refundedAmountCents: input.amountCents ?? null,
       outcome: "succeeded" as const,
     };
+    this.refunds.set(refund.refundRef, refund);
     if (input.idempotencyKey) {
       this.refunds.set(input.idempotencyKey, refund);
     }

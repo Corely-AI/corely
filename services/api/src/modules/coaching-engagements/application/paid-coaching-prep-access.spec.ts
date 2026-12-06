@@ -33,7 +33,11 @@ function fixture() {
     .mockResolvedValue({ path: "https://documents.example.test/document" });
   const service = new PaidCoachingPrepAccess(
     { getByEngagement },
-    { getConfirmedBooking, get: vi.fn().mockResolvedValue({ confirmedBookingId: "booking" }) },
+    {
+      getConfirmedBooking,
+      get: vi.fn().mockResolvedValue({ confirmedBookingId: "booking" }),
+      lockConfirmedAppointment: vi.fn(),
+    },
     { findSessionById, lockInvoiceIssuance: vi.fn() },
     { createSignedDownloadAttachment }
   );
@@ -51,14 +55,11 @@ describe("paid coaching preparation access", () => {
     const { service, getByEngagement, getConfirmedBooking } = fixture();
     expect(await service.resolve(scope)).toMatchObject({ kind: "confirmed", config });
     expect(getByEngagement).toHaveBeenCalledWith(scope, undefined);
-    expect(getConfirmedBooking).toHaveBeenCalledWith(
-      {
-        tenantId: scope.tenantId,
-        workspaceId: scope.workspaceId,
-        holdId: "hold",
-      },
-      undefined
-    );
+    expect(getConfirmedBooking).toHaveBeenCalledWith({
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      holdId: "hold",
+    });
     getConfirmedBooking.mockResolvedValue(null);
     expect(await service.resolve(scope)).toEqual({ kind: "unavailable" });
   });

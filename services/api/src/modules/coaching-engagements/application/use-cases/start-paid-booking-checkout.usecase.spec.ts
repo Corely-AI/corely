@@ -108,7 +108,8 @@ describe("paid coaching checkout deadline", () => {
       { now: () => now },
       ids,
       commands,
-      outbox
+      outbox,
+      mock()
     );
     const request = {
       scope,

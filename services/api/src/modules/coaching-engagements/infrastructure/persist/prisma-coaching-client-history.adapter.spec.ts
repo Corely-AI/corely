@@ -163,6 +163,28 @@ describe("coaching client history", () => {
     });
   });
 
+  it.each(["CONFIRMED", "CANCELLED"] as const)(
+    "keeps completed sessions at their recorded time after a %s Booking change",
+    async (status) => {
+      const { history, findMany, getByEngagements, listAppointments } = setup();
+      findMany.mockResolvedValue([{ ...next, status: "completed" }]);
+      getByEngagements.mockResolvedValue(new Map([[next.engagement.id, checkout]]));
+      listAppointments.mockResolvedValue([{ ...hold, booking: { ...hold.booking, status } }]);
+      expect(await history.execute("party", 1, context)).toMatchObject({
+        value: {
+          nextAppointment: null,
+          appointments: [
+            {
+              status: "completed",
+              startAt: next.startAt.toISOString(),
+              endAt: next.endAt.toISOString(),
+            },
+          ],
+        },
+      });
+    }
+  );
+
   it("shows a full refund on a still-confirmed appointment independently of engagement state", async () => {
     const { history, findMany, getByEngagements, listAppointments } = setup();
     const payment = {

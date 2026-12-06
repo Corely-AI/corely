@@ -11,9 +11,10 @@ export class CoachingBookingPaymentStore {
   async recordBookingCheckoutSession(
     tenantId: string,
     paymentId: string,
-    checkout: { checkoutSessionId: string; checkoutUrl: string }
+    checkout: { checkoutSessionId: string; checkoutUrl: string },
+    tx?: TransactionContext
   ) {
-    await this.prisma.coachingPayment.updateMany({
+    await getPrismaClient(this.prisma, tx).coachingPayment.updateMany({
       where: { id: paymentId, tenantId, status: "pending", providerCheckoutSessionId: null },
       data: {
         providerCheckoutSessionId: checkout.checkoutSessionId,

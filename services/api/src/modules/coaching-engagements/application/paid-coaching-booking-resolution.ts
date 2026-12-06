@@ -120,6 +120,15 @@ export class PaidCoachingBookingResolution {
           payment.workspaceId === workspaceId &&
           payment.sessionId
         ) {
+          if (payment.providerCheckoutSessionId && payment.providerCheckoutUrl) {
+            await this.providers
+              .get(payment.provider)
+              .closeCheckoutSession(payment.providerCheckoutSessionId);
+            await this.repo.updatePayment(
+              { ...payment, providerCheckoutUrl: null, updatedAt: this.clock.now() },
+              tx
+            );
+          }
           const session = await this.repo.findSessionById(
             tenantId,
             workspaceId,
@@ -134,7 +143,7 @@ export class PaidCoachingBookingResolution {
             );
           }
         }
-        // Keep the provider payment open for a late capture or refund, even if checkout creation timed out.
+        // Late capture webhooks can still reconcile this pending payment.
         return;
       }
       if (
@@ -373,6 +382,10 @@ export class PaidCoachingBookingResolution {
         }
         throw error;
       });
+    if (refund.refundedAmountCents !== payment.amountCents) {
+      await this.updateRefundAttention(scope, payment, "refund_needs_attention");
+      throw new Error("Coaching release refund amount differs from captured payment");
+    }
     if (refund.outcome === "failed" || refund.outcome === "pending") {
       const status = refund.outcome === "failed" ? "refund_failed" : "refund_requested";
       await this.updateRefundAttention(scope, payment, status, refund.refundRef);
@@ -390,7 +403,7 @@ export class PaidCoachingBookingResolution {
         current,
         {
           refundRef: refund.refundRef,
-          amountCents: refund.refundedAmountCents ?? current.amountCents,
+          amountCents: payment.amountCents,
         },
         engagement,
         tx

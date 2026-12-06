@@ -28,6 +28,7 @@ describe("outbox Cloud Tasks wakeups", () => {
     vi.stubEnv("CLOUD_TASKS_QUEUE_NAME", "existing-queue");
     vi.stubEnv("API_BASE_URL", "https://api.example.test");
     vi.stubEnv("WORKER_API_SERVICE_TOKEN", "test-worker-token");
+    vi.stubEnv("INTERNAL_WORKER_KEY", "test-worker-key");
     vi.stubEnv("OUTBOX_DISPATCH_DELAY_MS", "3000");
     vi.stubEnv("OUTBOX_DISPATCH_BUCKET_MS", "5000");
     vi.useFakeTimers();
@@ -58,6 +59,16 @@ describe("outbox Cloud Tasks wakeups", () => {
       },
     });
     expect(first.task.name).toBe(second.task.name);
+    expect(first.task.httpRequest.headers).not.toHaveProperty("x-worker-key");
+  });
+
+  it("authenticates with the worker key when a service token is unavailable", async () => {
+    vi.stubEnv("WORKER_API_SERVICE_TOKEN", "");
+    await expect(scheduleOutboxDispatch({ outboxOnly: true })).resolves.toBe(true);
+    expect(createTask.mock.calls[0][0].task.httpRequest.headers).toEqual({
+      "Content-Type": "application/json",
+      "x-worker-key": "test-worker-key",
+    });
   });
 
   it("checkpoints a far-future deadline and schedules the remaining delay when it enters the horizon", async () => {

@@ -148,7 +148,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       return;
     }
 
-    await this.ensureInvoiceIssued({
+    const invoiceId = await this.ensureInvoiceIssued({
       event,
       payload,
       engagement,
@@ -198,7 +198,7 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
       tenantId: event.tenantId,
       workspaceId: payload.workspaceId,
       correlationId: event.correlationId,
-      engagement,
+      engagement: { ...engagement, invoiceId },
       session,
     });
 
@@ -418,5 +418,6 @@ export class CoachingPaymentCapturedHandler implements EventHandler {
         },
       });
     }
+    return invoice.id;
   }
 }

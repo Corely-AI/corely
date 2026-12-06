@@ -75,7 +75,10 @@ function mapAppointment(
   const { engagement } = appointment;
   const { hold } = refs;
   const booking = hold?.booking;
-  const times = booking && hold ? coachingSessionTimes(appointment, hold, booking) : appointment;
+  const times =
+    appointment.status !== "completed" && booking && hold
+      ? coachingSessionTimes(appointment, hold, booking)
+      : appointment;
   const matchingPayments = engagement.payments.filter(
     (payment) => payment.tenantId === scope.tenantId && payment.workspaceId === scope.workspaceId
   );
@@ -86,7 +89,9 @@ function mapAppointment(
     payment && payment.amountCents > 0 && payment.refundedAmountCents >= payment.amountCents
   );
   let status: CoachingClientAppointment["status"] = "confirmed";
-  if (
+  if (appointment.status === "completed") {
+    status = "completed";
+  } else if (
     appointment.status === "cancelled" ||
     (refs.hasCheckout && !hold) ||
     hold?.status === "CANCELLED" ||
@@ -96,7 +101,7 @@ function mapAppointment(
       (!booking || !["CONFIRMED", "COMPLETED"].includes(booking.status)))
   ) {
     status = "released";
-  } else if (appointment.status === "completed" || booking?.status === "COMPLETED") {
+  } else if (booking?.status === "COMPLETED") {
     status = "completed";
   } else if (refs.hold?.status === "CONFIRMED") {
     status = refs.prepRequired

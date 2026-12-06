@@ -1,19 +1,16 @@
 import { EnvService } from "@corely/config";
-import { OutboxRepository, scheduleOutboxDispatch } from "@corely/data";
 import {
   BadRequestException,
   Body,
   Controller,
-  Logger,
   Post,
   ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { BackgroundInternalGuard } from "./background-internal.guard";
-import { OutboxPollerService } from "./runtime/modules/outbox/outbox-poller.service";
+import { DrainOutboxUseCase } from "./application/drain-outbox.usecase";
 
 const drainInput = z.object({
   limit: z.number().int().min(1).max(100).default(50),
@@ -23,12 +20,9 @@ const drainInput = z.object({
 @Controller("internal/background/outbox")
 @UseGuards(BackgroundInternalGuard)
 export class OutboxDrainController {
-  private readonly logger = new Logger(OutboxDrainController.name);
-
   constructor(
     private readonly env: EnvService,
-    private readonly outbox: OutboxPollerService,
-    private readonly repository: OutboxRepository
+    private readonly useCase: DrainOutboxUseCase
   ) {}
 
   @Post("drain")
@@ -40,30 +34,12 @@ export class OutboxDrainController {
     if (!input.success) {
       throw new BadRequestException("Invalid outbox drain request");
     }
-    const startedAt = new Date();
-    const wakeAt = input.data.wakeAt ? new Date(input.data.wakeAt) : null;
-    if (wakeAt && wakeAt > startedAt) {
-      if (!(await scheduleOutboxDispatch({ outboxOnly: true, runAt: wakeAt }))) {
-        throw new ServiceUnavailableException("Could not schedule the next outbox wakeup");
-      }
-      return { rescheduled: true };
-    }
-
-    const report = await this.outbox.run({
-      runId: `outbox-drain-${randomUUID()}`,
-      startedAt,
-      budgets: {
-        overallMaxMs: 120_000,
-        perRunnerMaxMs: 120_000,
-        perRunnerMaxItems: input.data.limit,
-      },
-      logger: this.logger,
-    });
-    const now = new Date();
-    const next = await this.repository.nextPendingAt();
-    if (next && (next <= now || report.errorCount > 0)) {
-      // The local catch-up command can recover these rows when Cloud Tasks is disabled.
-      await scheduleOutboxDispatch({ outboxOnly: true, runAt: next });
+    const report = await this.useCase.execute(
+      input.data.limit,
+      input.data.wakeAt ? new Date(input.data.wakeAt) : undefined
+    );
+    if (!report) {
+      throw new ServiceUnavailableException("Could not schedule the next outbox wakeup");
     }
     return report;
   }

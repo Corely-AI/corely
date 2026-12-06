@@ -89,7 +89,7 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
         { tenantId, workspaceId, engagementId: session.engagement.id },
         tx
       );
-      let startAt = session.startAt;
+      let times = { startAt: session.startAt, endAt: session.endAt };
       if (checkout) {
         const appointment = await this.deps.bookings.lockConfirmedAppointment(
           { tenantId, workspaceId, holdId: checkout.bookingHoldId },
@@ -98,13 +98,15 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
         if (!appointment) {
           return err(new ConflictError("Only confirmed scheduled sessions can be completed"));
         }
-        startAt = coachingSessionTimes(session, appointment.hold, appointment.booking).startAt;
+        times = coachingSessionTimes(session, appointment.hold, appointment.booking);
       }
       const now = this.deps.clock.now();
-      if (startAt > now) {
+      if (times.startAt > now) {
         return err(new ConflictError("The scheduled session has not started"));
       }
       const previousStatus = session.engagement.status;
+      session.startAt = times.startAt;
+      session.endAt = times.endAt;
       session.status = "completed";
       session.completedAt = now;
       session.updatedAt = now;
