@@ -74,6 +74,20 @@ async function fixture(savedGrant = grant) {
 }
 
 describe("client document allowlist", () => {
+  it("downloads an individual document without depending on other artifacts", async () => {
+    const { bundle, documents, agreement } = await fixture();
+    agreement.read.mockRejectedValue(new Error("Sign storage is unavailable"));
+
+    await expect(bundle.download(scope, token, "preparation")).resolves.toMatchObject({
+      filename: "preparation-answers.pdf",
+    });
+    expect(agreement.read).not.toHaveBeenCalled();
+    expect(documents.proxyDownload.execute).toHaveBeenCalledExactlyOnceWith(
+      { documentId: "prep" },
+      scope
+    );
+  });
+
   it("uses the current submitted document, skipping staff notes and an invoice belonging to another client", async () => {
     const { bundle, documents, invoice, session } = await fixture();
     const first = await bundle.download(scope, token, "bundle");

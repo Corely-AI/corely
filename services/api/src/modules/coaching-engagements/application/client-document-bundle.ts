@@ -24,6 +24,7 @@ const grantSchema = z.object({
 });
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const grantDurationMs = 30 * 60_000;
+const allKinds = ["invoice", "agreement", "preparation", "debrief"] as const;
 
 @Injectable()
 export class ClientDocumentBundle {
@@ -79,7 +80,7 @@ export class ClientDocumentBundle {
   }
 
   async download(scope: BookingScope, token: string, kind: ClientPdfKind | "bundle") {
-    const files = await this.available(scope, token);
+    const files = await this.available(scope, token, kind === "bundle" ? allKinds : [kind]);
     if (kind === "bundle" && files.length) {
       return {
         bytes: await combineCoachingPdfs(files),
@@ -93,7 +94,11 @@ export class ClientDocumentBundle {
     return { bytes: document.bytes, filename: clientPdfNames[document.kind] };
   }
 
-  private async available(scope: BookingScope, token: string) {
+  private async available(
+    scope: BookingScope,
+    token: string,
+    kinds: readonly ClientPdfKind[] = allKinds
+  ) {
     const [entry, checkout, engagement] = await Promise.all([
       this.storage.get(this.grantKey(scope)),
       this.checkout.getByEngagement(scope),
@@ -112,26 +117,31 @@ export class ClientDocumentBundle {
       throw new NotFoundException("This document link is unavailable. Request a fresh link.");
     }
 
+    const session =
+      kinds.includes("preparation") || kinds.includes("debrief")
+        ? this.findBookedSession(scope)
+        : Promise.resolve(undefined);
+    const partyId = grant.data.partyId;
+    const read = {
+      invoice: () => this.readInvoice(scope, engagement.invoiceId, partyId),
+      agreement: () => this.agreement.read(scope),
+      preparation: async () => this.readSubmission(scope, (await session)?.prepDocumentId),
+      debrief: async () => this.readSubmission(scope, (await session)?.debriefDocumentId),
+    };
+    const candidates = await Promise.all(
+      kinds.map(async (kind) => ({ kind, bytes: await read[kind]() }))
+    );
+    return candidates.flatMap(({ kind, bytes }) => (bytes ? [{ kind, bytes }] : []));
+  }
+
+  private async findBookedSession(scope: BookingScope) {
     const sessions = await this.coaching.listSessions(
       scope.tenantId,
       scope.workspaceId,
       { engagementId: scope.engagementId },
       { page: 1, pageSize: 1 }
     );
-    const session = sessions.total === 1 ? sessions.items[0] : undefined;
-    const [invoice, agreement, preparation, debrief] = await Promise.all([
-      this.readInvoice(scope, engagement.invoiceId, grant.data.partyId),
-      this.agreement.read(scope),
-      this.readSubmission(scope, session?.prepDocumentId),
-      this.readSubmission(scope, session?.debriefDocumentId),
-    ]);
-    const candidates = [
-      { kind: "invoice", bytes: invoice },
-      { kind: "agreement", bytes: agreement },
-      { kind: "preparation", bytes: preparation },
-      { kind: "debrief", bytes: debrief },
-    ] as const;
-    return candidates.flatMap(({ kind, bytes }) => (bytes ? [{ kind, bytes }] : []));
+    return sessions.total === 1 ? sessions.items[0] : undefined;
   }
 
   private async readInvoice(scope: BookingScope, invoiceId: string | null, partyId: string) {
