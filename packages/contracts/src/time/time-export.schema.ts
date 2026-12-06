@@ -138,6 +138,9 @@ export const TimeExportOverviewSchema = z.object({
       staffName: z.string(),
       status: TimePeriodStatusSchema,
       blockedByMonths: z.array(TimeMonthSchema).optional(),
+      blockedByPeriods: z
+        .array(z.object({ staffId: id, staffName: z.string(), month: TimeMonthSchema }))
+        .optional(),
       offset: z.object({ snapshotId: id, previousBatchId: id }).optional(),
     })
   ),

@@ -38,6 +38,22 @@ export const batchOfSnapshot = (batches: TimeExportBatch[], id: string) =>
     (batch) => !batch.offset && batch.periods.some((period) => period.snapshotId === id)
   ) ?? null;
 
+/** Latest balance header, whose offset flag matters even with no new approval mapping. */
+export function latestExport(headers: Omit<TimeExportBatch, "lines">[], staffId: string) {
+  const batch = [...headers]
+    .sort((a, b) => b.sequence - a.sequence)
+    .find((entry) => entry.periods.some((period) => period.staffId === staffId));
+  const period = batch?.periods.find((entry) => entry.staffId === staffId);
+  return batch && period
+    ? {
+        snapshotId: period.snapshotId,
+        batchId: batch.id,
+        offset: batch.offset,
+        timeZone: batch.timeZone,
+      }
+    : null;
+}
+
 /** The most recent export of a staff member's month across earlier batches. */
 export function previousExport(batches: TimeExportBatch[], staffId: string): PreviousExport | null {
   let result: PreviousExport | null = null;

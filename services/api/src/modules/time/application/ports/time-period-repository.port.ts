@@ -26,9 +26,16 @@ export interface TimePeriodRepositoryPort {
     snapshot: TimePeriodSnapshot,
     tx: TransactionContext
   ): Promise<void>;
-  /** Workspace export headers, without CSV line chunks. */
+  /** Periods with these counted records in at least one approval snapshot. */
+  periodsWithSnapshotRecords(
+    scope: TimeScope,
+    recordIds: readonly string[],
+    tx?: TransactionContext
+  ): Promise<Array<Pick<TimePeriodSnapshot, "staffId" | "month">>>;
+  /** Export headers for one month, without CSV line chunks. */
   exportHeaders(
     scope: TimeScope,
+    month: string,
     tx?: TransactionContext
   ): Promise<Omit<TimeExportBatch, "lines">[]>;
   /** All batches of one month, read by month key (never a scan of other months). */

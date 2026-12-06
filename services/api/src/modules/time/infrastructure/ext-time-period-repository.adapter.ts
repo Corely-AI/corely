@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import { PrismaExtKvAdapter, PrismaService, getPrismaClient } from "@corely/data";
 import {
   TimeExportBatchSchema,
@@ -14,12 +15,14 @@ import {
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { TimePeriodRepositoryPort } from "../application/ports/time-period-repository.port";
+import { countedRecordIds } from "../domain/time-export";
 import type { TimeScope } from "../application/ports/time-repository.port";
 
 // ext.kv layout (moduleId "time", scope "workspace:<workspaceId>:<bucket>"), TIME-03 buckets.
 // Month-scoped buckets keep every list read to one month (index prefix tenant/module/scope):
 //   periods:<month>        key <staffId>             TimePeriod (state, version, capped history)
 //   snapshots              key <staffId>:<month>:v<n> snapshot or immutable chunk header
+//   snapshot-record:<hash> key <snapshotId>          counted-record lookup for approvals
 //   snapshot-chunks        key <snapshotId>:<nnnn>     oversized snapshot JSON bytes
 //   exports:<month>        key <batchId>             batch header (lines empty) + chunk count
 //   export-lines:<month>   key <batchId>:<nnnn>      chunk of batch lines (≤ CHUNK_BYTES)
@@ -42,6 +45,13 @@ const HeaderSchema = z.object({
 });
 const ChunkSchema = z.object({ lines: z.array(TimeExportLineSchema) });
 const SnapshotHeaderSchema = z.object({ jsonChunks: z.number().int().positive() });
+const IndexedSnapshotSchema = z.object({
+  indexed: z.literal(true),
+  snapshot: TimePeriodSnapshotSchema,
+});
+const SnapshotPeriodSchema = z.object({ staffId: z.string(), month: TimeMonthSchema });
+const recordBucket = (recordId: string) =>
+  `snapshot-record:${createHash("sha256").update(recordId).digest("hex")}`;
 const SnapshotChunkSchema = z.object({ base64: z.string() });
 const IndexSchema = z.object({ month: TimeMonthSchema });
 const ExportedSchema = z.object({ batchId: z.string().min(1), month: TimeMonthSchema });
@@ -100,6 +110,10 @@ export class ExtTimePeriodRepositoryAdapter implements TimePeriodRepositoryPort 
     if (!row) {
       return null;
     }
+    const indexed = IndexedSnapshotSchema.safeParse(row.value);
+    if (indexed.success) {
+      return indexed.data.snapshot;
+    }
     const header = SnapshotHeaderSchema.safeParse(row.value);
     if (!header.success) {
       return TimePeriodSnapshotSchema.parse(row.value);
@@ -122,13 +136,23 @@ export class ExtTimePeriodRepositoryAdapter implements TimePeriodRepositoryPort 
 
   async createSnapshot(scope: TimeScope, snapshot: TimePeriodSnapshot, tx: TransactionContext) {
     const parsed = TimePeriodSnapshotSchema.parse(snapshot);
-    const bytes = Buffer.from(JSON.stringify(parsed), "utf8");
-    if (bytes.length <= MAX_VALUE_BYTES) {
-      await this.create(scope, "snapshots", snapshot.id, parsed, tx);
+    const wrapped = { indexed: true, snapshot: parsed };
+    const counted = [...countedRecordIds(parsed)];
+    if (counted.length) {
+      await getPrismaClient(this.prisma, tx).extKv.createMany({
+        data: counted.map((recordId) => ({
+          ...keyFor(scope, recordBucket(recordId), parsed.id),
+          value: { staffId: parsed.staffId, month: parsed.month },
+        })),
+      });
+    }
+    if (Buffer.byteLength(JSON.stringify(wrapped), "utf8") <= MAX_VALUE_BYTES) {
+      await this.create(scope, "snapshots", snapshot.id, wrapped, tx);
       return;
     }
+    const bytes = Buffer.from(JSON.stringify(parsed), "utf8");
     const jsonChunks = Math.ceil(bytes.length / CHUNK_BYTES);
-    await this.create(scope, "snapshots", snapshot.id, { jsonChunks }, tx);
+    await this.create(scope, "snapshots", snapshot.id, { jsonChunks, indexed: true }, tx);
     for (let index = 0; index < jsonChunks; index++) {
       const start = index * CHUNK_BYTES;
       const base64 = bytes.subarray(start, start + CHUNK_BYTES).toString("base64");
@@ -136,13 +160,57 @@ export class ExtTimePeriodRepositoryAdapter implements TimePeriodRepositoryPort 
     }
   }
 
-  async exportHeaders(scope: TimeScope, tx?: TransactionContext) {
-    const { tenantId, moduleId, scope: prefix } = keyFor(scope, "exports:", "");
-    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
-      where: { tenantId, moduleId, scope: { startsWith: prefix } },
+  async periodsWithSnapshotRecords(
+    scope: TimeScope,
+    recordIds: readonly string[],
+    tx?: TransactionContext
+  ) {
+    if (!recordIds.length) {
+      return [];
+    }
+    const client = getPrismaClient(this.prisma, tx);
+    const { tenantId, moduleId, scope: snapshots } = keyFor(scope, "snapshots", "");
+    const chunks = keyFor(scope, "snapshot-chunks", "").scope;
+    const indexed = await client.extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: { in: recordIds.map((id) => keyFor(scope, recordBucket(id), "").scope) },
+      },
       select: { value: true },
     });
-    return rows.map(({ value }) => {
+
+    // Old snapshots have no lookup rows. Match them in PostgreSQL so only period keys leave
+    // storage. Legacy chunk bytes are decoded in order, exactly as in snapshot().
+    const legacy = await client.$queryRaw<Array<{ staffId: string; month: string }>>`
+      WITH legacy AS MATERIALIZED (
+        SELECT "key", value FROM ext."ExtKv"
+        WHERE "tenantId" = ${tenantId} AND "moduleId" = ${moduleId}
+          AND scope = ${snapshots} AND NOT (value ? 'indexed')
+      ),
+      content AS (
+        SELECT value FROM legacy WHERE NOT (value ? 'jsonChunks')
+        UNION ALL
+        SELECT convert_from(string_agg(decode(c.value ->> 'base64', 'base64'), ''::bytea ORDER BY c."key"), 'UTF8')::jsonb
+        FROM legacy s
+        JOIN ext."ExtKv" c ON c."tenantId" = ${tenantId} AND c."moduleId" = ${moduleId}
+          AND c.scope = ${chunks} AND left(c."key", length(s."key") + 1) = s."key" || ':'
+        WHERE s.value ? 'jsonChunks'
+        GROUP BY s."key"
+      )
+      SELECT DISTINCT value ->> 'staffId' AS "staffId", value ->> 'month' AS month
+      FROM content
+      WHERE EXISTS (
+        SELECT 1 FROM jsonb_array_elements(value #> '{content,records}') AS records(record)
+        WHERE record ->> 'recordId' = ANY(${[...recordIds]}::text[])
+          AND (record ->> 'countedSeconds')::numeric > 0
+      )
+    `;
+    return [...indexed.map(({ value }) => SnapshotPeriodSchema.parse(value)), ...legacy];
+  }
+
+  async exportHeaders(scope: TimeScope, month: string, tx?: TransactionContext) {
+    return (await this.list(scope, `exports:${month}`, tx)).map(({ value }) => {
       const { lines: _lines, ...header } = HeaderSchema.parse(value).batch;
       return header;
     });

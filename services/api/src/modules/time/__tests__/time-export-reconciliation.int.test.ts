@@ -1,7 +1,9 @@
+import type { TimeExportBatch } from "@corely/contracts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
 import { entry, timeFixture, timeTestDatabaseUrl, timeTestsEnabled } from "./time-fixture";
+import { buildExportBatch, previousExport, withoutExportedTime } from "../domain/time-export";
 import { addMonths } from "../domain/time-zone";
 import { periodScenario } from "./time-period-scenario";
 
@@ -55,6 +57,52 @@ describe.skipIf(!timeTestsEnabled)("Working-time export reconciliation", () => {
       { key }
     );
 
+  it("requires a replacement after an offset even when the approval matches the original", async () => {
+    const month = "2026-11";
+    await approveMonth(s.annaId, month);
+    const paid = await exportMonth(s.annaId, month, 1);
+    expect(paid.status).toBe(201);
+    const original = paid.body as TimeExportBatch;
+    const scope = { tenantId: f.tenantA, workspaceId: f.workspaceA };
+    const previous = previousExport([original], s.annaId)!;
+    const snapshot = (await f.periodRepo.snapshot(scope, previous.snapshotId))!;
+    const offset = buildExportBatch({
+      id: randomUUID(),
+      workspaceId: f.workspaceA,
+      month,
+      sequence: 2,
+      timeZone: original.timeZone,
+      createdBy: original.createdBy,
+      createdAt: original.createdAt,
+      items: [
+        {
+          staffName: "Anna",
+          snapshot: withoutExportedTime(snapshot),
+          previous: { export: previous, snapshot },
+        },
+      ],
+    });
+    await f.repo.transaction(scope, (tx) =>
+      f.periodRepo.createExport(scope, { ...offset, offset: true }, tx)
+    );
+    expect((await s.period()).latestApproval.exportedBatchId).toBeNull();
+
+    const [first, ...others] = f.clockify.entries.get("cu-anna")!;
+    f.clockify.entries.set("cu-anna", [{ ...first, endAt: "2026-11-02T13:00:00.000Z" }, ...others]);
+    await f.http("post", "/time/sources/clockify/sync");
+    f.clockify.entries.set("cu-anna", [first, ...others]);
+    await f.http("post", "/time/sources/clockify/sync");
+    await approveMonth(s.annaId, month);
+    const current = await s.period();
+    expect(current.latestApproval).toMatchObject({ approvalVersion: 2, exportedBatchId: null });
+    expect(
+      (await f.periodRepo.exportedBatchIds(scope, [original.periods[0].snapshotId])).get(
+        original.periods[0].snapshotId
+      )
+    ).toBe(original.id);
+    expect((await exportMonth(s.annaId, month, 2)).status).toBe(201);
+  });
+
   it("uses the covered approval's record attribution after a zone change", async () => {
     f.clockify.entries
       .get("cu-anna")!
@@ -87,9 +135,38 @@ describe.skipIf(!timeTestsEnabled)("Working-time export reconciliation", () => {
         exportedBatchId: delivered.body.id,
       }),
     ]);
+    const tenantId = f.tenantA;
+    const workspaceId = f.workspaceA;
+    const key = `${s.annaId}:2026-11:v2`;
+    const legacy = (await f.periodRepo.snapshot({ tenantId, workspaceId }, key))!;
+    await prisma.extKv.update({
+      where: {
+        tenantId_moduleId_scope_key: {
+          tenantId,
+          moduleId: "time",
+          scope: `workspace:${workspaceId}:snapshots`,
+          key,
+        },
+      },
+      data: { value: legacy },
+    });
+    await prisma.extKv.deleteMany({
+      where: {
+        tenantId,
+        moduleId: "time",
+        scope: { startsWith: `workspace:${workspaceId}:snapshot-record:` },
+        key,
+      },
+    });
     f.setTimeZone("Asia/Tokyo");
     await approveMonth(s.annaId, "2026-12");
-    expect((await exportMonth(s.annaId, "2026-12", 1)).body.code).toBe("Time:ExportNotReady");
+    const lookup = vi.spyOn(f.periodRepo, "snapshot");
+    try {
+      expect((await exportMonth(s.annaId, "2026-12", 1)).body.code).toBe("Time:ExportNotReady");
+      expect(lookup.mock.calls.some(([, id]) => id === key)).toBe(true);
+    } finally {
+      lookup.mockRestore();
+    }
     await approveMonth(s.annaId, "2026-11");
     const adjustment = await exportMonth(s.annaId, "2026-11", 3);
     expect(adjustment.status).toBe(201);
@@ -108,10 +185,17 @@ describe.skipIf(!timeTestsEnabled)("Working-time export reconciliation", () => {
     const link = (staffId: string, providerUserId: string | null) =>
       f.http("put", `/time/sources/links/${staffId}`, "manager", { providerUserId });
     expect((await link(ben.id, "cu-ben")).status).toBe(200);
+    const unrelated = "2026-10";
+    f.clockify.entries
+      .get("cu-anna")!
+      .push(entry("unrelated", "cu-anna", "2026-10-10T08:00:00.000Z", "2026-10-10T09:00:00.000Z"));
     f.clockify.entries.set("cu-ben", [
       entry("relinked", "cu-ben", "2026-11-30T23:30:00.000Z", "2026-12-01T00:30:00.000Z"),
     ]);
     await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-12" });
+    await approveMonth(s.annaId, unrelated);
+    const earlier = await exportMonth(s.annaId, unrelated, 1);
+    expect(earlier.status).toBe(201);
     await approveMonth(ben.id, "2026-12");
     const delivered = await exportMonth(ben.id, "2026-12", 1);
     expect(delivered.status).toBe(201);
@@ -121,7 +205,18 @@ describe.skipIf(!timeTestsEnabled)("Working-time export reconciliation", () => {
     expect((await link(s.annaId, "cu-ben")).status).toBe(200);
     await f.http("post", "/time/sources/clockify/sync", "manager", { month: "2026-11" });
     await approveMonth(s.annaId, "2026-11");
-    expect((await exportMonth(s.annaId, "2026-11", 1)).body.code).toBe("Time:ExportNotReady");
+    const lookup = vi.spyOn(f.periodRepo, "snapshot");
+    try {
+      expect((await exportMonth(s.annaId, "2026-11", 1)).body.code).toBe("Time:ExportNotReady");
+      expect(lookup.mock.calls.some(([, id]) => id === delivered.body.periods[0].snapshotId)).toBe(
+        true
+      );
+      expect(lookup.mock.calls.some(([, id]) => id === earlier.body.periods[0].snapshotId)).toBe(
+        false
+      );
+    } finally {
+      lookup.mockRestore();
+    }
     await approveMonth(ben.id, "2026-12");
     const offset = await exportMonth(ben.id, "2026-12", 2);
     expect(offset.status).toBe(201);

@@ -47,6 +47,11 @@ validated with the contract schemas on read and write.
 | `export-index`         | batch id                     | `{ month }`, to find a batch by id                                                                         |
 | `export-snapshots`     | snapshot id                  | `{ batchId, month }`; insert-only, so a snapshot can be in only one batch                                  |
 
+New approvals index each counted record in a `snapshot-record:<sha256>` bucket, keyed by snapshot ID.
+Export planning reads the matching staff periods and checks their latest effective export balances.
+For older snapshots without lookup rows, PostgreSQL returns matching period identities from the stored
+snapshot content, including chunked snapshots.
+
 Every write runs in one transaction holding `pg_advisory_xact_lock` for
 `["time", tenantId, workspaceId]`, so commands and sync apply serially per workspace.
 
@@ -247,7 +252,8 @@ Batches are numbered per workspace month (`sequence`) and never change.
   edit that moved an entry within its day): the snapshot is not ready, the overview lists it under
   `unchanged` with the batch that already covers it, and creating an export for it returns
   `409 Time:ExportNotReady`. A cross-zone change in record attribution is the exception below.
-- Time zone: all snapshots in one batch use the current workspace zone. Each batch retains
+- Time zone: regular and linked reconciliation batches use the current workspace zone. A
+  recovery offset uses the zone and local dates of the export it reverses. Each batch retains
   the zone recorded at creation.
 - Size: lines are stored in chunks, so a batch is not limited by the 1 MiB extension-storage value
   limit; at most 50 periods per batch keeps requests and the review dialog manageable.
@@ -255,9 +261,10 @@ Batches are numbered per workspace month (`sequence`) and never change.
 
 ### Reconciling months after a time-zone change
 
-- **One-way move.** Open the originating month from the waiting period in the export overview.
-  Re-approve and export the original staff member's month first, then export the destination.
-  If another record filled
+- **One-way move.** The waiting period links to the original staff member and month in the
+  export overview. Follow that link to re-approve the original person's period, then select that
+  month in Time exports and create its adjustment. Export the destination once the adjustment
+  is ready for delivery. If another record filled
   the same hours on the same day, the originating month's adjustment has no payroll lines.
   Creating it records the new snapshot as the export baseline without changing daily totals.
 - **Mutual dependency.** Re-approve every month in the group. Confirm the linked months in the
@@ -273,7 +280,8 @@ Batches are numbered per workspace month (`sequence`) and never change.
   and recorded hours stay available for the eventual replacement export.
 - **Attribution for covered approvals.** A same-zone approval with unchanged daily totals carries
   the current record attribution even when the earlier batch covers the amounts. Adjustment lines
-  continue to reference the immutable batches and lines that supplied those amounts.
+  continue to reference the immutable batches and lines that supplied those amounts. A month
+  with a recovery offset needs a replacement export even if its approval matches the original.
 - API clients send the listed `reconciliationSnapshotIds` with the selected `snapshotIds`.
   A stale or incomplete selection returns `409 Time:ExportNotReady`. The response and stored
   batches identify the companion files in `relatedBatches`. The 50-snapshot command limit

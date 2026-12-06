@@ -325,6 +325,26 @@ describe.skipIf(!timeTestsEnabled)("Working-time exports", () => {
     await f.repo.transaction(scope, (tx) => f.periodRepo.createSnapshot(scope, large, tx));
     expect(await f.periodRepo.snapshot(scope, large.id)).toEqual(large);
     expect(await f.periodRepo.snapshot(scope, approval)).toEqual(small);
+    const identity = { staffId: large.staffId, month: large.month };
+    expect(await f.periodRepo.periodsWithSnapshotRecords(scope, [records[0].recordId])).toEqual([
+      identity,
+    ]);
+    const tenantId = scope.tenantId;
+    const moduleId = "time";
+    const snapshotScope = `workspace:${scope.workspaceId}:snapshots`;
+    await prisma.$executeRaw`UPDATE ext."ExtKv" SET value = value - 'indexed'
+      WHERE "tenantId" = ${tenantId} AND "moduleId" = ${moduleId} AND scope = ${snapshotScope} AND key = ${large.id}`;
+    await prisma.extKv.deleteMany({
+      where: {
+        tenantId,
+        moduleId,
+        key: large.id,
+        scope: { startsWith: `workspace:${scope.workspaceId}:snapshot-record:` },
+      },
+    });
+    expect(await f.periodRepo.periodsWithSnapshotRecords(scope, [records[0].recordId])).toEqual([
+      identity,
+    ]);
   });
 
   it("refuses a first export for an approved month with no counted time", async () => {

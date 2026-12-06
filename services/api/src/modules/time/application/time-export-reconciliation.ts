@@ -1,6 +1,11 @@
 import { TIME_EXPORT_MAX_PERIODS, type TimePeriodSnapshot } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
-import { countedRecordIds, hasExportDelta, type ExportItem } from "../domain/time-export";
+import {
+  countedRecordIds,
+  hasExportDelta,
+  latestExport,
+  type ExportItem,
+} from "../domain/time-export";
 import { periodKey, snapshotId } from "../domain/time-period";
 import type { TimePeriodRepositoryPort } from "./ports/time-period-repository.port";
 import type { TimeScope } from "./ports/time-repository.port";
@@ -19,6 +24,7 @@ export type ExportPlan = {
   candidate: Candidate;
   companions: Candidate[];
   blockedByMonths: string[];
+  blockedByPeriods: PeriodIdentity[];
   canOffset?: boolean;
 };
 
@@ -39,6 +45,7 @@ export async function planReconciliation(
     candidate,
     companions: [],
     blockedByMonths: [...new Set(direct.map(({ month }) => month))].sort(),
+    blockedByPeriods: direct,
   };
   if (!direct.length || !canExport(candidate)) {
     return blocked;
@@ -74,7 +81,7 @@ export async function planReconciliation(
     added = returnsToRoot.size > size;
   }
   return returnsToRoot.size === graph.size
-    ? { candidate, companions, blockedByMonths: [] }
+    ? { candidate, companions, blockedByMonths: [], blockedByPeriods: [] }
     : blocked;
 }
 
@@ -106,58 +113,45 @@ export async function coveredAttribution(
   return exported;
 }
 
-/** Index outstanding prior-zone record attribution within this export operation. */
-export async function outstandingExports(
+/** Resolve only prior periods whose approval history contains a selected counted record. */
+export function outstandingExports(
   repo: TimePeriodRepositoryPort,
   scope: TimeScope,
   timeZone: string,
   requireSnapshot: (id: string) => Promise<TimePeriodSnapshot>,
   tx?: TransactionContext
 ) {
-  const latest = new Map<
-    string,
-    { sequence: number; snapshotId: string; offset?: true; timeZone: string }
-  >();
-  for (const batch of await repo.exportHeaders(scope, tx)) {
-    for (const period of batch.periods) {
-      const key = periodKey(period.staffId, batch.month);
-      if ((latest.get(key)?.sequence ?? 0) < batch.sequence) {
-        latest.set(key, {
-          sequence: batch.sequence,
-          snapshotId: period.snapshotId,
-          offset: batch.offset,
-          timeZone: batch.timeZone,
-        });
-      }
+  const headers = new Map<string, ReturnType<TimePeriodRepositoryPort["exportHeaders"]>>();
+  const attributions = new Map<string, Promise<Set<string>>>();
+  const attributionFor = async ({ staffId, month }: PeriodIdentity) => {
+    let batches = headers.get(month);
+    if (!batches) {
+      batches = repo.exportHeaders(scope, month, tx);
+      headers.set(month, batches);
     }
-  }
-  const byRecord = new Map<string, Map<string, PeriodIdentity>>();
-  for (const [key, batch] of latest) {
-    if (batch.offset || batch.timeZone === timeZone) {
-      continue;
+    const delivered = latestExport(await batches, staffId);
+    if (!delivered || delivered.offset || delivered.timeZone === timeZone) {
+      return new Set<string>();
     }
-    const snapshot = await coveredAttribution(
-      repo,
-      scope,
-      await requireSnapshot(batch.snapshotId),
-      tx
-    );
-    const identity = { staffId: snapshot.staffId, month: snapshot.month };
-    for (const id of countedRecordIds(snapshot)) {
-      const periods = byRecord.get(id) ?? new Map<string, PeriodIdentity>();
-      periods.set(key, identity);
-      byRecord.set(id, periods);
-    }
-  }
-  return (snapshot: TimePeriodSnapshot): PeriodIdentity[] => {
-    const dependencies = new Map<string, PeriodIdentity>();
-    for (const id of countedRecordIds(snapshot)) {
-      for (const [key, period] of byRecord.get(id) ?? []) {
-        if (key !== keyOf(snapshot)) {
-          dependencies.set(key, period);
+    const snapshot = await requireSnapshot(delivered.snapshotId);
+    return countedRecordIds(await coveredAttribution(repo, scope, snapshot, tx));
+  };
+
+  return async (snapshot: TimePeriodSnapshot): Promise<PeriodIdentity[]> => {
+    const counted = countedRecordIds(snapshot);
+    const periods = await repo.periodsWithSnapshotRecords(scope, [...counted], tx);
+    const possible = new Map(periods.map((period) => [keyOf(period), period]));
+    possible.delete(keyOf(snapshot));
+    const matches = await Promise.all(
+      [...possible].map(async ([key, period]) => {
+        let attribution = attributions.get(key);
+        if (!attribution) {
+          attribution = attributionFor(period);
+          attributions.set(key, attribution);
         }
-      }
-    }
-    return [...dependencies.values()];
+        return [...(await attribution)].some((id) => counted.has(id)) ? period : null;
+      })
+    );
+    return matches.filter((period): period is PeriodIdentity => period !== null);
   };
 }

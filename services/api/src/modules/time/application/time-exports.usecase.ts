@@ -57,11 +57,6 @@ const batchIdOf = (value: unknown) =>
     ? String((value as { batchId: unknown }).batchId)
     : null;
 
-/**
- * Export approved periods as immutable batches. A snapshot belongs to at most one batch: the
- * check runs inside the workspace-locked transaction, so retries and concurrent requests never
- * count a period twice. Re-approved periods produce adjustment lines against earlier batches.
- */
 @Injectable()
 export class TimeExportsUseCase {
   constructor(
@@ -135,10 +130,14 @@ export class TimeExportsUseCase {
         .map((period) => period.staffId),
     ]);
     const blocked = new Map(
-      plans.map(({ candidate, blockedByMonths, canOffset }) => [
+      plans.map(({ candidate, blockedByMonths, blockedByPeriods, canOffset }) => [
         candidate.snapshot.staffId,
         {
           blockedByMonths,
+          blockedByPeriods: blockedByPeriods.map((period) => ({
+            ...period,
+            staffName: names.get(period.staffId) || period.staffId,
+          })),
           ...(canOffset && candidate.previous
             ? {
                 offset: {
@@ -455,7 +454,13 @@ export class TimeExportsUseCase {
       };
     };
     const result: ExportPlan[] = [];
-    let dependencies: Awaited<ReturnType<typeof outstandingExports>> | undefined;
+    const dependencies = outstandingExports(
+      this.periods,
+      scope,
+      timeZone,
+      (id) => this.requireSnapshot(scope, id, tx),
+      tx
+    );
     for (const id of readySnapshotIds(periods, batches).filter(
       (id) => !requested || requested.has(id)
     )) {
@@ -463,13 +468,6 @@ export class TimeExportsUseCase {
       if (!candidate) {
         continue;
       }
-      dependencies ??= await outstandingExports(
-        this.periods,
-        scope,
-        timeZone,
-        (snapshotId) => this.requireSnapshot(scope, snapshotId, tx),
-        tx
-      );
       result.push(
         await planReconciliation(
           candidate,
@@ -479,7 +477,7 @@ export class TimeExportsUseCase {
             const [id] = readySnapshotIds(period ? [period] : [], earlier);
             return id ? getCandidate(id, earlier) : null;
           },
-          async (snapshot) => dependencies!(snapshot)
+          dependencies
         )
       );
     }

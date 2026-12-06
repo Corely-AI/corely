@@ -14,7 +14,7 @@ import {
   type OutboxPort,
   type TransactionContext,
 } from "@corely/kernel";
-import { hasAttributionChange, hasExportDelta } from "../domain/time-export";
+import { hasAttributionChange, hasExportDelta, latestExport } from "../domain/time-export";
 import {
   affectedMonths,
   evaluatePeriod,
@@ -106,22 +106,24 @@ export class TimePeriodStateService {
     snapshot: TimePeriodSnapshot,
     tx?: TransactionContext
   ): Promise<string | null> {
-    const versions = Array.from({ length: snapshot.approvalVersion }, (_, index) =>
-      snapshotId(snapshot.staffId, snapshot.month, index + 1)
+    const previousExport = latestExport(
+      await this.periods.exportHeaders(scope, snapshot.month, tx),
+      snapshot.staffId
     );
-    const exported = await this.periods.exportedBatchIds(scope, versions, tx);
-    if (exported.has(snapshot.id)) {
-      return exported.get(snapshot.id) ?? null;
-    }
-    const last = [...versions].reverse().find((id) => exported.has(id));
-    if (!last) {
+    if (!previousExport) {
       return null;
     }
-    const previous = await this.periods.snapshot(scope, last, tx);
+    if (previousExport.offset) {
+      return hasExportDelta(snapshot, null) ? null : previousExport.batchId;
+    }
+    if (previousExport.snapshotId === snapshot.id) {
+      return previousExport.batchId;
+    }
+    const previous = await this.periods.snapshot(scope, previousExport.snapshotId, tx);
     return previous &&
       !hasExportDelta(snapshot, previous) &&
       !hasAttributionChange(snapshot, previous)
-      ? (exported.get(last) ?? null)
+      ? previousExport.batchId
       : null;
   }
 

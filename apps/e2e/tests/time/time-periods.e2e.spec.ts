@@ -210,6 +210,9 @@ test("shows a blocked approval and confirms a linked month export", async ({
                     staffName: "Ada Synthetic",
                     status: "approved",
                     blockedByMonths: [companion.month],
+                    blockedByPeriods: [
+                      { staffId: "staff-ben", staffName: "Ben Synthetic", month: companion.month },
+                    ],
                     offset: { snapshotId: "snap-staff-ada-1", previousBatchId: "paid-november" },
                   },
                 ],
@@ -220,15 +223,17 @@ test("shows a blocked approval and confirms a linked month export", async ({
 
     await page.setViewportSize(mobile);
     await page.goto(`/time/exports?month=${MONTH}`);
-    await expect(page.getByRole("link", { name: "December 2026" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Ben Synthetic · December 2026" })).toHaveAttribute(
       "href",
-      "/time/exports?month=2026-12"
+      "/time/review/staff-ben?month=2026-12"
     );
     await expect(page.getByRole("link", { name: "Ada Synthetic" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Create export/ })).toHaveCount(0);
     await noHorizontalOverflow(page);
     await page.getByRole("heading", { name: "Not ready" }).scrollIntoViewIfNeeded();
-    await page.getByRole("link", { name: "December 2026" }).scrollIntoViewIfNeeded();
+    await page
+      .getByRole("link", { name: "Ben Synthetic · December 2026" })
+      .scrollIntoViewIfNeeded();
     await shot(page, testInfo, "time-offset-blocked-mobile.png");
 
     await page.getByRole("button", { name: "Export offset" }).click();
@@ -237,6 +242,9 @@ test("shows a blocked approval and confirms a linked month export", async ({
     await shot(page, testInfo, "time-offset-confirm-mobile.png");
     await offsetDialog.getByRole("button", { name: "Export offset" }).click();
     await expect(offsetDialog.getByText(/no longer ready/)).toBeVisible();
+    await offsetDialog.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Export offset" }).click();
+    await expect(offsetDialog.getByText(/no longer ready/)).toHaveCount(0);
     await offsetDialog.getByRole("button", { name: "Cancel" }).click();
 
     approvedCompanion = true;

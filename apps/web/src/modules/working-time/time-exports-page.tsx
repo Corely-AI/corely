@@ -297,33 +297,49 @@ export function TimeExportsPage() {
                       >
                         {item.staffName}
                       </Link>
-                      {!!item.blockedByMonths?.length && (
+                      {item.blockedByPeriods?.length ? (
                         <p className="text-sm text-muted-foreground">
                           {t("workingTime.exports.waitingFor")}{" "}
-                          {item.blockedByMonths.map((month) => (
+                          {item.blockedByPeriods.map(({ staffId, staffName, month }) => (
                             <Link
-                              key={month}
+                              key={`${staffId}:${month}`}
                               className="mr-2 font-medium text-primary underline"
-                              to={`/time/exports?month=${encodeURIComponent(month)}`}
+                              to={`/time/review/${encodeURIComponent(staffId)}?month=${encodeURIComponent(month)}`}
                             >
-                              {formatMonth(month, locale)}
+                              {staffName} · {formatMonth(month, locale)}
                             </Link>
                           ))}
                         </p>
+                      ) : (
+                        !!item.blockedByMonths?.length && (
+                          <p className="text-sm text-muted-foreground">
+                            {t("workingTime.exports.waitingFor")}{" "}
+                            {item.blockedByMonths.map((month) => (
+                              <Link
+                                key={month}
+                                className="mr-2 font-medium text-primary underline"
+                                to={`/time/exports?month=${encodeURIComponent(month)}`}
+                              >
+                                {formatMonth(month, locale)}
+                              </Link>
+                            ))}
+                          </p>
+                        )
                       )}
                       <PeriodStatusBadge status={item.status} />
                       {item.offset && (
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() =>
+                          onClick={() => {
+                            command.reset();
                             setConfirmation({
                               month: data.month,
                               scope: scopeKey,
                               items: [],
                               offset: item.offset,
-                            })
-                          }
+                            });
+                          }}
                         >
                           {t("workingTime.exports.offset")}
                         </Button>
