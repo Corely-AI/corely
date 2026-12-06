@@ -184,7 +184,9 @@ export default function PaidCoachingPreparationPage() {
               className="mt-6 space-y-5"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!requiredChoicesMissing) submission.mutate();
+                if (!requiredChoicesMissing) {
+                  submission.mutate();
+                }
               }}
             >
               {form.data.description && <p>{form.data.description}</p>}
