@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { Prisma } from "@prisma/client";
 
 @Injectable()
 export class CoachingPrepQueueQuery {
@@ -19,7 +20,7 @@ export class CoachingPrepQueueQuery {
             { OR: [{ contractStatus: "signed" }, { offer: { contractRequired: false } }] },
           ],
           offer: {
-            prepFormTemplateJson: { not: null },
+            prepFormTemplateJson: { not: Prisma.AnyNull },
           },
         },
       },

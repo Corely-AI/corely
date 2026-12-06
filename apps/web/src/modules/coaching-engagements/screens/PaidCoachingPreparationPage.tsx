@@ -137,12 +137,14 @@ export default function PaidCoachingPreparationPage() {
       if (!response.ok) throw new Error("Preparation submission unavailable");
     },
   });
-  const requiredChoicesMissing = form.data?.questions.some(
-    (question) =>
+  const requiredChoicesMissing = form.data?.questions.some((question) => {
+    const value = answers[question.key];
+    return (
       question.required &&
       question.type === "multi_select" &&
-      (!Array.isArray(answers[question.key]) || answers[question.key].length === 0)
-  );
+      (!Array.isArray(value) || value.length === 0)
+    );
+  });
 
   return (
     <main className="mx-auto min-h-screen max-w-xl px-5 py-10 sm:px-8">
