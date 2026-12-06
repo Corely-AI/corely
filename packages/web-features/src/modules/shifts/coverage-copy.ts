@@ -44,6 +44,7 @@ export function formatRange(
   const time = new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
     timeZone: timezone,
   });
   const start = new Date(startAt);
