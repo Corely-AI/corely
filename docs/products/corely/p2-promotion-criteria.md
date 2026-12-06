@@ -59,7 +59,12 @@ swaps using working patterns and appointment availability alone.
 
 [Epic](https://github.com/Corely-AI/corely/issues/291) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-time).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation directed by the maintainer on 5 December 2026.
+Evidence: not collected.** The [TIME-01 decision record](../../tasks/339-time-recording-decision.md)
+chooses working-time recording imported read-only from Clockify. The direction
+covers #339–#341 on the `291-corely-time` epic branch. It is not pilot evidence:
+the customer-problem, baseline, commercial, recipient-review and live-provider
+items below remain open.
 Problem hypothesis: employees and managers repeatedly struggle to inspect,
 correct or export actual time using their existing recording workflow.
 
@@ -186,10 +191,12 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decisions on 29 November 2026:
+Current decisions, last updated on 5 December 2026:
 
 - **EP-INVOICES** has a separate maintainer decision authorizing the bounded
   implementation described above while its evidence and acceptance remain open.
-- **The other seven epics** are conditional and uncommitted. STR-04 recorded
+- **EP-TIME** has a maintainer direction on 5 December 2026 for the bounded
+  implementation recorded in its section, while its evidence remains open.
+- **The other six epics** are conditional and uncommitted. STR-04 recorded
   promotion criteria. REL-04 or a documented equivalent must provide a separate
   decision before implementation.
