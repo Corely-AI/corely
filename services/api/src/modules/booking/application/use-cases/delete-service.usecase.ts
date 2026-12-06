@@ -23,10 +23,10 @@ export class DeleteServiceOfferingUseCase {
       const service = await this.serviceRepo.findById(serviceId, tenantId, tx);
       if (
         service?.workspaceId &&
-        (await this.paidCoaching.get(tenantId, service.workspaceId, serviceId, tx))
+        (await this.paidCoaching.hasHistory(tenantId, service.workspaceId, serviceId, tx))
       ) {
         throw new ConflictException(
-          "Disable paid coaching to stop new bookings. Its service must be retained for existing bookings and payments."
+          "This service has a paid coaching history and must be retained for existing bookings and payments."
         );
       }
       await this.serviceRepo.delete(serviceId, tenantId, tx);

@@ -11,6 +11,18 @@ export interface PaidCoachingPolicyPort {
     serviceId: string,
     tx?: TransactionContext
   ): Promise<ApprovedPaidCoachingPolicy | null>;
+  hasHistory(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    tx: TransactionContext
+  ): Promise<boolean>;
+  restoreStandard(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    tx: TransactionContext
+  ): Promise<void>;
   set(
     tenantId: string,
     workspaceId: string,
