@@ -58,6 +58,7 @@ import { RefreshTokenUseCase } from "./application/use-cases/refresh-token.useca
 import { SignOutUseCase } from "./application/use-cases/sign-out.usecase";
 import { SwitchTenantUseCase } from "./application/use-cases/switch-tenant.usecase";
 import { AuthGuard } from "./adapters/http/auth.guard";
+import { CliSessionGuard } from "./adapters/http/cli-session.guard";
 import { RbacGuard } from "./adapters/http/rbac.guard";
 
 // Security
@@ -186,6 +187,7 @@ import { GetWorkspacePermissionsUseCase } from "./public";
     PrismaAuditRepository,
     PrismaOutboxAdapter,
     AuthGuard,
+    CliSessionGuard,
     RbacGuard,
 
     TenantAdminSessions,
@@ -319,8 +321,11 @@ import { GetWorkspacePermissionsUseCase } from "./public";
     SignOutUseCase,
     SwitchTenantUseCase,
     AuthGuard,
+    CliSessionGuard,
     RbacGuard,
     TenantRoleSeederService,
+    SsoSessionService,
+    SsoHttpSecurity,
     PrismaUserRepository,
     PrismaRoleRepository,
     PrismaMembershipRepository,
