@@ -1,3 +1,4 @@
+import { PageLayout } from "@corely/web-shared/shared/crud";
 import { CrmCreatePageHeader } from "../components/crm-create-page-header";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -240,7 +241,7 @@ export default function NewDealPage() {
     parsedCloseDate && !Number.isNaN(parsedCloseDate.getTime()) ? parsedCloseDate : undefined;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none">
+    <PageLayout>
       <CrmCreatePageHeader
         title={t("crm.deals.newTitle")}
         subtitle={t("crm.deals.newSubtitle")}
@@ -658,6 +659,6 @@ export default function NewDealPage() {
           </Form>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageLayout>
   );
 }
