@@ -79,8 +79,10 @@ corely crm imports status <import-id> --workspace demo-crm
 Upload returns the import ID. Preview and apply both queue background work. Wait for `READY`
 before reviewing the preview, and pass the version reported by `status` to `apply`. Check the
 final counts when status becomes `COMPLETED` or `PARTIAL`. Use `rows --offset` with the returned
-`nextOffset` to inspect additional row results. Use `list` to recover an import ID. If retrying
-an upload after losing its response, reuse the same `--upload-key` with the same file and options.
+`nextOffset` to inspect additional row results. Use `list` to recover an import ID. Before sending
+an upload, the CLI prints any generated `--upload-key` to stderr, including in `--json` mode.
+Reuse that key with the same file and options if an upload fails or its response is lost.
+Running `preview` again with the same mapping reuses an in-progress or ready preview.
 All subcommands support `--json`.
 
 The default destination is People. Use `--destination COMPANIES`, `LEADS`, or `DEALS` on

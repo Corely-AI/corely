@@ -173,6 +173,9 @@ export async function runCrmImportCommand(
       if (!body.success) {
         return usage("Invalid upload options or filename. Check --delimiter and --upload-key.");
       }
+      if (options["upload-key"] === undefined) {
+        process.stderr.write(`Upload retry key: --upload-key ${key}\n`);
+      }
       const result = await api(importPath, {
         method: "POST",
         body: body.data,
@@ -205,7 +208,7 @@ export async function runCrmImportCommand(
       const mapping = await getMapping(job, options.mapping, api);
       if (
         isDeepStrictEqual(job.mapping, mapping) &&
-        ["PREVIEW_QUEUED", "PREVIEWING"].includes(job.status)
+        ["PREVIEW_QUEUED", "PREVIEWING", "READY"].includes(job.status)
       ) {
         return summary(job);
       }
