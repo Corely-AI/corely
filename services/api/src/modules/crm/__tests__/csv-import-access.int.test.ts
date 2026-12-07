@@ -6,6 +6,8 @@ import {
   ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN,
   type RolePermissionGrantRepositoryPort,
 } from "../../identity/application/ports/role-permission-grant-repository.port";
+import { SsoHttpSecurity } from "../../identity/adapters/http/sso-http-security";
+import { SsoSessionService } from "../../identity/application/services/sso-session.service";
 import {
   CRM_IMPORT_REPOSITORY,
   type CrmImportRepository,
@@ -30,6 +32,41 @@ describe("CSV current authority and retention (PostgreSQL)", () => {
   });
   afterAll(async () => {
     await t?.close();
+  });
+  it("uses the CLI principal through the regular CRM guards and rejects a foreign workspace", async () => {
+    const owner = await t.org("csv-cli-owner");
+    const foreign = await t.org("csv-cli-foreign");
+    const token = "C".repeat(43);
+    const auth = {
+      Authorization: `Bearer ${token}`,
+      "X-Tenant-Id": owner.tenantId,
+      "X-Workspace-Id": owner.workspaceId,
+    };
+    const sessions = t.module.get(SsoSessionService);
+    const authenticate = vi.spyOn(sessions, "authenticateCli").mockResolvedValue(owner.userId);
+    const security = t.module.get(SsoHttpSecurity);
+    const origin = vi.spyOn(security, "origin");
+    try {
+      const direct = await t.api.get("/crm/imports").set(auth);
+      expect([401, 404]).toContain(direct.status);
+      expect(authenticate).not.toHaveBeenCalled();
+      origin.mockReturnValue("https://app.example.test");
+      const job = await t.upload(auth, "displayName,email\nBuyer,buyer@example.test");
+      expect((await t.job(owner.auth, job.id)).id).toBe(job.id);
+      expect(authenticate).toHaveBeenCalledWith(token);
+      expect(origin).toHaveBeenCalledWith(expect.anything(), true);
+      await t.api
+        .get("/crm/imports/" + job.id)
+        .set({ ...auth, "X-Tenant-Id": foreign.tenantId, "X-Workspace-Id": foreign.workspaceId })
+        .expect(403);
+      await t.api
+        .get("/crm/imports")
+        .set({ ...auth, "X-Workspace-Id": "" })
+        .expect(400);
+    } finally {
+      origin.mockRestore();
+      authenticate.mockRestore();
+    }
   });
   it("blocks queued jobs after grant, account or app revocation and resumes without replaying completed work", async () => {
     const owner = await t.org("csv-revocation");
