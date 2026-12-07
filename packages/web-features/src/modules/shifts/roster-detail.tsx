@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
 import type {
@@ -10,7 +10,6 @@ import type {
 } from "@corely/contracts";
 import type { ShiftsClient } from "./shifts-client";
 import {
-  civilDates,
   commandErrorKind,
   formatCivilDate,
   shiftsCopy,
@@ -18,6 +17,12 @@ import {
   type ShiftsErrorKind,
 } from "./shifts-copy";
 import { ShiftDialog } from "./shift-dialog";
+import {
+  reconcileShiftValues,
+  shiftFormValues,
+  type ShiftField,
+  type ShiftFormValues,
+} from "./shift-edit-values";
 import { AssignmentIssueNotice } from "./assignment-issue-notice";
 import type { ShiftsCoverageClient } from "./coverage-client";
 import { assignmentRejection, type AssignmentRejection } from "./coverage-copy";
@@ -25,6 +30,7 @@ import { CoveragePanel } from "./coverage-panel";
 import { statusLabel } from "./roster-list";
 import { RosterPublicationHistory } from "./roster-publication-history";
 import { RosterTemplatePicker } from "./roster-template-picker";
+import { RosterShiftsList } from "./roster-shifts-list";
 import { RosterPublicationSection } from "./roster-publication-section";
 import type { ShiftsPublicationClient } from "./shifts-publication-client";
 
@@ -33,7 +39,12 @@ type Loaded = {
   staff: ShiftsStaffOption[];
   templates: ShiftTemplate[];
 };
-type Editing = { shift: PlannedShift | null } | null;
+type Editing = {
+  shift: PlannedShift | null;
+  version: number;
+  values: ShiftFormValues;
+  conflicts: ShiftField[];
+};
 
 export function RosterDetail({
   client,
@@ -59,7 +70,7 @@ export function RosterDetail({
   const [error, setError] = useState<ShiftsErrorKind | "">("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(false);
-  const [editing, setEditing] = useState<Editing>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "archive" } | { kind: "remove"; id: string }>();
   const [publishing, setPublishing] = useState(false);
   const keys = useRef(new Map<string, string>());
@@ -118,11 +129,22 @@ export function RosterDetail({
         return;
       }
       setData((current) => current && { ...current, period, staff: staff.items });
-      if (editing?.shift && !period.shifts.some((shift) => shift.id === editing.shift?.id)) {
-        setError("notFound");
-      } else {
-        setError("");
+      if (editing?.shift) {
+        const latest = period.shifts.find((shift) => shift.id === editing.shift?.id);
+        if (!latest) {
+          setError("notFound");
+          return;
+        }
+        setEditing({
+          shift: latest,
+          version: period.version,
+          ...reconcileShiftValues(editing.shift, editing.values, latest),
+        });
+      } else if (editing) {
+        setEditing({ ...editing, version: period.version });
       }
+      setIssue(null);
+      setError("");
     } catch (failure: unknown) {
       if (signal.aborted) {
         return;
@@ -136,11 +158,6 @@ export function RosterDetail({
       setBusy(false);
     }
   }
-
-  const staffNames = useMemo(
-    () => new Map((data?.staff ?? []).map((option) => [option.id, option])),
-    [data?.staff]
-  );
 
   async function command(path: string, body: unknown, method: "POST" | "PATCH" = "POST") {
     // The same intent keeps its Idempotency-Key across retries until it succeeds.
@@ -205,17 +222,40 @@ export function RosterDetail({
     period.access.canPublish &&
     !archived &&
     (period.publishedVersion === null || period.hasUnpublishedChanges);
-  const byDay = new Map<string, PlannedShift[]>();
-  for (const shift of period.shifts) {
-    byDay.set(shift.date, [...(byDay.get(shift.date) ?? []), shift]);
+  function editShift(shift: PlannedShift | null) {
+    setError("");
+    setIssue(null);
+    setEditing({
+      shift,
+      version: period.version,
+      values: shiftFormValues(shift, period.startDate),
+      conflicts: [],
+    });
   }
+
+  function resolveShiftConflict(field: ShiftField, useLatest: boolean) {
+    if (!editing?.shift) {
+      return;
+    }
+    const latest = shiftFormValues(editing.shift, period.startDate);
+    setEditing({
+      ...editing,
+      values: useLatest ? { ...editing.values, [field]: latest[field] } : editing.values,
+      conflicts: editing.conflicts.filter((conflict) => conflict !== field),
+    });
+  }
+
   // SHIFT-02: a staffed shift may need `acknowledgeWarnings` after the server lists warnings.
-  const saveShift = (shift: PlannedShiftInput, acknowledgeWarnings = false) =>
+  function saveShift(shift: PlannedShiftInput, acknowledgeWarnings = false) {
+    if (!editing || editing.conflicts.length > 0) {
+      return;
+    }
     void command(
-      editing?.shift ? `/shifts/${editing.shift.id}` : "/shifts",
-      { version: period.version, shift, ...(acknowledgeWarnings ? { acknowledgeWarnings } : {}) },
-      editing?.shift ? "PATCH" : "POST"
+      editing.shift ? `/shifts/${editing.shift.id}` : "/shifts",
+      { version: editing.version, shift, ...(acknowledgeWarnings ? { acknowledgeWarnings } : {}) },
+      editing.shift ? "PATCH" : "POST"
     );
+  }
 
   return (
     <section className="min-w-0 space-y-6 px-4 py-5 sm:px-5 sm:py-6 lg:p-8" aria-busy={busy}>
@@ -252,7 +292,7 @@ export function RosterDetail({
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && (
-            <Button disabled={busy} onClick={() => setEditing({ shift: null })}>
+            <Button disabled={busy} onClick={() => editShift(null)}>
               {t.addShift}
             </Button>
           )}
@@ -363,83 +403,15 @@ export function RosterDetail({
         />
       )}
 
-      <section aria-label={t.shifts} className="space-y-3">
-        <h2 className="text-lg font-semibold">{t.shifts}</h2>
-        <ol className="space-y-3">
-          {civilDates(period.startDate, period.endDate).map((day) => (
-            <li key={day} className="rounded-md border p-3">
-              <h3 className="font-medium">{formatCivilDate(day, locale)}</h3>
-              {(byDay.get(day) ?? []).length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t.noShiftsDay}</p>
-              ) : (
-                <ul className="mt-2 divide-y">
-                  {(byDay.get(day) ?? []).map((shift) => {
-                    const staff = shift.staffId ? staffNames.get(shift.staffId) : undefined;
-                    return (
-                      <li
-                        key={shift.id}
-                        aria-label={`${shift.label} ${shift.startTime}`}
-                        className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium">
-                            {shift.startTime}–{shift.endTime}
-                            {shift.endTime <= shift.startTime && (
-                              <span className="ml-1 text-xs text-muted-foreground">
-                                ({t.endsNextDay})
-                              </span>
-                            )}{" "}
-                            · {shift.label}
-                          </p>
-                          <div className="text-sm">
-                            {shift.staffId ? (
-                              <>
-                                {staff?.displayName ?? shift.staffId}
-                                {staff?.archived && (
-                                  <Badge variant="outline" className="ml-2">
-                                    {t.staffArchived}
-                                  </Badge>
-                                )}
-                              </>
-                            ) : (
-                              <Badge variant="secondary">{t.openShift}</Badge>
-                            )}
-                          </div>
-                          {shift.note && (
-                            <p className="break-words text-sm text-muted-foreground">
-                              {shift.note}
-                            </p>
-                          )}
-                        </div>
-                        {canManage && (
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => setEditing({ shift })}
-                            >
-                              {t.editShift}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => setConfirm({ kind: "remove", id: shift.id })}
-                            >
-                              {t.removeShift}
-                            </Button>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
+      <RosterShiftsList
+        period={period}
+        staff={data.staff}
+        locale={locale}
+        canManage={canManage}
+        busy={busy}
+        onEdit={editShift}
+        onRemove={(id) => setConfirm({ kind: "remove", id })}
+      />
 
       {publication && (
         <RosterPublicationSection
@@ -466,7 +438,10 @@ export function RosterDetail({
           busy={busy}
           error={error}
           onReload={() => void reloadShift()}
-          latestVersion={period.version}
+          latestVersion={editing.version}
+          values={editing.values}
+          conflicts={editing.conflicts}
+          onResolveConflict={resolveShiftConflict}
           canSave={
             canManage &&
             (!editing.shift || period.shifts.some((shift) => shift.id === editing.shift?.id))
@@ -476,7 +451,10 @@ export function RosterDetail({
             setError("");
             setIssue(null);
           }}
-          onChange={() => setIssue(null)}
+          onChange={(values) => {
+            setEditing({ ...editing, values });
+            setIssue(null);
+          }}
           onSave={(values) => {
             lastShift.current = values;
             saveShift(values);

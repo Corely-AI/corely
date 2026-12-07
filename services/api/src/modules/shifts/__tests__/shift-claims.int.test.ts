@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "@corely/data";
 import {
   ClaimableShiftListSchema,
@@ -241,6 +241,57 @@ describe.skipIf(!url)("Shift claims through Requests (PostgreSQL)", { timeout: 6
       publishedVersion: 2,
     });
   });
+
+  it.each(["People lock", "conflict check"])(
+    "refuses to publish if the shift starts during the %s",
+    async (boundary) => {
+      const period = await f.periods.detail(periodId, f.ctx());
+      const target = period.shifts.find((candidate) => candidate.id === ids.race)!;
+      const startsAt = new Date(target.startsAt);
+      const clock = vi.spyOn(f.clock, "now").mockReturnValue(new Date(startsAt.getTime() - 1));
+      const lock = f.lookup.lock.bind(f.lookup);
+      const check = f.conflicts.assertAssignment.bind(f.conflicts);
+      const peopleLock = vi.spyOn(f.lookup, "lock").mockImplementation(async (...args) => {
+        await lock(...args);
+        if (boundary === "People lock") {
+          clock.mockReturnValue(startsAt);
+        }
+      });
+      const conflictCheck = vi
+        .spyOn(f.conflicts, "assertAssignment")
+        .mockImplementation(async (...args) => {
+          const result = await check(...args);
+          if (boundary === "conflict check") {
+            clock.mockReturnValue(startsAt);
+          }
+          return result;
+        });
+      try {
+        await expect(
+          prisma.$transaction((client) =>
+            f.shiftChanges.applyApproved(
+              {
+                requestId: f.key(),
+                requestVersion: 1,
+                requesterStaffId: f.lena.id,
+                draft: claimDraft(periodId, target.id, period.publishedVersion!),
+              },
+              f.ctx("manager"),
+              client as unknown as TransactionContext
+            )
+          )
+        ).rejects.toMatchObject({ response: { code: "Shifts:SHIFT_UNAVAILABLE" } });
+        expect(conflictCheck).toHaveBeenCalledTimes(boundary === "People lock" ? 0 : 1);
+        expect((await f.periods.detail(periodId, f.ctx())).publishedVersion).toBe(
+          period.publishedVersion
+        );
+      } finally {
+        conflictCheck.mockRestore();
+        peopleLock.mockRestore();
+        clock.mockRestore();
+      }
+    }
+  );
 
   it("serializes appliers on the Shifts workspace lock even outside one Requests transaction", async () => {
     const period = await f.periods.detail(periodId, f.ctx());

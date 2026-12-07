@@ -134,6 +134,24 @@ function setup(client: ShiftsClient, coverageApi: ShiftsCoverageClient, locale =
 }
 
 describe("Coverage panel", () => {
+  it("offers a reload when a completed coverage read belongs to a newer roster", async () => {
+    const period = vi
+      .fn<ShiftsClient["period"]>()
+      .mockResolvedValueOnce(rosterView({ version: 3 }))
+      .mockResolvedValue(rosterView({ version: 4 }));
+    setup(
+      mockClient({ period }),
+      coverageClient({ coverage: vi.fn(async () => coverage({ periodVersion: 4 })) })
+    );
+    const panel = within(await screen.findByRole("region", { name: "Coverage" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("Someone changed this roster");
+    expect(panel.queryByText("Checking coverage…")).not.toBeInTheDocument();
+    fireEvent.click(panel.getByRole("button", { name: "Reload and re-check" }));
+    expect(await panel.findByRole("region", { name: "Conflicts to resolve" })).toBeInTheDocument();
+    expect(panel.queryByRole("alert")).not.toBeInTheDocument();
+    expect(period).toHaveBeenCalledTimes(2);
+  });
+
   it("shows gaps, totals and neutral conflict explanations without absence reasons", async () => {
     setup(mockClient(), coverageClient());
     const panel = await screen.findByRole("region", { name: "Coverage" });

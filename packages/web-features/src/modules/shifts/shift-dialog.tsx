@@ -19,7 +19,7 @@ import type {
 } from "@corely/contracts";
 import { civilDates, formatCivilDate, type ShiftsCopy, type ShiftsErrorKind } from "./shifts-copy";
 
-export type ShiftFormValues = Required<Omit<PlannedShiftInput, "note">> & { note: string };
+import { shiftFormValues, type ShiftField, type ShiftFormValues } from "./shift-edit-values";
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -34,6 +34,9 @@ export function ShiftDialog({
   error,
   onSave,
   onChange,
+  conflicts,
+  onResolveConflict,
+  values,
   onClose,
   onReload,
   canSave,
@@ -48,7 +51,10 @@ export function ShiftDialog({
   busy: boolean;
   error: ShiftsErrorKind | "";
   onSave: (values: PlannedShiftInput) => void;
-  onChange?: () => void;
+  onChange: (values: ShiftFormValues) => void;
+  conflicts: ShiftField[];
+  onResolveConflict: (field: ShiftField, useLatest: boolean) => void;
+  values: ShiftFormValues;
   onClose: () => void;
   onReload: () => void;
   canSave: boolean;
@@ -57,14 +63,30 @@ export function ShiftDialog({
   notice?: ReactNode;
 }) {
   const days = civilDates(period.startDate, period.endDate);
-  const [values, setValues] = useState<ShiftFormValues>({
-    date: shift?.date ?? days[0],
-    startTime: shift?.startTime ?? "09:00",
-    endTime: shift?.endTime ?? "17:00",
-    label: shift?.label ?? "",
-    staffId: shift?.staffId ?? null,
-    note: shift?.note ?? "",
-  });
+  const latest = shiftFormValues(shift, days[0]);
+  const fieldLabels: Record<ShiftField, string> = {
+    date: t.date,
+    startTime: t.start,
+    endTime: t.end,
+    label: t.label,
+    staffId: t.staff,
+    note: t.note,
+  };
+  const submitDisabled = busy || !canSave || error === "conflict" || conflicts.length > 0;
+
+  function displayValue(field: ShiftField, source: ShiftFormValues): string {
+    if (field === "staffId") {
+      return (
+        staff.find((option) => option.id === source.staffId)?.displayName ??
+        source.staffId ??
+        t.openShift
+      );
+    }
+    if (field === "date") {
+      return formatCivilDate(source.date, locale);
+    }
+    return source[field] || "—";
+  }
   const [invalid, setInvalid] = useState(false);
   const options = staff.filter((option) => !option.archived || option.id === values.staffId);
   const overnight =
@@ -74,7 +96,7 @@ export function ShiftDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !canSave || error === "conflict") {
+    if (submitDisabled) {
       return;
     }
     if (
@@ -99,15 +121,52 @@ export function ShiftDialog({
             {t.timezone}: {period.timezone} · {t.version} {latestVersion}
           </DialogDescription>
         </DialogHeader>
-        <form id="shift-form" onSubmit={submit} onChange={onChange} noValidate>
+        <form id="shift-form" onSubmit={submit} noValidate>
           <fieldset disabled={busy || !canSave} className="grid gap-4 sm:grid-cols-2">
+            {conflicts.length > 0 && (
+              <section aria-labelledby="shift-edit-conflicts" className="space-y-2 sm:col-span-2">
+                <h3 id="shift-edit-conflicts" role="alert" className="text-sm font-medium">
+                  {t.editConflicts}
+                </h3>
+                {conflicts.map((field) => (
+                  <div
+                    key={field}
+                    role="group"
+                    aria-label={fieldLabels[field]}
+                    className="min-w-0 space-y-2 rounded-md border p-3 text-sm"
+                  >
+                    <p className="font-medium">{fieldLabels[field]}</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-auto min-w-0 flex-col whitespace-normal [overflow-wrap:anywhere]"
+                        onClick={() => onResolveConflict(field, false)}
+                      >
+                        {t.keepMyValue}
+                        <span className="font-normal">{displayValue(field, values)}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-auto min-w-0 flex-col whitespace-normal [overflow-wrap:anywhere]"
+                        onClick={() => onResolveConflict(field, true)}
+                      >
+                        {t.useSavedValue}
+                        <span className="font-normal">{displayValue(field, latest)}</span>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
             <div className="grid gap-1 sm:col-span-2">
               <Label htmlFor="shift-date">{t.date}</Label>
               <select
                 id="shift-date"
                 className="h-10 rounded-md border bg-background px-3"
                 value={values.date}
-                onChange={(event) => setValues({ ...values, date: event.target.value })}
+                onChange={(event) => onChange({ ...values, date: event.target.value })}
               >
                 {days.map((day) => (
                   <option key={day} value={day}>
@@ -122,7 +181,7 @@ export function ShiftDialog({
                 id="shift-start"
                 type="time"
                 value={values.startTime}
-                onChange={(event) => setValues({ ...values, startTime: event.target.value })}
+                onChange={(event) => onChange({ ...values, startTime: event.target.value })}
               />
             </div>
             <div className="grid gap-1">
@@ -132,7 +191,7 @@ export function ShiftDialog({
                 type="time"
                 aria-describedby={overnight ? "shift-overnight" : undefined}
                 value={values.endTime}
-                onChange={(event) => setValues({ ...values, endTime: event.target.value })}
+                onChange={(event) => onChange({ ...values, endTime: event.target.value })}
               />
               {overnight && (
                 <span id="shift-overnight" className="text-xs text-muted-foreground">
@@ -146,7 +205,7 @@ export function ShiftDialog({
                 id="shift-label"
                 maxLength={80}
                 value={values.label}
-                onChange={(event) => setValues({ ...values, label: event.target.value })}
+                onChange={(event) => onChange({ ...values, label: event.target.value })}
               />
             </div>
             <div className="grid gap-1 sm:col-span-2">
@@ -155,7 +214,7 @@ export function ShiftDialog({
                 id="shift-staff"
                 className="h-10 rounded-md border bg-background px-3"
                 value={values.staffId ?? ""}
-                onChange={(event) => setValues({ ...values, staffId: event.target.value || null })}
+                onChange={(event) => onChange({ ...values, staffId: event.target.value || null })}
               >
                 <option value="">{t.openShift}</option>
                 {options.map((option) => (
@@ -172,7 +231,7 @@ export function ShiftDialog({
                 id="shift-note"
                 maxLength={280}
                 value={values.note}
-                onChange={(event) => setValues({ ...values, note: event.target.value })}
+                onChange={(event) => onChange({ ...values, note: event.target.value })}
               />
             </div>
             {notice}
@@ -197,11 +256,7 @@ export function ShiftDialog({
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             {t.cancel}
           </Button>
-          <Button
-            type="submit"
-            form="shift-form"
-            disabled={busy || !canSave || error === "conflict"}
-          >
+          <Button type="submit" form="shift-form" disabled={submitDisabled}>
             {t.saveShift}
           </Button>
         </DialogFooter>

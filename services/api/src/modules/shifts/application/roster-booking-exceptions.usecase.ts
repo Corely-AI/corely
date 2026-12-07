@@ -72,13 +72,12 @@ export class RosterBookingExceptionsUseCase {
     }
     const shifts = await this.schedule.publishedShifts(auth.scope, from, to);
     const items: ShiftsBookingException[] = [];
-    const linked = (await this.links.links(auth.scope)).filter(
-      (link) => link.resourceId && !link.archived
-    );
+    const linked = await this.links.links(auth.scope);
     for (const link of linked) {
-      const commitments = (
-        await this.booking.commitments(auth.scope, link.resourceId ?? "", now)
-      ).filter(
+      if (!link.resourceId) {
+        continue;
+      }
+      const commitments = (await this.booking.commitments(auth.scope, link.resourceId, now)).filter(
         (commitment) =>
           Date.parse(commitment.startAt) < to.getTime() &&
           Date.parse(commitment.endAt) > from.getTime()
@@ -87,12 +86,14 @@ export class RosterBookingExceptionsUseCase {
         continue;
       }
       // Windows reach a day beyond the period so overnight shifts still cover their bookings.
-      const windows = staffShiftWindows(
-        shifts,
-        link.staffId,
-        new Date(bounds.start - 86_400_000),
-        new Date(bounds.end + 86_400_000)
-      );
+      const windows = link.archived
+        ? []
+        : staffShiftWindows(
+            shifts,
+            link.staffId,
+            new Date(bounds.start - 86_400_000),
+            new Date(bounds.end + 86_400_000)
+          );
       for (const commitment of commitments) {
         if (!coversInterval(windows, new Date(commitment.startAt), new Date(commitment.endAt))) {
           items.push({

@@ -15,7 +15,7 @@ import { ConflictList } from "./conflict-list";
 import { CoverageRequirementsDialog } from "./coverage-requirements-dialog";
 import { coverageCopy, fill, isStaleVersion } from "./coverage-copy";
 import { EligibilityDialog } from "./eligibility-dialog";
-import { formatCivilDate, formatInstant, statusOf } from "./shifts-copy";
+import { formatCivilDate, formatInstant, shiftsCopy, statusOf } from "./shifts-copy";
 
 type Open =
   | { kind: "assign"; shiftId: string }
@@ -57,6 +57,11 @@ export function CoveragePanel({
 
   useEffect(() => {
     const controller = new AbortController();
+    setCoverage((current) =>
+      current?.periodId === period.id && current.periodVersion === period.version
+        ? current
+        : undefined
+    );
     setLoadError(false);
     setStale(false);
     coverageClient
@@ -80,10 +85,13 @@ export function CoveragePanel({
     () => new Map(period.shifts.map((shift) => [shift.id, shift])),
     [period.shifts]
   );
-  const coverage =
-    loadedCoverage?.periodId === period.id && loadedCoverage.periodVersion === period.version
-      ? loadedCoverage
-      : undefined;
+  const currentResponse = loadedCoverage?.periodId === period.id ? loadedCoverage : undefined;
+  const coverage = currentResponse?.periodVersion === period.version ? currentResponse : undefined;
+  const staleCoverage = currentResponse !== undefined && !coverage;
+  const reload = () => {
+    onReload();
+    setRefresh((value) => value + 1);
+  };
   const canManage = period.access.canManage && period.status !== "ARCHIVED";
   const openShifts = period.shifts.filter((shift) => !shift.staffId);
 
@@ -172,18 +180,18 @@ export function CoveragePanel({
           {t.saved}
         </p>
       )}
-      {stale && (
+      {(stale || staleCoverage) && (
         <div
           role="alert"
           className="flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm"
         >
-          <span>{t.stale}</span>
-          <Button size="sm" variant="outline" onClick={onReload}>
+          <span>{staleCoverage ? shiftsCopy(locale).conflict : t.stale}</span>
+          <Button size="sm" variant="outline" onClick={reload}>
             {t.reload}
           </Button>
         </div>
       )}
-      {!coverage && !loadError && (
+      {!coverage && !loadError && !staleCoverage && (
         <p role="status" className="text-sm text-muted-foreground">
           {t.loading}
         </p>

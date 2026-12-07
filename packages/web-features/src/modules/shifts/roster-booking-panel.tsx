@@ -205,7 +205,7 @@ export function RosterBookingPanel({
           <ul className="divide-y rounded-md border" aria-label={t.exceptionsTitle}>
             {exceptions.items.map((item) => (
               <li
-                key={`${item.kind}:${item.commitmentId}`}
+                key={`${item.staffId}:${item.kind}:${item.commitmentId}`}
                 className="flex flex-col gap-1 p-2 text-sm sm:flex-row sm:items-center sm:justify-between"
               >
                 <span className="min-w-0 break-words font-medium">{item.staffDisplayName}</span>

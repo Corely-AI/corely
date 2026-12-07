@@ -42,10 +42,14 @@ function requireShift(shifts: readonly PlannedShift[], shiftId: string, now: str
   if (!shift) {
     throw new ShiftRequestRejected("SHIFT_UNAVAILABLE", "The shift is not part of the roster");
   }
+  assertShiftNotStarted(shift, now);
+  return shift;
+}
+
+export function assertShiftNotStarted(shift: PlannedShift, now: string): void {
   if (Date.parse(shift.startsAt) <= Date.parse(now)) {
     throw new ShiftRequestRejected("SHIFT_UNAVAILABLE", "The shift has already started");
   }
-  return shift;
 }
 
 function requireEligible(

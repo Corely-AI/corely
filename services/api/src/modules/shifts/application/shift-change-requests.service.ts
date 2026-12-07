@@ -22,6 +22,7 @@ import {
   ShiftRequestRejected,
   applyShiftRequest,
   assertApplicable,
+  assertShiftNotStarted,
   shiftProposalAssignments,
 } from "../domain/shift-change-request";
 import { findShift } from "../domain/roster-period";
@@ -212,6 +213,7 @@ export class ShiftChangeRequestsService {
         throw new ShiftRequestRejected("SHIFT_UNAVAILABLE", "The roster period is not available");
       }
       assertApplicable(current, draft);
+      await this.directory.lock(auth.scope, tx);
       const now = this.clock.now().toISOString();
       const assignments = shiftProposalAssignments({
         draft,
@@ -221,7 +223,6 @@ export class ShiftChangeRequestsService {
         now,
       });
       const changed = applyShiftRequest(current, assignments, now);
-      await this.directory.lock(auth.scope, tx);
       const accepted: string[] = [];
       for (const assignment of assignments) {
         // Same SHIFT-02 rules as a manager assignment, evaluated on the changed roster so an
@@ -236,6 +237,10 @@ export class ShiftChangeRequestsService {
           tx
         );
         accepted.push(...conflicts.map((conflict) => conflict.code));
+      }
+      const checkedAt = this.clock.now().toISOString();
+      for (const assignment of assignments) {
+        assertShiftNotStarted(findShift(changed, assignment.shiftId), checkedAt);
       }
       const { period, publication } = await this.publications.publishInTransaction(
         auth,

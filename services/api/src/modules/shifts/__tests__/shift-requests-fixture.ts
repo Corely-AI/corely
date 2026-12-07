@@ -160,6 +160,7 @@ export async function shiftRequestsFixture(prisma: PrismaService) {
     requests,
     myRequests,
     shiftChanges,
+    lookup,
     conflicts,
     propose,
     decide,

@@ -157,7 +157,7 @@ describe("Roster detail", () => {
     expect(screen.getByRole("button", { name: "No unpublished changes" })).toBeDisabled();
   });
 
-  it("preserves form values while recovering from a stale shift edit", async () => {
+  it("preserves form values while recovering from a stale new shift", async () => {
     const period = vi
       .fn<ShiftsClient["period"]>()
       .mockResolvedValueOnce(rosterView({ version: 3 }))
@@ -194,6 +194,68 @@ describe("Roster detail", () => {
       version: 4,
       shift: { label: "Night watch", startTime: "09:00", endTime: "09:00" },
     });
+  });
+
+  it("merges untouched shift fields and requires explicit choices for overlapping changes", async () => {
+    const original = rosterView();
+    const [first, second] = original.shifts;
+    const updated = rosterView({
+      version: 4,
+      shifts: [
+        { ...first, endTime: "16:00", label: "Reception", note: "Open the side entrance" },
+        second,
+      ],
+    });
+    const period = vi
+      .fn<ShiftsClient["period"]>()
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce(updated);
+    const periodCommand = vi
+      .fn<ShiftsClient["periodCommand"]>()
+      .mockRejectedValueOnce({ status: 409 })
+      .mockResolvedValueOnce(rosterView({ version: 5 }));
+    setup(mockClient({ period, periodCommand }));
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit shift" }))[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("Position or role"), { target: { value: "Desk" } });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Note (optional)" }), {
+      target: { value: "Collect the keys" },
+    });
+    const save = dialog.getByRole("button", { name: "Save shift" });
+    fireEvent.click(save);
+    fireEvent.click(await dialog.findByRole("button", { name: "Reload" }));
+
+    const roleConflict = await dialog.findByRole("group", { name: "Position or role" });
+    const noteConflict = dialog.getByRole("group", { name: "Note (optional)" });
+    expect(dialog.getByLabelText("End")).toHaveValue("16:00");
+    expect(dialog.getByRole("textbox", { name: "Note (optional)" })).toHaveValue(
+      "Collect the keys"
+    );
+    expect(save).toBeDisabled();
+    fireEvent.click(
+      within(roleConflict).getByRole("button", { name: "Use saved value Reception" })
+    );
+    expect(save).toBeDisabled();
+    fireEvent.click(
+      within(noteConflict).getByRole("button", { name: "Keep my value Collect the keys" })
+    );
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(periodCommand).toHaveBeenLastCalledWith(
+      "PATCH",
+      `/periods/${periodId}/shifts/${first.id}`,
+      {
+        version: 4,
+        shift: expect.objectContaining({
+          label: "Reception",
+          note: "Collect the keys",
+          endTime: "16:00",
+        }),
+      },
+      expect.any(String)
+    );
   });
 
   it("applies the selected template with both versions", async () => {

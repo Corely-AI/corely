@@ -139,72 +139,86 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
     ]);
   });
 
-  it("reports existing bookings outside the new publication as exceptions without cancelling them", async () => {
-    await f.setPolicy("PUBLISHED_SHIFTS");
-    await f.addShift(periodId, {
-      date: "2026-12-07",
-      startTime: "15:00",
-      endTime: "18:00",
-      label: "Late desk",
-      staffId: f.lena.id,
-    });
-    await f.publish(periodId);
-    const bookingId = randomUUID();
-    // Created while it fit; a later publication removes the covering shift.
-    await prisma.booking.create({
-      data: {
-        id: bookingId,
-        tenantId: f.tenantA,
-        workspaceId: f.workspaceA,
-        status: "CONFIRMED",
-        startAt: at("2026-12-07T14:30:00Z"),
-        endAt: at("2026-12-07T15:30:00Z"),
-        bookedByName: "Synthetic customer",
-        bookedByEmail: "customer@example.invalid",
-        allocations: {
-          create: {
-            tenantId: f.tenantA,
-            resourceId: f.resourceId,
-            startAt: at("2026-12-07T14:30:00Z"),
-            endAt: at("2026-12-07T15:30:00Z"),
+  it.each(["removed shift", "archived staff"])(
+    "reports uncovered bookings without cancelling them (%s)",
+    async (scenario) => {
+      await f.setPolicy("PUBLISHED_SHIFTS");
+      await f.addShift(periodId, {
+        date: "2026-12-07",
+        startTime: "15:00",
+        endTime: "18:00",
+        label: "Late desk",
+        staffId: f.lena.id,
+      });
+      await f.publish(periodId);
+      const bookingId = randomUUID();
+      // Created while it fit; a later publication removes the covering shift.
+      await prisma.booking.create({
+        data: {
+          id: bookingId,
+          tenantId: f.tenantA,
+          workspaceId: f.workspaceA,
+          status: "CONFIRMED",
+          startAt: at("2026-12-07T14:30:00Z"),
+          endAt: at("2026-12-07T15:30:00Z"),
+          bookedByName: "Synthetic customer",
+          bookedByEmail: "customer@example.invalid",
+          allocations: {
+            create: {
+              tenantId: f.tenantA,
+              resourceId: f.resourceId,
+              startAt: at("2026-12-07T14:30:00Z"),
+              endAt: at("2026-12-07T15:30:00Z"),
+            },
           },
         },
-      },
-    });
-    expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([]);
-    const period = await f.periods.detail(periodId, f.ctx());
-    const late = period.shifts.find((shift) => shift.label === "Late desk");
-    await f.shifts.remove(periodId, late!.id, { version: period.version }, f.key(), f.ctx());
-    // Draft removal alone changes nothing.
-    expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([]);
-    await f.publish(periodId);
-    const result = await f.exceptions.list(periodId, f.ctx("viewer"));
-    expect(result).toMatchObject({
-      periodId,
-      publishedVersion: 3,
-      bookingConstraint: "PUBLISHED_SHIFTS",
-      truncated: false,
-    });
-    expect(result.items).toEqual([
-      {
-        staffId: f.lena.id,
-        staffDisplayName: "Lena",
-        commitmentId: bookingId,
-        kind: "booking",
-        startAt: "2026-12-07T14:30:00.000Z",
-        endAt: "2026-12-07T15:30:00.000Z",
-      },
-    ]);
-    expect(JSON.stringify(result)).not.toContain("customer@example.invalid");
-    expect(JSON.stringify(result)).not.toContain("Synthetic customer");
-    const booking = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
-    expect(booking.status).toBe("CONFIRMED");
-    expect(booking.cancelledAt).toBeNull();
-    // New bookings in the removed slot are now rejected.
-    await expect(assertBookable(f.resourceId, ...monday("15:00", "16:00"))).rejects.toThrow(
-      "Booking:StaffUnavailable"
-    );
-  });
+      });
+      expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([]);
+      if (scenario === "archived staff") {
+        await f.staffRepo.transaction(f.scope, (tx) =>
+          f.staffRepo.save(
+            f.scope,
+            { ...f.lena, version: 2, archivedAt: f.clock.now().toISOString() },
+            tx
+          )
+        );
+        expect(await windows(f.resourceId)).toEqual([]);
+      } else {
+        const period = await f.periods.detail(periodId, f.ctx());
+        const late = period.shifts.find((shift) => shift.label === "Late desk");
+        await f.shifts.remove(periodId, late!.id, { version: period.version }, f.key(), f.ctx());
+        // Draft removal alone changes nothing.
+        expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([]);
+        await f.publish(periodId);
+      }
+      const result = await f.exceptions.list(periodId, f.ctx("viewer"));
+      expect(result).toMatchObject({
+        periodId,
+        publishedVersion: scenario === "archived staff" ? 2 : 3,
+        bookingConstraint: "PUBLISHED_SHIFTS",
+        truncated: false,
+      });
+      expect(result.items).toEqual([
+        {
+          staffId: f.lena.id,
+          staffDisplayName: "Lena",
+          commitmentId: bookingId,
+          kind: "booking",
+          startAt: "2026-12-07T14:30:00.000Z",
+          endAt: "2026-12-07T15:30:00.000Z",
+        },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("customer@example.invalid");
+      expect(JSON.stringify(result)).not.toContain("Synthetic customer");
+      const booking = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
+      expect(booking.status).toBe("CONFIRMED");
+      expect(booking.cancelledAt).toBeNull();
+      // New bookings in the removed slot are now rejected.
+      await expect(assertBookable(f.resourceId, ...monday("15:00", "16:00"))).rejects.toThrow(
+        "Booking:StaffUnavailable"
+      );
+    }
+  );
 
   it("reports active holds on future roster dates even when they expire before the shift", async () => {
     const [startAt, endAt] = monday("14:30", "15:30");

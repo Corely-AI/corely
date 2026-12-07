@@ -35,6 +35,31 @@ describe("Roster booking panel", () => {
     expect(screen.getByText(/Checked/)).toBeInTheDocument();
   });
 
+  it("renders a separate row for each staff member on the same booking", async () => {
+    const [booking] = exceptionList().items;
+    const logError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      setup(
+        mockPublicationClient({
+          bookingExceptions: vi.fn(async () =>
+            exceptionList({
+              items: [booking, { ...booking, staffId: "staff-ben", staffDisplayName: "Ben" }],
+            })
+          ),
+        })
+      );
+      const list = await screen.findByRole("list", { name: "Bookings outside published shifts" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(list).getByText("Anna")).toBeInTheDocument();
+      expect(within(list).getByText("Ben")).toBeInTheDocument();
+      expect(logError.mock.calls.map(([message]) => String(message))).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/same key|unique.*key/i)])
+      );
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
   it("saves the booking policy with a stable key on retry and handles conflicts", async () => {
     const updateSettings = vi
       .fn<ShiftsPublicationClient["updateSettings"]>()
