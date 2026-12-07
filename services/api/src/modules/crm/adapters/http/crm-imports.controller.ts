@@ -9,8 +9,7 @@ import {
   CrmImportDestinationSchema,
   CrmImportMetadataSchema,
 } from "@corely/contracts";
-import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
-import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
+import { AuthGuard, CliSessionGuard, RbacGuard, RequirePermission } from "../../../identity";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { AllowSurfaces } from "../../../../shared/surface";
 import { buildUseCaseContext } from "../../../../shared/http/usecase-mappers";
@@ -20,7 +19,7 @@ import { CrmImportAccessService } from "../../application/services/crm-import-ac
 import { CrmImportValuesService } from "../../application/services/crm-import-values.service";
 @AllowSurfaces("platform", "crm")
 @Controller("crm/imports")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 @RequirePermission("crm.imports.manage", "crm.deals.read")
 export class CrmImportsController {

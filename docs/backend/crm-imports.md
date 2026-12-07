@@ -29,6 +29,9 @@ confirming. Apply rechecks matches and current records; changed preview targets 
 Creating a sales identity assigns CONTACT and defaults to LEAD lifecycle classification.
 Imported Leads remain NEW with source IMPORT. Custom values not mapped by the file are retained.
 
+The [Corely CLI](corely-cli.md#crm-csv-imports) can upload, preview, confirm, and inspect jobs in a
+selected workspace using the same import service.
+
 Each successful row commits its owner command, audit, events and replay ledger together.
 A failed row rolls back its record changes. Expected validation conflicts are reported as row
 errors; transient failures retry without duplicating already committed rows. Completed rows are
