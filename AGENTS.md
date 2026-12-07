@@ -188,6 +188,12 @@ See [AI target policy and evidence](docs/ai/ai-copilot.md).
 - Unit tests for domain logic, integration tests for adapters, E2E for critical flows.
 - Test presence, module imports, and manifests do not prove production readiness.
 - Historical results are not fresh test runs; report actual checks and skips.
+- Backoffice pages use the shared [CRUD layout](docs/frontend/crud-ui-standard.md).
+  Use `CrudListPageLayout` for record lists and `PageLayout` with `PageHeader`
+  for create, edit, and detail routes. Check Invoices for the standard content
+  inset, back control, title, and page actions. Align the header and content
+  to the workspace edges, constrain width inside cards or field groups where
+  needed, and let actions wrap below the title on narrow screens.
 - Keep list/detail CRUD conventions; operational entry points may use calendars,
   boards, decision inboxes, daily views, or self-service where justified.
 - Separate current implementation, target design, and unvalidated hypotheses.

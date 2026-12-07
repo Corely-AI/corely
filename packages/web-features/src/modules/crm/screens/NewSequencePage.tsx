@@ -1,8 +1,8 @@
 import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -15,6 +15,7 @@ import {
   Textarea,
 } from "@corely/ui";
 import type { CreateSequenceInput, SequenceStepType } from "@corely/contracts";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { toast } from "sonner";
 
@@ -132,16 +133,28 @@ export default function NewSequencePage() {
   };
 
   return (
-    <div
-      className="p-6 lg:p-8 space-y-6 animate-fade-in max-w-3xl mx-auto"
-      data-testid="crm-sequence-form-page"
-    >
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/crm/sequences")}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <h1 className="text-h1 text-foreground">{t("crm.sequences.new")}</h1>
-      </div>
+    <PageLayout data-testid="crm-sequence-form-page">
+      <PageHeader
+        title={t("crm.sequences.new")}
+        back={{ to: "/crm/sequences", label: t("common.back") }}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link to="/crm/sequences">{t("common.cancel")}</Link>
+            </Button>
+            <Button
+              type="submit"
+              form="crm-sequence-form"
+              variant="accent"
+              disabled={createMutation.isPending}
+              data-testid="crm-sequence-save"
+            >
+              <Save className="h-4 w-4" />
+              {createMutation.isPending ? t("crm.sequences.creating") : t("crm.sequences.create")}
+            </Button>
+          </>
+        }
+      />
 
       <Card>
         <CardHeader>
@@ -159,7 +172,12 @@ export default function NewSequencePage() {
           </div>
         </CardHeader>
         <CardContent>
-          <form className="space-y-4" onSubmit={onSubmit} data-testid="crm-sequence-form">
+          <form
+            id="crm-sequence-form"
+            className="space-y-4"
+            onSubmit={onSubmit}
+            data-testid="crm-sequence-form"
+          >
             <div>
               <Label htmlFor="sequence-name">{t("common.name")}</Label>
               <Input
@@ -279,21 +297,9 @@ export default function NewSequencePage() {
               <Plus className="h-4 w-4" />
               {t("crm.sequences.addStep")}
             </Button>
-
-            <div className="flex justify-end pt-2">
-              <Button
-                type="submit"
-                variant="accent"
-                disabled={createMutation.isPending}
-                data-testid="crm-sequence-save"
-              >
-                <Save className="h-4 w-4" />
-                {createMutation.isPending ? t("crm.sequences.creating") : t("crm.sequences.create")}
-              </Button>
-            </div>
           </form>
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

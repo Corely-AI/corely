@@ -1,7 +1,8 @@
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Button, Card, CardContent, LoadingSkeleton } from "@corely/ui";
+import { Card, CardContent, LoadingSkeleton } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmSearchApi } from "@corely/web-shared/lib/crm-search-api";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { CrmNoteBody } from "../components/crm-note-body";
@@ -17,39 +18,37 @@ export default function CrmNotePage() {
     queryFn: ({ signal }) => crmSearchApi.note(id, signal),
     meta: { persist: false },
   });
-  if (query.isPending)
-    {return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;}
-  if (query.isError)
-    {return (
-      <div className="p-6">
+  if (query.isPending) {
+    return (
+      <PageLayout>
+        <LoadingSkeleton variant="detail" withHeading label={t("common.loading")} />
+      </PageLayout>
+    );
+  }
+  if (query.isError) {
+    return (
+      <PageLayout>
         <ImportError error={query.error} retry={() => void query.refetch()} />
-      </div>
-    );}
+      </PageLayout>
+    );
+  }
   const note = query.data;
+  const updatedAt = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(note.updatedAt));
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6 lg:p-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-sm text-muted-foreground">{t("crm.search.types.NOTES")}</p>
-          <h1 className="break-words text-h1">{note.subject || t("crm.search.untitled")}</h1>
-          <p className="text-sm text-muted-foreground">
-            {new Intl.DateTimeFormat(i18n.language, {
-              dateStyle: "medium",
-              timeStyle: "short",
-            }).format(new Date(note.updatedAt))}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <CrmFavoriteButton target={{ type: "NOTES", id }} title={note.subject} />
-          <Button asChild variant="outline">
-            <Link to="/crm/search">{t("crm.search.back")}</Link>
-          </Button>
-        </div>
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={note.subject || t("crm.search.untitled")}
+        subtitle={`${t("crm.search.types.NOTES")} · ${updatedAt}`}
+        back={{ to: "/crm/search", label: t("crm.search.back") }}
+        actions={<CrmFavoriteButton target={{ type: "NOTES", id }} title={note.subject} />}
+      />
       <Card>
         <CardContent className="pt-6 space-y-5">
           {note.body && (
-            <div className="min-w-0 break-words">
+            <div className="min-w-0 max-w-prose break-words">
               <CrmNoteBody body={note.body} />
             </div>
           )}
@@ -66,6 +65,6 @@ export default function CrmNotePage() {
           />
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }
