@@ -1,0 +1,36 @@
+/**
+ * Deterministic equipment rule failures. `kind` lets adapters map without inspecting messages:
+ * `invalid` → 400, `conflict` → 409, `not-found` → 404.
+ */
+export type AssetsRuleCode =
+  | "DUPLICATE_ASSET_TAG"
+  | "DUPLICATE_SERIAL_NUMBER"
+  | "EQUIPMENT_ARCHIVED"
+  | "EQUIPMENT_NOT_ARCHIVED"
+  | "INVALID_WARRANTY"
+  | "LIMIT_EXCEEDED"
+  | "DOCUMENT_NOT_FOUND"
+  | "DOCUMENT_INVALID";
+
+const kinds: Record<AssetsRuleCode, "invalid" | "conflict" | "not-found"> = {
+  DUPLICATE_ASSET_TAG: "conflict",
+  DUPLICATE_SERIAL_NUMBER: "conflict",
+  EQUIPMENT_ARCHIVED: "conflict",
+  EQUIPMENT_NOT_ARCHIVED: "conflict",
+  INVALID_WARRANTY: "invalid",
+  LIMIT_EXCEEDED: "invalid",
+  DOCUMENT_NOT_FOUND: "not-found",
+  DOCUMENT_INVALID: "invalid",
+};
+
+export class AssetsRuleViolation extends Error {
+  readonly kind: "invalid" | "conflict" | "not-found";
+  constructor(
+    readonly code: AssetsRuleCode,
+    message: string
+  ) {
+    super(message);
+    this.name = "AssetsRuleViolation";
+    this.kind = kinds[code];
+  }
+}

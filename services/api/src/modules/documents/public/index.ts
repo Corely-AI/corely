@@ -45,3 +45,9 @@ export {
   TASK_ATTACHMENTS,
   type TaskAttachmentsPort,
 } from "../application/ports/task-attachments.port";
+
+export {
+  EQUIPMENT_DOCUMENTS,
+  type EquipmentDocumentsPort,
+  type EquipmentDocumentScope,
+} from "../application/ports/equipment-documents.port";

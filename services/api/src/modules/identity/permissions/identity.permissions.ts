@@ -62,6 +62,23 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "assets",
+    label: "Equipment register",
+    permissions: [
+      {
+        key: "assets.equipment.read",
+        group: "assets",
+        label: "Look up equipment records",
+      },
+      {
+        key: "assets.equipment.manage",
+        group: "assets",
+        label: "Register, change and archive equipment",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "documents",
     label: "Restricted document access",
     permissions: [

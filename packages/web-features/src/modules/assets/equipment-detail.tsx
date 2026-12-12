@@ -1,0 +1,327 @@
+import { useEffect, useRef, useState } from "react";
+import { Button, LoadingSkeleton } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
+import type { CreateEquipment, EquipmentView } from "@corely/contracts";
+import type { AssetsClient } from "./assets-client";
+import {
+  assetsCopy,
+  commandErrorKind,
+  formatCivilDate,
+  statusOf,
+  type AssetsErrorKind,
+} from "./assets-copy";
+import { EquipmentDocuments } from "./equipment-documents";
+import { EquipmentForm, equipmentFormValues, type EquipmentFormValues } from "./equipment-form";
+import { EquipmentHistory } from "./equipment-history";
+import { EquipmentBadges } from "./equipment-list";
+
+export function EquipmentDetail({
+  client,
+  equipmentId,
+  locale = "en",
+  backHref = "/equipment",
+  currentUserId,
+}: {
+  client: AssetsClient;
+  equipmentId: string;
+  locale?: string;
+  backHref?: string;
+  currentUserId?: string;
+}) {
+  const t = assetsCopy(locale);
+  const [equipment, setEquipment] = useState<EquipmentView>();
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [loadError, setLoadError] = useState<"denied" | "notFound" | "error" | "">("");
+  const [error, setError] = useState<AssetsErrorKind | "">("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const [editing, setEditing] = useState<EquipmentFormValues | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const keys = useRef(new Map<string, string>());
+  const load = useRef<AbortController>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    load.current = controller;
+    setLoading(true);
+    setLoadError("");
+    void client
+      .detail(equipmentId, controller.signal)
+      .then((result) => !controller.signal.aborted && setEquipment(result))
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted) {
+          setEquipment(undefined);
+          const status = statusOf(failure);
+          setLoadError(
+            status === 404 ? "notFound" : [401, 403].includes(status) ? "denied" : "error"
+          );
+        }
+      })
+      .finally(() => !controller.signal.aborted && setLoading(false));
+    return () => controller.abort();
+  }, [client, equipmentId, revision]);
+
+  /**
+   * Runs one command at the loaded version. A retry of the same command and input reuses its
+   * idempotency key; losing access clears the record from the screen.
+   */
+  async function run(
+    name: string,
+    method: "POST" | "PATCH" | "DELETE",
+    path: string,
+    body: (version: number) => unknown
+  ): Promise<boolean> {
+    if (!equipment) {
+      return false;
+    }
+    const payload = body(equipment.version);
+    const signature = JSON.stringify([name, equipment.version, method === "POST" ? name : payload]);
+    const key = keys.current.get(signature) ?? crypto.randomUUID();
+    keys.current.set(signature, key);
+    const signal = load.current?.signal;
+    setBusy(true);
+    setError("");
+    setNotice(false);
+    try {
+      const updated = await client.command(method, `/${equipment.id}${path}`, payload, key);
+      if (signal?.aborted) {
+        return false;
+      }
+      keys.current.delete(signature);
+      setEquipment(updated);
+      setNotice(true);
+      return true;
+    } catch (failure: unknown) {
+      if (signal?.aborted) {
+        return false;
+      }
+      const kind = commandErrorKind(failure);
+      if (kind === "denied" || kind === "notFound") {
+        setEquipment(undefined);
+        setEditing(null);
+        setLoadError(kind);
+      }
+      setError(kind);
+      return false;
+    } finally {
+      if (!signal?.aborted) {
+        setBusy(false);
+      }
+    }
+  }
+
+  /** After a stale-version conflict: load the saved record but keep what the user typed. */
+  async function reloadKeepingInput() {
+    const controller = new AbortController();
+    load.current?.abort();
+    load.current = controller;
+    setBusy(true);
+    try {
+      const latest = await client.detail(equipmentId, controller.signal);
+      if (!controller.signal.aborted) {
+        setEquipment(latest);
+        setError("");
+      }
+    } catch (failure: unknown) {
+      if (!controller.signal.aborted) {
+        setError(commandErrorKind(failure));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setBusy(false);
+      }
+    }
+  }
+
+  if (loading && !equipment) {
+    return (
+      <PageLayout>
+        <LoadingSkeleton variant="detail" label={t.loading} withHeading />
+      </PageLayout>
+    );
+  }
+  if (!equipment) {
+    return (
+      <PageLayout>
+        <PageHeader title={t.title} back={{ to: backHref, label: t.back }} />
+        <div className="space-y-3" role="alert">
+          <p>
+            {loadError === "denied" ? t.denied : loadError === "notFound" ? t.notFound : t.error}
+          </p>
+          {loadError === "error" && (
+            <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>
+              {t.retry}
+            </Button>
+          )}
+        </div>
+      </PageLayout>
+    );
+  }
+
+  const archived = !!equipment.archivedAt;
+  const canManage = equipment.access.canManage;
+  const save = async (fields: Required<CreateEquipment>) => {
+    if (await run("update", "PATCH", "", (version) => ({ version, ...fields }))) {
+      setEditing(null);
+    }
+  };
+  const facts: [string, string][] = [
+    [t.assetTag, equipment.assetTag],
+    [t.serialNumber.replace(/ \([^)]*\)$/, ""), equipment.serialNumber ?? t.notRecorded],
+    [t.category.replace(/ \([^)]*\)$/, ""), equipment.category ?? t.notRecorded],
+    [t.location.replace(/ \([^)]*\)$/, ""), equipment.location ?? t.notRecorded],
+    [t.condition, t[`condition${equipment.condition}`]],
+    [
+      t.warranty,
+      equipment.warrantyStartDate || equipment.warrantyEndDate
+        ? [
+            equipment.warrantyStartDate &&
+              `${t.warrantyFrom} ${formatCivilDate(equipment.warrantyStartDate, locale)}`,
+            equipment.warrantyEndDate &&
+              `${t.warrantyUntil} ${formatCivilDate(equipment.warrantyEndDate, locale)}`,
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : t.warrantyNone,
+    ],
+    ...(equipment.warrantyNote
+      ? ([[t.warrantyNote.replace(/ \([^)]*\)$/, ""), equipment.warrantyNote]] as [
+          string,
+          string,
+        ][])
+      : []),
+    ...(equipment.description
+      ? ([[t.description.replace(/ \([^)]*\)$/, ""), equipment.description]] as [string, string][])
+      : []),
+  ];
+
+  return (
+    <PageLayout aria-busy={busy}>
+      <PageHeader
+        title={equipment.name}
+        subtitle={`${equipment.assetTag} · ${t.version} ${equipment.version}`}
+        back={{ to: backHref, label: t.back }}
+        actions={
+          canManage && !editing ? (
+            <>
+              {!archived && (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setError("");
+                    setNotice(false);
+                    setEditing(equipmentFormValues(equipment));
+                  }}
+                >
+                  {t.edit}
+                </Button>
+              )}
+              {archived ? (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() =>
+                    void run("restore", "POST", "/restore", (version) => ({ version }))
+                  }
+                >
+                  {t.restore}
+                </Button>
+              ) : (
+                <Button variant="outline" disabled={busy} onClick={() => setConfirmArchive(true)}>
+                  {t.archive}
+                </Button>
+              )}
+            </>
+          ) : null
+        }
+      />
+      <EquipmentBadges t={t} equipment={equipment} />
+      {confirmArchive && (
+        <div role="alertdialog" aria-label={t.archive} className="space-y-3 rounded-lg border p-4">
+          <p>{t.confirmArchive}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() =>
+                void run("archive", "POST", "/archive", (version) => ({ version })).then(() =>
+                  setConfirmArchive(false)
+                )
+              }
+            >
+              {t.confirm}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmArchive(false)}>
+              {t.cancel}
+            </Button>
+          </div>
+        </div>
+      )}
+      {notice && !error && (
+        <p role="status" className="text-sm">
+          {t.saved}
+        </p>
+      )}
+      {error && !editing && (
+        <div role="alert" className="space-y-2 text-sm text-destructive">
+          <p>{t[error]}</p>
+          {error === "conflict" && (
+            <Button variant="outline" disabled={busy} onClick={() => void reloadKeepingInput()}>
+              {t.reload}
+            </Button>
+          )}
+        </div>
+      )}
+      {editing ? (
+        <EquipmentForm
+          t={t}
+          values={editing}
+          onChange={setEditing}
+          busy={busy}
+          error={error}
+          submitLabel={t.save}
+          onSubmit={(fields) => void save(fields)}
+          onCancel={() => {
+            setEditing(null);
+            setError("");
+          }}
+          onReload={() => void reloadKeepingInput()}
+        />
+      ) : (
+        <section aria-labelledby="equipment-details" className="max-w-3xl space-y-3">
+          <h2 id="equipment-details" className="text-lg font-semibold">
+            {t.details}
+          </h2>
+          <dl className="grid gap-x-6 gap-y-3 rounded-lg border p-4 sm:grid-cols-2">
+            {facts.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      <div className="max-w-3xl space-y-6">
+        <EquipmentDocuments
+          t={t}
+          client={client}
+          equipment={equipment}
+          locale={locale}
+          canManage={canManage && !archived}
+          busy={busy}
+          run={run}
+        />
+        <EquipmentHistory
+          t={t}
+          client={client}
+          equipmentId={equipment.id}
+          version={equipment.version}
+          locale={locale}
+          currentUserId={currentUserId}
+        />
+      </div>
+    </PageLayout>
+  );
+}

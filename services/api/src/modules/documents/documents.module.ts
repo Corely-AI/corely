@@ -4,6 +4,8 @@ import { CRM_NOTE_DOCUMENTS } from "./application/ports/crm-note-documents.port"
 import { CrmNoteDocumentsAdapter } from "./infrastructure/prisma/crm-note-documents.adapter";
 import { TaskAttachmentsAdapter } from "./infrastructure/prisma/task-attachments.adapter";
 import { TASK_ATTACHMENTS } from "./application/ports/task-attachments.port";
+import { EQUIPMENT_DOCUMENTS } from "./application/ports/equipment-documents.port";
+import { EquipmentDocumentsAdapter } from "./infrastructure/prisma/equipment-documents.adapter";
 import { OperationalRequestDocumentsAdapter } from "./infrastructure/prisma/operational-request-documents.adapter";
 import { OperationalRequestDocuments } from "./public";
 import { PersonnelDocumentsAdapter } from "./infrastructure/prisma/personnel-documents.adapter";
@@ -90,6 +92,8 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     { provide: CRM_NOTE_DOCUMENTS, useClass: CrmNoteDocumentsAdapter },
     { provide: CRM_TABULAR_DOCUMENTS, useClass: CrmTabularDocumentsAdapter },
     { provide: TASK_ATTACHMENTS, useExisting: TaskAttachmentsAdapter },
+    EquipmentDocumentsAdapter,
+    { provide: EQUIPMENT_DOCUMENTS, useExisting: EquipmentDocumentsAdapter },
     { provide: EXPENSE_RECEIPT_DOCUMENTS, useClass: ExpenseReceiptDocumentsAdapter },
     { provide: VENDOR_BILL_DOCUMENTS, useExisting: VendorBillDocumentsAdapter },
     { provide: PERSONNEL_DOCUMENTS, useExisting: PersonnelDocumentsAdapter },
@@ -404,6 +408,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     INVOICE_PDF_PUBLICATION,
     ReadStoredInvoicePdfUseCase,
     TASK_ATTACHMENTS,
+    EQUIPMENT_DOCUMENTS,
     EXPENSE_RECEIPT_DOCUMENTS,
     VENDOR_BILL_DOCUMENTS,
     PERSONNEL_DOCUMENTS,
