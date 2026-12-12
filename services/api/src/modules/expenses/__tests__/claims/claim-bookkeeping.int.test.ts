@@ -277,6 +277,44 @@ describe.skipIf(!claimDatabase)("expense claim bookkeeping on PostgreSQL", () =>
     expect(sum([first, second], "reimbursementsCents")).toBe(10_000);
   });
 
+  it("describes a payment with approved facts while a correction waits for review", async () => {
+    const claim = await approved({ amountCents: 10_000, merchant: "Reviewed Rail" });
+    const paid = await pay(claim, 4000);
+    const reason = { version: paid.version, reason: "Wrong merchant" };
+    await f.payments.reopen(claim.id, reason, randomUUID(), f.ctx("bea"));
+    const own = await f.claims.detail(claim.id, f.ctx("anna"));
+    const saved = await f.claims.update(
+      claim.id,
+      { version: own.version, draft: { ...own.draft, merchant: "Unreviewed Ltd" } },
+      randomUUID(),
+      f.ctx("anna")
+    );
+    const again = await f.claims.submit(
+      claim.id,
+      { version: saved.version },
+      randomUUID(),
+      f.ctx("anna")
+    );
+    const reviewed = {
+      submissionNumber: 1,
+      merchant: "Reviewed Rail",
+      approvedByName: "rita Example",
+    };
+    const first = await exportAll();
+    expect(first.lines).toMatchObject([{ type: "REIMBURSEMENT", amountCents: 4000, ...reviewed }]);
+
+    // The reversal repeats the line it takes back, although a newer submission is approved now.
+    const { version } = await f.approve(again);
+    const [entry] = paid.bookkeeping!.reimbursements;
+    const wrong = { version, reason: "Paid twice" };
+    await f.payments.void(claim.id, entry.id, wrong, randomUUID(), f.ctx("bea"));
+    const second = await exportAll();
+    expect(second.lines).toMatchObject([
+      { type: "CLAIM", submissionNumber: 2, merchant: "Unreviewed Ltd" },
+      { type: "REIMBURSEMENT_REVERSAL", amountCents: -4000, ...reviewed },
+    ]);
+  });
+
   it("shows when a correction leaves the claim below what was paid", async () => {
     const claim = await approved({ amountCents: 10_000 });
     await pay(claim, 10_000);
