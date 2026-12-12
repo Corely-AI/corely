@@ -192,7 +192,7 @@ export const vi: OfficeCopy = {
       {
         question: "Tôi gửi chứng từ ở đâu?",
         answer: [
-          "Không gửi qua trang web này. Sau cuộc gọi làm quen, chúng tôi thống nhất cách chia sẻ chứng từ. Bản gốc vẫn nằm trong hệ thống anh chị và văn phòng thuế đang dùng. Trước đó, xin đừng gửi hóa đơn hay giấy tờ nhân viên qua email.",
+          "Không gửi qua trang web này. Sau cuộc gọi làm quen, chúng tôi thống nhất cách chia sẻ chứng từ. Bản gốc vẫn nằm trong hệ thống anh chị và văn phòng thuế đang dùng. Trước đó, xin đừng gửi hóa đơn hay giấy tờ nhân viên qua email hoặc WhatsApp.",
         ],
       },
       {
@@ -207,14 +207,20 @@ export const vi: OfficeCopy = {
     eyebrow: "Liên hệ",
     heading: "Đăng ký cuộc gọi 15 phút",
     intro:
-      "Gửi email cho chúng tôi kèm một cách liên lạc (điện thoại hoặc email), ngôn ngữ anh chị muốn dùng và, nếu muốn, thời gian tiện gọi. Chúng tôi sẽ trả lời để hẹn giờ.",
+      "Gửi email hoặc nhắn WhatsApp cho chúng tôi kèm một cách liên lạc, ngôn ngữ anh chị muốn dùng và, nếu muốn, thời gian tiện gọi. Chúng tôi sẽ trả lời để hẹn giờ.",
     warning: "Xin chỉ gửi thông tin liên lạc. Đừng gửi hóa đơn hay giấy tờ nhân viên.",
     emailButton: "Gửi email cho Corely Office",
     copyLabel: "Hoặc sao chép địa chỉ:",
     copyButton: "Sao chép",
     copied: "Đã sao chép địa chỉ email.",
     copyFailed: "Không sao chép được. Anh chị vui lòng chọn địa chỉ và sao chép thủ công.",
-    noBooking: "Gửi email chưa phải là đặt lịch. Chúng tôi sẽ trả lời để xác nhận thời gian.",
+    noBooking: "Gửi tin nhắn chưa phải là đặt lịch. Chúng tôi sẽ trả lời để xác nhận thời gian.",
+    whatsappButton: "Nhắn tin qua WhatsApp",
+    whatsappLabel: "WhatsApp:",
+    whatsappText:
+      "Xin chào Corely Office, tôi muốn đăng ký cuộc gọi 15 phút.\nNgôn ngữ:\nThời gian tiện gọi (không bắt buộc):",
+    whatsappNote:
+      "WhatsApp do Meta vận hành. Tin nhắn gửi qua WhatsApp tuân theo chính sách quyền riêng tư của Meta.",
     privacy: [
       "Chúng tôi chỉ dùng thông tin liên lạc để trả lời yêu cầu của anh chị. Xem ",
       { text: "chính sách quyền riêng tư", href: "/privacy" },

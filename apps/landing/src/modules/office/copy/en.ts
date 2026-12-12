@@ -195,7 +195,7 @@ export const en: OfficeCopy = {
       {
         question: "Where do I send documents?",
         answer: [
-          "Not through this website. After the introductory call we agree on how documents are shared. Originals stay in the system you and your adviser already use. Please do not email invoices or personnel documents before then.",
+          "Not through this website. After the introductory call we agree on how documents are shared. Originals stay in the system you and your adviser already use. Please do not send invoices or personnel documents by email or WhatsApp before then.",
         ],
       },
       {
@@ -210,14 +210,19 @@ export const en: OfficeCopy = {
     eyebrow: "Contact",
     heading: "Request a 15-minute call",
     intro:
-      "Email us one way to reach you (phone or email), your preferred language and, if you like, a good time to call. We reply to agree on a time.",
+      "Email us or send a WhatsApp message with one way to reach you, your preferred language and, if you like, a good time to call. We reply to agree on a time.",
     warning: "Please share contact details only. Do not send invoices or personnel documents.",
     emailButton: "Email Corely Office",
     copyLabel: "Or copy the address:",
     copyButton: "Copy",
     copied: "Email address copied.",
     copyFailed: "Copying did not work. Please select the address and copy it.",
-    noBooking: "Sending an email does not book a call. We reply to confirm a time.",
+    noBooking: "Sending a message does not book a call. We reply to confirm a time.",
+    whatsappButton: "Message us on WhatsApp",
+    whatsappLabel: "WhatsApp:",
+    whatsappText:
+      "Hello Corely Office, I would like to request a 15-minute call.\nPreferred language:\nGood time to call (optional):",
+    whatsappNote: "WhatsApp is run by Meta. Meta’s privacy terms apply to messages you send there.",
     privacy: [
       "We use your contact details only to reply to your request. Read the ",
       { text: "privacy notice", href: "/privacy" },

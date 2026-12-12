@@ -17,7 +17,11 @@ document.addEventListener("click", (event) => {
     return;
   }
   const name = trigger.dataset.officeTrack;
-  if (name === "office_contact_start" || name === "office_email_click") {
+  if (
+    name === "office_contact_start" ||
+    name === "office_email_click" ||
+    name === "office_whatsapp_click"
+  ) {
     trackOfficeEvent(name, {
       locale,
       placement: trigger.dataset.officePlacement,

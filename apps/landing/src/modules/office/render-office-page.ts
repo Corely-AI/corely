@@ -7,6 +7,7 @@ import {
   officeMailto,
   officeService,
   officeUrl,
+  officeWhatsapp,
   type OfferCopy,
   type OfficeCopy,
   type OfficeInterest,
@@ -47,6 +48,7 @@ const icons = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" />',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" />',
   info: '<circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" />',
+  chat: '<path d="M4 20l1.4-4.2A8 8 0 1 1 8.3 18.7L4 20z" />',
 };
 
 function icon(name: keyof typeof icons) {
@@ -62,6 +64,19 @@ function mailLink(
   placement: string
 ) {
   return `<a class="${className}" href="${escapeHtml(officeMailto(copy, interest))}" data-office-track="office_email_click" data-office-placement="${placement}" data-office-offer="${interest}" data-office-locale="${locale}">${escapeHtml(label)} ${icon("mail")}</a>`;
+}
+
+function whatsappLink(
+  copy: OfficeCopy,
+  locale: OfficeLocale,
+  label: string,
+  placement: string,
+  className?: string
+) {
+  // Buttons carry an icon; the plain number and footer links stay text-only.
+  const classAttribute = className ? ` class="${className}"` : "";
+  const suffix = className?.includes("btn") ? ` ${icon("chat")}` : "";
+  return `<a${classAttribute} href="${escapeHtml(officeWhatsapp(copy))}" target="_blank" rel="noopener noreferrer" data-office-track="office_whatsapp_click" data-office-placement="${placement}" data-office-offer="unsure" data-office-locale="${locale}">${escapeHtml(label)}${suffix}</a>`;
 }
 
 function structuredData(locale: OfficeLocale, copy: OfficeCopy) {
@@ -369,7 +384,12 @@ function body(locale: OfficeLocale, copy: OfficeCopy) {
             <p class="office-warning" role="note">${icon("info")}<strong>${escapeHtml(contact.warning)}</strong></p>
             <div class="office-contact-actions">
               ${mailLink(copy, locale, "unsure", "btn btn-primary", contact.emailButton, "contact")}
+              ${whatsappLink(copy, locale, contact.whatsappButton, "contact-whatsapp", "btn btn-whatsapp")}
             </div>
+            <p class="office-copy">
+              <span>${escapeHtml(contact.whatsappLabel)}</span>
+              ${whatsappLink(copy, locale, officeService.whatsapp.display, "contact-number", "office-address")}
+            </p>
             <p class="office-copy">
               <span>${escapeHtml(contact.copyLabel)}</span>
               <a class="office-address" href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="contact-address" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>
@@ -378,6 +398,7 @@ function body(locale: OfficeLocale, copy: OfficeCopy) {
             <p class="office-copy-status" role="status" aria-live="polite"></p>
             <p class="office-small">${escapeHtml(contact.noBooking)}</p>
             <p class="office-small">${rich(contact.privacy)}</p>
+            <p class="office-small">${escapeHtml(contact.whatsappNote)}</p>
           </div>
         </div>
       </section>
@@ -396,6 +417,7 @@ function body(locale: OfficeLocale, copy: OfficeCopy) {
           <a href="/privacy">${escapeHtml(footer.privacy)}</a>
           <a href="/terms">${escapeHtml(footer.terms)}</a>
           <a href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="footer" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>
+          ${whatsappLink(copy, locale, `WhatsApp ${officeService.whatsapp.display}`, "footer")}
           <p class="office-languages office-footer-languages">${languageLinks(locale)}</p>
           ${footer.legalLanguageNote ? `<p class="office-small">${escapeHtml(footer.legalLanguageNote)}</p>` : ""}
         </div>

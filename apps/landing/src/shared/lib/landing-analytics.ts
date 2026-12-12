@@ -11,7 +11,8 @@ export type OfficeEventName =
   | "office_detail_view"
   | "office_contact_start"
   | "office_inquiry_accepted"
-  | "office_email_click";
+  | "office_email_click"
+  | "office_whatsapp_click";
 
 const officeEvents = new Set<string>([
   "office_promo_view",
@@ -20,6 +21,7 @@ const officeEvents = new Set<string>([
   "office_contact_start",
   "office_inquiry_accepted",
   "office_email_click",
+  "office_whatsapp_click",
 ]);
 const placements = new Set([
   "hero",
@@ -27,6 +29,8 @@ const placements = new Set([
   "page",
   "contact",
   "contact-address",
+  "contact-whatsapp",
+  "contact-number",
   "offer-monthly",
   "offer-setup",
 ]);

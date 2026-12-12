@@ -196,7 +196,7 @@ export const de: OfficeCopy = {
       {
         question: "Wohin schicke ich meine Unterlagen?",
         answer: [
-          "Nicht über diese Website. Nach dem Kennenlerngespräch vereinbaren wir, wie Unterlagen geteilt werden. Originale bleiben in dem System, das Sie und Ihre Kanzlei bereits nutzen. Bitte senden Sie vorher keine Rechnungen oder Personalunterlagen per E-Mail.",
+          "Nicht über diese Website. Nach dem Kennenlerngespräch vereinbaren wir, wie Unterlagen geteilt werden. Originale bleiben in dem System, das Sie und Ihre Kanzlei bereits nutzen. Bitte senden Sie vorher keine Rechnungen oder Personalunterlagen per E-Mail oder WhatsApp.",
         ],
       },
       {
@@ -211,7 +211,7 @@ export const de: OfficeCopy = {
     eyebrow: "Kontakt",
     heading: "15-minütiges Gespräch anfragen",
     intro:
-      "Schreiben Sie uns, wie wir Sie erreichen (Telefon oder E-Mail), in welcher Sprache Sie sprechen möchten und gern eine passende Uhrzeit. Wir melden uns, um einen Termin abzustimmen.",
+      "Schreiben Sie uns per E-Mail oder WhatsApp, wie wir Sie erreichen, in welcher Sprache Sie sprechen möchten und gern eine passende Uhrzeit. Wir melden uns, um einen Termin abzustimmen.",
     warning: "Bitte nur Kontaktdaten senden. Keine Rechnungen oder Personalunterlagen.",
     emailButton: "E-Mail an Corely Office",
     copyLabel: "Oder Adresse kopieren:",
@@ -219,7 +219,13 @@ export const de: OfficeCopy = {
     copied: "E-Mail-Adresse kopiert.",
     copyFailed: "Kopieren hat nicht funktioniert. Bitte markieren und kopieren Sie die Adresse.",
     noBooking:
-      "Eine E-Mail ist noch keine Terminbuchung. Wir antworten, um eine Zeit zu bestätigen.",
+      "Eine Nachricht ist noch keine Terminbuchung. Wir antworten, um eine Zeit zu bestätigen.",
+    whatsappButton: "Nachricht per WhatsApp",
+    whatsappLabel: "WhatsApp:",
+    whatsappText:
+      "Hallo Corely Office, ich möchte ein 15-minütiges Gespräch anfragen.\nBevorzugte Sprache:\nPassende Uhrzeit (optional):",
+    whatsappNote:
+      "WhatsApp wird von Meta betrieben. Für Nachrichten dort gelten die Datenschutzbestimmungen von Meta.",
     privacy: [
       "Wir verwenden Ihre Kontaktdaten nur, um Ihre Anfrage zu beantworten. Zur ",
       { text: "Datenschutzerklärung", href: "/privacy" },

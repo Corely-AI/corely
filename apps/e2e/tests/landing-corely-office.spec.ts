@@ -179,6 +179,7 @@ test.describe("Corely Office service pages", () => {
         expect(html).toContain(`id="${id}"`);
       }
       expect(html).toContain("mailto:hi@corely.one?subject=");
+      expect(html).toContain('href="https://wa.me/4915121751791?text=');
       // Pilot prices are not approved: no numeric prices anywhere in the HTML.
       expect(html).not.toMatch(/€|\bEUR\b|\d+\s*\/\s*(month|tháng|Monat)/i);
       expect(html).not.toContain("<form");
@@ -209,7 +210,14 @@ test.describe("Corely Office service pages", () => {
       "href",
       /^mailto:hi@corely\.one\?subject=Corely%20Office%20%E2%80%93%20Gespr%C3%A4chsanfrage/
     );
-    await expect(page.locator(".office-address")).toHaveText("hi@corely.one");
+    await expect(page.locator('.office-address[href^="mailto:"]')).toHaveText("hi@corely.one");
+    const whatsapp = page.getByRole("link", { name: "Nachricht per WhatsApp" });
+    await expect(whatsapp).toHaveAttribute(
+      "href",
+      /^https:\/\/wa\.me\/4915121751791\?text=Hallo%20Corely%20Office/
+    );
+    await expect(whatsapp).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(page.getByRole("link", { name: "+49 1512 1751791", exact: true })).toBeVisible();
     await context.close();
   });
 

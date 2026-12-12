@@ -126,3 +126,10 @@
   flex-basis: 100%;
   margin: 0;
 }
+.btn-whatsapp {
+  background: #25d366;
+  color: #0b2416;
+}
+.btn-whatsapp:hover {
+  background: #4ade80;
+}

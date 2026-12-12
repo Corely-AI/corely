@@ -26,13 +26,16 @@ export const officeService = {
   /** `x-default` points to the English page. */
   defaultLocale: "en" as OfficeLocale,
   /**
-   * Active contact mode. `email` is the explicit email-only launch variant: the
-   * page never shows a form or confirms delivery. Switch only after a server-side
-   * inquiry destination has been approved and verified with a synthetic request.
+   * Active contact mode. `direct` is the explicit launch variant without a form:
+   * email and WhatsApp links only, and the page never confirms delivery. Switch
+   * only after a server-side inquiry destination has been approved and verified
+   * with a synthetic request.
    */
-  contactMode: "email" as const,
+  contactMode: "direct" as const,
   /** Must be confirmed as monitored for Office inquiries before release. */
   contactEmail: "hi@corely.one",
+  /** WhatsApp chat for Office inquiries; `e164` without "+" builds the wa.me link. */
+  whatsapp: { e164: "+4915121751791", display: "+49 1512 1751791" },
   /**
    * Pilot prices are not approved for publication. While false, the pages show
    * "Request pilot pricing" and contain no numeric prices, limits or Offer data.
@@ -154,6 +157,11 @@ export interface OfficeCopy {
     copied: string;
     copyFailed: string;
     noBooking: string;
+    whatsappButton: string;
+    whatsappLabel: string;
+    /** Prefilled, non-sensitive WhatsApp message. */
+    whatsappText: string;
+    whatsappNote: string;
     privacy: RichText;
     mail: {
       subject: Record<OfficeInterest, string>;
@@ -180,4 +188,9 @@ export function officeMailto(copy: OfficeCopy, interest: OfficeInterest) {
   const subject = encodeURIComponent(copy.contact.mail.subject[interest]);
   const body = encodeURIComponent(copy.contact.mail.body);
   return `mailto:${officeService.contactEmail}?subject=${subject}&body=${body}`;
+}
+
+export function officeWhatsapp(copy: OfficeCopy) {
+  const number = officeService.whatsapp.e164.replace(/^\+/, "");
+  return `https://wa.me/${number}?text=${encodeURIComponent(copy.contact.whatsappText)}`;
 }
