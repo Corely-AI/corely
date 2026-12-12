@@ -27,6 +27,7 @@ import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-reco
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
 import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
 import { createEmployeeTaskEventHandlers } from "../tasks/employee-task-recorded.handler";
+import { createTimeEventHandlers } from "../time/time-recorded.handler";
 import { createProcedurePublicationHandlers } from "../knowledge/procedure-publication.handler";
 import { SignModule } from "../../../../sign/public";
 import {
@@ -275,6 +276,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           new CrmMailboxPolicyRecordedHandler(),
           new CrmMailDeliveryRecordedHandler(),
           new CrmMeetingChangedHandler(),
+          ...createTimeEventHandlers(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),

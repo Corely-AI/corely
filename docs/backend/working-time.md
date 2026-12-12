@@ -316,6 +316,26 @@ approval_version, snapshot_hash`
   or CR are prefixed with `'` to neutralise spreadsheet formulas.
 - Golden files: `services/api/src/modules/time/__tests__/fixtures/export/`.
 
+## Outbox events
+
+| Event                               | Written when                                                        |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `time.correction.decided`           | a reviewer approves or rejects a correction                         |
+| `time.period.approved`, `.returned` | a reviewer approves or returns a period                             |
+| `time.period.reopened`              | a correction, source or time-zone change reopens an approved period |
+| `time.export.created`               | an export batch is created, including an offset                     |
+| `time.records.synced`               | a sync changed at least one record                                  |
+
+The events are acknowledged but have no consumer: the API-hosted outbox checks the tenant and the
+payload and marks the event as sent, so nobody is notified and no other module reacts. The event
+types and strict payload schemas are in `packages/contracts/src/time/time-events.schema.ts`. The
+senders are typed against that list and `createTimeEventHandlers` registers one handler for each
+entry, so a new event is added there first. Unknown event types and invalid payloads still fail
+permanently. A later consumer replaces the handler of its event.
+
+Events written before these handlers existed stay in the outbox as failed (`NO_HANDLER`). They are
+not replayed, and no Time data depends on them.
+
 ## Live provider proof
 
 `pnpm --filter @corely/api time:clockify-proof` reads users and entries with the production

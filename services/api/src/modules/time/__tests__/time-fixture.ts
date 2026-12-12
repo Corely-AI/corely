@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import type { EnvService } from "@corely/config";
-import type { ClockifyUser } from "@corely/contracts";
+import { TimeEventPayloadSchemas, type ClockifyUser } from "@corely/contracts";
 import { PrismaExtKvAdapter, type PrismaService } from "@corely/data";
 import type { ClockPort } from "@corely/kernel";
 import { staffFixture } from "../../people/__tests__/staff-fixture";
@@ -334,7 +334,23 @@ async function createTimeFixture(prisma: PrismaService) {
     prisma.extKv.count({
       where: { tenantId: f.tenantA, moduleId: "time", scope: `workspace:${f.workspaceA}:records` },
     });
+  /** Time events the outbox would reject: unknown type or a payload outside its contract. */
+  const undeliverableEvents = async () => {
+    const schemas = new Map(Object.entries(TimeEventPayloadSchemas));
+    const events = await prisma.outboxEvent.findMany({
+      where: {
+        tenantId: { in: [f.tenantA, f.tenantB] },
+        eventType: { startsWith: "time." },
+      },
+    });
+    return events
+      .filter(
+        (event) => !schemas.get(event.eventType)?.safeParse(JSON.parse(event.payloadJson)).success
+      )
+      .map((event) => ({ eventType: event.eventType, payload: event.payloadJson }));
+  };
   async function cleanup() {
+    const undeliverable = await undeliverableEvents();
     await app.close();
     await prisma.extKv.deleteMany({
       where: { tenantId: { in: [f.tenantA, f.tenantB] }, moduleId: "time" },
@@ -343,6 +359,10 @@ async function createTimeFixture(prisma: PrismaService) {
       where: { tenantId: { in: [f.tenantA, f.tenantB] } },
     });
     await f.cleanup();
+    // Checked for every scenario, so a sender cannot drift from the event contract unnoticed.
+    if (undeliverable.length > 0) {
+      throw new Error(`Undeliverable Time events: ${JSON.stringify(undeliverable)}`);
+    }
   }
   return {
     ...f,

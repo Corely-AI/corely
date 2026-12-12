@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   SyncTimeSourceSchema,
   TimeSyncResultSchema,
+  type TimeEvent,
   type TimeRecord,
   type TimeStaffLink,
   type TimeSyncError,
@@ -302,19 +303,22 @@ export class TimeSyncUseCase {
         },
         tx
       );
-      const metadata = {
-        workspaceId: scope.workspaceId,
-        provider: "clockify",
-        connectionId,
-        status,
-        error: result.error,
-        windowFrom: window.from,
-        windowTo: window.to,
-        usersRead,
-        created: counts.created,
-        revised: counts.revised,
-        removed: counts.removed,
-        restored: counts.restored,
+      const event: TimeEvent<"time.records.synced"> = {
+        eventType: "time.records.synced",
+        payload: {
+          workspaceId: scope.workspaceId,
+          provider: "clockify",
+          connectionId,
+          status,
+          error: result.error,
+          windowFrom: window.from,
+          windowTo: window.to,
+          usersRead,
+          created: counts.created,
+          revised: counts.revised,
+          removed: counts.removed,
+          restored: counts.restored,
+        },
       };
       await this.audit.log(
         {
@@ -323,18 +327,13 @@ export class TimeSyncUseCase {
           action: "time.sync.finished",
           entityType: "TimeSource",
           entityId: connectionId ?? "clockify",
-          metadata,
+          metadata: event.payload,
         },
         tx
       );
       if (changes.length > 0) {
         await this.outbox.enqueue(
-          {
-            tenantId: scope.tenantId,
-            eventType: "time.records.synced",
-            payload: metadata,
-            correlationId: ctx.correlationId,
-          },
+          { ...event, tenantId: scope.tenantId, correlationId: ctx.correlationId },
           tx
         );
       }
