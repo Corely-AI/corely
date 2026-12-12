@@ -1,3 +1,5 @@
+import { startLandingAnalytics, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { officeService } from "../office/office-content";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
 
@@ -309,15 +311,48 @@ briefForm.addEventListener("submit", (event) => {
   briefStatus.focus();
 });
 
+// Corely Office has Vietnamese and German pages; other languages use the English page.
+const officeLinks = document.querySelectorAll<HTMLAnchorElement>("[data-office-link]");
+function updateOfficeLinks() {
+  const lang = document.documentElement.lang;
+  const target = lang === "vi" || lang === "de" ? lang : "en";
+  for (const link of officeLinks) {
+    link.setAttribute("href", officeService.paths[target]);
+    link.hreflang = target;
+  }
+}
+for (const link of officeLinks) {
+  link.addEventListener("click", () =>
+    trackOfficeEvent("office_promo_click", {
+      locale: document.documentElement.lang,
+      placement: link.dataset.officeLink,
+    })
+  );
+}
+
 initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () => {
   setMenuOpen(!mobileNav.hidden);
   updateFilterStatus();
   renderWorkflow();
   renderGrowth();
+  updateOfficeLinks();
 });
 
-if (import.meta.env.VITE_POSTHOG_KEY) {
-  void import("@/shared/lib/posthog-client").then(({ initializePostHog }) => {
-    initializePostHog({ autocapture: false, disable_session_recording: true });
-  });
+startLandingAnalytics({ autocapture: false, disable_session_recording: true });
+
+const officePromo = document.querySelector<HTMLElement>('[data-office-link="hero"]');
+if (officePromo && "IntersectionObserver" in window) {
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        trackOfficeEvent("office_promo_view", {
+          locale: document.documentElement.lang,
+          placement: "hero",
+        });
+      }
+    },
+    { threshold: 0.6 }
+  );
+  observer.observe(officePromo);
 }

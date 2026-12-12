@@ -1,6 +1,9 @@
 @media (min-width: 1500px) {
   .hero {
-    padding-block: 110px 88px;
+    padding-block: 0 88px;
+  }
+  .office-promo-row {
+    margin-bottom: 76px;
   }
 }
 @media (max-width: 1150px) {
@@ -19,7 +22,10 @@
     grid-template-columns: 1fr 1fr;
   }
   .hero {
-    padding-top: 70px;
+    padding-top: 0;
+  }
+  .office-promo-row {
+    margin-bottom: 44px;
   }
   .hero h1 {
     font-size: 55px;
@@ -80,7 +86,14 @@
     gap: 25px;
   }
   .hero {
-    padding: 55px 0 48px;
+    padding: 0 0 48px;
+  }
+  .office-promo-row {
+    margin-bottom: 36px;
+  }
+  .office-promo {
+    justify-content: center;
+    text-align: center;
   }
   .hero-copy {
     text-align: center;

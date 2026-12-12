@@ -1,0 +1,128 @@
+/* Contact panel and footer. */
+.office-contact {
+  max-width: 760px;
+  padding: 36px;
+  border-radius: 24px;
+  background: var(--ink);
+}
+.office-contact h2,
+.office-contact .eyebrow {
+  color: #fff;
+}
+.office-contact p {
+  color: #d6e0ea;
+}
+.office-contact .office-warning {
+  margin-block: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #1e3048;
+}
+.office-contact .office-warning strong {
+  color: #fff;
+  font-weight: 600;
+}
+.office-contact .office-warning .icon {
+  color: #7dd3fc;
+}
+.office-contact .btn-primary {
+  background: #fff;
+  color: var(--ink);
+}
+.office-contact .btn-primary:hover {
+  background: #e6f5fc;
+}
+.office-contact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.office-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+}
+.office-address {
+  font-weight: 650;
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.office-copy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #45556e;
+  background: transparent;
+  color: #f1f5f9;
+  font-size: 14px;
+  font-weight: 600;
+}
+.office-copy-button:hover {
+  background: #1e3048;
+}
+.office-copy-status {
+  min-height: 1.6em;
+  margin: 6px 0 10px;
+  font-size: 14px;
+}
+.office-small {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.office-contact .office-small a {
+  color: #fff;
+}
+.office-contact :focus-visible {
+  outline-color: #7dd3fc;
+}
+.office-footer {
+  border-top: 1px solid var(--line);
+  padding-block: 36px;
+  background: #fbfcfe;
+}
+.office-footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px;
+}
+.office-footer p {
+  max-width: 420px;
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+.office-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  max-width: 620px;
+  font-size: 14px;
+}
+.office-footer-links > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #3f4f64;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.office-footer-links > a:hover {
+  color: var(--cyan-dark);
+}
+.office-footer-languages {
+  flex-basis: 100%;
+  margin-left: -12px;
+}
+.office-footer-links .office-small {
+  flex-basis: 100%;
+  margin: 0;
+}

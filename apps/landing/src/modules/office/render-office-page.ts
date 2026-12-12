@@ -1,0 +1,420 @@
+import { de } from "./copy/de";
+import { en } from "./copy/en";
+import { vi } from "./copy/vi";
+import {
+  officeLanguageNames,
+  officeLocales,
+  officeMailto,
+  officeService,
+  officeUrl,
+  type OfferCopy,
+  type OfficeCopy,
+  type OfficeInterest,
+  type OfficeLocale,
+  type RichText,
+} from "./office-content";
+
+export const officeCopy: Record<OfficeLocale, OfficeCopy> = { vi, de, en };
+
+/** Built HTML entry for each locale, relative to the landing app root. */
+export const officeEntries: Record<OfficeLocale, string> = {
+  vi: "vi/corely-office.html",
+  de: "de/corely-office.html",
+  en: "office.html",
+};
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function rich(parts: RichText) {
+  return parts
+    .map((part) =>
+      typeof part === "string"
+        ? escapeHtml(part)
+        : `<a href="${escapeHtml(part.href)}">${escapeHtml(part.text)}</a>`
+    )
+    .join("");
+}
+
+const icons = {
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6" />',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5" />',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" />',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" />',
+  info: '<circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" />',
+};
+
+function icon(name: keyof typeof icons) {
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[name]}</svg>`;
+}
+
+function mailLink(
+  copy: OfficeCopy,
+  locale: OfficeLocale,
+  interest: OfficeInterest,
+  className: string,
+  label: string,
+  placement: string
+) {
+  return `<a class="${className}" href="${escapeHtml(officeMailto(copy, interest))}" data-office-track="office_email_click" data-office-placement="${placement}" data-office-offer="${interest}" data-office-locale="${locale}">${escapeHtml(label)} ${icon("mail")}</a>`;
+}
+
+function structuredData(locale: OfficeLocale, copy: OfficeCopy) {
+  const url = officeUrl(locale);
+  const serviceId = `${officeUrl(officeService.defaultLocale)}#service`;
+  const graph: Record<string, unknown>[] = [
+    {
+      "@type": "Organization",
+      "@id": officeService.organization.id,
+      name: officeService.organization.name,
+      url: officeService.organization.url,
+      email: officeService.contactEmail,
+    },
+    {
+      "@type": "Service",
+      "@id": serviceId,
+      name: officeService.name,
+      description: copy.hero.lead,
+      provider: { "@id": officeService.organization.id },
+      areaServed: {
+        "@type": officeService.areaServed.type,
+        name: officeService.areaServed.name,
+        containedInPlace: { "@type": "Country", name: officeService.areaServed.country },
+      },
+      availableLanguage: officeLocales.map((entry) => ({
+        "@type": "Language",
+        name: officeLanguageNames[entry],
+        alternateName: entry,
+      })),
+    },
+    {
+      "@type": "WebPage",
+      "@id": `${url}#webpage`,
+      url,
+      name: copy.meta.title,
+      description: copy.meta.description,
+      inLanguage: locale,
+      isPartOf: {
+        "@type": "WebSite",
+        "@id": "https://corely.one/#website",
+        url: "https://corely.one/",
+      },
+      mainEntity: { "@id": serviceId },
+      primaryImageOfPage: `${officeService.origin}${officeService.socialImage[locale]}`,
+    },
+  ];
+  // Escape "<" so the JSON can never close the script element.
+  return JSON.stringify({ "@context": "https://schema.org", "@graph": graph }, null, 2).replace(
+    /</g,
+    "\\u003c"
+  );
+}
+
+function head(locale: OfficeLocale, copy: OfficeCopy) {
+  const url = officeUrl(locale);
+  const image = `${officeService.origin}${officeService.socialImage[locale]}`;
+  const title = escapeHtml(copy.meta.title);
+  const description = escapeHtml(copy.meta.description);
+  const imageAlt = escapeHtml(copy.meta.imageAlt);
+  const alternates = [
+    ...officeLocales.map(
+      (entry) => `<link rel="alternate" hreflang="${entry}" href="${officeUrl(entry)}" />`
+    ),
+    `<link rel="alternate" hreflang="x-default" href="${officeUrl(officeService.defaultLocale)}" />`,
+  ];
+  const ogLocale = { vi: "vi_VN", de: "de_DE", en: "en_US" }[locale];
+  const ogAlternates = officeLocales
+    .filter((entry) => entry !== locale)
+    .map(
+      (entry) =>
+        `<meta property="og:locale:alternate" content="${{ vi: "vi_VN", de: "de_DE", en: "en_US" }[entry]}" />`
+    );
+
+  return `<meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>${title}</title>
+    <meta name="description" content="${description}" />
+    <link rel="canonical" href="${url}" />
+    ${alternates.join("\n    ")}
+    <meta property="og:site_name" content="Corely" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="${ogLocale}" />
+    ${ogAlternates.join("\n    ")}
+    <meta property="og:title" content="${title}" />
+    <meta property="og:description" content="${description}" />
+    <meta property="og:url" content="${url}" />
+    <meta property="og:image" content="${image}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="${officeService.socialImage.width}" />
+    <meta property="og:image:height" content="${officeService.socialImage.height}" />
+    <meta property="og:image:alt" content="${imageAlt}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${title}" />
+    <meta name="twitter:description" content="${description}" />
+    <meta name="twitter:image" content="${image}" />
+    <meta name="twitter:image:alt" content="${imageAlt}" />
+    <meta name="author" content="Corely" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/modules/office/office.css" />
+    <script type="application/ld+json">
+${structuredData(locale, copy)}
+    </script>`;
+}
+
+function languageLinks(locale: OfficeLocale) {
+  return officeLocales
+    .map((entry) => {
+      const current = entry === locale ? ' aria-current="page"' : "";
+      return `<a href="${officeService.paths[entry]}" lang="${entry}" hreflang="${entry}"${current}>${officeLanguageNames[entry]}</a>`;
+    })
+    .join("");
+}
+
+function offerCard(
+  copy: OfficeCopy,
+  locale: OfficeLocale,
+  offer: OfferCopy,
+  interest: Exclude<OfficeInterest, "unsure">,
+  featured: boolean
+) {
+  const items = offer.items.map(
+    (item) => `<li>${icon("check")}<span>${escapeHtml(item)}</span></li>`
+  );
+  return `<article class="office-offer${featured ? " featured" : ""}" aria-labelledby="offer-${interest}">
+          <p class="office-tag">${escapeHtml(offer.tag)}</p>
+          <h3 id="offer-${interest}">${escapeHtml(offer.name)}</h3>
+          <p class="office-price">${escapeHtml(copy.offer.priceOnRequest)}</p>
+          <ul class="office-checks">${items.join("")}</ul>
+          ${mailLink(copy, locale, interest, featured ? "btn btn-primary" : "btn btn-outline", offer.cta, `offer-${interest}`)}
+        </article>`;
+}
+
+function body(locale: OfficeLocale, copy: OfficeCopy) {
+  const { hero, who, how, example, offer, scope, faq, contact, footer } = copy;
+  const excerpts = [
+    { label: example.ownerLabel, ...officeService.example.vi },
+    { label: example.adviserLabel, ...officeService.example.de },
+  ];
+
+  return `<a class="skip-link" href="#main">${escapeHtml(copy.chrome.skipLink)}</a>
+    <header class="office-header">
+      <div class="wrap office-header-inner">
+        <a class="brand" href="/" aria-label="${escapeHtml(copy.chrome.homeLabel)}"
+          ><span class="brand-mark" aria-hidden="true"></span
+          ><span class="wordmark">Corely</span></a
+        >
+        <nav class="office-languages" aria-label="${escapeHtml(copy.chrome.languageNav)}">${languageLinks(locale)}</nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="office-hero" aria-labelledby="office-heading">
+        <div class="wrap office-hero-inner">
+          <p class="eyebrow"><span class="dot" aria-hidden="true"></span>${escapeHtml(hero.eyebrow)}</p>
+          <h1 id="office-heading">${escapeHtml(hero.heading)}</h1>
+          <p class="office-lead">${escapeHtml(hero.lead)}</p>
+          <div class="office-actions">
+            <a class="btn btn-primary" href="#contact" data-office-track="office_contact_start" data-office-placement="hero" data-office-locale="${locale}">${escapeHtml(hero.primaryCta)} ${icon("arrow")}</a>
+            <a class="btn btn-outline" href="#example">${escapeHtml(hero.secondaryCta)}</a>
+          </div>
+          <p class="office-note">${escapeHtml(hero.ctaNote)}</p>
+          <ul class="office-facts">${hero.facts.map((fact) => `<li>${icon("check")}<span>${escapeHtml(fact)}</span></li>`).join("")}</ul>
+        </div>
+      </section>
+
+      <section class="office-section" id="who" aria-labelledby="who-heading">
+        <div class="wrap office-two-col">
+          <div>
+            <p class="eyebrow">${escapeHtml(who.eyebrow)}</p>
+            <h2 id="who-heading">${escapeHtml(who.heading)}</h2>
+          </div>
+          <div class="office-prose">
+            <p class="office-problem">${escapeHtml(who.problem)}</p>
+            <p>${escapeHtml(who.pilot)}</p>
+            <p>${escapeHtml(who.takeover)}</p>
+            <p>${escapeHtml(who.remote)}</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="office-section office-wash" id="how" aria-labelledby="how-heading">
+        <div class="wrap">
+          <p class="eyebrow">${escapeHtml(how.eyebrow)}</p>
+          <h2 id="how-heading">${escapeHtml(how.heading)}</h2>
+          <ol class="office-steps">
+            ${how.steps
+              .map(
+                (step, index) => `<li>
+              <span class="office-step-num" aria-hidden="true">0${index + 1}</span>
+              <h3>${escapeHtml(step.title)}</h3>
+              <p>${escapeHtml(step.text)}</p>
+            </li>`
+              )
+              .join("\n            ")}
+          </ol>
+          <p class="office-callout">${icon("info")}<span>${escapeHtml(how.note)}</span></p>
+        </div>
+      </section>
+
+      <section class="office-section" id="example" aria-labelledby="example-heading" tabindex="-1">
+        <div class="wrap">
+          <p class="eyebrow">${escapeHtml(example.eyebrow)}</p>
+          <h2 id="example-heading">${escapeHtml(example.heading)}</h2>
+          <figure class="office-example" aria-labelledby="example-label">
+            <figcaption>
+              <strong class="office-badge" id="example-label">${escapeHtml(example.label)}</strong>
+              <span>${escapeHtml(example.intro)}</span>
+            </figcaption>
+            <div class="office-excerpts">
+              ${excerpts
+                .map(
+                  (excerpt) => `<div class="office-excerpt">
+                <p class="office-excerpt-label">${escapeHtml(excerpt.label)}</p>
+                <blockquote lang="${excerpt.lang}">
+                  <p><strong>${escapeHtml(excerpt.title)}:</strong> ${escapeHtml(excerpt.text)}</p>
+                </blockquote>
+              </div>`
+                )
+                .join("\n              ")}
+            </div>
+            <div class="office-status">
+              <h3>${escapeHtml(example.statusHeading)}</h3>
+              <dl>
+                ${example.statuses
+                  .map(
+                    (status) =>
+                      `<div class="office-status-row ${status.state}"><dt>${escapeHtml(status.label)}</dt><dd>${escapeHtml(status.value)}</dd></div>`
+                  )
+                  .join("\n                ")}
+              </dl>
+            </div>
+            <p class="office-example-note">${escapeHtml(example.note)}</p>
+          </figure>
+        </div>
+      </section>
+
+      <section class="office-section office-wash" id="offer" aria-labelledby="offer-heading">
+        <div class="wrap">
+          <p class="eyebrow">${escapeHtml(offer.eyebrow)}</p>
+          <h2 id="offer-heading">${escapeHtml(offer.heading)}</h2>
+          <p class="office-section-intro">${escapeHtml(offer.intro)}</p>
+          <div class="office-offers">
+        ${offerCard(copy, locale, offer.monthly, "monthly", true)}
+        ${offerCard(copy, locale, offer.setup, "setup", false)}
+          </div>
+          <p class="office-callout">${icon("info")}<span>${escapeHtml(offer.volumeNote)}</span></p>
+        </div>
+      </section>
+
+      <section class="office-section" id="scope" aria-labelledby="scope-heading">
+        <div class="wrap">
+          <p class="eyebrow">${escapeHtml(scope.eyebrow)}</p>
+          <h2 id="scope-heading">${escapeHtml(scope.heading)}</h2>
+          <p class="office-section-intro">${escapeHtml(scope.intro)}</p>
+          <div class="office-roles">
+            ${scope.columns
+              .map(
+                (column) => `<div class="office-role">
+              <h3>${escapeHtml(column.title)}</h3>
+              <ul>${column.items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+            </div>`
+              )
+              .join("\n            ")}
+          </div>
+          <p class="office-excluded"><strong>${escapeHtml(scope.excluded)}</strong></p>
+        </div>
+      </section>
+
+      <section class="office-section office-wash" id="faq" aria-labelledby="faq-heading">
+        <div class="wrap office-two-col">
+          <div>
+            <p class="eyebrow">${escapeHtml(faq.eyebrow)}</p>
+            <h2 id="faq-heading">${escapeHtml(faq.heading)}</h2>
+          </div>
+          <div class="office-faq">
+            ${faq.items
+              .map(
+                (item, index) => `<div class="office-faq-item">
+              <h3 id="faq-${index + 1}">${escapeHtml(item.question)}</h3>
+              <p>${rich(item.answer)}</p>
+            </div>`
+              )
+              .join("\n            ")}
+          </div>
+        </div>
+      </section>
+
+      <section class="office-section" id="contact" aria-labelledby="contact-heading" tabindex="-1">
+        <div class="wrap">
+          <div class="office-contact">
+            <p class="eyebrow">${escapeHtml(contact.eyebrow)}</p>
+            <h2 id="contact-heading">${escapeHtml(contact.heading)}</h2>
+            <p>${escapeHtml(contact.intro)}</p>
+            <p class="office-warning" role="note">${icon("info")}<strong>${escapeHtml(contact.warning)}</strong></p>
+            <div class="office-contact-actions">
+              ${mailLink(copy, locale, "unsure", "btn btn-primary", contact.emailButton, "contact")}
+            </div>
+            <p class="office-copy">
+              <span>${escapeHtml(contact.copyLabel)}</span>
+              <a class="office-address" href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="contact-address" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>
+              <button class="office-copy-button" type="button" data-copy-email="${officeService.contactEmail}" data-copied="${escapeHtml(contact.copied)}" data-copy-failed="${escapeHtml(contact.copyFailed)}" hidden>${icon("copy")}${escapeHtml(contact.copyButton)}</button>
+            </p>
+            <p class="office-copy-status" role="status" aria-live="polite"></p>
+            <p class="office-small">${escapeHtml(contact.noBooking)}</p>
+            <p class="office-small">${rich(contact.privacy)}</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="office-footer">
+      <div class="wrap office-footer-inner">
+        <div>
+          <a class="brand" href="/"
+            ><span class="brand-mark" aria-hidden="true"></span
+            ><span class="wordmark">Corely</span></a
+          >
+          <p>${escapeHtml(footer.about)}</p>
+        </div>
+        <div class="office-footer-links">
+          <a href="/">${escapeHtml(footer.home)}</a>
+          <a href="/privacy">${escapeHtml(footer.privacy)}</a>
+          <a href="/terms">${escapeHtml(footer.terms)}</a>
+          <a href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="footer" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>
+          <p class="office-languages office-footer-languages">${languageLinks(locale)}</p>
+          ${footer.legalLanguageNote ? `<p class="office-small">${escapeHtml(footer.legalLanguageNote)}</p>` : ""}
+        </div>
+      </div>
+    </footer>
+    <script type="module" src="/src/modules/office/office.ts"></script>`;
+}
+
+/** Renders the complete, indexable HTML document for one Office locale. */
+export function renderOfficePage(locale: OfficeLocale) {
+  const copy = officeCopy[locale];
+  return `<!doctype html>
+<html lang="${locale}">
+  <head>
+    ${head(locale, copy)}
+  </head>
+  <body data-office-locale="${locale}">
+    ${body(locale, copy)}
+  </body>
+</html>
+`;
+}
