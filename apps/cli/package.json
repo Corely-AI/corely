@@ -1,20 +1,29 @@
 {
   "name": "@corely/cli",
   "version": "0.1.0",
-  "private": true,
+  "description": "Command-line client for Corely workspaces and CRM imports",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Corely-AI/corely.git",
+    "directory": "apps/cli"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.19.0"
   },
   "bin": {
-    "corely": "./dist/index.mjs"
+    "corely": "dist/index.mjs"
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node -e \"require('node:fs').copyFileSync('../../LICENSE', 'dist/LICENSE')\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

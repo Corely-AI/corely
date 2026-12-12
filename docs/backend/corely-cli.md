@@ -36,14 +36,11 @@ sign-in flags together when rolling back.
 
 ## Package installation and sign-in
 
-From the repository root, package and install the pilot build with Node
-22.19 or newer.
+Install a published version with Node.js 22.19 or newer.
 
 ```sh
-pnpm --filter @corely/contracts build
-pnpm --filter @corely/cli build
-pnpm --filter @corely/cli pack --pack-destination .
-npm install --global ./corely-cli-0.1.0.tgz
+npm install --global @corely/cli
+corely --version
 ```
 
 Set `CORELY_URL` to the HTTPS origin of the Corely sign-in page, then run the CLI.
@@ -60,6 +57,40 @@ The CLI selects the sole accessible workspace automatically. For multiple
 workspaces, pass an ID or an unambiguous slug. Commands with `--json` emit one
 result and return a nonzero exit code on failure. An expired session requires
 another interactive sign-in.
+
+## Publish a release to npm
+
+Use the source revision recorded for the release, Node.js 22.19 or newer, and
+the pnpm version pinned in the repository. Sign in to npm with an account
+authorized to publish under the `@corely` organization. Complete npm's browser
+authentication and 2FA prompts when requested.
+
+From the monorepo root, build and pack the CLI. Replace `0.1.0` in the
+commands below with the version in `apps/cli/package.json` for later releases.
+
+```sh
+pnpm --filter '@corely/cli...' install --frozen-lockfile
+pnpm --filter @corely/contracts build
+pnpm --filter @corely/cli build
+pnpm --filter @corely/cli pack --pack-destination "$PWD"
+npm publish ./corely-cli-0.1.0.tgz --access public --dry-run
+```
+
+Inspect the dry-run listing for the executable under `dist/`, `dist/LICENSE`,
+`README.md`, and `package.json`. Install that tarball in a clean environment
+and run `corely --version` and `corely --help` before publishing.
+
+```sh
+npm login --registry https://registry.npmjs.org/
+npm whoami --registry https://registry.npmjs.org/
+npm publish ./corely-cli-0.1.0.tgz --access public
+npm view @corely/cli@0.1.0 version dist.integrity --registry https://registry.npmjs.org/
+```
+
+Verify installation by name in a clean environment. Record the source commit,
+version, registry integrity, and verification result in the release ticket.
+npm reserves each published name and version permanently. Bump the version
+for subsequent releases.
 
 ## CRM CSV imports
 
