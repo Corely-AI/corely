@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { ExpenseClaim } from "@corely/contracts";
@@ -39,6 +39,14 @@ export function ClaimPage() {
   const location = useLocation();
   const commands = useClaimCommands(queryKey, copy);
   const [reloads, setReloads] = useState(0);
+  // A link can lead from one claim to another. What was said about the first must not follow.
+  const shownId = useRef(id);
+  useEffect(() => {
+    if (shownId.current && shownId.current !== id) {
+      commands.reset();
+    }
+    shownId.current = id;
+  }, [id, commands]);
   const detailKey = (claimId: string | undefined) => [...queryKey, "claim", claimId];
   const record = useQuery({
     queryKey: detailKey(id),

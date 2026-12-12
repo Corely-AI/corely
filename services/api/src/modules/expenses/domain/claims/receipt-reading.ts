@@ -91,23 +91,48 @@ function readTotal({ total, currency: code }: RawReceiptReading): ExpenseClaimRe
   };
 }
 
+const monthNames = (date: string) =>
+  ["en", "de"].flatMap((locale) =>
+    (["short", "long"] as const).map((month) =>
+      new Intl.DateTimeFormat(locale, { month, timeZone: "UTC" })
+        .format(new Date(`${date}T00:00:00Z`))
+        .replace(".", "")
+        .toLowerCase()
+    )
+  );
+
+/** Whether day, month and year are all printed. One number cannot stand for two of them. */
+function showsDate(evidence: string, date: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  const numbers = evidence.match(/\d+/g)?.map(Number) ?? [];
+  const take = (value: number) => {
+    const index = numbers.indexOf(value);
+    return index >= 0 && numbers.splice(index, 1).length > 0;
+  };
+  const words = evidence.toLowerCase().split(/[^\p{L}]+/u);
+  return (
+    (take(year) || take(year % 100)) &&
+    take(day) &&
+    (monthNames(date).some((name) => words.includes(name)) || take(month))
+  );
+}
+
 function readDate({ date }: RawReceiptReading, now: string): ExpenseClaimReading["expenseDate"] {
   const value = localDateSchema.safeParse(date.value);
   const evidence = plainText(date.evidence, MAX_EVIDENCE);
   if (!value.success || !evidence || isFutureDate(value.data, now)) {
     return null;
   }
-  const [year, , day] = value.data.split("-");
-  const numbers = evidence.match(/\d+/g)?.map(Number) ?? [];
-  const shown =
-    numbers.includes(Number(day)) &&
-    (numbers.includes(Number(year)) || numbers.includes(Number(year) % 100));
   // 03/04/2026 is March or April, depending on the country.
   const order = /\b(\d{1,2})[/-](\d{1,2})[/-]\d{2,4}\b/.exec(evidence);
   const ambiguous = Boolean(
     order && order[1] !== order[2] && Number(order[1]) <= 12 && Number(order[2]) <= 12
   );
-  return { value: value.data, evidence, needsCheck: !date.certain || !shown || ambiguous };
+  return {
+    value: value.data,
+    evidence,
+    needsCheck: !date.certain || !showsDate(evidence, value.data) || ambiguous,
+  };
 }
 
 function readMerchant({ merchant }: RawReceiptReading): ExpenseClaimReading["merchant"] {

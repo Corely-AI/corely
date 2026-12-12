@@ -125,8 +125,16 @@ test("a reviewer compares possible duplicates and still decides", async ({ brows
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
   await checkPage(page);
   await shot(page, testInfo, "claim-duplicates-desktop.png");
+
+  // The answer to a decision must not seem to be about the other claim.
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("Claim approved.")).toBeVisible();
   await hint.getByRole("link", { name: "Synthetic Rail" }).click();
   await expect(page).toHaveURL(new RegExp(earlier.id));
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(page.getByText("Claim approved.")).toHaveCount(0);
+  expect([claim.status, earlier.status]).toEqual(["APPROVED", "SUBMITTED"]);
 
   state.failures.set(`GET /${claim.id}/duplicates`, 503);
   const mobile = await open(browser, state, "reviewer", { language: "vi", mobile: true });

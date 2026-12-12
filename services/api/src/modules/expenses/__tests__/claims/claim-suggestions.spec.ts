@@ -81,6 +81,19 @@ describe("receipt reading", () => {
     expect(read({ merchant: field("Hotel Adler", "H*tel Ad") }).merchant?.needsCheck).toBe(true);
   });
 
+  it.each([
+    ["2026-06-12", "Datum: 12.05.2026", true],
+    ["2026-11-11", "11.05.2026", true],
+    ["2026-05-12", "12.05.2026 14:03", false],
+    ["2026-05-26", "26.05.26", false],
+    ["2026-12-08", "Tue, Dec 8 2026", false],
+    ["2026-12-08", "8. Dezember 2026", false],
+    ["2026-12-08", "ngày 8 tháng 12 năm 2026", false],
+    ["2026-11-08", "Dec 8 2026", true],
+  ])("compares day, month and year of %s with %s", (value, evidence, needsCheck) => {
+    expect(read({ date: field(value, evidence) }).expenseDate).toMatchObject({ value, needsCheck });
+  });
+
   it("drops values without a usable source", () => {
     expect(read({ total: field("89,50", "Vielen Dank") }).total).toBeNull();
     expect(read({ total: field("89,50", null) }).total).toBeNull();
