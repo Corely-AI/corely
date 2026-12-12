@@ -18,7 +18,14 @@ import { AppointmentDeliveryUseCase } from "./application/use-cases/appointment-
 import { PrismaAppointmentDeliveryStore } from "./infrastructure/prisma-appointment-delivery.store";
 
 @Module({
-  imports: [DataModule, KernelModule, IdentityModule, PlatformModule, WorkspacesModule, BookingModule],
+  imports: [
+    DataModule,
+    KernelModule,
+    IdentityModule,
+    PlatformModule,
+    WorkspacesModule,
+    BookingModule,
+  ],
   controllers: [NotificationsController],
   providers: [
     PublishNotificationUseCase,

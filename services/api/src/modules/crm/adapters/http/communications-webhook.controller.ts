@@ -37,19 +37,23 @@ export class CommunicationsWebhookController {
     @Query("tenantId") hint?: string
   ) {
     const payload = this.verify(req);
-    if (payload.type !== "email.received")
-      {throw new BadRequestException("Unsupported inbound event");}
+    if (payload.type !== "email.received") {
+      throw new BadRequestException("Unsupported inbound event");
+    }
     const recipients = this.recipients(payload);
     const tenantId = await this.connections.resolveResendWebhookTenant(recipients);
-    if (!tenantId) {throw new BadRequestException("No unique active recipient connection was found");}
+    if (!tenantId) {
+      throw new BadRequestException("No unique active recipient connection was found");
+    }
     const selectors = [
       hint,
       req.header("x-tenant-id"),
       req.header("x-corely-tenant-id"),
       payload.tenantId,
     ];
-    if (selectors.some((value) => value !== undefined && value !== tenantId))
-      {throw new ForbiddenException("Tenant selector conflicts with the verified recipient");}
+    if (selectors.some((value) => value !== undefined && value !== tenantId)) {
+      throw new ForbiddenException("Tenant selector conflicts with the verified recipient");
+    }
     await this.enabled(tenantId);
     mapResultToHttp(
       await this.app.processResendInboundEmail.execute(
@@ -79,17 +83,21 @@ export class CommunicationsWebhookController {
     return { ok: true };
   }
   private async enabled(tenantId: string) {
-    if (!(await this.entitlements.isAppEnabled(tenantId, "crm")))
-      {throw new ForbiddenException("CRM is disabled");}
+    if (!(await this.entitlements.isAppEnabled(tenantId, "crm"))) {
+      throw new ForbiddenException("CRM is disabled");
+    }
   }
   private verify(req: RawBodyRequest<Request>) {
     const secret = this.env.RESEND_WEBHOOK_SECRET;
-    if (!secret) {throw new UnauthorizedException("Resend webhook verification is unavailable");}
+    if (!secret) {
+      throw new UnauthorizedException("Resend webhook verification is unavailable");
+    }
     const id = req.header("svix-id"),
       timestamp = req.header("svix-timestamp"),
       signature = req.header("svix-signature");
-    if (!id || !timestamp || !signature || !req.rawBody)
-      {throw new UnauthorizedException("Signed raw webhook input is required");}
+    if (!id || !timestamp || !signature || !req.rawBody) {
+      throw new UnauthorizedException("Signed raw webhook input is required");
+    }
     try {
       return z.record(z.unknown()).parse(
         this.verifier.webhooks.verify({
@@ -109,10 +117,13 @@ export class CommunicationsWebhookController {
     const emails: string[] = [];
     let visited = 0;
     const add = (value: unknown, depth = 0): void => {
-      if (depth > 4 || ++visited > 500)
-        {throw new BadRequestException("Invalid recipient structure");}
+      if (depth > 4 || ++visited > 500) {
+        throw new BadRequestException("Invalid recipient structure");
+      }
       if (typeof value === "string") {
-        if (value.length > 32768) {throw new BadRequestException("Recipient text is too long");}
+        if (value.length > 32768) {
+          throw new BadRequestException("Recipient text is too long");
+        }
         const parts = value.split(/[<>\s,;]+/);
         emails.push(
           ...parts.filter(
@@ -125,7 +136,9 @@ export class CommunicationsWebhookController {
         const item = this.record(value);
         add(item.email ?? item.address, depth + 1);
       }
-      if (emails.length > 100) {throw new BadRequestException("Too many webhook recipients");}
+      if (emails.length > 100) {
+        throw new BadRequestException("Too many webhook recipients");
+      }
     };
     [data.to, payload.to, nested.to, envelope.to].forEach((value) => add(value));
     return [...new Set(emails.map((value) => value.toLowerCase()))];

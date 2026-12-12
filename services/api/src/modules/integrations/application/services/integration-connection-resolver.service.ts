@@ -23,7 +23,9 @@ export class IntegrationConnectionResolverService {
   ) {}
 
   async resolveResendWebhookTenant(recipients: readonly string[]): Promise<string | null> {
-    if (!recipients.length || recipients.length > 100) {return null;}
+    if (!recipients.length || recipients.length > 100) {
+      return null;
+    }
     const matches = await this.repository.findResendRecipientTenants([
       ...new Set(recipients.map((value) => value.trim().toLowerCase())),
     ]);

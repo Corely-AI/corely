@@ -24,20 +24,23 @@ import { CrmMailComposer } from "../components/crm-mail-composer";
 export default function CrmMailPage() {
   const { key, permissions } = useCrmSearchScope(),
     { t } = useTranslation();
-  if (permissions.isPending)
-    {return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;}
-  if (permissions.isError)
-    {return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;}
+  if (permissions.isPending) {
+    return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;
+  }
+  if (permissions.isError) {
+    return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;
+  }
   if (
     !["crm.mail.read", "crm.mail.send"].some((grant) =>
       hasPermission(permissions.data?.permissions, grant)
     )
-  )
-    {return (
+  ) {
+    return (
       <p role="alert" className="p-6">
         {t("crm.mail.denied")}
       </p>
-    );}
+    );
+  }
   return <MailContent key={JSON.stringify(key())} />;
 }
 function MailContent() {

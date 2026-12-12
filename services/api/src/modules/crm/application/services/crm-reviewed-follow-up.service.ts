@@ -50,7 +50,9 @@ export class CrmReviewedFollowUpService {
   }
   private sign(ctx: UseCaseContext, runId: string, proposal: Omit<CrmFollowUpProposal, "proof">) {
     const secret = this.env.getValue("JWT_SECRET")?.trim() || process.env.JWT_ACCESS_SECRET?.trim();
-    if (!secret) {throw new ForbiddenError("Reviewed actions are unavailable");}
+    if (!secret) {
+      throw new ForbiddenError("Reviewed actions are unavailable");
+    }
     return createHmac("sha256", secret)
       .update(
         stableDigest({
@@ -67,20 +69,28 @@ export class CrmReviewedFollowUpService {
   private date(dueAt: string) {
     const due = Date.parse(dueAt),
       now = this.clock.now().getTime();
-    if (due < now || due > now + 366 * 86400000)
-      {throw new ValidationError("Choose a due date within the next year");}
+    if (due < now || due > now + 366 * 86400000) {
+      throw new ValidationError("Choose a due date within the next year");
+    }
   }
   async propose(raw: unknown, ctx: UseCaseContext, runId = "manual") {
     const input = CrmFollowUpSelectionSchema.parse(raw);
     await this.actor(ctx);
     this.date(input.dueAt);
     const signal = await this.queries.source(ctx.tenantId, input.dealId, this.clock.now());
-    if (!signal) {throw new NotFoundError("Deal not found");}
-    if (signal.status !== "OPEN") {throw new ConflictError("Review an open deal");}
-    if (signal.openFollowUps)
-      {throw new ConflictError("This deal already has an open follow-up; review its activities");}
+    if (!signal) {
+      throw new NotFoundError("Deal not found");
+    }
+    if (signal.status !== "OPEN") {
+      throw new ConflictError("Review an open deal");
+    }
+    if (signal.openFollowUps) {
+      throw new ConflictError("This deal already has an open follow-up; review its activities");
+    }
     const pipeline = await this.pipelines.getById(ctx.tenantId, signal.pipelineId);
-    if (pipeline.isArchived) {throw new ConflictError("This pipeline is archived");}
+    if (pipeline.isArchived) {
+      throw new ConflictError("This pipeline is archived");
+    }
     const now = this.clock.now();
     const proposal = {
       ...input,
@@ -95,21 +105,26 @@ export class CrmReviewedFollowUpService {
     return CrmFollowUpProposalSchema.parse({ ...proposal, proof: this.sign(ctx, runId, proposal) });
   }
   async apply(raw: unknown, ctx: UseCaseContext, confirmed: boolean, runId = "manual") {
-    if (!confirmed) {throw new ForbiddenError("Approve this exact follow-up before applying it");}
+    if (!confirmed) {
+      throw new ForbiddenError("Approve this exact follow-up before applying it");
+    }
     const proposal = CrmFollowUpProposalSchema.parse(raw),
       actor = await this.actor(ctx);
     const { proof, ...unsigned } = proposal;
     const expected = this.sign(ctx, runId, unsigned);
-    if (!timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(expected, "hex")))
-      {throw new ForbiddenError("The reviewed proposal changed or belongs to another context");}
-    if (!(await this.queries.source(actor.tenantId, proposal.dealId, this.clock.now())))
-      {throw new NotFoundError("Deal not found");}
+    if (!timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(expected, "hex"))) {
+      throw new ForbiddenError("The reviewed proposal changed or belongs to another context");
+    }
+    if (!(await this.queries.source(actor.tenantId, proposal.dealId, this.clock.now()))) {
+      throw new NotFoundError("Deal not found");
+    }
     const result = await this.commands.runTransactional(
       JSON.stringify(["crm.follow-up.apply", actor, runId, proposal.proposalId]),
       async (tx) => {
         await this.actor(ctx, tx);
-        if (Date.parse(proposal.expiresAt) <= this.clock.now().getTime())
-          {throw new ConflictError("The proposal expired; review the current deal again");}
+        if (Date.parse(proposal.expiresAt) <= this.clock.now().getTime()) {
+          throw new ConflictError("The proposal expired; review the current deal again");
+        }
         this.date(proposal.dueAt);
         const current = await this.queries.source(
           actor.tenantId,
@@ -118,15 +133,19 @@ export class CrmReviewedFollowUpService {
           tx,
           true
         );
-        if (!current) {throw new NotFoundError("Deal not found");}
+        if (!current) {
+          throw new NotFoundError("Deal not found");
+        }
         if (
           current.status !== "OPEN" ||
           current.openFollowUps ||
           current.source.sourceVersion !== proposal.sourceVersion
-        )
-          {throw new ConflictError("The source changed; review the current deal again");}
-        if ((await this.pipelines.getById(actor.tenantId, current.pipelineId, tx)).isArchived)
-          {throw new ConflictError("This pipeline is archived");}
+        ) {
+          throw new ConflictError("The source changed; review the current deal again");
+        }
+        if ((await this.pipelines.getById(actor.tenantId, current.pipelineId, tx)).isArchived) {
+          throw new ConflictError("This pipeline is archived");
+        }
         const created = await this.app.createActivity.execute(
           {
             type: "TASK",
@@ -141,7 +160,9 @@ export class CrmReviewedFollowUpService {
           },
           { ...ctx, transaction: tx }
         );
-        if (isErr(created)) {throw created.error;}
+        if (isErr(created)) {
+          throw created.error;
+        }
         await this.actor(ctx, tx);
         return CrmFollowUpResultSchema.parse({
           activityId: created.value.activity.id,
@@ -154,8 +175,9 @@ export class CrmReviewedFollowUpService {
       stableDigest(proposal)
     );
     await this.actor(ctx);
-    if (!(await this.queries.source(actor.tenantId, proposal.dealId, this.clock.now())))
-      {throw new NotFoundError("Deal not found");}
+    if (!(await this.queries.source(actor.tenantId, proposal.dealId, this.clock.now()))) {
+      throw new NotFoundError("Deal not found");
+    }
     return result;
   }
 }

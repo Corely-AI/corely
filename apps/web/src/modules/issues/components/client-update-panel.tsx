@@ -38,7 +38,9 @@ export function ClientUpdatePanel({
             className="space-y-3"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!confirmed || !issue.clientEmail) {return;}
+              if (!confirmed || !issue.clientEmail) {
+                return;
+              }
               mutation.mutate({
                 recipient: issue.clientEmail,
                 summary: issue.clientUpdateSummary ?? summary.trim(),

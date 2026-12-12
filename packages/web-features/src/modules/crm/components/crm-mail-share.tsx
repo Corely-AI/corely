@@ -44,7 +44,9 @@ export function CrmMailShare({ message }: { message: CrmMailMessageDto }) {
       <Dialog
         open={open}
         onOpenChange={(value) => {
-          if (!mutation.isPending) {setOpen(value);}
+          if (!mutation.isPending) {
+            setOpen(value);
+          }
         }}
       >
         <DialogContent closeLabel={t("common.close")} className="max-h-[90dvh] overflow-y-auto">

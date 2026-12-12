@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PDFDocument, degrees } from "pdf-lib";
-import { moveSignField, resizeSignField, SignLayoutSchema, type SignLayout } from "@corely/contracts";
+import {
+  moveSignField,
+  resizeSignField,
+  SignLayoutSchema,
+  type SignLayout,
+} from "@corely/contracts";
 import { renderLayoutProof } from "../infrastructure/pdf/render-layout-proof";
 import { toPdfRectangle } from "../infrastructure/pdf/page-geometry";
 

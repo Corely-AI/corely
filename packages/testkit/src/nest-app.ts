@@ -5,8 +5,12 @@ import type { PostgresTestDb } from "./postgres-test-db";
 
 /**
  * Bootstraps the Nest API against a disposable Postgres database.
+ * `configure` runs before init, when global filters and pipes can still be bound.
  */
-export async function createApiTestApp(db: PostgresTestDb): Promise<INestApplication> {
+export async function createApiTestApp(
+  db: PostgresTestDb,
+  configure?: (app: INestApplication) => void
+): Promise<INestApplication> {
   process.env.DATABASE_URL = db.url;
   process.env.NODE_ENV = "test";
   process.env.WORKFLOW_QUEUE_DRIVER = "memory";
@@ -16,6 +20,7 @@ export async function createApiTestApp(db: PostgresTestDb): Promise<INestApplica
   }).compile();
 
   const app = moduleRef.createNestApplication();
+  configure?.(app);
   await app.init();
   return app;
 }

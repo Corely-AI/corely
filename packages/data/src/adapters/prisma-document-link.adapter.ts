@@ -17,7 +17,9 @@ export class PrismaDocumentLinkAdapter implements DocumentLinkRepoPort {
     },
     tx?: TransactionContext
   ): Promise<void> {
-    if (isRestrictedDocumentId(params.documentId)) throw new Error("Restricted document");
+    if (isRestrictedDocumentId(params.documentId)) {
+      throw new Error("Restricted document");
+    }
     const client = getPrismaClient(this.prisma, tx);
     const existing = await client.documentLink.findFirst({
       where: {
@@ -61,7 +63,9 @@ export class PrismaDocumentLinkAdapter implements DocumentLinkRepoPort {
     entityType: DocumentLinkEntityType;
     entityId: string;
   }): Promise<void> {
-    if (isRestrictedDocumentId(params.documentId)) throw new Error("Restricted document");
+    if (isRestrictedDocumentId(params.documentId)) {
+      throw new Error("Restricted document");
+    }
     await this.prisma.documentLink.deleteMany({
       where: {
         tenantId: params.tenantId,

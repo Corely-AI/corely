@@ -48,7 +48,9 @@ export class CrmSearchService {
     const candidateLimit = query.limit + 1;
     const kinds = query.type ? [query.type] : CrmSearchKindSchema.options;
     for (const kind of kinds) {
-      if (!this.access.permits(kind, authority)) {continue;}
+      if (!this.access.permits(kind, authority)) {
+        continue;
+      }
       if (kind === "PEOPLE" || kind === "COMPANIES") {
         const ids = await this.parties.searchSalesIdentityIds(
           ctx.tenantId,
@@ -86,16 +88,22 @@ export class CrmSearchService {
             visibility: row.visibility,
           }))
         );
-      } else if ("crm".includes(query.q.toLowerCase())) {targets.push({ type: "DASHBOARD" });}
+      } else if ("crm".includes(query.q.toLowerCase())) {
+        targets.push({ type: "DASHBOARD" });
+      }
     }
     const ranked: { score: number; hit: CrmSearchHit }[] = [];
     for (const target of targets) {
       try {
         const record = await this.navigation.resolve(target, ctx, undefined, authority);
         const rankedRecord = rankCrmRecord(record, query.q);
-        if (rankedRecord) {ranked.push(rankedRecord);}
+        if (rankedRecord) {
+          ranked.push(rankedRecord);
+        }
       } catch (error) {
-        if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) {throw error;}
+        if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) {
+          throw error;
+        }
       }
     }
     const current = await this.access.current(ctx);
