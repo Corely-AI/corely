@@ -1,5 +1,15 @@
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
-import { ExpenseClaimFutureDateCode, ExpenseClaimReceiptRequiredCode } from "@corely/contracts";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  ExpenseClaimExceptionsCode,
+  ExpenseClaimFutureDateCode,
+  ExpenseClaimOverLimitCode,
+  ExpenseClaimReceiptRequiredCode,
+} from "@corely/contracts";
 import { ClaimRuleError } from "../../domain/claims/expense-claim";
 
 /** Map deterministic claim rules to HTTP semantics. */
@@ -31,6 +41,22 @@ export function toHttpError(error: unknown): unknown {
       return new BadRequestException({
         code: ExpenseClaimFutureDateCode,
         message: "The expense date cannot be in the future",
+      });
+    case "over_limit":
+      return new BadRequestException({
+        code: ExpenseClaimOverLimitCode,
+        message: "Explain why this claim is above the workspace limit",
+      });
+    case "not_decidable":
+      return new ConflictException("This claim is not waiting for your review");
+    case "self_approval":
+      return new ForbiddenException("You cannot review your own claim");
+    case "note_required":
+      return new BadRequestException("Explain the decision");
+    case "exceptions_not_accepted":
+      return new BadRequestException({
+        code: ExpenseClaimExceptionsCode,
+        message: "Accept every policy exception before approving, or return the claim",
       });
     case "history_limit":
       return new ConflictException("The claim history limit was reached");

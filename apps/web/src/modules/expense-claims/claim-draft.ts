@@ -10,9 +10,13 @@ import {
 } from "@corely/web-shared/shared/lib/money-amount";
 
 /** What the employee has typed. The amount stays text until it is valid for the currency. */
-export type ClaimForm = Omit<ExpenseClaimDraft, "amountCents" | "missingReceiptReason"> & {
+export type ClaimForm = Omit<
+  ExpenseClaimDraft,
+  "amountCents" | "missingReceiptReason" | "overLimitReason"
+> & {
   amount: string;
   missingReceiptReason: string;
+  overLimitReason: string;
 };
 
 export function emptyForm(currency: string | undefined): ClaimForm {
@@ -26,10 +30,16 @@ export function emptyForm(currency: string | undefined): ClaimForm {
     allocation: [],
     paidPersonally: false,
     missingReceiptReason: "",
+    overLimitReason: "",
   };
 }
 
-export function toForm({ amountCents, missingReceiptReason, ...draft }: ExpenseClaimDraft) {
+export function toForm({
+  amountCents,
+  missingReceiptReason,
+  overLimitReason,
+  ...draft
+}: ExpenseClaimDraft) {
   return {
     ...draft,
     amount:
@@ -37,11 +47,12 @@ export function toForm({ amountCents, missingReceiptReason, ...draft }: ExpenseC
         ? ""
         : formatMinorUnitDecimal(amountCents, currencyMinorUnitDigits(draft.currency)),
     missingReceiptReason: missingReceiptReason ?? "",
+    overLimitReason: overLimitReason ?? "",
   } satisfies ClaimForm;
 }
 
 /** The draft to save, or null while the amount does not fit the currency. */
-export function toDraft({ amount, missingReceiptReason, ...form }: ClaimForm) {
+export function toDraft({ amount, missingReceiptReason, overLimitReason, ...form }: ClaimForm) {
   const amountCents = amount.trim()
     ? parseMinorUnitDecimal(amount, currencyMinorUnitDigits(form.currency))
     : null;
@@ -53,6 +64,7 @@ export function toDraft({ amount, missingReceiptReason, ...form }: ClaimForm) {
     allocation: form.allocation.filter(({ valueIds }) => valueIds.length > 0),
     amountCents,
     missingReceiptReason: missingReceiptReason.trim() || null,
+    overLimitReason: overLimitReason.trim() || null,
   });
   return draft.success ? draft.data : null;
 }

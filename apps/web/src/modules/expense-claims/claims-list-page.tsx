@@ -45,7 +45,13 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
       title={review ? copy.review : copy.title}
       subtitle={review ? copy.reviewSubtitle : copy.subtitle}
       primaryAction={
-        review ? undefined : (
+        review ? (
+          data?.access.canConfigure && (
+            <Button variant="outline" asChild>
+              <Link to="/expenses/claims/settings">{copy.settings}</Link>
+            </Button>
+          )
+        ) : (
           <>
             {data?.access.canReview && (
               <Button variant="outline" asChild>

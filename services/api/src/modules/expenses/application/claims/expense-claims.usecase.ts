@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -13,20 +12,14 @@ import {
   ExpenseClaimListQuerySchema,
   ExpenseClaimVersionSchema,
   MAX_EXPENSE_CLAIM_RECEIPT_BYTES,
+  SubmitExpenseClaimDraftSchema,
   UpdateExpenseClaimSchema,
   type ExpenseClaim,
   type ExpenseClaimOptions,
   type ExpenseClaimPage,
   type ExpenseClaimReceipt,
 } from "@corely/contracts";
-import {
-  AUDIT_PORT,
-  OUTBOX_PORT,
-  type AuditPort,
-  type OutboxPort,
-  type TransactionContext,
-  type UseCaseContext,
-} from "@corely/kernel";
+import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import {
   EXPENSE_RECEIPT_DOCUMENTS,
   type ExpenseReceiptDocumentsPort,
@@ -53,43 +46,27 @@ import {
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
 import { ClaimAllocationService } from "./claim-allocation.service";
+import { ClaimCommandsService, type ClaimCommand } from "./claim-commands.service";
 import { toHttpError } from "./claim-errors";
 import { ExpenseClaimRepository, type ClaimScope } from "./claim-repository.port";
-import { isReviewable, projectClaim, summarizeClaim } from "./claim-views";
+import { ClaimRoutingService } from "./claim-routing.service";
+import { isReviewable, summarizeClaim } from "./claim-views";
 
 const PAGE_SIZE = 25;
-const { submit: SUBMIT, review: REVIEW } = EXPENSE_CLAIM_PERMISSIONS;
+const { submit: SUBMIT, review: REVIEW, settings: SETTINGS } = EXPENSE_CLAIM_PERMISSIONS;
 
-type ClaimAction =
-  | "created"
-  | "updated"
-  | "receipt-added"
-  | "receipt-removed"
-  | "submitted"
-  | "recalled"
-  | "withdrawn";
 type Change = (
   claim: ExpenseClaimRecord,
   now: string,
-  auth: ClaimAuthorization
+  auth: ClaimAuthorization,
+  tx: TransactionContext
 ) => ExpenseClaimRecord | Promise<ExpenseClaimRecord>;
-type Command = {
-  action: ClaimAction;
-  id: string | null;
-  input: object;
-  key: string | undefined;
-  ctx: UseCaseContext;
-};
-
-/** Claim state changes other parts of Corely may react to. Draft edits stay private. */
-const PUBLISHED_ACTIONS: ReadonlySet<ClaimAction> = new Set(["submitted", "recalled", "withdrawn"]);
+type Command = Omit<ClaimCommand, "permission">;
 
 const receiptOwner = (scope: ClaimScope, claimId: string, receiptId: string) => ({
   ...scope,
   receiptId: `claim-${claimId}-${receiptId}`,
 });
-const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-
 @Injectable()
 export class ExpenseClaimsUseCase {
   constructor(
@@ -99,8 +76,8 @@ export class ExpenseClaimsUseCase {
     @Inject(StaffOperationsLookup)
     private readonly staff: Pick<StaffOperationsLookup, "forAccount">,
     @Inject(EXPENSE_RECEIPT_DOCUMENTS) private readonly documents: ExpenseReceiptDocumentsPort,
-    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
-    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
+    private readonly commands: ClaimCommandsService,
+    private readonly routing: ClaimRoutingService,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
@@ -118,19 +95,27 @@ export class ExpenseClaimsUseCase {
       total,
       page,
       pageSize: PAGE_SIZE,
-      access: { canSubmit: auth.can(SUBMIT), canReview: auth.can(REVIEW) },
+      access: {
+        canSubmit: auth.can(SUBMIT),
+        canReview: auth.can(REVIEW),
+        canConfigure: auth.can(SETTINGS),
+      },
     };
   }
 
   /** Choices for the claim form, such as the cost dimensions the employee can pick from. */
   async options(ctx: UseCaseContext): Promise<ExpenseClaimOptions> {
     const { scope } = await this.access.require(ctx, SUBMIT);
-    return { allocations: await this.allocations.options(scope.workspaceId) };
+    const [allocations, settings] = await Promise.all([
+      this.allocations.options(scope.workspaceId),
+      this.repo.settings(scope),
+    ]);
+    return { allocations, limits: settings?.limits ?? [] };
   }
 
   async detail(id: string, ctx: UseCaseContext): Promise<ExpenseClaim> {
     const auth = await this.access.authorize(ctx);
-    return projectClaim(await this.visible(auth, id), auth);
+    return this.commands.present(await this.visible(auth, id), auth);
   }
 
   async create(raw: unknown, key: string | undefined, ctx: UseCaseContext) {
@@ -150,6 +135,7 @@ export class ExpenseClaimsUseCase {
         receipts: [],
         submissions: [],
         history: [],
+        approval: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -168,13 +154,17 @@ export class ExpenseClaimsUseCase {
   async submit(id: string, raw: unknown, key: string | undefined, ctx: UseCaseContext) {
     const { version } = ExpenseClaimVersionSchema.parse(raw);
     const command: Command = { action: "submitted", id, input: { version }, key, ctx };
-    return this.change(command, version, async (claim, now, auth) => {
-      const labels = await this.allocations.resolve(
-        auth.scope.workspaceId,
+    return this.change(command, version, async (claim, now, auth, tx) => {
+      const { scope } = auth;
+      const { amountCents, currency } = SubmitExpenseClaimDraftSchema.parse(claim.draft);
+      const facts = { amountCents: amountCents ?? 0, currency };
+      const route = await this.routing.route(scope, claim.claimantUserId, facts, tx);
+      const allocationLabels = await this.allocations.resolve(
+        scope.workspaceId,
         claim.draft.allocation,
         true
       );
-      return submitClaim(claim, labels, now);
+      return submitClaim(claim, { ...route, allocationLabels }, now);
     });
   }
 
@@ -272,76 +262,12 @@ export class ExpenseClaimsUseCase {
     return this.run(command, async (auth, now, tx) => {
       const claim = await this.owned(auth, command.id ?? "", tx);
       assertVersion(claim, version);
-      return apply(claim, now, auth);
+      return apply(claim, now, auth, tx);
     });
   }
 
-  /** Authorize, then replay or apply. State, audit, event and replay commit together. */
-  private async run(
-    { action, id, input, key, ctx }: Command,
-    work: (
-      auth: ClaimAuthorization,
-      now: string,
-      tx: TransactionContext
-    ) => Promise<ExpenseClaimRecord>
-  ): Promise<ExpenseClaim> {
-    if (!key || !/^[\w-]{1,160}$/.test(key)) {
-      throw new BadRequestException("A valid Idempotency-Key is required");
-    }
-    const { scope } = await this.access.require(ctx, SUBMIT);
-    try {
-      return await this.repo.transaction(scope, async (tx) => {
-        const auth = await this.access.require(ctx, SUBMIT, tx);
-        const commandKey = digest([auth.userId, key]);
-        const fingerprint = digest([action, id, input]);
-        const replay = await this.repo.replay(auth.scope, commandKey, tx);
-        if (replay) {
-          if (replay.fingerprint !== fingerprint) {
-            throw new ConflictException("The idempotency key is already used for another command");
-          }
-          return projectClaim(replay.record, auth);
-        }
-        const record = await work(auth, this.clock.now().toISOString(), tx);
-        await this.repo.save(auth.scope, record, tx);
-        await this.repo.saveReplay(auth.scope, commandKey, { fingerprint, record }, tx);
-        await this.recordChange(action, record, auth, ctx, tx);
-        return projectClaim(record, auth);
-      });
-    } catch (error) {
-      throw toHttpError(error);
-    }
-  }
-
-  private async recordChange(
-    action: ClaimAction,
-    { id, version, status }: ExpenseClaimRecord,
-    auth: ClaimAuthorization,
-    ctx: UseCaseContext,
-    tx: TransactionContext
-  ) {
-    const { tenantId, workspaceId } = auth.scope;
-    await this.audit.log(
-      {
-        tenantId,
-        userId: auth.userId,
-        action: `expenses.claim.${action}`,
-        entityType: "ExpenseClaim",
-        entityId: id,
-        metadata: { workspaceId, version, status },
-      },
-      tx
-    );
-    if (PUBLISHED_ACTIONS.has(action)) {
-      await this.outbox.enqueue(
-        {
-          tenantId,
-          eventType: `expenses.claim.${action}`,
-          payload: { claimId: id, workspaceId, version },
-          correlationId: ctx.correlationId,
-        },
-        tx
-      );
-    }
+  private run(command: Command, work: Parameters<ClaimCommandsService["run"]>[1]) {
+    return this.commands.run({ ...command, permission: SUBMIT }, work);
   }
 
   private async activeStaff(auth: ClaimAuthorization, tx?: TransactionContext) {

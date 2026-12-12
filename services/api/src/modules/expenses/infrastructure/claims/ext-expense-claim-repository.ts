@@ -3,6 +3,7 @@ import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import {
   ExpenseClaimDraftSchema,
   ExpenseClaimEventSchema,
+  ExpenseClaimLimitSchema,
   ExpenseClaimReceiptSchema,
   ExpenseClaimStatusSchema,
   ExpenseClaimSubmissionSchema,
@@ -14,6 +15,7 @@ import {
   ExpenseClaimRepository,
   type ClaimListFilter,
   type ClaimReplay,
+  type ClaimReviewSettingsRecord,
   type ClaimScope,
 } from "../../application/claims/claim-repository.port";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
@@ -21,6 +23,7 @@ import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 // ext.kv layout (moduleId "expenses.claims", scope "workspace:<workspaceId>:<bucket>"):
 //   records   key <claimId>        ExpenseClaimRecord
 //   commands  key <command hash>   ClaimReplay
+//   settings  key "review"         ClaimReviewSettingsRecord
 const moduleId = "expenses.claims";
 const keyFor = (scope: ClaimScope, bucket: string, key: string) => ({
   tenantId: scope.tenantId,
@@ -40,13 +43,24 @@ const recordSchema = z.object({
   receipts: z.array(ExpenseClaimReceiptSchema),
   submissions: z.array(ExpenseClaimSubmissionSchema),
   history: z.array(ExpenseClaimEventSchema),
+  approval: z.object({ policyId: z.string(), reviewerUserId: z.string() }).nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+const settingsSchema = z.object({
+  version: z.number().int().positive(),
+  defaultPolicyId: z.string(),
+  alternatePolicyId: z.string().nullable(),
+  thresholds: z.array(
+    z.object({ currency: z.string(), amountCents: z.number().int(), policyId: z.string() })
+  ),
+  limits: z.array(ExpenseClaimLimitSchema),
+  lastCommand: z.object({ key: z.string(), fingerprint: z.string() }),
 });
 const replaySchema = z.object({ fingerprint: z.string(), record: recordSchema });
 
 const field = (path: string, equals: string): Prisma.ExtKvWhereInput => ({
-  value: { path: [path], equals },
+  value: { path: path.split("."), equals },
 });
 
 @Injectable()
@@ -85,6 +99,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       audience.kind === "claimant"
         ? [field("claimantUserId", audience.userId)]
         : [
+            field("approval.reviewerUserId", audience.userId),
             { NOT: field("claimantUserId", audience.userId) },
             { NOT: field("status", "DRAFT") },
             { NOT: field("status", "WITHDRAWN") },
@@ -112,6 +127,19 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   async replay(scope: ClaimScope, key: string, tx: TransactionContext) {
     const row = await this.kv.get(keyFor(scope, "commands", key), tx);
     return row ? (replaySchema.parse(row.value) as ClaimReplay) : null;
+  }
+
+  async settings(scope: ClaimScope, tx?: TransactionContext) {
+    const row = await this.kv.get(keyFor(scope, "settings", "review"), tx);
+    return row ? (settingsSchema.parse(row.value) as ClaimReviewSettingsRecord) : null;
+  }
+
+  async saveSettings(
+    scope: ClaimScope,
+    settings: ClaimReviewSettingsRecord,
+    tx: TransactionContext
+  ) {
+    await this.kv.set({ ...keyFor(scope, "settings", "review"), value: settings }, tx);
   }
 
   async saveReplay(scope: ClaimScope, key: string, replay: ClaimReplay, tx: TransactionContext) {

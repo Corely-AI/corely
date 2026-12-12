@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type {
   ExpenseClaimAllocationLabel,
   ExpenseClaimDraft,
+  ExpenseClaimException,
   ExpenseClaimReceipt,
   ExpenseClaimStatus,
 } from "@corely/contracts";
@@ -61,19 +62,29 @@ export function CommandFeedback({
   commands,
   copy,
   onReload,
+  reloadLabel = copy.errors.reload,
 }: {
   commands: ClaimCommands;
   copy: ClaimsCopy;
   onReload?: () => void;
+  reloadLabel?: string;
 }) {
-  if (commands.error) {
+  const { error, notice } = commands;
+  const message = useRef<HTMLDivElement>(null);
+  // Buttons can be far below this message, so bring the answer to the person.
+  useEffect(() => {
+    if (error || notice) {
+      message.current?.scrollIntoView({ block: "center" });
+    }
+  }, [error, notice]);
+  if (error) {
     return (
-      <Alert variant="destructive">
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-          {commands.error.text}
-          {commands.error.stale && onReload && (
-            <Button size="sm" variant="outline" className="text-foreground" onClick={onReload}>
-              {copy.errors.reload}
+      <Alert ref={message} variant="destructive">
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-foreground">
+          {error.text}
+          {error.stale && onReload && (
+            <Button size="sm" variant="outline" onClick={onReload}>
+              {reloadLabel}
             </Button>
           )}
         </AlertDescription>
@@ -81,9 +92,9 @@ export function CommandFeedback({
     );
   }
   return (
-    <p role="status" className={commands.notice ? "text-sm text-success" : "sr-only"}>
-      {commands.notice}
-    </p>
+    <div ref={message} role="status" className={notice ? "text-sm text-success" : "sr-only"}>
+      {notice}
+    </div>
   );
 }
 
@@ -191,15 +202,30 @@ function Fact({
   );
 }
 
+/** "Above the limit · Limit €100.00", so the reviewer sees what the reason refers to. */
+export function exceptionLabel(
+  { code, limitCents }: ExpenseClaimException,
+  { currency }: { currency?: string },
+  copy: ClaimsCopy,
+  locale: string
+) {
+  const label = copy.exceptionCodes[code];
+  return limitCents === null
+    ? label
+    : `${label} · ${copy.limit} ${formatMinorUnitMoney(limitCents, locale, currency)}`;
+}
+
 /** Claim facts as stored. Labels are the ones used when the claim was submitted. */
 export function ClaimFacts({
   facts,
   allocationLabels = [],
+  exceptions = [],
   copy,
   locale,
 }: {
-  facts: Omit<ExpenseClaimDraft, "paidPersonally">;
+  facts: Omit<ExpenseClaimDraft, "paidPersonally" | "overLimitReason" | "missingReceiptReason">;
   allocationLabels?: ExpenseClaimAllocationLabel[];
+  exceptions?: ExpenseClaimException[];
   copy: ClaimsCopy;
   locale: string;
 }) {
@@ -218,11 +244,11 @@ export function ClaimFacts({
       <Fact wide label={copy.purpose}>
         {facts.purpose || "—"}
       </Fact>
-      {facts.missingReceiptReason && (
-        <Fact wide label={copy.missingReceipt}>
-          {facts.missingReceiptReason}
+      {exceptions.map((exception) => (
+        <Fact wide key={exception.code} label={exceptionLabel(exception, facts, copy, locale)}>
+          {exception.reason}
         </Fact>
-      )}
+      ))}
       {allocationLabels.map((label) => (
         <Fact key={label.type} label={label.type}>
           {label.values.join(", ")}

@@ -7,10 +7,11 @@ import {
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import type { ClaimAuthorization } from "./claim-access.service";
 
-/** Reviewers see claims once submitted, never their own and never private drafts. */
+/** The assigned reviewer sees a claim once submitted, never an own claim or a private draft. */
 export function isReviewable(claim: ExpenseClaimRecord, auth: ClaimAuthorization) {
   return (
     auth.can(EXPENSE_CLAIM_PERMISSIONS.review) &&
+    claim.approval?.reviewerUserId === auth.userId &&
     claim.claimantUserId !== auth.userId &&
     claim.status !== "DRAFT" &&
     claim.status !== "WITHDRAWN"
@@ -40,7 +41,11 @@ export function summarizeClaim(
   };
 }
 
-export function projectClaim(claim: ExpenseClaimRecord, auth: ClaimAuthorization): ExpenseClaim {
+export function projectClaim(
+  claim: ExpenseClaimRecord,
+  auth: ClaimAuthorization,
+  reviewer: ExpenseClaim["reviewer"]
+): ExpenseClaim {
   const isOwn = claim.claimantUserId === auth.userId;
   const canWrite = isOwn && auth.can(EXPENSE_CLAIM_PERMISSIONS.submit);
   const editable = canWrite && isEditable(claim.status);
@@ -56,11 +61,13 @@ export function projectClaim(claim: ExpenseClaimRecord, auth: ClaimAuthorization
     receipts: isOwn ? claim.receipts : (lastSubmission(claim)?.receipts ?? []),
     submissions: claim.submissions,
     history: claim.history,
+    reviewer,
     actions: {
       canEdit: editable,
       canSubmit: editable,
       canRecall: canWrite && claim.status === "SUBMITTED",
       canWithdraw: editable,
+      canDecide: claim.status === "SUBMITTED" && isReviewable(claim, auth),
     },
   };
 }

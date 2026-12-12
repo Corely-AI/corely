@@ -1,8 +1,11 @@
 import {
   ExpenseClaimOptionsSchema,
   ExpenseClaimPageSchema,
+  ExpenseClaimReviewSettingsSchema,
   ExpenseClaimSchema,
+  type DecideExpenseClaim,
   type ExpenseClaimDraft,
+  type ExpenseClaimReviewSettingsInput,
   type ExpenseClaimStatus,
 } from "@corely/contracts";
 import { apiClient } from "@corely/web-shared/lib/api-client";
@@ -26,23 +29,23 @@ export function createClaimsClient(workspaceId: string) {
       { method: "GET", headers: { "X-Workspace-Id": workspaceId } },
       { workspaceScope: "none", signal }
     );
-  const write = async (
+  const send = (
     endpoint: string,
-    method: "POST" | "PATCH" | "DELETE",
+    method: "POST" | "PUT" | "PATCH" | "DELETE",
     body: unknown,
     idempotencyKey: string
   ) =>
-    ExpenseClaimSchema.parse(
-      await apiClient.request(
-        endpoint,
-        {
-          method,
-          headers: { "X-Workspace-Id": workspaceId, "Content-Type": "application/json" },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        },
-        { workspaceScope: "none", idempotencyKey }
-      )
+    apiClient.request(
+      endpoint,
+      {
+        method,
+        headers: { "X-Workspace-Id": workspaceId, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      { workspaceScope: "none", idempotencyKey }
     );
+  const write = async (...command: Parameters<typeof send>) =>
+    ExpenseClaimSchema.parse(await send(...command));
 
   return {
     async list(
@@ -72,6 +75,16 @@ export function createClaimsClient(workspaceId: string) {
       version: number,
       key: string
     ) => write(`${path(id)}/${command}`, "POST", { version }, key),
+    decide: (id: string, decision: DecideExpenseClaim, key: string) =>
+      write(`${path(id)}/decision`, "POST", decision, key),
+    async reviewSettings(signal?: AbortSignal) {
+      return ExpenseClaimReviewSettingsSchema.parse(await get(`${root}/review-settings`, signal));
+    },
+    async saveReviewSettings(input: ExpenseClaimReviewSettingsInput, key: string) {
+      return ExpenseClaimReviewSettingsSchema.parse(
+        await send(`${root}/review-settings`, "PUT", input, key)
+      );
+    },
     attach: (id: string, version: number, file: File, base64: string, key: string) =>
       write(
         `${path(id)}/receipts`,
