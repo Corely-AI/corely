@@ -189,7 +189,9 @@ export class IssuesController {
   @RequirePermission("issues.write")
   async addComment(@Param("issueId") issueId: string, @Body() body: unknown, @Req() req: Request) {
     const ctx = buildUseCaseContext(req);
-    if (!(await this.canOperate(ctx))) {throw new ForbiddenException("Operator access required");}
+    if (!(await this.canOperate(ctx))) {
+      throw new ForbiddenException("Operator access required");
+    }
     const input = AddIssueCommentRequestSchema.parse({
       ...(body as object),
       issueId,

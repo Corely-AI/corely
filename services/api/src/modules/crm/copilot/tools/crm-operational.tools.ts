@@ -17,10 +17,12 @@ export function buildCrmOperationalTools(
 ): DomainToolPort[] {
   const base = { kind: "server" as const, appId: "crm", operational: true };
   async function context(params: Invocation) {
-    if (!params.explicitWorkspace || !params.workspaceId || !params.runId)
-      {throw new ForbiddenError("Verified workspace and run context required");}
-    if (!(await assistantEnabled(params.tenantId)))
-      {throw new ForbiddenError("Workspace assistant disabled");}
+    if (!params.explicitWorkspace || !params.workspaceId || !params.runId) {
+      throw new ForbiddenError("Verified workspace and run context required");
+    }
+    if (!(await assistantEnabled(params.tenantId))) {
+      throw new ForbiddenError("Workspace assistant disabled");
+    }
     const ctx = buildToolCtx(params);
     await followUps.assertAi(ctx);
     return ctx;
@@ -55,8 +57,9 @@ export function buildCrmOperationalTools(
       inputSchema: CrmFollowUpProposalSchema,
       requiredPermissions: ["crm.deals.read", "crm.activities.read", "crm.activities.manage"],
       execute: async (params) => {
-        if (!params.approved)
-          {throw new ForbiddenError("Approval of this exact proposal is required");}
+        if (!params.approved) {
+          throw new ForbiddenError("Approval of this exact proposal is required");
+        }
         return followUps.apply(params.input, await context(params), params.approved, params.runId);
       },
     },

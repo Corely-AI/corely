@@ -71,8 +71,9 @@ export class CrmFollowUpTriggerService {
         await this.actor(ctx, tx);
         await this.policies.lock(actor, tx);
         const current = await this.policies.get(actor, tx);
-        if ((current?.version || 0) !== input.expectedVersion)
-          {throw new ConflictError("The policy changed; reload before saving");}
+        if ((current?.version || 0) !== input.expectedVersion) {
+          throw new ConflictError("The policy changed; reload before saving");
+        }
         const policy = {
           enabled: input.enabled,
           subject: input.subject,
@@ -116,10 +117,12 @@ export class CrmFollowUpTriggerService {
       event.status !== "WON" ||
       event.version === undefined ||
       !event.pipelineId
-    )
-      {return { outcome: "LEGACY_OR_UNSUPPORTED" };}
-    if (Date.parse(event.occurredAt) > this.clock.now().getTime() + 60000)
-      {return { outcome: "INVALID_TIMESTAMP" };}
+    ) {
+      return { outcome: "LEGACY_OR_UNSUPPORTED" };
+    }
+    if (Date.parse(event.occurredAt) > this.clock.now().getTime() + 60000) {
+      return { outcome: "INVALID_TIMESTAMP" };
+    }
     const scope = { tenantId, workspaceId: event.workspaceId };
     const initial = await this.policies.get(scope);
     if (
@@ -127,8 +130,9 @@ export class CrmFollowUpTriggerService {
       !initial.ownerUserId ||
       !initial.approvedAt ||
       Date.parse(event.occurredAt) < Date.parse(initial.approvedAt)
-    )
-      {return { outcome: "DISABLED_OR_PRIOR" };}
+    ) {
+      return { outcome: "DISABLED_OR_PRIOR" };
+    }
     const ctx: UseCaseContext = { ...scope, userId: initial.ownerUserId };
     return this.commands.runTransactional(
       JSON.stringify(["crm.won.follow-up", scope, event.dealId, event.version]),
@@ -139,12 +143,15 @@ export class CrmFollowUpTriggerService {
           !policy?.enabled ||
           policy.version !== initial.version ||
           policy.ownerUserId !== initial.ownerUserId
-        )
-          {return { outcome: "POLICY_CHANGED" };}
+        ) {
+          return { outcome: "POLICY_CHANGED" };
+        }
         try {
           await this.actor(ctx, tx);
         } catch (error) {
-          if (error instanceof ForbiddenError) {return { outcome: "ACCESS_REVOKED" };}
+          if (error instanceof ForbiddenError) {
+            return { outcome: "ACCESS_REVOKED" };
+          }
           throw error;
         }
         const signal = await this.queries.source(
@@ -159,9 +166,12 @@ export class CrmFollowUpTriggerService {
           signal.status !== "WON" ||
           signal.source.version !== event.version ||
           signal.pipelineId !== event.pipelineId
-        )
-          {return { outcome: "STALE_SOURCE" };}
-        if (signal.openFollowUps) {return { outcome: "EXISTING_FOLLOW_UP" };}
+        ) {
+          return { outcome: "STALE_SOURCE" };
+        }
+        if (signal.openFollowUps) {
+          return { outcome: "EXISTING_FOLLOW_UP" };
+        }
         const dueAt = new Date(
           Date.parse(event.occurredAt) + policy.dueDays * 86400000
         ).toISOString();
@@ -177,7 +187,9 @@ export class CrmFollowUpTriggerService {
           },
           { ...ctx, transaction: tx }
         );
-        if (isErr(created)) {throw created.error;}
+        if (isErr(created)) {
+          throw created.error;
+        }
         const payload = {
           workspaceId: scope.workspaceId,
           dealId: event.dealId,

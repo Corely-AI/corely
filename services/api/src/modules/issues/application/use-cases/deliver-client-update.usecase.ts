@@ -9,7 +9,9 @@ export class DeliverClientUpdateUseCase {
 
   async execute(tenantId: string, workspaceId: string, id: string, sender: EmailSenderPort) {
     const issue = await this.issues.findById(tenantId, id, workspaceId);
-    if (issue?.workspaceId !== workspaceId || issue.clientUpdateStatus !== "QUEUED") {return;}
+    if (issue?.workspaceId !== workspaceId || issue.clientUpdateStatus !== "QUEUED") {
+      return;
+    }
 
     if (
       !issue.clientEmail ||

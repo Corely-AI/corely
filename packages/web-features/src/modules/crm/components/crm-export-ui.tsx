@@ -7,16 +7,19 @@ import { ImportError } from "./crm-import-ui";
 export function ExportGuard({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { permissions, read } = useCrmExports();
-  if (permissions.isPending)
-    {return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;}
-  if (permissions.isError)
-    {return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;}
-  if (!read)
-    {return (
+  if (permissions.isPending) {
+    return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;
+  }
+  if (permissions.isError) {
+    return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;
+  }
+  if (!read) {
+    return (
       <p role="alert" className="p-6">
         {t("crm.exports.denied")}
       </p>
-    );}
+    );
+  }
   return <>{children}</>;
 }
 export function ExportStatus({ status }: { status: CrmExportJob["status"] }) {

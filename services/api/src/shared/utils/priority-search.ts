@@ -10,13 +10,20 @@ export async function prioritySearchIds(
     remaining: number
   ) => Promise<{ id: string }[]>
 ): Promise<string[]> {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100)
-    {throw new ValidationError("Invalid search candidate limit");}
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new ValidationError("Invalid search candidate limit");
+  }
   const ids: string[] = [];
   for (const match of ["EXACT", "PREFIX", "CONTAINS"] as const) {
-    if (ids.length >= limit) {break;}
+    if (ids.length >= limit) {
+      break;
+    }
     const rows = await read(match, ids, limit - ids.length);
-    for (const row of rows) {if (!ids.includes(row.id) && ids.length < limit) {ids.push(row.id);}}
+    for (const row of rows) {
+      if (!ids.includes(row.id) && ids.length < limit) {
+        ids.push(row.id);
+      }
+    }
   }
   return ids;
 }

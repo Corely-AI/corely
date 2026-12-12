@@ -20,7 +20,9 @@ export function CrmOperationalToolRenderer(props: ToolRendererProps) {
   const report = CrmOperationalReportSchema.safeParse(props.output),
     result = CrmFollowUpResultSchema.safeParse(props.output);
   const approve = async (approved: boolean) => {
-    if (!props.approval?.id || !props.addToolApprovalResponse || submitting) {return;}
+    if (!props.approval?.id || !props.addToolApprovalResponse || submitting) {
+      return;
+    }
     setSubmitting(true);
     try {
       await props.addToolApprovalResponse({ id: props.approval.id, approved });

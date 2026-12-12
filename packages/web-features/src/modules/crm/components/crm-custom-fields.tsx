@@ -39,10 +39,13 @@ function Fields({ target }: { target: CrmFieldTarget }) {
       hasPermission(access, "party.customers.manage"));
   const save = useMutation({
     mutationFn: async () => {
-      if (!draft) {return;}
+      if (!draft) {
+        return;
+      }
       const signature = JSON.stringify(draft);
-      if (pending.current?.signature !== signature)
-        {pending.current = { signature, key: crypto.randomUUID() };}
+      if (pending.current?.signature !== signature) {
+        pending.current = { signature, key: crypto.randomUUID() };
+      }
       return crmFieldsApi.set(
         target,
         {
@@ -54,16 +57,23 @@ function Fields({ target }: { target: CrmFieldTarget }) {
       );
     },
     onSuccess: (snapshot) => {
-      if (snapshot) {client.setQueryData(queryKey, snapshot);}
+      if (snapshot) {
+        client.setQueryData(queryKey, snapshot);
+      }
       pending.current = undefined;
       setDraft(undefined);
     },
   });
-  if (query.isPending) {return <LoadingSkeleton variant="form" label={t("common.loading")} />;}
-  if (query.isError) {return <ImportError error={query.error} retry={() => void query.refetch()} />;}
+  if (query.isPending) {
+    return <LoadingSkeleton variant="form" label={t("common.loading")} />;
+  }
+  if (query.isError) {
+    return <ImportError error={query.error} retry={() => void query.refetch()} />;
+  }
   const snapshot = draft?.snapshot ?? query.data;
-  if (!snapshot.definitions.length)
-    {return <p className="p-4 text-sm text-muted-foreground">{t("crm.fields.empty")}</p>;}
+  if (!snapshot.definitions.length) {
+    return <p className="p-4 text-sm text-muted-foreground">{t("crm.fields.empty")}</p>;
+  }
   const entityType =
     target.type === "LEADS" ? "crm_lead" : target.type === "DEALS" ? "crm_deal" : "party";
   return (

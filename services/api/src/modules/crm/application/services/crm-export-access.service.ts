@@ -38,7 +38,9 @@ export class CrmExportAccessService {
     const object = typeof query === "string" ? query : query.object;
     const selected = typeof query === "string" ? [] : query.fields;
     const required = ["crm.exports.manage", "crm.deals.read"];
-    if (requiresPartyRead(object, selected)) {required.push("party.customers.read");}
+    if (requiresPartyRead(object, selected)) {
+      required.push("party.customers.read");
+    }
     return this.jobs.assert(ctx, required, tx);
   }
   async metadata(ctx: UseCaseContext, object: CrmRecordKind): Promise<CrmExportMetadata> {

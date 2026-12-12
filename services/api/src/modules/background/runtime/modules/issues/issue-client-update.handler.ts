@@ -14,7 +14,9 @@ export class IssueClientUpdateHandler implements EventHandler {
 
   async handle(event: OutboxEvent) {
     const payload = event.payload as { workspaceId?: string; issueId?: string };
-    if (!event.tenantId || !payload?.workspaceId || !payload.issueId) {return;}
+    if (!event.tenantId || !payload?.workspaceId || !payload.issueId) {
+      return;
+    }
     await this.deliver.execute(event.tenantId, payload.workspaceId, payload.issueId, this.sender);
   }
 }

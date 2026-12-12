@@ -72,7 +72,9 @@ export class CrmSharedCommunicationService {
       },
       ctx
     );
-    if (isErr(result)) {throw result.error;}
+    if (isErr(result)) {
+      throw result.error;
+    }
     return { activityId: result.value.activity.id };
   }
 }

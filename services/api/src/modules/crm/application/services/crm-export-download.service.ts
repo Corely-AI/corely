@@ -33,16 +33,20 @@ export class CrmExportDownloadService {
   async download(id: string, ctx: UseCaseContext) {
     const record = await this.exports.load(id, ctx);
     this.exports.assertActive(record);
-    if (record.job.status !== "COMPLETED")
-      {throw new ConflictError("This export is not ready to download");}
+    if (record.job.status !== "COMPLETED") {
+      throw new ConflictError("This export is not ready to download");
+    }
     const delivery = { workspaceId: record.workspaceId, jobId: id, version: record.job.version };
-    if (!record.job.query || !record.resolvedQuery)
-      {throw new ConflictError("Export query is unavailable");}
+    if (!record.job.query || !record.resolvedQuery) {
+      throw new ConflictError("Export query is unavailable");
+    }
     let resolved: CrmExportQuery;
     try {
       resolved = await this.queries.resolve(record.job.query, ctx);
     } catch (error) {
-      if (!(error instanceof ConflictError || error instanceof NotFoundError)) {throw error;}
+      if (!(error instanceof ConflictError || error instanceof NotFoundError)) {
+        throw error;
+      }
       await this.exports.block(ctx.tenantId, delivery, "QUERY_CHANGED");
       throw new ConflictError("The saved view changed; create another export");
     }
@@ -53,8 +57,9 @@ export class CrmExportDownloadService {
           error instanceof ValidationError ||
           error instanceof NotFoundError
         )
-      )
-        {throw error;}
+      ) {
+        throw error;
+      }
       await this.exports.block(ctx.tenantId, delivery, "RECORDS_CHANGED");
       throw new ConflictError("Records changed; retry the export before downloading");
     });
@@ -82,7 +87,9 @@ export class CrmExportDownloadService {
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lock(ctx.tenantId, record.workspaceId, id, tx);
       const current = await this.repo.get(ctx.tenantId, record.workspaceId, id, tx);
-      if (!current || current.userId !== ctx.userId) {throw new NotFoundError("Export not found");}
+      if (!current || current.userId !== ctx.userId) {
+        throw new NotFoundError("Export not found");
+      }
       this.exports.assertActive(current);
       if (current.job.version !== record.job.version || current.job.status !== "COMPLETED") {
         throw new ConflictError("Export changed before download; reload and retry");

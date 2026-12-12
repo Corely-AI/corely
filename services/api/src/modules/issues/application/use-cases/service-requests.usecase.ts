@@ -43,13 +43,17 @@ export class ServiceRequestsUseCase {
       .update(JSON.stringify([tenantId, workspaceId, userId, input.idempotencyKey]))
       .digest("hex");
     const existing = await this.issues.findById(tenantId, id, workspaceId);
-    if (existing) {return existing;}
+    if (existing) {
+      return existing;
+    }
 
     const rejection = issueReportRejection(issueReportPolicies, tenantId, {
       priority: "MEDIUM",
       hasDescription: true,
     });
-    if (rejection) {throw new ValidationError(rejection, undefined, ISSUE_REPORT_POLICY_REJECTED);}
+    if (rejection) {
+      throw new ValidationError(rejection, undefined, ISSUE_REPORT_POLICY_REJECTED);
+    }
 
     const now = new Date();
     const issue: Issue = {
@@ -68,7 +72,9 @@ export class ServiceRequestsUseCase {
       updatedAt: now,
     };
     await this.uow.withinTransaction(async (tx) => {
-      if (!(await this.issues.insertRequest(issue, tx))) {return;}
+      if (!(await this.issues.insertRequest(issue, tx))) {
+        return;
+      }
       await this.audit.log(
         {
           tenantId,
@@ -100,7 +106,9 @@ export class ServiceRequestsUseCase {
     });
 
     const saved = await this.issues.findById(tenantId, id, workspaceId);
-    if (!saved) {throw new NotFoundError("Request not found");}
+    if (!saved) {
+      throw new NotFoundError("Request not found");
+    }
     return saved;
   }
 
@@ -116,7 +124,9 @@ export class ServiceRequestsUseCase {
     ) {
       throw new ConflictError("Resolve the request and confirm its client contact first");
     }
-    if (issue.clientUpdateStatus === "QUEUED" || issue.clientUpdateStatus === "SENT") {return;}
+    if (issue.clientUpdateStatus === "QUEUED" || issue.clientUpdateStatus === "SENT") {
+      return;
+    }
     const now = new Date();
     if (
       issue.clientUpdateStatus === "NEEDS_REVIEW" ||
@@ -129,7 +139,9 @@ export class ServiceRequestsUseCase {
       throw new ConflictError("Retry the original completion summary");
     }
     await this.uow.withinTransaction(async (tx) => {
-      if (!(await this.issues.queueClientUpdate(issue, input.summary, now, tx))) {return;}
+      if (!(await this.issues.queueClientUpdate(issue, input.summary, now, tx))) {
+        return;
+      }
       await this.audit.log(
         {
           tenantId,

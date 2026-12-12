@@ -69,13 +69,15 @@ export class CrmCustomFieldsService {
     const entityType = crmFieldEntityType(target.type);
     const stored = await this.read.getEntityValues(ctx.tenantId, entityType, target.id, tx);
     const definitions = await this.metadata.listCustomFields(ctx.tenantId, entityType, tx);
-    if (definitions.length > 50)
-      {throw new ValidationError("CRM supports at most 50 active fields per record type");}
+    if (definitions.length > 50) {
+      throw new ValidationError("CRM supports at most 50 active fields per record type");
+    }
     const values = Object.fromEntries(
       definitions.filter((field) => field.id in stored).map((field) => [field.id, stored[field.id]])
     );
-    if (JSON.stringify(values).length > 16384)
-      {throw new ValidationError("Stored custom fields exceed supported limits");}
+    if (JSON.stringify(values).length > 16384) {
+      throw new ValidationError("Stored custom fields exceed supported limits");
+    }
     const version = stableDigest({ definitions, values });
     const parsed = CrmFieldSnapshotSchema.safeParse({
       target,
@@ -88,8 +90,9 @@ export class CrmCustomFieldsService {
         updatedAt: field.updatedAt.toISOString(),
       })),
     });
-    if (!parsed.success)
-      {throw new ValidationError("Custom field metadata exceeds supported limits");}
+    if (!parsed.success) {
+      throw new ValidationError("Custom field metadata exceeds supported limits");
+    }
     return { snapshot: parsed.data, definitions };
   }
   async get(target: CrmFieldTarget, ctx: UseCaseContext) {
@@ -113,8 +116,9 @@ export class CrmCustomFieldsService {
       async (tx) => {
         await this.authorize(target, ctx, true, tx);
         const before = await this.snapshot(target, ctx, tx);
-        if (before.snapshot.version !== input.expectedVersion)
-          {throw new ConflictError("Fields changed; reload before saving");}
+        if (before.snapshot.version !== input.expectedVersion) {
+          throw new ConflictError("Fields changed; reload before saving");
+        }
         const values = normalizeCrmCustomFields(before.definitions, input.values);
         await this.write.setEntityValues(
           ctx.tenantId,
@@ -125,8 +129,9 @@ export class CrmCustomFieldsService {
           true
         );
         const after = await this.snapshot(target, ctx, tx);
-        if (stableDigest(before.definitions) !== stableDigest(after.definitions))
-          {throw new ConflictError("Field definitions changed; reload before saving");}
+        if (stableDigest(before.definitions) !== stableDigest(after.definitions)) {
+          throw new ConflictError("Field definitions changed; reload before saving");
+        }
         await this.authorize(target, ctx, true, tx);
         const payload = {
           workspaceId: ctx.workspaceId,

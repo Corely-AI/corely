@@ -71,8 +71,9 @@ export function useCrmScopeSignal() {
     return () => next.controller.abort();
   }, [scope]);
   return () => {
-    if (active.current.scope !== scope || active.current.controller.signal.aborted)
-      {throw new DOMException("Workspace changed", "AbortError");}
+    if (active.current.scope !== scope || active.current.controller.signal.aborted) {
+      throw new DOMException("Workspace changed", "AbortError");
+    }
     return active.current.controller.signal;
   };
 }
@@ -94,7 +95,9 @@ export function useCrmOpenRecord() {
     mutationFn: (target: CrmNavigationTarget) => crmSearchApi.resolve(target, signal()),
     onMutate: () => ({ scope }),
     onSuccess: (record, _target, context) => {
-      if (alive.current && current.current === context?.scope) {navigate(record.href);}
+      if (alive.current && current.current === context?.scope) {
+        navigate(record.href);
+      }
     },
   });
 }

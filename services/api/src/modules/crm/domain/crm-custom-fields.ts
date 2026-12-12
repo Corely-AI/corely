@@ -17,13 +17,17 @@ export function normalizeCrmCustomFields(
   const byKey: Record<string, unknown> = {};
   for (const [id, value] of Object.entries(values)) {
     const field = definitions.find((definition) => definition.id === id);
-    if (!field) {throw new ValidationError("Unknown or archived custom field");}
+    if (!field) {
+      throw new ValidationError("Unknown or archived custom field");
+    }
     byKey[field.key] = value;
   }
   for (const field of definitions) {
     const raw = byKey[field.key] ?? field.defaultValue;
     if (raw === undefined || raw === null) {
-      if (field.required) {throw new ValidationError("A required custom field is missing");}
+      if (field.required) {
+        throw new ValidationError("A required custom field is missing");
+      }
       continue;
     }
     const option = z.union([z.string().max(200), z.number().finite(), z.boolean()]);
@@ -52,7 +56,9 @@ export function normalizeCrmCustomFields(
         .strict(),
     }[field.type];
     const parsed = schema.safeParse(raw);
-    if (!parsed.success) {throw new ValidationError("Invalid value for custom field " + field.label);}
+    if (!parsed.success) {
+      throw new ValidationError("Invalid value for custom field " + field.label);
+    }
     byKey[field.key] = parsed.data;
   }
   try {

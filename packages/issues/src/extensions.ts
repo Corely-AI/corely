@@ -20,7 +20,9 @@ export function issueReportRejection(
   for (const policy of policies) {
     if (policy.tenantId === tenantId) {
       const message = policy.check(facts);
-      if (message) {return message;}
+      if (message) {
+        return message;
+      }
     }
   }
 }

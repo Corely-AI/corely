@@ -13,7 +13,9 @@ export function dealLossRejection(
   for (const registration of registrations) {
     if (registration.tenantId === tenantId) {
       const rejection = registration.check(facts);
-      if (rejection) {return rejection;}
+      if (rejection) {
+        return rejection;
+      }
     }
   }
 }

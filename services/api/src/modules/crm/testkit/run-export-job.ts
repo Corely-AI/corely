@@ -22,13 +22,16 @@ async function main() {
     );
   }
   const [tenantId, workspaceId, jobId] = process.argv.slice(2);
-  if (!tenantId || !workspaceId || !jobId)
-    {throw new Error("Provide exact fixture tenant, workspace and export job");}
+  if (!tenantId || !workspaceId || !jobId) {
+    throw new Error("Provide exact fixture tenant, workspace and export job");
+  }
   const app = await NestFactory.createApplicationContext(CrmModule, { logger: ["error"] });
   try {
     const repo = app.get<CrmExportRepository>(CRM_EXPORT_REPOSITORY);
     const record = await repo.get(tenantId, workspaceId, jobId);
-    if (!record) {throw new Error("No export job belongs to the supplied fixture scope");}
+    if (!record) {
+      throw new Error("No export job belongs to the supplied fixture scope");
+    }
     const events = await app.get(PrismaService).outboxEvent.findMany({
       where: { tenantId, eventType: "crm.export.requested" },
       orderBy: { createdAt: "desc" },
@@ -40,7 +43,9 @@ async function main() {
         (e) =>
           e.jobId === jobId && e.workspaceId === workspaceId && e.version === record.job.version
       );
-    if (!parsed) {throw new Error("No matching export delivery");}
+    if (!parsed) {
+      throw new Error("No matching export delivery");
+    }
     const { version } = parsed;
     await app.get(CrmExportRunnerService).run(tenantId, { workspaceId, jobId, version });
     console.log("Selected export job processed");
