@@ -63,6 +63,8 @@ import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
+import { ShiftsModule } from "../../../../shifts/shifts.module";
+import { ShiftsRosterPublishedHandler } from "../shifts/shifts-roster-published.handler";
 
 import { CashEntryCreatedHandler } from "../accounting/handlers/cash-entry-created.handler";
 import { AccountingWorkerModule } from "../accounting/accounting-worker.module";
@@ -136,6 +138,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    ShiftsModule,
   ],
   providers: [
     CrmImportBatchHandler,
@@ -152,6 +155,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    ShiftsRosterPublishedHandler,
     {
       provide: ID_GENERATOR_TOKEN,
       useFactory: (): IdGeneratorPort => ({
@@ -246,7 +250,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmExportRequested: CrmExportRequestedHandler,
         crmExportExpiration: CrmExportExpirationHandler,
         crmExportCleanup: CrmExportCleanupHandler,
-        crmFollowUps: CrmFollowUpTriggerService
+        crmFollowUps: CrmFollowUpTriggerService,
+        shiftsRosterPublished: ShiftsRosterPublishedHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -303,6 +308,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
           coachingExportBundleRequestedHandler,
+          shiftsRosterPublished,
         ]);
       },
       inject: [
@@ -348,6 +354,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CrmExportExpirationHandler,
         CrmExportCleanupHandler,
         CrmFollowUpTriggerService,
+        ShiftsRosterPublishedHandler,
       ],
     },
   ],

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   ApplyOperationalRequestSchema,
   DecideOperationalRequestSchema,
+  isShiftRequestKind,
   type OperationalRequest,
   type OperationalRequestDecision,
 } from "@corely/contracts";
@@ -42,7 +43,8 @@ export function RequestReview({
   locale: string;
   pending: boolean;
   decide: (decision: OperationalRequestDecision, note: string | null) => void;
-  apply: (timezone: string) => void;
+  /** `null` for shift claims and swaps, which Shifts applies without a time zone. */
+  apply: (timezone: string | null) => void;
 }) {
   const [note, setNote] = useState("");
   const [timezone, setTimezone] = useState("");
@@ -51,6 +53,7 @@ export function RequestReview({
   const application = request.application;
   const opener = useRef<HTMLButtonElement | null>(null);
   const reviewSection = useRef<HTMLDivElement>(null);
+  const shiftKind = isShiftRequestKind(request.kind);
 
   function review(decision: OperationalRequestDecision, trigger: HTMLButtonElement) {
     const input = DecideOperationalRequestSchema.safeParse({
@@ -68,6 +71,11 @@ export function RequestReview({
   }
 
   function chooseApplication(trigger: HTMLButtonElement) {
+    if (shiftKind) {
+      opener.current = trigger;
+      setConfirm({ kind: "apply" });
+      return;
+    }
     const input = ApplyOperationalRequestSchema.safeParse({
       version: request.version,
       timezone: timezone.trim(),
@@ -89,18 +97,24 @@ export function RequestReview({
   };
   const confirmLabel =
     confirm?.kind === "apply"
-      ? copy.applyAbsence
+      ? shiftKind
+        ? copy.retryShiftApplication
+        : copy.applyAbsence
       : confirm &&
         { APPROVE: copy.approve, REJECT: copy.reject, RETURN: copy.returnForInformation }[
           confirm.decision
         ];
   const confirmText =
     confirm?.kind === "apply"
-      ? copy.applyConfirm
+      ? shiftKind
+        ? copy.applyShiftConfirm
+        : copy.applyConfirm
       : confirm &&
-        { APPROVE: copy.approveConfirm, REJECT: copy.rejectConfirm, RETURN: copy.returnConfirm }[
-          confirm.decision
-        ];
+        {
+          APPROVE: shiftKind ? copy.approveShiftConfirm : copy.approveConfirm,
+          REJECT: copy.rejectConfirm,
+          RETURN: copy.returnConfirm,
+        }[confirm.decision];
   return (
     <div className="space-y-4" ref={reviewSection} tabIndex={-1}>
       {(request.review.length > 0 || application) && (
@@ -130,13 +144,20 @@ export function RequestReview({
                 <AlertDescription>
                   {application.failure === "REJECTED_BY_PEOPLE"
                     ? copy.applicationRejected
-                    : copy.applicationUnavailable}
+                    : application.failure === "REJECTED_BY_SHIFTS"
+                      ? copy.shiftApplicationRejected
+                      : copy.applicationUnavailable}
+                  {application.failure === "REJECTED_BY_SHIFTS" && application.shiftsReason && (
+                    <span className="mt-1 block">
+                      {copy[`shiftReason${application.shiftsReason}`]}
+                    </span>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
             {application?.status === "APPLIED" && (
               <p role="status">
-                {copy.applied}{" "}
+                {shiftKind ? copy.shiftApplied : copy.applied}{" "}
                 <time className="ml-2 text-sm text-muted-foreground" dateTime={application.at}>
                   {formatDate(application.at, locale)}
                 </time>
@@ -185,6 +206,13 @@ export function RequestReview({
                   </Button>
                 </div>
               </>
+            ) : shiftKind ? (
+              <Button
+                disabled={pending}
+                onClick={(event) => chooseApplication(event.currentTarget)}
+              >
+                {copy.retryShiftApplication}
+              </Button>
             ) : (
               <div className="max-w-sm space-y-2">
                 <Label htmlFor="absence-timezone">{copy.timezone}</Label>
@@ -245,7 +273,7 @@ export function RequestReview({
                   return;
                 }
                 if (confirm.kind === "apply") {
-                  apply(timezone.trim());
+                  apply(shiftKind ? null : timezone.trim());
                 } else {
                   decide(confirm.decision, note.trim() || null);
                 }

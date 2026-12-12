@@ -461,6 +461,8 @@
   "nav": {
     "people": "Annuaire du personnel",
     "peopleSelfService": "Mon profil",
+    "shiftRosters": "Plannings",
+    "myShifts": "Mes horaires",
     "knowledge": "Connaissances",
     "dashboard": "Tableau de bord",
     "portfolio": "Portefeuille",
