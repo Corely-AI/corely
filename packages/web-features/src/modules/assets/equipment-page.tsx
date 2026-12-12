@@ -5,12 +5,18 @@ import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { createAssetsClient } from "./assets-client";
+import { CustodyOverview } from "./custody-overview";
 import { EquipmentCreate } from "./equipment-create";
 import { EquipmentDetail } from "./equipment-detail";
 import { EquipmentList } from "./equipment-list";
+import { MyEquipment } from "./my-equipment";
 
-/** Routed entry for `/equipment`, `/equipment/new` and `/equipment/:equipmentId`. */
-export function EquipmentPage({ view }: { view: "list" | "create" | "detail" }) {
+/** Routed entry for the equipment register, the custody overview and own equipment. */
+export function EquipmentPage({
+  view,
+}: {
+  view: "list" | "create" | "detail" | "custody" | "mine";
+}) {
   const { activeWorkspaceId } = useWorkspace();
   const { user } = useAuth();
   const { i18n } = useTranslation();
@@ -32,6 +38,12 @@ export function EquipmentPage({ view }: { view: "list" | "create" | "detail" }) 
         currentUserId={user?.userId}
       />
     );
+  }
+  if (view === "custody") {
+    return <CustodyOverview key={scopeKey} client={client} locale={locale} />;
+  }
+  if (view === "mine") {
+    return <MyEquipment key={scopeKey} client={client} locale={locale} />;
   }
   return view === "create" ? (
     <EquipmentCreate key={scopeKey} client={client} locale={locale} />

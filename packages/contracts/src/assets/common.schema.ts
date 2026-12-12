@@ -5,6 +5,9 @@ export const ASSETS_APP_ID = "assets";
 export const AssetsPermissions = {
   equipmentRead: "assets.equipment.read",
   equipmentManage: "assets.equipment.manage",
+  custodyRead: "assets.custody.read",
+  custodyManage: "assets.custody.manage",
+  selfRead: "assets.self.read",
 } as const;
 export type AssetsPermission = (typeof AssetsPermissions)[keyof typeof AssetsPermissions];
 
@@ -13,6 +16,7 @@ export const ASSETS_LIMITS = {
   /** A compact register: larger fleets need a dedicated store and a separate decision. */
   equipmentPerWorkspace: 2000,
   documentsPerEquipment: 10,
+  assignmentsPerEquipment: 200,
   identifierMax: 64,
   nameMax: 120,
   categoryMax: 80,

@@ -1,9 +1,13 @@
 import type { ApiClient } from "@corely/auth-client";
 import {
+  CustodyListSchema,
+  CustodyStaffOptionsSchema,
+  EquipmentCustodySchema,
   EquipmentHistorySchema,
   EquipmentListSchema,
   EquipmentLookupSchema,
   EquipmentViewSchema,
+  MyCustodySchema,
 } from "@corely/contracts";
 
 export interface EquipmentListFilter {
@@ -14,26 +18,67 @@ export interface EquipmentListFilter {
   page: number;
 }
 
-/** Paths are relative to `/assets/equipment`; every command carries an Idempotency-Key. */
+export interface CustodyListFilter {
+  state: "active" | "returned" | "all";
+  departedOnly: boolean;
+  page: number;
+}
+
+/** Equipment paths are relative to `/assets/equipment`; every command carries an Idempotency-Key. */
 export function createAssetsClient(api: Pick<ApiClient, "request">, workspaceId: string) {
   async function request<T = unknown>(
     path: string,
     options: RequestInit = {},
     signal?: AbortSignal,
     key?: string,
-    parseJson = true
+    parseJson = true,
+    base = "/assets/equipment"
   ): Promise<T> {
     if (!workspaceId) {
       throw new Error("Workspace required");
     }
     return api.request<T>(
-      `/assets/equipment${path}`,
+      `${base}${path}`,
       { ...options, headers: { ...options.headers, "X-Workspace-Id": workspaceId } },
       { workspaceScope: "none", signal, idempotencyKey: key, parseJson }
     );
   }
   const id = encodeURIComponent;
+  const custodyGet = (path: string, signal?: AbortSignal) =>
+    request(path, {}, signal, undefined, true, "/assets/custody");
+  const post = (path: string, body: unknown, key: string) =>
+    request(
+      path,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      undefined,
+      key
+    );
   return {
+    custody: async (equipmentId: string, signal: AbortSignal) =>
+      EquipmentCustodySchema.parse(await request(`/${id(equipmentId)}/custody`, {}, signal)),
+    /** Assign (`""`), `/:assignmentId/handover` or `/:assignmentId/return`. */
+    custodyCommand: async (equipmentId: string, path: string, body: unknown, key: string) =>
+      EquipmentCustodySchema.parse(await post(`/${id(equipmentId)}/custody${path}`, body, key)),
+    staffOptions: async () => CustodyStaffOptionsSchema.parse(await custodyGet("/staff-options")),
+    custodyList: async (filter: CustodyListFilter, signal: AbortSignal) => {
+      const params = new URLSearchParams({
+        state: filter.state,
+        page: String(filter.page),
+        pageSize: "25",
+        ...(filter.departedOnly ? { departed: "true" } : {}),
+      });
+      return CustodyListSchema.parse(await custodyGet(`?${params}`, signal));
+    },
+    myCustody: async (signal: AbortSignal) =>
+      MyCustodySchema.parse(await custodyGet("/mine", signal)),
+    acknowledge: async (equipmentId: string, assignmentId: string, version: number, key: string) =>
+      MyCustodySchema.parse(
+        await post(`/${id(equipmentId)}/custody/${id(assignmentId)}/acknowledge`, { version }, key)
+      ),
     list: async (filter: EquipmentListFilter, signal: AbortSignal) => {
       const params = new URLSearchParams({
         archived: filter.archived,

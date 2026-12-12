@@ -18,6 +18,11 @@ export type AssetsErrorKind =
   | "duplicateSerial"
   | "archivedConflict"
   | "documentLimit"
+  | "inCustody"
+  | "custodianUnavailable"
+  | "requestUnavailable"
+  | "invalidTime"
+  | "notAssignable"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -35,6 +40,14 @@ function codeOf(error: unknown): string {
   return typeof code === "string" ? code : "";
 }
 
+const custodyKinds: Partial<Record<string, AssetsErrorKind>> = {
+  "Assets:EQUIPMENT_IN_CUSTODY": "inCustody",
+  "Assets:CUSTODIAN_UNAVAILABLE": "custodianUnavailable",
+  "Assets:REQUEST_UNAVAILABLE": "requestUnavailable",
+  "Assets:INVALID_EFFECTIVE_TIME": "invalidTime",
+  "Assets:EQUIPMENT_NOT_ASSIGNABLE": "notAssignable",
+};
+
 /** Maps an API failure to a localized state; 401/403 and 404 clear protected content. */
 export function commandErrorKind(error: unknown): AssetsErrorKind {
   const status = statusOf(error);
@@ -50,6 +63,10 @@ export function commandErrorKind(error: unknown): AssetsErrorKind {
   }
   if (code === "Assets:LIMIT_EXCEEDED") {
     return "documentLimit";
+  }
+  const custodyKind = custodyKinds[code];
+  if (custodyKind) {
+    return custodyKind;
   }
   return status === 400
     ? "invalid"

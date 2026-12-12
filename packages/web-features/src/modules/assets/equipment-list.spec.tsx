@@ -89,7 +89,13 @@ describe("Equipment list", () => {
     const list = vi
       .fn<AssetsClient["list"]>()
       .mockRejectedValueOnce({ status: 500 })
-      .mockResolvedValueOnce(equipmentList({ items: [], total: 0, access: { canManage: false } }));
+      .mockResolvedValueOnce(
+        equipmentList({
+          items: [],
+          total: 0,
+          access: { canManage: false, canReadCustody: false, canManageCustody: false },
+        })
+      );
     setup(mockClient({ list }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load equipment.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));

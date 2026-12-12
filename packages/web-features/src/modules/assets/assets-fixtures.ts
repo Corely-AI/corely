@@ -1,5 +1,12 @@
 import { vi } from "vitest";
-import type { EquipmentHistory, EquipmentList, EquipmentView } from "@corely/contracts";
+import type {
+  CustodyAssignmentView,
+  CustodyList,
+  EquipmentCustody,
+  EquipmentHistory,
+  EquipmentList,
+  EquipmentView,
+} from "@corely/contracts";
 import type { AssetsClient } from "./assets-client";
 
 export const equipmentId = "6f1c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f";
@@ -31,12 +38,13 @@ export const equipmentView = (overrides: Partial<EquipmentView> = {}): Equipment
   createdAt: "2026-12-01T09:00:00.000Z",
   updatedAt: "2026-12-10T09:00:00.000Z",
   archivedAt: null,
-  access: { canManage: true },
+  held: false,
+  access: { canManage: true, canReadCustody: false, canManageCustody: false },
   ...overrides,
 });
 
 export const equipmentList = (overrides: Partial<EquipmentList> = {}): EquipmentList => {
-  const { access: _access, ...laptop } = equipmentView();
+  const { access: _access, held: _held, ...laptop } = equipmentView();
   return {
     items: [
       laptop,
@@ -58,7 +66,7 @@ export const equipmentList = (overrides: Partial<EquipmentList> = {}): Equipment
     page: 1,
     pageSize: 25,
     total: 2,
-    access: { canManage: true },
+    access: { canManage: true, canReadCustody: false, canManageCustody: false },
     ...overrides,
   };
 };
@@ -89,6 +97,48 @@ export const equipmentHistory = (): EquipmentHistory => ({
   ],
 });
 
+export const assignmentId = "8f1c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f";
+export const custodyView = (
+  overrides: Partial<CustodyAssignmentView> = {}
+): CustodyAssignmentView => ({
+  id: assignmentId,
+  version: 1,
+  equipmentId,
+  staffId: "staff-lena",
+  status: "ACTIVE",
+  assignedAt: "2026-12-10T09:00:00.000Z",
+  conditionAtHandover: "GOOD",
+  expectedReturnDate: "2027-01-31",
+  requestId: null,
+  note: null,
+  handedOverFromId: null,
+  acknowledgedAt: null,
+  returnedAt: null,
+  conditionAtReturn: null,
+  returnNote: null,
+  createdAt: "2026-12-10T09:00:00.000Z",
+  updatedAt: "2026-12-10T09:00:00.000Z",
+  custodian: { staffId: "staff-lena", displayName: "Lena", departed: false },
+  equipment: { id: equipmentId, assetTag: "LT-0042", name: "Laptop 14", archivedAt: null },
+  mine: false,
+  ...overrides,
+});
+export const equipmentCustody = (overrides: Partial<EquipmentCustody> = {}): EquipmentCustody => ({
+  current: null,
+  past: [],
+  access: { canManage: true },
+  ...overrides,
+});
+export const custodyList = (overrides: Partial<CustodyList> = {}): CustodyList => ({
+  items: [custodyView()],
+  page: 1,
+  pageSize: 25,
+  total: 1,
+  outstandingFromDeparted: 0,
+  access: { canManage: true },
+  ...overrides,
+});
+
 export function mockClient(overrides: Partial<AssetsClient> = {}): AssetsClient {
   return {
     list: vi.fn(async () => equipmentList()),
@@ -97,6 +147,17 @@ export function mockClient(overrides: Partial<AssetsClient> = {}): AssetsClient 
     history: vi.fn(async () => equipmentHistory()),
     command: vi.fn(async () => equipmentView()),
     downloadDocument: vi.fn(async () => new Blob(["x"])),
+    custody: vi.fn(async () => equipmentCustody()),
+    custodyCommand: vi.fn(async () => equipmentCustody()),
+    staffOptions: vi.fn(async () => ({
+      items: [
+        { staffId: "staff-ben", displayName: "Ben" },
+        { staffId: "staff-lena", displayName: "Lena" },
+      ],
+    })),
+    custodyList: vi.fn(async () => custodyList()),
+    myCustody: vi.fn(async () => ({ staffLinked: true, items: [custodyView({ mine: true })] })),
+    acknowledge: vi.fn(async () => ({ staffLinked: true, items: [] })),
     ...overrides,
   };
 }
