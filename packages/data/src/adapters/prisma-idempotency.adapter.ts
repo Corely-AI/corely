@@ -43,7 +43,11 @@ export class PrismaIdempotencyAdapter implements IdempotencyPort, TransactionalI
         }
         const result = await fn(tx);
         await client.idempotencyKey.create({
-          data: { ...uniqueKey, requestHash, responseJson: JSON.stringify(result) },
+          data: {
+            ...uniqueKey,
+            ...(requestHash === undefined ? {} : { requestHash }),
+            responseJson: JSON.stringify(result),
+          },
         });
         return result;
       }
