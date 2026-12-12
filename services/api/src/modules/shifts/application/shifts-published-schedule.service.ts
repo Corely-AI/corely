@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
-import { SHIFTS_APP_ID, type PlannedShift } from "@corely/contracts";
+import { SHIFTS_APP_ID, type PlannedShift, type RosterPeriod } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { TenantEntitlementService } from "../../platform/public";
 import { addCivilDays } from "../domain/shift-interval";
@@ -33,9 +33,13 @@ export class ShiftsPublishedSchedule {
     private readonly entitlements: TenantEntitlementService
   ) {}
 
-  /** Published shifts (latest versions only) that may overlap the real interval `[from, to)`. */
+  /**
+   * Shifts of the publications `periods` points at that may overlap the real interval `[from, to)`.
+   * Publications are immutable, so the result always matches the versions in that one snapshot.
+   */
   async publishedShifts(
     scope: ShiftsScope,
+    snapshot: readonly RosterPeriod[],
     from: Date,
     to: Date,
     tx?: TransactionContext
@@ -43,7 +47,7 @@ export class ShiftsPublishedSchedule {
     // Civil dates bound shift instants within (startDate - 1 day, endDate + 3 days) in UTC.
     const lower = addCivilDays(isoDate(from.getTime()), -3);
     const upper = addCivilDays(isoDate(to.getTime()), 1);
-    const periods = (await this.repo.listPeriods(scope, tx)).filter(
+    const periods = snapshot.filter(
       (period) =>
         period.status !== "ARCHIVED" &&
         period.publishedVersion !== null &&
@@ -67,6 +71,8 @@ export class ShiftsPublishedSchedule {
    * Booking read path. `null` leaves Booking unconstrained by Shifts: policy `NONE`, Shifts or
    * People disabled, or a resource no staff profile links to. Otherwise the staff member's
    * merged published shift windows within `[from, to)` (empty for archived or ambiguous links).
+   * Tenants without Shifts never reach its settings. With Shifts enabled, a failed settings read
+   * fails the Booking read too: the policy is unknown, so slots are not offered unconstrained.
    */
   async bookingWindows(
     scope: ShiftsScope,
@@ -75,12 +81,12 @@ export class ShiftsPublishedSchedule {
     to: Date,
     tx?: TransactionContext
   ): Promise<ScheduleWindow[] | null> {
-    const policy = await currentShiftsSettings(this.settings, scope, tx);
-    if (policy.bookingConstraint === "NONE") {
-      return null;
-    }
     const entitlement = await this.entitlements.getTenantEntitlement(scope.tenantId, tx);
     if (!entitlement.isAppEnabled(SHIFTS_APP_ID) || !entitlement.isAppEnabled("people")) {
+      return null;
+    }
+    const policy = await currentShiftsSettings(this.settings, scope, tx);
+    if (policy.bookingConstraint === "NONE") {
       return null;
     }
     const linked = (await this.links.links(scope, tx)).filter(
@@ -96,7 +102,7 @@ export class ShiftsPublishedSchedule {
       throw new BadRequestException("Shift schedule ranges must be positive and at most 62 days");
     }
     return staffShiftWindows(
-      await this.publishedShifts(scope, from, to, tx),
+      await this.publishedShifts(scope, await this.repo.listPeriods(scope, tx), from, to, tx),
       linked[0].staffId,
       from,
       to

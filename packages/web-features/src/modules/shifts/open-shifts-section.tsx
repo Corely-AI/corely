@@ -6,7 +6,7 @@ import type { ShiftRequestsClient } from "./shift-requests-client";
 import { fill } from "./shifts-publication-copy";
 import { shiftRequestsCopy, warningText } from "./shift-requests-copy";
 import { ProposalStatus } from "./proposal-status";
-import { useShiftProposal } from "./use-shift-proposal";
+import type { useShiftClaims } from "./use-shift-proposal";
 
 /**
  * Published open shifts the caller may claim (SHIFT-04). A claim is a Request that a manager
@@ -14,11 +14,13 @@ import { useShiftProposal } from "./use-shift-proposal";
  */
 export function OpenShiftsSection({
   client,
+  claims,
   from,
   to,
   locale,
 }: {
-  client: Pick<ShiftRequestsClient, "openShifts" | "propose">;
+  client: Pick<ShiftRequestsClient, "openShifts">;
+  claims: ReturnType<typeof useShiftClaims>;
   from: string;
   to: string;
   locale: string;
@@ -26,14 +28,11 @@ export function OpenShiftsSection({
   const t = shiftRequestsCopy(locale);
   const [loadedList, setList] = useState<ClaimableShiftList>();
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState<string>();
-  const [claimed, setClaimed] = useState<ReadonlySet<string>>(new Set());
-  const proposal = useShiftProposal(client, t);
+  const { selected, setSelected, claimed, markClaimed, proposal } = claims;
 
   useEffect(() => {
     const controller = new AbortController();
     setList(undefined);
-    setSelected(undefined);
     setFailed(false);
     client
       .openShifts({ from, to }, controller.signal)
@@ -56,7 +55,7 @@ export function OpenShiftsSection({
       policyDocumentId: null,
     });
     if (sent) {
-      setClaimed((current) => new Set(current).add(item.shift.id));
+      markClaimed(item.shift.id);
     }
   }
 

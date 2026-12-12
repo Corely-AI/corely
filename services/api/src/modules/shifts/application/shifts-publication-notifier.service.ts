@@ -27,6 +27,7 @@ export type ShiftsNotificationSink = (
 
 export type ShiftsPublicationDelivery =
   | { action: "delivered"; version: number; notified: string[] }
+  | { action: "skip"; reason: "app-disabled" }
   | Extract<PublicationDeliveryPlan, { action: "skip" }>;
 
 /** Stable per (period, version, staff member): the Notifications dedupe key enforces "once". */
@@ -38,6 +39,8 @@ export const publicationNotificationKey = (periodId: string, version: number, st
  * superseded (older, late or replayed) versions, compares the latest publication with the last
  * delivered one, and notifies each affected staff member's linked account at most once per
  * (period, version, staff). Recipients need `shifts.self.read` and must not have opted out.
+ * While Shifts is disabled nothing is recorded as delivered, so the next publication after
+ * re-enabling also reports the changes that were withheld.
  */
 @Injectable()
 export class ShiftsPublicationNotifier {
@@ -57,6 +60,9 @@ export class ShiftsPublicationNotifier {
     const event = ShiftsRosterPublishedEventSchema.parse(raw);
     const scope = { tenantId, workspaceId: event.workspaceId };
     return this.repo.transaction(scope, async (tx) => {
+      if (!(await this.access.isEnabled(tenantId, tx))) {
+        return { action: "skip", reason: "app-disabled" } as const;
+      }
       const period = await this.repo.getPeriod(scope, event.periodId, tx);
       if (!period) {
         return { action: "skip", reason: "unpublished" } as const;

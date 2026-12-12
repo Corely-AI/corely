@@ -13,7 +13,12 @@ import {
   TableHeader,
   TableRow,
 } from "@corely/ui";
-import { CrudListPageLayout, CrudRowActions } from "@corely/web-shared/shared/crud";
+import {
+  CrudListPageLayout,
+  CrudRowActions,
+  PageHeader,
+  PageLayout,
+} from "@corely/web-shared/shared/crud";
 import type { RosterPeriodList, RosterPeriodSummary } from "@corely/contracts";
 import type { ShiftsClient } from "./shifts-client";
 import {
@@ -193,9 +198,10 @@ export function RosterList({
 
   if (loadError === "denied") {
     return (
-      <div className="p-6 lg:p-8" role="alert">
-        {t.denied}
-      </div>
+      <PageLayout>
+        <PageHeader title={t.title} />
+        <p role="alert">{t.denied}</p>
+      </PageLayout>
     );
   }
   return (

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { publicationFixture, type PublicationFixture } from "./publication-fixture";
-import { shiftsTestDatabase } from "./shifts-fixture";
+import { retryWriteConflict, shiftsTestDatabase } from "./shifts-fixture";
 
 const url = shiftsTestDatabase();
 
@@ -222,6 +223,58 @@ describe.skipIf(!url)("Shifts publication notifications (PostgreSQL)", () => {
       )
     ).rejects.toMatchObject({ status: 409 });
     await expect(f.settings.myPreferences(f.ctx("viewer"))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("reports changes withheld while Shifts was disabled with the next publication", async () => {
+    await prisma.$transaction((client) =>
+      f.settingsRepo.savePreferences(
+        f.scope,
+        f.users.staff,
+        {
+          version: 9,
+          publicationNotifications: true,
+          updatedAt: f.clock.now().toISOString(),
+        },
+        client as unknown as TransactionContext
+      )
+    );
+    const period = await f.createPeriod("Disabled week");
+    const event = (version: number) => ({
+      workspaceId: f.workspaceA,
+      periodId: period.id,
+      version,
+    });
+    await f.addShift(period.id, {
+      date: "2026-12-11",
+      startTime: "13:00",
+      endTime: "15:00",
+      label: "Withheld",
+      staffId: f.lena.id,
+    });
+    await f.publish(period.id);
+    const enable = (enabled: boolean) =>
+      retryWriteConflict(() =>
+        f.entitlementService.updateAppEnablement(f.tenantA, "shifts", enabled, f.users.manager)
+      );
+    await enable(false);
+    try {
+      expect(await f.deliver(event(1))).toEqual({ action: "skip", reason: "app-disabled" });
+    } finally {
+      await enable(true);
+    }
+    // Version 2 changes only an open shift, yet Lena still learns about version 1.
+    await f.addShift(period.id, {
+      date: "2026-12-11",
+      startTime: "16:00",
+      endTime: "18:00",
+      label: "Spare",
+    });
+    await f.publish(period.id);
+    expect(await f.deliver(event(2))).toEqual({
+      action: "delivered",
+      version: 2,
+      notified: [f.lena.id],
+    });
   });
 
   it("delivers nothing for archived periods", async () => {

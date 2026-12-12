@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   SHIFTS_BOOKING_EXCEPTIONS_MAX,
   type RosterPeriod,
@@ -9,7 +9,6 @@ import { CLOCK_PORT_TOKEN, type ClockPort, type UseCaseContext } from "@corely/k
 import { addCivilDays, zonedInstant } from "../domain/shift-interval";
 import { coversInterval, staffShiftWindows } from "../domain/published-windows";
 import { RosterPermissionSets, ShiftsAccessService } from "./shifts-access.service";
-import { requirePeriod } from "./roster-support";
 import { ShiftsPublishedSchedule } from "./shifts-published-schedule.service";
 import { currentShiftsSettings } from "./shifts-settings.usecase";
 import { SHIFTS_REPOSITORY, type ShiftsRepositoryPort } from "./ports/shifts-repository.port";
@@ -53,7 +52,13 @@ export class RosterBookingExceptionsUseCase {
 
   async list(periodId: string, ctx: UseCaseContext): Promise<ShiftsBookingExceptionList> {
     const auth = await this.access.authorize(ctx, RosterPermissionSets.read);
-    const period = await requirePeriod(this.repo, auth.scope, periodId);
+    // One snapshot supplies the version label and the evaluated shifts, so a publication that
+    // commits meanwhile cannot mix two versions in one response.
+    const periods = await this.repo.listPeriods(auth.scope);
+    const period = periods.find((candidate) => candidate.id === periodId);
+    if (!period) {
+      throw new NotFoundException("Roster period not found");
+    }
     const { bookingConstraint } = await currentShiftsSettings(this.settings, auth.scope);
     const now = this.clock.now();
     const result: ShiftsBookingExceptionList = {
@@ -70,7 +75,7 @@ export class RosterBookingExceptionsUseCase {
     if (period.publishedVersion === null || period.status === "ARCHIVED" || from >= to) {
       return result;
     }
-    const shifts = await this.schedule.publishedShifts(auth.scope, from, to);
+    const shifts = await this.schedule.publishedShifts(auth.scope, periods, from, to);
     const items: ShiftsBookingException[] = [];
     const linked = await this.links.links(auth.scope);
     for (const link of linked) {

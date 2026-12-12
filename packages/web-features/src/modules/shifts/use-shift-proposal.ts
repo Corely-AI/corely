@@ -14,7 +14,7 @@ export type ProposalState =
  * proposal replays the create and only repeats the submit.
  */
 export function useShiftProposal(
-  client: Pick<ShiftRequestsClient, "propose">,
+  client: Pick<ShiftRequestsClient, "propose"> | undefined,
   t: ShiftRequestsCopy
 ) {
   const [status, setStatus] = useState<ProposalState>({ state: "idle" });
@@ -23,7 +23,7 @@ export function useShiftProposal(
 
   /** Resolves `true` once the request is submitted for review. */
   async function send(draft: ShiftRequestDraft): Promise<boolean> {
-    if (inFlight.current) {
+    if (!client || inFlight.current) {
       return false;
     }
     inFlight.current = true;
@@ -47,4 +47,19 @@ export function useShiftProposal(
   }
 
   return { status, send, reset: () => setStatus({ state: "idle" }) };
+}
+
+/**
+ * Claim progress of the caller. Owned above the date-range view so paging away and back (or a
+ * reload) keeps sent claims, errors and the Idempotency-Key of a claim that can be retried.
+ */
+export function useShiftClaims(
+  client: Pick<ShiftRequestsClient, "propose"> | undefined,
+  t: ShiftRequestsCopy
+) {
+  const [selected, setSelected] = useState<string>();
+  const [claimed, setClaimed] = useState<ReadonlySet<string>>(new Set());
+  const proposal = useShiftProposal(client, t);
+  const markClaimed = (shiftId: string) => setClaimed((current) => new Set(current).add(shiftId));
+  return { selected, setSelected, claimed, markClaimed, proposal };
 }

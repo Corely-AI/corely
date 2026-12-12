@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { publicationFixture, type PublicationFixture } from "./publication-fixture";
@@ -248,19 +248,60 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
     ]);
   });
 
+  it("labels exceptions with the version they were evaluated against during a publication", async () => {
+    const [startAt, endAt] = monday("09:00", "10:00");
+    await prisma.bookingHold.create({
+      data: {
+        tenantId: f.tenantA,
+        workspaceId: f.workspaceA,
+        resourceIds: [f.resourceId],
+        startAt,
+        endAt,
+        expiresAt: at("2026-12-05T10:30:00Z"),
+      },
+    });
+    const period = await f.periods.detail(periodId, f.ctx());
+    await f.shifts.remove(
+      periodId,
+      period.shifts[0].id,
+      { version: period.version },
+      f.key(),
+      f.ctx()
+    );
+    // Version 2, which no longer covers the hold, commits after the roster was read.
+    const getSettings = f.settingsRepo.getSettings.bind(f.settingsRepo);
+    vi.spyOn(f.settingsRepo, "getSettings").mockImplementationOnce(async (scope, tx) => {
+      await f.publish(periodId);
+      return getSettings(scope, tx);
+    });
+    expect(await f.exceptions.list(periodId, f.ctx("viewer"))).toMatchObject({
+      publishedVersion: 1,
+      items: [],
+    });
+    const latest = await f.exceptions.list(periodId, f.ctx("viewer"));
+    expect(latest.publishedVersion).toBe(2);
+    expect(latest.items).toHaveLength(1);
+  });
+
   it("ignores the policy when Shifts is disabled for the tenant", async () => {
     await f.setPolicy("PUBLISHED_SHIFTS");
     await retryWriteConflict(() =>
       f.entitlementService.updateAppEnablement(f.tenantA, "shifts", false, f.users.manager)
     );
     try {
+      // Without Shifts, Booking must not even depend on a readable Shifts settings record.
+      const getSettings = vi
+        .spyOn(f.settingsRepo, "getSettings")
+        .mockRejectedValue(new Error("settings unavailable"));
       expect(
         await f.schedule.bookingWindows(f.scope, f.resourceId, ...monday("00:00", "23:00"))
       ).toBeNull();
       await expect(
         assertBookable(f.resourceId, ...monday("15:00", "16:00"))
       ).resolves.toBeUndefined();
+      expect(getSettings).not.toHaveBeenCalled();
     } finally {
+      vi.restoreAllMocks();
       await retryWriteConflict(() =>
         f.entitlementService.updateAppEnablement(f.tenantA, "shifts", true, f.users.manager)
       );

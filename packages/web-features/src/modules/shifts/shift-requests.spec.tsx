@@ -101,6 +101,45 @@ describe("Shift claims and swaps from My shifts", () => {
     expect(new Set(keys).size).toBe(1);
   });
 
+  it("keeps a failed and then a sent claim across date range changes", async () => {
+    const propose = vi
+      .fn<ShiftRequestsClient["propose"]>()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce(submittedRequest(claimDraft));
+    // The fixture echoes one range; follow the requested range like the API does.
+    const publication = mockPublicationClient();
+    const requests = mockRequestsClient({ propose });
+    const view = await publication.myShifts({ from: "", to: "" }, new AbortController().signal);
+    const open = await requests.openShifts({ from: "", to: "" }, new AbortController().signal);
+    render(
+      <MyShifts
+        client={{ ...publication, myShifts: async (range) => ({ ...view, ...range }) }}
+        requests={{ ...requests, openShifts: async (range) => ({ ...open, ...range }) }}
+        today="2026-12-07"
+      />
+    );
+    const card = async () => cardOf(await screen.findByText("Bar"));
+    const page = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(screen.queryByText("Bar")).not.toBeInTheDocument());
+      return card();
+    };
+
+    fireEvent.click(within(await card()).getByRole("button", { name: "Claim shift" }));
+    fireEvent.click(within(await card()).getByRole("button", { name: "Send request" }));
+    expect(await within(await card()).findByRole("alert")).toBeInTheDocument();
+
+    let item = await page(/Later/);
+    expect(within(item).getByRole("alert")).toBeInTheDocument();
+    fireEvent.click(within(item).getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(propose).toHaveBeenCalledTimes(2));
+    expect(propose.mock.calls[1][1]).toBe(propose.mock.calls[0][1]);
+
+    item = await page(/Earlier/);
+    expect(await within(item).findByRole("status")).toHaveTextContent("Request sent");
+    expect(within(item).queryByRole("button", { name: "Claim shift" })).not.toBeInTheDocument();
+  });
+
   it("requests an exchange with a colleague for one of the caller's upcoming shifts", async () => {
     const requests = setup(mockRequestsClient());
     const front = cardOf(await screen.findByText("Front desk"));

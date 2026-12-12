@@ -340,17 +340,20 @@ coverage on publish.
 `ShiftsRosterPublishedHandler` (background outbox runtime) calls
 `ShiftsPublicationNotifier.deliver`. Under the Shifts workspace lock it:
 
-1. Skips the event when the period is missing or archived, when the event
+1. Skips the event without recording a delivery while Shifts or People is disabled.
+   The skipped event is not sent again on re-enablement; the next publication of
+   the period includes the withheld changes.
+2. Skips the event when the period is missing or archived, when the event
    version is older than the period's latest publication (late or replayed
    events), or when that version was already delivered.
-2. Diffs the latest publication against the **last delivered** version
+3. Diffs the latest publication against the **last delivered** version
    (`deliveries` ledger, below), not against `version - 1`. If two versions are
    published before the handler runs, staff get one notification that covers
    both changes.
-3. Notifies each affected staff member whose People profile is not archived, has
+4. Notifies each affected staff member whose People profile is not archived, has
    a linked account, still has `shifts.self.read` and has not opted out. It uses
    the Notifications `PublishNotificationUseCase` in the same transaction.
-4. Records the delivered version.
+5. Records the delivered version.
 
 The Notifications dedupe key
 `shifts.roster.published:<periodId>:<version>:<staffId>` enforces "at most once"
@@ -378,6 +381,9 @@ Policy decisions:
 - Under `PUBLISHED_SHIFTS`, a date with no published shift for that staff member
   is not reservable, including dates no published period covers.
 - The policy applies only while Shifts (and People) are enabled for the tenant.
+  Tenants without Shifts never depend on its settings. With Shifts enabled, a
+  failed settings read fails the availability read or booking write rather than
+  offering slots under an unknown policy, including for `NONE` workspaces.
   Resources no staff profile links to keep existing Booking behavior. A resource
   linked to an archived profile or to more than one profile gets no reservable
   time under this policy.
@@ -403,7 +409,8 @@ upcoming bookings and holds of staff-linked resources from now to the end of the
 period against the latest publication. It returns
 `{periodId, publishedVersion, bookingConstraint, evaluatedAt, items, truncated}`
 (at most 200 items: staff, booking or hold id, kind, interval; no customer data).
-Exceptions are listed under either policy. The response names the policy so the
+`publishedVersion` always names the publication that was evaluated, even when
+another one commits during the read. Exceptions are listed under either policy. The response names the policy so the
 UI can say that `NONE` does not enforce them.
 
 ### Staff self-schedule
@@ -559,3 +566,12 @@ affected shifts, and the requester and counterpart display names. It is
   does not offer shift kinds.
 - Publish confirmation (SHIFT-03) now also shows SHIFT-02 coverage gaps and
   shifts with blocking conflicts as a non-blocking warning.
+
+## End-to-end check
+
+`apps/e2e/tests/shifts` runs a manager and two staff accounts against the built
+Backoffice, a running API and a disposable PostgreSQL database. It covers
+publishing, competing claims, a swap, the staff schedule on a phone viewport and
+denied roster access. Build `apps/web` with `VITE_API_BASE_URL=/api`, start the API
+with `TEST_HARNESS_SECRET`, set `API_URL` and `DATABASE_URL`, then run
+`pnpm --filter @corely/e2e exec playwright test --config playwright.shifts.config.ts`.

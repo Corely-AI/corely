@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode, Ref } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@corely/ui";
 import { cn } from "@corely/web-shared/shared/lib/utils";
@@ -22,9 +22,18 @@ type PageHeaderProps = {
   back?: { label: string } & ({ to: string } | { onClick: () => void });
   actions?: ReactNode;
   titleTestId?: string;
+  /** Makes the title a programmatic focus target, e.g. after a command closes its dialog. */
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
-export function PageHeader({ title, subtitle, back, actions, titleTestId }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  subtitle,
+  back,
+  actions,
+  titleTestId,
+  titleRef,
+}: PageHeaderProps) {
   return (
     <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-3 lg:flex-1">
@@ -47,7 +56,12 @@ export function PageHeader({ title, subtitle, back, actions, titleTestId }: Page
           </Button>
         )}
         <div className="min-w-0">
-          <h1 className="break-words text-h1 text-foreground" data-testid={titleTestId}>
+          <h1
+            ref={titleRef}
+            tabIndex={titleRef ? -1 : undefined}
+            className="break-words text-h1 text-foreground"
+            data-testid={titleTestId}
+          >
             {title}
           </h1>
           {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}

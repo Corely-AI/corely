@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import type {
   PlannedShift,
   PlannedShiftInput,
@@ -196,22 +196,24 @@ export function RosterDetail({
 
   if (loading && !data) {
     return (
-      <LoadingSkeleton variant="detail" label={t.loading} className="p-6 lg:p-8" withHeading />
+      <PageLayout>
+        <LoadingSkeleton variant="detail" label={t.loading} withHeading />
+      </PageLayout>
     );
   }
   if (!data) {
     return (
-      <div className="space-y-3 p-6 lg:p-8" role="alert">
-        <Link className="underline" to={backHref}>
-          ← {t.back}
-        </Link>
-        <p>{error === "denied" ? t.denied : error === "notFound" ? t.notFound : t.error}</p>
-        {error !== "denied" && error !== "notFound" && (
-          <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>
-            {t.retry}
-          </Button>
-        )}
-      </div>
+      <PageLayout>
+        <PageHeader title={t.title} back={{ to: backHref, label: t.back }} />
+        <div className="space-y-3" role="alert">
+          <p>{error === "denied" ? t.denied : error === "notFound" ? t.notFound : t.error}</p>
+          {error !== "denied" && error !== "notFound" && (
+            <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>
+              {t.retry}
+            </Button>
+          )}
+        </div>
+      </PageLayout>
     );
   }
 
@@ -258,68 +260,64 @@ export function RosterDetail({
   }
 
   return (
-    <section className="min-w-0 space-y-6 px-4 py-5 sm:px-5 sm:py-6 lg:p-8" aria-busy={busy}>
-      <Link className="text-sm underline" to={backHref}>
-        ← {t.back}
-      </Link>
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="space-y-2">
-          <h1 ref={heading} tabIndex={-1} className="text-h1 text-foreground">
-            {period.name}
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-            <Badge variant={period.status === "PUBLISHED" ? "default" : "secondary"}>
-              {statusLabel(t, period.status)}
-            </Badge>
-            {period.hasUnpublishedChanges && !archived && (
-              <Badge variant="outline">{t.unpublished}</Badge>
+    <PageLayout aria-busy={busy}>
+      <PageHeader
+        title={period.name}
+        subtitle={t.plannedNote}
+        titleRef={heading}
+        back={{ to: backHref, label: t.back }}
+        actions={
+          <>
+            {canManage && (
+              <Button disabled={busy} onClick={() => editShift(null)}>
+                {t.addShift}
+              </Button>
             )}
-            <span>
-              {formatCivilDate(period.startDate, locale)} –{" "}
-              {formatCivilDate(period.endDate, locale)}
-            </span>
-            <span>{period.timezone}</span>
-            <span>
-              {t.version} {period.version}
-            </span>
-            <span>
-              {period.publishedVersion
-                ? `${t.publishedVersion} ${period.publishedVersion}`
-                : t.notPublished}
-            </span>
-          </div>
-          <p className="text-sm text-muted-foreground">{t.plannedNote}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canManage && (
-            <Button disabled={busy} onClick={() => editShift(null)}>
-              {t.addShift}
-            </Button>
-          )}
-          {period.access.canPublish && !archived && (
-            <Button
-              variant={canManage ? "outline" : "default"}
-              disabled={busy || !canPublish}
-              onClick={() =>
-                publication
-                  ? setPublishing(true)
-                  : void command("/publish", { version: period.version })
-              }
-            >
-              {canPublish ? t.publish : t.nothingToPublish}
-            </Button>
-          )}
-          {canManage && (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirm({ kind: "archive" })}
-            >
-              {t.archive}
-            </Button>
-          )}
-        </div>
-      </header>
+            {period.access.canPublish && !archived && (
+              <Button
+                variant={canManage ? "outline" : "default"}
+                disabled={busy || !canPublish}
+                onClick={() =>
+                  publication
+                    ? setPublishing(true)
+                    : void command("/publish", { version: period.version })
+                }
+              >
+                {canPublish ? t.publish : t.nothingToPublish}
+              </Button>
+            )}
+            {canManage && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirm({ kind: "archive" })}
+              >
+                {t.archive}
+              </Button>
+            )}
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+        <Badge variant={period.status === "PUBLISHED" ? "default" : "secondary"}>
+          {statusLabel(t, period.status)}
+        </Badge>
+        {period.hasUnpublishedChanges && !archived && (
+          <Badge variant="outline">{t.unpublished}</Badge>
+        )}
+        <span>
+          {formatCivilDate(period.startDate, locale)} – {formatCivilDate(period.endDate, locale)}
+        </span>
+        <span>{period.timezone}</span>
+        <span>
+          {t.version} {period.version}
+        </span>
+        <span>
+          {period.publishedVersion
+            ? `${t.publishedVersion} ${period.publishedVersion}`
+            : t.notPublished}
+        </span>
+      </div>
 
       {archived ? (
         <p className="rounded-md border p-3 text-sm">{t.archivedNotice}</p>
@@ -473,6 +471,6 @@ export function RosterDetail({
           }
         />
       )}
-    </section>
+    </PageLayout>
   );
 }

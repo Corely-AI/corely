@@ -37,6 +37,12 @@ export class ShiftsAccessService {
     private readonly entitlements: TenantEntitlementService
   ) {}
 
+  /** Shifts depends on People, so both apps must be enabled for the tenant. */
+  async isEnabled(tenantId: string, tx?: TransactionContext): Promise<boolean> {
+    const entitlement = await this.entitlements.getTenantEntitlement(tenantId, tx);
+    return entitlement.isAppEnabled(SHIFTS_APP_ID) && entitlement.isAppEnabled("people");
+  }
+
   async authorize(
     ctx: UseCaseContext,
     required: readonly ShiftsPermission[],
@@ -48,8 +54,7 @@ export class ShiftsAccessService {
     }
     const { permissions } = await this.permissions.execute(ctx, tx);
     const can = (permission: ShiftsPermission) => grantsPermission(permissions, permission);
-    const entitlement = await this.entitlements.getTenantEntitlement(tenantId, tx);
-    if (!entitlement.isAppEnabled(SHIFTS_APP_ID) || !entitlement.isAppEnabled("people")) {
+    if (!(await this.isEnabled(tenantId, tx))) {
       throw new ForbiddenException("Shifts is not enabled for this workspace");
     }
     if (!required.every(can)) {
