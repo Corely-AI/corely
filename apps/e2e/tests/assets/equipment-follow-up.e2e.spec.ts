@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { closePrisma } from "../directory/helpers/db.ts";
+import { closePrisma, getPrisma } from "../directory/helpers/db.ts";
 import { assetsFixture, openAs } from "./assets-fixture.ts";
 
 const phone = { width: 390, height: 844 };
@@ -20,7 +20,11 @@ test("a due return becomes one linked task, with a checklist and an export", asy
   const lena = await f.addStaff("Lena Vogt");
   await f.addStaff("Ben Adler");
   const laptop = await f.register({ assetTag: "LT-0042", name: "Laptop 14", serialNumber: "SN-1" });
-  await f.register({ assetTag: "PR-0007", name: "Projector", warrantyEndDate: day(10) });
+  const projector = await f.register({
+    assetTag: "PR-0007",
+    name: "Projector",
+    warrantyEndDate: day(10),
+  });
   await f.assign(laptop.id, lena, {
     assignedAt: new Date(Date.now() - 5 * 86_400_000).toISOString(),
     expectedReturnDate: day(-1),
@@ -59,6 +63,29 @@ test("a due return becomes one linked task, with a checklist and an export", asy
     await capture(manager, "desktop-en-follow-ups");
     await row("PR-0007").getByRole("button", { name: "Cancel reminder" }).click();
     await expect(row("PR-0007")).toContainText("Reminder cancelled");
+  });
+
+  await test.step("the background runner creates the task of a scheduled reminder", async () => {
+    await row("PR-0007").getByRole("button", { name: "Create follow-up task" }).click();
+    await manager.getByLabel("Task for").selectOption({ label: "Ben Adler" });
+    await manager.getByLabel("Create the task on").fill(day(5));
+    await manager.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(row("PR-0007")).toContainText("Task will be created on");
+    // Bring the delivery forward instead of waiting five days, then run the real outbox runner.
+    await getPrisma().outboxEvent.updateMany({
+      where: {
+        eventType: "assets.equipment-reminder.due",
+        payloadJson: { contains: projector.id },
+      },
+      data: { availableAt: new Date(0) },
+    });
+    const run = await request.post(
+      `${process.env.API_URL ?? "http://localhost:3000"}/internal/background/outbox/run`,
+      { data: { limit: 200 } }
+    );
+    expect(run.ok(), await run.text()).toBe(true);
+    await manager.reload();
+    await expect(row("PR-0007")).toContainText("Follow-up task created");
   });
 
   await test.step("the export holds the same rows", async () => {

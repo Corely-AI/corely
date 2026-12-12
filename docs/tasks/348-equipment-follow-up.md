@@ -59,10 +59,12 @@ How the required cases are covered:
   access checks.
 - **Revocation:** removing `assets.equipment.read` hides the link on an existing task.
 
-Limits: integration tests use the real Tasks use cases and call the reminder handler's
-use case directly; the outbox runner was not exercised with a future date. Vendor
-bills are a double behind the real access check. The assistant tools were not run
-through a model. `pnpm locales:check` was not run.
+- **Scheduled delivery:** the browser flow schedules a reminder, moves its outbox event
+  forward and runs the real outbox runner, which creates the task.
+
+Limits: vendor bills are a double behind the real access check. The assistant tools
+were not run through a model. `pnpm locales:check` was not run; `pnpm docs:check`
+crashed locally before reporting (exit 3221225477).
 
 ## UI/UX evidence
 
