@@ -10,6 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   AddExpenseClaimReceiptSchema,
   CreateExpenseClaimSchema,
+  ExpenseClaimEventTypeSchema,
   ExpenseClaimListQuerySchema,
   ExpenseClaimVersionSchema,
   MAX_EXPENSE_CLAIM_RECEIPT_BYTES,
@@ -80,9 +81,6 @@ type Command = {
   key: string | undefined;
   ctx: UseCaseContext;
 };
-
-/** Claim state changes other parts of Corely may react to. Draft edits stay private. */
-const PUBLISHED_ACTIONS: ReadonlySet<ClaimAction> = new Set(["submitted", "recalled", "withdrawn"]);
 
 const receiptOwner = (scope: ClaimScope, claimId: string, receiptId: string) => ({
   ...scope,
@@ -331,11 +329,13 @@ export class ExpenseClaimsUseCase {
       },
       tx
     );
-    if (PUBLISHED_ACTIONS.has(action)) {
+    // Draft edits have no event type, so they stay private.
+    const event = ExpenseClaimEventTypeSchema.safeParse(`expenses.claim.${action}`);
+    if (event.success) {
       await this.outbox.enqueue(
         {
           tenantId,
-          eventType: `expenses.claim.${action}`,
+          eventType: event.data,
           payload: { claimId: id, workspaceId, version },
           correlationId: ctx.correlationId,
         },

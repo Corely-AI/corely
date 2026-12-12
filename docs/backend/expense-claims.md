@@ -69,7 +69,8 @@ Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
   outbox event and replay record commit together.
 - Audit actions are `expenses.claim.created|updated|receipt-added|receipt-removed|submitted|recalled|withdrawn`.
   Audit and event payloads contain ids, version and status, not amounts, merchants or reasons.
-- Outbox events `expenses.claim.submitted|recalled|withdrawn` have no consumer yet.
+- Outbox events `expenses.claim.submitted|recalled|withdrawn` are acknowledged, but nothing reacts to
+  them yet, so nobody is notified.
 - Files are uploaded before the lock is taken. If the command then fails, the unregistered upload
   is not linked to any claim.
 
