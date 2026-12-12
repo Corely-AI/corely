@@ -78,7 +78,9 @@ export function CrmCalendarEditor({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !save.isPending) {close();}
+        if (!open && !save.isPending) {
+          close();
+        }
       }}
     >
       <DialogContent

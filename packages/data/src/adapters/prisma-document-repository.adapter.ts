@@ -47,7 +47,9 @@ export class PrismaDocumentRepoAdapter implements DocumentRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(document: DocumentAggregate, tx?: TransactionContext): Promise<void> {
-    if (isRestrictedDocumentId(document.id)) throw new Error("Restricted document");
+    if (isRestrictedDocumentId(document.id)) {
+      throw new Error("Restricted document");
+    }
     await getPrismaClient(this.prisma, tx).document.create({
       data: {
         id: document.id,
@@ -65,7 +67,9 @@ export class PrismaDocumentRepoAdapter implements DocumentRepoPort {
   }
 
   async save(document: DocumentAggregate): Promise<void> {
-    if (isRestrictedDocumentId(document.id)) throw new Error("Restricted document");
+    if (isRestrictedDocumentId(document.id)) {
+      throw new Error("Restricted document");
+    }
     await this.prisma.document.update({
       where: { id: document.id },
       data: {
@@ -84,7 +88,9 @@ export class PrismaDocumentRepoAdapter implements DocumentRepoPort {
     documentId: string,
     opts?: { includeArchived?: boolean }
   ): Promise<DocumentAggregate | null> {
-    if (isRestrictedDocumentId(documentId)) return null;
+    if (isRestrictedDocumentId(documentId)) {
+      return null;
+    }
     const doc = await this.prisma.document.findFirst({
       where: {
         id: documentId,

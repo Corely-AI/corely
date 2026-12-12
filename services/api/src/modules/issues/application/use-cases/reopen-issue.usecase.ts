@@ -73,7 +73,9 @@ export class ReopenIssueUseCase {
       throw new NotFoundError("Issue not found", { code: "Issues:NotFound" });
     }
 
-    if (!issue.workspaceId) {assertLeadCanTransition(issue, ctx);}
+    if (!issue.workspaceId) {
+      assertLeadCanTransition(issue, ctx);
+    }
     assertIssueStatusTransition(issue.status, "REOPENED");
 
     const key = input.idempotencyKey ?? (issue.workspaceId ? randomUUID() : "default");

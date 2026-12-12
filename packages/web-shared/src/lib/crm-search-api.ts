@@ -15,7 +15,9 @@ const post = (path: string, body: unknown, signal?: AbortSignal) =>
 export const crmSearchApi = {
   async search(query: CrmSearchQuery, signal?: AbortSignal) {
     const params = new URLSearchParams({ q: query.q, limit: String(query.limit) });
-    if (query.type) {params.set("type", query.type);}
+    if (query.type) {
+      params.set("type", query.type);
+    }
     return CrmSearchResultSchema.parse(await get("/crm/search?" + params, signal));
   },
   async resolve(target: CrmNavigationTarget, signal?: AbortSignal) {

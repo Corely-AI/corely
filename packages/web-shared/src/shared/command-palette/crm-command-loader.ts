@@ -20,8 +20,8 @@ export function createCrmCommandLoader(labels: {
         navigate(current.href);
       },
     }));
-    if (result.hasMore)
-      {commands.push({
+    if (result.hasMore) {
+      commands.push({
         id: "crm-search:more",
         title: labels.more,
         subtitle: "",
@@ -30,7 +30,8 @@ export function createCrmCommandLoader(labels: {
         run: async ({ navigate }) => {
           navigate("/crm/search?" + new URLSearchParams({ q: query }));
         },
-      });}
+      });
+    }
     return commands;
   };
 }

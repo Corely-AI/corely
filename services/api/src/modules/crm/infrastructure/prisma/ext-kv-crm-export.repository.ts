@@ -47,7 +47,9 @@ export class ExtKvCrmExportRepository implements CrmExportRepository {
       { tenantId, moduleId: "crm", scope: scope(workspaceId, id), key: "job" },
       tx
     );
-    if (!entry) {return null;}
+    if (!entry) {
+      return null;
+    }
     const value = recordSchema.parse(entry.value);
     return {
       job: value.job,
@@ -86,7 +88,9 @@ export class ExtKvCrmExportRepository implements CrmExportRepository {
       },
       tx
     );
-    if (!entry) {return { active: [], recent: [] };}
+    if (!entry) {
+      return { active: [], recent: [] };
+    }
     const value = indexesSchema.parse(entry.value);
     return { active: value.active, recent: value.recent };
   }

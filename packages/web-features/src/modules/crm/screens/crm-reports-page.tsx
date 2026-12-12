@@ -18,20 +18,23 @@ import { CrmFollowUpRuleSettings } from "../components/crm-follow-up-rule";
 export default function CrmReportsPage() {
   const { t } = useTranslation(),
     { key, permissions } = useCrmSearchScope();
-  if (permissions.isPending)
-    {return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;}
-  if (permissions.isError)
-    {return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;}
+  if (permissions.isPending) {
+    return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;
+  }
+  if (permissions.isError) {
+    return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;
+  }
   if (
     !["crm.reports.read", "crm.deals.read", "crm.activities.read"].every((grant) =>
       hasPermission(permissions.data?.permissions, grant)
     )
-  )
-    {return (
+  ) {
+    return (
       <p role="alert" className="p-6">
         {t("crm.reports.denied")}
       </p>
-    );}
+    );
+  }
   return <ReportContent key={JSON.stringify(key())} />;
 }
 function ReportContent() {
@@ -86,7 +89,9 @@ function ReportContent() {
             event.preventDefault();
             const result = makeQuery();
             setInvalid(!result.success);
-            if (result.success) {setFilter(result.data);}
+            if (result.success) {
+              setFilter(result.data);
+            }
           }}
         >
           <ImportSelect

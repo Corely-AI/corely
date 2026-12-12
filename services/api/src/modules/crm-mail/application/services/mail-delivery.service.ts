@@ -51,16 +51,19 @@ export class MailDeliveryService {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
   private owner(ctx: UseCaseContext, mailboxId: string): MailDeliveryOwner {
-    if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId)
-      {throw new ForbiddenError("An authenticated workspace is required");}
+    if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId) {
+      throw new ForbiddenError("An authenticated workspace is required");
+    }
     return { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, userId: ctx.userId, mailboxId };
   }
   private input(raw: Input, approved: boolean) {
     const input = SendCrmMailboxMessageInputSchema.parse(raw);
-    if (!input.idempotencyKey || (approved && !input.approved))
-      {throw new ValidationError("Review and approve the message before sending");}
-    if (input.to.length + (input.cc?.length ?? 0) + (input.bcc?.length ?? 0) > 100)
-      {throw new ValidationError("A message supports at most 100 recipients");}
+    if (!input.idempotencyKey || (approved && !input.approved)) {
+      throw new ValidationError("Review and approve the message before sending");
+    }
+    if (input.to.length + (input.cc?.length ?? 0) + (input.bcc?.length ?? 0) > 100) {
+      throw new ValidationError("A message supports at most 100 recipients");
+    }
     return {
       ...input,
       cc: input.cc ?? [],
@@ -86,8 +89,9 @@ export class MailDeliveryService {
       [...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])].some((address) =>
         policy.blockedRecipients.includes(address.toLowerCase())
       )
-    )
-      {throw new ForbiddenError("A recipient is blocked for this mailbox");}
+    ) {
+      throw new ForbiddenError("A recipient is blocked for this mailbox");
+    }
   }
   private view(receipt: StoredMailDeliveryReceipt, policyVersion: number) {
     const {
@@ -165,14 +169,16 @@ export class MailDeliveryService {
       await this.receipts.lock(owner, id, tx);
       const current = await this.receipts.get(owner, id, tx);
       if (current) {
-        if (current.fingerprint !== this.fingerprint(input))
-          {throw new ConflictError("This review belongs to a different message");}
+        if (current.fingerprint !== this.fingerprint(input)) {
+          throw new ConflictError("This review belongs to a different message");
+        }
         return current;
       }
       this.recipients(input, policy);
       const fresh = await this.policies.assert(ctx, input.mailboxId, "send", tx);
-      if (fresh.version !== policy.version)
-        {throw new ConflictError("Mailbox access changed; review the message again");}
+      if (fresh.version !== policy.version) {
+        throw new ConflictError("Mailbox access changed; review the message again");
+      }
       const now = this.clock.now();
       const receipt: StoredMailDeliveryReceipt = {
         id,
@@ -197,8 +203,9 @@ export class MailDeliveryService {
   }
   private async mailbox(ctx: UseCaseContext, mailboxId: string) {
     const mailbox = await this.mailboxes.findMailboxById(ctx.tenantId, mailboxId);
-    if (!mailbox || mailbox.workspaceId !== ctx.workspaceId)
-      {throw new NotFoundError("Mailbox not found");}
+    if (!mailbox || mailbox.workspaceId !== ctx.workspaceId) {
+      throw new NotFoundError("Mailbox not found");
+    }
     return mailbox;
   }
   async prepare(raw: Input, ctx: UseCaseContext) {
@@ -212,7 +219,9 @@ export class MailDeliveryService {
     const policy = await this.policies.assert(ctx, mailboxId, "send"),
       owner = this.owner(ctx, mailboxId);
     const receipt = await this.receipts.get(owner, this.id(owner, key));
-    if (!receipt) {throw new NotFoundError("Delivery receipt not found");}
+    if (!receipt) {
+      throw new NotFoundError("Delivery receipt not found");
+    }
     return this.view(receipt, policy.version);
   }
   private async claim(input: Input, ctx: UseCaseContext, receipt: StoredMailDeliveryReceipt) {
@@ -220,21 +229,26 @@ export class MailDeliveryService {
     return this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, receipt.id, tx);
       const current = await this.receipts.get(owner, receipt.id, tx);
-      if (!current) {throw new NotFoundError("Delivery receipt not found");}
-      if (current.state === "RECORDED" || current.state === "ACCEPTED")
-        {return { receipt: current, claimed: false };}
+      if (!current) {
+        throw new NotFoundError("Delivery receipt not found");
+      }
+      if (current.state === "RECORDED" || current.state === "ACCEPTED") {
+        return { receipt: current, claimed: false };
+      }
       const now = this.clock.now();
       if (
         current.state === "SENDING" &&
         current.leaseUntil &&
         Date.parse(current.leaseUntil) > now.getTime()
-      )
-        {throw new ConflictError("The delivery attempt is still in progress");}
+      ) {
+        throw new ConflictError("The delivery attempt is still in progress");
+      }
       if (
         input.expectedReceiptVersion !== undefined &&
         current.version !== input.expectedReceiptVersion
-      )
-        {throw new ConflictError("Review the current delivery status before retrying");}
+      ) {
+        throw new ConflictError("Review the current delivery status before retrying");
+      }
       if (current.state === "EXPIRED" || Date.parse(current.expiresAt) <= now.getTime()) {
         const expired: StoredMailDeliveryReceipt = {
           ...current,
@@ -246,7 +260,9 @@ export class MailDeliveryService {
         return { receipt: expired, claimed: false };
       }
       if (current.attempts >= 3 || (current.attempts > 0 && current.providerKind !== "resend")) {
-        if (current.state === "UNCERTAIN") {return { receipt: current, claimed: false };}
+        if (current.state === "UNCERTAIN") {
+          return { receipt: current, claimed: false };
+        }
         const uncertain: StoredMailDeliveryReceipt = {
           ...current,
           state: "UNCERTAIN",
@@ -257,8 +273,9 @@ export class MailDeliveryService {
         return { receipt: uncertain, claimed: false };
       }
       const policy = await this.policies.assert(ctx, input.mailboxId, "send", tx);
-      if (policy.version !== current.policyVersion)
-        {throw new ConflictError("Mailbox access changed; create a new message review");}
+      if (policy.version !== current.policyVersion) {
+        throw new ConflictError("Mailbox access changed; create a new message review");
+      }
       this.recipients(input, policy);
       const claimed: StoredMailDeliveryReceipt = {
         ...current,
@@ -281,9 +298,12 @@ export class MailDeliveryService {
     return this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, claimed.id, tx);
       const current = await this.receipts.get(owner, claimed.id, tx);
-      if (!current || current.leaseId !== claimed.leaseId)
-        {throw new ConflictError("Delivery confirmation changed; refresh its status");}
-      if (current.state === "RECORDED" || current.state === "ACCEPTED") {return current;}
+      if (!current || current.leaseId !== claimed.leaseId) {
+        throw new ConflictError("Delivery confirmation changed; refresh its status");
+      }
+      if (current.state === "RECORDED" || current.state === "ACCEPTED") {
+        return current;
+      }
       const receipt: StoredMailDeliveryReceipt = {
         ...current,
         state: "ACCEPTED",
@@ -304,7 +324,9 @@ export class MailDeliveryService {
     await this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, claimed.id, tx);
       const current = await this.receipts.get(owner, claimed.id, tx);
-      if (!current || current.leaseId !== claimed.leaseId || current.state !== "SENDING") {return;}
+      if (!current || current.leaseId !== claimed.leaseId || current.state !== "SENDING") {
+        return;
+      }
       const reset = !started && current.attempts === 1;
       await this.write(
         owner,
@@ -328,8 +350,9 @@ export class MailDeliveryService {
     return this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, receipt.id, tx);
       const current = await this.receipts.get(owner, receipt.id, tx);
-      if (!current || (current.state !== "ACCEPTED" && current.state !== "RECORDED"))
-        {throw new ConflictError("Delivery confirmation is unavailable");}
+      if (!current || (current.state !== "ACCEPTED" && current.state !== "RECORDED")) {
+        throw new ConflictError("Delivery confirmation is unavailable");
+      }
       if (current.messageId) {
         const message = await this.mailboxes.findMessageById(
           owner.tenantId,
@@ -338,7 +361,9 @@ export class MailDeliveryService {
           current.messageId,
           tx
         );
-        if (message) {return { message, receipt: current };}
+        if (message) {
+          return { message, receipt: current };
+        }
       }
       const message = await this.mailboxes.createOutgoingMessage(
         {
@@ -376,8 +401,9 @@ export class MailDeliveryService {
       let started = false;
       try {
         const fresh = await this.policies.assert(ctx, input.mailboxId, "send");
-        if (fresh.version !== receipt.policyVersion || !fresh.connectionFingerprint)
-          {throw new ConflictError("Mailbox access changed; review the message again");}
+        if (fresh.version !== receipt.policyVersion || !fresh.connectionFingerprint) {
+          throw new ConflictError("Mailbox access changed; review the message again");
+        }
         started = true;
         const result = await this.sender.send({
           mailboxId: mailbox.id,
@@ -397,16 +423,19 @@ export class MailDeliveryService {
         receipt = await this.accepted(owner, receipt, result.providerMessageId);
       } catch (error) {
         await this.failed(owner, receipt, started);
-        if (error instanceof ForbiddenError) {throw error;}
+        if (error instanceof ForbiddenError) {
+          throw error;
+        }
         throw new ConflictError(
           "Delivery could not be confirmed. Check its status before trying again"
         );
       }
     }
-    if (receipt.state !== "ACCEPTED" && receipt.state !== "RECORDED")
-      {throw new ConflictError(
+    if (receipt.state !== "ACCEPTED" && receipt.state !== "RECORDED") {
+      throw new ConflictError(
         "Delivery could not be confirmed. Check the mailbox before creating another message"
-      );}
+      );
+    }
     const result = await this.complete(owner, receipt, input);
     const current = await this.policies.assert(ctx, input.mailboxId, "send");
     return {

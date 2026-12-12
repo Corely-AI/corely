@@ -73,7 +73,9 @@ export class ResolveIssueUseCase {
       throw new NotFoundError("Issue not found", { code: "Issues:NotFound" });
     }
 
-    if (!issue.workspaceId) {assertReporterCanResolve(issue, ctx);}
+    if (!issue.workspaceId) {
+      assertReporterCanResolve(issue, ctx);
+    }
 
     const key = input.idempotencyKey ?? (issue.workspaceId ? randomUUID() : "default");
     const idempotencyKey = issue.workspaceId ? JSON.stringify([issue.id, ctx.userId, key]) : key;

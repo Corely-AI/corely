@@ -104,6 +104,7 @@ Backend specific documentation.
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
+- [Business expense API access](./backend/expense-api-access.md) — sign-in, permissions, workspace scope and emailed receipt rules
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
@@ -133,6 +134,7 @@ Backend specific documentation.
 Frontend guidelines and specific docs.
 
 - [CRM marketing page](./tasks/656-crm-website-introduction.md) — route, product screenshots, responsive checks and implementation evidence.
+- [Corely Office service pages](./tasks/723-corely-office-landing.md) — homepage announcement, Vietnamese/German/English pages, contact mode, SEO and evidence.
 
 - [Brand](./frontend/BRAND.md)
 - [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, and routing

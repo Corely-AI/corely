@@ -11,7 +11,6 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import type { Request } from "express";
 import { z } from "zod";
 import {
   ExpenseReceiptAccessGuard,
@@ -24,7 +23,10 @@ import {
   type ExpenseStatus,
 } from "@corely/contracts";
 import { parseListQuery } from "../../../shared/http/pagination";
-import { buildUseCaseContext, resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
+import { resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
+import { toAuthenticatedWorkspaceContext } from "../../../shared/request-context";
+import { AuthGuard } from "../../identity/adapters/http/auth.guard";
+import { RbacGuard, RequirePermission } from "../../identity/adapters/http/rbac.guard";
 import { CreateExpenseUseCase } from "../application/use-cases/create-expense.usecase";
 import { ArchiveExpenseUseCase } from "../application/use-cases/archive-expense.usecase";
 import { UnarchiveExpenseUseCase } from "../application/use-cases/unarchive-expense.usecase";
@@ -36,36 +38,40 @@ import { EXPENSE_RECEIPT_DOCUMENT_PREFIX } from "@corely/domain";
 import { isEmailedExpense } from "../domain/emailed-expense";
 import type { Expense } from "../domain/expense.entity";
 import { ExpenseCapabilitiesBuilder } from "../domain/expense-capabilities.builder";
-const ExpenseHttpInputSchema = CreateExpenseWebInputSchema.partial().extend({
-  tenantId: z.string().optional(),
-  merchant: z.string().optional(),
-  totalCents: z.number().optional(),
-  issuedAt: z.string().optional(),
-  createdByUserId: z.string().optional(),
-  expenseDate: z.string().optional(),
-  vatRate: z.number().optional(),
-  idempotencyKey: z.string().optional(),
-  deductibilityMeta: z
-    .object({
-      participants: z.string().optional(),
-      occasion: z.string().optional(),
-      recipient: z.string().optional(),
-      businessUsePercent: z.number().int().min(0).max(100).optional(),
-      travelMeta: z
-        .object({
-          date: z.string(),
-          absenceHours: z.number().optional(),
-          country: z.string().optional(),
-        })
-        .optional(),
-      homeOfficeDays: z.number().int().min(0).optional(),
-    })
-    .optional()
-    .nullable(),
-});
 
+/** Scope and creator come from the authenticated request; body values for them are ignored. */
+const ExpenseHttpInputSchema = CreateExpenseWebInputSchema.omit({ tenantId: true })
+  .partial()
+  .extend({
+    merchant: z.string().optional(),
+    totalCents: z.number().optional(),
+    issuedAt: z.string().optional(),
+    expenseDate: z.string().optional(),
+    vatRate: z.number().optional(),
+    idempotencyKey: z.string().optional(),
+    deductibilityMeta: z
+      .object({
+        participants: z.string().optional(),
+        occasion: z.string().optional(),
+        recipient: z.string().optional(),
+        businessUsePercent: z.number().int().min(0).max(100).optional(),
+        travelMeta: z
+          .object({
+            date: z.string(),
+            absenceHours: z.number().optional(),
+            country: z.string().optional(),
+          })
+          .optional(),
+        homeOfficeDays: z.number().int().min(0).optional(),
+      })
+      .optional()
+      .nullable(),
+  });
+
+// Write access is the default so that a new route cannot be left without a permission check.
 @Controller("expenses")
-@UseGuards(ExpenseReceiptAccessGuard)
+@UseGuards(AuthGuard, RbacGuard, ExpenseReceiptAccessGuard)
+@RequirePermission("expenses.write")
 export class ExpensesController {
   constructor(
     private readonly createExpenseUseCase: CreateExpenseUseCase,
@@ -78,11 +84,11 @@ export class ExpensesController {
   ) {}
 
   @Post()
-  async create(@Body() body: unknown, @Req() req: Request) {
+  async create(@Body() body: unknown, @Req() req: ReceiptAccessRequest) {
     const input = ExpenseHttpInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
+    const ctx = toAuthenticatedWorkspaceContext(req);
 
-    const tenantId = input.tenantId ?? ctx.workspaceId ?? ctx.tenantId;
+    const tenantId = ctx.workspaceId ?? ctx.tenantId;
     if (!tenantId) {
       throw new BadRequestException("Missing tenant/workspace id");
     }
@@ -119,7 +125,7 @@ export class ExpensesController {
         taxAmountCents,
         currency,
         category: input.category,
-        createdByUserId: input.createdByUserId ?? ctx.userId ?? "system",
+        createdByUserId: ctx.userId,
         custom: input.custom,
         customFieldValues: input.customFieldValues,
         dimensionAssignments: input.dimensionAssignments,
@@ -136,9 +142,10 @@ export class ExpensesController {
   }
 
   @Get()
+  @RequirePermission("expenses.read")
   async list(@Query() query: Record<string, unknown>, @Req() req: ReceiptAccessRequest) {
     const listQuery = parseListQuery(query, { defaultPageSize: 20 });
-    const ctx = buildUseCaseContext(req);
+    const ctx = toAuthenticatedWorkspaceContext(req);
     const category = typeof query.category === "string" ? query.category : undefined;
     const status = typeof query.status === "string" ? (query.status as ExpenseStatus) : undefined;
     const parsed = ListExpensesInputSchema.partial().safeParse({
@@ -175,8 +182,9 @@ export class ExpensesController {
   }
 
   @Get(":expenseId")
+  @RequirePermission("expenses.read")
   async getOne(@Param("expenseId") expenseId: string, @Req() req: ReceiptAccessRequest) {
-    const ctx = buildUseCaseContext(req);
+    const ctx = toAuthenticatedWorkspaceContext(req);
     const includeArchived =
       req.query?.includeArchived === "true" || req.query?.includeArchived === "1";
 
@@ -196,9 +204,13 @@ export class ExpensesController {
   }
 
   @Patch(":expenseId")
-  async update(@Param("expenseId") expenseId: string, @Body() body: unknown, @Req() req: Request) {
+  async update(
+    @Param("expenseId") expenseId: string,
+    @Body() body: unknown,
+    @Req() req: ReceiptAccessRequest
+  ) {
     const input = ExpenseHttpInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
+    const ctx = toAuthenticatedWorkspaceContext(req);
 
     const expenseDateStr = input.expenseDate ?? input.issuedAt;
     const expenseDate = expenseDateStr ? new Date(expenseDateStr) : undefined;
@@ -227,22 +239,22 @@ export class ExpensesController {
   }
 
   @Delete(":expenseId")
-  async delete(@Param("expenseId") expenseId: string, @Req() req: Request) {
-    const ctx = buildUseCaseContext(req);
+  async delete(@Param("expenseId") expenseId: string, @Req() req: ReceiptAccessRequest) {
+    const ctx = toAuthenticatedWorkspaceContext(req);
     await this.archiveExpenseUseCase.execute({ expenseId }, ctx);
     return { archived: true };
   }
 
   @Post(":expenseId/archive")
-  async archive(@Param("expenseId") expenseId: string, @Req() req: Request) {
-    const ctx = buildUseCaseContext(req);
+  async archive(@Param("expenseId") expenseId: string, @Req() req: ReceiptAccessRequest) {
+    const ctx = toAuthenticatedWorkspaceContext(req);
     await this.archiveExpenseUseCase.execute({ expenseId }, ctx);
     return { archived: true };
   }
 
   @Post(":expenseId/unarchive")
-  async unarchive(@Param("expenseId") expenseId: string, @Req() req: Request) {
-    const ctx = buildUseCaseContext(req);
+  async unarchive(@Param("expenseId") expenseId: string, @Req() req: ReceiptAccessRequest) {
+    const ctx = toAuthenticatedWorkspaceContext(req);
     await this.unarchiveExpenseUseCase.execute({ expenseId }, ctx);
     return { archived: false };
   }
@@ -251,9 +263,9 @@ export class ExpensesController {
   async transition(
     @Param("expenseId") expenseId: string,
     @Body() body: { to: ExpenseStatus; reason?: string },
-    @Req() req: Request
+    @Req() req: ReceiptAccessRequest
   ) {
-    const ctx = buildUseCaseContext(req);
+    const ctx = toAuthenticatedWorkspaceContext(req);
     if (!body.to) {
       throw new BadRequestException("Missing target status 'to'");
     }

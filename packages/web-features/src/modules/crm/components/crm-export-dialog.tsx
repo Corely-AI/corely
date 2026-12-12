@@ -40,7 +40,9 @@ export function CrmExportDialog({
   const { objects, key } = useCrmExports();
   const [open, setOpen] = useState(false);
   const { t } = useTranslation();
-  if (!objects.includes(source.object)) {return null;}
+  if (!objects.includes(source.object)) {
+    return null;
+  }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -106,12 +108,15 @@ function ExportForm({
           : {}),
       });
       const signature = JSON.stringify(query);
-      if (replay.current?.signature !== signature)
-        {replay.current = { signature, key: crypto.randomUUID() };}
+      if (replay.current?.signature !== signature) {
+        replay.current = { signature, key: crypto.randomUUID() };
+      }
       return crmExportsApi.create({ query, idempotencyKey: replay.current.key });
     },
     onSuccess: async (job) => {
-      if (!mounted.current) {return;}
+      if (!mounted.current) {
+        return;
+      }
       await client.invalidateQueries({ queryKey: key() });
       navigate("/crm/exports/" + job.id);
     },

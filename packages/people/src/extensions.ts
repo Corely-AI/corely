@@ -20,7 +20,9 @@ export function staffProfileRejection(
   for (const policy of policies) {
     if (policy.tenantId === scope.tenantId && policy.workspaceId === scope.workspaceId) {
       const message = policy.check(facts);
-      if (message) {return message;}
+      if (message) {
+        return message;
+      }
     }
   }
 }

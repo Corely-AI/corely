@@ -24,8 +24,9 @@ const empty = () => ({
 });
 const safe = (value: bigint) => {
   const number = Number(value);
-  if (!Number.isSafeInteger(number))
-    {throw new ValidationError("Report count exceeds the supported range");}
+  if (!Number.isSafeInteger(number)) {
+    throw new ValidationError("Report count exceeds the supported range");
+  }
   return number;
 };
 @Injectable()
@@ -39,8 +40,9 @@ export class PrismaCrmReportQueryAdapter implements CrmReportQueryPort {
     lock = false
   ) {
     const client = getPrismaClient(this.prisma, tx);
-    if (lock)
-      {await client.$queryRaw`SELECT "id" FROM crm."Deal" WHERE "tenantId"=${tenantId} AND "id"=${dealId} FOR UPDATE`;}
+    if (lock) {
+      await client.$queryRaw`SELECT "id" FROM crm."Deal" WHERE "tenantId"=${tenantId} AND "id"=${dealId} FOR UPDATE`;
+    }
     const deal = await client.deal.findFirst({
       where: { tenantId, id: dealId },
       select: {
@@ -57,7 +59,9 @@ export class PrismaCrmReportQueryAdapter implements CrmReportQueryPort {
         updatedAt: true,
       },
     });
-    if (!deal) {return null;}
+    if (!deal) {
+      return null;
+    }
     const [activity] = await client.$queryRaw<
       Array<{ count: bigint; open: bigint; last: Date | null; revision: string | null }>
     >`
@@ -196,7 +200,9 @@ export class PrismaCrmReportQueryAdapter implements CrmReportQueryPort {
         asOf,
         client as unknown as TransactionContext
       );
-      if (signal) {inactiveDeals.push(signal.source);}
+      if (signal) {
+        inactiveDeals.push(signal.source);
+      }
     }
     return {
       query,
