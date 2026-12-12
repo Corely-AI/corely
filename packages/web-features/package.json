@@ -13,6 +13,7 @@
     "./modules/people": "./src/modules/people/index.ts",
     "./modules/people/self-service": "./src/modules/people/self-service.ts",
     "./modules/shifts": "./src/modules/shifts/index.ts",
+    "./modules/helpdesk": "./src/modules/helpdesk/index.ts",
     "./modules/sign/overview-page": "./src/modules/sign/overview-page.tsx",
     "./modules/sign/template-page": "./src/modules/sign/template-page.tsx",
     "./modules/sign/request-page": "./src/modules/sign/request-page.tsx",

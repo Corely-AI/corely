@@ -117,6 +117,8 @@ Backend specific documentation.
 - [Staff availability and Booking](./backend/people-availability.md) — effective working patterns, dated exceptions and Booking constraints
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
 - [Shifts roster model](./backend/shifts.md) — versioned roster periods, templates, immutable publications, coverage requirements and conflict-checked assignment, change notifications, own schedule, the published-shifts booking policy, and open-shift claims and manager-reviewed swaps through Requests (disabled by default; demand not validated)
+- [Helpdesk](./backend/helpdesk.md) — one internal IT support queue on the Issues owner: intake, requester-safe view, internal notes, first-response target, queue report and reply drafts from published Knowledge (disabled by default; demand not validated)
+- [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)
 - [Central SSO login and callbacks](./backend/sso.md) — passwordless email codes, password fallback, registered handoffs and isolated verification

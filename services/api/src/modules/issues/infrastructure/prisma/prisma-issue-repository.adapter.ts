@@ -181,6 +181,8 @@ export class PrismaIssueRepositoryAdapter implements IssueRepositoryPort {
       where: {
         id: issueId,
         tenantId,
+        // Helpdesk support tickets are read only through the support ticket repository.
+        supportCategory: null,
         OR: [{ workspaceId: null }, { workspaceId: workspaceId ?? null }],
       },
     });
@@ -194,6 +196,8 @@ export class PrismaIssueRepositoryAdapter implements IssueRepositoryPort {
   ): Promise<IssueListResult> {
     const where: any = {
       tenantId,
+      // Helpdesk support tickets never appear in the Issues list.
+      supportCategory: null,
       AND: [{ OR: [{ workspaceId: null }, { workspaceId: filters.workspaceId ?? null }] }],
     };
     if (filters.ownerOnly) {

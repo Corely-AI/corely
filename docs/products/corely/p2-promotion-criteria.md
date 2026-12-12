@@ -125,7 +125,19 @@ interrupt the team's work and are poorly served by its existing register.
 
 [Epic](https://github.com/Corely-AI/corely/issues/294) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-helpdesk).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (12 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic on
+12 December 2026, ahead of the REL-04 / #334 promotion decision. The exception
+authorizes only HELP-01 to HELP-04 (#349–#352) as bounded in the
+[Helpdesk module](../../backend/helpdesk.md): one internal IT support queue on the
+existing Issues owner, with intake, private notes, one first-response target and
+reviewable reply drafts from published Knowledge. It does not validate demand.
+Customer or pilot evidence remains **not collected**, no observed ticket volume is
+attached, the choice of IT as the first function is an unvalidated assumption, and the
+Helpdesk app ships disabled by default (`defaultEnabled: false`). The checklist below
+stays open; the exception does not satisfy it. Implementation record:
+[function decision and intake](../../tasks/349-helpdesk-support-function-intake.md).
+
 Problem hypothesis: one internal support function has recurring requests whose
 volume, lost ownership or response delays justify a shared queue.
 

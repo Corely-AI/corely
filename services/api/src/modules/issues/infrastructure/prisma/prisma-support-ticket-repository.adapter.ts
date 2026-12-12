@@ -1,0 +1,315 @@
+import { Injectable } from "@nestjs/common";
+import type { TransactionContext } from "@corely/kernel";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import type { Prisma } from "@prisma/client";
+import type {
+  SupportMessageVisibility,
+  SupportTicketCategory,
+  SupportTicketStatus,
+} from "@corely/contracts";
+import type { SupportMessage, SupportTicket } from "../../domain/support-ticket.rules";
+import type {
+  SupportActivity,
+  SupportReportRow,
+  SupportScope,
+  SupportTicketFilters,
+  SupportTicketPatch,
+  SupportTicketRepositoryPort,
+} from "../../application/ports/support-ticket-repository.port";
+
+type IssueRow = Prisma.IssueGetPayload<object>;
+
+const OPEN_STATUSES = ["NEW", "IN_PROGRESS", "WAITING", "REOPENED"] as const;
+const REPORT_ROW_LIMIT = 10_000;
+
+const toTicket = (row: IssueRow): SupportTicket => ({
+  id: row.id,
+  tenantId: row.tenantId,
+  workspaceId: row.workspaceId ?? "",
+  category: row.supportCategory as SupportTicketCategory,
+  title: row.title,
+  description: row.description ?? "",
+  status: row.status as SupportTicketStatus,
+  priority: row.priority,
+  version: row.version,
+  requesterUserId: row.reporterUserId,
+  assigneeUserId: row.assigneeUserId,
+  clockStartedAt: row.supportClockStartedAt,
+  responseDueAt: row.supportResponseDueAt,
+  respondedAt: row.supportRespondedAt,
+  resolvedAt: row.resolvedAt,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
+
+/** Every query is pinned to one tenant and workspace and to rows that are support tickets. */
+const scoped = (scope: SupportScope): Prisma.IssueWhereInput => ({
+  tenantId: scope.tenantId,
+  workspaceId: scope.workspaceId,
+  supportCategory: { not: null },
+});
+
+const parseDetail = (value: string | null): Record<string, string> => {
+  if (!value) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object") {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, string] => {
+        return typeof entry[1] === "string";
+      })
+    );
+  } catch {
+    return {};
+  }
+};
+
+@Injectable()
+export class PrismaSupportTicketRepositoryAdapter implements SupportTicketRepositoryPort {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async insert(ticket: SupportTicket, tx: TransactionContext): Promise<boolean> {
+    const client = getPrismaClient(this.prisma, tx);
+    const { count } = await client.issue.createMany({
+      data: {
+        id: ticket.id,
+        tenantId: ticket.tenantId,
+        workspaceId: ticket.workspaceId,
+        supportCategory: ticket.category,
+        title: ticket.title,
+        description: ticket.description,
+        status: ticket.status,
+        priority: ticket.priority,
+        // Internal tickets have no field, customer or manufacturer site.
+        siteType: "FIELD",
+        reporterUserId: ticket.requesterUserId,
+        supportClockStartedAt: ticket.clockStartedAt,
+        supportResponseDueAt: ticket.responseDueAt,
+        createdAt: ticket.createdAt,
+        updatedAt: ticket.updatedAt,
+      },
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
+
+  async find(scope: SupportScope, id: string, tx?: TransactionContext) {
+    const client = getPrismaClient(this.prisma, tx);
+    const row = await client.issue.findFirst({ where: { ...scoped(scope), id } });
+    return row ? toTicket(row) : null;
+  }
+
+  async findForUpdate(scope: SupportScope, id: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT "id" FROM "crm"."Issue" WHERE "id" = ${id} AND "tenantId" = ${scope.tenantId} FOR UPDATE`;
+    return this.find(scope, id, tx);
+  }
+
+  async list(
+    scope: SupportScope,
+    filters: SupportTicketFilters,
+    page: { page: number; pageSize: number }
+  ) {
+    const where: Prisma.IssueWhereInput = { ...scoped(scope) };
+    if (filters.requesterUserId) {
+      where.reporterUserId = filters.requesterUserId;
+    }
+    if (filters.status) {
+      where.status = filters.status;
+    } else if (filters.open !== undefined) {
+      where.status = filters.open ? { in: [...OPEN_STATUSES] } : { in: ["RESOLVED", "CLOSED"] };
+    }
+    if (filters.category) {
+      where.supportCategory = filters.category;
+    }
+    if (filters.priority) {
+      where.priority = filters.priority;
+    }
+    if (filters.assigneeUserId !== undefined) {
+      where.assigneeUserId = filters.assigneeUserId;
+    }
+    if (filters.overdueAt) {
+      where.supportRespondedAt = null;
+      where.supportResponseDueAt = { lt: filters.overdueAt };
+      where.status = filters.status ?? { in: [...OPEN_STATUSES] };
+    }
+    if (filters.q) {
+      // Search covers the ticket's own title and description only. Messages and internal
+      // notes are never matched, so a note cannot surface through a search result.
+      where.OR = [
+        { title: { contains: filters.q, mode: "insensitive" } },
+        { description: { contains: filters.q, mode: "insensitive" } },
+      ];
+    }
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.issue.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        skip: (page.page - 1) * page.pageSize,
+        take: page.pageSize,
+      }),
+      this.prisma.issue.count({ where }),
+    ]);
+    return { items: rows.map(toTicket), total };
+  }
+
+  async update(
+    scope: SupportScope,
+    id: string,
+    expectedVersion: number | null,
+    patch: SupportTicketPatch,
+    tx: TransactionContext
+  ): Promise<boolean> {
+    const client = getPrismaClient(this.prisma, tx);
+    const { count } = await client.issue.updateMany({
+      where: {
+        ...scoped(scope),
+        id,
+        ...(expectedVersion === null ? {} : { version: expectedVersion }),
+      },
+      data: {
+        status: patch.status,
+        priority: patch.priority,
+        assigneeUserId: patch.assigneeUserId,
+        supportClockStartedAt: patch.clockStartedAt,
+        supportResponseDueAt: patch.responseDueAt,
+        supportRespondedAt: patch.respondedAt,
+        resolvedAt: patch.resolvedAt,
+        resolvedByUserId: patch.resolvedByUserId,
+        closedAt: patch.closedAt,
+        updatedAt: patch.updatedAt,
+        version: { increment: 1 },
+      },
+    });
+    return count === 1;
+  }
+
+  async insertMessage(scope: SupportScope, message: SupportMessage, tx: TransactionContext) {
+    const client = getPrismaClient(this.prisma, tx);
+    const { count } = await client.issueComment.createMany({
+      data: {
+        id: message.id,
+        tenantId: scope.tenantId,
+        issueId: message.ticketId,
+        body: message.body,
+        visibility: message.visibility,
+        createdByUserId: message.authorUserId,
+        createdAt: message.createdAt,
+      },
+      skipDuplicates: true,
+    });
+    return count === 1;
+  }
+
+  async listMessages(
+    scope: SupportScope,
+    ticketId: string,
+    visibility?: SupportMessageVisibility
+  ): Promise<SupportMessage[]> {
+    const rows = await this.prisma.issueComment.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        issueId: ticketId,
+        issue: scoped(scope),
+        ...(visibility ? { visibility } : {}),
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      ticketId: row.issueId,
+      visibility: row.visibility === "REPLY" ? "REPLY" : "INTERNAL",
+      body: row.body,
+      authorUserId: row.createdByUserId,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async addActivity(
+    scope: SupportScope,
+    ticketId: string,
+    activity: SupportActivity,
+    tx: TransactionContext
+  ): Promise<void> {
+    const client = getPrismaClient(this.prisma, tx);
+    await client.issueActivity.create({
+      data: {
+        id: activity.id,
+        tenantId: scope.tenantId,
+        issueId: ticketId,
+        // The Issues activity enum is reused; the helpdesk event name lives in the metadata.
+        type:
+          activity.event === "CREATED"
+            ? "CREATED"
+            : activity.event === "ASSIGNED"
+              ? "ASSIGNED"
+              : activity.event === "REPLIED" || activity.event === "NOTE_ADDED"
+                ? "COMMENT_ADDED"
+                : "STATUS_CHANGED",
+        metadataJson: JSON.stringify({ ...activity.detail, event: activity.event }),
+        createdAt: activity.createdAt,
+        createdByUserId: activity.actorUserId,
+      },
+    });
+  }
+
+  async listActivity(scope: SupportScope, ticketId: string): Promise<SupportActivity[]> {
+    const rows = await this.prisma.issueActivity.findMany({
+      where: { tenantId: scope.tenantId, issueId: ticketId, issue: scoped(scope) },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return rows.map((row) => {
+      const { event, ...detail } = parseDetail(row.metadataJson);
+      return {
+        id: row.id,
+        event: event ?? row.type,
+        actorUserId: row.createdByUserId,
+        createdAt: row.createdAt,
+        detail,
+      };
+    });
+  }
+
+  async createdBetween(scope: SupportScope, from: Date, to: Date): Promise<SupportReportRow[]> {
+    const rows = await this.prisma.issue.findMany({
+      where: { ...scoped(scope), createdAt: { gte: from, lt: to } },
+      select: {
+        supportCategory: true,
+        supportClockStartedAt: true,
+        supportResponseDueAt: true,
+        supportRespondedAt: true,
+      },
+      orderBy: { createdAt: "asc" },
+      take: REPORT_ROW_LIMIT,
+    });
+    return rows.map((row) => ({
+      category: row.supportCategory as SupportTicketCategory,
+      clockStartedAt: row.supportClockStartedAt,
+      responseDueAt: row.supportResponseDueAt,
+      respondedAt: row.supportRespondedAt,
+    }));
+  }
+
+  countResolvedBetween(scope: SupportScope, from: Date, to: Date): Promise<number> {
+    return this.prisma.issue.count({
+      where: { ...scoped(scope), resolvedAt: { gte: from, lt: to } },
+    });
+  }
+
+  countOpen(scope: SupportScope, filter: { unassigned?: boolean; overdueAt?: Date } = {}) {
+    return this.prisma.issue.count({
+      where: {
+        ...scoped(scope),
+        status: { in: [...OPEN_STATUSES] },
+        ...(filter.unassigned ? { assigneeUserId: null } : {}),
+        ...(filter.overdueAt
+          ? { supportRespondedAt: null, supportResponseDueAt: { lt: filter.overdueAt } }
+          : {}),
+      },
+    });
+  }
+}
