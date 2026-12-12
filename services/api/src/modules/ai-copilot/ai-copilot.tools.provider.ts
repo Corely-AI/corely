@@ -83,6 +83,8 @@ import { buildTaxAnnualFilingTools } from "../tax/adapters/tools/tax-annual-fili
 import { buildCoachingTools } from "../coaching-engagements/adapters/tools/coaching.tools";
 import { buildRestaurantAiTools } from "../restaurant/adapters/tools/restaurant.tools";
 import { EmployeeTasksUseCase } from "../tasks/public";
+import { EquipmentFollowUpUseCase, EquipmentUseCase } from "../assets/public";
+import { buildAssetsTools } from "../assets/adapters/tools/assets.tools";
 import { buildOperationalTaskTools } from "./infrastructure/tools/operational-task.tools";
 import { TenantEntitlementService } from "../platform/public";
 
@@ -149,7 +151,9 @@ export const copilotToolsProvider: Provider = {
     tasks: EmployeeTasksUseCase,
     entitlements: TenantEntitlementService,
     crmReports: CrmOperationalReportService,
-    crmFollowUps: CrmReviewedFollowUpService
+    crmFollowUps: CrmReviewedFollowUpService,
+    equipment: EquipmentUseCase,
+    equipmentFollowUps: EquipmentFollowUpUseCase
   ) => {
     const withAppId = (appId: string, tools: DomainToolPort[]): DomainToolPort[] =>
       tools.map((tool) => ({ ...tool, appId }));
@@ -242,6 +246,9 @@ export const copilotToolsProvider: Provider = {
       ),
       ...withAppId("coaching-engagements", buildCoachingTools(coaching)),
       ...withAppId("restaurant", buildRestaurantAiTools(restaurantAi)),
+      ...buildAssetsTools(equipment, equipmentFollowUps, (tenantId) =>
+        entitlements.isAppEnabled(tenantId, "ai-copilot")
+      ),
       ...buildCrmOperationalTools(crmReports, crmFollowUps, (tenantId) =>
         entitlements.isAppEnabled(tenantId, "ai-copilot")
       ),
@@ -314,5 +321,7 @@ export const copilotToolsProvider: Provider = {
     TenantEntitlementService,
     CrmOperationalReportService,
     CrmReviewedFollowUpService,
+    EquipmentUseCase,
+    EquipmentFollowUpUseCase,
   ],
 };

@@ -142,16 +142,23 @@ export class TaskContextUseCase {
     return { file, bytes };
   }
 
-  async createFollowUp(body: unknown, key: string | undefined, ctx: UseCaseContext) {
+  /** `existing` lets an owning module create the task in the transaction that records it. */
+  async createFollowUp(
+    body: unknown,
+    key: string | undefined,
+    ctx: UseCaseContext,
+    existing?: TransactionContext
+  ) {
     const { source, task } = CreateTaskFollowUpSchema.parse(body);
-    return this.tasks.command("create", null, task, key, ctx, undefined, {
+    const followUp = {
       source,
-      check: (_scope, tx) => this.requireSource(source, ctx, tx),
-      attach: async (scope, taskId, tx) => {
+      check: (_scope: TaskScope, tx: TransactionContext) => this.requireSource(source, ctx, tx),
+      attach: async (scope: TaskScope, taskId: string, tx: TransactionContext) => {
         await this.context.save(scope, taskId, { comments: [], files: [], sources: [source] }, tx);
         await this.recordAudit("follow-up", scope, taskId, ctx, tx, source);
       },
-    });
+    };
+    return this.tasks.command("create", null, task, key, ctx, undefined, followUp, existing);
   }
 
   private async canRead(source: TaskSource, ctx: UseCaseContext, tx?: TransactionContext) {

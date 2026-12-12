@@ -9,13 +9,14 @@ import { CustodyOverview } from "./custody-overview";
 import { EquipmentCreate } from "./equipment-create";
 import { EquipmentDetail } from "./equipment-detail";
 import { EquipmentList } from "./equipment-list";
+import { FollowUps } from "./follow-ups";
 import { MyEquipment } from "./my-equipment";
 
 /** Routed entry for the equipment register, the custody overview and own equipment. */
 export function EquipmentPage({
   view,
 }: {
-  view: "list" | "create" | "detail" | "custody" | "mine";
+  view: "list" | "create" | "detail" | "custody" | "followUps" | "mine";
 }) {
   const { activeWorkspaceId } = useWorkspace();
   const { user } = useAuth();
@@ -41,6 +42,9 @@ export function EquipmentPage({
   }
   if (view === "custody") {
     return <CustodyOverview key={scopeKey} client={client} locale={locale} />;
+  }
+  if (view === "followUps") {
+    return <FollowUps key={scopeKey} client={client} locale={locale} />;
   }
   if (view === "mine") {
     return <MyEquipment key={scopeKey} client={client} locale={locale} />;

@@ -14,6 +14,7 @@ export const assetsRoutes = (
         ["/equipment", "list"],
         ["/equipment/new", "create"],
         ["/equipment/custody", "custody"],
+        ["/equipment/follow-ups", "followUps"],
         ["/equipment/mine", "mine"],
         ["/equipment/:equipmentId", "detail"],
       ] as const

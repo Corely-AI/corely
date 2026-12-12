@@ -62,6 +62,8 @@ import { AppointmentDeliveryHandler } from "../booking/appointment-delivery.hand
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
+import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
+import { EquipmentReminderHandler } from "./equipment-reminder.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
 import { ShiftsModule } from "../../../../shifts/shifts.module";
 import { ShiftsRosterPublishedHandler } from "../shifts/shifts-roster-published.handler";
@@ -139,6 +141,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignModule,
     SupplierInvoiceRequestModule,
     ShiftsModule,
+    AssetsFollowUpModule,
   ],
   providers: [
     CrmImportBatchHandler,
@@ -147,6 +150,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     CrmExportExpirationHandler,
     CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
+    EquipmentReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
     OpenBukBookingCreatedHandler,
@@ -224,6 +228,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         directoryLeadCreatedHandler: DirectoryLeadCreatedHandler,
         notificationIntentHandler: NotificationIntentHandler,
         requestReminderHandler: OperationalRequestReminderHandler,
+        equipmentReminderHandler: EquipmentReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
         paidCoachingConfirmedHandler: PaidCoachingConfirmedHandler,
@@ -295,6 +300,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           directoryLeadCreatedHandler,
           notificationIntentHandler,
           requestReminderHandler,
+          equipmentReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
           paidCoachingConfirmedHandler,
@@ -327,6 +333,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         DirectoryLeadCreatedHandler,
         NotificationIntentHandler,
         OperationalRequestReminderHandler,
+        EquipmentReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
         PaidCoachingConfirmedHandler,

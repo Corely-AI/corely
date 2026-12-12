@@ -10,6 +10,7 @@ import {
   statusOf,
   type AssetsErrorKind,
 } from "./assets-copy";
+import { PurchaseLink, ReturnChecklist } from "./equipment-assistance";
 import { EquipmentCustody } from "./equipment-custody";
 import { EquipmentDocuments } from "./equipment-documents";
 import { EquipmentForm, equipmentFormValues, type EquipmentFormValues } from "./equipment-form";
@@ -315,6 +316,16 @@ export function EquipmentDetail({
             onChanged={() => setRevision((value) => value + 1)}
           />
         )}
+        {equipment.access.canReadCustody && equipment.held && (
+          <ReturnChecklist t={t} client={client} equipmentId={equipment.id} locale={locale} />
+        )}
+        <PurchaseLink
+          t={t}
+          client={client}
+          equipmentId={equipment.id}
+          locale={locale}
+          canManage={canManage && !archived}
+        />
         <EquipmentDocuments
           t={t}
           client={client}

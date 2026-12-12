@@ -18,7 +18,11 @@ export type AssetsRuleCode =
   | "EQUIPMENT_IN_CUSTODY"
   | "CUSTODIAN_UNAVAILABLE"
   | "REQUEST_UNAVAILABLE"
-  | "INVALID_EFFECTIVE_TIME";
+  | "INVALID_EFFECTIVE_TIME"
+  | "NOT_IN_CUSTODY"
+  | "DUE_DATE_CHANGED"
+  | "TASKS_UNAVAILABLE"
+  | "BILL_UNAVAILABLE";
 
 const kinds: Record<AssetsRuleCode, "invalid" | "conflict" | "not-found"> = {
   DUPLICATE_ASSET_TAG: "conflict",
@@ -37,6 +41,10 @@ const kinds: Record<AssetsRuleCode, "invalid" | "conflict" | "not-found"> = {
   CUSTODIAN_UNAVAILABLE: "invalid",
   REQUEST_UNAVAILABLE: "invalid",
   INVALID_EFFECTIVE_TIME: "invalid",
+  NOT_IN_CUSTODY: "conflict",
+  DUE_DATE_CHANGED: "conflict",
+  TASKS_UNAVAILABLE: "invalid",
+  BILL_UNAVAILABLE: "invalid",
 };
 
 export class AssetsRuleViolation extends Error {

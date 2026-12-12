@@ -6,6 +6,8 @@ import type {
   EquipmentHistory,
   EquipmentList,
   EquipmentView,
+  FollowUpItem,
+  FollowUpList,
 } from "@corely/contracts";
 import type { AssetsClient } from "./assets-client";
 
@@ -139,6 +141,33 @@ export const custodyList = (overrides: Partial<CustodyList> = {}): CustodyList =
   ...overrides,
 });
 
+export const followUpItem = (overrides: Partial<FollowUpItem> = {}): FollowUpItem => ({
+  kind: "RETURN",
+  equipment: { id: equipmentId, assetTag: "LT-0042", name: "Laptop 14", archivedAt: null },
+  dueDate: "2026-12-10",
+  overdue: true,
+  source: {
+    recordType: "custody-assignment",
+    recordId: assignmentId,
+    field: "expectedReturnDate",
+    recordedAt: "2026-12-01T09:00:00.000Z",
+  },
+  custodian: { staffId: "staff-lena", displayName: "Lena", departed: false },
+  reminder: null,
+  canRemind: true,
+  canCancel: false,
+  ...overrides,
+});
+export const followUpList = (overrides: Partial<FollowUpList> = {}): FollowUpList => ({
+  items: [followUpItem()],
+  page: 1,
+  pageSize: 25,
+  total: 1,
+  asOf: "2026-12-12",
+  access: { canReadCustody: true, canUseTasks: true },
+  ...overrides,
+});
+
 export function mockClient(overrides: Partial<AssetsClient> = {}): AssetsClient {
   return {
     list: vi.fn(async () => equipmentList()),
@@ -158,6 +187,32 @@ export function mockClient(overrides: Partial<AssetsClient> = {}): AssetsClient 
     custodyList: vi.fn(async () => custodyList()),
     myCustody: vi.fn(async () => ({ staffLinked: true, items: [custodyView({ mine: true })] })),
     acknowledge: vi.fn(async () => ({ staffLinked: true, items: [] })),
+    followUps: vi.fn(async () => followUpList()),
+    followUpsCsv: vi.fn(async () => new Blob(["x"])),
+    reminderCommand: vi.fn<AssetsClient["reminderCommand"]>(async () => ({
+      reminder: { version: 1, status: "TASK_CREATED", remindOn: "2026-12-12", taskId: null },
+    })),
+    returnChecklist: vi.fn<AssetsClient["returnChecklist"]>(async () => ({
+      equipment: { id: equipmentId, assetTag: "LT-0042", name: "Laptop 14", archivedAt: null },
+      custodian: { staffId: "staff-lena", displayName: "Lena", departed: false },
+      assignedAt: "2026-12-01T09:00:00.000Z",
+      expectedReturnDate: "2026-12-10",
+      steps: [
+        { code: "CHECK_IDENTIFIERS", assetTag: "LT-0042", serialNumber: "SN-55A" },
+        { code: "COMPARE_CONDITION", conditionAtHandover: "GOOD" },
+        { code: "RECORD_RETURN" },
+      ],
+      sources: [],
+      preparedAt: "2026-12-12T09:00:00.000Z",
+    })),
+    purchaseReference: vi.fn<AssetsClient["purchaseReference"]>(async () => ({
+      status: "none",
+      version: 0,
+    })),
+    setPurchaseReference: vi.fn<AssetsClient["setPurchaseReference"]>(async () => ({
+      status: "none",
+      version: 1,
+    })),
     ...overrides,
   };
 }
