@@ -5,6 +5,7 @@ import type {
   ExpenseClaimException,
   ExpenseClaimReceipt,
   ExpenseClaimStatus,
+  ExpenseClaimSummary,
 } from "@corely/contracts";
 import { FileText, Trash2 } from "lucide-react";
 import { Alert, AlertDescription, Badge, Button } from "@corely/ui";
@@ -33,6 +34,40 @@ export function ClaimStatusBadge({
     <Badge variant={tones[status]} className="w-fit whitespace-nowrap">
       {copy.statuses[status]}
     </Badge>
+  );
+}
+
+const paymentTones = {
+  OPEN: "draft",
+  PARTIAL: "warning",
+  PAID: "success",
+  EXCEEDED: "danger",
+} as const;
+const exportTones = { NOT_EXPORTED: "draft", EXPORTED: "success", CHANGED: "warning" } as const;
+
+/** Approval, payment and export are separate facts, so each has its own label. */
+export function ClaimBadges({
+  claim,
+  copy,
+}: {
+  claim: Pick<ExpenseClaimSummary, "status" | "reimbursementState" | "exportState">;
+  copy: ClaimsCopy;
+}) {
+  const { status, reimbursementState: payment, exportState } = claim;
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <ClaimStatusBadge status={status} copy={copy} />
+      {payment && (
+        <Badge variant={paymentTones[payment]} className="whitespace-nowrap">
+          {copy.reimbursementStates[payment]}
+        </Badge>
+      )}
+      {exportState && (
+        <Badge variant={exportTones[exportState]} className="whitespace-nowrap">
+          {copy.exportStates[exportState]}
+        </Badge>
+      )}
+    </span>
   );
 }
 

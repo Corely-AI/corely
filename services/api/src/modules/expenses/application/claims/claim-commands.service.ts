@@ -27,7 +27,10 @@ type ClaimAction =
   | "withdrawn"
   | "approved"
   | "returned"
-  | "rejected";
+  | "rejected"
+  | "reopened"
+  | "reimbursement-recorded"
+  | "reimbursement-voided";
 
 export type ClaimCommand = {
   action: ClaimAction;

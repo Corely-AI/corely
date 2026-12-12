@@ -1,10 +1,14 @@
 import { useTranslation } from "react-i18next";
 import {
   ExpenseClaimAllocationCode,
+  ExpenseClaimCurrencyLockedCode,
   ExpenseClaimExceptionsCode,
+  ExpenseClaimExportEmptyCode,
   ExpenseClaimFutureDateCode,
   ExpenseClaimOverLimitCode,
   ExpenseClaimReceiptRequiredCode,
+  ExpenseClaimReimbursementDuplicateCode,
+  ExpenseClaimReimbursementExceedsCode,
   ExpenseClaimReviewerCode,
   ExpenseClaimRoutingMissingCode,
 } from "@corely/contracts";
@@ -51,6 +55,14 @@ export function claimErrorText(error: unknown, copy: ClaimsCopy) {
       return copy.errors.overLimit;
     case ExpenseClaimExceptionsCode:
       return copy.errors.exceptions;
+    case ExpenseClaimReimbursementExceedsCode:
+      return copy.errors.exceeds;
+    case ExpenseClaimReimbursementDuplicateCode:
+      return copy.errors.duplicate;
+    case ExpenseClaimCurrencyLockedCode:
+      return copy.errors.currencyLocked;
+    case ExpenseClaimExportEmptyCode:
+      return copy.errors.exportEmpty;
     case ExpenseClaimReviewerCode:
       return copy.errors.reviewer;
   }

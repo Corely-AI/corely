@@ -43,6 +43,8 @@ const claim = (patch: Partial<ExpenseClaimRecord> = {}): ExpenseClaimRecord => (
   submissions: [],
   history: [],
   approval: null,
+  reimbursements: [],
+  exportedLines: [],
   createdAt: NOW,
   updatedAt: NOW,
   ...patch,

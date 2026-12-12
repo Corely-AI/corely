@@ -578,7 +578,8 @@
     "timeSources": "Sources de temps",
     "timeExports": "Exports de temps",
     "expenseClaims": "Mes notes de frais",
-    "expenseClaimReview": "Validation des notes de frais"
+    "expenseClaimReview": "Validation des notes de frais",
+    "expenseClaimBookkeeping": "Comptabilité des notes de frais"
   },
   "coaching": {
     "engagements": {

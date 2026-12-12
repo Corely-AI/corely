@@ -147,7 +147,7 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
       ["SUBMIT", null],
       ["APPROVE", "Thank you"],
     ]);
-    expect(approved.history.at(-1)?.reviewerName).toBe("rita Example");
+    expect(approved.history.at(-1)?.actorName).toBe("rita Example");
     expect(await f.events(first.id)).toEqual([
       "expenses.claim.submitted",
       "expenses.claim.returned",

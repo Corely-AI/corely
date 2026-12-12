@@ -578,7 +578,8 @@
     "timeSources": "Fontes de tempo",
     "timeExports": "Exportações de tempo",
     "expenseClaims": "Os meus reembolsos",
-    "expenseClaimReview": "Revisão de reembolsos"
+    "expenseClaimReview": "Revisão de reembolsos",
+    "expenseClaimBookkeeping": "Contabilidade de despesas"
   },
   "coaching": {
     "engagements": {

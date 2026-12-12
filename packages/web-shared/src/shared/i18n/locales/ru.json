@@ -578,7 +578,8 @@
     "timeSources": "Источники времени",
     "timeExports": "Экспорт времени",
     "expenseClaims": "Мои возмещения",
-    "expenseClaimReview": "Проверка возмещений"
+    "expenseClaimReview": "Проверка возмещений",
+    "expenseClaimBookkeeping": "Учёт возмещений"
   },
   "coaching": {
     "engagements": {

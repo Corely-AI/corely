@@ -578,7 +578,8 @@
     "timeSources": "Źródła czasu",
     "timeExports": "Eksporty czasu",
     "expenseClaims": "Moje zwroty kosztów",
-    "expenseClaimReview": "Weryfikacja zwrotów"
+    "expenseClaimReview": "Weryfikacja zwrotów",
+    "expenseClaimBookkeeping": "Księgowanie wydatków"
   },
   "coaching": {
     "engagements": {

@@ -25,6 +25,8 @@ import { FakeObjectStoragePort } from "../../../documents/testkit/fakes/fake-obj
 import { ClaimAccessService } from "../../application/claims/claim-access.service";
 import { ClaimAllocationService } from "../../application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "../../application/claims/claim-commands.service";
+import { ClaimExportsUseCase } from "../../application/claims/claim-exports.usecase";
+import { ClaimReimbursementUseCase } from "../../application/claims/claim-reimbursement.usecase";
 import { ClaimReviewSettingsUseCase } from "../../application/claims/claim-review-settings.usecase";
 import { ClaimReviewUseCase } from "../../application/claims/claim-review.usecase";
 import { ClaimRoutingService } from "../../application/claims/claim-routing.service";
@@ -83,6 +85,7 @@ export async function createClaimFixture() {
     ["max", ["expenses.claims.review"]],
     ["vera", ["expenses.claims.review"]],
     ["root", ["expenses.claims.settings"]],
+    ["bea", ["expenses.claims.submit", "expenses.claims.bookkeeping"]],
     ["outsider", ["expenses.read", "expenses.write"]],
   ]);
   const apps = new Set(["expenses", "people"]);
@@ -152,6 +155,8 @@ export async function createClaimFixture() {
     clock
   );
   const reviews = new ClaimReviewUseCase(repo, commands, staff);
+  const payments = new ClaimReimbursementUseCase(repo, commands, staff);
+  const exports = new ClaimExportsUseCase(repo, access, staff, audit, outbox, clock);
   const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit);
 
   const ctx = (userId: string, workspace = workspaceId): UseCaseContext => ({
@@ -172,6 +177,8 @@ export async function createClaimFixture() {
     prisma,
     claims,
     reviews,
+    payments,
+    exports,
     settings,
     policies,
     configure,
@@ -219,6 +226,10 @@ export async function createClaimFixture() {
       const draft = await this.createDraft(userId, overrides);
       const attached = await this.attach(draft.id, draft.version, userId, bytes);
       return claims.submit(attached.id, { version: attached.version }, randomUUID(), ctx(userId));
+    },
+    async approve(claim: { id: string; version: number }) {
+      const { version } = claim;
+      return reviews.decide(claim.id, { version, decision: "APPROVE" }, randomUUID(), ctx("rita"));
     },
     async events(claimId: string) {
       const rows = await prisma.outboxEvent.findMany({

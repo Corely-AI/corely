@@ -50,10 +50,21 @@ import { ClaimCommandsService, type ClaimCommand } from "./claim-commands.servic
 import { toHttpError } from "./claim-errors";
 import { ExpenseClaimRepository, type ClaimScope } from "./claim-repository.port";
 import { ClaimRoutingService } from "./claim-routing.service";
-import { isReviewable, summarizeClaim } from "./claim-views";
+import { isBookkept, isReviewable, summarizeClaim } from "./claim-views";
 
 const PAGE_SIZE = 25;
-const { submit: SUBMIT, review: REVIEW, settings: SETTINGS } = EXPENSE_CLAIM_PERMISSIONS;
+const {
+  submit: SUBMIT,
+  review: REVIEW,
+  settings: SETTINGS,
+  bookkeeping: BOOKKEEPING,
+} = EXPENSE_CLAIM_PERMISSIONS;
+
+const VIEWS = {
+  own: { permission: SUBMIT, kind: "claimant" },
+  review: { permission: REVIEW, kind: "reviewer" },
+  bookkeeping: { permission: BOOKKEEPING, kind: "bookkeeper" },
+} as const;
 
 type Change = (
   claim: ExpenseClaimRecord,
@@ -82,11 +93,13 @@ export class ExpenseClaimsUseCase {
   ) {}
 
   async list(query: unknown, ctx: UseCaseContext): Promise<ExpenseClaimPage> {
-    const { view, status, page } = ExpenseClaimListQuerySchema.parse(query);
-    const auth = await this.access.require(ctx, view === "review" ? REVIEW : SUBMIT);
+    const { view, status, open, page } = ExpenseClaimListQuerySchema.parse(query);
+    const { permission, kind } = VIEWS[view];
+    const auth = await this.access.require(ctx, permission);
     const { items, total } = await this.repo.list(auth.scope, {
-      audience: { kind: view === "review" ? "reviewer" : "claimant", userId: auth.userId },
+      audience: { kind, userId: auth.userId },
       status,
+      open: kind === "bookkeeper" ? open : undefined,
       page,
       pageSize: PAGE_SIZE,
     });
@@ -99,6 +112,7 @@ export class ExpenseClaimsUseCase {
         canSubmit: auth.can(SUBMIT),
         canReview: auth.can(REVIEW),
         canConfigure: auth.can(SETTINGS),
+        canBookkeep: auth.can(BOOKKEEPING),
       },
     };
   }
@@ -136,6 +150,8 @@ export class ExpenseClaimsUseCase {
         submissions: [],
         history: [],
         approval: null,
+        reimbursements: [],
+        exportedLines: [],
         createdAt: now,
         updatedAt: now,
       };
@@ -293,7 +309,7 @@ export class ExpenseClaimsUseCase {
   private async visible(auth: ClaimAuthorization, id: string) {
     const claim = await this.repo.get(auth.scope, id);
     const own = claim?.claimantUserId === auth.userId && auth.can(SUBMIT);
-    if (!claim || !(own || isReviewable(claim, auth))) {
+    if (!claim || !(own || isReviewable(claim, auth) || isBookkept(claim, auth))) {
       throw new NotFoundException("Expense claim not found");
     }
     return claim;

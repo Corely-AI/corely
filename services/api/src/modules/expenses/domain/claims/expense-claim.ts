@@ -4,13 +4,27 @@ import type {
   ExpenseClaimDraft,
   ExpenseClaimEvent,
   ExpenseClaimException,
+  ExpenseClaimExportLineType,
   ExpenseClaimReceipt,
+  ExpenseClaimReimbursement,
   ExpenseClaimStatus,
   ExpenseClaimSubmission,
 } from "@corely/contracts";
 import { MAX_EXPENSE_CLAIM_RECEIPTS, SubmitExpenseClaimDraftSchema } from "@corely/contracts";
 
 export type ClaimApproval = { policyId: string; reviewerUserId: string };
+
+/** What earlier export batches already contain about the claim. */
+export type ExportedClaimLine = {
+  lineId: string;
+  batchId: string;
+  batchNumber: number;
+  at: string;
+  submissionNumber: number;
+  type: ExpenseClaimExportLineType;
+  reimbursementId: string | null;
+  reversesLineId: string | null;
+};
 
 export interface ExpenseClaimRecord {
   id: string;
@@ -25,6 +39,8 @@ export interface ExpenseClaimRecord {
   history: ExpenseClaimEvent[];
   /** The approval policy and reviewer that received the current submission. */
   approval: ClaimApproval | null;
+  reimbursements: ExpenseClaimReimbursement[];
+  exportedLines: ExportedClaimLine[];
   createdAt: string;
   updatedAt: string;
 }
@@ -44,6 +60,13 @@ export type ClaimRuleCode =
   | "self_approval"
   | "note_required"
   | "exceptions_not_accepted"
+  | "currency_locked"
+  | "not_approved"
+  | "own_bookkeeping"
+  | "reimbursement_exceeds"
+  | "reimbursement_duplicate"
+  | "reimbursement_missing"
+  | "reimbursement_voided"
   | "history_limit";
 
 /** A deterministic claim rule refused the command. */
@@ -55,6 +78,10 @@ export class ClaimRuleError extends Error {
 
 const MAX_HISTORY = 250;
 const DAY_MS = 86_400_000;
+
+/** People can be ahead of UTC; a later date cannot be today anywhere. */
+export const isFutureDate = (date: string, now: string) =>
+  date > new Date(Date.parse(now) + (14 / 24) * DAY_MS).toISOString().slice(0, 10);
 
 export const isEditable = (status: ExpenseClaimStatus) =>
   status === "DRAFT" || status === "RETURNED";
@@ -74,7 +101,7 @@ function assertEditable(claim: ExpenseClaimRecord) {
   }
 }
 
-function advance(claim: ExpenseClaimRecord, now: string): ExpenseClaimRecord {
+export function advance(claim: ExpenseClaimRecord, now: string): ExpenseClaimRecord {
   return { ...claim, version: claim.version + 1, updatedAt: now };
 }
 
@@ -87,7 +114,7 @@ export function appendEvent(
   }
   return [
     ...claim.history,
-    { note: null, reviewerName: null, acceptedExceptions: [], ...event, version: claim.version },
+    { note: null, actorName: null, acceptedExceptions: [], ...event, version: claim.version },
   ];
 }
 
@@ -160,9 +187,12 @@ export function submitClaim(
     // Narrowing only: the schema above reports these with their field names.
     throw new ClaimRuleError("not_editable");
   }
-  // The employee can be ahead of UTC; a later date cannot be today anywhere.
-  if (expenseDate > new Date(Date.parse(now) + (14 / 24) * DAY_MS).toISOString().slice(0, 10)) {
+  if (isFutureDate(expenseDate, now)) {
     throw new ClaimRuleError("future_date");
+  }
+  // Payments already made can only be compared with a claim in the same currency.
+  if (claim.reimbursements.some((paid) => !paid.voided && paid.currency !== currency)) {
+    throw new ClaimRuleError("currency_locked");
   }
   const missingReceiptReason = claim.receipts.length ? null : draft.missingReceiptReason;
   if (!claim.receipts.length && !missingReceiptReason) {
@@ -268,7 +298,7 @@ export function decideClaim(
       action: decision,
       at: now,
       note,
-      reviewerName: reviewer.name,
+      actorName: reviewer.name,
       acceptedExceptions: decision === "APPROVE" ? open : [],
     }),
   };

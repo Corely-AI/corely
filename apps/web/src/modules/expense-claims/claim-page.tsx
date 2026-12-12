@@ -6,12 +6,13 @@ import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } fro
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { ClaimEditor } from "./claim-editor";
+import { ClaimReimbursement } from "./claim-reimbursement";
 import { ClaimDecision, ClaimOutcome } from "./claim-review";
 import { formatInstant, useClaimsCopy, type ClaimsCopy } from "./claims-copy";
 import {
+  ClaimBadges,
   ClaimFacts,
   ClaimsLoadError,
-  ClaimStatusBadge,
   CommandFeedback,
   ReceiptList,
 } from "./claims-shared";
@@ -51,7 +52,15 @@ export function ClaimPage() {
     meta: { persist: false },
   });
   const claim = id ? record.data : undefined;
-  const fromReview = location.state?.fromReview === true || claim?.isOwn === false;
+  const from =
+    location.state?.from ??
+    (!claim || claim.isOwn ? "own" : claim.bookkeeping ? "bookkeeping" : "review");
+  const back =
+    from === "review"
+      ? { label: copy.backReview, to: "/expenses/claims/review" }
+      : from === "bookkeeping"
+        ? { label: copy.backBookkeeping, to: "/expenses/claims/bookkeeping" }
+        : { label: copy.back, to: "/expenses/claims" };
 
   const changed = (next: ExpenseClaim) => {
     queryClient.setQueryData(detailKey(next.id), next);
@@ -81,14 +90,18 @@ export function ClaimPage() {
       <PageHeader
         title={title}
         subtitle={claim && !claim.isOwn ? claim.employeeName : undefined}
-        back={{
-          label: fromReview ? copy.backReview : copy.back,
-          to: fromReview ? "/expenses/claims/review" : "/expenses/claims",
-        }}
+        back={back}
         actions={
           claim && (
             <>
-              <ClaimStatusBadge status={claim.status} copy={copy} />
+              <ClaimBadges
+                claim={{
+                  status: claim.status,
+                  reimbursementState: claim.bookkeeping?.reimbursementState ?? null,
+                  exportState: claim.bookkeeping?.exportState ?? null,
+                }}
+                copy={copy}
+              />
               {claim.actions.canRecall && client && (
                 <Button
                   variant="outline"
@@ -135,6 +148,14 @@ export function ClaimPage() {
             <ClaimDecision
               key={`${claim.id}:${claim.version}`}
               {...{ client, claim, copy, locale, commands }}
+              onChanged={changed}
+            />
+          )}
+          {claim?.bookkeeping && (
+            <ClaimReimbursement
+              key={`payments:${claim.version}`}
+              {...{ client, claim, copy, locale, commands }}
+              bookkeeping={claim.bookkeeping}
               onChanged={changed}
             />
           )}
@@ -210,7 +231,7 @@ function ClaimHistory({ client, claim, copy, locale, commands }: ClaimSectionPro
               <span className="font-medium">{copy.events[event.action]}</span>{" "}
               <time className="text-muted-foreground" dateTime={event.at}>
                 {formatInstant(event.at, locale)}
-                {event.reviewerName && ` · ${event.reviewerName}`}
+                {event.actorName && ` · ${event.actorName}`}
               </time>
               {event.acceptedExceptions.length > 0 && (
                 <p className="text-muted-foreground">
