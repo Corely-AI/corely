@@ -75,6 +75,7 @@ German and Vietnamese texts have not been reviewed by a native speaker.
   closes the API; stored claims remain.
 - New permissions reach new tenants through the default roles. Existing tenants need an
   administrator to grant them or run the existing role synchronization.
-- Outbox events `expenses.claim.submitted|recalled|withdrawn` have no consumer yet.
+- Outbox events `expenses.claim.submitted|recalled|withdrawn` are acknowledged by the background
+  runtime. Nothing reacts to them yet, so nobody is notified.
 - Until #343 lands, a submitted claim can be read by reviewers but not decided.
 - Open: pilot evidence, real object storage check, retention rules.

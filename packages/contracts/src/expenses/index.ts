@@ -16,3 +16,4 @@ export * from "./expense-mcp.schema";
 export * from "./expense-claim.schema";
 export * from "./expense-claim-settings.schema";
 export * from "./expense-claim-export.schema";
+export * from "./expense-claim-events.schema";

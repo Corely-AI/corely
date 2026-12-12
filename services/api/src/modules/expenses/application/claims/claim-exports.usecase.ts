@@ -1,5 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
+  ExpenseClaimExportCreatedEventType,
   ExpenseClaimExportEmptyCode,
   ExpenseClaimExportsQuerySchema,
   type ExpenseClaimExport,
@@ -104,7 +105,7 @@ export class ClaimExportsUseCase {
       await this.outbox.enqueue(
         {
           tenantId,
-          eventType: "expenses.claim-export.created",
+          eventType: ExpenseClaimExportCreatedEventType,
           payload: metadata,
           correlationId: ctx.correlationId,
         },
