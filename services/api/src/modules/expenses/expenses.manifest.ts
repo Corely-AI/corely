@@ -1,4 +1,5 @@
 import type { AppManifest } from "@corely/contracts";
+import { EXPENSE_CLAIM_PERMISSIONS, EXPENSE_CLAIM_PERMISSION_KEYS } from "./expenses.permissions";
 
 export const expensesAppManifest: AppManifest = {
   appId: "expenses",
@@ -15,7 +16,7 @@ export const expensesAppManifest: AppManifest = {
   dependencies: [],
   allowedSurfaces: ["platform"],
   capabilities: [],
-  permissions: ["expenses.read", "expenses.write"],
+  permissions: ["expenses.read", "expenses.write", ...EXPENSE_CLAIM_PERMISSION_KEYS],
   entitlement: {
     enabledFeatureKey: "app.expenses.enabled",
     defaultEnabled: true,
@@ -30,6 +31,30 @@ export const expensesAppManifest: AppManifest = {
       route: "/expenses",
       icon: "Receipt",
       order: 20,
+    },
+    {
+      id: "expense-claims",
+      scope: "web",
+      section: "expenses",
+      labelKey: "nav.expenseClaims",
+      defaultLabel: "My claims",
+      route: "/expenses/claims",
+      icon: "FileText",
+      order: 21,
+      requiresApps: ["people"],
+      requiresPermissions: [EXPENSE_CLAIM_PERMISSIONS.submit],
+    },
+    {
+      id: "expense-claim-review",
+      scope: "web",
+      section: "expenses",
+      labelKey: "nav.expenseClaimReview",
+      defaultLabel: "Claim review",
+      route: "/expenses/claims/review",
+      icon: "ClipboardCheck",
+      order: 22,
+      requiresApps: ["people"],
+      requiresPermissions: [EXPENSE_CLAIM_PERMISSIONS.review],
     },
   ],
 };
