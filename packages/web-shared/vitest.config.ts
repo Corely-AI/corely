@@ -5,6 +5,7 @@ export default defineConfig({
     name: "web-shared-session",
     environment: "jsdom",
     globals: true,
+    setupFiles: ["./src/test/native-request-signal.ts"],
     include: [
       "src/session/**/*.spec.ts",
       "src/session/**/*.spec.tsx",

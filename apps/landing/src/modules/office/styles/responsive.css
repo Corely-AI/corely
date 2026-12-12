@@ -1,0 +1,61 @@
+@media (max-width: 940px) {
+  .wrap {
+    width: calc(100% - 48px);
+  }
+  .office-two-col,
+  .office-offers {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .office-steps,
+  .office-status dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .office-roles {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .wrap {
+    width: calc(100% - 32px);
+  }
+  .office-header-inner {
+    min-height: 64px;
+  }
+  .office-languages a {
+    padding: 8px 9px;
+    font-size: 13px;
+  }
+  .office-hero {
+    padding: 36px 0 40px;
+  }
+  .office-lead {
+    font-size: 17px;
+  }
+  .office-actions .btn {
+    flex: 1 1 100%;
+  }
+  .office-section {
+    padding-block: 52px;
+  }
+  .office-steps,
+  .office-status dl,
+  .office-excerpts {
+    grid-template-columns: 1fr;
+  }
+  .office-example,
+  .office-contact {
+    padding: 22px 18px;
+  }
+  .office-offer {
+    padding: 22px 18px;
+  }
+  .office-offer .btn {
+    align-self: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
