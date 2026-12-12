@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
+import { BookingAllocation, BookingEntity } from "../../booking/domain/booking.entities";
+import { PrismaBookingRepoAdapter } from "../../booking/infrastructure/adapters/prisma-booking-repo.adapter";
 import { publicationFixture, type PublicationFixture } from "./publication-fixture";
 import { retryWriteConflict, shiftsTestDatabase } from "./shifts-fixture";
 
@@ -246,6 +248,93 @@ describe.skipIf(!url)("Shifts publication → Booking (PostgreSQL)", () => {
     expect((await f.exceptions.list(periodId, f.ctx("viewer"))).items).toEqual([
       expect.objectContaining({ kind: "hold", commitmentId: active.id }),
     ]);
+  });
+
+  it("keeps a hold refused after a roster change active until its expiry so it can be retried", async () => {
+    await f.setPolicy("PUBLISHED_SHIFTS");
+    const bookings = new PrismaBookingRepoAdapter(prisma, f.bookingConstraint);
+    const [startAt, endAt] = monday("09:00", "10:00");
+    // Booking checks hold expiry against the real time, not the fixture clock.
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    const hold = await prisma.bookingHold.create({
+      data: {
+        tenantId: f.tenantA,
+        workspaceId: f.workspaceA,
+        resourceIds: [f.resourceId],
+        startAt,
+        endAt,
+        expiresAt,
+      },
+    });
+    const confirm = () => {
+      const bookingId = randomUUID();
+      const created = new Date();
+      const allocation = new BookingAllocation(
+        randomUUID(),
+        f.tenantA,
+        bookingId,
+        f.resourceId,
+        "PRIMARY",
+        startAt,
+        endAt,
+        created
+      );
+      return bookings.create(
+        new BookingEntity(
+          bookingId,
+          f.tenantA,
+          f.workspaceA,
+          "CONFIRMED",
+          startAt,
+          endAt,
+          null,
+          null,
+          null,
+          "Synthetic customer",
+          "customer@example.invalid",
+          null,
+          hold.id,
+          null,
+          null,
+          null,
+          created,
+          created
+        ),
+        [allocation]
+      );
+    };
+    const period = await f.periods.detail(periodId, f.ctx());
+    await f.shifts.remove(
+      periodId,
+      period.shifts[0].id,
+      { version: period.version },
+      f.key(),
+      f.ctx()
+    );
+    await f.publish(periodId);
+
+    await expect(confirm()).rejects.toThrow("Booking:StaffUnavailable");
+    expect(await prisma.bookingHold.findUniqueOrThrow({ where: { id: hold.id } })).toMatchObject({
+      status: "ACTIVE",
+      expiresAt,
+      confirmedBookingId: null,
+    });
+    expect(await prisma.booking.count({ where: { holdId: hold.id } })).toBe(0);
+
+    // Coverage returns before the hold expires: the same hold can now be confirmed.
+    await f.addShift(periodId, {
+      date: "2026-12-07",
+      startTime: "09:00",
+      endTime: "13:00",
+      label: "Front desk",
+      staffId: f.lena.id,
+    });
+    await f.publish(periodId);
+    const booking = await confirm();
+    expect(await prisma.bookingHold.findUniqueOrThrow({ where: { id: hold.id } })).toMatchObject({
+      status: "CONFIRMED",
+      confirmedBookingId: booking.id,
+    });
   });
 
   it("labels exceptions with the version they were evaluated against during a publication", async () => {

@@ -399,7 +399,12 @@ People windows in `BookingStaffWindows` (OpenBuk slot calculation) and
 `BookingStaffConstraintAdapter` (booking, hold and move writes). Shifts provides
 the implementation, `ShiftsPublishedSchedule.bookingWindows`, which returns
 `null` when the policy is `NONE` or Shifts is disabled. Booking then behaves
-exactly as before. Shifts reads Booking only through Booking's public
+exactly as before. Confirming an active hold rechecks the published windows. If a
+later publication no longer covers the hold, Booking refuses with
+`Booking:StaffUnavailable` before it consumes the hold. The hold stays `ACTIVE`
+with its original expiry and keeps reserving the slot. If coverage returns
+before the hold expires, the same hold can be confirmed. Otherwise it expires
+normally. Shifts reads Booking only through Booking's public
 `StaffBookingAdapter` facts. Neither module reads the other's tables.
 `BookingModule` imports `ShiftsModule`, and Shifts imports neither Booking nor
 Notifications modules, so no Nest import cycle exists.
