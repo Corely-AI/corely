@@ -38,13 +38,17 @@ export async function createExportTestContext() {
     const delivery = events
       .map((e) => CrmExportDeliverySchema.parse(JSON.parse(e.payloadJson)))
       .find((e) => e.jobId === id);
-    if (!delivery) {throw new Error("Missing export delivery");}
+    if (!delivery) {
+      throw new Error("Missing export delivery");
+    }
     const { workspaceId, jobId, version } = delivery;
     await runner.run(tenantId, { workspaceId, jobId, version });
   }
   async function expire(tenantId: string, workspaceId: string, id: string) {
     const record = await repo.get(tenantId, workspaceId, id);
-    if (!record) {throw new Error("Missing export");}
+    if (!record) {
+      throw new Error("Missing export");
+    }
     await t.module.get<UnitOfWorkPort>(UNIT_OF_WORK).withinTransaction(async (tx) => {
       record.job.expiresAt = new Date(Date.now() - 1000).toISOString();
       await repo.save(tenantId, record, tx);

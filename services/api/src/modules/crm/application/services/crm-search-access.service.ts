@@ -14,8 +14,9 @@ export class CrmSearchAccessService {
   constructor(private readonly currentAccess: CrmJobAccessService) {}
   async current(ctx: UseCaseContext, tx?: TransactionContext): Promise<CrmSearchAccess> {
     const current = await this.currentAccess.current(ctx, tx);
-    if (!hasPermission(current.permissions, "crm.deals.read"))
-      {throw new ForbiddenError("CRM record read access is required");}
+    if (!hasPermission(current.permissions, "crm.deals.read")) {
+      throw new ForbiddenError("CRM record read access is required");
+    }
     return {
       actor: current.actor,
       deals: true,
@@ -32,8 +33,9 @@ export class CrmSearchAccessService {
   }
   async target(ctx: UseCaseContext, target: CrmNavigationTarget, tx?: TransactionContext) {
     const access = await this.current(ctx, tx);
-    if (!this.permits(target.type, access))
-      {throw new ForbiddenError("Current record access is required");}
+    if (!this.permits(target.type, access)) {
+      throw new ForbiddenError("Current record access is required");
+    }
     return access;
   }
 }

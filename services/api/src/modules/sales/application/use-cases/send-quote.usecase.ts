@@ -60,8 +60,9 @@ export class SendQuoteUseCase extends BaseUseCase<SendQuoteInput, SendQuoteOutpu
       const rejection = quoteSendRejection(this.policies, quote.tenantId, {
         validUntilDate: quote.validUntilDate,
       });
-      if (rejection)
-        {return err(new ValidationError(rejection, undefined, QUOTE_SEND_POLICY_REJECTED));}
+      if (rejection) {
+        return err(new ValidationError(rejection, undefined, QUOTE_SEND_POLICY_REJECTED));
+      }
     }
 
     const now = this.services.clock.now();

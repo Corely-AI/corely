@@ -31,7 +31,9 @@ export function FieldOverlay({ field, roleName, selected, preview, onSelect, onC
 
   function begin(event: React.PointerEvent<HTMLButtonElement>, resize: boolean) {
     const bounds = overlay.current?.offsetParent?.getBoundingClientRect();
-    if (preview || active.current || event.button !== 0 || !bounds?.width || !bounds.height) return;
+    if (preview || active.current || event.button !== 0 || !bounds?.width || !bounds.height) {
+      return;
+    }
     const { clientX, clientY, pointerId } = event;
     const initial = field.rect;
     const adjust = resize ? resizeSignField : moveSignField;
@@ -50,11 +52,14 @@ export function FieldOverlay({ field, roleName, selected, preview, onSelect, onC
       className="absolute border border-blue-700 bg-blue-100/80 text-blue-950"
       style={signFieldPosition(field.rect)}
       onPointerMove={(event) => {
-        if (!preview && active.current?.pointer === event.pointerId)
+        if (!preview && active.current?.pointer === event.pointerId) {
           onChange(active.current.project(event.clientX, event.clientY));
+        }
       }}
       onLostPointerCapture={(event) => {
-        if (active.current?.pointer === event.pointerId) active.current = undefined;
+        if (active.current?.pointer === event.pointerId) {
+          active.current = undefined;
+        }
       }}
       onClick={(event) => event.stopPropagation()}
     >
@@ -67,7 +72,9 @@ export function FieldOverlay({ field, roleName, selected, preview, onSelect, onC
         onClick={onSelect}
         onKeyDown={(event) => {
           const delta = arrows[event.key];
-          if (!delta) return;
+          if (!delta) {
+            return;
+          }
           event.preventDefault();
           onSelect();
           const adjust = event.shiftKey ? resizeSignField : moveSignField;

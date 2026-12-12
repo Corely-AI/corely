@@ -22,7 +22,11 @@
     width: calc(100% - 40px);
   }
   .hero {
-    padding-top: 44px;
+    padding-top: 0;
+  }
+  .office-promo-row {
+    padding-top: 14px;
+    margin-bottom: 26px;
   }
   .hero .eyebrow {
     font-size: 9px;
@@ -347,5 +351,17 @@
     align-items: flex-start;
     font-size: 8px;
     gap: 15px;
+  }
+}
+/* Shorten the Office announcement instead of truncating it. */
+@media (max-width: 600px) {
+  .office-promo {
+    padding: 9px 12px;
+  }
+  .office-promo-long {
+    display: none;
+  }
+  .office-promo-short {
+    display: inline;
   }
 }

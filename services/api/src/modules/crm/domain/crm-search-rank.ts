@@ -13,7 +13,9 @@ export function rankCrmRecord(record: ResolvedCrmRecord, query: string) {
       match = term;
     }
   }
-  if (score === 9) {return null;}
+  if (score === 9) {
+    return null;
+  }
   const start = match ? Math.max(0, match.toLowerCase().indexOf(q) - 35) : 0;
   return { score, hit: { ...record.hit, context: match ? match.slice(start, start + 180) : null } };
 }

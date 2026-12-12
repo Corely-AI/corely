@@ -38,8 +38,9 @@ export class MailboxSharingService {
       ]),
       async (tx) => {
         const current = await this.policies.assert(ctx, mailboxId, "share", tx);
-        if (current.version !== policy.version)
-          {throw new ConflictError("Mailbox access changed; review sharing again");}
+        if (current.version !== policy.version) {
+          throw new ConflictError("Mailbox access changed; review sharing again");
+        }
         const message = await this.mailboxes.findMessageById(
           ctx.tenantId,
           ctx.workspaceId,
@@ -47,7 +48,9 @@ export class MailboxSharingService {
           messageId,
           tx
         );
-        if (!message) {throw new NotFoundError("Mailbox message not found");}
+        if (!message) {
+          throw new NotFoundError("Mailbox message not found");
+        }
         const result = await this.records.record(
           {
             target: { type: input.target.type, id: input.target.id },
@@ -61,7 +64,9 @@ export class MailboxSharingService {
           { ...ctx, transaction: tx }
         );
         const fresh = await this.policies.assert(ctx, mailboxId, "share", tx);
-        if (fresh.version !== current.version) {throw new ConflictError("Mailbox access changed");}
+        if (fresh.version !== current.version) {
+          throw new ConflictError("Mailbox access changed");
+        }
         return result;
       },
       stableDigest({ messageId, target: input.target })

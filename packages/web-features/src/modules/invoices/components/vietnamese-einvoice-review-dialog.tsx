@@ -57,7 +57,9 @@ export function VietnameseEInvoiceReviewDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !pending) {onClose();}
+        if (!open && !pending) {
+          onClose();
+        }
       }}
     >
       <DialogContent>

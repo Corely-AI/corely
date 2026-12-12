@@ -78,7 +78,9 @@ export class AssignIssueUseCase {
       throw new NotFoundError("Issue not found", { code: "Issues:NotFound" });
     }
 
-    if (!issue.workspaceId) {assertLeadCanAssign(ctx);}
+    if (!issue.workspaceId) {
+      assertLeadCanAssign(ctx);
+    }
 
     const key = input.idempotencyKey ?? (issue.workspaceId ? randomUUID() : "default");
     const idempotencyKey = issue.workspaceId ? JSON.stringify([issue.id, ctx.userId, key]) : key;

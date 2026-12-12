@@ -17,7 +17,9 @@ export function expenseSubmissionRejection(
       registration.workspaceId === scope.workspaceId
     ) {
       const rejection = registration.check(facts);
-      if (rejection) {return rejection;}
+      if (rejection) {
+        return rejection;
+      }
     }
   }
 }

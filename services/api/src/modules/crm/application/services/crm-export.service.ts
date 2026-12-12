@@ -61,7 +61,9 @@ export class CrmExportService {
   private async owned(id: string, ctx: UseCaseContext): Promise<CrmExportRecord> {
     const actor = await this.access.assert(ctx, "DEALS");
     const record = await this.repo.get(actor.tenantId, actor.workspaceId, id);
-    if (!record || record.userId !== actor.userId) {throw new NotFoundError("Export not found");}
+    if (!record || record.userId !== actor.userId) {
+      throw new NotFoundError("Export not found");
+    }
     return record;
   }
   async load(id: string, ctx: UseCaseContext): Promise<CrmExportRecord> {
@@ -78,7 +80,9 @@ export class CrmExportService {
       await this.access.assert(ctx, record.job.query ?? record.job.object);
       return job;
     } catch (error) {
-      if (!(error instanceof ForbiddenError)) {throw error;}
+      if (!(error instanceof ForbiddenError)) {
+        throw error;
+      }
       const terminal = job.status === "CANCELED" || job.status === "EXPIRED";
       return {
         ...job,
@@ -118,7 +122,9 @@ export class CrmExportService {
     const jobs: CrmExportJob[] = [];
     for (const id of new Set([...indexes.active, ...indexes.recent])) {
       const record = await this.repo.get(actor.tenantId, actor.workspaceId, id);
-      if (!record || record.userId !== actor.userId) {continue;}
+      if (!record || record.userId !== actor.userId) {
+        continue;
+      }
       jobs.push(await this.visibleSummary(record, ctx));
     }
     return { items: jobs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
@@ -176,10 +182,13 @@ export class CrmExportService {
         const active: string[] = [];
         for (const previous of indexes.active) {
           const record = await this.repo.get(actor.tenantId, actor.workspaceId, previous, tx);
-          if (record?.userId === actor.userId && pending(record)) {active.push(previous);}
+          if (record?.userId === actor.userId && pending(record)) {
+            active.push(previous);
+          }
         }
-        if (active.length >= 20)
-          {throw new ValidationError("Remove an existing export before creating another");}
+        if (active.length >= 20) {
+          throw new ValidationError("Remove an existing export before creating another");
+        }
         const resolvedQuery = await this.queries.resolve(input.query, ctx);
         const now = new Date();
         const jobId = randomUUID();
@@ -243,7 +252,9 @@ export class CrmExportService {
       async (tx) => {
         await this.repo.lock(ctx.tenantId, loaded.workspaceId, id, tx);
         const record = await this.repo.get(ctx.tenantId, loaded.workspaceId, id, tx);
-        if (!record || record.userId !== ctx.userId) {throw new NotFoundError("Export not found");}
+        if (!record || record.userId !== ctx.userId) {
+          throw new NotFoundError("Export not found");
+        }
         this.assertActive(record);
         if (!record.job.query || !["QUEUED", "BLOCKED"].includes(record.job.status)) {
           throw new ConflictError("This export has no work to retry");
@@ -254,8 +265,9 @@ export class CrmExportService {
         ) {
           throw new ConflictError("Retry after 30 seconds without export progress");
         }
-        if (record.job.version >= 20)
-          {throw new ConflictError("Create another export after 20 attempts");}
+        if (record.job.version >= 20) {
+          throw new ConflictError("Create another export after 20 attempts");
+        }
         await this.access.assert(ctx, record.job.query, tx);
         record.resolvedQuery = await this.queries.resolve(record.job.query, ctx);
         record.job.version++;
@@ -285,10 +297,14 @@ export class CrmExportService {
       async (tx) => {
         await this.repo.lock(ctx.tenantId, loaded.workspaceId, id, tx);
         const record = await this.repo.get(ctx.tenantId, loaded.workspaceId, id, tx);
-        if (!record || record.userId !== ctx.userId) {throw new NotFoundError("Export not found");}
+        if (!record || record.userId !== ctx.userId) {
+          throw new NotFoundError("Export not found");
+        }
         this.assertActive(record);
         await this.access.assert(ctx, "DEALS", tx);
-        if (record.job.status === "CANCELED") {return id;}
+        if (record.job.status === "CANCELED") {
+          return id;
+        }
         this.redact(record, "CANCELED");
         record.job.version++;
         await this.repo.save(ctx.tenantId, record, tx);
@@ -315,8 +331,12 @@ export class CrmExportService {
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lock(tenantId, delivery.workspaceId, delivery.jobId, tx);
       const record = await this.repo.get(tenantId, delivery.workspaceId, delivery.jobId, tx);
-      if (!record || record.job.version !== delivery.version || !pending(record)) {return;}
-      if (record.job.status === "BLOCKED" && record.job.reason === reason) {return;}
+      if (!record || record.job.version !== delivery.version || !pending(record)) {
+        return;
+      }
+      if (record.job.status === "BLOCKED" && record.job.reason === reason) {
+        return;
+      }
       record.job.status = "BLOCKED";
       record.job.reason = reason;
       record.job.canDownload = false;
@@ -343,13 +363,21 @@ export class CrmExportService {
   }
   async expire(tenantId: string, workspaceId: string, id: string) {
     const found = await this.repo.get(tenantId, workspaceId, id);
-    if (!found) {return;}
-    if (!exportExpired(found)) {throw new Error("Export expiration has not reached its deadline");}
+    if (!found) {
+      return;
+    }
+    if (!exportExpired(found)) {
+      throw new Error("Export expiration has not reached its deadline");
+    }
     await this.uow.withinTransaction(async (tx) => {
       await this.repo.lock(tenantId, workspaceId, id, tx);
       const record = await this.repo.get(tenantId, workspaceId, id, tx);
-      if (!record || record.job.status === "EXPIRED") {return;}
-      if (!exportExpired(record)) {throw new Error("Export expiration has not reached its deadline");}
+      if (!record || record.job.status === "EXPIRED") {
+        return;
+      }
+      if (!exportExpired(record)) {
+        throw new Error("Export expiration has not reached its deadline");
+      }
       this.redact(record, "EXPIRED");
       await this.repo.save(tenantId, record, tx);
       await this.fact("expired", tenantId, record, tx);

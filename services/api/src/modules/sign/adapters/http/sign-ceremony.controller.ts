@@ -27,7 +27,10 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
-import { toAuthenticatedWorkspaceContext, type ContextAwareRequest } from "../../../../shared/request-context";
+import {
+  toAuthenticatedWorkspaceContext,
+  type ContextAwareRequest,
+} from "../../../../shared/request-context";
 import { SigningRateGuard } from "./signing-rate.guard";
 import { InvitationSecrets } from "../../application/ports/invitation-secrets";
 
@@ -82,7 +85,12 @@ export class ManageCeremonyController {
     @Param("role") role: string,
     @Body() body: { commandId: string }
   ) {
-    return this.remindSignRecipient.execute(toAuthenticatedWorkspaceContext(req), id, role, body?.commandId);
+    return this.remindSignRecipient.execute(
+      toAuthenticatedWorkspaceContext(req),
+      id,
+      role,
+      body?.commandId
+    );
   }
   @Post("void") void(@Req() req: ContextAwareRequest, @Param("id") id: string) {
     return this.voidSignRequest.execute(toAuthenticatedWorkspaceContext(req), id);

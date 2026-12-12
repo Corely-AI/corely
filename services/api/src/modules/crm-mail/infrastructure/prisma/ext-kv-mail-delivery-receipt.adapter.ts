@@ -39,9 +39,13 @@ export class ExtKvMailDeliveryReceiptAdapter implements MailDeliveryReceiptPort 
     tx?: TransactionContext
   ): Promise<StoredMailDeliveryReceipt | null> {
     const row = await this.kv.get(key(owner, id), tx);
-    if (!row) {return null;}
+    if (!row) {
+      return null;
+    }
     const value = schema.parse(row.value);
-    if (value.id !== id) {throw new ValidationError("Invalid delivery receipt scope");}
+    if (value.id !== id) {
+      throw new ValidationError("Invalid delivery receipt scope");
+    }
     return {
       id: value.id,
       state: value.state,

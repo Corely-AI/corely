@@ -27,8 +27,12 @@ export function CrmFollowUpRuleSettings() {
     queryFn: ({ signal }) => crmReportsApi.rule(signal),
     meta: { persist: false },
   });
-  if (query.isPending) {return <LoadingSkeleton variant="form" label={t("common.loading")} />;}
-  if (query.isError) {return <ImportError error={query.error} retry={() => void query.refetch()} />;}
+  if (query.isPending) {
+    return <LoadingSkeleton variant="form" label={t("common.loading")} />;
+  }
+  if (query.isError) {
+    return <ImportError error={query.error} retry={() => void query.refetch()} />;
+  }
   return <RuleEditor key={query.data.version} rule={query.data} />;
 }
 function RuleEditor({ rule }: { rule: CrmFollowUpRule }) {
@@ -128,7 +132,9 @@ function RuleEditor({ rule }: { rule: CrmFollowUpRule }) {
         <Dialog
           open={confirm !== undefined}
           onOpenChange={(open) => {
-            if (!open && !save.isPending) {setConfirm(undefined);}
+            if (!open && !save.isPending) {
+              setConfirm(undefined);
+            }
           }}
         >
           <DialogContent closeLabel={t("common.close")}>

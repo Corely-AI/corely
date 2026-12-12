@@ -152,7 +152,9 @@ export function CrmMailComposer({
         <Dialog
           open={open}
           onOpenChange={(value) => {
-            if (!busy) {setOpen(value);}
+            if (!busy) {
+              setOpen(value);
+            }
           }}
         >
           <DialogContent

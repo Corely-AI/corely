@@ -27,16 +27,19 @@ export default function CrmEmailSettingsPage() {
   const manage =
     hasPermission(grants.data?.permissions, "settings.integrations.manage") &&
     hasPermission(grants.data?.permissions, "crm.mailboxes.manage");
-  if (grants.isPending)
-    {return <LoadingSkeleton variant="detail" className="p-6" label={t("common.loading")} />;}
-  if (grants.isError)
-    {return <ImportError error={grants.error} retry={() => void grants.refetch()} />;}
-  if (!manage)
-    {return (
+  if (grants.isPending) {
+    return <LoadingSkeleton variant="detail" className="p-6" label={t("common.loading")} />;
+  }
+  if (grants.isError) {
+    return <ImportError error={grants.error} retry={() => void grants.refetch()} />;
+  }
+  if (!manage) {
+    return (
       <p role="alert" className="p-6">
         {t("crm.mail.denied")}
       </p>
-    );}
+    );
+  }
   return <SettingsContent key={scope} />;
 }
 function SettingsContent() {
@@ -75,13 +78,14 @@ function SettingsContent() {
         fromAddress: address.trim(),
         ...(replyTo.trim() ? { replyTo: replyTo.trim() } : {}),
       };
-      if (connection)
-        {return integrationsApi.updateConnection(connection.id, {
+      if (connection) {
+        return integrationsApi.updateConnection(connection.id, {
           displayName: name.trim() || t("crm.emailSettings.defaultDisplayName"),
           status: "active",
           config,
           ...(secret.trim() ? { secret: secret.trim() } : {}),
-        });}
+        });
+      }
       return integrationsApi.createConnection({
         workspaceId: activeWorkspaceId!,
         kind: "resend",

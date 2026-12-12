@@ -43,8 +43,9 @@ export class GetIssueUseCase {
       throw new NotFoundError("Issue not found", { code: "Issues:NotFound" });
     }
 
-    if (ownerOnly)
-      {return { issue, attachments: [], comments: [], activity: [], commentAttachments: new Map() };}
+    if (ownerOnly) {
+      return { issue, attachments: [], comments: [], activity: [], commentAttachments: new Map() };
+    }
 
     const [attachments, comments, activity] = await Promise.all([
       this.attachmentRepo.listByIssue(tenantId, issue.id),

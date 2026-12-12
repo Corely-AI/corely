@@ -33,13 +33,14 @@ export class PrismaCrmSearchRecordsAdapter implements CrmSearchRecordsPort {
   ) {
     return prioritySearchIds(limit, (match, excluded, take) => {
       const field = textFilter(query, match);
-      if (kind === "DEALS")
-        {return this.prisma.deal.findMany({
+      if (kind === "DEALS") {
+        return this.prisma.deal.findMany({
           where: { tenantId, id: { notIn: [...excluded] }, title: field },
           select: { id: true },
           orderBy: [{ title: "asc" }, { id: "asc" }],
           take,
-        });}
+        });
+      }
       if (kind === "LEADS") {
         const words = query.split(/\s+/);
         const fullName =
