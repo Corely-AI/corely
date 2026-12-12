@@ -28,6 +28,11 @@ export function isBookkept(claim: ExpenseClaimRecord, auth: ClaimAuthorization) 
   return auth.can(EXPENSE_CLAIM_PERMISSIONS.bookkeeping) && wasApproved(claim);
 }
 
+export function isVisible(claim: ExpenseClaimRecord, auth: ClaimAuthorization) {
+  const own = claim.claimantUserId === auth.userId && auth.can(EXPENSE_CLAIM_PERMISSIONS.submit);
+  return own || isReviewable(claim, auth) || isBookkept(claim, auth);
+}
+
 /** Unsubmitted corrections are shown to the claimant only. Everyone else sees the last submission. */
 export function summarizeClaim(
   claim: ExpenseClaimRecord,

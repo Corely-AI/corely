@@ -77,6 +77,10 @@ export function useClaimCommands(scopeKey: readonly unknown[], copy: ClaimsCopy)
       setNotice("");
       setError({ text, stale: false });
     },
+    notify: (text: string) => {
+      setError(null);
+      setNotice(text);
+    },
     reset: () => {
       setNotice("");
       setError(null);

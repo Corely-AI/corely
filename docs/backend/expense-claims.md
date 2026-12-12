@@ -11,8 +11,9 @@ domain but is a separate record from a business `Expense` and from a supplier bi
 
 This page describes what is implemented. Delivery evidence is in
 [EXP-01](../tasks/342-employee-claim-capture.md),
-[EXP-02](../tasks/343-claim-review-routing.md) and
-[EXP-03](../tasks/344-claim-reimbursement-export.md).
+[EXP-02](../tasks/343-claim-review-routing.md),
+[EXP-03](../tasks/344-claim-reimbursement-export.md) and
+[EXP-04](../tasks/345-receipt-extraction-duplicates.md).
 
 ## Ownership
 
@@ -131,6 +132,40 @@ identifies each file.
 No accountant has confirmed this format yet, and it contains no account numbers or tax codes. It
 needs neither the Accounting nor a Payments app.
 
+## Suggestions
+
+Suggestions never change a claim.
+
+**Reading a receipt.** `POST /expense-claims/:id/receipts/:receiptId/reading` suggests merchant,
+date, total with currency, and category from one attached receipt. It is offered only when the
+tenant has the AI app (`ai-copilot`) and the provider in `AI_MODEL_PROVIDER` has an API key.
+
+- It runs only when the employee asks for it, on a receipt of their own editable claim. The screen
+  says that the file goes to the configured AI service.
+- The model gets the file and fixed instructions (`expenses.read_receipt`). It gets no tools, no
+  other record, no names or ids, and its answer must fit a fixed schema.
+- The model copies printed text. Corely works out the amount with the minor units of the currency.
+  It drops a total that is not in the quoted text, a date in the future and anything outside the
+  schema. It marks ambiguous values, such as `03/04/2026`, `1.234` or `$`, for checking.
+- Each value shows the text it was read from. Uncertain values, and values that would replace an
+  entry, start unselected. Chosen values only fill the form; the employee saves them with the
+  normal draft update, which applies all the usual checks.
+- Text on a receipt cannot approve, pay or change anything. Claims hold no bank details.
+- The answer is stored apart from the claim, so one file is sent once for each model and prompt
+  version. The audit entry `expenses.claim.receipt-read` is written before the file is sent.
+- If AI is off, the provider or the storage fails, or nothing is found, the employee enters the
+  details by hand. Claims hold no tax amounts, so none are suggested.
+
+**Possible duplicates.** `GET /expense-claims/:id/duplicates` uses fixed rules, not AI. It lists up
+to ten other claims with the reason: `SAME_FILE` (identical receipt) or `SAME_DETAILS` (same amount
+and currency, similar merchant, at most one day apart).
+
+- Only claims the caller may open are compared and shown, with the facts they may see. Employees
+  see only their own. A reviewer is not told about a similar claim assigned to someone else.
+- It is a hint with a link. It never blocks, deletes or judges a claim.
+- Different photos of one receipt are not recognised as the same file. Business `Expense` records
+  are not compared.
+
 ## Access
 
 | Permission                    | Allows                                                                    | Default roles                   |
@@ -154,7 +189,7 @@ run the existing role synchronization, before employees see the menu.
 ## Reliability
 
 Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
-`workspace:<workspaceId>:records|commands|settings|exports`). There is no schema change.
+`workspace:<workspaceId>:records|commands|settings|exports|readings`). There is no schema change.
 
 - Every write needs an idempotency key and the claim version the caller saw. A retry returns the
   first result; the same key with different content, or an old version, returns `409`.
@@ -172,6 +207,8 @@ Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
 
 ## Known limits
 
+- Reading receipts has been tested with prepared model answers only. Its accuracy with a real
+  provider and real receipts is not known.
 - The person who approves a claim may also record its payment if they hold both permissions, as the
   default accountant role does. Use separate roles where duties must be separated.
 - The CSV has not been checked with a real accountant or bookkeeping product.

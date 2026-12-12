@@ -8,6 +8,7 @@ import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-pro
 import { ClaimEditor } from "./claim-editor";
 import { ClaimReimbursement } from "./claim-reimbursement";
 import { ClaimDecision, ClaimOutcome } from "./claim-review";
+import { PossibleDuplicates } from "./claim-suggestions";
 import { formatInstant, useClaimsCopy, type ClaimsCopy } from "./claims-copy";
 import {
   ClaimBadges,
@@ -129,6 +130,9 @@ export function ClaimPage() {
         <>
           <CommandFeedback commands={commands} copy={copy} onReload={() => void reload()} />
           {claim && <ClaimOutcome claim={claim} copy={copy} />}
+          {claim && (
+            <PossibleDuplicates {...{ client, claim, from, copy, locale }} scopeKey={queryKey} />
+          )}
           {!claim || claim.actions.canEdit ? (
             <ClaimEditor
               key={`${claim?.id ?? "new"}:${reloads}`}

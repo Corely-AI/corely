@@ -22,6 +22,8 @@ import {
   type ClaimReplay,
   type ClaimReviewSettingsRecord,
   type ClaimScope,
+  type SimilarClaims,
+  type StoredReading,
 } from "../../application/claims/claim-repository.port";
 import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-bookkeeping";
 import { hasPendingExport } from "../../domain/claims/claim-export";
@@ -32,6 +34,7 @@ import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 //   commands  key <command hash>   ClaimReplay
 //   settings  key "review"         ClaimReviewSettingsRecord
 //   exports   key <batchId>        ExpenseClaimExport, written once
+//   readings  key <receiptId>      StoredReading
 const moduleId = "expenses.claims";
 const keyFor = (scope: ClaimScope, bucket: string, key: string) => ({
   tenantId: scope.tenantId,
@@ -79,7 +82,28 @@ const settingsSchema = z.object({
 });
 const replaySchema = z.object({ fingerprint: z.string(), record: recordSchema });
 
-const field = (path: string, equals: string | boolean): Prisma.ExtKvWhereInput => ({
+const rawFieldSchema = z.object({
+  value: z.string().nullable(),
+  evidence: z.string().nullable(),
+  certain: z.boolean(),
+});
+const readingSchema = z.object({
+  source: z.object({ provider: z.string(), model: z.string(), promptVersion: z.string() }),
+  raw: z.object({
+    isReceipt: z.boolean(),
+    merchant: rawFieldSchema,
+    date: rawFieldSchema,
+    total: rawFieldSchema,
+    currency: z.string().nullable(),
+    category: z.string().nullable(),
+  }),
+  readAt: z.string(),
+});
+
+const contains = (path: string, item: Prisma.InputJsonValue): Prisma.ExtKvWhereInput => ({
+  value: { path: [path], array_contains: [item] },
+});
+const field = (path: string, equals: string | number | boolean): Prisma.ExtKvWhereInput => ({
   value: { path: path.split("."), equals },
 });
 
@@ -206,6 +230,45 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       client.extKv.count({ where }),
     ]);
     return { items: rows.map(({ value }) => ExpenseClaimExportSummarySchema.parse(value)), total };
+  }
+
+  async similar(scope: ClaimScope, exceptId: string, { sha256, facts }: SimilarClaims) {
+    const matches: Prisma.ExtKvWhereInput[] = [
+      ...sha256.flatMap((hash) => [
+        contains("receipts", { sha256: hash }),
+        contains("submissions", { receipts: [{ sha256: hash }] }),
+      ]),
+      ...facts.flatMap((fact) => [
+        contains("submissions", { facts: fact }),
+        {
+          AND: [
+            field("draft.amountCents", fact.amountCents),
+            field("draft.currency", fact.currency),
+            field("draft.expenseDate", fact.expenseDate),
+          ],
+        },
+      ]),
+    ];
+    if (!matches.length) {
+      return [];
+    }
+    const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
+    const rows = await this.prisma.extKv.findMany({
+      where: { tenantId, moduleId, scope: kvScope, NOT: { key: exceptId }, OR: matches },
+      select: { value: true },
+      orderBy: [{ createdAt: "desc" }, { key: "asc" }],
+      take: 100,
+    });
+    return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
+  }
+
+  async reading(scope: ClaimScope, receiptId: string) {
+    const row = await this.kv.get(keyFor(scope, "readings", receiptId));
+    return row ? (readingSchema.parse(row.value) as StoredReading) : null;
+  }
+
+  async saveReading(scope: ClaimScope, receiptId: string, reading: StoredReading) {
+    await this.kv.set({ ...keyFor(scope, "readings", receiptId), value: reading });
   }
 
   async settings(scope: ClaimScope, tx?: TransactionContext) {

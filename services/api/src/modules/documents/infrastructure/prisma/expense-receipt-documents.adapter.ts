@@ -32,6 +32,13 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
     );
   }
 
+  read(owner: ExpenseReceiptDocumentOwner) {
+    return this.originals.read(
+      { ...owner, id: owner.receiptId },
+      `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`
+    );
+  }
+
   downloadUrl(owner: ExpenseReceiptDocumentOwner) {
     return this.originals.downloadUrl(
       { ...owner, id: owner.receiptId },

@@ -121,7 +121,8 @@
       "exportEmpty": "There is nothing new to export.",
       "payment": "Enter an amount, the payment date and a reference.",
       "reason": "Enter a reason.",
-      "download": "The file could not be downloaded. Try again."
+      "download": "The file could not be downloaded. Try again.",
+      "reading": "The receipt could not be read. Enter the details yourself."
     },
     "reviewer": "Reviewer",
     "waitingFor": "Waiting for",
@@ -244,7 +245,28 @@
       "REIMBURSEMENT_REVERSAL": "Payment reversed"
     },
     "reverses": "Reverses a line of export",
-    "exportFormatHint": "CSV with a comma as separator. Check with your accountant that their software can import it."
+    "exportFormatHint": "CSV with a comma as separator. Check with your accountant that their software can import it.",
+    "reading": "Fill in from a receipt",
+    "readingHint": "Sends the file to the AI service your company has set up. You choose what to use, and nothing is saved until you save.",
+    "readReceipt": "Read",
+    "readingDone": "Receipt read. Choose the values to use.",
+    "readingEmpty": "Nothing could be read from this receipt. Enter the details yourself.",
+    "readingFrom": "Read from",
+    "readingCompare": "Compare with the original before you use a value.",
+    "readingSource": "On the receipt:",
+    "readingNoSource": "Suggested, not printed on the receipt",
+    "readingReplaces": "Replaces what you entered",
+    "readingCheck": "Please check",
+    "readingApply": "Use selected values",
+    "readingApplied": "Values added to the form. Check them, then save.",
+    "readingDiscard": "Discard",
+    "duplicates": "Possibly claimed before",
+    "duplicatesHint": "These claims look similar. That can be correct, for example for the same trip twice. Compare them before you decide.",
+    "duplicatesFailed": "Similar claims could not be checked.",
+    "duplicateReasons": {
+      "SAME_FILE": "Same receipt file",
+      "SAME_DETAILS": "Same amount, similar merchant and date"
+    }
   },
   "de": {
     "title": "Meine Auslagen",
@@ -368,7 +390,8 @@
       "exportEmpty": "Es gibt nichts Neues zu exportieren.",
       "payment": "Geben Sie Betrag, Zahlungsdatum und Referenz ein.",
       "reason": "Geben Sie einen Grund ein.",
-      "download": "Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
+      "download": "Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es erneut.",
+      "reading": "Der Beleg konnte nicht gelesen werden. Geben Sie die Angaben selbst ein."
     },
     "reviewer": "Prüfende Person",
     "waitingFor": "Wartet auf",
@@ -491,7 +514,28 @@
       "REIMBURSEMENT_REVERSAL": "Zahlung storniert"
     },
     "reverses": "Storniert eine Zeile aus Export",
-    "exportFormatHint": "CSV mit Komma als Trennzeichen. Klären Sie mit Ihrer Buchhaltung, ob deren Software sie einlesen kann."
+    "exportFormatHint": "CSV mit Komma als Trennzeichen. Klären Sie mit Ihrer Buchhaltung, ob deren Software sie einlesen kann.",
+    "reading": "Aus einem Beleg ausfüllen",
+    "readingHint": "Sendet die Datei an den KI-Dienst, den Ihr Unternehmen eingerichtet hat. Sie wählen aus, was übernommen wird. Gespeichert wird erst, wenn Sie speichern.",
+    "readReceipt": "Auslesen:",
+    "readingDone": "Beleg ausgelesen. Wählen Sie die Werte aus, die Sie übernehmen möchten.",
+    "readingEmpty": "Aus diesem Beleg konnte nichts gelesen werden. Geben Sie die Angaben selbst ein.",
+    "readingFrom": "Gelesen aus",
+    "readingCompare": "Vergleichen Sie mit dem Original, bevor Sie einen Wert übernehmen.",
+    "readingSource": "Auf dem Beleg:",
+    "readingNoSource": "Vorschlag, steht nicht auf dem Beleg",
+    "readingReplaces": "Ersetzt Ihre Eingabe",
+    "readingCheck": "Bitte prüfen",
+    "readingApply": "Ausgewählte Werte übernehmen",
+    "readingApplied": "Werte ins Formular übernommen. Prüfen Sie sie und speichern Sie dann.",
+    "readingDiscard": "Verwerfen",
+    "duplicates": "Möglicherweise schon eingereicht",
+    "duplicatesHint": "Diese Auslagen sehen ähnlich aus. Das kann richtig sein, zum Beispiel bei zwei gleichen Fahrten. Vergleichen Sie sie, bevor Sie entscheiden.",
+    "duplicatesFailed": "Ähnliche Auslagen konnten nicht geprüft werden.",
+    "duplicateReasons": {
+      "SAME_FILE": "Gleiche Belegdatei",
+      "SAME_DETAILS": "Gleicher Betrag, ähnlicher Händler und ähnliches Datum"
+    }
   },
   "vi": {
     "title": "Đề nghị hoàn chi của tôi",
@@ -615,7 +659,8 @@
       "exportEmpty": "Không có gì mới để xuất.",
       "payment": "Nhập số tiền, ngày trả và mã tham chiếu.",
       "reason": "Nhập lý do.",
-      "download": "Không tải được tệp. Hãy thử lại."
+      "download": "Không tải được tệp. Hãy thử lại.",
+      "reading": "Không đọc được chứng từ. Hãy tự nhập thông tin."
     },
     "reviewer": "Người duyệt",
     "waitingFor": "Đang chờ",
@@ -738,6 +783,27 @@
       "REIMBURSEMENT_REVERSAL": "Đảo khoản trả"
     },
     "reverses": "Đảo một dòng của lần xuất",
-    "exportFormatHint": "Tệp CSV dùng dấu phẩy. Hãy hỏi kế toán xem phần mềm của họ có nhập được không."
+    "exportFormatHint": "Tệp CSV dùng dấu phẩy. Hãy hỏi kế toán xem phần mềm của họ có nhập được không.",
+    "reading": "Điền từ chứng từ",
+    "readingHint": "Gửi tệp đến dịch vụ AI mà công ty bạn đã thiết lập. Bạn chọn giá trị muốn dùng và chỉ lưu khi bạn bấm lưu.",
+    "readReceipt": "Đọc",
+    "readingDone": "Đã đọc chứng từ. Hãy chọn các giá trị muốn dùng.",
+    "readingEmpty": "Không đọc được gì từ chứng từ này. Hãy tự nhập thông tin.",
+    "readingFrom": "Đọc từ",
+    "readingCompare": "Hãy so với bản gốc trước khi dùng.",
+    "readingSource": "Trên chứng từ:",
+    "readingNoSource": "Gợi ý, không in trên chứng từ",
+    "readingReplaces": "Thay nội dung bạn đã nhập",
+    "readingCheck": "Cần kiểm tra",
+    "readingApply": "Dùng các giá trị đã chọn",
+    "readingApplied": "Đã đưa vào biểu mẫu. Hãy kiểm tra rồi lưu.",
+    "readingDiscard": "Bỏ qua",
+    "duplicates": "Có thể đã đề nghị trước đó",
+    "duplicatesHint": "Các đề nghị này trông giống nhau. Điều đó có thể đúng, ví dụ hai chuyến đi như nhau. Hãy so sánh trước khi quyết định.",
+    "duplicatesFailed": "Không kiểm tra được các đề nghị tương tự.",
+    "duplicateReasons": {
+      "SAME_FILE": "Cùng tệp chứng từ",
+      "SAME_DETAILS": "Cùng số tiền, nơi mua và ngày tương tự"
+    }
   }
 }

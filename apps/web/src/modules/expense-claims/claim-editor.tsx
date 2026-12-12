@@ -42,6 +42,7 @@ import {
 } from "./claim-draft";
 import type { ClaimsCopy } from "./claims-copy";
 import { ReceiptList } from "./claims-shared";
+import { ReceiptReading } from "./claim-suggestions";
 import type { ClaimsClient } from "./expense-claims-api";
 import type { ClaimCommands } from "./use-claims";
 
@@ -369,6 +370,12 @@ export function ClaimEditor({
                 <Paperclip className="size-4" aria-hidden="true" />
                 {copy.addReceipt}
               </Button>
+              {claim && options.data?.receiptReading && (
+                <ReceiptReading
+                  {...{ client, claim, form, copy, locale, commands }}
+                  onApply={set}
+                />
+              )}
               {!receipts.length && (
                 <div className="space-y-2">
                   <Label htmlFor="claim-missing">{copy.missingReceipt}</Label>

@@ -109,6 +109,8 @@ export const ExpenseClaimOptionsSchema = z.object({
   allocations: z.array(ExpenseClaimAllocationOptionSchema),
   /** Claims above the limit of their currency need a reason. */
   limits: z.array(ExpenseClaimLimitSchema),
+  /** Whether receipts can be read automatically. Manual entry never depends on it. */
+  receiptReading: z.boolean(),
 });
 
 export const ExpenseClaimExceptionCodeSchema = z.enum(["MISSING_RECEIPT", "OVER_LIMIT"]);

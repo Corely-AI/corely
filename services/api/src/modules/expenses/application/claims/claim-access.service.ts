@@ -9,6 +9,8 @@ export interface ClaimAuthorization {
   scope: ClaimScope;
   userId: string;
   can: (key: string) => boolean;
+  /** The tenant uses Corely's AI features. */
+  assistantEnabled: boolean;
 }
 
 /**
@@ -41,7 +43,12 @@ export class ClaimAccessService {
     ) {
       throw new ForbiddenException("Expense claims access denied");
     }
-    return { scope: { tenantId, workspaceId }, userId, can };
+    return {
+      scope: { tenantId, workspaceId },
+      userId,
+      can,
+      assistantEnabled: entitlement.isAppEnabled("ai-copilot"),
+    };
   }
 
   /** Whether this person may review claims in the workspace right now. */

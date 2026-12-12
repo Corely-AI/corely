@@ -1,9 +1,11 @@
 import {
+  ExpenseClaimDuplicatesSchema,
   ExpenseClaimExportFileSchema,
   ExpenseClaimExportSchema,
   ExpenseClaimExportsSchema,
   ExpenseClaimOptionsSchema,
   ExpenseClaimPageSchema,
+  ExpenseClaimReadingSchema,
   ExpenseClaimReviewSettingsSchema,
   ExpenseClaimSchema,
   type DecideExpenseClaim,
@@ -126,6 +128,13 @@ export function createClaimsClient(workspaceId: string) {
         undefined,
         key
       ),
+    async readReceipt(id: string, receiptId: string) {
+      const endpoint = `${path(id)}/receipts/${encodeURIComponent(receiptId)}/reading`;
+      return ExpenseClaimReadingSchema.parse(await send(endpoint, "POST", {}, crypto.randomUUID()));
+    },
+    async duplicates(id: string, signal?: AbortSignal) {
+      return ExpenseClaimDuplicatesSchema.parse(await get(`${path(id)}/duplicates`, signal));
+    },
     async receiptLink(id: string, receiptId: string) {
       return linkSchema.parse(
         await get(`${path(id)}/receipts/${encodeURIComponent(receiptId)}/download`)

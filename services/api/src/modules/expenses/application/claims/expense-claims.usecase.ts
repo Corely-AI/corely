@@ -50,7 +50,8 @@ import { ClaimCommandsService, type ClaimCommand } from "./claim-commands.servic
 import { toHttpError } from "./claim-errors";
 import { ExpenseClaimRepository, type ClaimScope } from "./claim-repository.port";
 import { ClaimRoutingService } from "./claim-routing.service";
-import { isBookkept, isReviewable, summarizeClaim } from "./claim-views";
+import { isVisible, summarizeClaim } from "./claim-views";
+import { ReceiptReaderPort } from "./receipt-reader.port";
 
 const PAGE_SIZE = 25;
 const {
@@ -74,10 +75,11 @@ type Change = (
 ) => ExpenseClaimRecord | Promise<ExpenseClaimRecord>;
 type Command = Omit<ClaimCommand, "permission">;
 
-const receiptOwner = (scope: ClaimScope, claimId: string, receiptId: string) => ({
+export const receiptOwner = (scope: ClaimScope, claimId: string, receiptId: string) => ({
   ...scope,
   receiptId: `claim-${claimId}-${receiptId}`,
 });
+
 @Injectable()
 export class ExpenseClaimsUseCase {
   constructor(
@@ -89,6 +91,7 @@ export class ExpenseClaimsUseCase {
     @Inject(EXPENSE_RECEIPT_DOCUMENTS) private readonly documents: ExpenseReceiptDocumentsPort,
     private readonly commands: ClaimCommandsService,
     private readonly routing: ClaimRoutingService,
+    private readonly reader: ReceiptReaderPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
@@ -119,12 +122,16 @@ export class ExpenseClaimsUseCase {
 
   /** Choices for the claim form, such as the cost dimensions the employee can pick from. */
   async options(ctx: UseCaseContext): Promise<ExpenseClaimOptions> {
-    const { scope } = await this.access.require(ctx, SUBMIT);
+    const { scope, assistantEnabled } = await this.access.require(ctx, SUBMIT);
     const [allocations, settings] = await Promise.all([
       this.allocations.options(scope.workspaceId),
       this.repo.settings(scope),
     ]);
-    return { allocations, limits: settings?.limits ?? [] };
+    return {
+      allocations,
+      limits: settings?.limits ?? [],
+      receiptReading: assistantEnabled && this.reader.source !== null,
+    };
   }
 
   async detail(id: string, ctx: UseCaseContext): Promise<ExpenseClaim> {
@@ -308,8 +315,7 @@ export class ExpenseClaimsUseCase {
 
   private async visible(auth: ClaimAuthorization, id: string) {
     const claim = await this.repo.get(auth.scope, id);
-    const own = claim?.claimantUserId === auth.userId && auth.can(SUBMIT);
-    if (!claim || !(own || isReviewable(claim, auth) || isBookkept(claim, auth))) {
+    if (!claim || !isVisible(claim, auth)) {
       throw new NotFoundException("Expense claim not found");
     }
     return claim;
