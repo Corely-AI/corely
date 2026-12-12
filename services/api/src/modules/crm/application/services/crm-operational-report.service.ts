@@ -26,8 +26,9 @@ export class CrmOperationalReportService {
     const data = await this.queries.report(actor.tenantId, query, this.clock.now());
     if (
       (await this.pipelines.getById(actor.tenantId, query.pipelineId)).version !== pipeline.version
-    )
-      {throw new ConflictError("Pipeline changed; reload the report");}
+    ) {
+      throw new ConflictError("Pipeline changed; reload the report");
+    }
     await this.access.assert(ctx, required);
     const stages = data.stages.map((stage) => ({
       ...stage,

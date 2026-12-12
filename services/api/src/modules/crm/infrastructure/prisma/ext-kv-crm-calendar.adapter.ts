@@ -22,8 +22,9 @@ export class ExtKvCrmCalendarAdapter implements CrmCalendarPort {
       meeting.id !== id ||
       meeting.workspaceId !== owner.workspaceId ||
       meeting.ownerUserId !== owner.userId
-    )
-      {throw new Error("Invalid meeting ownership");}
+    ) {
+      throw new Error("Invalid meeting ownership");
+    }
     return meeting;
   }
   async lock(owner: CalendarOwner, id: string, tx: TransactionContext) {

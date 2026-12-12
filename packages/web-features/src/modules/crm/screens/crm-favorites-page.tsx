@@ -35,14 +35,19 @@ function FavoritesContents() {
   const signal = useCrmScopeSignal();
   const mutation = useMutation({
     mutationFn: async ({ index, direction }: { index: number; direction: -1 | 1 }) => {
-      if (!query.data) {return;}
+      if (!query.data) {
+        return;
+      }
       const keys = query.data.items.map((row) => row.key);
       const next = index + direction;
-      if (next < 0 || next >= keys.length) {return;}
+      if (next < 0 || next >= keys.length) {
+        return;
+      }
       [keys[index], keys[next]] = [keys[next], keys[index]];
       const signature = JSON.stringify([favoritesKey, query.data.version, keys]);
-      if (pending.current?.signature !== signature)
-        {pending.current = { signature, key: crypto.randomUUID() };}
+      if (pending.current?.signature !== signature) {
+        pending.current = { signature, key: crypto.randomUUID() };
+      }
       return crmSearchApi.reorder(
         {
           keys,
@@ -53,7 +58,9 @@ function FavoritesContents() {
       );
     },
     onSuccess: (result) => {
-      if (result) {client.setQueryData(favoritesKey, result);}
+      if (result) {
+        client.setQueryData(favoritesKey, result);
+      }
       pending.current = undefined;
     },
     onError: () => {

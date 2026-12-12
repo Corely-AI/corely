@@ -65,10 +65,12 @@ export class MailboxPolicyService {
       connection.workspaceId !== mailbox.workspaceId ||
       (mailbox.providerKind && connection.kind !== mailbox.providerKind) ||
       !["google_gmail", "microsoft_graph_mail", "resend"].includes(connection.kind)
-    )
-      {throw new ForbiddenError("The connection does not belong to this mailbox");}
-    if (requireActive && (connection.status !== "active" || !connection.secretEncrypted))
-      {throw new ForbiddenError("An active mail connection is required");}
+    ) {
+      throw new ForbiddenError("The connection does not belong to this mailbox");
+    }
+    if (requireActive && (connection.status !== "active" || !connection.secretEncrypted)) {
+      throw new ForbiddenError("An active mail connection is required");
+    }
     return {
       updatedAt: entity.toDto().updatedAt,
       status: connection.status,
@@ -82,7 +84,9 @@ export class MailboxPolicyService {
   }
   private async mailbox(ctx: UseCaseContext, mailboxId: string) {
     const row = await this.mailboxes.findMailboxById(ctx.tenantId, mailboxId);
-    if (!row || row.workspaceId !== ctx.workspaceId) {throw new NotFoundError("Mailbox not found");}
+    if (!row || row.workspaceId !== ctx.workspaceId) {
+      throw new NotFoundError("Mailbox not found");
+    }
     return row;
   }
   private owner(mailbox: CrmMailboxRecord) {
@@ -136,22 +140,26 @@ export class MailboxPolicyService {
     );
     const mailbox = await this.mailbox(ctx, mailboxId);
     const policy = await this.policies.get(this.owner(mailbox), tx);
-    if (!policy?.enabled)
-      {throw new ForbiddenError("Mailbox access has not been approved or is paused");}
+    if (!policy?.enabled) {
+      throw new ForbiddenError("Mailbox access has not been approved or is paused");
+    }
     const users = capability === "send" ? policy.senderUserIds : policy.readerUserIds;
-    if (!users.includes(actor.userId) || (capability === "share" && !policy.allowRecordSharing))
-      {throw new ForbiddenError("Current mailbox access is required");}
+    if (!users.includes(actor.userId) || (capability === "share" && !policy.allowRecordSharing)) {
+      throw new ForbiddenError("Current mailbox access is required");
+    }
     const connection = await this.connection(mailbox, true);
-    if (policy.credentialBinding !== connection.binding)
-      {throw new ForbiddenError("The connection changed; review mailbox access again");}
+    if (policy.credentialBinding !== connection.binding) {
+      throw new ForbiddenError("The connection changed; review mailbox access again");
+    }
     return { ...this.publicPolicy(policy), connectionFingerprint: connection.fingerprint };
   }
   async set(ctx: UseCaseContext, mailboxId: string, raw: SetCrmMailboxPolicy) {
     const input = SetCrmMailboxPolicySchema.parse(raw);
     const actor = await this.assertManager(ctx);
     const mailbox = await this.mailbox(ctx, mailboxId);
-    for (const userId of new Set([...input.readerUserIds, ...input.senderUserIds]))
-      {await this.access.current({ ...ctx, userId });}
+    for (const userId of new Set([...input.readerUserIds, ...input.senderUserIds])) {
+      await this.access.current({ ...ctx, userId });
+    }
     const { idempotencyKey, ...fields } = input;
     await this.commands.runTransactional(
       JSON.stringify([
@@ -166,11 +174,13 @@ export class MailboxPolicyService {
         await this.assertManager(ctx, tx);
         await this.policies.lock(this.owner(mailbox), tx);
         const current = await this.policies.get(this.owner(mailbox), tx);
-        if ((current?.version ?? 0) !== input.expectedVersion)
-          {throw new ConflictError("Mailbox access changed; reload before saving");}
+        if ((current?.version ?? 0) !== input.expectedVersion) {
+          throw new ConflictError("Mailbox access changed; reload before saving");
+        }
         const connection = await this.connection(mailbox, input.enabled);
-        if (input.enabled && connection.fingerprint !== input.connectionVersion)
-          {throw new ConflictError("The connection changed; review mailbox access again");}
+        if (input.enabled && connection.fingerprint !== input.connectionVersion) {
+          throw new ConflictError("The connection changed; review mailbox access again");
+        }
         const policy: StoredMailboxPolicy = {
           mailboxId,
           version: (current?.version ?? 0) + 1,
@@ -185,8 +195,9 @@ export class MailboxPolicyService {
           syncSince: input.syncSince,
         };
         await this.policies.save(this.owner(mailbox), policy, tx);
-        if ((await this.connection(mailbox, input.enabled)).binding !== connection.binding)
-          {throw new ConflictError("The connection changed; review mailbox access again");}
+        if ((await this.connection(mailbox, input.enabled)).binding !== connection.binding) {
+          throw new ConflictError("The connection changed; review mailbox access again");
+        }
         const payload = {
           workspaceId: actor.workspaceId,
           mailboxId,

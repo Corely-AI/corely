@@ -87,7 +87,9 @@ export function CrmCoachingHistory({ clientPartyId }: { clientPartyId: string })
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (completion && !complete.isPending) complete.mutate(completion.sessionId);
+              if (completion && !complete.isPending) {
+                complete.mutate(completion.sessionId);
+              }
             }}
             className="space-y-4"
           >

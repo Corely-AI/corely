@@ -10,8 +10,9 @@ export class CrmMailDeliveryRecordedHandler implements EventHandler {
       !event.tenantId ||
       event.eventType !== this.eventType ||
       !CrmMailDeliveryFactSchema.safeParse(event.payload).success
-    )
-      {throw new InvalidDeliveryFact("Invalid CRM mail delivery fact");}
+    ) {
+      throw new InvalidDeliveryFact("Invalid CRM mail delivery fact");
+    }
     // Delivery facts never cause another provider send.
   }
 }

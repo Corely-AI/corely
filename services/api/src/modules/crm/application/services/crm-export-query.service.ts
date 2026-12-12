@@ -36,16 +36,25 @@ async function collect<T>(
     const page = await read(cursor);
     for (const item of page.items) {
       const row = project(item);
-      if (ids.has(row.recordId)) {throw new ConflictError("Records changed during export; retry");}
+      if (ids.has(row.recordId)) {
+        throw new ConflictError("Records changed during export; retry");
+      }
       byteCount += 2 + Buffer.byteLength(row.cells.map(safeCsvCell).join(","), "utf8");
-      if (byteCount > CRM_EXPORT_MAX_BYTES) {throw new CrmExportLimitError();}
+      if (byteCount > CRM_EXPORT_MAX_BYTES) {
+        throw new CrmExportLimitError();
+      }
       ids.add(row.recordId);
       rows.push(row);
-      if (rows.length > CRM_EXPORT_MAX_ROWS) {throw new CrmExportLimitError();}
+      if (rows.length > CRM_EXPORT_MAX_ROWS) {
+        throw new CrmExportLimitError();
+      }
     }
-    if (!page.nextCursor) {return rows;}
-    if (cursors.has(page.nextCursor))
-      {throw new ConflictError("Records changed during export; retry");}
+    if (!page.nextCursor) {
+      return rows;
+    }
+    if (cursors.has(page.nextCursor)) {
+      throw new ConflictError("Records changed during export; retry");
+    }
     cursors.add(page.nextCursor);
     cursor = page.nextCursor;
   }
@@ -62,15 +71,20 @@ export class CrmExportQueryService {
   ) {}
   async resolve(input: CrmExportQuery, ctx: UseCaseContext): Promise<CrmExportQuery> {
     const query = CrmExportQuerySchema.parse(input);
-    if (query.object !== "DEALS" || query.source.mode !== "SAVED_VIEW") {return query;}
+    if (query.object !== "DEALS" || query.source.mode !== "SAVED_VIEW") {
+      return query;
+    }
     const source = query.source;
     const { items } = await this.views.list(ctx);
     const view = items.find(
       (view) => view.id === source.id && view.visibility === source.visibility
     );
-    if (!view) {throw new NotFoundError("Saved view not found");}
-    if (view.version !== source.expectedVersion)
-      {throw new ConflictError("Saved view changed; create another export");}
+    if (!view) {
+      throw new NotFoundError("Saved view not found");
+    }
+    if (view.version !== source.expectedVersion) {
+      throw new ConflictError("Saved view changed; create another export");
+    }
     return { ...query, source: { mode: "CURRENT", state: view.state } };
   }
   async snapshot(query: CrmExportQuery, ctx: UseCaseContext) {
@@ -110,8 +124,9 @@ export class CrmExportQueryService {
         query.fields
       );
     } else {
-      if (query.source.mode !== "CURRENT")
-        {throw new ValidationError("Resolve the saved view before exporting");}
+      if (query.source.mode !== "CURRENT") {
+        throw new ValidationError("Resolve the saved view before exporting");
+      }
       const state = query.source.state;
       rows = await collect(
         (cursor) =>

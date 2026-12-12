@@ -40,8 +40,9 @@ export const signRecordedHandlers: EventHandler[] = [
           !z
             .object({ requestId: z.string().uuid(), workspaceId: z.string().min(1) })
             .safeParse(event.payload).success
-        )
+        ) {
           throw Object.assign(new Error("Invalid signing fact"), { permanent: true });
+        }
       },
     })
   ),

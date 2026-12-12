@@ -10,8 +10,9 @@ export class CrmFieldsChangedRecordedHandler implements EventHandler {
       !event.tenantId ||
       event.eventType !== this.eventType ||
       !CrmFieldsChangedFactSchema.safeParse(event.payload).success
-    )
-      {throw new InvalidFieldsFact("Invalid CRM fields lifecycle fact");}
+    ) {
+      throw new InvalidFieldsFact("Invalid CRM fields lifecycle fact");
+    }
     // A recorded field change does not implicitly execute a workflow or send a message.
   }
 }

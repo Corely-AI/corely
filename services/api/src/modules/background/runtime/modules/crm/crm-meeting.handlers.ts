@@ -10,8 +10,9 @@ export class CrmMeetingChangedHandler implements EventHandler {
       !event.tenantId ||
       event.eventType !== this.eventType ||
       !CrmMeetingFactSchema.safeParse(event.payload).success
-    )
-      {throw new InvalidMeetingFact("Invalid CRM meeting fact");}
+    ) {
+      throw new InvalidMeetingFact("Invalid CRM meeting fact");
+    }
     // Private calendar facts never trigger invitations or provider calls.
   }
 }

@@ -45,7 +45,9 @@ export class CustomizationService {
   }
 
   async listCustomFields(tenantId: string, entityType: CustomEntityType, tx?: TransactionContext) {
-    if (tx) {return this.definitionRepo.listActiveByEntityType(tenantId, entityType, tx);}
+    if (tx) {
+      return this.definitionRepo.listActiveByEntityType(tenantId, entityType, tx);
+    }
     return this.listDefinitions.execute(tenantId, entityType);
   }
 

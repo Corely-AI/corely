@@ -101,7 +101,9 @@ export class CreateIssueUseCase {
       priority: input.priority ?? "MEDIUM",
       hasDescription: Boolean(input.description?.trim()),
     });
-    if (rejection) {throw new ValidationError(rejection, undefined, ISSUE_REPORT_POLICY_REJECTED);}
+    if (rejection) {
+      throw new ValidationError(rejection, undefined, ISSUE_REPORT_POLICY_REJECTED);
+    }
 
     const attachments = input.attachments ?? [];
     if (attachments.length) {

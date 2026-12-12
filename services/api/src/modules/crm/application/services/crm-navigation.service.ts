@@ -39,8 +39,9 @@ export class CrmNavigationService {
       access.actor.workspaceId !== ctx.workspaceId ||
       access.actor.userId !== ctx.userId ||
       !this.access.permits(target.type, access)
-    )
-      {throw new ForbiddenError("Current record access is required");}
+    ) {
+      throw new ForbiddenError("Current record access is required");
+    }
     let title: string,
       subtitle: string | null = null,
       href: string,
@@ -52,15 +53,18 @@ export class CrmNavigationService {
         row.archivedAt ||
         row.mergedIntoPartyId ||
         row.kind !== (target.type === "PEOPLE" ? "INDIVIDUAL" : "ORGANIZATION")
-      )
-        {throw new NotFoundError("Record not found");}
+      ) {
+        throw new NotFoundError("Record not found");
+      }
       title = row.displayName;
       subtitle = row.email || row.phone || null;
       terms = [row.displayName, row.email, row.phone].filter((v): v is string => !!v);
       href = route(target.type === "PEOPLE" ? "contacts" : "companies", row.id);
     } else if (target.type === "LEADS") {
       const row = await this.leads.findById(ctx.tenantId, target.id, tx);
-      if (!row) {throw new NotFoundError("Record not found");}
+      if (!row) {
+        throw new NotFoundError("Record not found");
+      }
       title =
         [row.firstName, row.lastName].filter(Boolean).join(" ") ||
         row.companyName ||
@@ -72,9 +76,13 @@ export class CrmNavigationService {
       href = route("leads", row.id);
     } else if (target.type === "DEALS") {
       const row = await this.deals.findById(ctx.tenantId, target.id, tx);
-      if (!row) {throw new NotFoundError("Record not found");}
+      if (!row) {
+        throw new NotFoundError("Record not found");
+      }
       const pipeline = await this.pipelines.getById(ctx.tenantId, row.pipelineId, tx);
-      if (pipeline.isArchived) {throw new NotFoundError("Record not found");}
+      if (pipeline.isArchived) {
+        throw new NotFoundError("Record not found");
+      }
       title = row.title;
       terms = [title];
       href = route("deals", row.id);
@@ -85,7 +93,9 @@ export class CrmNavigationService {
       href = route("notes", row.id);
     } else if (target.type === "PIPELINES") {
       const row = await this.pipelines.getById(ctx.tenantId, target.id, tx);
-      if (row.isArchived) {throw new NotFoundError("Record not found");}
+      if (row.isArchived) {
+        throw new NotFoundError("Record not found");
+      }
       title = row.name;
       terms = [title];
       href = "/crm/deals?" + new URLSearchParams({ pipeline: row.id, view: "board" });
@@ -93,8 +103,12 @@ export class CrmNavigationService {
       const row = (await this.views.list(ctx)).items.find(
         (row) => row.id === target.id && row.visibility === target.visibility
       );
-      if (!row || (await this.pipelines.getById(ctx.tenantId, row.state.pipelineId, tx)).isArchived)
-        {throw new NotFoundError("Record not found");}
+      if (
+        !row ||
+        (await this.pipelines.getById(ctx.tenantId, row.state.pipelineId, tx)).isArchived
+      ) {
+        throw new NotFoundError("Record not found");
+      }
       title = row.name;
       terms = [title];
       const p = new URLSearchParams({
@@ -105,17 +119,27 @@ export class CrmNavigationService {
         direction: row.state.sortDirection,
         columns: row.state.columns.join(","),
       });
-      if (row.state.filters.q) {p.set("q", row.state.filters.q);}
-      if (row.state.filters.status) {p.set("status", row.state.filters.status);}
-      if (row.state.filters.stageId) {p.set("stage", row.state.filters.stageId);}
-      if (row.state.filters.ownerUserId) {p.set("owner", row.state.filters.ownerUserId);}
+      if (row.state.filters.q) {
+        p.set("q", row.state.filters.q);
+      }
+      if (row.state.filters.status) {
+        p.set("status", row.state.filters.status);
+      }
+      if (row.state.filters.stageId) {
+        p.set("stage", row.state.filters.stageId);
+      }
+      if (row.state.filters.ownerUserId) {
+        p.set("owner", row.state.filters.ownerUserId);
+      }
       href = "/crm/deals?" + p;
     } else {
       title = "CRM";
       terms = [title];
       href = "/crm";
     }
-    if (!verified) {await this.access.target(ctx, target, tx);}
+    if (!verified) {
+      await this.access.target(ctx, target, tx);
+    }
     return {
       hit: {
         target,

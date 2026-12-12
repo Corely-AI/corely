@@ -4,15 +4,12 @@ import {
   type CanActivate,
   type ExecutionContext,
 } from "@nestjs/common";
-import { AuthGuard } from "../../identity/adapters/http/auth.guard";
-import { getSsoSessionPrincipal } from "../../identity/adapters/http/sso-session-principal";
-import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import { hasAuthorizedPermission } from "../../identity/adapters/http/rbac.guard";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import {
   toAuthenticatedWorkspaceContext,
   type ContextAwareRequest,
 } from "../../../shared/request-context";
-import { expensePermissions } from "../application/expense-receipt-permissions";
 import { isEmailedExpense } from "../domain/emailed-expense";
 
 export type ReceiptAccessRequest = ContextAwareRequest & {
@@ -20,46 +17,39 @@ export type ReceiptAccessRequest = ContextAwareRequest & {
   canManageEmailedExpense?: boolean;
 };
 
+/**
+ * Adds the emailed receipt rules for a request that AuthGuard and RbacGuard already accepted.
+ * It does not authenticate, so it must run after them.
+ */
 @Injectable()
 export class ExpenseReceiptAccessGuard implements CanActivate {
-  constructor(
-    private readonly auth: AuthGuard,
-    private readonly permissions: GetWorkspacePermissionsUseCase,
-    private readonly authorize: AuthorizeWorkspaceUseCase
-  ) {}
+  constructor(private readonly authorize: AuthorizeWorkspaceUseCase) {}
 
   async canActivate(execution: ExecutionContext) {
     const req = execution.switchToHttp().getRequest<ReceiptAccessRequest>();
-    const id = req.params.expenseId;
-    const isReceipt = typeof id === "string" && isEmailedExpense(id);
-    const isAuthenticatedList =
-      req.method === "GET" && !id && (req.headers.authorization || getSsoSessionPrincipal(req));
+    const { tenantId, workspaceId, userId, tenantAdminRoleId } =
+      toAuthenticatedWorkspaceContext(req);
+    const read = hasAuthorizedPermission(req, "expenses.read");
+    req.includeEmailedExpenses = Boolean(tenantId && workspaceId && userId && read);
 
-    if (!isReceipt && !isAuthenticatedList) {
+    const id = req.params.expenseId;
+    if (typeof id !== "string" || !isEmailedExpense(id)) {
       return true;
     }
-    await this.auth.canActivate(execution);
-    const context = toAuthenticatedWorkspaceContext(req);
-    const { read, write } = expensePermissions(
-      (await this.permissions.execute(context)).permissions
+    if (!tenantId || !workspaceId || !userId || !read) {
+      throw new ForbiddenException("Expense receipt access denied");
+    }
+    const { canManage } = await this.authorize.execute({
+      tenantId,
+      workspaceId,
+      userId,
+      tenantAdminRoleId,
+    });
+    req.canManageEmailedExpense = Boolean(
+      canManage && hasAuthorizedPermission(req, "expenses.write")
     );
-    const scoped = Boolean(context.tenantId && context.workspaceId && context.userId);
-    req.includeEmailedExpenses = scoped && read;
-    if (isReceipt) {
-      const { tenantId, workspaceId, userId, tenantAdminRoleId } = context;
-      if (!tenantId || !workspaceId || !userId || !read) {
-        throw new ForbiddenException("Expense receipt access denied");
-      }
-      const { canManage } = await this.authorize.execute({
-        tenantId,
-        workspaceId,
-        userId,
-        tenantAdminRoleId,
-      });
-      req.canManageEmailedExpense = Boolean(canManage && write);
-      if (req.method !== "GET" && !req.canManageEmailedExpense) {
-        throw new ForbiddenException("A workspace reviewer must manage submitted receipt expenses");
-      }
+    if (req.method !== "GET" && !req.canManageEmailedExpense) {
+      throw new ForbiddenException("A workspace reviewer must manage submitted receipt expenses");
     }
     return true;
   }

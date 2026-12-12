@@ -15,8 +15,9 @@ export class CrmExportRequestedHandler implements EventHandler {
   constructor(private readonly runner: CrmExportRunnerService) {}
   async handle(event: OutboxEvent) {
     const parsed = CrmExportDeliverySchema.safeParse(event.payload);
-    if (!event.tenantId || !parsed.success)
-      {throw new InvalidExportDelivery("Invalid export delivery");}
+    if (!event.tenantId || !parsed.success) {
+      throw new InvalidExportDelivery("Invalid export delivery");
+    }
     const { workspaceId, jobId, version } = parsed.data;
     await this.runner.run(event.tenantId, { workspaceId, jobId, version });
   }
@@ -27,8 +28,9 @@ export class CrmExportExpirationHandler implements EventHandler {
   constructor(private readonly exports: CrmExportService) {}
   async handle(event: OutboxEvent) {
     const parsed = CrmExportExpirationSchema.safeParse(event.payload);
-    if (!event.tenantId || !parsed.success)
-      {throw new InvalidExportDelivery("Invalid export expiration");}
+    if (!event.tenantId || !parsed.success) {
+      throw new InvalidExportDelivery("Invalid export expiration");
+    }
     await this.exports.expire(event.tenantId, parsed.data.workspaceId, parsed.data.jobId);
   }
 }
@@ -38,8 +40,9 @@ export class CrmExportCleanupHandler implements EventHandler {
   constructor(private readonly exports: CrmExportService) {}
   async handle(event: OutboxEvent) {
     const parsed = CrmExportExpirationSchema.safeParse(event.payload);
-    if (!event.tenantId || !parsed.success)
-      {throw new InvalidExportDelivery("Invalid export cleanup");}
+    if (!event.tenantId || !parsed.success) {
+      throw new InvalidExportDelivery("Invalid export cleanup");
+    }
     await this.exports.cleanup(event.tenantId, parsed.data.workspaceId, parsed.data.jobId);
   }
 }

@@ -36,11 +36,15 @@ export class CrmExportRunnerService {
       const expirationNeeded = await this.uow.withinTransaction(async (tx) => {
         await this.repo.lock(tenantId, delivery.workspaceId, delivery.jobId, tx);
         const record = await this.repo.get(tenantId, delivery.workspaceId, delivery.jobId, tx);
-        if (!record || record.job.version !== delivery.version || record.job.status !== "QUEUED")
-          {return false;}
-        if (exportExpired(record)) {return true;}
-        if (!record.job.query || !record.resolvedQuery)
-          {throw new ValidationError("Export query is unavailable");}
+        if (!record || record.job.version !== delivery.version || record.job.status !== "QUEUED") {
+          return false;
+        }
+        if (exportExpired(record)) {
+          return true;
+        }
+        if (!record.job.query || !record.resolvedQuery) {
+          throw new ValidationError("Export query is unavailable");
+        }
         const actor = { tenantId, workspaceId: record.workspaceId, userId: record.userId };
         await this.access.assert(actor, record.job.query, tx);
         const resolved = await this.queries.resolve(record.job.query, actor);
@@ -52,8 +56,12 @@ export class CrmExportRunnerService {
           serializeSafeCsv([resolved.fields, ...snapshot.rows.map((row) => row.cells)]),
           "utf8"
         );
-        if (bytes.length > CRM_EXPORT_MAX_BYTES) {throw new CrmExportLimitError();}
-        if (exportExpired(record)) {return true;}
+        if (bytes.length > CRM_EXPORT_MAX_BYTES) {
+          throw new CrmExportLimitError();
+        }
+        if (exportExpired(record)) {
+          return true;
+        }
         await this.access.assert(actor, record.job.query, tx);
         // Only a queued generation can reach this lock. Drop artifacts from failed earlier attempts.
         await this.files.purge(exportDocumentScope(tenantId, record));
@@ -79,8 +87,9 @@ export class CrmExportRunnerService {
         await this.exports.fact("completed", tenantId, record, tx);
         return false;
       });
-      if (expirationNeeded)
-        {await this.exports.expire(tenantId, delivery.workspaceId, delivery.jobId);}
+      if (expirationNeeded) {
+        await this.exports.expire(tenantId, delivery.workspaceId, delivery.jobId);
+      }
     } catch (error) {
       if (
         error instanceof ForbiddenError ||

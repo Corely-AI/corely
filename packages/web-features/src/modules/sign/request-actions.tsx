@@ -236,10 +236,11 @@ export function RequestActions({
                         variant="outline"
                         disabled={busy}
                         onClick={() => {
-                          if (window.confirm(t("sign.confirmRemind")))
+                          if (window.confirm(t("sign.confirmRemind"))) {
                             void act("remind/" + encodeURIComponent(s.roleId), {
                               commandId: crypto.randomUUID(),
                             });
+                          }
                         }}
                       >
                         {t("sign.reminder")}
@@ -322,7 +323,9 @@ export function RequestActions({
                   variant="outline"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm(t("sign.confirmVoid"))) void act("void", {});
+                    if (window.confirm(t("sign.confirmVoid"))) {
+                      void act("void", {});
+                    }
                   }}
                 >
                   {t("sign.void")}

@@ -33,15 +33,21 @@ export function CrmRecordPicker({
     enabled: !!value,
     meta: { persist: false },
     queryFn: async ({ signal }) => {
-      if (!value) {return null;}
-      if (value.type === "lead")
-        {return crmSearchApi.resolve({ type: "LEADS", id: value.id }, signal);}
-      if (value.type === "deal")
-        {return crmSearchApi.resolve({ type: "DEALS", id: value.id }, signal);}
+      if (!value) {
+        return null;
+      }
+      if (value.type === "lead") {
+        return crmSearchApi.resolve({ type: "LEADS", id: value.id }, signal);
+      }
+      if (value.type === "deal") {
+        return crmSearchApi.resolve({ type: "DEALS", id: value.id }, signal);
+      }
       try {
         return await crmSearchApi.resolve({ type: "PEOPLE", id: value.id }, signal);
       } catch (error) {
-        if (normalizeError(error).status !== 404) {throw error;}
+        if (normalizeError(error).status !== 404) {
+          throw error;
+        }
       }
       return crmSearchApi.resolve({ type: "COMPANIES", id: value.id }, signal);
     },
@@ -49,12 +55,15 @@ export function CrmRecordPicker({
   const targets =
     results.data?.items.flatMap<{ target: Target; title: string }>((hit) => {
       const target = hit.target;
-      if (target.type === "PEOPLE" || target.type === "COMPANIES")
-        {return [{ target: { type: "party" as const, id: target.id }, title: hit.title }];}
-      if (target.type === "LEADS")
-        {return [{ target: { type: "lead" as const, id: target.id }, title: hit.title }];}
-      if (target.type === "DEALS")
-        {return [{ target: { type: "deal" as const, id: target.id }, title: hit.title }];}
+      if (target.type === "PEOPLE" || target.type === "COMPANIES") {
+        return [{ target: { type: "party" as const, id: target.id }, title: hit.title }];
+      }
+      if (target.type === "LEADS") {
+        return [{ target: { type: "lead" as const, id: target.id }, title: hit.title }];
+      }
+      if (target.type === "DEALS") {
+        return [{ target: { type: "deal" as const, id: target.id }, title: hit.title }];
+      }
       return [];
     }) || [];
   const selected = value ? JSON.stringify(value) : "";

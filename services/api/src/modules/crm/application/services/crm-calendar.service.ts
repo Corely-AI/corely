@@ -61,7 +61,9 @@ export class CrmCalendarService {
     );
   }
   private async target(ctx: UseCaseContext, target: CrmMeeting["target"], tx?: TransactionContext) {
-    if (target.type === "party") {await this.access.assert(ctx, ["party.customers.read"], tx);}
+    if (target.type === "party") {
+      await this.access.assert(ctx, ["party.customers.read"], tx);
+    }
     await this.links.assertValid(ctx.tenantId, this.linkFields(target), tx);
   }
   private linkFields(target: CrmMeeting["target"]) {
@@ -101,12 +103,18 @@ export class CrmCalendarService {
         existing.type !== "MEETING" ||
         existing.metadata?.crmCalendarManaged !== true ||
         existing.createdByUserId !== owner.userId
-      )
-        {throw new ConflictError("Meeting ownership changed");}
+      ) {
+        throw new ConflictError("Meeting ownership changed");
+      }
       if (meeting.status !== "OPEN") {
-        if (existing.status !== "OPEN") {throw new ConflictError("Meeting is already closed");}
-        if (meeting.status === "COMPLETED") {activity.complete(now, now);}
-        else {activity.cancel(now);}
+        if (existing.status !== "OPEN") {
+          throw new ConflictError("Meeting is already closed");
+        }
+        if (meeting.status === "COMPLETED") {
+          activity.complete(now, now);
+        } else {
+          activity.cancel(now);
+        }
       } else {
         activity.updateActivity(
           {
@@ -157,7 +165,9 @@ export class CrmCalendarService {
         await this.target(ctx, meeting.target);
         items.push(meeting);
       } catch (error) {
-        if (error instanceof NotFoundError) {continue;}
+        if (error instanceof NotFoundError) {
+          continue;
+        }
         throw error;
       }
     }
@@ -177,13 +187,18 @@ export class CrmCalendarService {
         const meetingId = id || randomUUID();
         await this.calendar.lock(owner, meetingId, tx);
         const current = await this.calendar.get(owner, meetingId, tx);
-        if (id && !current) {throw new NotFoundError("Meeting not found");}
-        if ((current?.version || 0) !== expectedVersion)
-          {throw new ConflictError("Meeting changed; reload before saving");}
-        if (current && current.status !== "OPEN")
-          {throw new ValidationError("A closed meeting cannot be changed");}
-        if (current && JSON.stringify(current.target) !== JSON.stringify(input.target))
-          {throw new ValidationError("A meeting record link cannot be changed");}
+        if (id && !current) {
+          throw new NotFoundError("Meeting not found");
+        }
+        if ((current?.version || 0) !== expectedVersion) {
+          throw new ConflictError("Meeting changed; reload before saving");
+        }
+        if (current && current.status !== "OPEN") {
+          throw new ValidationError("A closed meeting cannot be changed");
+        }
+        if (current && JSON.stringify(current.target) !== JSON.stringify(input.target)) {
+          throw new ValidationError("A meeting record link cannot be changed");
+        }
         const meeting: CrmMeeting = {
           ...fields,
           id: meetingId,
@@ -204,7 +219,9 @@ export class CrmCalendarService {
     const input = TransitionCrmMeetingSchema.parse(raw),
       owner = await this.owner(ctx, true);
     const existing = await this.calendar.get(owner, id);
-    if (!existing) {throw new NotFoundError("Meeting not found");}
+    if (!existing) {
+      throw new NotFoundError("Meeting not found");
+    }
     await this.target(ctx, existing.target);
     const result = await this.commands.runTransactional(
       JSON.stringify(["crm.meeting.transition", owner, id, input.idempotencyKey]),
@@ -212,9 +229,12 @@ export class CrmCalendarService {
         await this.owner(ctx, true, tx);
         await this.calendar.lock(owner, id, tx);
         const current = await this.calendar.get(owner, id, tx);
-        if (!current) {throw new NotFoundError("Meeting not found");}
-        if (current.version !== input.expectedVersion)
-          {throw new ConflictError("Meeting changed; reload before continuing");}
+        if (!current) {
+          throw new NotFoundError("Meeting not found");
+        }
+        if (current.version !== input.expectedVersion) {
+          throw new ConflictError("Meeting changed; reload before continuing");
+        }
         return this.record(
           owner,
           { ...current, status: input.status, version: current.version + 1 },
