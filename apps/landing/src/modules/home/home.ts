@@ -1,5 +1,5 @@
 import { startLandingAnalytics, trackOfficeEvent } from "@/shared/lib/landing-analytics";
-import { officeService } from "../office/office-content";
+import { officeService } from "../office";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
 
@@ -344,7 +344,7 @@ const officePromo = document.querySelector<HTMLElement>('[data-office-link="hero
 if (officePromo && "IntersectionObserver" in window) {
   const observer = new IntersectionObserver(
     (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
+      if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6)) {
         observer.disconnect();
         trackOfficeEvent("office_promo_view", {
           locale: document.documentElement.lang,

@@ -57,7 +57,13 @@ const stripOfficeUrls: BeforeSendFn = (event) => {
     return event;
   }
   const properties = { ...event.properties };
-  for (const key of ["$current_url", "$referrer", "$initial_referrer"]) {
+  for (const key of [
+    "$current_url",
+    "$referrer",
+    "$initial_referrer",
+    "$session_entry_url",
+    "$session_entry_referrer",
+  ]) {
     if (key in properties) {
       properties[key] = withoutQuery(properties[key]);
     }
