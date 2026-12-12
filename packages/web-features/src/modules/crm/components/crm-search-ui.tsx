@@ -15,16 +15,19 @@ import { ImportError } from "./crm-import-ui";
 export function CrmSearchGuard({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { permissions, read } = useCrmSearchScope();
-  if (permissions.isPending)
-    {return <LoadingSkeleton className="p-6" variant="list" label={t("common.loading")} />;}
-  if (permissions.isError)
-    {return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;}
-  if (!read)
-    {return (
+  if (permissions.isPending) {
+    return <LoadingSkeleton className="p-6" variant="list" label={t("common.loading")} />;
+  }
+  if (permissions.isError) {
+    return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;
+  }
+  if (!read) {
+    return (
       <p role="alert" className="p-6">
         {t("crm.search.denied")}
       </p>
-    );}
+    );
+  }
   return <>{children}</>;
 }
 export function CrmFavoriteButton({
@@ -39,7 +42,9 @@ export function CrmFavoriteButton({
   const mutation = useCrmFavoriteMutation();
   const favorite =
     query.data?.items.some((entry) => crmTargetKey(entry.target) === crmTargetKey(target)) ?? false;
-  if (!read) {return null;}
+  if (!read) {
+    return null;
+  }
   return (
     <div className="space-y-2">
       <Button
@@ -71,10 +76,13 @@ export function CrmRecordLink({
   const { t } = useTranslation();
   const open = useCrmOpenRecord();
   const click = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
-      {return;}
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
     event.preventDefault();
-    if (!open.isPending) {open.mutate(record.target, { onError: onUnavailable });}
+    if (!open.isPending) {
+      open.mutate(record.target, { onError: onUnavailable });
+    }
   };
   return (
     <div className="min-w-0 space-y-2">

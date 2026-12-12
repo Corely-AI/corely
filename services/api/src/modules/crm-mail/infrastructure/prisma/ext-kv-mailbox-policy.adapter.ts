@@ -33,13 +33,15 @@ export class ExtKvMailboxPolicyAdapter implements MailboxPolicyPort {
   ): Promise<StoredMailboxPolicy | null> {
     const row = await this.kv.get(key(owner), tx);
     const policy = row ? schema.parse(row.value) : null;
-    if (policy && policy.mailboxId !== owner.mailboxId)
-      {throw new ValidationError("Invalid mailbox policy scope");}
+    if (policy && policy.mailboxId !== owner.mailboxId) {
+      throw new ValidationError("Invalid mailbox policy scope");
+    }
     return policy ? { ...policy, credentialBinding: policy.credentialBinding } : null;
   }
   async save(owner: MailboxPolicyOwner, policy: StoredMailboxPolicy, tx: TransactionContext) {
-    if (policy.mailboxId !== owner.mailboxId)
-      {throw new ValidationError("Invalid mailbox policy scope");}
+    if (policy.mailboxId !== owner.mailboxId) {
+      throw new ValidationError("Invalid mailbox policy scope");
+    }
     await this.kv.set({ ...key(owner), value: schema.parse(policy) }, tx);
   }
 }

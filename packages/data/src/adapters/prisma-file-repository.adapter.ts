@@ -25,8 +25,9 @@ export class PrismaFileRepoAdapter implements FileRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(file: FileEntity, tx?: TransactionContext): Promise<void> {
-    if (isRestrictedDocumentId(file.id) || isRestrictedDocumentId(file.documentId))
+    if (isRestrictedDocumentId(file.id) || isRestrictedDocumentId(file.documentId)) {
       throw new Error("Restricted document");
+    }
     await getPrismaClient(this.prisma, tx).file.create({
       data: {
         id: file.id,
@@ -46,8 +47,9 @@ export class PrismaFileRepoAdapter implements FileRepoPort {
   }
 
   async save(file: FileEntity): Promise<void> {
-    if (isRestrictedDocumentId(file.id) || isRestrictedDocumentId(file.documentId))
+    if (isRestrictedDocumentId(file.id) || isRestrictedDocumentId(file.documentId)) {
       throw new Error("Restricted document");
+    }
     await this.prisma.file.update({
       where: { id: file.id },
       data: {
@@ -74,7 +76,9 @@ export class PrismaFileRepoAdapter implements FileRepoPort {
   }
 
   async findByDocument(tenantId: string, documentId: string): Promise<FileEntity[]> {
-    if (isRestrictedDocumentId(documentId)) return [];
+    if (isRestrictedDocumentId(documentId)) {
+      return [];
+    }
     const rows = await this.prisma.file.findMany({ where: { tenantId, documentId } });
     return rows.map(mapFile);
   }

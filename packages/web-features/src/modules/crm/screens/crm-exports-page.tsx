@@ -61,7 +61,9 @@ function ExportsList() {
             className="w-full"
             value={object}
             onValueChange={(value) => {
-              if (objects.some((option) => option === value)) {setChosen(value as CrmRecordKind);}
+              if (objects.some((option) => option === value)) {
+                setChosen(value as CrmRecordKind);
+              }
             }}
             options={objects.map((value) => ({
               value,

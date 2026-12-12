@@ -3,16 +3,44 @@ import { defineConfig, type Connect, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { createBaseViteConfig } from "@corely/vite-config";
+import { officeLocales, officeService } from "./src/modules/office/office-content";
+import { officeEntries, renderOfficePage } from "./src/modules/office/render-office-page";
 
 const pages = [
   "index.html",
   "secondary-pages.html",
   "crm.html",
+  ...officeLocales.map((locale) => officeEntries[locale]),
   "guides/from-spreadsheets-to-connected-workflows.html",
   "guides/self-hosting-business-apps-checklist.html",
   "guides/customer-details-to-invoice-draft.html",
 ];
 const guidePages = new Set(pages.filter((page) => page.startsWith("guides/")));
+const staticRoutes = new Map<string, string>([
+  ["/crm", "/crm.html"],
+  ...officeLocales.map((locale): [string, string] => [
+    officeService.paths[locale],
+    `/${officeEntries[locale]}`,
+  ]),
+]);
+
+/** Renders the Corely Office pages from one shared template and copy source. */
+function officePages(): Plugin {
+  const entries = new Map(
+    officeLocales.map((locale) => [path.resolve(__dirname, officeEntries[locale]), locale])
+  );
+
+  return {
+    name: "corely-office-pages",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, context) {
+        const locale = entries.get(path.resolve(context.filename));
+        return locale ? renderOfficePage(locale) : html;
+      },
+    },
+  };
+}
 
 function homepageSections(): Plugin {
   const homepage = path.resolve(__dirname, "index.html");
@@ -55,11 +83,8 @@ function secondaryPagesFallback(): Plugin {
         ) {
           const guide = `${pathname.slice(1)}.html`;
           request.url =
-            pathname === "/crm"
-              ? "/crm.html"
-              : guidePages.has(guide)
-                ? `/${guide}`
-                : "/secondary-pages.html";
+            staticRoutes.get(pathname) ??
+            (guidePages.has(guide) ? `/${guide}` : "/secondary-pages.html");
         }
         next();
       });
@@ -76,7 +101,7 @@ function secondaryPagesFallback(): Plugin {
 export default defineConfig(() => {
   const baseConfig = createBaseViteConfig({
     port: 8081,
-    plugins: [react(), homepageSections(), secondaryPagesFallback()],
+    plugins: [react(), homepageSections(), officePages(), secondaryPagesFallback()],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
       "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),

@@ -57,8 +57,11 @@ function SearchContents() {
     setParams(
       (previous) => {
         const next = new URLSearchParams(previous);
-        if (value) {next.set(name, value);}
-        else {next.delete(name);}
+        if (value) {
+          next.set(name, value);
+        } else {
+          next.delete(name);
+        }
         return next;
       },
       { replace: true }

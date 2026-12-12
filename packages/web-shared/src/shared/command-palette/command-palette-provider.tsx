@@ -215,7 +215,9 @@ export const CommandPaletteProvider = ({
       group: section.group,
       commands: section.commands.map((entry) => entry.command),
     }));
-    if (dynamic.commands.length) {sections.push({ group: "CrmRecords", commands: dynamic.commands });}
+    if (dynamic.commands.length) {
+      sections.push({ group: "CrmRecords", commands: dynamic.commands });
+    }
     return sections;
   }, [commandSections, dynamic.commands]);
   useEffect(() => {
@@ -227,7 +229,9 @@ export const CommandPaletteProvider = ({
 
   const onCommandSelect = useCallback(
     async (command: Command) => {
-      if (running.current) {return;}
+      if (running.current) {
+        return;
+      }
       const token = ++execution.current;
       const scope = currentAuthority.current;
       const active = () => execution.current === token && currentAuthority.current === scope;
@@ -238,16 +242,24 @@ export const CommandPaletteProvider = ({
         await command.run({
           ...resolvedCommandContext,
           navigate: (to) => {
-            if (active()) {resolvedCommandContext.navigate(to);}
+            if (active()) {
+              resolvedCommandContext.navigate(to);
+            }
           },
           openExternal: (url) => {
-            if (active()) {resolvedCommandContext.openExternal(url);}
+            if (active()) {
+              resolvedCommandContext.openExternal(url);
+            }
           },
           closePalette: () => {
-            if (active()) {setIsOpen(false);}
+            if (active()) {
+              setIsOpen(false);
+            }
           },
         });
-        if (!active()) {return;}
+        if (!active()) {
+          return;
+        }
         if (command.persistRecent !== false) {
           recordUse(namespace, command.id);
           setRecentsState(loadRecents(namespace));

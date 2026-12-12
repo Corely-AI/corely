@@ -62,8 +62,9 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     });
 
     const currentPolicy = await this.policy.assert(ctx, input.mailboxId, "read");
-    if (currentPolicy.version !== policy.version)
-      {throw new ConflictError("Mailbox access changed; restart synchronization");}
+    if (currentPolicy.version !== policy.version) {
+      throw new ConflictError("Mailbox access changed; restart synchronization");
+    }
     const since = Math.max(
       ...[input.since, policy.syncSince].flatMap((date) => (date ? [Date.parse(date)] : [0]))
     );

@@ -65,48 +65,49 @@ describe("POST /expenses (API)", () => {
     const res = await request(server)
       .post("/expenses")
       .set("x-idempotency-key", "api-expense-1")
+      .set(HEADER_TENANT_ID, tenantId)
+      .set("x-user-id", userId)
       .send({
-        tenantId,
         merchant: "API Vendor",
         totalCents: 4200,
         currency: "USD",
         category: "Meals",
         issuedAt: new Date("2024-05-01").toISOString(),
-        createdByUserId: userId,
         idempotencyKey: "ignored-from-body",
       });
 
     expect([200, 201]).toContain(res.status);
     expect(res.body).toMatchObject({
       tenantId,
-      merchant: "API Vendor",
-      totalCents: 4200,
+      merchantName: "API Vendor",
+      totalAmountCents: 4200,
       currency: "USD",
       category: "Meals",
-      createdByUserId: userId,
     });
     expect(res.body.id).toBeDefined();
   });
 
   it("replays same idempotency key without duplicating rows", async () => {
     const payload = {
-      tenantId,
       merchant: "Repeat Vendor",
       totalCents: 999,
       currency: "USD",
       category: "Office",
       issuedAt: new Date("2024-06-10").toISOString(),
-      createdByUserId: userId,
       idempotencyKey: "repeat-key",
     };
 
     const first = await request(server)
       .post("/expenses")
       .set("x-idempotency-key", "repeat-key")
+      .set(HEADER_TENANT_ID, tenantId)
+      .set("x-user-id", userId)
       .send(payload);
     const second = await request(server)
       .post("/expenses")
       .set("x-idempotency-key", "repeat-key")
+      .set(HEADER_TENANT_ID, tenantId)
+      .set("x-user-id", userId)
       .send(payload);
 
     expect([200, 201]).toContain(first.status);
@@ -115,11 +116,12 @@ describe("POST /expenses (API)", () => {
   });
 
   it("rejects invalid payloads with 4xx", async () => {
-    const res = await request(server).post("/expenses").send({
-      tenantId,
-      merchant: "Missing totals",
-    });
+    const res = await request(server)
+      .post("/expenses")
+      .set(HEADER_TENANT_ID, tenantId)
+      .set("x-user-id", userId)
+      .send({ merchant: "Missing totals" });
 
-    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBe(400);
   });
 });

@@ -7,11 +7,20 @@
       "source": "/guides/time-tracking-and-invoicing-for-freelancers",
       "destination": "/blog/time-tracking-and-invoicing-for-freelancers",
       "permanent": false
-    }
+    },
+    { "source": "/office/", "destination": "/office", "permanent": true },
+    { "source": "/office.html", "destination": "/office", "permanent": true },
+    { "source": "/vi/corely-office/", "destination": "/vi/corely-office", "permanent": true },
+    { "source": "/vi/corely-office.html", "destination": "/vi/corely-office", "permanent": true },
+    { "source": "/de/corely-office/", "destination": "/de/corely-office", "permanent": true },
+    { "source": "/de/corely-office.html", "destination": "/de/corely-office", "permanent": true }
   ],
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/crm", "destination": "/crm.html" },
+    { "source": "/office", "destination": "/office.html" },
+    { "source": "/vi/corely-office", "destination": "/vi/corely-office.html" },
+    { "source": "/de/corely-office", "destination": "/de/corely-office.html" },
     { "source": "/web", "destination": "https://corely-web-builder.vercel.app/" },
     { "source": "/web/:match*", "destination": "https://corely-web-builder.vercel.app/" },
     { "source": "/assets/(.*)", "destination": "https://nails.corely.one/assets/$1" },

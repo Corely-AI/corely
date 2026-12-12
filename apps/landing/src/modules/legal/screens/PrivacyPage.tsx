@@ -20,11 +20,16 @@ export function PrivacyPage() {
             </p>
 
             <section className="space-y-2">
-              <h2 className="text-xl font-semibold">Email and workflow briefs</h2>
+              <h2 className="text-xl font-semibold">Email, WhatsApp and workflow briefs</h2>
               <p className="text-body text-muted-foreground">
                 If you email Corely, we use your email address and the information you share to
                 respond and follow up on your request. The workflow brief is generated in your
                 browser and saved to your device. You choose whether to share it.
+              </p>
+              <p className="text-body text-muted-foreground">
+                If you message Corely Office on WhatsApp, we use your phone number, name and message
+                to respond to your request. WhatsApp is operated by Meta, which processes those
+                messages under its own terms and privacy policy.
               </p>
             </section>
 

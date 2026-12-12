@@ -158,7 +158,9 @@ function QuestionField({
               name={question.key}
               value={option.value}
               onChange={(event) => {
-                if (event.currentTarget.checked) onChoice();
+                if (event.currentTarget.checked) {
+                  onChoice();
+                }
               }}
             />
             {option.labelResolved}

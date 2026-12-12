@@ -17,7 +17,10 @@ const { build } = await import(
 const result = await build({
   configFile: path.join(root, "apps/web/vite.config.ts"),
   plugins: [invoiceBundlePolicy()],
-  build: { write: false, rollupOptions: { input: path.join(root, "apps/web/src/modules/sso-invoice/main.tsx") } },
+  build: {
+    write: false,
+    rollupOptions: { input: path.join(root, "apps/web/src/modules/sso-invoice/main.tsx") },
+  },
 });
 const modules = new Set();
 for (const output of Array.isArray(result) ? result : [result]) {

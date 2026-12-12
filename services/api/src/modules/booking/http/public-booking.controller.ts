@@ -270,7 +270,9 @@ export class PublicBookingController {
     const pageData = await this.reader.resolvePageData(slug, ctx);
 
     const booking = await this.getBooking.execute(bookingId, ctx).catch((error: unknown) => {
-      if (error instanceof NotFoundException) {throw new NotFoundException("Booking not found");}
+      if (error instanceof NotFoundException) {
+        throw new NotFoundException("Booking not found");
+      }
       throw error;
     });
 

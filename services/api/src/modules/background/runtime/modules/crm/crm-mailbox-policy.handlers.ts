@@ -10,8 +10,9 @@ export class CrmMailboxPolicyRecordedHandler implements EventHandler {
       !event.tenantId ||
       event.eventType !== this.eventType ||
       !CrmMailboxPolicyFactSchema.safeParse(event.payload).success
-    )
-      {throw new InvalidPolicyFact("Invalid CRM mailbox policy fact");}
+    ) {
+      throw new InvalidPolicyFact("Invalid CRM mailbox policy fact");
+    }
     // Changing an access policy does not itself send mail or run a sequence.
   }
 }

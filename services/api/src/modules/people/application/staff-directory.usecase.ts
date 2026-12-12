@@ -217,8 +217,9 @@ export class StaffDirectoryUseCase {
             operation: kind,
             team: fields.team,
           });
-          if (message)
-            {throw new BadRequestException({ code: StaffProfilePolicyRejectedCode, message });}
+          if (message) {
+            throw new BadRequestException({ code: StaffProfilePolicyRejectedCode, message });
+          }
         }
         next =
           kind === "archive" && previous

@@ -45,21 +45,24 @@ export function RequestComposer({
       return;
     }
     const payload = JSON.stringify(parsed.data);
-    if (pending.current?.payload !== payload)
+    if (pending.current?.payload !== payload) {
       pending.current = { payload, key: crypto.randomUUID() };
+    }
     setBusy(true);
     setError("");
     try {
       const result = await create(parsed.data, pending.current.key);
       setSaved(result);
-      if (onEditFields) navigate("/sign/requests/" + result.requestId, { replace: true });
+      if (onEditFields) {
+        navigate("/sign/requests/" + result.requestId, { replace: true });
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t("sign.saveFailed"));
     } finally {
       setBusy(false);
     }
   }
-  if (saved)
+  if (saved) {
     return (
       <div role="status">
         <p>{t("sign.requestSaved")}</p>
@@ -68,7 +71,10 @@ export function RequestComposer({
         </a>
       </div>
     );
-  if (!open) return <Button onClick={() => setOpen(true)}>{t("sign.prepareRequest")}</Button>;
+  }
+  if (!open) {
+    return <Button onClick={() => setOpen(true)}>{t("sign.prepareRequest")}</Button>;
+  }
   return (
     <fieldset disabled={busy} className="grid gap-3">
       <legend className="font-semibold">{t("sign.prepareRequest")}</legend>
