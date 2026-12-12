@@ -110,8 +110,8 @@ Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
   and `expenses.claim-settings.changed`.
   Claim entries contain ids, version and status, not amounts, merchants or
   reasons. The settings entry contains the configured reviewers and amounts.
-- Outbox events `expenses.claim.submitted|recalled|withdrawn|approved|returned|rejected` have no
-  consumer yet, so nobody is notified.
+- Outbox events `expenses.claim.submitted|recalled|withdrawn|approved|returned|rejected` are
+  acknowledged, but nothing reacts to them yet, so nobody is notified.
 - Files are uploaded before the lock is taken. If the command then fails, the unregistered upload
   is not linked to any claim.
 
