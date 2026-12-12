@@ -35,7 +35,11 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
     );
   }
 
-  async create(hold: BookingHold, transaction?: TransactionContext): Promise<BookingHold> {
+  async create(
+    hold: BookingHold,
+    transaction?: TransactionContext,
+    visibility: "active" | "private-coaching" = "active"
+  ): Promise<BookingHold> {
     const write = async (tx: Prisma.TransactionClient) => {
       for (const resourceId of [...new Set(hold.resourceIds)].sort()) {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${hold.tenantId}:${resourceId}`}, 0))::text`;
@@ -76,7 +80,8 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
         tx,
         hold.tenantId,
         hold.workspaceId,
-        hold.serviceOfferingId
+        hold.serviceOfferingId,
+        visibility
       );
       return tx.bookingHold.create({
         data: {
@@ -107,8 +112,12 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
     return this.mapToDomain(created);
   }
 
-  async findById(id: string, tenantId: string): Promise<BookingHold | null> {
-    const row = await this.prisma.bookingHold.findUnique({
+  async findById(
+    id: string,
+    tenantId: string,
+    transaction?: TransactionContext
+  ): Promise<BookingHold | null> {
+    const row = await getPrismaClient(this.prisma, transaction).bookingHold.findUnique({
       where: { id, tenantId },
     });
     return row ? this.mapToDomain(row) : null;
@@ -123,6 +132,26 @@ export class PrismaHoldRepoAdapter implements HoldRepositoryPort {
       },
     });
     return this.mapToDomain(updated);
+  }
+
+  async hasActiveForService(
+    tenantId: string,
+    workspaceId: string,
+    serviceId: string,
+    now: Date,
+    transaction: TransactionContext
+  ): Promise<boolean> {
+    const hold = await getPrismaClient(this.prisma, transaction).bookingHold.findFirst({
+      where: {
+        tenantId,
+        workspaceId,
+        serviceOfferingId: serviceId,
+        status: "ACTIVE",
+        expiresAt: { gt: now },
+      },
+      select: { id: true },
+    });
+    return Boolean(hold);
   }
 
   async hasActiveOverlap(

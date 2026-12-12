@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { type FileRepoPort } from "@corely/kernel";
+import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
+import type { FileRepoPort, TransactionContext } from "@corely/kernel";
 import { isRestrictedDocumentId, FileEntity, type FileKind } from "@corely/domain";
 
 const mapFile = (row: any): FileEntity =>
@@ -23,10 +24,10 @@ const mapFile = (row: any): FileEntity =>
 export class PrismaFileRepoAdapter implements FileRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(file: FileEntity): Promise<void> {
+  async create(file: FileEntity, tx?: TransactionContext): Promise<void> {
     if (isRestrictedDocumentId(file.id) || isRestrictedDocumentId(file.documentId))
       throw new Error("Restricted document");
-    await this.prisma.file.create({
+    await getPrismaClient(this.prisma, tx).file.create({
       data: {
         id: file.id,
         tenantId: file.tenantId,

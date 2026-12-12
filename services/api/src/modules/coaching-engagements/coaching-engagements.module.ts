@@ -1,3 +1,7 @@
+import { CoachingBookingHolds } from "../booking/public";
+import { CoachingPrepQueueQuery } from "./infrastructure/prisma-coaching-prep-queue.query";
+import { PaidCoachingPrepAccess } from "./application/paid-coaching-prep-access";
+import { CoachingBookingPaymentStore } from "./infrastructure/persist/coaching-booking-payment.store";
 import { paymentProviders } from "./coaching-payment.providers";
 import { sessionProviders } from "./coaching-session.providers";
 import { PublicCoachingScopeQuery } from "./application/ports/public-coaching-scope-query.port";
@@ -22,6 +26,7 @@ import {
 } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { KernelModule } from "../../shared/kernel/kernel.module";
+import { EmailSenderModule } from "../../shared/email/email-sender.module";
 import { IdentityModule } from "../identity/identity.module";
 import { PartyModule } from "../party/party.module";
 import {
@@ -65,15 +70,30 @@ import { CoachingEngagementsController } from "./http/coaching-engagements.contr
 import { CoachingEngagementsPublicController } from "./http/coaching-engagements-public.controller";
 import { CoachingEngagementsWebhookController } from "./http/coaching-engagements-webhook.controller";
 import { SignModule } from "../sign/public";
+import { CoachingSignedAgreement } from "./application/coaching-signed-agreement";
+import { PaidCoachingBookingResolution } from "./application/paid-coaching-booking-resolution";
 import { NativeCoachingAgreements } from "./application/native-agreements";
 import { NativeAgreementsController } from "./http/native-agreements.controller";
 import { CoachingOffersController } from "./http/coaching-offers.controller";
+import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
+import { BookingModule } from "../booking";
+import { PaidCoachingBookingController } from "./http/paid-coaching-booking.controller";
+import { CoachingClientVerification } from "./application/coaching-client-verification";
+import { StartPaidBookingCheckoutUseCase } from "./application/use-cases/start-paid-booking-checkout.usecase";
+import { CoachingClientHistoryController } from "./http/coaching-client-history.controller";
+import { PrismaCoachingClientHistoryAdapter } from "./infrastructure/persist/prisma-coaching-client-history.adapter";
+import { GetCoachingClientHistoryUseCase } from "./application/use-cases/get-coaching-client-history.usecase";
+import { ClientDocumentBundle } from "./application/client-document-bundle";
+import { ClientDocumentGrantStore } from "./infrastructure/persist/client-document-grant.store";
+import { ClientDocumentBundleController } from "./http/client-document-bundle.controller";
 
 @Module({
   imports: [
+    BookingModule,
     SignModule,
     DataModule,
     KernelModule,
+    EmailSenderModule,
     forwardRef(() => IdentityModule),
     forwardRef(() => PartyModule),
     forwardRef(() => DocumentsModule),
@@ -81,6 +101,9 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
     forwardRef(() => PlatformModule),
   ],
   controllers: [
+    PaidCoachingBookingController,
+    CoachingClientHistoryController,
+    ClientDocumentBundleController,
     NativeAgreementsController,
     CoachingOffersController,
     CoachingEngagementsController,
@@ -88,8 +111,39 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
     CoachingEngagementsWebhookController,
   ],
   providers: [
+    CoachingPrepQueueQuery,
+    CoachingBookingPaymentStore,
+    CoachingClientVerification,
+    StartPaidBookingCheckoutUseCase,
+    PrismaCoachingClientHistoryAdapter,
+    {
+      provide: GetCoachingClientHistoryUseCase,
+      useFactory: (repository: PrismaCoachingClientHistoryAdapter, clock: ClockPort) =>
+        new GetCoachingClientHistoryUseCase(repository, clock),
+      inject: [PrismaCoachingClientHistoryAdapter, CLOCK_PORT_TOKEN],
+    },
+    ClientDocumentBundle,
+    ClientDocumentGrantStore,
     { provide: PublicCoachingScopeQuery, useClass: PrismaPublicCoachingScopeQuery },
     NativeCoachingAgreements,
+    CoachingSignedAgreement,
+    PaidCoachingBookingResolution,
+    CoachingBookingCheckoutStore,
+    {
+      provide: PaidCoachingPrepAccess,
+      useFactory: (
+        checkouts: CoachingBookingCheckoutStore,
+        bookings: CoachingBookingHolds,
+        repository: PrismaCoachingEngagementRepositoryAdapter,
+        artifacts: CoachingArtifactService
+      ) => new PaidCoachingPrepAccess(checkouts, bookings, repository, artifacts),
+      inject: [
+        CoachingBookingCheckoutStore,
+        CoachingBookingHolds,
+        PrismaCoachingEngagementRepositoryAdapter,
+        CoachingArtifactService,
+      ],
+    },
     NestLoggerAdapter,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,
@@ -415,7 +469,12 @@ import { CoachingOffersController } from "./http/coaching-offers.controller";
     },
   ],
   exports: [
+    CoachingPrepQueueQuery,
     NativeCoachingAgreements,
+    CoachingSignedAgreement,
+    PaidCoachingBookingResolution,
+    CoachingBookingCheckoutStore,
+    PaidCoachingPrepAccess,
     CoachingEngagementsApplication,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,

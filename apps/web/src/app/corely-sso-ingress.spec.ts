@@ -121,6 +121,37 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(response?.body).toBeNull();
   });
 
+  it("routes CLI CRM traffic to the existing import controller with workspace selectors", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const operation = "crm-import-" + "a".repeat(32) + "/rows?offset=50";
+    const fetchUpstream = vi.fn(async (url: URL, options: RequestInit) => {
+      expect(url.href).toBe(`https://api.corely.one/crm/imports/${operation}`);
+      const headers = new Headers(options.headers);
+      expect(headers.get("authorization")).toBe("Bearer cli-fixture");
+      expect(headers.get("x-tenant-id")).toBe("test-tenant");
+      expect(headers.get("x-workspace-id")).toBe("test-workspace");
+      expect(headers.get("cookie")).toBeNull();
+      expect(headers.get("x-corely-sso-proxy-key")).toBe(proxyKey);
+      return Response.json({ items: [], nextOffset: null });
+    });
+    vi.stubGlobal("fetch", fetchUpstream);
+
+    const response = await middleware(
+      new Request(`${origin}/sso/cli/crm/imports/${operation}`, {
+        headers: {
+          authorization: "Bearer cli-fixture",
+          "x-tenant-id": "test-tenant",
+          "x-workspace-id": "test-workspace",
+          "x-corely-sso-proxy-key": "caller-controlled",
+          cookie: "test-cookie=browser-session",
+        },
+      })
+    );
+    expect(fetchUpstream).toHaveBeenCalledOnce();
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("keeps unrelated routes and hosts outside the privileged ingress", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const fetchUpstream = vi.fn();

@@ -10,6 +10,7 @@ import {
 import metadata from "../package.json";
 import { runAgentCommand } from "./agent-commands";
 import { authorizeInBrowser } from "./browser-login";
+import { parseCrmImportCommand, runCrmImportCommand } from "./crm-import-commands";
 import { CliError } from "./errors";
 
 const help = `Corely CLI
@@ -19,6 +20,14 @@ Commands
   corely auth logout [--json]
   corely workspaces list [--json]
   corely whoami [--workspace <id-or-slug>] [--json]
+
+CRM import (each command requires --workspace <id-or-slug> and supports --json)
+  corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
+  corely crm imports list
+  corely crm imports preview <id> [--mapping <json-file>]
+  corely crm imports status <id>
+  corely crm imports rows <id> [--offset <n>]
+  corely crm imports apply <id> --preview-version <n> --yes
 
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
@@ -157,6 +166,13 @@ async function run() {
       fingerprint: { type: "string" },
       operation: { type: "string", multiple: true },
       minutes: { type: "string" },
+      destination: { type: "string" },
+      delimiter: { type: "string" },
+      mapping: { type: "string" },
+      offset: { type: "string" },
+      "preview-version": { type: "string" },
+      "upload-key": { type: "string" },
+      yes: { type: "boolean" },
     },
   });
   const command = positionals.join(" ");
@@ -186,10 +202,11 @@ async function run() {
     emit(result, JSON.stringify(result, null, 2));
     return;
   }
-  if (!["auth login", "auth logout", "whoami", "workspaces list"].includes(command)) {
+  const crm = positionals[0] === "crm" ? parseCrmImportCommand(positionals, values) : undefined;
+  if (!crm && !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
   }
-  if (values.workspace !== undefined && command !== "whoami") {
+  if (!crm && values.workspace !== undefined && command !== "whoami") {
     throw new CliError("USAGE", "--workspace is supported by whoami.");
   }
   if (command === "auth login" && (json || !process.stdin.isTTY || !process.stderr.isTTY)) {
@@ -246,6 +263,19 @@ async function run() {
     return;
   }
   const workspace = selectWorkspace(account.workspaces, values.workspace);
+  if (crm) {
+    const result = await runCrmImportCommand(crm, values, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
+    emit(scoped, JSON.stringify(scoped, null, 2));
+    return;
+  }
   emit(
     {
       user: { id: account.userId, email: account.email, name: account.name },

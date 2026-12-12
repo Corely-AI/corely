@@ -67,7 +67,28 @@ export class LegacyPublicBookingAvailabilityUseCase {
 
   async execute(parsed: PublicBookingAvailabilityInput, scope: StudioScope, timezone: string) {
     const service = await this.publicService(scope, parsed.serviceId);
+    return this.calculate(parsed, scope, timezone, service);
+  }
 
+  async forPaidService(
+    parsed: PublicBookingAvailabilityInput,
+    scope: StudioScope,
+    timezone: string,
+    resourceId: string
+  ) {
+    const service = await this.serviceRepo.findById(parsed.serviceId, scope.tenantId);
+    if (!service || service.isActive || service.workspaceId !== scope.workspaceId) {
+      throw new NotFoundException("Service not found");
+    }
+    return this.calculate({ ...parsed, staffId: resourceId }, scope, timezone, service);
+  }
+
+  private async calculate(
+    parsed: PublicBookingAvailabilityInput,
+    scope: StudioScope,
+    timezone: string,
+    service: ServiceOffering
+  ) {
     const from = new Date(parsed.from);
     const to = new Date(parsed.to);
 

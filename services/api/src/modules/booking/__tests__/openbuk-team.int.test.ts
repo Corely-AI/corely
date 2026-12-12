@@ -11,6 +11,7 @@ import type { OpenBukTeamUpdate } from "@corely/contracts";
 import type { UseCaseContext } from "@corely/kernel";
 import { OpenBukStudioUseCase } from "../application/use-cases/openbuk-studio.usecase";
 import { PrismaOpenBukRepositoryAdapter } from "../infrastructure/adapters/prisma-openbuk-repository.adapter";
+import { PaidCoachingPolicyStore } from "../infrastructure/adapters/paid-coaching-policy.store";
 import { studioFixture } from "./openbuk-fixtures";
 
 const url = process.env.OPENBUK_TEST_DATABASE_URL;
@@ -185,5 +186,91 @@ describe.skipIf(!enabled)("OpenBuk team booking", () => {
       staffName: "Sofia",
       priceCents: 2000,
     });
+  });
+  it("keeps configured coaching private and positively priced across studio and team writes", async () => {
+    const teamContext = { ...ctx, workspaceId: randomUUID() };
+    const workspaceId = teamContext.workspaceId;
+    const studioScope = { tenantId, workspaceId };
+    const { serviceId: _serviceId, staffId: _staffId, slug: _slug, ...setup } = studioFixture();
+    const { studio } = await app.configure(setup, teamContext);
+    const secondaryService = randomUUID();
+    const primary = {
+      id: studio.serviceId,
+      serviceName: studio.serviceName,
+      active: false,
+      staffIds: [studio.staffId],
+      durationMinutes: 45,
+      priceCents: 3500,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 15,
+    };
+    const secondary = { ...primary, id: secondaryService, serviceName: "Private coaching" };
+    const staff = [{ id: studio.staffId, staffName: studio.staffName, active: true }];
+    const initial = await app.saveTeam(
+      {
+        revision: null,
+        updateId: randomUUID(),
+        staff,
+        services: [primary, { ...secondary, create: true }],
+      },
+      teamContext
+    );
+    const policy = {
+      resourceId: studio.staffId,
+      signTemplateId: randomUUID(),
+      signTemplateRevision: 1,
+      signRoleId: "client",
+      signConsent: "I agree.",
+      signatureDeadlineMinutesBeforeStart: 1440,
+      refundPolicy: "FULL_REFUND" as const,
+      autoSendAfterPayment: false,
+      approvedByUserId: "owner",
+      coachUserId: "owner",
+    };
+    const policies = new PaidCoachingPolicyStore(new PrismaExtKvAdapter(prisma));
+    await new PrismaUnitOfWork(prisma).withinTransaction(async (tx) => {
+      for (const serviceId of [studio.serviceId, secondaryService]) {
+        await policies.set(tenantId, workspaceId, serviceId, policy, tx);
+      }
+    });
+    const team = { revision: initial.team.revision, staff };
+
+    await expect(
+      app.saveTeam(
+        { ...team, updateId: randomUUID(), services: [{ ...primary, active: true }, secondary] },
+        teamContext
+      )
+    ).rejects.toThrow("stay private");
+    await expect(
+      app.saveTeam(
+        { ...team, updateId: randomUUID(), services: [primary, { ...secondary, active: true }] },
+        teamContext
+      )
+    ).rejects.toThrow("stay private");
+    await expect(
+      app.saveTeam(
+        { ...team, updateId: randomUUID(), services: [primary, { ...secondary, priceCents: 0 }] },
+        teamContext
+      )
+    ).rejects.toThrow("positive price");
+    await expect(app.configure({ ...setup, priceCents: 0 }, teamContext)).rejects.toThrow(
+      "positive price"
+    );
+
+    expect(await repo.team(studioScope, new Date())).toMatchObject({ revision: team.revision });
+    await app.saveTeam(
+      { ...team, updateId: randomUUID(), services: [primary, { ...secondary, priceCents: 4800 }] },
+      teamContext
+    );
+    await app.configure({ ...setup, priceCents: 5500 }, teamContext);
+    const rows = await prisma.bookingServiceOffering.findMany({ where: studioScope });
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: studio.serviceId, isActive: false, priceCents: 5500 }),
+        expect.objectContaining({ id: secondaryService, isActive: false, priceCents: 4800 }),
+      ])
+    );
+    const catalog = await repo.publicCatalog(studioScope);
+    expect(catalog?.services ?? []).toHaveLength(0);
   });
 });

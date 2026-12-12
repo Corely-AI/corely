@@ -23,6 +23,7 @@ import { toCoachingPaymentDto } from "../mappers/coaching-dto.mapper";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 import { type CoachingPaymentProviderRegistryPort } from "../ports/coaching-payment-provider.port";
 import { createCoachingPaymentSession } from "./coaching-payment-session.helpers";
+import type { CoachingBookingCheckoutStore } from "../../infrastructure/persist/coaching-booking-checkout.store";
 
 export class CreateCoachingCheckoutSessionUseCase extends BaseUseCase<
   CreateCoachingCheckoutSessionInput,
@@ -32,6 +33,7 @@ export class CreateCoachingCheckoutSessionUseCase extends BaseUseCase<
     private readonly deps: {
       logger: LoggerPort;
       repo: CoachingEngagementRepositoryPort;
+      checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">;
       paymentProviders: CoachingPaymentProviderRegistryPort;
       customerQuery: CustomerQueryPort;
       idGenerator: IdGeneratorPort;
@@ -60,6 +62,15 @@ export class CreateCoachingCheckoutSessionUseCase extends BaseUseCase<
     }
     if (!canManageEngagement(engagement, { userId: ctx.userId, roles: ctx.roles })) {
       return err(new ForbiddenError("Not authorized to manage this engagement"));
+    }
+    if (
+      await this.deps.checkouts.getByEngagement({
+        tenantId: ctx.tenantId,
+        workspaceId: ctx.workspaceId,
+        engagementId: engagement.id,
+      })
+    ) {
+      return err(new ConflictError("Use the Booking checkout link for this coaching session"));
     }
     if (!engagement.offer.paymentRequired) {
       return err(new ConflictError("This engagement does not require payment"));

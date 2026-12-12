@@ -49,6 +49,17 @@ export class PrismaSignDraftRepository extends SignDraftRepository {
       ORDER BY "templateId", "revision" DESC LIMIT 26`;
     return SignDraftSummarySchema.array().parse(rows);
   }
+  async publishedVersions(scope: SignScope, templateIds: string[]) {
+    const rows = await this.db.signTemplateRevision.findMany({
+      where: { ...scope, templateId: { in: templateIds }, publication: { isNot: null } },
+      select: { templateId: true, revision: true, title: true, archived: true, layout: true },
+      orderBy: [{ templateId: "asc" }, { revision: "desc" }],
+    });
+    return rows.map(({ layout, ...version }) => ({
+      ...version,
+      layout: SignLayoutSchema.parse(layout),
+    }));
+  }
   async version(scope: SignScope, templateId: string, revision: number, tx?: TransactionContext) {
     const row = await getPrismaClient(this.db, tx).signTemplateRevision.findUnique({
       where: { tenantId_workspaceId_templateId_revision: { ...scope, templateId, revision } },

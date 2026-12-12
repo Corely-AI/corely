@@ -11,6 +11,7 @@ import {
   type IdempotencyPort,
   type LoggerPort,
   type OutboxPort,
+  type TransactionContext,
   type Result,
   type UnitOfWorkPort,
   type UseCaseContext,
@@ -61,7 +62,8 @@ export class BookCoachingEngagementUseCase extends BaseUseCase<
 
   protected async handle(
     input: BookCoachingEngagementInput,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    bookingTransaction?: TransactionContext
   ): Promise<Result<BookCoachingEngagementOutput, UseCaseError>> {
     if (!ctx.tenantId || !ctx.workspaceId) {
       return err(new ValidationError("tenantId and workspaceId are required"));
@@ -85,22 +87,24 @@ export class BookCoachingEngagementUseCase extends BaseUseCase<
       sessionEndAt.getTime() + input.offer.bookingRules.bufferAfterMinutes * 60 * 1000
     );
 
-    const [hasSessionConflict, hasHoldConflict] = await Promise.all([
-      this.deps.repo.hasCoachSessionConflict(
-        ctx.tenantId,
-        input.coachUserId,
-        bufferedStartAt,
-        bufferedEndAt
-      ),
-      this.deps.repo.hasActiveHoldConflict(
+    const hasSessionConflict = await this.deps.repo.hasCoachSessionConflict(
+      ctx.tenantId,
+      input.coachUserId,
+      bufferedStartAt,
+      bufferedEndAt,
+      undefined,
+      bookingTransaction
+    );
+    const hasHoldConflict =
+      !bookingTransaction &&
+      (await this.deps.repo.hasActiveHoldConflict(
         ctx.tenantId,
         input.coachUserId,
         bufferedStartAt,
         bufferedEndAt,
         now,
         input.bookingHoldId ? { excludeHoldId: input.bookingHoldId } : undefined
-      ),
-    ]);
+      ));
     if (hasSessionConflict || hasHoldConflict) {
       return err(new ValidationError("Selected slot is no longer available"));
     }
@@ -185,7 +189,7 @@ export class BookCoachingEngagementUseCase extends BaseUseCase<
       updatedAt: now,
     };
 
-    await this.uow!.withinTransaction(async (tx) => {
+    const persist = async (tx: TransactionContext) => {
       await this.deps.repo.createOffer(offer, tx);
       await this.deps.repo.createEngagement(engagement, tx);
       await this.deps.repo.createSession(session, tx);
@@ -224,24 +228,39 @@ export class BookCoachingEngagementUseCase extends BaseUseCase<
         },
         tx
       );
-      await this.deps.outbox.enqueue(
-        {
-          tenantId: ctx.tenantId!,
-          eventType: COACHING_EVENTS.BOOKING_REQUESTED,
-          correlationId: ctx.correlationId,
-          payload: {
-            workspaceId: ctx.workspaceId!,
-            engagementId: engagement.id,
-            sessionId: session.id,
+      if (!bookingTransaction) {
+        await this.deps.outbox.enqueue(
+          {
+            tenantId: ctx.tenantId!,
+            eventType: COACHING_EVENTS.BOOKING_REQUESTED,
+            correlationId: ctx.correlationId,
+            payload: {
+              workspaceId: ctx.workspaceId!,
+              engagementId: engagement.id,
+              sessionId: session.id,
+            },
           },
-        },
-        tx
-      );
-    });
+          tx
+        );
+      }
+    };
+    if (bookingTransaction) {
+      await persist(bookingTransaction);
+    } else {
+      await this.uow!.withinTransaction(persist);
+    }
 
     return ok({
       engagement: toCoachingEngagementDto(engagement, offer),
       session: toCoachingSessionDto(session),
     });
+  }
+
+  bookAgainstBookingHold(
+    input: BookCoachingEngagementInput,
+    ctx: UseCaseContext,
+    transaction: TransactionContext
+  ) {
+    return this.handle(input, ctx, transaction);
   }
 }

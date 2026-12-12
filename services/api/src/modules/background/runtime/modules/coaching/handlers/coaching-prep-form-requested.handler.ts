@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { CoachingBookingCheckoutStore } from "../../../../../coaching-engagements/public";
 import { Injectable } from "@nestjs/common";
 import { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
 import { COACHING_EVENTS, type CoachingPrepFormRequestedEvent } from "@corely/contracts";
@@ -11,10 +13,62 @@ export class CoachingPrepFormRequestedHandler implements EventHandler {
 
   async handle(event: OutboxEvent): Promise<void> {
     const payload = event.payload as CoachingPrepFormRequestedEvent;
-    await this.prepDispatch.dispatchIfDue({
+    await this.prepDispatch.dispatchScheduled({
       tenantId: event.tenantId,
       workspaceId: payload.workspaceId,
       sessionId: payload.sessionId,
     });
+  }
+}
+
+@Injectable()
+export class PaidCoachingPreparationConfirmedHandler implements EventHandler {
+  readonly eventType = "coaching.booking.confirmed.v1";
+
+  constructor(private readonly prepDispatch: PrepFormDispatchService) {}
+
+  async handle(event: OutboxEvent): Promise<void> {
+    const payload = z
+      .object({
+        workspaceId: z.string().min(1),
+        sessionId: z.string().min(1).nullable(),
+        prepScheduled: z.boolean().optional(),
+      })
+      .parse(event.payload);
+    if (payload.prepScheduled || !payload.sessionId) {
+      return;
+    }
+    await this.prepDispatch.dispatchScheduled({
+      tenantId: event.tenantId,
+      workspaceId: payload.workspaceId,
+      sessionId: payload.sessionId,
+    });
+  }
+}
+
+@Injectable()
+export class PaidCoachingPreparationRescheduledHandler implements EventHandler {
+  readonly eventType = "booking.rescheduled";
+
+  constructor(
+    private readonly checkouts: CoachingBookingCheckoutStore,
+    private readonly prepDispatch: PrepFormDispatchService
+  ) {}
+
+  async handle(event: OutboxEvent): Promise<void> {
+    const payload = z
+      .object({
+        workspaceId: z.string().min(1).nullable(),
+        bookingId: z.string().min(1),
+      })
+      .parse(event.payload);
+    if (!payload.workspaceId) {
+      return;
+    }
+    const scope = { tenantId: event.tenantId, workspaceId: payload.workspaceId };
+    const preparation = await this.checkouts.preparationForBooking(scope, payload.bookingId);
+    if (preparation) {
+      await this.prepDispatch.dispatchScheduled({ ...scope, sessionId: preparation.sessionId });
+    }
   }
 }

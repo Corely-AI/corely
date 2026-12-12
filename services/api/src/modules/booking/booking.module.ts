@@ -1,6 +1,17 @@
 import { OpenBukTimezone } from "./application/use-cases/openbuk-timezone.usecase";
 import { AppointmentBillingSource } from "./application/use-cases/appointment-billing-source.usecase";
 import { BookingSourceAccess } from "./application/use-cases/booking-source-access.usecase";
+import { SignModule } from "../sign/public";
+import {
+  GetPaidCoachingServiceUseCase,
+  ManagePaidCoachingServiceUseCase,
+} from "./application/use-cases/paid-coaching-service.usecase";
+import { PaidCoachingPolicyStore } from "./infrastructure/adapters/paid-coaching-policy.store";
+import {
+  PAID_COACHING_POLICY_STORE,
+  type PaidCoachingPolicyPort,
+} from "./application/ports/paid-coaching-policy.port";
+import { PaidCoachingServiceController } from "./http/paid-coaching-service.controller";
 import { PlatformModule } from "../platform/platform.module";
 import { PeopleModule } from "../people/people.module";
 import { BookingStaffConstraintAdapter } from "./infrastructure/adapters/booking-staff-constraint.adapter";
@@ -59,10 +70,14 @@ import {
   BOOKING_REPOSITORY,
   HOLD_REPOSITORY,
   AVAILABILITY_RULE_REPOSITORY,
+  type BookingRepositoryPort,
+  type ServiceRepositoryPort,
 } from "./application/ports/booking-repo.ports";
 import { BOOKING_NOTIFICATION_PORT } from "./application/ports/booking-notification.port";
 import {
   AUDIT_PORT,
+  type AuditPort,
+  type UnitOfWorkPort,
   OUTBOX_PORT,
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
   ID_GENERATOR_TOKEN,
@@ -94,6 +109,7 @@ import { GetAvailabilityUseCase } from "./application/use-cases/get-availability
 
 import { BOOKING_POLICIES } from "./application/booking-policy";
 import { bookingPolicies } from "./booking-extensions";
+import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking-holds";
 
 @Module({
   imports: [
@@ -106,6 +122,7 @@ import { bookingPolicies } from "./booking-extensions";
     IdentityModule,
     CrmModule,
     PlatformModule,
+    SignModule,
   ],
   controllers: [
     OpenBukAdminController,
@@ -114,12 +131,17 @@ import { bookingPolicies } from "./booking-extensions";
     OpenBukManagementController,
     BookingResourceController,
     BookingServiceController,
+    PaidCoachingServiceController,
     BookingController,
     BookingAvailabilityController,
     PublicBookingController,
   ],
   providers: [
+    CoachingBookingHolds,
     BookingSourceAccess,
+    GetPaidCoachingServiceUseCase,
+    ManagePaidCoachingServiceUseCase,
+    { provide: PAID_COACHING_POLICY_STORE, useClass: PaidCoachingPolicyStore },
     AppointmentBillingSource,
     { provide: BOOKING_POLICIES, useValue: bookingPolicies },
     BookingStaffConstraintAdapter,
@@ -147,7 +169,8 @@ import { bookingPolicies } from "./booking-extensions";
     { provide: RESOURCE_REPOSITORY, useClass: PrismaResourceRepoAdapter },
     { provide: SERVICE_REPOSITORY, useClass: PrismaServiceRepoAdapter },
     { provide: BOOKING_REPOSITORY, useClass: PrismaBookingRepoAdapter },
-    { provide: HOLD_REPOSITORY, useClass: PrismaHoldRepoAdapter },
+    PrismaHoldRepoAdapter,
+    { provide: HOLD_REPOSITORY, useExisting: PrismaHoldRepoAdapter },
     { provide: AVAILABILITY_RULE_REPOSITORY, useClass: PrismaAvailabilityRuleRepoAdapter },
     {
       provide: BOOKING_NOTIFICATION_PORT,
@@ -216,8 +239,22 @@ import { bookingPolicies } from "./booking-extensions";
     },
     {
       provide: UpdateServiceOfferingUseCase,
-      useFactory: (repo, audit) => new UpdateServiceOfferingUseCase(repo, audit),
-      inject: [SERVICE_REPOSITORY, AUDIT_PORT],
+      useFactory: (
+        repo: ServiceRepositoryPort,
+        audit: AuditPort,
+        bookings: BookingRepositoryPort,
+        policies: PaidCoachingPolicyPort,
+        uow: UnitOfWorkPort,
+        access: BookingSourceAccess
+      ) => new UpdateServiceOfferingUseCase(repo, audit, bookings, policies, uow, access),
+      inject: [
+        SERVICE_REPOSITORY,
+        AUDIT_PORT,
+        BOOKING_REPOSITORY,
+        PAID_COACHING_POLICY_STORE,
+        UNIT_OF_WORK,
+        BookingSourceAccess,
+      ],
     },
     {
       provide: ListServiceOfferingsUseCase,
@@ -231,8 +268,20 @@ import { bookingPolicies } from "./booking-extensions";
     },
     {
       provide: DeleteServiceOfferingUseCase,
-      useFactory: (repo, audit) => new DeleteServiceOfferingUseCase(repo, audit),
-      inject: [SERVICE_REPOSITORY, AUDIT_PORT],
+      useFactory: (
+        repo: ServiceRepositoryPort,
+        audit: AuditPort,
+        bookings: BookingRepositoryPort,
+        policies: PaidCoachingPolicyPort,
+        uow: UnitOfWorkPort
+      ) => new DeleteServiceOfferingUseCase(repo, audit, bookings, policies, uow),
+      inject: [
+        SERVICE_REPOSITORY,
+        AUDIT_PORT,
+        BOOKING_REPOSITORY,
+        PAID_COACHING_POLICY_STORE,
+        UNIT_OF_WORK,
+      ],
     },
 
     // Booking Use Cases
@@ -337,6 +386,10 @@ import { bookingPolicies } from "./booking-extensions";
     },
   ],
   exports: [
+    GetPaidCoachingServiceUseCase,
+    CoachingBookingHolds,
+    LegacyPublicBookingAvailabilityUseCase,
+    CreateBookingUseCase,
     AppointmentBillingSource,
     OpenBukAppointmentChangeUseCase,
     OpenBukTimezone,

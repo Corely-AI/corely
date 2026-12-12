@@ -433,15 +433,15 @@ export class EnvService {
   get WEB_BASE_URL(): string | undefined {
     return this.config.WEB_BASE_URL;
   }
-
+  get COACHING_PAID_BOOKING_ENABLED(): boolean {
+    return this.config.COACHING_PAID_BOOKING_ENABLED;
+  }
   get PASSWORD_RESET_TOKEN_TTL_MINUTES(): number {
     return this.config.PASSWORD_RESET_TOKEN_TTL_MINUTES;
   }
-
   get CORELY_PROXY_KEY_APP(): string | undefined {
     return this.config.CORELY_PROXY_KEY_APP;
   }
-
   get CORELY_PROXY_KEY_POS(): string | undefined {
     return this.config.CORELY_PROXY_KEY_POS;
   }

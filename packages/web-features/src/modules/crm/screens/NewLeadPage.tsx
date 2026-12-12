@@ -1,8 +1,9 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react"; // Import ArrowLeft
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import {
   Button,
@@ -20,6 +21,7 @@ import { toast } from "sonner"; // Use sonner consistently
 export default function NewLeadPage() {
   const uiCopy = useUiCopy("ui.crm-newleadpage");
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [formData, setFormData] = useState({
     firstName: "",
@@ -54,15 +56,28 @@ export default function NewLeadPage() {
   };
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in max-w-2xl mx-auto">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/crm/leads")}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <h1 className="text-h2" data-testid="crm-lead-form-header">
-          {uiCopy("new-lead")}
-        </h1>
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={uiCopy("new-lead")}
+        titleTestId="crm-lead-form-header"
+        back={{ to: "/crm/leads", label: t("common.back") }}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link to="/crm/leads">{t("common.cancel")}</Link>
+            </Button>
+            <Button
+              type="submit"
+              form="crm-lead-form"
+              variant="accent"
+              disabled={createMutation.isPending}
+              data-testid="crm-lead-save"
+            >
+              {createMutation.isPending ? uiCopy("creating") : uiCopy("create-lead")}
+            </Button>
+          </>
+        }
+      />
 
       <Card>
         <CardHeader>
@@ -70,8 +85,13 @@ export default function NewLeadPage() {
           <CardDescription>{uiCopy("enter-the-information-for")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4" data-testid="crm-lead-form">
-            <div className="grid grid-cols-2 gap-4">
+          <form
+            id="crm-lead-form"
+            onSubmit={handleSubmit}
+            className="space-y-4"
+            data-testid="crm-lead-form"
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="firstName">{uiCopy("first-name")}</Label>
                 <Input
@@ -107,7 +127,7 @@ export default function NewLeadPage() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="email">{uiCopy("email")}</Label>
                 <Input
@@ -142,15 +162,9 @@ export default function NewLeadPage() {
                 data-testid="crm-lead-notes"
               />
             </div>
-
-            <div className="flex justify-end pt-4">
-              <Button type="submit" disabled={createMutation.isPending} data-testid="crm-lead-save">
-                {createMutation.isPending ? uiCopy("creating") : uiCopy("create-lead")}
-              </Button>
-            </div>
           </form>
         </CardContent>
       </Card>
-    </div>
+    </PageLayout>
   );
 }

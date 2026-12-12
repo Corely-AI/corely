@@ -1,10 +1,11 @@
-import { useState, useRef } from "react";
+import { useId, useState, useRef } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
 import type { PartyDto, PartyKind, UpdateCustomerInput } from "@corely/contracts";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
@@ -19,14 +20,18 @@ export function CrmIdentityForm({ kind }: { kind: PartyKind }) {
     meta: { persist: false },
   });
   if (id && query.isPending) {
-    return <LoadingSkeleton variant="form" label={t("common.loading")} />;
+    return (
+      <PageLayout>
+        <LoadingSkeleton variant="form" withHeading label={t("common.loading")} />
+      </PageLayout>
+    );
   }
   if (id && (!query.data || query.isError)) {
     return (
-      <div className="p-6" role="alert">
+      <PageLayout role="alert">
         {t("common.error")}
         <Button onClick={() => void query.refetch()}>{t("common.retry")}</Button>
-      </div>
+      </PageLayout>
     );
   }
   if (
@@ -37,11 +42,11 @@ export function CrmIdentityForm({ kind }: { kind: PartyKind }) {
     return <Navigate to={`/crm/companies/${encodeURIComponent(query.data.id)}/edit`} replace />;
   }
   if (query.data && query.data.kind !== kind) {
-    return <p className="p-6">{t("crm.directory.notFound")}</p>;
+    return <PageLayout>{t("crm.directory.notFound")}</PageLayout>;
   }
   if (query.data?.mergedIntoPartyId) {
     return (
-      <p className="p-6">
+      <PageLayout>
         {t("crm.merge.merged")}{" "}
         <Link
           className="underline"
@@ -49,7 +54,7 @@ export function CrmIdentityForm({ kind }: { kind: PartyKind }) {
         >
           {t("crm.merge.current")}
         </Link>
-      </p>
+      </PageLayout>
     );
   }
   return <IdentityEditor key={id ?? kind} kind={kind} identity={query.data} />;
@@ -59,6 +64,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
   const { t } = useTranslation();
   const { canManage, invalidate } = useCrmIdentityContext();
   const navigate = useNavigate();
+  const formId = useId();
   const base = kind === "INDIVIDUAL" ? "/crm/contacts" : "/crm/companies";
   // Keep user edits separate so untouched fields always reflect the latest query result.
   const [edits, setEdits] = useState<
@@ -130,19 +136,32 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
     !save.isPending &&
     !!name.trim() &&
     (!identity || Object.keys(patch).length > 0);
+  const backTo = identity ? `${base}/${identity.id}` : base;
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-2xl mx-auto space-y-5">
-      <h1 className="text-h1">
-        {t(
+    <PageLayout>
+      <PageHeader
+        title={t(
           identity
             ? "crm.directory.edit"
             : kind === "INDIVIDUAL"
               ? "crm.directory.newPerson"
               : "crm.directory.newCompany"
         )}
-      </h1>
+        back={{ to: backTo, label: t("common.back") }}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link to={backTo}>{t("common.cancel")}</Link>
+            </Button>
+            <Button variant="accent" type="submit" form={formId} disabled={!canSave}>
+              {save.isPending ? t("common.saving") : t("common.save")}
+            </Button>
+          </>
+        }
+      />
       <form
-        className="space-y-5 rounded-lg border bg-card p-5"
+        id={formId}
+        className="grid gap-5 rounded-lg border bg-card p-5 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           if (canSave) {
@@ -150,7 +169,7 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
           }
         }}
       >
-        <div className="space-y-2">
+        <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="identity-name">{t("crm.directory.name")}</Label>
           <Input
             id="identity-name"
@@ -202,19 +221,11 @@ function IdentityEditor({ kind, identity }: { kind: PartyKind; identity?: PartyD
           </div>
         )}
         {save.isError && (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="text-sm sm:col-span-2">
             {normalizeError(save.error).detail}
           </p>
         )}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button asChild variant="outline">
-            <Link to={identity ? `${base}/${identity.id}` : base}>{t("common.cancel")}</Link>
-          </Button>
-          <Button type="submit" disabled={!canSave}>
-            {save.isPending ? t("common.saving") : t("common.save")}
-          </Button>
-        </div>
       </form>
-    </div>
+    </PageLayout>
   );
 }

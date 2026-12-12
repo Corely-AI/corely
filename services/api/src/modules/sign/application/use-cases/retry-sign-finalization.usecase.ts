@@ -44,7 +44,12 @@ export class RetrySignFinalizationUseCase {
       await this.repo.change(ref, { finalizationFailed: false }, tx);
       const payload = { workspaceId: scope.workspaceId, requestId: ref.requestId };
       await this.outbox.enqueue(
-        { tenantId: scope.tenantId, eventType: "sign.request.collected.v1", payload },
+        {
+          tenantId: scope.tenantId,
+          eventType: "sign.request.collected.v1",
+          payload,
+          dispatch: "outbox-only",
+        },
         tx
       );
       await this.audit.log(

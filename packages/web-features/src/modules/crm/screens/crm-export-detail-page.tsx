@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
-import { ConfirmDeleteDialog } from "@corely/web-shared/shared/crud";
+import { ConfirmDeleteDialog, PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmExportsApi } from "@corely/web-shared/lib/crm-exports-api";
 import type { CrmExportJob } from "@corely/contracts";
 import { useCrmExports } from "../hooks/use-crm-exports";
@@ -31,28 +31,28 @@ function ExportDetail({ id }: { id: string }) {
           ? 3000
           : false,
   });
-  if (query.isPending)
-    {return <LoadingSkeleton className="p-6" variant="detail" label={t("common.loading")} />;}
-  if (query.isError)
-    {return (
-      <div className="p-6">
+  if (query.isPending) {
+    return (
+      <PageLayout>
+        <LoadingSkeleton variant="detail" withHeading label={t("common.loading")} />
+      </PageLayout>
+    );
+  }
+  if (query.isError) {
+    return (
+      <PageLayout>
         <ImportError error={query.error} retry={() => void query.refetch()} />
-      </div>
-    );}
+      </PageLayout>
+    );
+  }
   const job = query.data;
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-6 lg:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <h1 className="break-words text-h1">
-            {t("crm.exports.detail", { object: t("crm.imports.destinations." + job.object) })}
-          </h1>
-          <ExportStatus status={job.status} />
-        </div>
-        <Button asChild variant="outline">
-          <Link to="/crm/exports">{t("crm.exports.back")}</Link>
-        </Button>
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={t("crm.exports.detail", { object: t("crm.imports.destinations." + job.object) })}
+        back={{ to: "/crm/exports", label: t("crm.exports.back") }}
+        actions={<ExportStatus status={job.status} />}
+      />
       <p className="text-sm text-muted-foreground">{t("crm.exports.retention")}</p>
       {job.reason && (
         <p role="alert" className="rounded-lg border border-warning bg-warning-muted p-4 text-sm">
@@ -107,7 +107,7 @@ function ExportDetail({ id }: { id: string }) {
         </CardContent>
       </Card>
       <ExportActions job={job} />
-    </div>
+    </PageLayout>
   );
 }
 function ExportActions({ job }: { job: CrmExportJob }) {
@@ -127,7 +127,9 @@ function ExportActions({ job }: { job: CrmExportJob }) {
     mutationFn: async (action: "resume" | "cancel" | "download") => {
       if (action === "download") {
         const blob = await crmExportsApi.download(job.id);
-        if (!mounted.current) {return;}
+        if (!mounted.current) {
+          return;
+        }
         const url = URL.createObjectURL(blob);
         try {
           const anchor = document.createElement("a");

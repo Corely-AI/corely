@@ -24,7 +24,17 @@ import type {
   OpenBukSelection,
   OpenBukTeamConfiguration,
 } from "../../application/ports/openbuk-repository.port";
-import { findTeamCommitments, writeTeamRecords } from "./openbuk-team-records";
+import {
+  assertPaidCoachingServiceMutation,
+  type PaidCoachingServiceMutation,
+} from "../../application/paid-coaching-service-mutation";
+import { paidCoachingServiceLock } from "../../application/ports/paid-coaching-policy.port";
+import { PaidCoachingPolicyStore } from "./paid-coaching-policy.store";
+import {
+  findTeamCommitments,
+  writePrimaryStudioRecords,
+  writeTeamRecords,
+} from "./openbuk-team-records";
 import { listStudioAppointments, settingsKey, snapshotKey } from "./openbuk-appointment-records";
 
 const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
@@ -34,10 +44,14 @@ const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
 
 @Injectable()
 export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
+  private readonly paidCoaching: PaidCoachingPolicyStore;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly kv: PrismaExtKvAdapter
-  ) {}
+  ) {
+    this.paidCoaching = new PaidCoachingPolicyStore(kv);
+  }
 
   async lock(scope: StudioScope, key: string, tx: TransactionContext) {
     const client = getPrismaClient(this.prisma, tx);
@@ -284,6 +298,9 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
       staffRows: roster.staffRows,
       serviceRows: roster.serviceRows,
       lock: (key) => this.lock(scope, key, tx),
+      guardPaidCoachingUpdate: async (id, change) => {
+        await this.guardPaidCoachingUpdate(scope, id, change, tx);
+      },
     });
     const value: OpenBukTeamConfiguration = {
       revision: input.updateId,
@@ -296,61 +313,43 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
   }
 
   async configure(scope: StudioScope, input: OpenBukSetup, slug: string, tx: TransactionContext) {
-    const client = getPrismaClient(this.prisma, tx);
     const old = await this.kv.get(settingsKey(scope), tx);
     const existing = old ? OpenBukStudioSchema.parse(old.value) : null;
     const serviceId = existing?.serviceId ?? randomUUID();
     const staffId = existing?.staffId ?? randomUUID();
+    const keepPrivate = await this.guardPaidCoachingUpdate(
+      scope,
+      serviceId,
+      { priceCents: input.priceCents, currency: input.currency },
+      tx
+    );
     await this.lock(scope, staffId, tx);
-    const service = {
-      name: input.serviceName,
-      durationMinutes: input.durationMinutes,
-      priceCents: input.priceCents,
-      currency: input.currency,
-      bufferBeforeMinutes: input.bufferBeforeMinutes,
-      bufferAfterMinutes: input.bufferAfterMinutes,
-    };
-    await client.bookingServiceOffering.upsert({
-      where: { id: serviceId, ...scope },
-      create: {
-        id: serviceId,
-        ...scope,
-        ...service,
-        requiredResourceTypes: ["STAFF"],
-        requiredTags: [],
-      },
-      update: service,
-    });
-    await client.bookingResource.upsert({
-      where: { id: staffId, ...scope },
-      create: {
-        id: staffId,
-        ...scope,
-        name: input.staffName,
-        type: "STAFF",
-        capacity: 1,
-        tags: [],
-      },
-      update: { name: input.staffName },
-    });
-    await client.bookingAvailabilityRule.upsert({
-      where: { tenantId_resourceId: { tenantId: scope.tenantId, resourceId: staffId } },
-      create: {
-        tenantId: scope.tenantId,
-        resourceId: staffId,
-        timezone: input.timezone,
-        weeklySlots: input.weeklyHours,
-        blackouts: input.blockedTimes,
-      },
-      update: {
-        timezone: input.timezone,
-        weeklySlots: input.weeklyHours,
-        blackouts: input.blockedTimes,
-      },
+    await writePrimaryStudioRecords({
+      client: getPrismaClient(this.prisma, tx),
+      scope,
+      input,
+      serviceId,
+      staffId,
+      keepPrivate,
     });
     const studio = { ...input, slug, serviceId, staffId };
     await this.kv.set({ ...settingsKey(scope), value: studio }, tx);
     return studio;
+  }
+
+  private async guardPaidCoachingUpdate(
+    scope: StudioScope,
+    serviceId: string,
+    change: PaidCoachingServiceMutation,
+    tx: TransactionContext
+  ): Promise<boolean> {
+    // Use the same transaction key as Booking's paid-coaching policy and service writers.
+    await this.lock(scope, `booking-mutation:${paidCoachingServiceLock(serviceId)}`, tx);
+    const policy = await this.paidCoaching.get(scope.tenantId, scope.workspaceId, serviceId, tx);
+    if (policy) {
+      assertPaidCoachingServiceMutation(change);
+    }
+    return Boolean(policy);
   }
 
   async occupied(

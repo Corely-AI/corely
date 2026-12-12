@@ -24,6 +24,10 @@ export class FakeStripeCoachingPaymentProviderAdapter
 
   private checkoutSequence = 0;
   private refundSequence = 0;
+  private readonly refunds = new Map<
+    string,
+    { refundRef: string; refundedAmountCents: number | null; outcome: "succeeded" }
+  >();
   private readonly failNextOperations = new Set<CoachingPaymentProviderOperation>();
 
   constructor(private readonly env: EnvService) {}
@@ -31,6 +35,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
   reset(): void {
     this.checkoutSequence = 0;
     this.refundSequence = 0;
+    this.refunds.clear();
     this.failNextOperations.clear();
   }
 
@@ -61,16 +66,37 @@ export class FakeStripeCoachingPaymentProviderAdapter
     };
   }
 
+  async closeCheckoutSession(_checkoutSessionId: string): Promise<void> {}
+
   async refundPayment(input: {
     paymentRef: string;
     amountCents?: number;
     reason?: string;
-  }): Promise<{ refundRef: string; refundedAmountCents: number | null }> {
+    idempotencyKey?: string;
+    refundRef?: string;
+  }): Promise<{ refundRef: string; refundedAmountCents: number | null; outcome: "succeeded" }> {
+    if (input.refundRef) {
+      const existing = this.refunds.get(input.refundRef);
+      if (!existing) {
+        throw new Error("Unrecognized fake Stripe refund reference");
+      }
+      return existing;
+    }
+    const replay = input.idempotencyKey ? this.refunds.get(input.idempotencyKey) : undefined;
+    if (replay) {
+      return replay;
+    }
     this.maybeFail("refund", `Fake Stripe refund failed for ${input.paymentRef}`);
-    return {
+    const refund = {
       refundRef: `re_fake_${++this.refundSequence}`,
       refundedAmountCents: input.amountCents ?? null,
+      outcome: "succeeded" as const,
     };
+    this.refunds.set(refund.refundRef, refund);
+    if (input.idempotencyKey) {
+      this.refunds.set(input.idempotencyKey, refund);
+    }
+    return refund;
   }
 
   async verifyAndParseWebhook(input: {
@@ -113,6 +139,9 @@ export class FakeStripeCoachingPaymentProviderAdapter
         this.pickString(object.failure_message) ?? this.pickString(object.failureMessage),
       refundedAmountCents:
         this.pickNumber(object.amount_refunded) ?? this.pickNumber(object.amountRefunded),
+      amountCents: this.pickNumber(object.amount_total),
+      currency: this.pickString(object.currency),
+      providerAccount: null,
       rawPayload: event,
     };
   }
@@ -134,6 +163,7 @@ export class FakeStripeCoachingPaymentProviderAdapter
       case "checkout.session.completed":
         return "captured";
       case "checkout.session.async_payment_failed":
+      case "checkout.session.expired":
       case "payment_intent.payment_failed":
         return "failed";
       case "charge.refunded":

@@ -25,6 +25,21 @@ remain proposals until validated/revalidated and approved as required by
 - **List Report (table-first CRUD)**: Primary entry for browsing, search/filter, bulk actions, and quick row actions. Shows toolbar, filters, table, empty/loading/error states.
 - **Object Page (detail-first CRUD)**: Detail view with header (title/status/meta, primary actions) and sectioned content (overview/form, attachments, activity/audit). Edit may be inline or via `/edit`.
 
+## Page layout
+
+Use the Invoice list and create screens as the Backoffice reference. Import
+`CrudListPageLayout`, `PageLayout`, and `PageHeader` from
+`@corely/web-shared/shared/crud`.
+
+- Start the page at the workspace content edge using the shared responsive inset.
+  Give the header and body the same available width. Apply any reading or field
+  width limit within the body.
+- In a create, edit, or detail header, place the back control beside the title
+  and page actions at the trailing edge on desktop. On narrow screens, actions
+  stack below the title and wrap. Use a labeled back control.
+- Preserve the page inset across loading, empty, and error states. Keep wide
+  tables and calendars scrollable within their content area.
+
 ## Routes (per resource)
 
 - `/resource` → List Report

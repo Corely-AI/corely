@@ -13,6 +13,7 @@ import {
 } from "@corely/contracts";
 import { CrmIdentityMerge } from "./crm-identity-merge";
 import { CrmPartyTimeline } from "./crm-party-timeline";
+import { CrmCoachingHistory } from "./crm-coaching-history";
 import {
   Button,
   Input,
@@ -27,6 +28,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
@@ -50,17 +52,21 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
     },
   });
   if (query.isPending) {
-    return <LoadingSkeleton variant="detail" label={t("common.loading")} />;
+    return (
+      <PageLayout>
+        <LoadingSkeleton variant="detail" withHeading label={t("common.loading")} />
+      </PageLayout>
+    );
   }
   if (query.isError && normalizeError(query.error).status === 404) {
-    return <p className="p-6">{t("crm.directory.notFound")}</p>;
+    return <PageLayout>{t("crm.directory.notFound")}</PageLayout>;
   }
   if (query.isError) {
     return (
-      <div role="alert" className="p-6 space-y-4">
+      <PageLayout role="alert">
         <p>{t("common.error")}</p>
         <Button onClick={() => void query.refetch()}>{t("common.retry")}</Button>
-      </div>
+      </PageLayout>
     );
   }
   const identity = query.data;
@@ -72,7 +78,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
     return <Navigate to={`/crm/companies/${encodeURIComponent(identity.id)}`} replace />;
   }
   if (!identity || identity.kind !== kind) {
-    return <p className="p-6">{t("crm.directory.notFound")}</p>;
+    return <PageLayout>{t("crm.directory.notFound")}</PageLayout>;
   }
   const fields = [
     [t("crm.directory.email"), identity.email],
@@ -81,7 +87,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
     [t("crm.directory.website"), identity.website],
   ].filter(([, value]) => value);
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-5">
+    <PageLayout>
       <AlertDialog
         open={archiveOpen}
         onOpenChange={(open) => {
@@ -115,35 +121,39 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
           {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
         </AlertDialogContent>
       </AlertDialog>
-      <Link to={base} className="text-sm underline">
-        {t(kind === "INDIVIDUAL" ? "crm.directory.people" : "crm.directory.companies")}
-      </Link>
-      <div className="flex flex-wrap justify-between gap-4 items-start">
-        <h1 className="text-h1 break-words min-w-0">{identity.displayName}</h1>
-        {canManage && !identity.mergedIntoPartyId && (
-          <div className="flex flex-wrap gap-2">
-            {!identity.archivedAt && (
-              <Button asChild variant="outline">
-                <Link to={`${base}/${id}/edit`}>{t("crm.directory.edit")}</Link>
+      <PageHeader
+        title={identity.displayName}
+        back={{
+          to: base,
+          label: t(kind === "INDIVIDUAL" ? "crm.directory.people" : "crm.directory.companies"),
+        }}
+        actions={
+          canManage &&
+          !identity.mergedIntoPartyId && (
+            <>
+              {!identity.archivedAt && (
+                <Button asChild variant="outline">
+                  <Link to={`${base}/${id}/edit`}>{t("crm.directory.edit")}</Link>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                disabled={archive.isPending}
+                ref={archiveTrigger}
+                onClick={() => {
+                  if (identity.archivedAt) {
+                    archive.mutate();
+                  } else {
+                    setArchiveOpen(true);
+                  }
+                }}
+              >
+                {t(identity.archivedAt ? "crm.directory.restore" : "crm.directory.archive")}
               </Button>
-            )}
-            <Button
-              variant="outline"
-              disabled={archive.isPending}
-              ref={archiveTrigger}
-              onClick={() => {
-                if (identity.archivedAt) {
-                  archive.mutate();
-                } else {
-                  setArchiveOpen(true);
-                }
-              }}
-            >
-              {t(identity.archivedAt ? "crm.directory.restore" : "crm.directory.archive")}
-            </Button>
-          </div>
-        )}
-      </div>
+            </>
+          )
+        }
+      />
       {identity.mergedIntoPartyId && (
         <p role="status" className="rounded-lg border p-4">
           {t("crm.merge.merged")}{" "}
@@ -170,6 +180,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       {!identity.archivedAt && !identity.mergedIntoPartyId && (
         <CrmCustomFields target={{ type: kind === "INDIVIDUAL" ? "PEOPLE" : "COMPANIES", id }} />
       )}
+      {kind === "INDIVIDUAL" && <CrmCoachingHistory key={id} clientPartyId={id} />}
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
         <CompanyEditor
@@ -178,7 +189,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
           disabled={!canManage || !!identity.archivedAt || !!identity.mergedIntoPartyId}
         />
       )}
-    </div>
+    </PageLayout>
   );
 }
 

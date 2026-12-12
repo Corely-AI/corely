@@ -61,6 +61,50 @@ workspaces, pass an ID or an unambiguous slug. Commands with `--json` emit one
 result and return a nonzero exit code on failure. An expired session requires
 another interactive sign-in.
 
+## CRM CSV imports
+
+CRM import commands require an explicit workspace ID or slug. They use the signed-in user's
+current CRM permissions and the same preview and background import as Backoffice. A production
+installation needs the CRM import CLI ingress and API support deployed for these commands.
+
+```sh
+corely crm imports upload ./people-001.csv --workspace demo-crm
+corely crm imports preview <import-id> --workspace demo-crm
+corely crm imports status <import-id> --workspace demo-crm
+corely crm imports rows <import-id> --workspace demo-crm
+corely crm imports apply <import-id> --workspace demo-crm --preview-version 1 --yes
+corely crm imports status <import-id> --workspace demo-crm
+```
+
+Upload returns the import ID. Preview and apply both queue background work. Wait for `READY`
+before reviewing the preview, and pass the version reported by `status` to `apply`. Check the
+final counts when status becomes `COMPLETED` or `PARTIAL`. Use `rows --offset` with the returned
+`nextOffset` to inspect additional row results. Use `list` to recover an import ID. Before sending
+an upload, the CLI prints any generated `--upload-key` to stderr, including in `--json` mode.
+Reuse that key with the same file and options if an upload fails or its response is lost.
+Running `preview` again with the same mapping reuses an in-progress or ready preview.
+All subcommands support `--json`.
+
+The default destination is People. Use `--destination COMPANIES`, `LEADS`, or `DEALS` on
+upload for other destinations. Preview recognizes CSV headers named after CRM fields, such as
+`displayName,email,phone,notes`. It matches people, companies and leads by email and deals by
+`recordId`, skipping existing matches. Upload detects the delimiter by default.
+
+Use `preview --mapping ./mapping.json` for renamed headers, other duplicate policies, or date
+and decimal formats. Field indexes start at zero. For example, an email in the first column and
+a name in the second use this mapping.
+
+```json
+{
+  "fields": { "email": 0, "displayName": 1 },
+  "match": "EMAIL",
+  "duplicates": "SKIP"
+}
+```
+
+Each file can contain up to 1,000 data rows and 1 MiB. See [CRM CSV imports](crm-imports.md)
+for permissions, supported matching strategies, and retention.
+
 ## Agent grants
 
 Enable `CORELY_CLI_AGENT_GRANTS_ENABLED=true` together with CLI sign-in to

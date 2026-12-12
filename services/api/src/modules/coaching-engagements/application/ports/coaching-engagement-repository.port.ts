@@ -22,6 +22,10 @@ export type CoachingListResult<T> = {
 };
 
 export interface CoachingEngagementRepositoryPort {
+  lockInvoiceIssuance(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    tx: TransactionContext
+  ): Promise<void>;
   createOffer(offer: CoachingOfferRecord, tx?: TransactionContext): Promise<CoachingOfferRecord>;
   updateOffer(offer: CoachingOfferRecord, tx?: TransactionContext): Promise<CoachingOfferRecord>;
   findOfferById(

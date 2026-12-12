@@ -1,3 +1,4 @@
+import { mock } from "vitest-mock-extended";
 import {
   AcceptSignRequestUseCase,
   CreateSignRequestDraftUseCase,
@@ -100,37 +101,6 @@ export async function completeFixtureCeremony(
       coachUserId: f.ctx.userId,
     },
   });
-  const coaching = new NativeCoachingAgreements(
-    new PrismaCoachingEngagementRepositoryAdapter(db),
-    createSignRequestDraft,
-    {
-      getCustomerBillingSnapshot: async () => ({
-        partyId: "fixture",
-        displayName: "Synthetic signer",
-        email: recipients[0].email,
-      }),
-    },
-    new PrismaUnitOfWork(db)
-  );
-  const req = await coaching.prepare(f.ctx, engagement.id, input, requestKey);
-  expect((await coaching.prepare(f.ctx, engagement.id, input, requestKey)).requestId).toBe(
-    req.requestId
-  );
-  expect(req).toMatchObject({
-    canonicalSha256: sha256,
-    status: "DRAFT",
-    recipients,
-    templateRevision: 2,
-  });
-  expect(await listSignRequests.execute(f.ctx)).toEqual({
-    items: [{ requestId: req.requestId, title: req.title, status: "DRAFT", templateRevision: 2 }],
-    nextCursor: null,
-  });
-  expect((await listSignRequests.execute(f.ctx, req.requestId)).items).toEqual([]);
-  expect((await listSignRequests.execute({ ...f.ctx, workspaceId: f.workspaceA2 })).items).toEqual(
-    []
-  );
-  expect(await createSignRequestDraft.execute(f.ctx, input, requestKey)).toEqual(req);
   const recipientPort = Number(process.env.SIGN_E2E_RECIPIENT_PORT ?? 48269);
   process.env.SIGN_PUBLIC_ORIGIN = `http://127.0.0.1:${recipientPort}`;
   process.env.SIGN_DELIVERY_KEY = createHash("sha256").update(randomUUID()).digest("hex");
@@ -151,6 +121,40 @@ export async function completeFixtureCeremony(
     uow,
     requestAccess
   );
+  const coaching = new NativeCoachingAgreements(
+    new PrismaCoachingEngagementRepositoryAdapter(db, mock()),
+    createSignRequestDraft,
+    sendSignRequest,
+    {
+      getCustomerBillingSnapshot: async () => ({
+        partyId: "fixture",
+        displayName: "Synthetic signer",
+        email: recipients[0].email,
+      }),
+    },
+    new PrismaUnitOfWork(db),
+    { get: async () => null },
+    { now: () => new Date() }
+  );
+  const req = await coaching.prepare(f.ctx, engagement.id, input, requestKey);
+  expect((await coaching.prepare(f.ctx, engagement.id, input, requestKey)).requestId).toBe(
+    req.requestId
+  );
+  expect(req).toMatchObject({
+    canonicalSha256: sha256,
+    status: "DRAFT",
+    recipients,
+    templateRevision: 2,
+  });
+  expect(await listSignRequests.execute(f.ctx)).toEqual({
+    items: [{ requestId: req.requestId, title: req.title, status: "DRAFT", templateRevision: 2 }],
+    nextCursor: null,
+  });
+  expect((await listSignRequests.execute(f.ctx, req.requestId)).items).toEqual([]);
+  expect((await listSignRequests.execute({ ...f.ctx, workspaceId: f.workspaceA2 })).items).toEqual(
+    []
+  );
+  expect(await createSignRequestDraft.execute(f.ctx, input, requestKey)).toEqual(req);
   const getSignRequestProgress = new GetSignRequestProgressUseCase(ceremonies, uow, requestAccess);
   const voidSignRequest = new VoidSignRequestUseCase(transitions, ceremonies, uow, requestAccess);
   const expireSignRequests = new ExpireSignRequestsUseCase(transitions, ceremonies, uow);

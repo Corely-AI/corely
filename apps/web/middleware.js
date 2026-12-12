@@ -18,6 +18,8 @@ export const config = {
 };
 
 const requestHeaders = ["accept", "authorization", "content-type", "cookie", "origin"];
+const cliImportPath =
+  /^\/sso\/cli(\/crm\/imports(?:\/(?:metadata\/(?:PEOPLE|COMPANIES|LEADS|DEALS)|crm-import-[a-f0-9]{32}(?:\/(?:preview|confirm|rows))?))?)$/;
 const responseHeaders = [
   "content-security-policy",
   "content-type",
@@ -57,7 +59,11 @@ export default async function middleware(request) {
     "x-corely-sso-origin": CORELY_APP_ORIGIN,
     "x-corely-sso-proxy-key": proxyKey,
   });
-  for (const name of requestHeaders) {
+  const importRoute = cliImportPath.exec(url.pathname)?.[1];
+  const forwardedHeaders = importRoute
+    ? ["accept", "authorization", "content-type", "x-tenant-id", "x-workspace-id"]
+    : requestHeaders;
+  for (const name of forwardedHeaders) {
     const value = request.headers.get(name);
     if (value !== null) {
       forwarded.set(name, value);
@@ -65,7 +71,7 @@ export default async function middleware(request) {
   }
 
   const target = new URL(CORELY_API_ORIGIN);
-  target.pathname = url.pathname;
+  target.pathname = importRoute ?? url.pathname;
   target.search = url.search;
   /** @type {RequestInit & { duplex: "half" }} */
   const options = {

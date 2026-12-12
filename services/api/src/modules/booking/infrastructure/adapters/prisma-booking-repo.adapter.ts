@@ -99,7 +99,8 @@ export class PrismaBookingRepoAdapter implements BookingRepositoryPort {
   async create(
     booking: BookingEntity,
     allocations: BookingAllocation[],
-    transaction?: TransactionContext
+    transaction?: TransactionContext,
+    visibility: "active" | "private-coaching" = "active"
   ): Promise<BookingEntity> {
     const write = async (tx: Prisma.TransactionClient) => {
       for (const resourceId of [...new Set(allocations.map((a) => a.resourceId))].sort()) {
@@ -109,7 +110,8 @@ export class PrismaBookingRepoAdapter implements BookingRepositoryPort {
         tx,
         booking.tenantId,
         booking.workspaceId,
-        booking.serviceOfferingId
+        booking.serviceOfferingId,
+        visibility
       );
       if (booking.holdId) {
         const hold = await tx.bookingHold.findFirst({
