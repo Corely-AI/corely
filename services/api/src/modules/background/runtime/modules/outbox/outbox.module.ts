@@ -26,6 +26,7 @@ import {
 import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-recorded.handler";
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
 import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
+import { createExpenseClaimEventHandlers } from "../expenses/expense-claim-recorded.handler";
 import { createEmployeeTaskEventHandlers } from "../tasks/employee-task-recorded.handler";
 import { createProcedurePublicationHandlers } from "../knowledge/procedure-publication.handler";
 import { SignModule } from "../../../../sign/public";
@@ -261,6 +262,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supplierInvoiceRequestedHandler,
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
+          ...createExpenseClaimEventHandlers(),
           ...createIdentityMergeHandlers(),
           ...createCrmImportRecordedHandlers(),
           crmImportBatch,

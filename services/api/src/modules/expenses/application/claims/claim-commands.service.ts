@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import type { ExpenseClaim } from "@corely/contracts";
+import { ExpenseClaimEventTypeSchema, type ExpenseClaim } from "@corely/contracts";
 import {
   AUDIT_PORT,
   OUTBOX_PORT,
@@ -41,14 +41,6 @@ export type ClaimCommand = {
   key: string | undefined;
   ctx: UseCaseContext;
 };
-
-/** Draft edits stay private; every other change may interest other parts of Corely. */
-const PRIVATE_ACTIONS: ReadonlySet<ClaimAction> = new Set([
-  "created",
-  "updated",
-  "receipt-added",
-  "receipt-removed",
-]);
 
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
@@ -144,11 +136,13 @@ export class ClaimCommandsService {
       },
       tx
     );
-    if (!PRIVATE_ACTIONS.has(action)) {
+    // Draft edits have no event type, so they stay private.
+    const event = ExpenseClaimEventTypeSchema.safeParse(`expenses.claim.${action}`);
+    if (event.success) {
       await this.outbox.enqueue(
         {
           tenantId,
-          eventType: `expenses.claim.${action}`,
+          eventType: event.data,
           payload: { claimId: id, workspaceId, version },
           correlationId: ctx.correlationId,
         },

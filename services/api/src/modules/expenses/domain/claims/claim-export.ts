@@ -20,6 +20,12 @@ function approvalOf(claim: ExpenseClaimRecord, submission: ExpenseClaimSubmissio
   return approval?.action === "APPROVE" ? approval : undefined;
 }
 
+/** The newest approved submission. A correction under review does not describe a payment yet. */
+function approvedSubmission(claim: ExpenseClaimRecord): ExpenseClaimSubmission {
+  const approved = claim.submissions.filter((submission) => approvalOf(claim, submission));
+  return approved[approved.length - 1] ?? claim.submissions[claim.submissions.length - 1];
+}
+
 function claimLine(
   claim: ExpenseClaimRecord,
   submission: ExpenseClaimSubmission,
@@ -92,10 +98,12 @@ export function pendingExportLines(claim: ExpenseClaimRecord): LineDraft[] {
       (line) => line.type === "REIMBURSEMENT" && line.reimbursementId === paid.id
     );
     if (!before && !paid.voided) {
-      lines.push(reimbursementLine(claim, paid, {}));
+      lines.push(reimbursementLine(claim, paid, approvedSubmission(claim), {}));
     } else if (before && paid.voided && !isReversed(claim, before)) {
+      // Repeats the line it takes back, even if a correction was approved in between.
+      const original = submissionOf(before.submissionNumber) ?? approvedSubmission(claim);
       lines.push(
-        reimbursementLine(claim, paid, {
+        reimbursementLine(claim, paid, original, {
           type: "REIMBURSEMENT_REVERSAL",
           amountCents: -paid.amountCents,
           ...reversalOf(before),
@@ -109,9 +117,9 @@ export function pendingExportLines(claim: ExpenseClaimRecord): LineDraft[] {
 function reimbursementLine(
   claim: ExpenseClaimRecord,
   paid: ExpenseClaimReimbursement,
+  submission: ExpenseClaimSubmission,
   patch: Partial<LineDraft>
 ): LineDraft {
-  const submission = claim.submissions[claim.submissions.length - 1];
   return claimLine(claim, submission, {
     type: "REIMBURSEMENT",
     amountCents: paid.amountCents,
