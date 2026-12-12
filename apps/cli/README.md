@@ -7,7 +7,7 @@ Sign in to a Corely instance, list your workspaces, run CRM CSV imports, and man
 Requires Node.js 22.19 or newer.
 
 ```sh
-npm install --global @corely/cli
+npm install --global corely-cli
 corely --version
 ```
 
