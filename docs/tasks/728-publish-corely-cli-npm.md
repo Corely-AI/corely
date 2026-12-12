@@ -30,4 +30,10 @@ Packaging and documentation only. The installed command prints the existing help
 
 ## Release status
 
-Registry authentication, publication and the install-by-name check remain pending. Record the published version, source commit, registry integrity and verification in #728.
+Published [`corely-cli@0.1.0`](https://www.npmjs.com/package/corely-cli/v/0.1.0) on 12 December 2026 from source commit `0fe4fcf7889693102acd6e19eb2651a5fb0c6ca8`. The public registry returned the expected SHA-512 integrity.
+
+```text
+sha512-FDNGspSqP+u0rvKXP0Dmmv/glMtHI+LDWWLcXjPtefV3c9p9lpVjFpk1mGLViMx8VM97J2JeqGRi5uQPIxVWWw==
+```
+
+Clean installs with `npm install --global corely-cli` on Windows and in Docker using `node:22.19.0-bookworm-slim` both reported version `0.1.0` and printed CLI help.
