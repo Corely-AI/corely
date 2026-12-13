@@ -294,6 +294,7 @@ describe.skipIf(!claimDatabase)(
               values: [{ id: "value-a", name: "Sales" }],
             },
           ],
+          limits: [],
         });
       } finally {
         f.dimensionTypes.length = 0;

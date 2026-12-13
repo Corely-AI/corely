@@ -1,6 +1,6 @@
 import { Route } from "react-router-dom";
 import { RequireSurface } from "@corely/web-shared/shared/permissions";
-import { ClaimPage, ClaimsListPage } from "../../modules/expense-claims";
+import { ClaimPage, ClaimSettingsPage, ClaimsListPage } from "../../modules/expense-claims";
 import {
   ExpenseDetailPage,
   ExpensesPage,
@@ -35,6 +35,14 @@ export const expenseRoutes = (
       element={
         <RequireSurface surfaces={["platform"]}>
           <ClaimsListPage key="review" view="review" />
+        </RequireSurface>
+      }
+    />
+    <Route
+      path="/expenses/claims/settings"
+      element={
+        <RequireSurface surfaces={["platform"]}>
+          <ClaimSettingsPage />
         </RequireSurface>
       }
     />

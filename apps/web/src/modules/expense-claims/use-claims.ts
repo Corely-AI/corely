@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { createClaimsClient } from "./expense-claims-api";
-import { claimErrorText, statusOf, type ClaimsCopy } from "./claims-copy";
+import { claimErrorText, codeOf, statusOf, type ClaimsCopy } from "./claims-copy";
 
 /** Tenant, workspace and user scope. Claims are private, so cached data never crosses it. */
 export function useClaimsScope() {
@@ -55,7 +55,10 @@ export function useClaimCommands(scopeKey: readonly unknown[], copy: ClaimsCopy)
       setNotice(await work());
       return true;
     } catch (failure) {
-      setError({ text: describe(failure, copy), stale: statusOf(failure) === 409 });
+      setError({
+        text: describe(failure, copy),
+        stale: statusOf(failure) === 409 && !codeOf(failure),
+      });
       return false;
     } finally {
       busy.current = false;

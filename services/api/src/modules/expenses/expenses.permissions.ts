@@ -3,6 +3,7 @@ import type { PermissionGroup } from "@corely/contracts";
 export const EXPENSE_CLAIM_PERMISSIONS = {
   submit: "expenses.claims.submit",
   review: "expenses.claims.review",
+  settings: "expenses.claims.settings",
 } as const;
 
 // Submitting an own claim is an ordinary staff grant. Reading other employees' claims and
@@ -21,6 +22,12 @@ export const expenseClaimPermissions: PermissionGroup[] = [
         key: EXPENSE_CLAIM_PERMISSIONS.review,
         group: "expense-claims",
         label: "Review employees' expense claims and receipts",
+        danger: true,
+      },
+      {
+        key: EXPENSE_CLAIM_PERMISSIONS.settings,
+        group: "expense-claims",
+        label: "Choose expense claim reviewers and limits",
         danger: true,
       },
     ],

@@ -44,6 +44,19 @@ export class ClaimAccessService {
     return { scope: { tenantId, workspaceId }, userId, can };
   }
 
+  /** Whether this person may review claims in the workspace right now. */
+  async canReview(scope: ClaimScope, userId: string, tx?: TransactionContext) {
+    try {
+      const auth = await this.authorize({ ...scope, userId }, tx);
+      return auth.can(EXPENSE_CLAIM_PERMISSIONS.review);
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async require(ctx: UseCaseContext, permission: string, tx?: TransactionContext) {
     const auth = await this.authorize(ctx, tx);
     if (!auth.can(permission)) {

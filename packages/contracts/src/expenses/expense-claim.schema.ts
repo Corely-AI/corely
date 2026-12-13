@@ -45,6 +45,8 @@ export const ExpenseClaimDraftSchema = z
     /** The employee paid with their own money. Supplier bills belong in Purchasing. */
     paidPersonally: z.boolean(),
     missingReceiptReason: z.string().trim().max(500).nullable().default(null),
+    /** Why the claim should be accepted although it is above the workspace limit. */
+    overLimitReason: z.string().trim().max(500).nullable().default(null),
   })
   .strict();
 
@@ -98,9 +100,24 @@ export const ExpenseClaimAllocationOptionSchema = z.object({
   allowMultiple: z.boolean(),
   values: z.array(z.object({ id: z.string(), name: z.string() })),
 });
+export const ExpenseClaimLimitSchema = z
+  .object({ currency: ExpenseClaimCurrencySchema, amountCents: ExpenseClaimAmountSchema })
+  .strict();
+
 /** What the claim form needs to know about the workspace. */
 export const ExpenseClaimOptionsSchema = z.object({
   allocations: z.array(ExpenseClaimAllocationOptionSchema),
+  /** Claims above the limit of their currency need a reason. */
+  limits: z.array(ExpenseClaimLimitSchema),
+});
+
+export const ExpenseClaimExceptionCodeSchema = z.enum(["MISSING_RECEIPT", "OVER_LIMIT"]);
+
+/** A policy exception found at submission, with the employee's reason. */
+export const ExpenseClaimExceptionSchema = z.object({
+  code: ExpenseClaimExceptionCodeSchema,
+  reason: z.string(),
+  limitCents: ExpenseClaimAmountSchema.nullable(),
 });
 
 /** Immutable copy of exactly what the employee submitted. */
@@ -120,13 +137,17 @@ export const ExpenseClaimSubmissionSchema = z.object({
   }),
   allocationLabels: z.array(ExpenseClaimAllocationLabelSchema),
   receipts: z.array(ExpenseClaimReceiptSchema),
+  exceptions: z.array(ExpenseClaimExceptionSchema).default([]),
 });
 
 export const ExpenseClaimEventSchema = z.object({
-  action: z.enum(["SUBMIT", "RECALL", "WITHDRAW"]),
+  action: z.enum(["SUBMIT", "RECALL", "WITHDRAW", "APPROVE", "RETURN", "REJECT"]),
   version: z.number().int().positive(),
   at: utcInstantSchema,
   note: z.string().nullable(),
+  /** Set on review decisions when the reviewer has a staff profile. */
+  reviewerName: z.string().nullable().default(null),
+  acceptedExceptions: z.array(ExpenseClaimExceptionCodeSchema).default([]),
 });
 
 const actions = z.object({
@@ -134,6 +155,7 @@ const actions = z.object({
   canSubmit: z.boolean(),
   canRecall: z.boolean(),
   canWithdraw: z.boolean(),
+  canDecide: z.boolean(),
 });
 
 export const ExpenseClaimSchema = z.object({
@@ -149,6 +171,8 @@ export const ExpenseClaimSchema = z.object({
   receipts: z.array(ExpenseClaimReceiptSchema),
   submissions: z.array(ExpenseClaimSubmissionSchema),
   history: z.array(ExpenseClaimEventSchema),
+  /** Who the claim waits for. `available` is false once that person can no longer review. */
+  reviewer: z.object({ name: z.string().nullable(), available: z.boolean() }).nullable(),
   actions,
 });
 
@@ -166,6 +190,7 @@ export const ExpenseClaimSummarySchema = z.object({
 export const ExpenseClaimAccessSchema = z.object({
   canSubmit: z.boolean(),
   canReview: z.boolean(),
+  canConfigure: z.boolean(),
 });
 export const ExpenseClaimPageSchema = z.object({
   items: z.array(ExpenseClaimSummarySchema),
@@ -201,10 +226,25 @@ export const AddExpenseClaimReceiptSchema = ExpenseClaimVersionSchema.extend({
     .max(Math.ceil(MAX_EXPENSE_CLAIM_RECEIPT_BYTES / 3) * 4),
 });
 
+export const DecideExpenseClaimSchema = ExpenseClaimVersionSchema.extend({
+  decision: z.enum(["APPROVE", "RETURN", "REJECT"]),
+  note: z.string().trim().max(1000).nullable().default(null),
+  /** Every exception of the current submission the reviewer knowingly accepts. */
+  acceptedExceptions: z.array(ExpenseClaimExceptionCodeSchema).max(2).default([]),
+}).superRefine(({ decision, note }, ctx) => {
+  if (decision !== "APPROVE" && !note) {
+    ctx.addIssue({ code: "custom", message: "Explain the decision", path: ["note"] });
+  }
+});
+
 /** Machine-readable reasons shown next to the claim instead of a generic failure. */
 export const ExpenseClaimReceiptRequiredCode = "EXPENSE_CLAIM_RECEIPT_REQUIRED";
 export const ExpenseClaimFutureDateCode = "EXPENSE_CLAIM_FUTURE_DATE";
 export const ExpenseClaimAllocationCode = "EXPENSE_CLAIM_ALLOCATION_INVALID";
+
+export const ExpenseClaimRoutingMissingCode = "EXPENSE_CLAIM_ROUTING_MISSING";
+export const ExpenseClaimOverLimitCode = "EXPENSE_CLAIM_OVER_LIMIT";
+export const ExpenseClaimExceptionsCode = "EXPENSE_CLAIM_EXCEPTIONS_NOT_ACCEPTED";
 
 export type ExpenseClaimCategory = z.infer<typeof ExpenseClaimCategorySchema>;
 export type ExpenseClaimDraft = z.infer<typeof ExpenseClaimDraftSchema>;
@@ -214,6 +254,10 @@ export type ExpenseClaimAllocationLabel = z.infer<typeof ExpenseClaimAllocationL
 export type ExpenseClaimAllocationOption = z.infer<typeof ExpenseClaimAllocationOptionSchema>;
 export type ExpenseClaimOptions = z.infer<typeof ExpenseClaimOptionsSchema>;
 export type ExpenseClaimSubmission = z.infer<typeof ExpenseClaimSubmissionSchema>;
+export type ExpenseClaimException = z.infer<typeof ExpenseClaimExceptionSchema>;
+export type ExpenseClaimExceptionCode = z.infer<typeof ExpenseClaimExceptionCodeSchema>;
+export type ExpenseClaimLimit = z.infer<typeof ExpenseClaimLimitSchema>;
+export type DecideExpenseClaim = z.infer<typeof DecideExpenseClaimSchema>;
 export type ExpenseClaimEvent = z.infer<typeof ExpenseClaimEventSchema>;
 export type ExpenseClaim = z.infer<typeof ExpenseClaimSchema>;
 export type ExpenseClaimSummary = z.infer<typeof ExpenseClaimSummarySchema>;

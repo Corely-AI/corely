@@ -5,6 +5,9 @@ export const ExpenseClaimEventTypeSchema = z.enum([
   "expenses.claim.submitted",
   "expenses.claim.recalled",
   "expenses.claim.withdrawn",
+  "expenses.claim.approved",
+  "expenses.claim.returned",
+  "expenses.claim.rejected",
 ]);
 export const ExpenseClaimEventPayloadSchema = z
   .object({

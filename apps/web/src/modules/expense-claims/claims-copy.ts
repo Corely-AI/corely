@@ -1,8 +1,12 @@
 import { useTranslation } from "react-i18next";
 import {
   ExpenseClaimAllocationCode,
+  ExpenseClaimExceptionsCode,
   ExpenseClaimFutureDateCode,
+  ExpenseClaimOverLimitCode,
   ExpenseClaimReceiptRequiredCode,
+  ExpenseClaimReviewerCode,
+  ExpenseClaimRoutingMissingCode,
 } from "@corely/contracts";
 import strings from "./claims-copy.json";
 
@@ -41,6 +45,14 @@ export function claimErrorText(error: unknown, copy: ClaimsCopy) {
       return copy.errors.futureDate;
     case ExpenseClaimAllocationCode:
       return copy.errors.allocation;
+    case ExpenseClaimRoutingMissingCode:
+      return copy.errors.routing;
+    case ExpenseClaimOverLimitCode:
+      return copy.errors.overLimit;
+    case ExpenseClaimExceptionsCode:
+      return copy.errors.exceptions;
+    case ExpenseClaimReviewerCode:
+      return copy.errors.reviewer;
   }
   switch (statusOf(error)) {
     case 401:

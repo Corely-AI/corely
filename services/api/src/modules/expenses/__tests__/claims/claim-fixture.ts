@@ -1,13 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { EnvService } from "@corely/config";
-import type { DimensionTypeDto, DimensionValueDto, ExpenseClaimDraft } from "@corely/contracts";
+import type {
+  DimensionTypeDto,
+  DimensionValueDto,
+  ExpenseClaimDraft,
+  ExpenseClaimReviewSettingsInput,
+} from "@corely/contracts";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
   PrismaOutboxAdapter,
   PrismaService,
+  WorkflowDefinitionRepository,
 } from "@corely/data";
 import type { OutboxPort, UseCaseContext } from "@corely/kernel";
+import { ApprovalPolicyService } from "../../../approvals/public";
+import { PrismaApprovalPolicyRepository } from "../../../approvals/infrastructure/repositories/prisma-approval-policy-repository";
 import type { GetWorkspacePermissionsUseCase } from "../../../identity/public";
 import type { TenantEntitlementService } from "../../../platform/public";
 import type { DimensionsReadPort } from "../../../platform-custom-attributes";
@@ -16,6 +24,10 @@ import { PrivateEmailOriginalsAdapter } from "../../../documents/infrastructure/
 import { FakeObjectStoragePort } from "../../../documents/testkit/fakes/fake-object-storage";
 import { ClaimAccessService } from "../../application/claims/claim-access.service";
 import { ClaimAllocationService } from "../../application/claims/claim-allocation.service";
+import { ClaimCommandsService } from "../../application/claims/claim-commands.service";
+import { ClaimReviewSettingsUseCase } from "../../application/claims/claim-review-settings.usecase";
+import { ClaimReviewUseCase } from "../../application/claims/claim-review.usecase";
+import { ClaimRoutingService } from "../../application/claims/claim-routing.service";
 import { ExpenseClaimsUseCase } from "../../application/claims/expense-claims.usecase";
 import { ExtExpenseClaimRepository } from "../../infrastructure/claims/ext-expense-claim-repository";
 
@@ -34,6 +46,18 @@ export const claimDraft = (overrides: Partial<ExpenseClaimDraft> = {}): ExpenseC
   allocation: [],
   paidPersonally: true,
   missingReceiptReason: null,
+  overLimitReason: null,
+  ...overrides,
+});
+
+export const claimReviewSettings = (
+  overrides: Partial<ExpenseClaimReviewSettingsInput> = {}
+): ExpenseClaimReviewSettingsInput => ({
+  version: 0,
+  reviewerUserId: "rita",
+  alternateReviewerUserId: "max",
+  thresholds: [],
+  limits: [],
   ...overrides,
 });
 
@@ -56,6 +80,9 @@ export async function createClaimFixture() {
     ["anna", ["expenses.claims.submit"]],
     ["ben", ["expenses.claims.submit"]],
     ["rita", ["expenses.claims.submit", "expenses.claims.review"]],
+    ["max", ["expenses.claims.review"]],
+    ["vera", ["expenses.claims.review"]],
+    ["root", ["expenses.claims.settings"]],
     ["outsider", ["expenses.read", "expenses.write"]],
   ]);
   const apps = new Set(["expenses", "people"]);
@@ -111,16 +138,23 @@ export async function createClaimFixture() {
     },
   };
   const clock = { now: () => new Date(now) };
+  const policies = new ApprovalPolicyService(
+    new PrismaApprovalPolicyRepository(new WorkflowDefinitionRepository(prisma))
+  );
+  const routing = new ClaimRoutingService(repo, access, policies);
+  const commands = new ClaimCommandsService(repo, access, staff, audit, outbox, clock);
   const claims = new ExpenseClaimsUseCase(
     repo,
     access,
     allocations,
     staff,
     documents,
-    audit,
-    outbox,
+    commands,
+    routing,
     clock
   );
+  const reviews = new ClaimReviewUseCase(repo, commands, staff);
+  const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit, clock);
 
   const ctx = (userId: string, workspace = workspaceId): UseCaseContext => ({
     tenantId,
@@ -130,9 +164,19 @@ export async function createClaimFixture() {
     correlationId: "claims-test",
   });
 
+  const configure = async (overrides: Partial<ExpenseClaimReviewSettingsInput> = {}) => {
+    const { version } = await settings.get(ctx("root"));
+    return settings.save(claimReviewSettings({ version, ...overrides }), randomUUID(), ctx("root"));
+  };
+  await configure();
+
   return {
     prisma,
     claims,
+    reviews,
+    settings,
+    policies,
+    configure,
     repo,
     access,
     allocations,

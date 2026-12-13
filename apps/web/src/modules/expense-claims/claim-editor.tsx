@@ -89,6 +89,8 @@ export function ClaimEditor({
   const draft = toDraft(form);
   const dirty = !claim?.draft || !draft || !sameDraft(draft, claim.draft);
   const receipts = claim?.receipts ?? [];
+  const limit = options.data?.limits.find(({ currency }) => currency === form.currency);
+  const exceeded = limit && (draft?.amountCents ?? 0) > limit.amountCents ? limit : undefined;
   const set = (patch: Partial<ClaimForm>) => setForm((current) => ({ ...current, ...patch }));
   const currencies: string[] = [...new Set<string>([...DEFAULT_CURRENCY_CODES, form.currency])];
 
@@ -157,6 +159,8 @@ export function ClaimEditor({
       commands.fail(`${copy.errors.incomplete} ${missing.join(", ")}`);
     } else if (!receipts.length && !draft.missingReceiptReason) {
       commands.fail(copy.errors.receiptRequired);
+    } else if (exceeded && !draft.overLimitReason) {
+      commands.fail(copy.errors.overLimit);
     } else {
       commands.reset();
       setConfirm("submit");
@@ -283,6 +287,22 @@ export function ClaimEditor({
                   {copy.purposeHint}
                 </p>
               </div>
+              {exceeded && (
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="claim-over-limit">{copy.overLimit}</Label>
+                  <Textarea
+                    id="claim-over-limit"
+                    maxLength={500}
+                    aria-describedby="claim-over-limit-hint"
+                    value={form.overLimitReason}
+                    onChange={(event) => set({ overLimitReason: event.target.value })}
+                  />
+                  <p id="claim-over-limit-hint" className="text-sm text-muted-foreground">
+                    {copy.overLimitHint}{" "}
+                    {formatMinorUnitMoney(exceeded.amountCents, locale, exceeded.currency)}
+                  </p>
+                </div>
+              )}
               <div className="flex items-start gap-3 sm:col-span-2">
                 <Checkbox
                   id="claim-paid"

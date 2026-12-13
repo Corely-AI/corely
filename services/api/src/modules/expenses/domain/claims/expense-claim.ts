@@ -1,12 +1,16 @@
 import type {
+  DecideExpenseClaim,
   ExpenseClaimAllocationLabel,
   ExpenseClaimDraft,
   ExpenseClaimEvent,
+  ExpenseClaimException,
   ExpenseClaimReceipt,
   ExpenseClaimStatus,
   ExpenseClaimSubmission,
 } from "@corely/contracts";
 import { MAX_EXPENSE_CLAIM_RECEIPTS, SubmitExpenseClaimDraftSchema } from "@corely/contracts";
+
+export type ClaimApproval = { policyId: string; reviewerUserId: string };
 
 export interface ExpenseClaimRecord {
   id: string;
@@ -19,6 +23,8 @@ export interface ExpenseClaimRecord {
   receipts: ExpenseClaimReceipt[];
   submissions: ExpenseClaimSubmission[];
   history: ExpenseClaimEvent[];
+  /** The approval policy and reviewer that received the current submission. */
+  approval: ClaimApproval | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +39,11 @@ export type ClaimRuleCode =
   | "receipt_missing"
   | "receipt_required"
   | "future_date"
+  | "over_limit"
+  | "not_decidable"
+  | "self_approval"
+  | "note_required"
+  | "exceptions_not_accepted"
   | "history_limit";
 
 /** A deterministic claim rule refused the command. */
@@ -69,12 +80,15 @@ function advance(claim: ExpenseClaimRecord, now: string): ExpenseClaimRecord {
 
 export function appendEvent(
   claim: ExpenseClaimRecord,
-  event: Omit<ExpenseClaimEvent, "version">
+  event: Pick<ExpenseClaimEvent, "action" | "at"> & Partial<ExpenseClaimEvent>
 ): ExpenseClaimEvent[] {
   if (claim.history.length >= MAX_HISTORY) {
     throw new ClaimRuleError("history_limit");
   }
-  return [...claim.history, { ...event, version: claim.version }];
+  return [
+    ...claim.history,
+    { note: null, reviewerName: null, acceptedExceptions: [], ...event, version: claim.version },
+  ];
 }
 
 export function updateDraft(
@@ -125,10 +139,21 @@ export function removeReceipt(
  */
 export function submitClaim(
   claim: ExpenseClaimRecord,
-  allocationLabels: ExpenseClaimAllocationLabel[],
+  {
+    allocationLabels,
+    approval,
+    limitCents,
+  }: {
+    allocationLabels: ExpenseClaimAllocationLabel[];
+    approval: ClaimApproval;
+    limitCents: number | null;
+  },
   now: string
 ): ExpenseClaimRecord {
   assertEditable(claim);
+  if (approval.reviewerUserId === claim.claimantUserId) {
+    throw new ClaimRuleError("self_approval");
+  }
   const draft = SubmitExpenseClaimDraftSchema.parse(claim.draft);
   const { merchant, expenseDate, amountCents, currency, category, purpose, allocation } = draft;
   if (!expenseDate || !amountCents || !category) {
@@ -143,11 +168,22 @@ export function submitClaim(
   if (!claim.receipts.length && !missingReceiptReason) {
     throw new ClaimRuleError("receipt_required");
   }
+  const exceptions: ExpenseClaimException[] = [];
+  if (missingReceiptReason) {
+    exceptions.push({ code: "MISSING_RECEIPT", reason: missingReceiptReason, limitCents: null });
+  }
+  if (limitCents !== null && amountCents > limitCents) {
+    if (!draft.overLimitReason) {
+      throw new ClaimRuleError("over_limit");
+    }
+    exceptions.push({ code: "OVER_LIMIT", reason: draft.overLimitReason, limitCents });
+  }
   const next = advance(claim, now);
   return {
     ...next,
     draft,
     status: "SUBMITTED",
+    approval,
     submissions: [
       ...claim.submissions,
       {
@@ -166,9 +202,10 @@ export function submitClaim(
         },
         allocationLabels,
         receipts: claim.receipts,
+        exceptions,
       },
     ],
-    history: appendEvent(next, { action: "SUBMIT", at: now, note: null }),
+    history: appendEvent(next, { action: "SUBMIT", at: now }),
   };
 }
 
@@ -181,7 +218,8 @@ export function recallClaim(claim: ExpenseClaimRecord, now: string): ExpenseClai
   return {
     ...next,
     status: "DRAFT",
-    history: appendEvent(next, { action: "RECALL", at: now, note: null }),
+    approval: null,
+    history: appendEvent(next, { action: "RECALL", at: now }),
   };
 }
 
@@ -193,7 +231,46 @@ export function withdrawClaim(claim: ExpenseClaimRecord, now: string): ExpenseCl
   return {
     ...next,
     status: "WITHDRAWN",
-    history: appendEvent(next, { action: "WITHDRAW", at: now, note: null }),
+    history: appendEvent(next, { action: "WITHDRAW", at: now }),
+  };
+}
+
+const DECIDED = { APPROVE: "APPROVED", RETURN: "RETURNED", REJECT: "REJECTED" } as const;
+
+/**
+ * Record the assigned reviewer's decision on the current submission. Approval accepts the claim;
+ * it does not reimburse it, post it or say anything about tax.
+ */
+export function decideClaim(
+  claim: ExpenseClaimRecord,
+  { decision, note, acceptedExceptions }: Omit<DecideExpenseClaim, "version">,
+  reviewer: { userId: string; name: string | null },
+  now: string
+): ExpenseClaimRecord {
+  if (claim.claimantUserId === reviewer.userId) {
+    throw new ClaimRuleError("self_approval");
+  }
+  if (claim.status !== "SUBMITTED" || claim.approval?.reviewerUserId !== reviewer.userId) {
+    throw new ClaimRuleError("not_decidable");
+  }
+  if (decision !== "APPROVE" && !note) {
+    throw new ClaimRuleError("note_required");
+  }
+  const open = lastSubmission(claim)?.exceptions.map(({ code }) => code) ?? [];
+  if (decision === "APPROVE" && open.some((code) => !acceptedExceptions.includes(code))) {
+    throw new ClaimRuleError("exceptions_not_accepted");
+  }
+  const next = advance(claim, now);
+  return {
+    ...next,
+    status: DECIDED[decision],
+    history: appendEvent(next, {
+      action: decision,
+      at: now,
+      note,
+      reviewerName: reviewer.name,
+      acceptedExceptions: decision === "APPROVE" ? open : [],
+    }),
   };
 }
 

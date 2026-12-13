@@ -1,4 +1,4 @@
-import type { ExpenseClaimStatus } from "@corely/contracts";
+import type { ExpenseClaimLimit, ExpenseClaimStatus } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 
@@ -10,6 +10,17 @@ export type ClaimListFilter = {
   status?: ExpenseClaimStatus;
   page: number;
   pageSize: number;
+};
+
+/** Workspace review settings. Approval policies own the reviewer and the matching rules. */
+export type ClaimReviewSettingsRecord = {
+  version: number;
+  defaultPolicyId: string;
+  alternatePolicyId: string | null;
+  thresholds: Array<{ currency: string; amountCents: number; policyId: string }>;
+  limits: ExpenseClaimLimit[];
+  /** The command that wrote this version, so a lost response can be retried. */
+  lastCommand: { key: string; fingerprint: string };
 };
 
 export abstract class ExpenseClaimRepository {
@@ -32,6 +43,10 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     filter: ClaimListFilter
   ): Promise<{ items: ExpenseClaimRecord[]; total: number }>;
+  abstract unassignedSubmissions(
+    scope: ClaimScope,
+    tx: TransactionContext
+  ): Promise<ExpenseClaimRecord[]>;
   abstract replay(
     scope: ClaimScope,
     key: string,
@@ -41,6 +56,15 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     key: string,
     replay: ClaimReplay,
+    tx: TransactionContext
+  ): Promise<void>;
+  abstract settings(
+    scope: ClaimScope,
+    tx?: TransactionContext
+  ): Promise<ClaimReviewSettingsRecord | null>;
+  abstract saveSettings(
+    scope: ClaimScope,
+    settings: ClaimReviewSettingsRecord,
     tx: TransactionContext
   ): Promise<void>;
 }

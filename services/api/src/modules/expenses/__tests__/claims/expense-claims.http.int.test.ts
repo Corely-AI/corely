@@ -29,6 +29,9 @@ describe.skipIf(!database)("expense claim routes", { timeout: 120_000 }, () => {
       http.post("/expense-claims").set(context).send({}),
       http.patch(`/expense-claims/${id}`).set(context).send({}),
       http.post(`/expense-claims/${id}/submit`).set(context).send({ version: 1 }),
+      http.post(`/expense-claims/${id}/decision`).set(context).send({ version: 1 }),
+      http.get("/expense-claims/review-settings").set(context),
+      http.put("/expense-claims/review-settings").set(context).send({}),
       http.post(`/expense-claims/${id}/receipts`).set(context).send({}),
       http.get(`/expense-claims/${id}/receipts/${id}/download`).set(context),
     ]);

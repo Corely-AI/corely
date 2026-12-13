@@ -1,18 +1,23 @@
 import { expect, type Browser, type BrowserContext, type Route } from "@playwright/test";
 import type {
+  DecideExpenseClaim,
   ExpenseClaim,
   ExpenseClaimAllocationOption,
   ExpenseClaimDraft,
+  ExpenseClaimEvent,
+  ExpenseClaimException,
+  ExpenseClaimReviewSettings,
   ExpenseClaimStatus,
   ExpenseClaimSummary,
 } from "@corely/contracts";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 // Synthetic, stateful stand-in for the claims API. No real person, receipt or account is used.
-export type Role = "employee" | "reviewer";
+export type Role = "employee" | "reviewer" | "admin";
 const users: Record<Role, { userId: string; name: string }> = {
   employee: { userId: "user-ada", name: "Ada Synthetic" },
   reviewer: { userId: "user-rita", name: "Rita Reviewer" },
+  admin: { userId: "user-omar", name: "Omar Admin" },
 };
 type StoredClaim = ExpenseClaim & { owner: string; workingDraft: ExpenseClaimDraft };
 const START = Date.parse("2026-12-10T09:00:00.000Z");
@@ -20,6 +25,14 @@ const START = Date.parse("2026-12-10T09:00:00.000Z");
 export class ClaimsApiState {
   claims: StoredClaim[] = [];
   allocations: ExpenseClaimAllocationOption[] = [];
+  settings: ExpenseClaimReviewSettings = {
+    version: 1,
+    reviewerUserId: users.reviewer.userId,
+    alternateReviewerUserId: null,
+    thresholds: [],
+    limits: [],
+    unavailableReviewerIds: [],
+  };
   failures = new Map<string, number>();
   /** Pause list responses to review the first load. */
   hold: Promise<void> | null = null;
@@ -42,6 +55,7 @@ export class ClaimsApiState {
       allocation: [],
       paidPersonally: true,
       missingReceiptReason: null,
+      overLimitReason: null,
       ...patch,
     };
   }
@@ -62,7 +76,14 @@ export class ClaimsApiState {
       receipts: [],
       submissions: [],
       history: [],
-      actions: { canEdit: true, canSubmit: true, canRecall: false, canWithdraw: true },
+      reviewer: null,
+      actions: {
+        canEdit: true,
+        canSubmit: true,
+        canRecall: false,
+        canWithdraw: true,
+        canDecide: false,
+      },
     };
     this.claims.unshift(claim);
     return claim;
@@ -89,6 +110,22 @@ export class ClaimsApiState {
     if (!expenseDate || !amountCents || !category) {
       throw new Error("The synthetic claim is incomplete");
     }
+    const { missingReceiptReason, overLimitReason } = claim.workingDraft;
+    const limit = this.settings.limits.find((item) => item.currency === currency);
+    const exceptions: ExpenseClaimException[] = [
+      ...(!claim.receipts.length && missingReceiptReason
+        ? [{ code: "MISSING_RECEIPT" as const, reason: missingReceiptReason, limitCents: null }]
+        : []),
+      ...(limit && amountCents > limit.amountCents && overLimitReason
+        ? [
+            {
+              code: "OVER_LIMIT" as const,
+              reason: overLimitReason,
+              limitCents: limit.amountCents,
+            },
+          ]
+        : []),
+    ];
     const at = this.now();
     claim.version += 1;
     claim.status = "SUBMITTED";
@@ -125,13 +162,42 @@ export class ClaimsApiState {
             : [];
         }),
         receipts: claim.receipts,
+        exceptions,
       },
     ];
     this.record(claim, "SUBMIT", at);
   }
 
-  record(claim: StoredClaim, action: ExpenseClaim["history"][number]["action"], at = this.now()) {
-    claim.history = [...claim.history, { action, version: claim.version, at, note: null }];
+  decide(claim: StoredClaim, { decision, note, acceptedExceptions }: DecideExpenseClaim) {
+    claim.version += 1;
+    claim.status = ({ APPROVE: "APPROVED", RETURN: "RETURNED", REJECT: "REJECTED" } as const)[
+      decision
+    ];
+    this.record(claim, decision, this.now(), {
+      note,
+      reviewerName: users.reviewer.name,
+      acceptedExceptions,
+    });
+  }
+
+  record(
+    claim: StoredClaim,
+    action: ExpenseClaimEvent["action"],
+    at = this.now(),
+    details: Partial<ExpenseClaimEvent> = {}
+  ) {
+    claim.history = [
+      ...claim.history,
+      {
+        action,
+        version: claim.version,
+        at,
+        note: null,
+        reviewerName: null,
+        acceptedExceptions: [],
+        ...details,
+      },
+    ];
   }
 
   view(claim: StoredClaim, role: Role): ExpenseClaim {
@@ -142,12 +208,20 @@ export class ClaimsApiState {
       ...stored,
       isOwn,
       draft: isOwn ? workingDraft : null,
+      reviewer:
+        claim.status === "SUBMITTED"
+          ? {
+              name: users.reviewer.name,
+              available: !this.settings.unavailableReviewerIds.includes(users.reviewer.userId),
+            }
+          : null,
       receipts: isOwn ? claim.receipts : (claim.submissions.at(-1)?.receipts ?? []),
       actions: {
         canEdit: editable,
         canSubmit: editable,
         canRecall: isOwn && claim.status === "SUBMITTED",
         canWithdraw: editable,
+        canDecide: role === "reviewer" && !isOwn && claim.status === "SUBMITTED",
       },
     });
   }
@@ -188,7 +262,19 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
     return route.fulfill({ status: failure, json: { message: "Synthetic failure" } });
   }
   if (path === "/options") {
-    return route.fulfill({ json: { allocations: state.allocations } });
+    return route.fulfill({
+      json: { allocations: state.allocations, limits: state.settings.limits },
+    });
+  }
+  if (path === "/review-settings") {
+    if (method === "PUT") {
+      const { version, ...input } = sent.postDataJSON();
+      if (version !== state.settings.version) {
+        return route.fulfill({ status: 409, json: { message: "stale" } });
+      }
+      state.settings = { ...input, version: version + 1, unavailableReviewerIds: [] };
+    }
+    return route.fulfill({ json: state.settings });
   }
   if (path === "" && method === "GET") {
     await state.hold;
@@ -206,7 +292,7 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
         total: items.length,
         page: 1,
         pageSize: 25,
-        access: { canSubmit: true, canReview: role === "reviewer" },
+        access: { canSubmit: true, canReview: role !== "employee", canConfigure: role === "admin" },
       },
     });
   }
@@ -244,6 +330,8 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
       claim.version += 1;
     } else if (command === "submit") {
       state.submit(claim);
+    } else if (command === "decision") {
+      state.decide(claim, body);
     } else {
       claim.version += 1;
       claim.status = command === "recall" ? "DRAFT" : "WITHDRAWN";
@@ -276,6 +364,20 @@ async function claimsContext(
         memberships: [
           { tenantId: "tenant-a", tenantName: "Linden", roleId: "member", roleName: "Member" },
         ],
+      },
+    })
+  );
+  await context.route("**/api/workspaces/workspace-a/members", (route) =>
+    route.fulfill({
+      json: {
+        members: Object.entries(users).map(([key, { userId, name }]) => ({
+          membershipId: `member-${key}`,
+          userId,
+          name,
+          email: `${key}@example.invalid`,
+          role: "MEMBER",
+          status: "ACTIVE",
+        })),
       },
     })
   );

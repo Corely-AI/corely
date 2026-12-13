@@ -6,6 +6,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } fro
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { ClaimEditor } from "./claim-editor";
+import { ClaimDecision, ClaimOutcome } from "./claim-review";
 import { formatInstant, useClaimsCopy, type ClaimsCopy } from "./claims-copy";
 import {
   ClaimFacts,
@@ -114,6 +115,7 @@ export function ClaimPage() {
       ) : (
         <>
           <CommandFeedback commands={commands} copy={copy} onReload={() => void reload()} />
+          {claim && <ClaimOutcome claim={claim} copy={copy} />}
           {!claim || claim.actions.canEdit ? (
             <ClaimEditor
               key={`${claim?.id ?? "new"}:${reloads}`}
@@ -128,6 +130,13 @@ export function ClaimPage() {
             />
           ) : (
             <CurrentClaim {...{ client, claim, copy, locale, commands }} />
+          )}
+          {claim?.actions.canDecide && (
+            <ClaimDecision
+              key={`${claim.id}:${claim.version}`}
+              {...{ client, claim, copy, locale, commands }}
+              onChanged={changed}
+            />
           )}
           {claim && <ClaimHistory {...{ client, claim, copy, locale, commands }} />}
         </>
@@ -157,6 +166,7 @@ function CurrentClaim({ client, claim, copy, locale, commands }: ClaimSectionPro
             <ClaimFacts
               facts={facts}
               allocationLabels={submission?.allocationLabels}
+              exceptions={submission?.exceptions}
               copy={copy}
               locale={locale}
             />
@@ -200,7 +210,14 @@ function ClaimHistory({ client, claim, copy, locale, commands }: ClaimSectionPro
               <span className="font-medium">{copy.events[event.action]}</span>{" "}
               <time className="text-muted-foreground" dateTime={event.at}>
                 {formatInstant(event.at, locale)}
+                {event.reviewerName && ` · ${event.reviewerName}`}
               </time>
+              {event.acceptedExceptions.length > 0 && (
+                <p className="text-muted-foreground">
+                  {copy.accepted}:{" "}
+                  {event.acceptedExceptions.map((code) => copy.exceptionCodes[code]).join(", ")}
+                </p>
+              )}
               {event.note && <p className="whitespace-pre-wrap break-words">{event.note}</p>}
             </li>
           ))}
@@ -220,6 +237,7 @@ function ClaimHistory({ client, claim, copy, locale, commands }: ClaimSectionPro
                   <ClaimFacts
                     facts={submission.facts}
                     allocationLabels={submission.allocationLabels}
+                    exceptions={submission.exceptions}
                     copy={copy}
                     locale={locale}
                   />
