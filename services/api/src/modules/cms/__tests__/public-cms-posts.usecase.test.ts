@@ -108,31 +108,46 @@ describe("Public CMS use cases", () => {
     }
   });
 
-  it("requests only published posts when listing public posts", async () => {
+  it("forwards the public list tag while retaining workspace and published-post filters", async () => {
     const repo = new FakePostRepo();
-    const useCase = new ListPublicCmsPostsUseCase({
+    const listPublicPosts = new ListPublicCmsPostsUseCase({
       logger: new NoopLogger(),
       postRepo: repo,
     });
-
-    const result = await useCase.execute(
-      { page: 1, pageSize: 10 },
-      {
+    const module = await Test.createTestingModule({
+      controllers: [CmsPublicController],
+      providers: [{ provide: CmsApplication, useValue: { listPublicPosts } }],
+    })
+      .overrideGuard(CmsReaderAuthGuard)
+      .useValue({ canActivate: () => false })
+      .compile();
+    const app = module.createNestApplication();
+    app.use((req: ContextAwareRequest, _res: Response, next: NextFunction) => {
+      req.publicContext = {
         tenantId: "tenant-1",
         workspaceId: "workspace-1",
-        metadata: {
-          [PUBLIC_CONTEXT_METADATA_KEY]: {
-            workspaceSlug: "test",
-            resolutionMethod: "path",
-            publicEnabled: true,
-            publicModules: { cms: true },
-          },
-        },
-      }
-    );
-
-    expect(result.ok).toBe(true);
-    expect(repo.lastListParams?.publishedOnly).toBe(true);
+        workspaceSlug: "test",
+        resolutionMethod: "path",
+        publicEnabled: true,
+        publicModules: { cms: true },
+      };
+      next();
+    });
+    try {
+      await app.init();
+      const api = request(app.getHttpServer());
+      await api.get("/public/cms/posts").query({ tag: " so-tay-chu-tiem-vi " }).expect(200);
+      expect(repo.lastListParams).toMatchObject({
+        tenantId: "tenant-1",
+        workspaceId: "workspace-1",
+        tag: "so-tay-chu-tiem-vi",
+        publishedOnly: true,
+      });
+      await api.get("/public/cms/posts").expect(200);
+      expect(repo.lastListParams?.tag).toBeUndefined();
+    } finally {
+      await app.close();
+    }
   });
 
   it("rejects draft posts on public lookup", async () => {

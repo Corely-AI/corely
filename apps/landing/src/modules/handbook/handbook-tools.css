@@ -1,0 +1,117 @@
+.handbook-panel fieldset {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: 0;
+}
+
+.handbook-staff {
+  display: grid;
+  grid-template-columns: 1fr minmax(64px, 19%);
+  align-items: center;
+  gap: 12px;
+  font-weight: 650;
+}
+
+.handbook-panel :is(input:not([type="checkbox"]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid hsl(215 22% 64%);
+  border-radius: 7px;
+}
+
+.handbook-panel :is(input, select):disabled {
+  opacity: 1;
+  background: var(--wash);
+}
+
+.handbook-panel input:user-invalid {
+  border-color: hsl(0 70% 40%);
+}
+
+.handbook-quotes {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 16px 0 0;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.handbook-quotes th,
+.handbook-quotes td {
+  padding: 5px 0 5px 9px;
+}
+
+.handbook-quotes th:first-child {
+  width: 40%;
+  padding-left: 0;
+}
+
+.handbook-quote-totals {
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.handbook-section .handbook-result {
+  margin-block: 12px;
+  border-radius: 8px;
+  background: var(--ice);
+  color: var(--ink);
+  padding: 10px;
+  font-weight: 650;
+}
+
+.handbook-small-btn {
+  min-height: 44px;
+  padding: 7px 12px;
+}
+
+.handbook-month-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  font-weight: 650;
+}
+
+.handbook-month-controls p {
+  grid-column: 1 / -1;
+}
+
+.checklist fieldset label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-block: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+
+.checklist input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 4px 0 0;
+  accent-color: var(--cyan-dark);
+}
+
+.handbook-templates {
+  margin-top: 19px;
+}
+
+.handbook-templates textarea {
+  margin: 12px 0 8px;
+  resize: vertical;
+}
+
+.handbook-copy-status:empty,
+#handbook-feed-status:empty {
+  margin: 0;
+}

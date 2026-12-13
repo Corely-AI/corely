@@ -1,30 +1,16 @@
 import { useEffect, useState } from "react";
-import { buildPublicFileUrl, createPublicApiClient } from "@corely/public-api-client";
+import { cmsWorkspace, landingBlogImage, landingCms } from "./landing-cms";
 
-const workspaceSlug =
-  import.meta.env.VITE_LANDING_CMS_WORKSPACE_SLUG?.trim() ||
-  (import.meta.env.PROD ? "ha-corely" : undefined);
-const baseUrl =
-  import.meta.env.VITE_LANDING_CMS_API_URL?.trim() ||
-  (import.meta.env.DEV ? "http://localhost:3000" : "https://api.corely.one");
-const api = createPublicApiClient({ baseUrl });
-const validWorkspaceSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-function cmsWorkspace(): string {
-  if (!workspaceSlug || !validWorkspaceSlug.test(workspaceSlug)) {
-    throw new Error("The landing blog workspace is not configured.");
-  }
-  return workspaceSlug;
-}
+export { landingBlogImage } from "./landing-cms";
 
 export const listLandingBlogPosts = (page: number) =>
-  api.listBlogPosts({ workspaceSlug: cmsWorkspace(), page });
+  landingCms.listBlogPosts({ workspaceSlug: cmsWorkspace(), page });
 
 export async function getLandingBlogPost(slug: string) {
   if (!slug) {
     throw Object.assign(new Error("Post not found"), { status: 404 });
   }
-  const { post } = await api.getBlogPost(slug, cmsWorkspace());
+  const { post } = await landingCms.getBlogPost(slug, cmsWorkspace());
   // The CMS returns sanitized HTML. Resolve its relative document links on the API origin.
   const content = new DOMParser().parseFromString(post.contentHtml, "text/html");
   for (const image of content.querySelectorAll("img[src]")) {
@@ -38,9 +24,6 @@ export async function getLandingBlogPost(slug: string) {
   }
   return { ...post, contentHtml: content.body.innerHTML };
 }
-
-export const landingBlogImage = (fileId: string) =>
-  buildPublicFileUrl(encodeURIComponent(fileId), { baseUrl });
 
 type BlogRequest<T> =
   | { kind: "loading" }

@@ -414,6 +414,7 @@ function body(locale: OfficeLocale, copy: OfficeCopy) {
         </div>
         <div class="office-footer-links">
           <a href="/">${escapeHtml(footer.home)}</a>
+          ${locale === "vi" ? '<a href="/vi/so-tay">Sổ tay chủ tiệm tại Đức</a>' : ""}
           <a href="/privacy">${escapeHtml(footer.privacy)}</a>
           <a href="/terms">${escapeHtml(footer.terms)}</a>
           <a href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="footer" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>

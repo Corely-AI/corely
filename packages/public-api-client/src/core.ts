@@ -13,12 +13,10 @@ import {
   CreateWebsiteFeedbackInputSchema,
   CreateWebsiteFeedbackOutputSchema,
   GetRentalContactSettingsOutputSchema,
-  GetPublicCmsPostOutputSchema,
   ListWebsiteQaInputSchema,
   ListWebsiteQaOutputSchema,
   ListPublicWebsiteWallOfLoveItemsInputSchema,
   ListPublicWebsiteWallOfLoveItemsOutputSchema,
-  ListPublicCmsPostsOutputSchema,
   GetPublicRentalPropertyOutputSchema,
   ListPublicRentalPropertiesOutputSchema,
   ListRentalCategoriesOutputSchema,
@@ -35,8 +33,10 @@ import {
   ResolveWebsitePublicSiteSettingsOutputSchema,
   WebsiteSlugExistsOutputSchema,
 } from "@corely/contracts";
+import { createPublicCmsClient } from "./cms";
+import { buildUrl, mergeHeaders, resolvePublicApiBaseUrl } from "./request-utils";
 
-type QueryValue = string | number | boolean | undefined | null;
+export { buildPublicFileUrl, resolvePublicApiBaseUrl } from "./request-utils";
 
 export type PublicApiClientOptions = {
   baseUrl?: string;
@@ -46,77 +46,6 @@ export type PublicApiClientOptions = {
 export type WorkspaceRequestOptions = {
   workspaceSlug?: string | null;
   headers?: HeadersInit;
-};
-
-const withQuery = (baseUrl: string, params?: Record<string, QueryValue>): string => {
-  if (!params) {
-    return baseUrl;
-  }
-  const searchParams = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value === undefined || value === null) {
-      return;
-    }
-    searchParams.set(key, String(value));
-  });
-  const query = searchParams.toString();
-  if (!query) {
-    return baseUrl;
-  }
-  return `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}${query}`;
-};
-
-const toHeaderRecord = (headers?: HeadersInit): Record<string, string> => {
-  if (!headers) {
-    return {};
-  }
-  if (headers instanceof Headers) {
-    const entries: Record<string, string> = {};
-    headers.forEach((value, key) => {
-      entries[key] = value;
-    });
-    return entries;
-  }
-  if (Array.isArray(headers)) {
-    return Object.fromEntries(headers);
-  }
-  return headers as Record<string, string>;
-};
-
-const mergeHeaders = (base?: HeadersInit, override?: HeadersInit): HeadersInit | undefined => {
-  const merged = {
-    ...toHeaderRecord(base),
-    ...toHeaderRecord(override),
-  };
-  if (Object.keys(merged).length === 0) {
-    return undefined;
-  }
-  return merged;
-};
-
-export const resolvePublicApiBaseUrl = (baseUrl?: string) => {
-  const env = typeof process === "undefined" ? undefined : process.env;
-  return (
-    baseUrl ||
-    env?.CORELY_API_BASE_URL ||
-    env?.PUBLIC_API_BASE_URL ||
-    env?.NEXT_PUBLIC_API_BASE_URL ||
-    "http://localhost:3000"
-  );
-};
-
-export const buildPublicFileUrl = (fileId: string, options?: { baseUrl?: string }) =>
-  `${resolvePublicApiBaseUrl(options?.baseUrl).replace(/\/$/, "")}/public/documents/files/${fileId}`;
-
-const buildUrl = (input: {
-  baseUrl: string;
-  path: string;
-  params?: Record<string, QueryValue>;
-  workspaceSlug?: string | null;
-}) => {
-  const prefix = input.workspaceSlug ? `/w/${input.workspaceSlug}` : "";
-  const normalizedBase = input.baseUrl.replace(/\/$/, "");
-  return withQuery(`${normalizedBase}${prefix}${input.path}`, input.params);
 };
 
 export const createPublicApiClient = (options?: PublicApiClientOptions) => {
@@ -412,62 +341,7 @@ export const createPublicApiClient = (options?: PublicApiClientOptions) => {
       return PublicBookingSummaryOutputSchema.parse(data);
     },
 
-    async listBlogPosts(input: {
-      q?: string;
-      page?: number;
-      pageSize?: number;
-      workspaceSlug?: string | null;
-    }) {
-      const url = buildUrl({
-        baseUrl,
-        path: "/public/cms/posts",
-        params: { q: input.q, page: input.page, pageSize: input.pageSize },
-        workspaceSlug: input.workspaceSlug,
-      });
-      const data = await request({
-        url,
-        headers: clientHeaders,
-        credentials: "omit",
-      });
-      return ListPublicCmsPostsOutputSchema.parse(data);
-    },
-
-    async getBlogPost(
-      slug: string,
-      workspaceSlug?: string | null,
-      requestOptions?: { headers?: HeadersInit }
-    ) {
-      const isDotSegment = slug === "." || slug === "..";
-      const url = buildUrl({
-        baseUrl,
-        path: isDotSegment ? "/public/cms/post" : `/public/cms/posts/${encodeURIComponent(slug)}`,
-        params: isDotSegment ? { slug } : undefined,
-        workspaceSlug,
-      });
-      const data = await request({
-        url,
-        headers: mergeHeaders(clientHeaders, requestOptions?.headers),
-        credentials: "omit",
-      });
-      return GetPublicCmsPostOutputSchema.parse(data);
-    },
-
-    async getPage(
-      slug: string,
-      workspaceSlug?: string | null,
-      requestOptions?: { headers?: HeadersInit }
-    ) {
-      const url = buildUrl({
-        baseUrl,
-        path: `/public/pages/${slug}`,
-        workspaceSlug,
-      });
-      const data = await request({
-        url,
-        headers: mergeHeaders(clientHeaders, requestOptions?.headers),
-      });
-      return GetPublicCmsPostOutputSchema.parse(data);
-    },
+    ...createPublicCmsClient(baseUrl, clientHeaders),
 
     async resolveWebsitePage(
       input: {

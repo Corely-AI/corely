@@ -10,6 +10,7 @@ const pages = [
   "index.html",
   "secondary-pages.html",
   "crm.html",
+  "vi/so-tay.html",
   ...officeLocales.map((locale) => officeEntries[locale]),
   "guides/from-spreadsheets-to-connected-workflows.html",
   "guides/self-hosting-business-apps-checklist.html",
@@ -18,6 +19,7 @@ const pages = [
 const guidePages = new Set(pages.filter((page) => page.startsWith("guides/")));
 const staticRoutes = new Map<string, string>([
   ["/crm", "/crm.html"],
+  ["/vi/so-tay", "/vi/so-tay.html"],
   ...officeLocales.map((locale): [string, string] => [
     officeService.paths[locale],
     `/${officeEntries[locale]}`,
@@ -42,16 +44,24 @@ function officePages(): Plugin {
   };
 }
 
-function homepageSections(): Plugin {
-  const homepage = path.resolve(__dirname, "index.html");
-  const directory = path.resolve(__dirname, "src/modules/home/sections");
+function landingSections(): Plugin {
+  const directories = new Map(
+    [
+      ["index.html", "src/modules/home/sections"],
+      ["vi/so-tay.html", "src/modules/handbook/sections"],
+    ].map(([entry, directory]) => [
+      path.resolve(__dirname, entry),
+      path.resolve(__dirname, directory),
+    ])
+  );
 
   return {
-    name: "homepage-sections",
+    name: "landing-sections",
     transformIndexHtml: {
       order: "pre",
       handler(html, context) {
-        if (path.resolve(context.filename) !== homepage) {
+        const directory = directories.get(path.resolve(context.filename));
+        if (!directory) {
           return html;
         }
         return html.replace(/^( *)<!-- landing:([a-z-]+) -->$/gm, (_, indent, name) => {
@@ -61,8 +71,8 @@ function homepageSections(): Plugin {
       },
     },
     handleHotUpdate({ file, server }) {
-      if (path.dirname(path.resolve(file)) === directory) {
-        server.ws.send({ type: "full-reload", path: "/" });
+      if (Array.from(directories.values()).includes(path.dirname(path.resolve(file)))) {
+        server.ws.send({ type: "full-reload" });
       }
     },
   };
@@ -101,7 +111,7 @@ function secondaryPagesFallback(): Plugin {
 export default defineConfig(() => {
   const baseConfig = createBaseViteConfig({
     port: 8081,
-    plugins: [react(), homepageSections(), officePages(), secondaryPagesFallback()],
+    plugins: [react(), landingSections(), officePages(), secondaryPagesFallback()],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
       "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),

@@ -45,6 +45,14 @@ For production, stage and verify the direct blog URLs using the landing Vercel c
 
 The previous freelancer invoicing guide URL temporarily redirects to `/blog/time-tracking-and-invoicing-for-freelancers`. Verify that the published destination is readable before promotion. Keep the redirect temporary until the live permalink and its rollback path have been checked.
 
+## Vietnamese shop owner's handbook
+
+`/vi/so-tay` serves Vietnamese HTML with the adviser guide, verified launch update and German templates from `vi/so-tay.html`. The comparison and checklist live in `src/modules/handbook/`. The checklist keeps checkmarks by calendar month in the visitor's browser and uses the German time zone for the default month.
+
+Publish Vietnamese handbook articles in **CMS → Posts** under the configured editorial workspace with the exact tag `so-tay-chu-tiem-vi`. The page reads the latest six from the public CMS and links to their existing blog permalinks. Lead each article with the direct answer, write a useful excerpt, and include relevant official sources and effective dates. Update the featured notice in the static page when a more relevant development supersedes it and refresh the social card when its copy changes.
+
+Before release, verify a published and tagged article anonymously through both the list and permalink, along with the canonical URL, sitemap and social image. The handbook tools and sourced featured notice are available independently of the feed.
+
 ## Local development
 
 ```bash

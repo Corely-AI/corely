@@ -142,6 +142,7 @@ Frontend guidelines and specific docs.
 
 - [CRM marketing page](./tasks/656-crm-website-introduction.md) — route, product screenshots, responsive checks and implementation evidence.
 - [Corely Office service pages](./tasks/723-corely-office-landing.md) — homepage announcement, Vietnamese/German/English pages, contact mode, SEO and evidence.
+- [Vietnamese shop owner's handbook](./tasks/750-so-tay-chu-tiem.md) — adviser tools, monthly checklist, CMS feed and review evidence.
 
 - [Brand](./frontend/BRAND.md)
 - [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, and routing
