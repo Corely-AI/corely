@@ -101,20 +101,60 @@ const monthNames = (date: string) =>
     )
   );
 
-/** Whether day, month and year are all printed. One number cannot stand for two of them. */
+/** A complete printed date must match in an unambiguous order. */
 function showsDate(evidence: string, date: string) {
   const [year, month, day] = date.split("-").map(Number);
-  const numbers = evidence.match(/\d+/g)?.map(Number) ?? [];
-  const take = (value: number) => {
-    const index = numbers.indexOf(value);
-    return index >= 0 && numbers.splice(index, 1).length > 0;
-  };
-  const words = evidence.toLowerCase().split(/[^\p{L}]+/u);
-  return (
-    (take(year) || take(year % 100)) &&
-    take(day) &&
-    (monthNames(date).some((name) => words.includes(name)) || take(month))
-  );
+  const sameYear = (printed: string) =>
+    Number(printed) === (printed.length === 2 ? year % 100 : year);
+
+  for (const [, y, m, d] of evidence.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
+    if (sameYear(y) && Number(m) === month && Number(d) === day) {
+      return true;
+    }
+  }
+
+  for (const [, first, separator, second, y] of evidence.matchAll(
+    /(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?![\d./-])/g
+  )) {
+    const a = Number(first);
+    const b = Number(second);
+    // Dotted dates use day-month order. For slash and dash dates, one part must
+    // disambiguate the order unless the parts are equal.
+    if (!sameYear(y)) {
+      continue;
+    }
+    if ((separator === "." || a > 12 || a === b) && a === day && b === month) {
+      return true;
+    }
+    if (separator !== "." && b > 12 && a === month && b === day) {
+      return true;
+    }
+  }
+
+  const names = monthNames(date);
+  const hasMonth = (label: string) => names.includes(label.toLowerCase());
+  for (const [, d, label, y] of evidence.matchAll(
+    /\b(\d{1,2})\.?\s+(\p{L}+)\.?,?\s+(\d{4}|\d{2})\b/gu
+  )) {
+    if (Number(d) === day && hasMonth(label) && sameYear(y)) {
+      return true;
+    }
+  }
+  for (const [, label, d, y] of evidence.matchAll(
+    /(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4}|\d{2})\b/gu
+  )) {
+    if (hasMonth(label) && Number(d) === day && sameYear(y)) {
+      return true;
+    }
+  }
+  for (const [, d, m, y] of evidence.matchAll(
+    /ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})\b/giu
+  )) {
+    if (Number(d) === day && Number(m) === month && sameYear(y)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function readDate({ date }: RawReceiptReading, now: string): ExpenseClaimReading["expenseDate"] {
@@ -123,15 +163,10 @@ function readDate({ date }: RawReceiptReading, now: string): ExpenseClaimReading
   if (!value.success || !evidence || isFutureDate(value.data, now)) {
     return null;
   }
-  // 03/04/2026 is March or April, depending on the country.
-  const order = /\b(\d{1,2})[/-](\d{1,2})[/-]\d{2,4}\b/.exec(evidence);
-  const ambiguous = Boolean(
-    order && order[1] !== order[2] && Number(order[1]) <= 12 && Number(order[2]) <= 12
-  );
   return {
     value: value.data,
     evidence,
-    needsCheck: !date.certain || !showsDate(evidence, value.data) || ambiguous,
+    needsCheck: !date.certain || !showsDate(evidence, value.data),
   };
 }
 
