@@ -43,9 +43,12 @@ export function buildBudgetVarianceTool(
         month,
         buildToolCtx({ tenantId, workspaceId, userId, runId, toolCallId })
       );
+      const hasSubtotal =
+        utilization.status === "available" &&
+        (utilization.excluded.length === 0 || utilization.bills.length > 0);
       return {
         month,
-        basis: "EUR supplier-bill month with current settlement",
+        basis: "Workspace-owned EUR supplier bills by bill month, with current settlement",
         plan: plan
           ? {
               version: plan.version,
@@ -58,9 +61,10 @@ export function buildBudgetVarianceTool(
           utilization.status === "available"
             ? {
                 status: utilization.status,
+                coverage: utilization.excluded.length > 0 ? "partial" : "complete",
                 observedAt: utilization.observedAt,
-                actualCents: utilization.actualCents,
-                committedCents: utilization.committedCents,
+                actualCents: hasSubtotal ? utilization.actualCents : null,
+                committedCents: hasSubtotal ? utilization.committedCents : null,
                 exclusions: utilization.excluded.map(({ reason }) => reason),
                 totalSources: utilization.bills.length,
                 sources: utilization.bills.slice(0, CITATION_LIMIT).map((bill) => ({

@@ -37,11 +37,11 @@ const en = {
   unsupportedCurrency: "Unsupported currency",
   possibleDuplicate: "Possible duplicate",
   unreconciled: "Amount needs reconciliation",
-  noSources: "No eligible bills for this period.",
+  noSources: "No eligible workspace-owned bills for this period.",
   settlement: "Confirmed payments",
   noPayments: "No confirmed payments.",
   excluded: "Bills needing review",
-  basis: "EUR supplier bills by bill month, with their current payment status.",
+  basis: "Workspace-owned EUR supplier bills by bill month, with their current payment status.",
 };
 const de: typeof en = {
   title: "Budgetabweichung",
@@ -66,11 +66,12 @@ const de: typeof en = {
   unsupportedCurrency: "Währung wird nicht unterstützt",
   possibleDuplicate: "Mögliches Duplikat",
   unreconciled: "Betrag muss abgeglichen werden",
-  noSources: "Keine berücksichtigten Rechnungen in diesem Zeitraum.",
+  noSources: "Keine passenden Rechnungen dieses Arbeitsbereichs im Zeitraum.",
   settlement: "Bestätigte Zahlungen",
   noPayments: "Keine bestätigten Zahlungen.",
   excluded: "Zu prüfende Rechnungen",
-  basis: "EUR-Lieferantenrechnungen nach Rechnungsmonat mit aktuellem Zahlungsstatus.",
+  basis:
+    "EUR-Lieferantenrechnungen dieses Arbeitsbereichs nach Rechnungsmonat mit aktuellem Zahlungsstatus.",
 };
 const vi: typeof en = {
   title: "Chênh lệch ngân sách",
@@ -95,11 +96,12 @@ const vi: typeof en = {
   unsupportedCurrency: "Không hỗ trợ đơn vị tiền tệ",
   possibleDuplicate: "Có thể bị trùng",
   unreconciled: "Cần đối chiếu số tiền",
-  noSources: "Kỳ này không có hóa đơn đủ điều kiện.",
+  noSources: "Không gian làm việc này không có hóa đơn đủ điều kiện trong kỳ.",
   settlement: "Khoản thanh toán đã xác nhận",
   noPayments: "Chưa có khoản thanh toán được xác nhận.",
   excluded: "Hóa đơn cần kiểm tra",
-  basis: "Hóa đơn nhà cung cấp bằng EUR theo tháng lập hóa đơn và trạng thái thanh toán hiện tại.",
+  basis:
+    "Hóa đơn nhà cung cấp bằng EUR của không gian làm việc, theo tháng lập hóa đơn và trạng thái thanh toán hiện tại.",
 };
 
 export function BudgetVariancePanel({
@@ -120,6 +122,10 @@ export function BudgetVariancePanel({
   });
   const data = report.data;
   const source = data?.utilization;
+  const subtotals =
+    source?.status === "available" && (source.excluded.length === 0 || source.bills.length > 0)
+      ? source
+      : undefined;
   const plan = data?.plan;
   const remaining = data?.remainingCents ?? null;
   const sourceDate = (date: string) =>
@@ -153,8 +159,8 @@ export function BudgetVariancePanel({
             {(
               [
                 [t.planned, plan?.plannedCents],
-                [t.committed, source?.status === "available" ? source.committedCents : null],
-                [t.actual, source?.status === "available" ? source.actualCents : null],
+                [t.committed, subtotals?.committedCents],
+                [t.actual, subtotals?.actualCents],
                 [
                   remaining !== null && remaining < 0 ? t.overage : t.remaining,
                   remaining === null ? null : Math.abs(remaining),
@@ -277,7 +283,9 @@ export function BudgetVariancePanel({
                   </div>
                 </details>
               ) : (
-                <p className="text-sm text-muted-foreground">{t.noSources}</p>
+                source.excluded.length === 0 && (
+                  <p className="text-sm text-muted-foreground">{t.noSources}</p>
+                )
               )}
             </>
           )}

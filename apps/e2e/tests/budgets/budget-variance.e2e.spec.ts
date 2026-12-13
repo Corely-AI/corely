@@ -121,3 +121,52 @@ test("shows partial coverage on a phone and removes spend detail after access is
   await expect(panel.getByText("Supplier bills (1)")).toHaveCount(0);
   await expect(panel.getByText("€40.00", { exact: true })).toHaveCount(0);
 });
+
+test("lets a reader inspect spend in a month with no plan", async ({ context, page }, info) => {
+  if (full.utilization.status !== "available") throw new Error("Missing synthetic source");
+  let report: BudgetVariance = { ...full, plan: null, remainingCents: null, warning: null };
+  await legacyInvoiceTransport(context);
+  await context.route("**/api/budgets/plans", (route) =>
+    route.fulfill({ json: { periods: [], canManage: false } })
+  );
+  await context.route("**/api/budgets/plans/2026-04", (route) =>
+    route.fulfill({ json: { versions: [], canManage: false, canPublish: false } })
+  );
+  await context.route("**/api/budgets/plans/2026-04/variance", (route) =>
+    route.fulfill({ json: report })
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/budgets");
+  await page.getByLabel("Month", { exact: true }).fill("2026-04");
+  await page.getByRole("button", { name: "Open period" }).click();
+  const panel = page.getByRole("region", { name: "Budget variance" });
+  await expect(panel.getByText("No published plan is effective yet.")).toBeVisible();
+  await expect(panel.getByRole("definition").filter({ hasText: "€60.00" })).toBeVisible();
+  await expect(panel.getByRole("definition").filter({ hasText: "€40.00" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save draft" })).toHaveCount(0);
+  await panel.getByText("Supplier bills (1)").click();
+  await expect(panel.getByRole("link", { name: "SUP-100" })).toBeVisible();
+
+  report = {
+    ...report,
+    utilization: {
+      ...full.utilization,
+      bills: [],
+      actualCents: 0,
+      committedCents: 0,
+      excluded: [{ billId: "bill-usd", reason: "unsupportedCurrency" }],
+    },
+  };
+  await page.reload();
+  await expect(panel.getByText(/spending totals are partial/)).toBeVisible();
+  await expect(panel.getByText("€0.00", { exact: true })).toHaveCount(0);
+  await panel.getByText("Bills needing review (1)").click();
+  await expect(panel.getByText("Unsupported currency")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await panel.screenshot({
+    path: process.env.BUDGETS_SCREENSHOT_DIR
+      ? path.join(process.env.BUDGETS_SCREENSHOT_DIR, "unplanned-excluded.png")
+      : info.outputPath("unplanned-excluded.png"),
+    animations: "disabled",
+  });
+});

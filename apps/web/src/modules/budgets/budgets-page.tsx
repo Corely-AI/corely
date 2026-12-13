@@ -71,7 +71,7 @@ function BudgetPeriods({ scope, api }: { scope: string; api: Api }) {
     <CrudListPageLayout
       title={copy.periods}
       toolbar={
-        query.isSuccess && query.data.canManage ? (
+        query.isSuccess ? (
           <form
             className="flex flex-wrap items-end gap-3"
             onSubmit={(event) => {
@@ -85,7 +85,7 @@ function BudgetPeriods({ scope, api }: { scope: string; api: Api }) {
             }}
           >
             <Label className="space-y-1">
-              <span>{copy.newPeriod}</span>
+              <span>{query.data.canManage ? copy.newPeriod : copy.month}</span>
               <Input name="month" type="month" required />
             </Label>
             <Button type="submit">{copy.open}</Button>
@@ -270,7 +270,7 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
           ) : (
             <p className="text-muted-foreground">{copy.noVersions}</p>
           )}
-          {latest && <BudgetVariancePanel month={month} scope={scope} api={api} />}
+          <BudgetVariancePanel month={month} scope={scope} api={api} />
           {write.isError && (
             <Alert className="space-y-2 border-destructive/50">
               <AlertDescription>{errorCopy}</AlertDescription>

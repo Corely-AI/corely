@@ -3,6 +3,13 @@ import { expect, test } from "@playwright/test";
 import type { BudgetDraft, BudgetPublish, BudgetVersion } from "@corely/contracts";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
+const unavailablePurchasing = {
+  plan: null,
+  utilization: { status: "unavailable", reason: "sourceAccess" },
+  remainingCents: null,
+  warning: null,
+};
+
 test("publishes a budget, keeps its original version and renders at a phone width", async ({
   context,
   page,
@@ -42,6 +49,8 @@ test("publishes a budget, keeps its original version and renders at a phone widt
         };
         versions.unshift(version);
         await route.fulfill({ json: version });
+      } else if (url.pathname.endsWith("/variance")) {
+        await route.fulfill({ json: unavailablePurchasing });
       } else if (url.pathname.endsWith(month)) {
         await route.fulfill({ json: { versions, canManage: true, canPublish: true } });
       } else {
@@ -109,6 +118,9 @@ test("keeps an amendment on the version the editor opened", async ({ context, pa
   let versions = [baseline];
   await context.route("**/api/budgets/plans/2026-04", (route) =>
     route.fulfill({ json: { versions, canManage: true, canPublish: true } })
+  );
+  await context.route("**/api/budgets/plans/2026-04/variance", (route) =>
+    route.fulfill({ json: unavailablePurchasing })
   );
   await context.route("**/api/budgets/plans/2026-04/draft", async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({

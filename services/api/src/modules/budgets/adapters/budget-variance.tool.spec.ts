@@ -71,4 +71,31 @@ describe("budget variance assistant", () => {
     ).resolves.toMatchObject({ ok: false });
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it("reports missing coverage without presenting all-excluded spending as zero", async () => {
+    const result: BudgetVariance = {
+      plan: null,
+      remainingCents: null,
+      warning: null,
+      utilization: {
+        status: "available",
+        observedAt: "2026-05-02T10:00:00Z",
+        currency: "EUR",
+        committedCents: 0,
+        actualCents: 0,
+        bills: [],
+        excluded: [{ billId: "usd-bill", reason: "unsupportedCurrency" }],
+      },
+    };
+    const tool = buildBudgetVarianceTool({ execute: async () => result }, async () => true);
+    await expect(tool.execute!(caller)).resolves.toMatchObject({
+      utilization: {
+        coverage: "partial",
+        committedCents: null,
+        actualCents: null,
+        exclusions: ["unsupportedCurrency"],
+        sources: [],
+      },
+    });
+  });
 });
