@@ -97,7 +97,7 @@ export class InvoiceEmailIntake {
     scope: WorkspaceScope & { userId: string },
     input: { filename: string; contentType: string; bytes: Buffer }
   ) {
-    const file = validateVendorBillOriginal(input);
+    const file = await validateVendorBillOriginal(input);
     const checksum = createHash("sha256").update(input.bytes).digest("hex");
     const billId = createHash("sha256")
       .update(JSON.stringify([scope.tenantId, scope.workspaceId, "upload", checksum]))

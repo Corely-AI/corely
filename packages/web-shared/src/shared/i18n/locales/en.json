@@ -4810,8 +4810,8 @@
     },
     "vendorBillImport": {
       "action": "Upload supplier invoice",
-      "description": "Upload one PDF, JPEG, PNG, UBL Invoice or CII XML file up to 10 MiB. You can review the draft before approving it.",
-      "review": "Open draft",
+      "description": "Upload one PDF, JPEG, PNG, UBL Invoice or CII XML file up to 10 MiB. Open the resulting invoice to review its details.",
+      "review": "Open invoice",
       "uploading": "Uploading…",
       "failed": "The file could not be uploaded. Check its format and size, then try again."
     },

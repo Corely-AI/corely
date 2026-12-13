@@ -62,7 +62,7 @@ export class InvoiceEmailController {
   }
 
   @Post("vendor-bills/import")
-  @RequirePermission("purchasing.write")
+  @RequirePermission("purchasing.read", "purchasing.write")
   @UseInterceptors(
     FileInterceptor("file", {
       limits: { fileSize: MAX_INBOUND_ATTACHMENT_BYTES, files: 1, fields: 0 },
