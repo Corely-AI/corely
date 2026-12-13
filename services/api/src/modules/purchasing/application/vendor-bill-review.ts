@@ -18,7 +18,6 @@ import {
   type OutboxPort,
   type TransactionContext,
   type UnitOfWorkPort,
-  type UseCaseContext,
 } from "@corely/kernel";
 import { z } from "zod";
 import type { ApprovalPolicyService } from "../../approvals/public";

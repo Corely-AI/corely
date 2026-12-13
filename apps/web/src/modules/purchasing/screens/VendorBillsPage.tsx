@@ -260,11 +260,12 @@ export default function VendorBillsPage() {
             variant="outline"
             disabled={!data?.nextCursor || isLoading}
             onClick={() => {
-              if (data?.nextCursor)
+              if (data?.nextCursor) {
                 setPagination({
                   workspaceId: activeWorkspaceId,
                   cursors: [...cursors, data.nextCursor],
                 });
+              }
             }}
           >
             {t("purchasing.billReview.next")}
