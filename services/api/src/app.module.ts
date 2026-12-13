@@ -7,6 +7,7 @@ import { AppController } from "./app.controller";
 import { IdentityModule } from "./modules/identity";
 import { ExpensesModule } from "./modules/expenses";
 import { ExpenseReceiptEmailModule } from "./modules/expenses/expense-receipt-email.module";
+import { ExpenseClaimsModule } from "./modules/expenses/expense-claims.module";
 import { InvoicesModule } from "./modules/invoices";
 import { VietnameseEInvoiceModule } from "./modules/invoices/vietnamese-einvoice.module";
 import { WorkflowModule } from "./modules/workflow";
@@ -102,6 +103,7 @@ import { SignModule } from "./modules/sign/sign.module";
     WorkspacesModule,
     ExpensesModule,
     ExpenseReceiptEmailModule,
+    ExpenseClaimsModule,
     InvoicesModule,
     VietnameseEInvoiceModule,
     DocumentsModule,

@@ -576,7 +576,9 @@
     "timeSelf": "Mi tiempo",
     "timeReview": "Revisión de tiempo",
     "timeSources": "Fuentes de tiempo",
-    "timeExports": "Exportaciones de tiempo"
+    "timeExports": "Exportaciones de tiempo",
+    "expenseClaims": "Mis reembolsos",
+    "expenseClaimReview": "Revisión de reembolsos"
   },
   "coaching": {
     "engagements": {

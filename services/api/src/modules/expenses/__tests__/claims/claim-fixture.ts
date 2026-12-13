@@ -1,0 +1,207 @@
+import { randomUUID } from "node:crypto";
+import type { EnvService } from "@corely/config";
+import type { DimensionTypeDto, DimensionValueDto, ExpenseClaimDraft } from "@corely/contracts";
+import {
+  PrismaAuditAdapter,
+  PrismaExtKvAdapter,
+  PrismaOutboxAdapter,
+  PrismaService,
+} from "@corely/data";
+import type { OutboxPort, UseCaseContext } from "@corely/kernel";
+import type { GetWorkspacePermissionsUseCase } from "../../../identity/public";
+import type { TenantEntitlementService } from "../../../platform/public";
+import type { DimensionsReadPort } from "../../../platform-custom-attributes";
+import { ExpenseReceiptDocumentsAdapter } from "../../../documents/infrastructure/prisma/expense-receipt-documents.adapter";
+import { PrivateEmailOriginalsAdapter } from "../../../documents/infrastructure/prisma/private-email-originals.adapter";
+import { FakeObjectStoragePort } from "../../../documents/testkit/fakes/fake-object-storage";
+import { ClaimAccessService } from "../../application/claims/claim-access.service";
+import { ClaimAllocationService } from "../../application/claims/claim-allocation.service";
+import { ExpenseClaimsUseCase } from "../../application/claims/expense-claims.usecase";
+import { ExtExpenseClaimRepository } from "../../infrastructure/claims/ext-expense-claim-repository";
+
+export const claimDatabase = process.env.EXPENSE_CLAIM_TEST_DATABASE_URL;
+export const NOW = "2026-12-10T09:00:00.000Z";
+export const pngBytes = (text = "receipt") =>
+  Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(text)]);
+
+export const claimDraft = (overrides: Partial<ExpenseClaimDraft> = {}): ExpenseClaimDraft => ({
+  merchant: "Deutsche Bahn",
+  expenseDate: "2026-12-08",
+  amountCents: 12345,
+  currency: "EUR",
+  category: "travel",
+  purpose: "Customer visit in Leipzig",
+  allocation: [],
+  paidPersonally: true,
+  missingReceiptReason: null,
+  ...overrides,
+});
+
+/** Real PostgreSQL adapters with synthetic identities, one tenant and two workspaces per fixture. */
+export async function createClaimFixture() {
+  const url = new URL(claimDatabase!);
+  if (
+    !["127.0.0.1", "localhost"].includes(url.hostname) ||
+    !/^\/corely_claims_test(?:_\w+)?$/.test(url.pathname)
+  ) {
+    throw new Error("Use a disposable local corely_claims_test database");
+  }
+  process.env.DATABASE_URL = claimDatabase;
+  const prisma = new PrismaService();
+  await prisma.$connect();
+
+  const tenantId = `tenant-${randomUUID()}`;
+  const workspaceId = `workspace-${randomUUID()}`;
+  const grants = new Map<string, string[]>([
+    ["anna", ["expenses.claims.submit"]],
+    ["ben", ["expenses.claims.submit"]],
+    ["rita", ["expenses.claims.submit", "expenses.claims.review"]],
+    ["outsider", ["expenses.read", "expenses.write"]],
+  ]);
+  const apps = new Set(["expenses", "people"]);
+  const profiles = new Map<string, string>(
+    [...grants.keys()].map((userId) => [userId, `staff-${userId}`])
+  );
+  const dimensionTypes: Array<DimensionTypeDto & { tenantId: string }> = [];
+  const dimensionValues: Array<DimensionValueDto & { tenantId: string }> = [];
+  let now = NOW;
+  let failEvent: string | null = null;
+
+  const kv = new PrismaExtKvAdapter(prisma);
+  const repo = new ExtExpenseClaimRepository(prisma, kv);
+  const access = new ClaimAccessService(
+    {
+      execute: async (context: UseCaseContext) => ({
+        permissions: {
+          allowAll: false,
+          allowed: grants.get(context.userId ?? "") ?? [],
+          denied: [],
+        },
+      }),
+    } as unknown as GetWorkspacePermissionsUseCase,
+    {
+      getTenantEntitlement: async () => ({ isAppEnabled: (appId: string) => apps.has(appId) }),
+    } as unknown as TenantEntitlementService
+  );
+  const allocations = new ClaimAllocationService({
+    listTypes: async (scope: string) => dimensionTypes.filter((type) => type.tenantId === scope),
+    listValues: async (scope: string, typeId: string) =>
+      dimensionValues.filter((value) => value.tenantId === scope && value.typeId === typeId),
+  } as Pick<DimensionsReadPort, "listTypes" | "listValues">);
+  const staff = {
+    forAccount: async (_: unknown, userId: string) => {
+      const id = profiles.get(userId);
+      return id ? { id, displayName: `${userId} Example`, archivedAt: null } : null;
+    },
+  };
+  const storage = new FakeObjectStoragePort();
+  const documents = new ExpenseReceiptDocumentsAdapter(
+    new PrivateEmailOriginalsAdapter(prisma, storage, {} as EnvService),
+    prisma,
+    storage
+  );
+  const audit = new PrismaAuditAdapter(prisma);
+  const databaseOutbox = new PrismaOutboxAdapter(prisma);
+  const outbox: OutboxPort = {
+    async enqueue(event, tx) {
+      if (event.eventType === failEvent) {
+        throw new Error("Synthetic outbox failure");
+      }
+      await databaseOutbox.enqueue(event, tx);
+    },
+  };
+  const clock = { now: () => new Date(now) };
+  const claims = new ExpenseClaimsUseCase(
+    repo,
+    access,
+    allocations,
+    staff,
+    documents,
+    audit,
+    outbox,
+    clock
+  );
+
+  const ctx = (userId: string, workspace = workspaceId): UseCaseContext => ({
+    tenantId,
+    workspaceId: workspace,
+    userId,
+    roles: [],
+    correlationId: "claims-test",
+  });
+
+  return {
+    prisma,
+    claims,
+    repo,
+    access,
+    allocations,
+    staff,
+    documents,
+    storage,
+    audit,
+    outbox,
+    clock,
+    kv,
+    grants,
+    apps,
+    profiles,
+    dimensionTypes,
+    dimensionValues,
+    tenantId,
+    workspaceId,
+    ctx,
+    setNow: (value: string) => {
+      now = value;
+    },
+    failNext: (eventType: string | null) => {
+      failEvent = eventType;
+    },
+    async createDraft(userId = "anna", overrides: Partial<ExpenseClaimDraft> = {}) {
+      return claims.create({ draft: claimDraft(overrides) }, randomUUID(), ctx(userId));
+    },
+    async attach(id: string, version: number, userId = "anna", bytes = pngBytes(randomUUID())) {
+      return claims.addReceipt(
+        id,
+        {
+          version,
+          name: "receipt.png",
+          mediaType: "image/png",
+          base64: bytes.toString("base64"),
+        },
+        randomUUID(),
+        ctx(userId)
+      );
+    },
+    async submitted(userId = "anna", overrides: Partial<ExpenseClaimDraft> = {}, bytes?: Buffer) {
+      const draft = await this.createDraft(userId, overrides);
+      const attached = await this.attach(draft.id, draft.version, userId, bytes);
+      return claims.submit(attached.id, { version: attached.version }, randomUUID(), ctx(userId));
+    },
+    async events(claimId: string) {
+      const rows = await prisma.outboxEvent.findMany({
+        where: { tenantId, payloadJson: { contains: claimId } },
+        orderBy: { createdAt: "asc" },
+      });
+      return rows.map(({ eventType }) => eventType);
+    },
+    async audits(claimId: string) {
+      const rows = await prisma.auditLog.findMany({
+        where: { tenantId, entityId: claimId },
+        orderBy: { createdAt: "asc" },
+      });
+      return rows.map(({ action }) => action);
+    },
+    async close() {
+      await prisma.file.deleteMany({ where: { tenantId } });
+      await prisma.document.deleteMany({ where: { tenantId } });
+      await prisma.extKv.deleteMany({ where: { tenantId } });
+      await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.workflowDefinition.deleteMany({ where: { tenantId } });
+      await prisma.$disconnect();
+    },
+  };
+}
+
+export type ClaimFixture = Awaited<ReturnType<typeof createClaimFixture>>;

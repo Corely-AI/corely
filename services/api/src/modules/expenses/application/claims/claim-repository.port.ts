@@ -1,0 +1,46 @@
+import type { ExpenseClaimStatus } from "@corely/contracts";
+import type { TransactionContext } from "@corely/kernel";
+import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
+
+export type ClaimScope = { tenantId: string; workspaceId: string };
+/** The claim as it was when the command completed, so a retry returns the same answer. */
+export type ClaimReplay = { fingerprint: string; record: ExpenseClaimRecord };
+export type ClaimListFilter = {
+  audience: { kind: "claimant" | "reviewer"; userId: string };
+  status?: ExpenseClaimStatus;
+  page: number;
+  pageSize: number;
+};
+
+export abstract class ExpenseClaimRepository {
+  /** Serializes every claim command of one workspace. */
+  abstract transaction<T>(
+    scope: ClaimScope,
+    work: (tx: TransactionContext) => Promise<T>
+  ): Promise<T>;
+  abstract get(
+    scope: ClaimScope,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<ExpenseClaimRecord | null>;
+  abstract save(
+    scope: ClaimScope,
+    record: ExpenseClaimRecord,
+    tx: TransactionContext
+  ): Promise<void>;
+  abstract list(
+    scope: ClaimScope,
+    filter: ClaimListFilter
+  ): Promise<{ items: ExpenseClaimRecord[]; total: number }>;
+  abstract replay(
+    scope: ClaimScope,
+    key: string,
+    tx: TransactionContext
+  ): Promise<ClaimReplay | null>;
+  abstract saveReplay(
+    scope: ClaimScope,
+    key: string,
+    replay: ClaimReplay,
+    tx: TransactionContext
+  ): Promise<void>;
+}

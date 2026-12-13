@@ -576,7 +576,9 @@
     "timeSelf": "Моё время",
     "timeReview": "Проверка времени",
     "timeSources": "Источники времени",
-    "timeExports": "Экспорт времени"
+    "timeExports": "Экспорт времени",
+    "expenseClaims": "Мои возмещения",
+    "expenseClaimReview": "Проверка возмещений"
   },
   "coaching": {
     "engagements": {

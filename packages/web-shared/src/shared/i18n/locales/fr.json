@@ -576,7 +576,9 @@
     "timeSelf": "Mon temps",
     "timeReview": "Revue du temps",
     "timeSources": "Sources de temps",
-    "timeExports": "Exports de temps"
+    "timeExports": "Exports de temps",
+    "expenseClaims": "Mes notes de frais",
+    "expenseClaimReview": "Validation des notes de frais"
   },
   "coaching": {
     "engagements": {
