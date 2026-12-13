@@ -215,7 +215,12 @@ describe.skipIf(!url)("Equipment custody against disposable PostgreSQL", { timeo
     expect(linked.status).toBe(201);
     expect(linked.body.current.requestId).toBe("req-approved");
     // The link is only checked for readability; nothing is written to the request.
-    expect(f.requestLinkChecks).toEqual(["req-hidden", "req-approved"]);
+    expect(f.requestLinkChecks).toEqual(["req-hidden", "req-approved", "req-approved"]);
+    f.linkableRequests.delete("req-approved");
+    expect((await custody(item.id)).body.current.requestId).toBeNull();
+    f.linkableRequests.add("req-approved");
+    expect((await custody(item.id)).body.current.requestId).toBe("req-approved");
+    f.linkableRequests.delete("req-approved");
 
     // An approved request alone leaves the item without a holder.
     const untouched = await register();
