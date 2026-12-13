@@ -18,6 +18,12 @@ export type AssetsErrorKind =
   | "duplicateSerial"
   | "archivedConflict"
   | "documentLimit"
+  | "inCustody"
+  | "custodianUnavailable"
+  | "requestUnavailable"
+  | "invalidTime"
+  | "notAssignable"
+  | "custodyLimit"
   | "equipmentLimit"
   | "ambiguousIdentifier"
   | "failed";
@@ -37,6 +43,15 @@ function codeOf(error: unknown): string {
   return typeof code === "string" ? code : "";
 }
 
+const custodyKinds: Partial<Record<string, AssetsErrorKind>> = {
+  "Assets:EQUIPMENT_IN_CUSTODY": "inCustody",
+  "Assets:CUSTODIAN_UNAVAILABLE": "custodianUnavailable",
+  "Assets:REQUEST_UNAVAILABLE": "requestUnavailable",
+  "Assets:INVALID_EFFECTIVE_TIME": "invalidTime",
+  "Assets:EQUIPMENT_NOT_ASSIGNABLE": "notAssignable",
+  "Assets:CUSTODY_LIMIT_EXCEEDED": "custodyLimit",
+};
+
 /** Maps an API failure to a localized state; 401/403 and 404 clear protected content. */
 export function commandErrorKind(error: unknown): AssetsErrorKind {
   const status = statusOf(error);
@@ -52,6 +67,10 @@ export function commandErrorKind(error: unknown): AssetsErrorKind {
   }
   if (code === "Assets:LIMIT_EXCEEDED" || code === "Assets:DOCUMENT_LIMIT_EXCEEDED") {
     return "documentLimit";
+  }
+  const custodyKind = custodyKinds[code];
+  if (custodyKind) {
+    return custodyKind;
   }
   if (code === "Assets:EQUIPMENT_LIMIT_EXCEEDED") {
     return "equipmentLimit";

@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaExtKvAdapter, PrismaService, getPrismaClient } from "@corely/data";
 import {
+  CustodyAssignmentSchema,
   EquipmentHistoryEntrySchema,
   EquipmentSchema,
+  type CustodyAssignment,
   type Equipment,
   type EquipmentHistoryEntry,
 } from "@corely/contracts";
@@ -16,7 +18,7 @@ import type {
 } from "../application/ports/assets-repository.port";
 
 export const ASSETS_MODULE_ID = "assets";
-type AssetsKind = "equipment" | "identifiers" | "history" | "replays";
+type AssetsKind = "equipment" | "identifiers" | "history" | "assignments" | "custody" | "replays";
 
 const replaySchema = z
   .object({
@@ -36,6 +38,7 @@ const keyFor = (scope: AssetsScope, kind: AssetsKind, key: string) => ({
 const identifierKey = (kind: AssetsIdentifierKind, normalized: string) => `${kind}:${normalized}`;
 export const historyKey = (equipmentId: string, version: number) =>
   `${equipmentId}:${String(version).padStart(8, "0")}`;
+const assignmentKey = (equipmentId: string, id: string) => `${equipmentId}:${id}`;
 
 /** ext.kv persistence (moduleId `assets`); no Assets tables or migrations. */
 @Injectable()
@@ -148,6 +151,57 @@ export class ExtAssetsRepositoryAdapter implements AssetsRepositoryPort {
       orderBy: { key: "asc" },
     });
     return rows.map((row) => EquipmentHistoryEntrySchema.parse(row.value));
+  }
+
+  async listAssignments(scope: AssetsScope, equipmentId?: string, tx?: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: this.where(scope, "assignments", equipmentId ? `${equipmentId}:` : undefined),
+      select: { value: true },
+      orderBy: { key: "asc" },
+    });
+    return rows.map((row) => CustodyAssignmentSchema.parse(row.value));
+  }
+
+  async getAssignment(
+    scope: AssetsScope,
+    equipmentId: string,
+    id: string,
+    tx?: TransactionContext
+  ) {
+    const row = await this.kv.get(keyFor(scope, "assignments", assignmentKey(equipmentId, id)), tx);
+    return row ? CustodyAssignmentSchema.parse(row.value) : null;
+  }
+
+  async saveAssignment(scope: AssetsScope, assignment: CustodyAssignment, tx: TransactionContext) {
+    await this.kv.set(
+      {
+        ...keyFor(scope, "assignments", assignmentKey(assignment.equipmentId, assignment.id)),
+        value: CustodyAssignmentSchema.parse(assignment),
+      },
+      tx
+    );
+  }
+
+  async isHeld(scope: AssetsScope, equipmentId: string, tx?: TransactionContext) {
+    return Boolean(await this.kv.get(keyFor(scope, "custody", equipmentId), tx));
+  }
+
+  async claimCustody(
+    scope: AssetsScope,
+    equipmentId: string,
+    assignmentId: string,
+    tx: TransactionContext
+  ) {
+    // `create` (not upsert): the unique ext.kv key rejects a second holder of the item.
+    await getPrismaClient(this.prisma, tx).extKv.create({
+      data: { ...keyFor(scope, "custody", equipmentId), value: { assignmentId } },
+    });
+  }
+
+  async releaseCustody(scope: AssetsScope, equipmentId: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx).extKv.deleteMany({
+      where: { ...this.where(scope, "custody"), key: equipmentId },
+    });
   }
 
   async getReplay(scope: AssetsScope, key: string, tx: TransactionContext) {

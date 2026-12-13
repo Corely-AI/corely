@@ -219,7 +219,13 @@ describe("Equipment detail", () => {
 
   it("is read-only without manage access", async () => {
     setup(
-      mockClient({ detail: vi.fn(async () => equipmentView({ access: { canManage: false } })) })
+      mockClient({
+        detail: vi.fn(async () =>
+          equipmentView({
+            access: { canManage: false, canReadCustody: false, canManageCustody: false },
+          })
+        ),
+      })
     );
     expect(await screen.findByRole("heading", { name: "Laptop 14" })).toBeInTheDocument();
     for (const name of ["Edit", "Archive", "Upload", "Remove: warranty.pdf"]) {

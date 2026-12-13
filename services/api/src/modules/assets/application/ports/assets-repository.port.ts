@@ -1,4 +1,4 @@
-import type { Equipment, EquipmentHistoryEntry } from "@corely/contracts";
+import type { CustodyAssignment, Equipment, EquipmentHistoryEntry } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 
 /** Trusted tenant/workspace scope resolved from the authenticated request context. */
@@ -64,6 +64,34 @@ export interface AssetsRepositoryPort {
     equipmentId: string,
     tx?: TransactionContext
   ): Promise<EquipmentHistoryEntry[]>;
+
+  /** All custody periods of the workspace, or of one item. */
+  listAssignments(
+    scope: AssetsScope,
+    equipmentId?: string,
+    tx?: TransactionContext
+  ): Promise<CustodyAssignment[]>;
+  getAssignment(
+    scope: AssetsScope,
+    equipmentId: string,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<CustodyAssignment | null>;
+  saveAssignment(
+    scope: AssetsScope,
+    assignment: CustodyAssignment,
+    tx: TransactionContext
+  ): Promise<void>;
+  /** Whether an exclusive custody claim exists for the item. */
+  isHeld(scope: AssetsScope, equipmentId: string, tx?: TransactionContext): Promise<boolean>;
+  /** Insert-only claim: fails when the item already has a holder. */
+  claimCustody(
+    scope: AssetsScope,
+    equipmentId: string,
+    assignmentId: string,
+    tx: TransactionContext
+  ): Promise<void>;
+  releaseCustody(scope: AssetsScope, equipmentId: string, tx: TransactionContext): Promise<void>;
 
   getReplay(scope: AssetsScope, key: string, tx: TransactionContext): Promise<AssetsReplay | null>;
   saveReplay(

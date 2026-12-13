@@ -10,6 +10,7 @@ import {
   statusOf,
   type AssetsErrorKind,
 } from "./assets-copy";
+import { EquipmentCustody } from "./equipment-custody";
 import { EquipmentDocuments } from "./equipment-documents";
 import {
   EquipmentForm,
@@ -213,6 +214,7 @@ export function EquipmentDetail({
     [t.category.replace(/ \([^)]*\)$/, ""), equipment.category ?? t.notRecorded],
     [t.location.replace(/ \([^)]*\)$/, ""), equipment.location ?? t.notRecorded],
     [t.condition, t[`condition${equipment.condition}`]],
+    [t.custodyTitle, equipment.held ? t.custodyHeld : t.custodyNone],
     [
       t.warranty,
       equipment.warrantyStartDate || equipment.warrantyEndDate
@@ -348,6 +350,15 @@ export function EquipmentDetail({
         </section>
       )}
       <div className="max-w-3xl space-y-6">
+        {equipment.access.canReadCustody && (
+          <EquipmentCustody
+            t={t}
+            client={client}
+            equipment={equipment}
+            locale={locale}
+            onChanged={() => setRevision((value) => value + 1)}
+          />
+        )}
         <EquipmentDocuments
           t={t}
           client={client}

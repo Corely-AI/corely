@@ -86,8 +86,18 @@ export const EquipmentSchema = z
   })
   .strict();
 
-export const EquipmentAccessSchema = z.object({ canManage: z.boolean() }).strict();
-export const EquipmentViewSchema = EquipmentSchema.extend({ access: EquipmentAccessSchema });
+export const EquipmentAccessSchema = z
+  .object({
+    canManage: z.boolean(),
+    canReadCustody: z.boolean(),
+    canManageCustody: z.boolean(),
+  })
+  .strict();
+export const EquipmentViewSchema = EquipmentSchema.extend({
+  /** Whether someone currently holds the item. Who holds it needs the custody permission. */
+  held: z.boolean(),
+  access: EquipmentAccessSchema,
+});
 
 export const CreateEquipmentSchema = z
   .object({

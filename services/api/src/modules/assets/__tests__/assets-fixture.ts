@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Test } from "@nestjs/testing";
 import { json } from "express";
+import { StaffProfileSchema } from "@corely/contracts";
 import request from "supertest";
 import { PrismaAuditAdapter, PrismaExtKvAdapter, type PrismaService } from "@corely/data";
 import type { EnvService } from "@corely/config";
-import type { ClockPort } from "@corely/kernel";
+import type { AuditPort, ClockPort } from "@corely/kernel";
 import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { EquipmentDocumentsAdapter } from "../../documents/infrastructure/prisma/equipment-documents.adapter";
@@ -16,6 +17,9 @@ import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { PrismaMembershipRepository } from "../../identity/infrastructure/adapters/prisma-membership-repository.adapter";
 import { PrismaRolePermissionGrantRepository } from "../../identity/infrastructure/adapters/prisma-role-permission-grant-repository.adapter";
 import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
+import { ExtStaffRepositoryAdapter } from "../../people/infrastructure/ext-staff-repository.adapter";
+import { peopleAppManifest } from "../../people/people.manifest";
+import { StaffOperationsLookup } from "../../people/public";
 import { DependencyResolverService } from "../../platform/application/services/dependency-resolver.service";
 import { TenantEntitlementService } from "../../platform/application/services/tenant-entitlement.service";
 import type { AppRegistryPort } from "../../platform/application/ports/app-registry.port";
@@ -26,9 +30,11 @@ import { TenantEntitlementsService } from "../../platform-entitlements/applicati
 import { TenantEntitlementsReadAdapter } from "../../platform-entitlements/adapters/tenant-entitlements-read.adapter";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
+import { CustodyController } from "../adapters/http/custody.controller";
 import { EquipmentController } from "../adapters/http/equipment.controller";
 import { AssetsAccessService } from "../application/assets-access.service";
 import { AssetsCommandRunner } from "../application/assets-command-runner";
+import { CustodyUseCase } from "../application/custody.usecase";
 import { EquipmentUseCase } from "../application/equipment.usecase";
 import { assetsAppManifest } from "../assets.manifest";
 import { ExtAssetsRepositoryAdapter } from "../infrastructure/ext-assets-repository.adapter";
@@ -60,13 +66,23 @@ export async function retryWriteConflict<T>(action: () => Promise<T>, attempts =
   }
 }
 
-const manage = ["assets.equipment.read", "assets.equipment.manage"];
+const manage = [
+  "assets.equipment.read",
+  "assets.equipment.manage",
+  "assets.custody.read",
+  "assets.custody.manage",
+  "assets.self.read",
+];
 const roleKeys = {
   manager: manage,
   viewer: ["assets.equipment.read"],
   /** Holds manage without read: every endpoint must still refuse. */
   writerOnly: ["assets.equipment.manage"],
   bystander: ["people.directory.read"],
+  /** Sees custody but may not change it. */
+  auditor: ["assets.equipment.read", "assets.custody.read"],
+  /** Holds equipment; sees only their own items. */
+  custodian: ["assets.self.read"],
   outsider: manage,
 } as const;
 export type AssetsActor = keyof typeof roleKeys;
@@ -89,7 +105,11 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     Object.keys(roleKeys).map((actor) => [actor, randomUUID()])
   ) as Record<AssetsActor, string>;
   for (const [tenantId, workspaces, actors] of [
-    [tenantA, [workspaceA, workspaceA2], ["manager", "viewer", "writerOnly", "bystander"]],
+    [
+      tenantA,
+      [workspaceA, workspaceA2],
+      ["manager", "viewer", "writerOnly", "bystander", "auditor", "custodian"],
+    ],
     [tenantB, [workspaceB], ["outsider"]],
   ] as const) {
     await prisma.tenant.create({ data: { id: tenantId, name: "Assets test", slug: tenantId } });
@@ -137,7 +157,7 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     authorizeWorkspace
   );
   const audit = new PrismaAuditAdapter(prisma);
-  const manifests = [assetsAppManifest];
+  const manifests = [peopleAppManifest, assetsAppManifest];
   const registry: AppRegistryPort = {
     get: (id) => manifests.find((manifest) => manifest.appId === id),
     list: () => manifests,
@@ -169,10 +189,15 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     retryWriteConflict(() =>
       entitlementService.updateAppEnablement(tenantId, "assets", enabled, actorUserId)
     );
+  const setPeopleEnabled = (tenantId: string, enabled: boolean) =>
+    retryWriteConflict(() =>
+      entitlementService.updateAppEnablement(tenantId, "people", enabled, users.manager)
+    );
   for (const [tenantId, actorUserId] of [
     [tenantA, users.manager],
     [tenantB, users.outsider],
   ]) {
+    await retryWriteConflict(() => enableApp.execute({ tenantId, actorUserId, appId: "people" }));
     await retryWriteConflict(() => enableApp.execute({ tenantId, actorUserId, appId: "assets" }));
     // Assets ships `defaultEnabled: false`; the tenant opts in explicitly.
     await setEnabled(tenantId, true, actorUserId);
@@ -198,22 +223,63 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     env
   );
   let failNextAudit = false;
-  const equipment = new EquipmentUseCase(
+  const auditPort: AuditPort = {
+    async log(entry, tx) {
+      if (failNextAudit) {
+        failNextAudit = false;
+        throw new Error("Synthetic audit failure");
+      }
+      await audit.log(entry, tx);
+    },
+  };
+  const equipment = new EquipmentUseCase(repo, access, runner, files, auditPort, clock);
+  const staffRepo = new ExtStaffRepositoryAdapter(prisma, kv);
+  const linkableRequests = new Set<string>();
+  const requestLinkChecks: string[] = [];
+  const custody = new CustodyUseCase(
     repo,
     access,
     runner,
-    files,
+    new StaffOperationsLookup(staffRepo),
     {
-      async log(entry, tx) {
-        if (failNextAudit) {
-          failNextAudit = false;
-          throw new Error("Synthetic audit failure");
-        }
-        await audit.log(entry, tx);
+      async isLinkable(requestId) {
+        requestLinkChecks.push(requestId);
+        return linkableRequests.has(requestId);
       },
     },
+    auditPort,
     clock
   );
+  async function addStaff(
+    displayName: string,
+    { tenantId = tenantA, workspaceId = workspaceA, accountId = null as string | null } = {}
+  ) {
+    const at = clock.now().toISOString();
+    const profile = StaffProfileSchema.parse({
+      id: randomUUID(),
+      workspaceId,
+      displayName,
+      accountId,
+      resourceId: null,
+      version: 1,
+      archivedAt: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const scope = { tenantId, workspaceId };
+    await staffRepo.transaction(scope, (tx) => staffRepo.save(scope, profile, tx));
+    return profile.id;
+  }
+  async function archiveStaff(id: string) {
+    const scope = { tenantId: tenantA, workspaceId: workspaceA };
+    await staffRepo.transaction(scope, async (tx) => {
+      const profile = await staffRepo.get(scope, id, tx);
+      if (!profile) {
+        throw new Error("Test staff missing");
+      }
+      await staffRepo.save(scope, { ...profile, archivedAt: clock.now().toISOString() }, tx);
+    });
+  }
 
   const tokens = Object.fromEntries(
     (Object.keys(users) as AssetsActor[]).map((actor) => [
@@ -244,8 +310,9 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     )
   );
   const module = await Test.createTestingModule({
-    controllers: [EquipmentController],
+    controllers: [CustodyController, EquipmentController],
     providers: [
+      { provide: CustodyUseCase, useValue: custody },
       { provide: EquipmentUseCase, useValue: equipment },
       { provide: AuthGuard, useValue: auth },
     ],
@@ -259,14 +326,15 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
   app.useGlobalFilters(new ProblemDetailsExceptionFilter());
   await app.init();
 
-  const send = (
+  /** Paths below `/assets`. */
+  const sendAssets = (
     method: "get" | "post" | "patch" | "delete",
     path: string,
     options: AssetsSendOptions = {}
   ) => {
     const actor = options.actor ?? "manager";
     const agent = request(app.getHttpServer());
-    let call = agent[method](`/assets/equipment${path}`)
+    let call = agent[method](`/assets${path}`)
       .set("Authorization", `Bearer ${actor}`)
       .set(
         "x-workspace-id",
@@ -277,6 +345,9 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     }
     return call;
   };
+  /** Paths below `/assets/equipment`. */
+  const send: typeof sendAssets = (method, path, options) =>
+    sendAssets(method, `/equipment${path}`, options);
 
   async function cleanup() {
     await app.close();
@@ -297,7 +368,13 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     prisma,
     repo,
     send,
+    sendAssets,
     setEnabled,
+    setPeopleEnabled,
+    addStaff,
+    archiveStaff,
+    linkableRequests,
+    requestLinkChecks,
     tenantA,
     tenantB,
     workspaceA,

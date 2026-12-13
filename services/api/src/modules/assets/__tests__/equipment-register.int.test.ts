@@ -32,6 +32,7 @@ describe.skipIf(!url)(
       const {
         id: _id,
         access: _access,
+        held: _held,
         documents: _documents,
         ...rest
       } = record as Record<string, unknown>;
@@ -308,10 +309,14 @@ describe.skipIf(!url)(
       const record = await create({ assetTag: "PERM-1" });
       const viewed = await f.send("get", `/${record.id}`, { actor: "viewer" });
       expect(viewed.status).toBe(200);
-      expect(viewed.body.access).toEqual({ canManage: false });
-      expect((await f.send("get", "", { actor: "viewer" })).body.access).toEqual({
+      expect(viewed.body.access).toEqual({
         canManage: false,
+        canReadCustody: false,
+        canManageCustody: false,
       });
+      expect((await f.send("get", "", { actor: "viewer" })).body.access).toEqual(
+        viewed.body.access
+      );
       const attempts = (actor: "viewer" | "writerOnly" | "bystander") => [
         f.send("post", "", { actor, body: input() }),
         f.send("patch", `/${record.id}`, { actor, body: fields(record, { name: "x" }) }),

@@ -13,6 +13,8 @@ export const assetsRoutes = (
       [
         ["/equipment", "list"],
         ["/equipment/new", "create"],
+        ["/equipment/custody", "custody"],
+        ["/equipment/mine", "mine"],
         ["/equipment/:equipmentId", "detail"],
       ] as const
     ).map(([path, view]) => (

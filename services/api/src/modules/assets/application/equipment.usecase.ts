@@ -133,8 +133,7 @@ export class EquipmentUseCase {
     if (first?.match && second?.match && first.match.id !== second.match.id) {
       throw new ConflictException({
         code: "Assets:AMBIGUOUS_IDENTIFIER",
-        message:
-          "This identifier matches different equipment. Choose the asset tag or serial number.",
+        message: "The tag and serial number match different items. Choose the identifier type.",
       });
     }
     const result = first?.match ? first : second;
@@ -143,7 +142,7 @@ export class EquipmentUseCase {
 
   async detail(id: string, ctx: UseCaseContext): Promise<EquipmentView> {
     const auth = await this.access.authorize(ctx, EquipmentPermissionSets.read);
-    return view(await this.require(auth.scope, id), auth);
+    return this.view(await this.require(auth.scope, id), auth);
   }
 
   async history(id: string, ctx: UseCaseContext): Promise<EquipmentHistory> {
@@ -197,7 +196,10 @@ export class EquipmentUseCase {
         const current = await this.requireVersion(auth.scope, id, version, tx);
         const change = updateEquipment(current, fields, this.context(auth));
         if (!change) {
-          return { result: view(current, auth), reference: { kind: "equipment", id } };
+          return {
+            result: await this.view(current, auth, tx),
+            reference: { kind: "equipment", id },
+          };
         }
         const before = identifierKeys(current);
         const after = identifierKeys(change.equipment);
@@ -360,6 +362,12 @@ export class EquipmentUseCase {
       replay: this.replay,
       run: async (auth, tx) => {
         const current = await this.requireVersion(auth.scope, id, input.version, tx);
+        if (name === "archive" && (await this.repo.isHeld(auth.scope, id, tx))) {
+          throw new AssetsRuleViolation(
+            "EQUIPMENT_IN_CUSTODY",
+            "Someone still holds this equipment. Record the return before archiving it."
+          );
+        }
         const { action, change } = apply(current, this.context(auth));
         return this.commit(auth, action, change, tx);
       },
@@ -443,7 +451,10 @@ export class EquipmentUseCase {
       },
       tx
     );
-    return { result: view(equipment, auth), reference: { kind: "equipment", id: equipment.id } };
+    return {
+      result: await this.view(equipment, auth, tx),
+      reference: { kind: "equipment", id: equipment.id },
+    };
   }
 
   private async require(scope: AssetsScope, id: string, tx?: TransactionContext) {
@@ -472,9 +483,18 @@ export class EquipmentUseCase {
     auth: AssetsAuthorization,
     reference: AssetsResultReference,
     tx: TransactionContext
-  ): Promise<EquipmentView> => view(await this.require(auth.scope, reference.id, tx), auth);
-}
+  ): Promise<EquipmentView> =>
+    this.view(await this.require(auth.scope, reference.id, tx), auth, tx);
 
-function view(equipment: Equipment, auth: AssetsAuthorization): EquipmentView {
-  return { ...equipment, access: auth.access };
+  private async view(
+    equipment: Equipment,
+    auth: AssetsAuthorization,
+    tx?: TransactionContext
+  ): Promise<EquipmentView> {
+    return {
+      ...equipment,
+      held: await this.repo.isHeld(auth.scope, equipment.id, tx),
+      access: auth.access,
+    };
+  }
 }
