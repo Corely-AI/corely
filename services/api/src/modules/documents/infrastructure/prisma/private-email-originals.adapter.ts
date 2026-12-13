@@ -102,7 +102,7 @@ export class PrivateEmailOriginalsAdapter {
         isPublic: false,
         document: { archivedAt: null },
       },
-      select: { objectKey: true },
+      select: { objectKey: true, contentType: true },
     });
   }
 
@@ -111,6 +111,21 @@ export class PrivateEmailOriginalsAdapter {
     return file
       ? this.storage.getObject({ tenantId: owner.tenantId, objectKey: file.objectKey })
       : null;
+  }
+
+  async readWithType(owner: OriginalOwner, documentId: string, maxBytes: number) {
+    const file = await this.findPrivateFile(owner, documentId);
+    if (!file?.contentType) {
+      return null;
+    }
+    return {
+      contentType: file.contentType,
+      bytes: await this.storage.getObject({
+        tenantId: owner.tenantId,
+        objectKey: file.objectKey,
+        maxBytes,
+      }),
+    };
   }
 
   async downloadUrl(owner: OriginalOwner, documentId: string) {

@@ -27,6 +27,7 @@ import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-car
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
   VendorBillCorrectionStatus,
   type VendorBillCorrection,
@@ -459,6 +460,15 @@ export default function VendorBillDetailPage() {
                 </Button>
               </CardContent>
             </Card>
+          )}
+          {activeWorkspaceId && data.status === "DRAFT" && (
+            <VendorBillSuggestionsCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              bill={data}
+              workspaceId={activeWorkspaceId}
+              draftNumber={importedDraft ? header.billNumber : undefined}
+              onUse={editable && !pending ? updateHeader : undefined}
+            />
           )}
           <Card className="order-3 lg:order-none">
             <CardContent className="p-6 space-y-3">

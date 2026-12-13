@@ -10,6 +10,21 @@ The same file bytes uploaded again in the same workspace reopen the existing
 bill. The original is private, with a timed download link, and edits to captured
 bill identifiers, dates and totals are recorded in the audit history.
 
+## Review suggestions
+
+On a draft, **Read XML fields** reads the supported invoice header paths locally.
+For a PDF or image, **Suggest fields with AI** sends the original to the configured
+provider when the AI Copilot app is enabled. The reviewer sees the source filename,
+the XML path or a model-reported excerpt, and any uncertainty. Choosing a value
+fills that field in the draft form. The supplier still comes from Party, and line
+amounts still determine the bill total. You can always enter the details yourself.
+
+**Compare invoices** looks for a matching invoice number or the same saved supplier,
+currency, amount basis and total. It shows the matching fields and leaves the decision
+to the reviewer. When the draft already links to a purchase order, the comparison
+flags a lower total or a mismatch. A matching total alone does not establish that
+the order was fully invoiced or received.
+
 ## Provider setup
 
 1. Apply the VendorBill migration before running the updated API.

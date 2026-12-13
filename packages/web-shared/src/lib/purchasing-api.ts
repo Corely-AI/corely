@@ -21,6 +21,8 @@ import type {
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
+  VendorBillSuggestions,
+  VendorBillComparisons,
   UpdateVendorBillInput,
   UpdateVendorBillOutput,
   ApproveVendorBillOutput,
@@ -106,6 +108,27 @@ export class PurchasingApi {
       { workspaceId }
     );
     return result.vendorBill;
+  }
+
+  extractVendorBillSuggestions(id: string, workspaceId: string): Promise<VendorBillSuggestions> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/suggestions`,
+      { method: "POST" },
+      { workspaceId }
+    );
+  }
+
+  compareVendorBill(
+    id: string,
+    workspaceId: string,
+    billNumber?: string
+  ): Promise<VendorBillComparisons> {
+    const query = billNumber ? `?${new URLSearchParams({ billNumber })}` : "";
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons${query}`,
+      { method: "GET" },
+      { workspaceId }
+    );
   }
 
   getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {

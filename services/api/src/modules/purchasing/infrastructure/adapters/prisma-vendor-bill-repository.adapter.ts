@@ -361,6 +361,23 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     if (filters.supplierPartyId) {
       where.supplierPartyId = filters.supplierPartyId;
     }
+    if (filters.excludeId) {
+      where.id = { not: filters.excludeId };
+      where.status = { not: "VOID" };
+    }
+    if (filters.exactBillNumber) {
+      where.billNumber = { equals: filters.exactBillNumber, mode: "insensitive" };
+    }
+    if (filters.sameTotal) {
+      const { currency, amountScale, totalCents } = filters.sameTotal;
+      where.currency = currency;
+      where.amountScale = amountScale;
+      const amounts: Prisma.VendorBillWhereInput[] = [{ totalMinor: totalCents }];
+      if (totalCents <= 2_147_483_647) {
+        amounts.push({ totalMinor: null, totalCents });
+      }
+      where.AND = [workspaceScope(filters.workspaceId), { OR: amounts }];
+    }
     if (filters.search) {
       where.OR = [
         { billNumber: { contains: filters.search, mode: "insensitive" } },
