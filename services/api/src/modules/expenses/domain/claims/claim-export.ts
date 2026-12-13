@@ -28,7 +28,7 @@ function paymentSubmission(claim: ExpenseClaimRecord, payment: ExpenseClaimReimb
   }
   const paidAt = Date.parse(payment.recordedAt);
   return (
-    claim.submissions.findLast((submission) => {
+    [...claim.submissions].reverse().find((submission) => {
       const approval = approvalOf(claim, submission);
       return approval && Date.parse(approval.at) <= paidAt;
     }) ?? claim.submissions[0]
