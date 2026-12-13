@@ -20,7 +20,7 @@ function classify(bill: VendorBillSpend): BudgetBillSpend | BudgetSpendIssue {
   ) {
     return "unsupportedCurrency";
   }
-  if (bill.possibleDuplicateOfBillId) {
+  if (bill.possibleDuplicate) {
     return "possibleDuplicate";
   }
   let actualCents = 0;

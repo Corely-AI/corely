@@ -15,11 +15,14 @@ bills from workspace totals. Each included bill reconciles remaining due plus un
 settlements to the recorded payable total. Source IDs support drilldown through the existing
 Purchasing screen and support replay-free rebuilding because no event deltas are applied.
 
-A missing bill date, incompatible currency, persisted duplicate flag, or settlement mismatch
-produces an excluded bill with a reason. Missing access, failed reads, and oversized snapshots
-produce an unavailable status without an amount. Paid and open commitments stay tied to the
-original bill month. Category-incomplete bills still contribute once to the workspace total.
+A missing bill date, incompatible currency, unresolved duplicate, or settlement mismatch
+produces an excluded bill with a reason. Eligible bills from the same supplier with matching bill
+numbers, ignoring case and surrounding spaces, are excluded even when their bill months differ.
+A saved duplicate hint is cleared for Budgets when the referenced bill is confirmed void in the
+same workspace. Missing access, failed reads, and oversized snapshots produce an unavailable
+status without an amount. Paid and open commitments stay tied to the original bill month.
+Category-incomplete bills still contribute once to the workspace total.
 
 The Docker fixture covers the period boundary, partial payment, repeated read, reversal,
-cancellation, scope and denied Purchasing access. There is no interface change in this ticket.
+cancellation, scope, denied Purchasing access, and duplicate reconciliation across periods.
 The [variance ticket](https://github.com/Corely-AI/corely/issues/364) renders the source records.

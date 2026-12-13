@@ -92,3 +92,61 @@ test("keeps plan controls hidden when workspace budget access is denied", async 
   );
   await expect(page.getByRole("button", { name: "Save draft" })).toHaveCount(0);
 });
+
+test("keeps an amendment on the version the editor opened", async ({ context, page }, info) => {
+  await legacyInvoiceTransport(context);
+  const baseline: BudgetVersion = {
+    month: "2026-04",
+    version: 2,
+    status: "published",
+    currency: "EUR",
+    actorId: "user-a",
+    reason: "Original plan",
+    recordedAt: "2026-04-04T10:00:00Z",
+    effectiveFrom: "2026-04-01",
+    allocations: [{ category: "Supplies", dimension: "workspace", amountCents: 12000 }],
+  };
+  let versions = [baseline];
+  await context.route("**/api/budgets/plans/2026-04", (route) =>
+    route.fulfill({ json: { versions, canManage: true, canPublish: true } })
+  );
+  await context.route("**/api/budgets/plans/2026-04/draft", async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      expectedVersion: 2,
+      reason: "My amendment",
+      allocations: [{ amountCents: 13500 }],
+    });
+    await route.fulfill({ status: 409, json: { status: 409 } });
+  });
+  await page.goto("/budgets/2026-04");
+  await page.getByRole("button", { name: "Draft an amendment" }).click();
+  await page.getByLabel("Amount in EUR", { exact: true }).fill("135.00");
+  await page.getByLabel("Reason", { exact: true }).fill("My amendment");
+  versions = [
+    {
+      ...baseline,
+      version: 3,
+      status: "draft",
+      effectiveFrom: null,
+      reason: "Other editor",
+      allocations: [{ category: "Supplies", dimension: "workspace", amountCents: 15000 }],
+    },
+    baseline,
+  ];
+  await page.clock.setFixedTime(new Date(Date.now() + 10 * 60_000));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Draft #3", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Amount in EUR", { exact: true })).toHaveValue("135.00");
+  await expect(page.getByLabel("Reason", { exact: true })).toHaveValue("My amendment");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByRole("alert")).toContainText("This plan changed");
+  await page.screenshot({
+    path: process.env.BUDGETS_SCREENSHOT_DIR
+      ? path.join(process.env.BUDGETS_SCREENSHOT_DIR, "stale-amendment.png")
+      : info.outputPath("stale-amendment.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByRole("alert").getByRole("button", { name: "Reload latest plan" }).click();
+  await expect(page.getByLabel("Amount in EUR", { exact: true })).toHaveValue("150.00");
+});

@@ -5,6 +5,8 @@ import {
   type BudgetVersion,
 } from "@corely/contracts";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   Button,
   EmptyState,
@@ -154,7 +156,8 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
   });
   const latest = query.data?.versions[0];
   const published = query.data?.versions.find(({ status }) => status === "published");
-  const [editing, setEditing] = useState(false);
+  const [draftBase, setDraftBase] = useState<BudgetVersion | null>();
+  const editing = draftBase !== undefined;
   const replay = useRef<{ fingerprint: string; id: string }>();
   const write = useMutation({
     mutationFn: ({
@@ -171,9 +174,9 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
       return api.write(month, action, input, replay.current.id);
     },
     onSuccess: async () => {
-      setEditing(false);
       toast.success(copy.saved);
       await client.invalidateQueries({ queryKey: ["budgets", scope] });
+      setDraftBase(undefined);
     },
     onError: (error) => {
       if (denied(error)) {
@@ -202,7 +205,7 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
               variant={editing ? "outline" : "default"}
               onClick={() => {
                 write.reset();
-                setEditing(!editing);
+                setDraftBase(editing ? undefined : latest);
               }}
             >
               {editing ? copy.cancel : latest.status === "published" ? copy.change : copy.edit}
@@ -269,27 +272,37 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
           )}
           {latest && <BudgetVariancePanel month={month} scope={scope} api={api} />}
           {write.isError && (
-            <div role="alert" className="space-y-2 text-sm text-destructive">
-              <p>{errorCopy}</p>
+            <Alert className="space-y-2 border-destructive/50">
+              <AlertDescription>{errorCopy}</AlertDescription>
               {statusOf(write.error) === 409 && (
                 <Button
                   variant="outline"
-                  onClick={() => {
-                    write.reset();
-                    void query.refetch();
+                  onClick={async () => {
+                    const refreshed = await query.refetch();
+                    if (refreshed.isSuccess) {
+                      if (editing) {
+                        setDraftBase(refreshed.data.versions[0] ?? null);
+                      }
+                      write.reset();
+                    }
                   }}
                 >
-                  {copy.retry}
+                  {copy.reload}
                 </Button>
               )}
-            </div>
+            </Alert>
           )}
           {query.data.canManage && (!latest || editing) && (
             <BudgetDraftEditor
-              key={`draft:${latest?.version ?? 0}`}
+              key={`draft:${draftBase?.version ?? 0}`}
               copy={copy}
-              version={latest}
+              version={draftBase ?? undefined}
               busy={write.isPending}
+              onFocus={() => {
+                if (!editing) {
+                  setDraftBase(null);
+                }
+              }}
               onSave={(input) => write.mutate({ action: "draft", input })}
             />
           )}
