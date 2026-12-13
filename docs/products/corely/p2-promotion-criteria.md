@@ -212,7 +212,13 @@ accountant handoff creates material chasing or re-entry for the buyer/operator.
 
 [Epic](https://github.com/Corely-AI/corely/issues/297) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-budgets).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation authorized on 13 December 2026. Evidence: not collected.**
+The maintainer authorized #361–#364 ahead of the REL-04 / #334 decision, with workspace-owned
+Purchasing vendor bills as the sole initial spend source. See the
+[spend-source record](../../tasks/361-budget-spend-basis.md). Budgets starts disabled by default.
+Customer demand and reconciliation with the source owner and intended bookkeeper or accountant
+remain open. The scope covers versioned plans, the EUR supplier-bill projection, and advisory
+variance. Any expansion to other sources requires a separate decision.
 Problem hypothesis: owners repeatedly need a dependable plan-versus-spend view,
 and existing reports/spreadsheets fail to explain commitments and actuals.
 

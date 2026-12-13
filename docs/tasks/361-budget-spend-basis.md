@@ -10,12 +10,12 @@
 `361-budget-spend-basis` targets `development`. The inspected revision was
 `bd0bf27ced82865be1612304c0dc41d9b99f5f49` on 13 December 2026.
 
-**Recommendation: keep Budgets in discovery.** Validate Purchasing vendor bills as the sole
-initial source. The merged code supplies a candidate lifecycle, but no anonymized observation of a
-customer's recurring budgeting decision, agreed reconciliation, or Budgets promotion decision was
-available. The [promotion criteria](../products/corely/p2-promotion-criteria.md#ep-budgets--297)
-remain open. The proposal below is for review with the source owner and intended bookkeeper or
-accountant.
+**Decision, 13 December 2026.** The maintainer explicitly authorized a bounded implementation
+exception for #361–#364 in the delivery discussion, with Purchasing vendor bills as the sole initial
+source. The [promotion evidence criteria](../products/corely/p2-promotion-criteria.md#ep-budgets--297)
+remain open. The merged code supplies the source lifecycle. An anonymized observation of recurring
+customer demand and reconciliation with the source owner and intended bookkeeper or accountant are
+still outstanding.
 
 ## Reuse and scope
 
@@ -111,7 +111,6 @@ N/A. This record changes no interface.
 2. With the source owner and intended bookkeeper or accountant, reconcile an approved bill,
    partial settlement, reversal or cancellation, and a date or currency exception to source
    records. Confirm the basis, amount, attribution, coverage, and treatment of gaps.
-3. Record the decision under #334 or an explicit documented equivalent. If approved, confirm
-   #359 as the source dependency for #363 and deliver #362, #363, then [#364](https://github.com/Corely-AI/corely/issues/364).
-   Warnings and explanations remain advisory. No additional application or ledger follows from
-   this discovery record.
+3. Use #359 as the source dependency for #363 and deliver #362, #363, then
+   [#364](https://github.com/Corely-AI/corely/issues/364) under the bounded exception. The separate
+   #334 decision still needs customer and reconciliation evidence.
