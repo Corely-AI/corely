@@ -26,6 +26,7 @@ export function VendorBillReviewCard({
   const [reason, setReason] = useState("");
   const [scheduledDate, setScheduledDate] = useState(review.externalSchedule?.scheduledDate ?? "");
   const [evidenceRef, setEvidenceRef] = useState(review.externalSchedule?.evidenceRef ?? "");
+  const [expectedScheduleRevision, setExpectedScheduleRevision] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const reasonId = useId();
   const dateId = useId();
@@ -45,10 +46,14 @@ export function VendorBillReviewCard({
       setScheduleOpen(false);
       afterChange();
     },
+    onError: afterChange,
   });
   const last = review.history.at(-1);
   const pending = decision.isPending || schedule.isPending;
-  const requiresReason = review.actions.includes("RETURN") || review.actions.includes("REJECT");
+  const requiresReason =
+    review.managerWithdrawal ||
+    review.actions.includes("RETURN") ||
+    review.actions.includes("REJECT");
   const error = decision.error ?? schedule.error;
   return (
     <Card className="order-3 lg:order-none">
@@ -70,7 +75,13 @@ export function VendorBillReviewCard({
         )}
         {requiresReason && (
           <div className="space-y-2">
-            <Label htmlFor={reasonId}>{t("purchasing.billReview.reason")}</Label>
+            <Label htmlFor={reasonId}>
+              {t(
+                review.managerWithdrawal
+                  ? "purchasing.billReview.withdrawReason"
+                  : "purchasing.billReview.reason"
+              )}
+            </Label>
             <Textarea
               id={reasonId}
               value={reason}
@@ -89,7 +100,10 @@ export function VendorBillReviewCard({
                 disabled={
                   pending ||
                   dirty ||
-                  ((action === "RETURN" || action === "REJECT") && !reason.trim())
+                  (!reason.trim() &&
+                    (action === "RETURN" ||
+                      action === "REJECT" ||
+                      (action === "WITHDRAW" && review.managerWithdrawal)))
                 }
                 onClick={() =>
                   decision.mutate({
@@ -140,7 +154,13 @@ export function VendorBillReviewCard({
             size="sm"
             variant="outline"
             disabled={pending}
-            onClick={() => setScheduleOpen(true)}
+            onClick={() => {
+              setScheduledDate(review.externalSchedule?.scheduledDate ?? "");
+              setEvidenceRef(review.externalSchedule?.evidenceRef ?? "");
+              setExpectedScheduleRevision(review.externalSchedule?.revision ?? null);
+              schedule.reset();
+              setScheduleOpen(true);
+            }}
           >
             {t("purchasing.billReview.schedule")}
           </Button>
@@ -152,7 +172,12 @@ export function VendorBillReviewCard({
               event.preventDefault();
               schedule.mutate({
                 key: crypto.randomUUID(),
-                input: { billRevision: review.billRevision, scheduledDate, evidenceRef },
+                input: {
+                  billRevision: review.billRevision,
+                  expectedScheduleRevision,
+                  scheduledDate,
+                  evidenceRef,
+                },
               });
             }}
           >

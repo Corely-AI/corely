@@ -18,7 +18,7 @@ const submission: VendorBillReviewEntry = {
   at: revision,
 };
 
-test("approves a bill version and records external scheduling separately from payment", async ({
+test("recovers a pending review and confirms external settlement after scheduling", async ({
   page,
   context,
 }, info) => {
@@ -53,8 +53,9 @@ test("approves a bill version and records external scheduling separately from pa
   let review: VendorBillReview = {
     billRevision: revision,
     routePolicyId: submission.policyId,
-    actions: ["APPROVE", "RETURN", "REJECT", "WITHDRAW"],
+    actions: ["WITHDRAW"],
     history: [submission],
+    managerWithdrawal: true,
     externalSchedule: null,
     mayRecordSchedule: false,
     settlement: "UNAPPROVED",
@@ -72,12 +73,31 @@ test("approves a bill version and records external scheduling separately from pa
       if (request.method() === "POST") {
         expect(request.headers()["x-workspace-id"]).toBe("workspace-a");
         expect(request.headers()["x-idempotency-key"]).toBeTruthy();
+        if (review.managerWithdrawal) {
+          expect(request.postDataJSON()).toEqual({
+            action: "WITHDRAW",
+            submissionId: submission.submissionId,
+            billRevision: revision,
+            reason: "Original reviewer is unavailable",
+          });
+          review = {
+            ...review,
+            actions: ["APPROVE", "RETURN", "REJECT", "WITHDRAW"],
+            managerWithdrawal: false,
+          };
+          return route.fulfill({ json: review });
+        }
         expect(request.postDataJSON()).toEqual({
           action: "APPROVE",
           submissionId: submission.submissionId,
           billRevision: revision,
         });
-        bill = { ...bill, status: "APPROVED", updatedAt: approvedRevision };
+        bill = {
+          ...bill,
+          status: "APPROVED",
+          allowsExternalSettlement: true,
+          updatedAt: approvedRevision,
+        };
         review = {
           ...review,
           billRevision: approvedRevision,
@@ -105,15 +125,39 @@ test("approves a bill version and records external scheduling separately from pa
       const body = route.request().postDataJSON();
       expect(body).toEqual({
         billRevision: approvedRevision,
+        expectedScheduleRevision: null,
         scheduledDate: "2026-12-14",
         evidenceRef: "External payable 42",
       });
       review = {
         ...review,
         settlement: "SCHEDULED_EXTERNALLY",
-        externalSchedule: { scheduledDate: body.scheduledDate, evidenceRef: body.evidenceRef },
+        externalSchedule: {
+          scheduledDate: body.scheduledDate,
+          evidenceRef: body.evidenceRef,
+          revision: "synthetic-schedule-revision",
+        },
       };
       return route.fulfill({ json: review });
+    }
+  );
+  await context.route(
+    (url) => url.pathname === `${base}/payments`,
+    (route) => {
+      expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
+      expect(route.request().postDataJSON()).toMatchObject({
+        confirmedExternally: true,
+        reference: "Payment confirmation 42",
+        amountCents: 2000,
+      });
+      bill = {
+        ...bill,
+        status: "PARTIALLY_PAID",
+        totals: { ...bill.totals, dueCents: 3000, paidCents: 2000 },
+        updatedAt: "2026-12-13T10:06:00.000Z",
+      };
+      review = { ...review, billRevision: bill.updatedAt, settlement: "PARTIAL" };
+      return route.fulfill({ json: { vendorBill: bill } });
     }
   );
 
@@ -122,6 +166,14 @@ test("approves a bill version and records external scheduling separately from pa
   await expect(card.getByText(copy.billReview.pending, { exact: true })).toBeVisible({
     timeout: 25_000,
   });
+  const withdraw = card.getByRole("button", { name: copy.billReview.actions.WITHDRAW });
+  await expect(withdraw).toBeDisabled();
+  await card.getByLabel(copy.billReview.withdrawReason).fill("Original reviewer is unavailable");
+  await card.screenshot({
+    path: info.outputPath("vendor-bill-manager-withdrawal.png"),
+    animations: "disabled",
+  });
+  await withdraw.click();
   await expect(card.getByRole("button", { name: copy.billReview.actions.RETURN })).toBeDisabled();
   await card.screenshot({
     path: info.outputPath("vendor-bill-pending.png"),
@@ -146,4 +198,17 @@ test("approves a bill version and records external scheduling separately from pa
     path: info.outputPath("vendor-bill-scheduled.png"),
     animations: "disabled",
   });
+  await page.getByRole("button", { name: copy.billReview.confirmPayment }).click();
+  await expect(page.getByRole("heading", { name: copy.billReview.confirmPayment })).toBeVisible();
+  const confirm = page.getByRole("button", { name: copy.billReview.confirmPayment });
+  await expect(confirm).toBeDisabled();
+  await page.locator("#supplier-payment-amount").fill("2000");
+  await page.getByLabel(copy.billReview.confirmationReference).fill("Payment confirmation 42");
+  await page.screenshot({
+    path: info.outputPath("vendor-bill-confirm-payment.png"),
+    animations: "disabled",
+  });
+  await confirm.click();
+  await expect(card.getByText(copy.billReview.settlement.PARTIAL, { exact: true })).toBeVisible();
+  await expect(card.getByText(copy.billReview.accounted, { exact: true })).toHaveCount(0);
 });

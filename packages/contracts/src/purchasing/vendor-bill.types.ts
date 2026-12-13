@@ -92,5 +92,6 @@ export const VendorBillDtoSchema = z.object({
    * Only returned by the vendor-bill detail read.
    */
   correctionByReversal: z.boolean().optional(),
+  allowsExternalSettlement: z.boolean().optional(),
 });
 export type VendorBillDto = z.infer<typeof VendorBillDtoSchema>;

@@ -231,6 +231,7 @@ export default function VendorBillDetailPage() {
     );
   const supplierOptions = suppliers?.suppliers ?? [];
   const correctable = canWrite && data.correctionByReversal === true;
+  const canCorrectPayment = canWrite && (correctable || data.allowsExternalSettlement);
   const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
 
   return (
@@ -288,7 +289,11 @@ export default function VendorBillDetailPage() {
               onClick={() => navigate(`/purchasing/vendor-bills/${data.id}/pay`)}
             >
               <CreditCard className="h-4 w-4" />
-              {t("purchasing.actions.recordPayment")}
+              {t(
+                data.allowsExternalSettlement
+                  ? "purchasing.billReview.confirmPayment"
+                  : "purchasing.actions.recordPayment"
+              )}
             </Button>
           )}
           {correctable && data.status === "POSTED" && !hasActivePayments && (
@@ -334,7 +339,11 @@ export default function VendorBillDetailPage() {
         bill={data}
         paymentsFirst={correctable && hasActivePayments}
         correction={
-          correctable && correction && correction.billId === id ? correction.selection : null
+          correction &&
+          correction.billId === id &&
+          (correction.selection.kind === "bill" ? correctable : canCorrectPayment)
+            ? correction.selection
+            : null
         }
         onClose={(corrected) => {
           setCorrection((current) => (current?.billId === data.id ? null : current));
@@ -514,7 +523,7 @@ export default function VendorBillDetailPage() {
             bill={data}
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}
             onReversePayment={
-              correctable && !pending
+              canCorrectPayment && !pending
                 ? (paymentId) =>
                     setCorrection({ billId: data.id, selection: { kind: "payment", paymentId } })
                 : undefined

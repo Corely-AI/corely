@@ -30,13 +30,19 @@ export const VendorBillReviewEntrySchema = z.object({
   reason: z.string().optional(),
 });
 
+const scheduleRevisionSchema = z.string().min(1).max(64);
+
 export const ExternalBillScheduleSchema = z.object({
   scheduledDate: localDateSchema,
   evidenceRef: z.string().trim().min(1).max(150),
+  revision: scheduleRevisionSchema.optional(),
 });
 
-export const ExternalBillScheduleCommandSchema = ExternalBillScheduleSchema.extend({
+export const ExternalBillScheduleCommandSchema = ExternalBillScheduleSchema.omit({
+  revision: true,
+}).extend({
   billRevision: utcInstantSchema,
+  expectedScheduleRevision: scheduleRevisionSchema.nullable().optional(),
 });
 
 export const VendorBillReviewSchema = z.object({
@@ -44,6 +50,7 @@ export const VendorBillReviewSchema = z.object({
   routePolicyId: z.string().nullable(),
   actions: z.array(VendorBillReviewActionSchema),
   history: z.array(VendorBillReviewEntrySchema),
+  managerWithdrawal: z.boolean().optional(),
   externalSchedule: ExternalBillScheduleSchema.nullable(),
   mayRecordSchedule: z.boolean(),
   settlement: z.enum([
