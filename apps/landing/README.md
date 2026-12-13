@@ -51,7 +51,7 @@ The previous freelancer invoicing guide URL temporarily redirects to `/blog/time
 
 Publish Vietnamese handbook articles in **CMS → Posts** under the configured editorial workspace with the exact tag `so-tay-chu-tiem-vi`. The page reads the latest six from the public CMS and links to their existing blog permalinks. Lead each article with the direct answer, write a useful excerpt, and include relevant official sources and effective dates. Update the featured notice in the static page when a more relevant development supersedes it and refresh the social card when its copy changes.
 
-Before release, verify a published and tagged article anonymously through both the list and permalink, along with the canonical URL, sitemap and social image. The handbook tools and sourced featured notice are available independently of the feed.
+Before release, verify a published and tagged article anonymously through both the list and permalink, along with the handbook's canonical URL and social image. Add the handbook to the static sitemap once the public URL serves the guide. The handbook tools and sourced featured notice are available independently of the feed.
 
 ## Local development
 
@@ -77,7 +77,8 @@ When editing homepage copy, update the corresponding entries in `src/modules/hom
 
 ## SEO and FAQ updates
 
+- Use the [Google Search Console runbook](docs/google-search-console.md) for DNS verification, final sitemap submission, URL Inspection, reporting, and the offline `check:seo` and landing browser commands.
 - Edit the homepage metadata and FAQ in `index.html`. Vite inserts the homepage sections from `src/modules/home/sections/` in both development and production. Homepage styles and interactions are in `src/modules/home/`.
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
 - For React routes, edit the `Seo` component usage inside each page module. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
-- Update static SEO files in `apps/landing/assets/public/robots.txt`, `apps/landing/assets/public/sitemap.xml`, and `apps/landing/assets/public/rss.xml` when routes or the primary domain change.
+- Maintain the approved canonical URLs in `assets/public/sitemap.xml`. Keep legal pages, editorial drafts, aliases and routes awaiting public content out of the list. The crawler policy and canonical sitemap URL live in `assets/public/robots.txt`.

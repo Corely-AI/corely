@@ -8,7 +8,7 @@
 
 ## Reuse and decisions
 
-- The landing app delivers indexable HTML with answer-first Vietnamese copy, canonical and social metadata, a sitemap entry, and `CollectionPage` and `BreadcrumbList` data. Navigation from the homepage and Vietnamese Corely Office page uses ordinary links. The handbook script runs its local tools independently of the deferred CMS bundle.
+- The landing app delivers indexable HTML with answer-first Vietnamese copy, canonical and social metadata, and `CollectionPage` and `BreadcrumbList` data. Navigation from the homepage and Vietnamese Corely Office page uses ordinary links. The handbook script runs its local tools independently of the deferred CMS bundle. The [Search Console follow-up](../../apps/landing/docs/google-search-console.md) holds its sitemap entry until the live URL serves the guide.
 - The checklist defaults to the current calendar month in Germany and persists checkmarks in browser storage by month.
 - The existing public CMS now accepts the optional exact `tag` parameter through its existing repository filter. Publication and tenant/workspace controls apply unchanged. The handbook displays the latest six published entries tagged `so-tay-chu-tiem-vi` and opens their existing blog permalinks. Tagged posts have Vietnamese language markup, a handbook backlink, and `BlogPosting` structured data.
 - The lead update uses [BMAS](https://www.bmas.de/DE/Service/Gesetze-und-Gesetzesvorhaben/fuenfte-mindestlohnanpassungsverordnung-milov5.html) and [Minijob-Zentrale](https://magazin.minijob-zentrale.de/minijob-grenze-2027/). The adviser lookup points to the [official BStBK directory](https://steuerberaterverzeichnis.berufs-org.de/?lang=de).
@@ -35,6 +35,8 @@ Anonymous visitor, Vietnamese, Chromium against the Docker-hosted landing build.
 The production CMS remains unavailable anonymously. Feed tests used synthetic responses, and the API tag test exercised the real HTTP controller against a test repository. Vercel staging and physical devices were outside the local verification.
 
 The local pre-push suite encountered five failures in support reply drafting, AI receipt reading and vendor bill reading. All five reproduced against a fresh source copy of the exact `development` base. Landing and API typechecks passed after refreshing the locally generated Prisma client. The draft branch was published with the failing pre-push hook skipped.
+
+The Search Console follow-up was verified locally on the same branch. Landing lint, typecheck and build passed, along with all 13 offline SEO checks and all 36 Chromium checks against both Vite preview and the Docker-served build. The current public homepage and Office URLs served their expected canonicals and reciprocal alternates. The public blog is still unavailable anonymously, and the handbook still resolves to the production React fallback. See the [runbook's route inventory](../../apps/landing/docs/google-search-console.md#route-inventory) for the exact sitemap decisions and verification limits.
 
 ## Release
 

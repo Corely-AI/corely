@@ -41,8 +41,6 @@ test("serves crawlable Vietnamese content and links without JavaScript", async (
       "CollectionPage",
       "BreadcrumbList",
     ]);
-    const sitemap = await page.request.get("/sitemap.xml");
-    expect(await sitemap.text()).toContain("<loc>https://corely.one/vi/so-tay</loc>");
     const share = await page.request.get("/handbook/so-tay-chu-tiem.png");
     expect(share.ok()).toBe(true);
     expect(share.headers()["content-type"]).toMatch(/^image\/png/);

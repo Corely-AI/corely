@@ -450,6 +450,9 @@ importers:
       globals:
         specifier: 'catalog:'
         version: 15.15.0
+      jsdom:
+        specifier: ^24.1.0
+        version: 24.1.3
       postcss:
         specifier: 'catalog:'
         version: 8.5.6(patch_hash=659e81f2f98da6f17f4d1768db7dd1f3643c6dde8cbffe7ada04a3f478175e77)
