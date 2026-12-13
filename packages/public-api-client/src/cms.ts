@@ -23,6 +23,8 @@ export function createPublicCmsClient(baseUrl: string, clientHeaders?: HeadersIn
         headers: clientHeaders,
         credentials: "omit",
         signal: input.signal,
+        // The retry delay cannot observe the caller's deadline.
+        ...(input.signal ? { retry: { maxAttempts: 1 } } : {}),
       });
       return ListPublicCmsPostsOutputSchema.parse(data);
     },

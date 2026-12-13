@@ -11,6 +11,7 @@ const dateFormat = new Intl.DateTimeFormat("vi-VN", {
 
 async function listHandbookPosts(signal: AbortSignal) {
   const { cmsWorkspace, landingCms, vietnameseHandbookTag } = await import("../blog/landing-cms");
+  signal.throwIfAborted();
   const workspaceSlug = cmsWorkspace();
   const posts = new Map<string, PublishedPost>();
   for (let page = 1; posts.size < postLimit; page++) {
@@ -72,9 +73,16 @@ export function setupHandbookFeed() {
     skeleton.hidden = false;
     status.textContent = "Đang tải bài viết…";
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    let timeout: number | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timeout = window.setTimeout(() => {
+        const error = new DOMException("The handbook feed timed out.", "TimeoutError");
+        controller.abort(error);
+        reject(error);
+      }, 8000);
+    });
     try {
-      const posts = await listHandbookPosts(controller.signal);
+      const posts = await Promise.race([listHandbookPosts(controller.signal), deadline]);
       list.replaceChildren(...posts.map(postItem));
       list.hidden = posts.length === 0;
       status.textContent = posts.length ? "" : "Chưa có bài mới trong sổ tay.";

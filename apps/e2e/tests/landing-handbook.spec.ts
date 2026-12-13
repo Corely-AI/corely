@@ -96,19 +96,44 @@ test("defaults to the Berlin month and keeps checklist progress per month after 
 });
 
 test("exposes the German templates and supports copying with a keyboard", async ({
+  browserName,
   page,
   context,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  } else {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: () => Promise.reject(new DOMException("Clipboard denied.", "NotAllowedError")),
+        },
+      });
+    });
+  }
   await page.route(cmsPosts, (route) => route.abort());
   await page.goto(handbookPath + "#mau-thu");
   const copy = page.getByRole("button", { name: "Sao chép thư bàn giao" });
   await copy.focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator("#mau-ban-giao [role=status]")).toHaveText("Đã sao chép mẫu thư.");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
-    "Könnten Sie den Eingang bestätigen"
-  );
+  const status = page.locator("#mau-ban-giao [role=status]");
+  if (browserName === "chromium") {
+    await expect(status).toHaveText("Đã sao chép mẫu thư.");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      "Könnten Sie den Eingang bestätigen"
+    );
+  } else {
+    await expect(status).toHaveText("Mẫu thư đã được chọn. Dùng lệnh sao chép của thiết bị.");
+    const template = page.locator("#handover-letter");
+    await expect(template).toBeFocused();
+    expect(
+      await template.evaluate((element) =>
+        element instanceof HTMLTextAreaElement
+          ? element.value.slice(element.selectionStart, element.selectionEnd)
+          : null
+      )
+    ).toBe(await template.inputValue());
+  }
 });
 
 test("filters and pages the CMS safely, then opens the Vietnamese article permalink", async ({
@@ -204,6 +229,43 @@ test("renders loading, recoverable failure and empty CMS states", async ({ page 
   await page.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.locator("#handbook-feed-status")).toHaveText("Chưa có bài mới trong sổ tay.");
   await expect(page.locator("#handbook-feed-skeleton")).toBeHidden();
+});
+
+test("times out a stalled CMS module and can retry when it becomes available", async ({ page }) => {
+  const moduleUrl = /\/landing-assets\/landing-cms-[^/]+\.js$/;
+  let releaseModule = () => {};
+  const stalledModule = new Promise<void>((resolve) => {
+    releaseModule = resolve;
+  });
+  let requests = 0;
+  await page.route(moduleUrl, async (route) => {
+    await stalledModule;
+    await route.continue();
+  });
+  await page.route(cmsPosts, (route) => {
+    requests++;
+    return route.fulfill({
+      json: { items: [], pageInfo: { page: 1, pageSize: 50, total: 0, hasNextPage: false } },
+    });
+  });
+  await page.clock.install();
+  const moduleRequested = page.waitForRequest(moduleUrl);
+  await page.goto(handbookPath + "#tin", { waitUntil: "domcontentloaded" });
+  await moduleRequested;
+  const status = page.locator("#handbook-feed-status");
+  await expect(status).toHaveText("Đang tải bài viết…");
+
+  await page.clock.fastForward(8000);
+  try {
+    await expect(status).toHaveText("Chưa tải được bài viết từ Corely.");
+    await expect(page.locator("#handbook-feed-skeleton")).toBeHidden();
+  } finally {
+    releaseModule();
+  }
+
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await expect(status).toHaveText("Chưa có bài mới trong sổ tay.");
+  expect(requests).toBe(1);
 });
 
 test("fits within narrow screens and has no automated accessibility violations", async ({
