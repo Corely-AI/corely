@@ -3,7 +3,11 @@
 In **Purchasing → Vendor bills**, select **Export vendor bills**. Choose up to
 five workspace bills with private originals, prepare the batch and download its
 ZIP. The batch lists any skipped items and links back to a prior batch when it
-already contains the same bill revision. The dialog also lists recent batches.
+already contains the same bill revision. A bill enters export history once its
+ZIP is successfully generated. If an original is unavailable, you can retry
+after restoring the file or prepare a new batch with the available bills.
+If another batch exported a newer version while this one was pending, prepare
+a fresh batch. The dialog also lists recent batches.
 Share the ZIP through your existing accountant handoff.
 
 ## ZIP contents

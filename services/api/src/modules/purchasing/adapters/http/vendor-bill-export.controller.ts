@@ -59,7 +59,7 @@ export class VendorBillExportController {
     }
   }
 
-  @Get(":batchId/archive")
+  @Post(":batchId/archive")
   @Header("Cache-Control", "private, no-store")
   async download(@Req() req: ContextAwareRequest, @Param("batchId") batchId: string) {
     const scope = await this.authorize(req);

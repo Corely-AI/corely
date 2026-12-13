@@ -22,6 +22,8 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
   let prisma: PrismaService;
   let service: VendorBillExportService;
   let bills: PrismaVendorBillRepository;
+  let documents: VendorBillDocumentsAdapter;
+  let unitOfWork: PrismaUnitOfWork;
   let bill: VendorBillAggregate;
   const audit = { log: vi.fn(async () => {}) };
   const outbox = { enqueue: vi.fn(async () => {}) };
@@ -39,9 +41,9 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
     process.env.DATABASE_URL = database;
     prisma = new PrismaService();
     await prisma.$connect();
-    const unitOfWork = new PrismaUnitOfWork(prisma);
+    unitOfWork = new PrismaUnitOfWork(prisma);
     bills = new PrismaVendorBillRepository(prisma);
-    const documents = new VendorBillDocumentsAdapter(prisma, new FakeObjectStoragePort(), {
+    documents = new VendorBillDocumentsAdapter(prisma, new FakeObjectStoragePort(), {
       STORAGE_KEY_PREFIX: "",
     } as EnvService);
     service = new VendorBillExportService({
@@ -54,6 +56,10 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
       store: new VendorBillExportStoreAdapter(new PrismaExtKvAdapter(prisma)),
       idempotency: new PrismaIdempotencyStorageAdapter(prisma),
     });
+    bill = await approvedBill(true);
+  });
+
+  async function approvedBill(withOriginal: boolean) {
     const billId = randomUUID();
     const owner = { ...actor, billId };
     const draft = VendorBillAggregate.createDraft({
@@ -67,14 +73,18 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
       lineItems: [],
       now,
     });
-    const staged = await documents.stage(owner, {
-      filename: "test-invoice.pdf",
-      contentType: "application/pdf",
-      bytes: original,
-    });
+    const staged = withOriginal
+      ? await documents.stage(owner, {
+          filename: "test-invoice.pdf",
+          contentType: "application/pdf",
+          bytes: original,
+        })
+      : null;
     await unitOfWork.withinTransaction(async (tx) => {
       await bills.createOriginalDraft(draft, tx);
-      await documents.register(owner, staged, tx);
+      if (staged) {
+        await documents.register(owner, staged, tx);
+      }
     });
     const loaded = await bills.findById(actor.tenantId, billId, actor.workspaceId);
     if (!loaded) throw new Error("Fixture draft was not created");
@@ -95,8 +105,8 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
     );
     loaded.approve(approvalDate, approvalDate);
     await bills.save(actor.tenantId, loaded);
-    bill = loaded;
-  });
+    return loaded;
+  }
 
   afterAll(async () => {
     if (prisma) {
@@ -165,5 +175,23 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
     ]);
     expect(await service.prepare(actor, [bill.id], "initial-a")).toEqual(first);
     expect((await service.archive(actor, first.id)).bytes).toEqual(archive.bytes);
+  });
+
+  it("keeps a bill exportable when another original prevents the first ZIP from being generated", async () => {
+    const healthy = await approvedBill(true);
+    const missing = await approvedBill(false);
+    const mixed = await service.prepare(actor, [healthy.id, missing.id], "mixed");
+    expect(mixed.rows).toHaveLength(2);
+    await expect(service.archive(actor, mixed.id)).rejects.toThrow(
+      "A private original is unavailable"
+    );
+
+    const recovered = await service.prepare(actor, [healthy.id], "recover-healthy-bill");
+    expect(recovered.rows).toMatchObject([{ billId: healthy.id, replacesRowId: null }]);
+    await service.archive(actor, recovered.id);
+    const replay = await service.prepare(actor, [healthy.id], "already-generated");
+    expect(replay.skipped).toEqual([
+      { billId: healthy.id, batchId: recovered.id, reason: "ALREADY_EXPORTED" },
+    ]);
   });
 });

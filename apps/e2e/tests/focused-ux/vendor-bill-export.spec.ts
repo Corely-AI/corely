@@ -93,6 +93,7 @@ test("prepares a bill ZIP, reports a skipped row, and downloads the frozen batch
     (url) => url.pathname === `${base}/${batch.id}/archive`,
     (route) => {
       expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
+      expect(route.request().method()).toBe("POST");
       return route.fulfill({
         contentType: "application/zip",
         body: Buffer.from("synthetic browser fixture"),

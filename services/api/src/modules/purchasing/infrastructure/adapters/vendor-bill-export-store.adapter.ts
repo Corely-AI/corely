@@ -3,6 +3,7 @@ import {
   VendorBillExportIdSchema,
   VendorBillExportRowSchema,
   type VendorBillExportBatch,
+  type VendorBillExportRow,
 } from "@corely/contracts";
 import { PrismaExtKvAdapter } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
@@ -37,7 +38,7 @@ export class VendorBillExportStoreAdapter implements VendorBillExportStore {
   }
 
   async recentRow(scope: WorkspaceScope, billId: string, tx: TransactionContext) {
-    const value = await this.kv.get(location(scope, `row:${billId}`), tx);
+    const value = await this.kv.get(location(scope, `archived-row:${billId}`), tx);
     if (!value) {
       return null;
     }
@@ -47,14 +48,27 @@ export class VendorBillExportStoreAdapter implements VendorBillExportStore {
 
   async save(scope: WorkspaceScope, batch: VendorBillExportBatch, tx: TransactionContext) {
     await this.kv.set({ ...location(scope, `batch:${batch.id}`), value: batch }, tx);
-    for (const row of batch.rows) {
-      await this.kv.set(
-        { ...location(scope, `row:${row.billId}`), value: { batchId: batch.id, row } },
-        tx
-      );
-    }
     const index = await this.kv.get(location(scope, "recent"), tx);
     const ids = index ? recentIds.parse(index.value) : [];
     await this.kv.set({ ...location(scope, "recent"), value: [batch.id, ...ids].slice(0, 12) }, tx);
+  }
+
+  async isArchived(scope: WorkspaceScope, id: string, tx: TransactionContext) {
+    return Boolean(await this.kv.get(location(scope, `archived:${id}`), tx));
+  }
+
+  async complete(
+    scope: WorkspaceScope,
+    batchId: string,
+    rows: VendorBillExportRow[],
+    tx: TransactionContext
+  ) {
+    for (const row of rows) {
+      await this.kv.set(
+        { ...location(scope, `archived-row:${row.billId}`), value: { batchId, row } },
+        tx
+      );
+    }
+    await this.kv.set({ ...location(scope, `archived:${batchId}`), value: { batchId } }, tx);
   }
 }

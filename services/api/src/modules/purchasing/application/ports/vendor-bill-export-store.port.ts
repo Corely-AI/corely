@@ -15,4 +15,11 @@ export interface VendorBillExportStore {
     tx: TransactionContext
   ): Promise<{ batchId: string; row: VendorBillExportRow } | null>;
   save(scope: WorkspaceScope, batch: VendorBillExportBatch, tx: TransactionContext): Promise<void>;
+  isArchived(scope: WorkspaceScope, id: string, tx: TransactionContext): Promise<boolean>;
+  complete(
+    scope: WorkspaceScope,
+    batchId: string,
+    rows: VendorBillExportRow[],
+    tx: TransactionContext
+  ): Promise<void>;
 }

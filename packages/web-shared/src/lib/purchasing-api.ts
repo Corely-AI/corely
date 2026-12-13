@@ -186,7 +186,7 @@ export class PurchasingApi {
   async downloadVendorBillExport(workspaceId: string, id: string): Promise<Blob> {
     const response = await apiClient.request<Response>(
       `/purchasing/vendor-bill-exports/${encodeURIComponent(id)}/archive`,
-      { method: "GET" },
+      { method: "POST" },
       { workspaceId, parseJson: false }
     );
     return response.blob();

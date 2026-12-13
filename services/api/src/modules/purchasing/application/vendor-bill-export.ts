@@ -37,6 +37,7 @@ const fileExtensions: Record<string, string> = {
   "application/xml": "xml",
 };
 type Actor = WorkspaceScope & { userId: string };
+const exportAction = (scope: WorkspaceScope) => `purchasing.bill-export:${scope.workspaceId}`;
 
 export class VendorBillExportService {
   private activeArchives = 0;
@@ -61,7 +62,7 @@ export class VendorBillExportService {
   prepare(scope: Actor, ids: string[], key: string) {
     const billIds = [...new Set(ids)].sort();
     const selection = digest(billIds);
-    const action = `purchasing.bill-export:${scope.workspaceId}`;
+    const action = exportAction(scope);
     const actionForActor = `${action}:${scope.userId}`;
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
       // The workspace lock protects the recent-batch index. Consistent bill lock order
@@ -76,7 +77,11 @@ export class VendorBillExportService {
         return this.requireBatch(await this.deps.store.batch(scope, stored.batchId, tx));
       }
 
-      const locked: { id: string; bill: VendorBillAggregate | null }[] = [];
+      const locked: Array<{
+        id: string;
+        bill: VendorBillAggregate | null;
+        previous: Awaited<ReturnType<VendorBillExportStore["recentRow"]>>;
+      }> = [];
       for (const id of billIds) {
         const bill = await this.deps.bills.findByIdForUpdate(
           scope.tenantId,
@@ -84,12 +89,21 @@ export class VendorBillExportService {
           scope.workspaceId,
           tx
         );
-        locked.push({ id, bill: bill?.workspaceId === scope.workspaceId ? bill : null });
+        const inWorkspace = bill?.workspaceId === scope.workspaceId;
+        locked.push({
+          id,
+          bill: inWorkspace ? bill : null,
+          previous: inWorkspace ? await this.deps.store.recentRow(scope, id, tx) : null,
+        });
       }
       const batchId = digest([
         scope.tenantId,
         scope.workspaceId,
-        locked.map(({ id, bill }) => [id, bill?.updatedAt.toISOString() ?? null]),
+        locked.map(({ id, bill, previous }) => [
+          id,
+          bill?.updatedAt.toISOString() ?? null,
+          previous?.row.rowId ?? null,
+        ]),
       ]);
       const existing = await this.deps.store.batch(scope, batchId, tx);
       if (existing) {
@@ -105,12 +119,11 @@ export class VendorBillExportService {
 
       const rows: VendorBillExportRow[] = [];
       const skipped: VendorBillExportBatch["skipped"] = [];
-      for (const { id, bill } of locked) {
+      for (const { id, bill, previous } of locked) {
         if (!bill) {
           skipped.push({ billId: id, reason: "UNAVAILABLE" });
           continue;
         }
-        const previous = await this.deps.store.recentRow(scope, id, tx);
         if (
           bill.status === "DRAFT" ||
           (bill.status === "VOID" && !previous) ||
@@ -202,7 +215,7 @@ export class VendorBillExportService {
     });
   }
 
-  async archive(scope: WorkspaceScope, id: string) {
+  async archive(scope: Actor, id: string) {
     const batch = this.requireBatch(await this.deps.store.batch(scope, id));
     if (!batch.rows.length) {
       throw new ValidationError("The batch has no exportable bills");
@@ -212,10 +225,46 @@ export class VendorBillExportService {
     }
     this.activeArchives++;
     try {
-      return await this.buildArchive(scope, batch);
+      const archive = await this.buildArchive(scope, batch);
+      await this.completeArchive(scope, batch);
+      return archive;
     } finally {
       this.activeArchives--;
     }
+  }
+
+  private completeArchive(scope: Actor, batch: VendorBillExportBatch) {
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      await this.deps.idempotency.lock?.(exportAction(scope), scope.tenantId, "prepare", tx);
+      if (await this.deps.store.isArchived(scope, batch.id, tx)) {
+        return;
+      }
+      const newRows: VendorBillExportRow[] = [];
+      for (const row of batch.rows) {
+        const current = await this.deps.store.recentRow(scope, row.billId, tx);
+        if (current?.row.rowId === row.rowId) {
+          continue;
+        }
+        if ((current?.row.rowId ?? null) !== row.replacesRowId) {
+          throw new ConflictError(
+            "A bill was exported after this batch was prepared. Prepare a new batch."
+          );
+        }
+        newRows.push(row);
+      }
+      await this.deps.store.complete(scope, batch.id, newRows, tx);
+      await this.deps.audit.log(
+        {
+          tenantId: scope.tenantId,
+          userId: scope.userId,
+          action: "purchasing.bill-export.archive-generated",
+          entityType: "VendorBillExport",
+          entityId: batch.id,
+          metadata: { workspaceId: scope.workspaceId, rowCount: batch.rows.length },
+        },
+        tx
+      );
+    });
   }
 
   private async buildArchive(scope: WorkspaceScope, batch: VendorBillExportBatch) {
@@ -223,14 +272,14 @@ export class VendorBillExportService {
     const originals: Array<{ rowId: string; file: string; contentType: string; sha256: string }> =
       [];
     for (const row of batch.rows) {
-      const original = await this.deps.documents.read(
-        { ...scope, billId: row.billId },
-        MAX_INBOUND_ATTACHMENT_BYTES
-      );
+      const original = await this.deps.documents
+        .read({ ...scope, billId: row.billId }, MAX_INBOUND_ATTACHMENT_BYTES)
+        .catch(() => null);
       const extension = original && fileExtensions[original.contentType];
       if (!original || !extension) {
         throw new ConflictError(
-          "A private original is unavailable. Try the same batch again after restoring the file."
+          `A private original is unavailable for bill ${row.billNumber ?? row.billId}. Restore it or prepare a batch without that bill.`,
+          { billId: row.billId }
         );
       }
       const file = `originals/${row.rowId}.${extension}`;
