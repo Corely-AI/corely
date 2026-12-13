@@ -58,7 +58,7 @@ describe("Equipment detail", () => {
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
   });
 
-  it("keeps the entered values on a stale version and saves after reloading", async () => {
+  it("reapplies local edits and retains concurrent changes to untouched fields", async () => {
     const command = vi
       .fn<AssetsClient["command"]>()
       .mockRejectedValueOnce({ status: 409, body: { code: "Assets:STALE_VERSION" } })
@@ -77,7 +77,11 @@ describe("Equipment detail", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Laptop 14 (spare)");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByRole("status");
-    expect(command.mock.calls[1][2]).toMatchObject({ version: 5, name: "Laptop 14 (spare)" });
+    expect(command.mock.calls[1][2]).toMatchObject({
+      version: 5,
+      name: "Laptop 14 (spare)",
+      location: "Hamburg office",
+    });
     expect(command.mock.calls[1][3]).not.toBe(command.mock.calls[0][3]);
   });
 

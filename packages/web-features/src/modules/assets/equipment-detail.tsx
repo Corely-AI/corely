@@ -112,8 +112,9 @@ export function EquipmentDetail({
     }
   }
 
-  /** After a stale-version conflict: load the saved record but keep what the user typed. */
+  /** After a stale-version conflict, reapply local edits to the newly loaded record. */
   async function reloadKeepingInput() {
+    const previous = equipmentFormValues(equipment);
     const controller = new AbortController();
     load.current?.abort();
     load.current = controller;
@@ -121,6 +122,15 @@ export function EquipmentDetail({
     try {
       const latest = await client.detail(equipmentId, controller.signal);
       if (!controller.signal.aborted) {
+        setEditing((draft) => {
+          if (!draft || !latest.access.canManage || latest.archivedAt) {
+            return null;
+          }
+          const editedFields = Object.entries(draft).filter(
+            ([field, value]) => value !== previous[field as keyof EquipmentFormValues]
+          );
+          return { ...equipmentFormValues(latest), ...Object.fromEntries(editedFields) };
+        });
         setEquipment(latest);
         setError("");
       }
