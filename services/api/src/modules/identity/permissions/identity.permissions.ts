@@ -1,6 +1,30 @@
-import type { PermissionGroup } from "@corely/contracts";
+import { BudgetPermissions, type PermissionGroup } from "@corely/contracts";
 
 export const identityPermissions: PermissionGroup[] = [
+  {
+    id: "budgets",
+    label: "Budgets",
+    permissions: [
+      {
+        key: BudgetPermissions.read,
+        group: "budgets",
+        label: "Read sensitive budget allocations",
+        danger: true,
+      },
+      {
+        key: BudgetPermissions.manage,
+        group: "budgets",
+        label: "Draft budget plans and amendments",
+        danger: true,
+      },
+      {
+        key: BudgetPermissions.publish,
+        group: "budgets",
+        label: "Publish budget plans and amendments",
+        danger: true,
+      },
+    ],
+  },
   {
     id: "people",
     label: "Operational staff access",

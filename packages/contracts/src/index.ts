@@ -60,6 +60,7 @@ export type {
 } from "./payment-methods";
 export * from "./sales-ai";
 export * from "./purchasing";
+export * from "./budgets";
 export * from "./purchasing-ai";
 export * from "./inventory";
 export * from "./inventory-ai";
