@@ -24,7 +24,9 @@ can appear only once for that category. Each workspace has one plan per month.
 
 Plans use workspace-scoped extension storage. A month-level lock serializes changes. The
 immutable version, period pointer, idempotency record, audit entry, and outbox event commit
-together. A retry returns its original version. A stale editor must reload before saving.
+together. A retry returns its original version. The editor keeps its original revision and
+entered values through a background refresh. If a save detects a newer revision, choose
+**Reload latest plan** to replace the form with the newer revision before editing again.
 There is no new database schema or Accounting dependency.
 
 ## Verification
@@ -38,3 +40,5 @@ Chromium passed the draft, publication, amendment, history, and denied-access jo
 with a synthetic API. The mobile journey checks for horizontal overflow.
 [Published plan at 1280 × 720](362-assets/published-desktop.png) and
 [amended draft and history at 390 × 844](362-assets/amendment-mobile.png).
+The [stale-amendment check at 1280 × 720](362-assets/stale-amendment.png) verifies that a
+background refresh preserves local edits and the stale save is rejected until the editor reloads.
