@@ -19,7 +19,7 @@ still outstanding.
 
 ## Reuse and scope
 
-- **Purchasing vendor bills.** The recommended source dependency for
+- **Purchasing vendor bills.** The selected source dependency for
   [BUD-03 #363](https://github.com/Corely-AI/corely/issues/363) is
   [BILL-03 #359](https://github.com/Corely-AI/corely/issues/359), integrated in
   [#742](https://github.com/Corely-AI/corely/pull/742). The
@@ -96,9 +96,10 @@ bill with an unmapped category would be included in the workspace total and show
 A USD bill would have no EUR equivalent in the total and would appear as an unsupported-currency
 exception.
 
-The source inspection and synthetic arithmetic provide discovery evidence. The bill and payment
-examples were not run against a live source. No owner/accountant review or customer validation
-was available. Application, Docker, and browser validation do not apply to this prose change.
+Source inspection and synthetic arithmetic provide discovery evidence. The
+[Purchasing projection PR](https://github.com/Corely-AI/corely/pull/748) also verifies the fixture
+lifecycle using Purchasing records in disposable PostgreSQL. Reconciliation against a customer's
+records with the source owner and intended bookkeeper or accountant remains open.
 
 ## UI/UX evidence
 
