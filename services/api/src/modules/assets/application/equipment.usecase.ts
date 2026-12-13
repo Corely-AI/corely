@@ -1,4 +1,11 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
 import {
   ASSETS_LIMITS,
@@ -9,6 +16,7 @@ import {
   UploadEquipmentDocumentSchema,
   LookupEquipmentQuerySchema,
   UpdateEquipmentSchema,
+  legacyAssetIdentifierKey,
   normalizeAssetIdentifier,
   type Equipment,
   type EquipmentHistory,
@@ -45,7 +53,11 @@ import {
   type AssetsAuthorization,
 } from "./assets-access.service";
 import { AssetsCommandRunner, staleVersion } from "./assets-command-runner";
-import { EQUIPMENT_DOCUMENTS, type EquipmentDocumentsPort } from "../../documents/public";
+import {
+  EQUIPMENT_DOCUMENTS,
+  type EquipmentDocumentsPort,
+  type EquipmentDocumentScope,
+} from "../../documents/public";
 import { matchesReceiptAttachment } from "../../../shared/inbound-email/receipt-attachment";
 import {
   ASSETS_REPOSITORY,
@@ -74,6 +86,8 @@ const duplicate = {
  */
 @Injectable()
 export class EquipmentUseCase {
+  private readonly logger = new Logger(EquipmentUseCase.name);
+
   constructor(
     @Inject(ASSETS_REPOSITORY) private readonly repo: AssetsRepositoryPort,
     private readonly access: AssetsAccessService,
@@ -107,15 +121,24 @@ export class EquipmentUseCase {
   /** Exact match on a typed asset tag or serial number; archived records are found too. */
   async lookup(query: unknown, ctx: UseCaseContext): Promise<EquipmentLookup> {
     const auth = await this.access.authorize(ctx, EquipmentPermissionSets.read);
-    const normalized = normalizeAssetIdentifier(LookupEquipmentQuerySchema.parse(query).identifier);
-    for (const matchedOn of ["assetTag", "serialNumber"] as const) {
-      const id = await this.repo.findIdentifierOwner(auth.scope, matchedOn, normalized);
-      const match = id ? await this.repo.getEquipment(auth.scope, id) : null;
-      if (match) {
-        return { match, matchedOn };
-      }
+    const { identifier, kind } = LookupEquipmentQuerySchema.parse(query);
+    const normalized = normalizeAssetIdentifier(identifier);
+    const kinds: AssetsIdentifierKind[] = kind ? [kind] : ["assetTag", "serialNumber"];
+    const [first, second] = await Promise.all(
+      kinds.map(async (matchedOn) => ({
+        matchedOn,
+        match: await this.findIdentifierMatch(auth.scope, matchedOn, normalized),
+      }))
+    );
+    if (first?.match && second?.match && first.match.id !== second.match.id) {
+      throw new ConflictException({
+        code: "Assets:AMBIGUOUS_IDENTIFIER",
+        message:
+          "This identifier matches different equipment. Choose the asset tag or serial number.",
+      });
     }
-    return { match: null, matchedOn: null };
+    const result = first?.match ? first : second;
+    return result?.match ? result : { match: null, matchedOn: null };
   }
 
   async detail(id: string, ctx: UseCaseContext): Promise<EquipmentView> {
@@ -142,7 +165,7 @@ export class EquipmentUseCase {
           (await this.repo.countEquipment(auth.scope, tx)) >= ASSETS_LIMITS.equipmentPerWorkspace
         ) {
           throw new AssetsRuleViolation(
-            "LIMIT_EXCEEDED",
+            "EQUIPMENT_LIMIT_EXCEEDED",
             `A workspace register holds at most ${ASSETS_LIMITS.equipmentPerWorkspace} equipment records`
           );
         }
@@ -179,13 +202,19 @@ export class EquipmentUseCase {
         const before = identifierKeys(current);
         const after = identifierKeys(change.equipment);
         for (const kind of ["assetTag", "serialNumber"] as const) {
-          const previous = before[kind];
-          const next = after[kind];
-          if (previous === next) {
+          if (current[kind] === change.equipment[kind]) {
             continue;
           }
-          if (previous) {
-            await this.repo.releaseIdentifier(auth.scope, kind, previous, tx);
+          const next = after[kind];
+          const priorKeys = new Set([before[kind], legacyAssetIdentifierKey(current[kind] ?? "")]);
+          for (const previous of priorKeys) {
+            if (
+              previous &&
+              previous !== next &&
+              (await this.repo.findIdentifierOwner(auth.scope, kind, previous, tx)) === id
+            ) {
+              await this.repo.releaseIdentifier(auth.scope, kind, previous, tx);
+            }
           }
           if (next) {
             await this.claim(auth.scope, kind, next, id, tx);
@@ -215,7 +244,7 @@ export class EquipmentUseCase {
    * Stores a warranty card, handover sheet or photo as a private file of this equipment record.
    * The declared media type must match the file signature.
    */
-  uploadDocument(
+  async uploadDocument(
     id: string,
     body: unknown,
     key: string | undefined,
@@ -234,28 +263,44 @@ export class EquipmentUseCase {
       });
     }
     const checksum = createHash("sha256").update(bytes).digest("hex");
-    return this.runner.execute({
-      ctx,
-      permissions: EquipmentPermissionSets.manage,
-      idempotencyKey: key,
-      fingerprint: ["equipment.document.upload", id, version, filename, contentType, checksum],
-      replay: this.replay,
-      run: async (auth, tx) => {
-        const current = await this.requireVersion(auth.scope, id, version, tx);
-        assertCanAddDocument(current);
-        const document = await this.files.upload(
-          { ...auth.scope, equipmentId: id },
-          { filename, contentType, bytes },
-          tx
-        );
-        return this.commit(
-          auth,
-          "assets.equipment.document-added",
-          addDocument(current, document, this.context(auth)),
-          tx
-        );
-      },
-    });
+    const uploadId = randomUUID();
+    let stagedScope: EquipmentDocumentScope | undefined;
+    try {
+      return await this.runner.execute({
+        ctx,
+        permissions: EquipmentPermissionSets.manage,
+        idempotencyKey: key,
+        fingerprint: ["equipment.document.upload", id, version, filename, contentType, checksum],
+        replay: this.replay,
+        run: async (auth, tx) => {
+          const current = await this.requireVersion(auth.scope, id, version, tx);
+          assertCanAddDocument(current);
+          const scope = { ...auth.scope, equipmentId: id };
+          stagedScope = scope;
+          const document = await this.files.upload(
+            scope,
+            uploadId,
+            { filename, contentType, bytes },
+            tx
+          );
+          return this.commit(
+            auth,
+            "assets.equipment.document-added",
+            addDocument(current, document, this.context(auth)),
+            tx
+          );
+        },
+      });
+    } catch (error) {
+      if (stagedScope) {
+        try {
+          await this.files.discardUnregistered(stagedScope, uploadId);
+        } catch {
+          this.logger.warn(`Could not discard unregistered equipment document upload ${uploadId}`);
+        }
+      }
+      throw error;
+    }
   }
 
   /** Re-authorizes on every call; a removed document is no longer downloadable. */
@@ -325,6 +370,35 @@ export class EquipmentUseCase {
     return { now: this.clock.now().toISOString(), actorUserId: auth.userId, newId: randomUUID };
   }
 
+  private async findIdentifierMatch(
+    scope: AssetsScope,
+    kind: AssetsIdentifierKind,
+    normalized: string,
+    tx?: TransactionContext
+  ) {
+    const id = await this.repo.findIdentifierOwner(scope, kind, normalized, tx);
+    const record = id ? await this.repo.getEquipment(scope, id, tx) : null;
+    if (record && normalizeAssetIdentifier(record[kind] ?? "") === normalized) {
+      return record;
+    }
+    return (await this.findLegacyIdentifierMatch(scope, kind, normalized, tx)) ?? null;
+  }
+
+  private async findLegacyIdentifierMatch(
+    scope: AssetsScope,
+    kind: AssetsIdentifierKind,
+    normalized: string,
+    tx?: TransactionContext
+  ) {
+    // Older Unicode keys may predate composition after separator removal.
+    if (!/\P{ASCII}/u.test(normalized)) {
+      return undefined;
+    }
+    return (await this.repo.listEquipment(scope, tx)).find(
+      (equipment) => normalizeAssetIdentifier(equipment[kind] ?? "") === normalized
+    );
+  }
+
   private async claim(
     scope: AssetsScope,
     kind: AssetsIdentifierKind,
@@ -333,7 +407,9 @@ export class EquipmentUseCase {
     tx: TransactionContext
   ) {
     const owner = await this.repo.findIdentifierOwner(scope, kind, normalized, tx);
-    if (owner && owner !== equipmentId) {
+    const previous =
+      owner ?? (await this.findLegacyIdentifierMatch(scope, kind, normalized, tx))?.id;
+    if (previous && previous !== equipmentId) {
       throw duplicate[kind]();
     }
     if (!owner) {

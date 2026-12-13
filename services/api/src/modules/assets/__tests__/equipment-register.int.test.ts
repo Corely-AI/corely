@@ -162,6 +162,65 @@ describe.skipIf(!url)(
       expect((await f.send("post", "", { body: input({ assetTag: "DUP-2" }) })).status).toBe(409);
     });
 
+    it("requires a kind when the tag and serial number belong to different records", async () => {
+      const tag = await create({ assetTag: "SHARED-55" });
+      const serial = await create({ serialNumber: "Shared 55" });
+      const path = "/lookup?identifier=shared55";
+      const ambiguous = await f.send("get", path);
+      expect(ambiguous.status).toBe(409);
+      expect(ambiguous.body.code).toBe("Assets:AMBIGUOUS_IDENTIFIER");
+      expect((await f.send("get", path + "&kind=assetTag")).body).toMatchObject({
+        match: { id: tag.id },
+        matchedOn: "assetTag",
+      });
+      expect((await f.send("get", path + "&kind=serialNumber")).body).toMatchObject({
+        match: { id: serial.id },
+        matchedOn: "serialNumber",
+      });
+
+      await prisma.extKv.updateMany({
+        where: {
+          tenantId: f.tenantA,
+          moduleId: "assets",
+          scope: `workspace:${f.workspaceA}:identifiers`,
+          key: "assetTag:SHARED55",
+        },
+        data: { value: { equipmentId: serial.id } },
+      });
+      expect((await f.send("get", path + "&kind=assetTag")).body).toEqual({
+        match: null,
+        matchedOn: null,
+      });
+    });
+
+    it("matches legacy Unicode keys and reserves their canonical equivalent", async () => {
+      const record = await create({ assetTag: "ᄀ-ᅡ" });
+      const index = {
+        tenantId: f.tenantA,
+        moduleId: "assets",
+        scope: `workspace:${f.workspaceA}:identifiers`,
+      };
+      expect(
+        await prisma.extKv.updateMany({
+          where: { ...index, key: "assetTag:가" },
+          data: { key: "assetTag:가" },
+        })
+      ).toEqual({ count: 1 });
+      const path = `/lookup?identifier=${encodeURIComponent("가")}`;
+      expect((await f.send("get", path)).body).toMatchObject({ match: { id: record.id } });
+      expect((await f.send("post", "", { body: input({ assetTag: "가" }) })).status).toBe(409);
+      expect(
+        (
+          await f.send("patch", `/${record.id}`, {
+            body: fields(record, { assetTag: "UNI-NEW" }),
+          })
+        ).status
+      ).toBe(200);
+      expect(await prisma.extKv.count({ where: { ...index, key: "assetTag:가" } })).toBe(0);
+      expect((await f.send("get", path)).body.match).toBeNull();
+      await create({ assetTag: "가" });
+    });
+
     it("lets only one of two concurrent registrations take an identifier", async () => {
       const results = await Promise.all(
         Array.from({ length: 6 }, () => f.send("post", "", { body: input({ assetTag: "RACE-1" }) }))
@@ -191,6 +250,10 @@ describe.skipIf(!url)(
       expect([one.status, two.status].sort()).toEqual([200, 409]);
       const stale = one.status === 409 ? one : two;
       expect(stale.body.code).toBe("Assets:STALE_VERSION");
+      const latest = one.status === 200 ? one : two;
+      const replay = await f.send("post", "", { body, key });
+      expect(replay.status).toBe(201);
+      expect(replay.body).toEqual(latest.body);
     });
 
     it("rolls the whole command back when the audit write fails", async () => {
@@ -335,6 +398,16 @@ describe.skipIf(!url)(
       expect(download.headers["content-disposition"]).toContain("warranty.pdf");
       expect(download.headers["x-content-type-options"]).toBe("nosniff");
       expect(download.headers["cache-control"]).toContain("no-store");
+      const { roleId } = await prisma.membership.findFirstOrThrow({
+        where: { tenantId: f.tenantA, userId: f.users.viewer },
+      });
+      const grant = { tenantId: f.tenantA, roleId, permissionKey: "assets.equipment.read" };
+      expect(await prisma.rolePermissionGrant.deleteMany({ where: grant })).toEqual({ count: 1 });
+      try {
+        expect((await f.send("get", path, { actor: "viewer" })).status).toBe(403);
+      } finally {
+        await prisma.rolePermissionGrant.create({ data: { ...grant, effect: "ALLOW" } });
+      }
       expect((await f.send("get", path, { actor: "bystander" })).status).toBe(403);
       expect((await f.send("get", path, { workspaceId: f.workspaceA2 })).status).toBe(404);
       expect((await f.send("get", path, { actor: "outsider" })).status).toBe(404);
@@ -356,6 +429,34 @@ describe.skipIf(!url)(
         { kind: "DOCUMENT_REMOVED", documentId },
         { kind: "DOCUMENT_ADDED", documentId },
       ]);
+    });
+
+    it("cleans up a rolled-back upload without removing a committed copy of the same bytes", async () => {
+      const record = await create();
+      const path = `/${record.id}/documents`;
+      const body = {
+        version: 1,
+        filename: "card.pdf",
+        contentType: "application/pdf",
+        base64: pdf(),
+      };
+      const added = await f.send("post", path, { body });
+      expect(added.status).toBe(201);
+      const documentId = added.body.documents[0].documentId;
+      const before = [...f.objectStorage.objects.keys()];
+      const key = randomUUID();
+      const retry = { body: { ...body, version: 2 }, key };
+
+      f.failNextAuditWrite();
+      expect((await f.send("post", path, retry)).status).toBe(500);
+      expect([...f.objectStorage.objects.keys()]).toEqual(before);
+      const current = await f.send("get", `/${record.id}`);
+      expect(current.body.documents).toEqual(added.body.documents);
+      expect((await f.send("get", `${path}/${documentId}`)).status).toBe(200);
+      const retried = await f.send("post", path, retry);
+      expect(retried.status).toBe(201);
+      expect(retried.body.documents).toHaveLength(2);
+      expect(f.objectStorage.objects.size).toBe(before.length + 1);
     });
 
     it("refuses every endpoint while the Assets app is disabled for the tenant", async () => {

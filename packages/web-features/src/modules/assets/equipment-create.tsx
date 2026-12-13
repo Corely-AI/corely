@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import type { CreateEquipment } from "@corely/contracts";
 import type { AssetsClient } from "./assets-client";
 import { assetsCopy, commandErrorKind, type AssetsErrorKind } from "./assets-copy";
-import { EquipmentForm, equipmentFormValues } from "./equipment-form";
+import { EquipmentForm, afterEquipmentFieldEdit, equipmentFormValues } from "./equipment-form";
 
 /** Routed create page. A retry of the same input reuses its idempotency key. */
 export function EquipmentCreate({
@@ -43,7 +44,9 @@ export function EquipmentCreate({
       }
     } catch (failure: unknown) {
       if (alive.current) {
-        setError(commandErrorKind(failure));
+        const kind = commandErrorKind(failure);
+        setError(kind);
+        toast.error(t[kind]);
       }
     } finally {
       if (alive.current) {
@@ -65,7 +68,10 @@ export function EquipmentCreate({
         <EquipmentForm
           t={t}
           values={values}
-          onChange={setValues}
+          onChange={(next) => {
+            setError((current) => afterEquipmentFieldEdit(current, values, next));
+            setValues(next);
+          }}
           busy={busy}
           error={error}
           submitLabel={t.create}

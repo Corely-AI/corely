@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { EquipmentCreate } from "./equipment-create";
@@ -82,7 +82,45 @@ describe("Equipment list", () => {
     fireEvent.change(field, { target: { value: " lt 0042 " } });
     fireEvent.click(screen.getByRole("button", { name: "Look up" }));
     expect(await screen.findByText("Detail opened")).toBeInTheDocument();
-    expect(lookup).toHaveBeenLastCalledWith("lt 0042");
+    expect(lookup).toHaveBeenLastCalledWith("lt 0042", expect.any(AbortSignal), undefined);
+  });
+
+  it("ignores an earlier successful lookup after the identifier changes", async () => {
+    let finishEarlier!: (result: Awaited<ReturnType<AssetsClient["lookup"]>>) => void;
+    const earlier = new Promise<Awaited<ReturnType<AssetsClient["lookup"]>>>((resolve) => {
+      finishEarlier = resolve;
+    });
+    const lookup = vi
+      .fn<AssetsClient["lookup"]>()
+      .mockReturnValueOnce(earlier)
+      .mockResolvedValueOnce({ match: null, matchedOn: null });
+    setup(mockClient({ lookup }));
+    await screen.findByRole("table");
+    const field = screen.getByLabelText("Exact tag or serial number");
+    fireEvent.change(field, { target: { value: "LT-0042" } });
+    fireEvent.click(screen.getByRole("button", { name: "Look up" }));
+    fireEvent.change(field, { target: { value: "MISSING" } });
+    fireEvent.click(screen.getByRole("button", { name: "Look up" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("No equipment has this tag");
+    expect(lookup.mock.calls[0][1]?.aborted).toBe(true);
+    await act(async () =>
+      finishEarlier({ match: equipmentList().items[0], matchedOn: "assetTag" })
+    );
+    expect(screen.queryByText("Detail opened")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No equipment has this tag");
+  });
+
+  it("offers a filter reset for an empty search result", async () => {
+    const list = vi.fn<AssetsClient["list"]>(async (filter) =>
+      filter.q ? equipmentList({ items: [], total: 0 }) : equipmentList()
+    );
+    setup(mockClient({ list }));
+    await screen.findByRole("table");
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "missing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear search and filters" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.getByLabelText("Search")).toHaveValue("");
   });
 
   it("shows empty, error-with-retry, denied and read-only states", async () => {
@@ -119,6 +157,7 @@ describe("Equipment create", () => {
     fireEvent.click(screen.getByRole("button", { name: "Register" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter an asset tag and a name");
     fill("Asset tag", "LT-0042");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fill("Name", "Laptop 14");
     fill("Warranty starts (optional)", "2027-02-01");
     fill("Warranty ends (optional)", "2027-01-01");
@@ -146,6 +185,22 @@ describe("Equipment create", () => {
     });
     expect(second[3]).toBe(first[3]);
     expect(third[3]).toBe(first[3]);
+  });
+
+  it("keeps a duplicate error until the affected identifier is edited", async () => {
+    const command = vi
+      .fn<AssetsClient["command"]>()
+      .mockRejectedValueOnce({ status: 409, code: "Assets:DUPLICATE_SERIAL_NUMBER" });
+    setup(mockClient({ command }), "en", "/equipment/new");
+    fill("Asset tag", "LT-1");
+    fill("Name", "Laptop");
+    fill("Serial number (optional)", "SN-1");
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already uses this serial number");
+    fill("Asset tag", "LT-2");
+    expect(screen.getByRole("alert")).toHaveTextContent("already uses this serial number");
+    fill("Serial number (optional)", "SN-2");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("uses a new key when the input changes", async () => {

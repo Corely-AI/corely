@@ -61,14 +61,17 @@ separate decision.
 ## Rules
 
 - **Identifiers.** Asset tags and serial numbers are stored as entered and
-  compared in normalized form: NFKC, upper case, letters and digits only. `lt-0042`
-  and `LT 0042` are the same tag. A tag must be unique in its workspace; a serial
+  compared after NFKC normalization, uppercasing, removal of characters other
+  than letters and digits, and a final NFKC pass. `lt-0042` and `LT 0042` are
+  the same tag. A tag must be unique in its workspace; a serial
   number must be unique when present. Another workspace or tenant may reuse an
   identifier. An archived record keeps its identifiers.
 - **Lookup.** `GET /assets/equipment/lookup?identifier=` returns the exact match
-  for a typed tag or serial number, archived records included. The list `q`
-  parameter matches partial identifiers and name, category and location text.
-  Neither needs a scanner.
+  for a typed tag or serial number, archived records included. If these
+  match different records, lookup returns `409 Assets:AMBIGUOUS_IDENTIFIER`.
+  Repeat with `kind=assetTag` or `kind=serialNumber` to choose which field to
+  match. The list `q` parameter matches partial identifiers and name, category
+  and location text. Both workflows accept typed identifiers.
 - **Condition and status.** Condition is `NEW`, `GOOD`, `FAIR`, `DAMAGED` or
   `UNUSABLE`. Lifecycle status is `IN_SERVICE`, `IN_REPAIR`, `LOST` or `RETIRED`.
   Both are plain recorded values, not valuations.
@@ -84,8 +87,10 @@ separate decision.
   documents and history. Archived records reject changes until restored. Nothing
   is deleted.
 - **Idempotency.** Every command requires an `Idempotency-Key`. A retry with the
-  same key and input returns the stored result; the same key with different
-  input returns `409 Assets:IDEMPOTENCY_KEY_REUSED`.
+  same key and input skips execution and reads the current record referenced by
+  the original command. The returned version can be newer than the original
+  response. Reusing the key with different input returns
+  `409 Assets:IDEMPOTENCY_KEY_REUSED`.
 
 ## Documents
 
@@ -95,12 +100,18 @@ attachment pattern. Document ids start with `equipment-private-`, which
 links refuse them.
 
 - Upload accepts PDF, PNG or JPEG up to 1 MB as base64. The declared media type
-  must match the file signature. A record holds at most 10 documents.
+  must match the file signature. A record holds at most 10 documents. Each
+  upload attempt stages a separate object. If its transaction fails, Documents
+  checks for a committed document before removing the staged object.
 - Download requires `assets.equipment.read`, checks that the document belongs
   to the record and reads only from that record's storage path. The response is
   sent as an attachment with `nosniff` and `no-store`.
 - Removal archives the `Document` row, so later downloads return 404. The stored
   object is kept.
+
+Disable Assets for affected tenants before rolling back its routes. Keep
+the `equipment-private-` restriction in the Documents deployment for as
+long as equipment document rows or their stored objects remain.
 
 ## Permissions
 
@@ -122,7 +133,7 @@ All routes are under `/assets/equipment`, require authentication and a workspace
 | ---------------------------------------- | -------------------------------------------------------------------- |
 | `GET /`                                  | List with `q`, `archived`, `status`, `condition`, `page`, `pageSize` |
 | `POST /`                                 | Register equipment                                                   |
-| `GET /lookup?identifier=`                | Exact tag or serial number lookup                                    |
+| `GET /lookup?identifier=&kind=`          | Exact lookup, with optional `assetTag` or `serialNumber` kind        |
 | `GET /:id`                               | Detail with `access.canManage`                                       |
 | `PATCH /:id`                             | Replace the editable fields at a version                             |
 | `POST /:id/archive`, `POST /:id/restore` | Archive or restore at a version                                      |
@@ -133,7 +144,8 @@ All routes are under `/assets/equipment`, require authentication and a workspace
 
 Rule failures use `Assets:<CODE>` codes: `DUPLICATE_ASSET_TAG`,
 `DUPLICATE_SERIAL_NUMBER`, `EQUIPMENT_ARCHIVED`, `EQUIPMENT_NOT_ARCHIVED`,
-`INVALID_WARRANTY`, `LIMIT_EXCEEDED`, `DOCUMENT_NOT_FOUND`, `DOCUMENT_INVALID`.
+`INVALID_WARRANTY`, `EQUIPMENT_LIMIT_EXCEEDED`, `DOCUMENT_LIMIT_EXCEEDED`,
+`DOCUMENT_NOT_FOUND`, `DOCUMENT_INVALID`.
 
 Audit actions are `assets.equipment.created`, `.updated`, `.archived`,
 `.restored`, `.document-added` and `.document-removed`. Audit metadata names the
