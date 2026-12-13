@@ -6,6 +6,7 @@ import {
   ExpenseClaimExportEmptyCode,
   ExpenseClaimFutureDateCode,
   ExpenseClaimOverLimitCode,
+  ExpenseClaimReadingFailedCode,
   ExpenseClaimReceiptRequiredCode,
   ExpenseClaimReimbursementDuplicateCode,
   ExpenseClaimReimbursementExceedsCode,
@@ -63,6 +64,8 @@ export function claimErrorText(error: unknown, copy: ClaimsCopy) {
       return copy.errors.currencyLocked;
     case ExpenseClaimExportEmptyCode:
       return copy.errors.exportEmpty;
+    case ExpenseClaimReadingFailedCode:
+      return copy.errors.reading;
     case ExpenseClaimReviewerCode:
       return copy.errors.reviewer;
   }

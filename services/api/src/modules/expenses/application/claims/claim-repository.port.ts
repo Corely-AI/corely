@@ -6,6 +6,8 @@ import type {
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
+import type { RawReceiptReading } from "../../domain/claims/receipt-reading";
+import type { ReceiptReaderSource } from "./receipt-reader.port";
 
 export type ClaimScope = { tenantId: string; workspaceId: string };
 /** The claim as it was when the command completed, so a retry returns the same answer. */
@@ -28,6 +30,18 @@ export type ClaimReviewSettingsRecord = {
   limits: ExpenseClaimLimit[];
   /** The command that wrote this version, so a lost response can be retried. */
   lastCommand: { key: string; fingerprint: string };
+};
+
+export type SimilarClaims = {
+  sha256: string[];
+  facts: Array<{ amountCents: number; currency: string; expenseDate: string }>;
+};
+
+/** What the model returned for one receipt. Kept apart from the claim and checked on every use. */
+export type StoredReading = {
+  source: ReceiptReaderSource;
+  raw: RawReceiptReading;
+  readAt: string;
 };
 
 export abstract class ExpenseClaimRepository {
@@ -88,6 +102,14 @@ export abstract class ExpenseClaimRepository {
     pageSize: number,
     tx?: TransactionContext
   ): Promise<{ items: ExpenseClaimExportSummary[]; total: number }>;
+  /** Newest other claims that share a receipt file or these facts, in any state. */
+  abstract similar(
+    scope: ClaimScope,
+    exceptId: string,
+    match: SimilarClaims
+  ): Promise<ExpenseClaimRecord[]>;
+  abstract reading(scope: ClaimScope, receiptId: string): Promise<StoredReading | null>;
+  abstract saveReading(scope: ClaimScope, receiptId: string, reading: StoredReading): Promise<void>;
   abstract settings(
     scope: ClaimScope,
     tx?: TransactionContext

@@ -295,6 +295,7 @@ describe.skipIf(!claimDatabase)(
             },
           ],
           limits: [],
+          receiptReading: true,
         });
       } finally {
         f.dimensionTypes.length = 0;

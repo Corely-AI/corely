@@ -39,6 +39,13 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
     );
   }
 
+  read(owner: ExpenseReceiptDocumentOwner) {
+    return this.originals.read(
+      { ...owner, id: owner.receiptId },
+      `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`
+    );
+  }
+
   async discardUnregistered(owner: ExpenseReceiptDocumentOwner) {
     // A commit can succeed even when its caller sees an error. Verify registration before removal.
     const registered = await this.prisma.document.findFirst({

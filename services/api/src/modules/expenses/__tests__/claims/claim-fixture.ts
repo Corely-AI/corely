@@ -25,12 +25,19 @@ import { FakeObjectStoragePort } from "../../../documents/testkit/fakes/fake-obj
 import { ClaimAccessService } from "../../application/claims/claim-access.service";
 import { ClaimAllocationService } from "../../application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "../../application/claims/claim-commands.service";
+import { ClaimDuplicatesUseCase } from "../../application/claims/claim-duplicates.usecase";
 import { ClaimExportsUseCase } from "../../application/claims/claim-exports.usecase";
+import { ClaimReceiptReadingUseCase } from "../../application/claims/claim-receipt-reading.usecase";
 import { ClaimReimbursementUseCase } from "../../application/claims/claim-reimbursement.usecase";
 import { ClaimReviewSettingsUseCase } from "../../application/claims/claim-review-settings.usecase";
 import { ClaimReviewUseCase } from "../../application/claims/claim-review.usecase";
 import { ClaimRoutingService } from "../../application/claims/claim-routing.service";
 import { ExpenseClaimsUseCase } from "../../application/claims/expense-claims.usecase";
+import type {
+  ReceiptReaderPort,
+  ReceiptReaderSource,
+} from "../../application/claims/receipt-reader.port";
+import type { RawReceiptReading } from "../../domain/claims/receipt-reading";
 import { ExtExpenseClaimRepository } from "../../infrastructure/claims/ext-expense-claim-repository";
 
 export const claimDatabase = process.env.EXPENSE_CLAIM_TEST_DATABASE_URL;
@@ -63,6 +70,20 @@ export const claimReviewSettings = (
   ...overrides,
 });
 
+/** Stands in for the AI provider. `next` is what the model returns or the error it fails with. */
+export class FakeReceiptReader implements ReceiptReaderPort {
+  source: ReceiptReaderSource | null = { provider: "fake", model: "fake", promptVersion: "v1" };
+  next: RawReceiptReading | Error = new Error("No reading prepared");
+  calls: Array<Parameters<ReceiptReaderPort["read"]>[0]> = [];
+  async read(input: Parameters<ReceiptReaderPort["read"]>[0]) {
+    this.calls.push(input);
+    if (this.next instanceof Error) {
+      throw this.next;
+    }
+    return this.next;
+  }
+}
+
 /** Real PostgreSQL adapters with synthetic identities, one tenant and two workspaces per fixture. */
 export async function createClaimFixture() {
   const url = new URL(claimDatabase!);
@@ -88,7 +109,7 @@ export async function createClaimFixture() {
     ["bea", ["expenses.claims.submit", "expenses.claims.bookkeeping"]],
     ["outsider", ["expenses.read", "expenses.write"]],
   ]);
-  const apps = new Set(["expenses", "people"]);
+  const apps = new Set(["expenses", "people", "ai-copilot"]);
   const profiles = new Map<string, string>(
     [...grants.keys()].map((userId) => [userId, `staff-${userId}`])
   );
@@ -146,6 +167,7 @@ export async function createClaimFixture() {
   );
   const routing = new ClaimRoutingService(repo, access, policies);
   const commands = new ClaimCommandsService(repo, access, staff, audit, outbox, clock);
+  const reader = new FakeReceiptReader();
   const claims = new ExpenseClaimsUseCase(
     repo,
     access,
@@ -154,8 +176,11 @@ export async function createClaimFixture() {
     documents,
     commands,
     routing,
+    reader,
     clock
   );
+  const readings = new ClaimReceiptReadingUseCase(repo, access, reader, documents, audit, clock);
+  const duplicates = new ClaimDuplicatesUseCase(repo, access);
   const reviews = new ClaimReviewUseCase(repo, commands, staff);
   const payments = new ClaimReimbursementUseCase(repo, commands, staff);
   const exports = new ClaimExportsUseCase(repo, access, staff, audit, outbox, clock);
@@ -181,6 +206,9 @@ export async function createClaimFixture() {
     reviews,
     payments,
     exports,
+    reader,
+    readings,
+    duplicates,
     settings,
     policies,
     configure,

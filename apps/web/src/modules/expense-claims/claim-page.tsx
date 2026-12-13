@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { ExpenseClaim } from "@corely/contracts";
@@ -8,6 +8,7 @@ import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-pro
 import { ClaimEditor } from "./claim-editor";
 import { ClaimReimbursement } from "./claim-reimbursement";
 import { ClaimDecision, ClaimOutcome } from "./claim-review";
+import { PossibleDuplicates } from "./claim-suggestions";
 import { formatInstant, useClaimsCopy, type ClaimsCopy } from "./claims-copy";
 import {
   ClaimBadges,
@@ -38,6 +39,14 @@ export function ClaimPage() {
   const location = useLocation();
   const commands = useClaimCommands(queryKey, copy);
   const [reloads, setReloads] = useState(0);
+  // A link can lead from one claim to another. What was said about the first must not follow.
+  const shownId = useRef(id);
+  useEffect(() => {
+    if (shownId.current && shownId.current !== id) {
+      commands.reset();
+    }
+    shownId.current = id;
+  }, [id, commands]);
   const detailKey = (claimId: string | undefined) => [...queryKey, "claim", claimId];
   const record = useQuery({
     queryKey: detailKey(id),
@@ -129,6 +138,9 @@ export function ClaimPage() {
         <>
           <CommandFeedback commands={commands} copy={copy} onReload={() => void reload()} />
           {claim && <ClaimOutcome claim={claim} copy={copy} />}
+          {claim && (
+            <PossibleDuplicates {...{ client, claim, from, copy, locale }} scopeKey={queryKey} />
+          )}
           {!claim || claim.actions.canEdit ? (
             <ClaimEditor
               key={`${claim?.id ?? "new"}:${reloads}`}

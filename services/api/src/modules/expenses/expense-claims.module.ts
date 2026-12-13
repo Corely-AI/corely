@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
+import { PromptModule } from "../../shared/prompts/prompt.module";
 import { ApprovalPoliciesModule } from "../approvals/public";
 import { DocumentsModule } from "../documents";
 import { IdentityModule } from "../identity";
@@ -10,15 +11,20 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes";
 import { ClaimAccessService } from "./application/claims/claim-access.service";
 import { ClaimAllocationService } from "./application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "./application/claims/claim-commands.service";
+import { ClaimDuplicatesUseCase } from "./application/claims/claim-duplicates.usecase";
 import { ClaimExportsUseCase } from "./application/claims/claim-exports.usecase";
+import { ClaimReceiptReadingUseCase } from "./application/claims/claim-receipt-reading.usecase";
 import { ClaimReimbursementUseCase } from "./application/claims/claim-reimbursement.usecase";
 import { ExpenseClaimRepository } from "./application/claims/claim-repository.port";
 import { ClaimReviewSettingsUseCase } from "./application/claims/claim-review-settings.usecase";
 import { ClaimReviewUseCase } from "./application/claims/claim-review.usecase";
 import { ClaimRoutingService } from "./application/claims/claim-routing.service";
 import { ExpenseClaimsUseCase } from "./application/claims/expense-claims.usecase";
+import { ReceiptReaderPort } from "./application/claims/receipt-reader.port";
 import { ExpenseClaimBookkeepingController } from "./http/expense-claim-bookkeeping.controller";
+import { ExpenseClaimSuggestionsController } from "./http/expense-claim-suggestions.controller";
 import { ExpenseClaimsController } from "./http/expense-claims.controller";
+import { AiSdkReceiptReader } from "./infrastructure/claims/ai-sdk-receipt-reader";
 import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-claim-repository";
 
 /** Employee claims of the Expenses domain. They never write Expense, tax or ledger records. */
@@ -26,6 +32,7 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
   imports: [
     DataModule,
     KernelModule,
+    PromptModule,
     IdentityModule,
     PlatformModule,
     PeopleModule,
@@ -33,17 +40,24 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ApprovalPoliciesModule,
     PlatformCustomAttributesModule,
   ],
-  controllers: [ExpenseClaimBookkeepingController, ExpenseClaimsController],
+  controllers: [
+    ExpenseClaimBookkeepingController,
+    ExpenseClaimSuggestionsController,
+    ExpenseClaimsController,
+  ],
   providers: [
     ClaimAccessService,
     ClaimAllocationService,
     ClaimCommandsService,
+    ClaimDuplicatesUseCase,
     ClaimExportsUseCase,
+    ClaimReceiptReadingUseCase,
     ClaimReimbursementUseCase,
     ClaimReviewSettingsUseCase,
     ClaimReviewUseCase,
     ClaimRoutingService,
     ExpenseClaimsUseCase,
+    { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
 })

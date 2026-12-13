@@ -105,6 +105,7 @@ Backend specific documentation.
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
 - [Claim reimbursement and export verification](./tasks/344-claim-reimbursement-export.md)
+- [Receipt reading and duplicate hints verification](./tasks/345-receipt-extraction-duplicates.md)
 - [Business expense API access](./backend/expense-api-access.md) — sign-in, permissions, workspace scope and emailed receipt rules
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes

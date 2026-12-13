@@ -4,9 +4,11 @@ import type {
   ExpenseClaim,
   ExpenseClaimAllocationOption,
   ExpenseClaimDraft,
+  ExpenseClaimDuplicates,
   ExpenseClaimEvent,
   ExpenseClaimException,
   ExpenseClaimExport,
+  ExpenseClaimReading,
   ExpenseClaimReimbursement,
   ExpenseClaimReviewSettings,
   ExpenseClaimStatus,
@@ -49,6 +51,9 @@ export class ClaimsApiState {
     unavailableReviewerIds: [],
   };
   batches: ExpenseClaimExport[] = [];
+  /** Null means that AI is switched off. */
+  reading: Omit<ExpenseClaimReading, "receiptId" | "readAt"> | null = null;
+  duplicates = new Map<string, ExpenseClaimDuplicates["items"]>();
   failures = new Map<string, number>();
   /** Pause list responses to review the first load. */
   hold: Promise<void> | null = null;
@@ -296,7 +301,11 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
   }
   if (path === "/options") {
     return route.fulfill({
-      json: { allocations: state.allocations, limits: state.settings.limits },
+      json: {
+        allocations: state.allocations,
+        limits: state.settings.limits,
+        receiptReading: state.reading !== null,
+      },
     });
   }
   if (path === "/review-settings") {
@@ -363,6 +372,12 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
   const claim = state.claims.find((item) => item.id === id);
   if (path !== "" && !claim) {
     return route.fulfill({ status: 404, json: { message: "Not found" } });
+  }
+  if (claim && command === "duplicates") {
+    return route.fulfill({ json: { items: state.duplicates.get(claim.id) ?? [] } });
+  }
+  if (file === "reading") {
+    return route.fulfill({ json: { receiptId: child, readAt: state.now(), ...state.reading } });
   }
   if (method === "GET" && claim) {
     return route.fulfill({
