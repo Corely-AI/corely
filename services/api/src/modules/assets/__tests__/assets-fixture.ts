@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import type { Provider, Type } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { json } from "express";
-import { StaffProfileSchema } from "@corely/contracts";
+import { StaffProfileSchema, type AppManifest } from "@corely/contracts";
 import request from "supertest";
 import { PrismaAuditAdapter, PrismaExtKvAdapter, type PrismaService } from "@corely/data";
 import type { EnvService } from "@corely/config";
@@ -94,7 +95,30 @@ export interface AssetsSendOptions {
   key?: string;
 }
 
-export async function assetsFixture(prisma: PrismaService, options: { clock?: ClockPort } = {}) {
+/** The real collaborators, for features that build on the register. */
+export interface AssetsFixtureParts {
+  prisma: PrismaService;
+  kv: PrismaExtKvAdapter;
+  repo: ExtAssetsRepositoryAdapter;
+  access: AssetsAccessService;
+  runner: AssetsCommandRunner;
+  staff: StaffOperationsLookup;
+  memberships: PrismaMembershipRepository;
+  authorizeWorkspace: AuthorizeWorkspaceUseCase;
+  permissions: GetWorkspacePermissionsUseCase;
+  entitlements: TenantEntitlementService;
+  audit: AuditPort;
+  clock: ClockPort;
+}
+export interface AssetsFixtureOptions {
+  clock?: ClockPort;
+  /** Additional apps, enabled for both tenants. */
+  manifests?: AppManifest[];
+  grants?: Partial<Record<AssetsActor, string[]>>;
+  extend?: (parts: AssetsFixtureParts) => { controllers: Type[]; providers: Provider[] };
+}
+
+export async function assetsFixture(prisma: PrismaService, options: AssetsFixtureOptions = {}) {
   const clock = options.clock ?? { now: () => new Date("2026-12-12T10:00:00.000Z") };
   const tenantA = randomUUID(),
     tenantB = randomUUID(),
@@ -134,7 +158,7 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
       await prisma.role.create({ data: { id: roleId, tenantId, name: actor } });
       await prisma.membership.create({ data: { tenantId, userId, roleId } });
       await prisma.rolePermissionGrant.createMany({
-        data: roleKeys[actor].map((permissionKey: string) => ({
+        data: [...roleKeys[actor], ...(options.grants?.[actor] ?? [])].map((permissionKey) => ({
           tenantId,
           roleId,
           permissionKey,
@@ -157,7 +181,7 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     authorizeWorkspace
   );
   const audit = new PrismaAuditAdapter(prisma);
-  const manifests = [peopleAppManifest, assetsAppManifest];
+  const manifests = [peopleAppManifest, assetsAppManifest, ...(options.manifests ?? [])];
   const registry: AppRegistryPort = {
     get: (id) => manifests.find((manifest) => manifest.appId === id),
     list: () => manifests,
@@ -189,10 +213,12 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     retryWriteConflict(() =>
       entitlementService.updateAppEnablement(tenantId, "assets", enabled, actorUserId)
     );
-  const setPeopleEnabled = (tenantId: string, enabled: boolean) =>
+  const setAppEnabled = (appId: string, tenantId: string, enabled: boolean) =>
     retryWriteConflict(() =>
-      entitlementService.updateAppEnablement(tenantId, "people", enabled, users.manager)
+      entitlementService.updateAppEnablement(tenantId, appId, enabled, users.manager)
     );
+  const setPeopleEnabled = (tenantId: string, enabled: boolean) =>
+    setAppEnabled("people", tenantId, enabled);
   for (const [tenantId, actorUserId] of [
     [tenantA, users.manager],
     [tenantB, users.outsider],
@@ -201,6 +227,10 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     await retryWriteConflict(() => enableApp.execute({ tenantId, actorUserId, appId: "assets" }));
     // Assets ships `defaultEnabled: false`; the tenant opts in explicitly.
     await setEnabled(tenantId, true, actorUserId);
+    for (const { appId } of options.manifests ?? []) {
+      await retryWriteConflict(() => enableApp.execute({ tenantId, actorUserId, appId }));
+      await setAppEnabled(appId, tenantId, true);
+    }
   }
 
   const kv = new PrismaExtKvAdapter(prisma);
@@ -234,13 +264,14 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
   };
   const equipment = new EquipmentUseCase(repo, access, runner, files, auditPort, clock);
   const staffRepo = new ExtStaffRepositoryAdapter(prisma, kv);
+  const staff = new StaffOperationsLookup(staffRepo);
   const linkableRequests = new Set<string>();
   const requestLinkChecks: string[] = [];
   const custody = new CustodyUseCase(
     repo,
     access,
     runner,
-    new StaffOperationsLookup(staffRepo),
+    staff,
     {
       async isLinkable(requestId) {
         requestLinkChecks.push(requestId);
@@ -309,9 +340,24 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
       new PrismaUserRepository(prisma)
     )
   );
+  const extension = options.extend?.({
+    prisma,
+    kv,
+    repo,
+    access,
+    runner,
+    staff,
+    memberships,
+    authorizeWorkspace,
+    permissions,
+    entitlements,
+    audit: auditPort,
+    clock,
+  });
   const module = await Test.createTestingModule({
-    controllers: [CustodyController, EquipmentController],
+    controllers: [CustodyController, EquipmentController, ...(extension?.controllers ?? [])],
     providers: [
+      ...(extension?.providers ?? []),
       { provide: CustodyUseCase, useValue: custody },
       { provide: EquipmentUseCase, useValue: equipment },
       { provide: AuthGuard, useValue: auth },
@@ -328,7 +374,7 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
 
   /** Paths below `/assets`. */
   const sendAssets = (
-    method: "get" | "post" | "patch" | "delete",
+    method: "get" | "post" | "put" | "patch" | "delete",
     path: string,
     options: AssetsSendOptions = {}
   ) => {
@@ -354,6 +400,7 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     for (const tenantId of [tenantA, tenantB]) {
       await prisma.extKv.deleteMany({ where: { tenantId } });
       await prisma.auditLog.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
       await prisma.file.deleteMany({ where: { tenantId } });
       await prisma.document.deleteMany({ where: { tenantId } });
       await prisma.workspace.deleteMany({ where: { tenantId } });
@@ -371,6 +418,7 @@ export async function assetsFixture(prisma: PrismaService, options: { clock?: Cl
     sendAssets,
     setEnabled,
     setPeopleEnabled,
+    setAppEnabled,
     addStaff,
     archiveStaff,
     linkableRequests,

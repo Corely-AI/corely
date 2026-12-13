@@ -10,7 +10,7 @@ type Credentials = { email: string; password: string };
 export type Actor = { auth: AuthContext; credentials: Credentials; userId: string };
 
 /**
- * One tenant with Assets and People enabled, a manager (owner) and a member who may look
+ * One tenant with Assets, People and Tasks enabled, a manager (owner) and a member who may look
  * equipment up and see their own items.
  */
 export async function assetsFixture(request: APIRequestContext) {
@@ -33,7 +33,7 @@ export async function assetsFixture(request: APIRequestContext) {
     },
   });
   await prisma.tenantAppInstall.createMany({
-    data: ["people", "assets"].map((appId) => ({
+    data: ["people", "tasks", "assets"].map((appId) => ({
       tenantId,
       appId,
       enabled: true,
@@ -76,11 +76,12 @@ export async function assetsFixture(request: APIRequestContext) {
     (await post("/people/staff", { displayName, accountId })).id;
   const archiveStaff = (staffId: string) =>
     post(`/people/staff/${staffId}/archive`, { version: 1 });
-  const assign = (equipmentId: string, staffId: string) =>
+  const assign = (equipmentId: string, staffId: string, overrides: object = {}) =>
     post(`/assets/equipment/${equipmentId}/custody`, {
       staffId,
       assignedAt: new Date().toISOString(),
       condition: "GOOD",
+      ...overrides,
     });
 
   return {

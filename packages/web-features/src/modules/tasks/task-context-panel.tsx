@@ -12,6 +12,7 @@ const sourceRoutes = {
   booking: "/booking/bookings/",
   request: "/requests/",
   procedure: "/knowledge/published/",
+  equipment: "/equipment/",
 } as const;
 
 const text = {
@@ -31,11 +32,13 @@ const text = {
     error: "Task context could not be loaded or saved.",
     retry: "Retry",
     loading: "Loading task context",
-    invalidLink: "Enter a booking, request or published procedure URL from this workspace.",
+    invalidLink:
+      "Enter a booking, request, equipment or published procedure URL from this workspace.",
     invalidFile: "Use a PDF, PNG or JPEG up to 1 MB.",
     booking: "Booking",
     request: "Request",
     procedure: "Procedure",
+    equipment: "Equipment",
   },
   de: {
     context: "Aufgabenkontext",
@@ -54,11 +57,12 @@ const text = {
     retry: "Erneut versuchen",
     loading: "Aufgabenkontext wird geladen",
     invalidLink:
-      "Gib einen Link zu einer Buchung, Anfrage oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
+      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
     invalidFile: "Verwende PDF, PNG oder JPEG bis 1 MB.",
     booking: "Buchung",
     request: "Anfrage",
     procedure: "Anleitung",
+    equipment: "Ausstattung",
   },
   vi: {
     context: "Bối cảnh công việc",
@@ -77,11 +81,12 @@ const text = {
     retry: "Thử lại",
     loading: "Đang tải bối cảnh",
     invalidLink:
-      "Hãy nhập đường dẫn lịch hẹn, yêu cầu hoặc quy trình đã xuất bản trong không gian làm việc này.",
+      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị hoặc quy trình đã xuất bản trong không gian làm việc này.",
     invalidFile: "Sử dụng PDF, PNG hoặc JPEG tối đa 1 MB.",
     booking: "Lịch hẹn",
     request: "Yêu cầu",
     procedure: "Quy trình",
+    equipment: "Thiết bị",
   },
 } as const;
 

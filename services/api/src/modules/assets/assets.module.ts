@@ -11,6 +11,7 @@ import { EquipmentController } from "./adapters/http/equipment.controller";
 import { AssetsAccessService } from "./application/assets-access.service";
 import { AssetsCommandRunner } from "./application/assets-command-runner";
 import { CustodyUseCase } from "./application/custody.usecase";
+import { EquipmentSourceAccess } from "./application/equipment-source-access";
 import { EquipmentUseCase } from "./application/equipment.usecase";
 import { ASSETS_REPOSITORY } from "./application/ports/assets-repository.port";
 import { EQUIPMENT_REQUEST_LINKS } from "./application/ports/equipment-request-links.port";
@@ -41,6 +42,7 @@ import { ExtAssetsRepositoryAdapter } from "./infrastructure/ext-assets-reposito
     EquipmentRequestLinksAdapter,
     { provide: EQUIPMENT_REQUEST_LINKS, useExisting: EquipmentRequestLinksAdapter },
     CustodyUseCase,
+    EquipmentSourceAccess,
   ],
   exports: [
     ASSETS_REPOSITORY,
@@ -48,6 +50,7 @@ import { ExtAssetsRepositoryAdapter } from "./infrastructure/ext-assets-reposito
     AssetsCommandRunner,
     EquipmentUseCase,
     CustodyUseCase,
+    EquipmentSourceAccess,
   ],
 })
 export class AssetsModule {}

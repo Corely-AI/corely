@@ -7,7 +7,11 @@ import {
   EquipmentListSchema,
   EquipmentLookupSchema,
   EquipmentViewSchema,
+  FollowUpListSchema,
   MyCustodySchema,
+  PurchaseReferenceSchema,
+  ReminderResultSchema,
+  ReturnChecklistSchema,
   type EquipmentIdentifierKind,
 } from "@corely/contracts";
 
@@ -24,6 +28,14 @@ export interface CustodyListFilter {
   departedOnly: boolean;
   page: number;
 }
+
+export interface FollowUpFilter {
+  kind: "" | "RETURN" | "WARRANTY";
+  withinDays: number;
+  page: number;
+}
+const followUpParams = ({ kind, withinDays }: FollowUpFilter) =>
+  new URLSearchParams({ withinDays: String(withinDays), ...(kind ? { kind } : {}) });
 
 /** Equipment paths are relative to `/assets/equipment`; every command carries an Idempotency-Key. */
 export function createAssetsClient(api: Pick<ApiClient, "request">, workspaceId: string) {
@@ -59,6 +71,51 @@ export function createAssetsClient(api: Pick<ApiClient, "request">, workspaceId:
       key
     );
   return {
+    followUps: async (filter: FollowUpFilter, signal: AbortSignal) => {
+      const params = followUpParams(filter);
+      params.set("page", String(filter.page));
+      params.set("pageSize", "25");
+      return FollowUpListSchema.parse(
+        await request(`?${params}`, {}, signal, undefined, true, "/assets/follow-ups")
+      );
+    },
+    followUpsCsv: async (filter: FollowUpFilter) => {
+      const response = await request<Response>(
+        `/csv?${followUpParams(filter)}`,
+        { method: "GET" },
+        undefined,
+        undefined,
+        false,
+        "/assets/follow-ups"
+      );
+      return response.blob();
+    },
+    /** Create (`""`) or cancel (`/cancel`) the reminder of one due date. */
+    reminderCommand: async (
+      equipmentId: string,
+      path: "" | "/cancel",
+      body: unknown,
+      key: string
+    ) => ReminderResultSchema.parse(await post(`/${id(equipmentId)}/reminders${path}`, body, key)),
+    returnChecklist: async (equipmentId: string) =>
+      ReturnChecklistSchema.parse(await request(`/${id(equipmentId)}/return-checklist`)),
+    purchaseReference: async (equipmentId: string, signal: AbortSignal) =>
+      PurchaseReferenceSchema.parse(
+        await request(`/${id(equipmentId)}/purchase-reference`, {}, signal)
+      ),
+    setPurchaseReference: async (equipmentId: string, body: unknown, key: string) =>
+      PurchaseReferenceSchema.parse(
+        await request(
+          `/${id(equipmentId)}/purchase-reference`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+          undefined,
+          key
+        )
+      ),
     custody: async (equipmentId: string, signal: AbortSignal) =>
       EquipmentCustodySchema.parse(await request(`/${id(equipmentId)}/custody`, {}, signal)),
     /** Assign (`""`), `/:assignmentId/handover` or `/:assignmentId/return`. */

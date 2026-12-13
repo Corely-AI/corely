@@ -23,6 +23,9 @@ export type AssetsErrorKind =
   | "requestUnavailable"
   | "invalidTime"
   | "notAssignable"
+  | "dateChanged"
+  | "tasksUnavailable"
+  | "billUnavailable"
   | "custodyLimit"
   | "equipmentLimit"
   | "ambiguousIdentifier"
@@ -49,6 +52,9 @@ const custodyKinds: Partial<Record<string, AssetsErrorKind>> = {
   "Assets:REQUEST_UNAVAILABLE": "requestUnavailable",
   "Assets:INVALID_EFFECTIVE_TIME": "invalidTime",
   "Assets:EQUIPMENT_NOT_ASSIGNABLE": "notAssignable",
+  "Assets:DUE_DATE_CHANGED": "dateChanged",
+  "Assets:TASKS_UNAVAILABLE": "tasksUnavailable",
+  "Assets:BILL_UNAVAILABLE": "billUnavailable",
   "Assets:CUSTODY_LIMIT_EXCEEDED": "custodyLimit",
 };
 

@@ -9,6 +9,8 @@ import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { PUBLISHED_PROCEDURES, type PublishedProcedureReader } from "../knowledge/public";
 import { OperationalRequestsModule } from "../requests/requests.module";
 import { OperationalRequestsUseCase } from "../requests/public";
+import { AssetsModule } from "../assets/assets.module";
+import { EquipmentSourceAccess } from "../assets/public";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { RecurringChecklistsController } from "./adapters/http/recurring-checklists.controller";
 import { RecurringChecklistsUseCase } from "./application/recurring-checklists.usecase";
@@ -37,6 +39,7 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
     BookingModule,
     KnowledgeModule,
     OperationalRequestsModule,
+    AssetsModule,
   ],
   controllers: [
     RecurringChecklistsController,
@@ -44,7 +47,7 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
     TaskContextController,
     DailyWorkToolController,
   ],
-  exports: [RecurringGenerationUseCase, EmployeeTasksUseCase],
+  exports: [RecurringGenerationUseCase, EmployeeTasksUseCase, TaskContextUseCase],
   providers: [
     TaskContextUseCase,
     ExtTaskContextAdapter,
@@ -54,9 +57,15 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
       useFactory: (
         booking: BookingSourceAccess,
         procedure: PublishedProcedureReader,
-        request: OperationalRequestsUseCase
-      ) => ({ booking, procedure, request }),
-      inject: [BookingSourceAccess, PUBLISHED_PROCEDURES, OperationalRequestsUseCase],
+        request: OperationalRequestsUseCase,
+        equipment: EquipmentSourceAccess
+      ) => ({ booking, procedure, request, equipment }),
+      inject: [
+        BookingSourceAccess,
+        PUBLISHED_PROCEDURES,
+        OperationalRequestsUseCase,
+        EquipmentSourceAccess,
+      ],
     },
     RecurringChecklistsUseCase,
     RecurringGenerationUseCase,

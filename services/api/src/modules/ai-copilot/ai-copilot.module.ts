@@ -63,6 +63,7 @@ import { RestaurantModule } from "../restaurant/restaurant.module";
 import { PlatformModule } from "../platform/platform.module";
 import { copilotToolsProvider } from "./ai-copilot.tools.provider";
 import { TasksModule } from "../tasks/tasks.module";
+import { AssetsFollowUpModule } from "../assets/assets-follow-up.module";
 import { AI_TEXT_PORT } from "../../shared/ai/ai-text.port";
 import { AiSdkTextAdapter } from "../../shared/ai/ai-sdk-text.adapter";
 import { KnowledgeModule } from "../knowledge/knowledge.module";
@@ -96,6 +97,7 @@ import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-
     RestaurantModule,
     TaxModule,
     TasksModule,
+    AssetsFollowUpModule,
     PlatformEntitlementsModule,
     PlatformModule,
     PromptModule,
