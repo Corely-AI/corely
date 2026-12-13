@@ -3,6 +3,7 @@ import { requestsAppManifest } from "../../../requests/requests.manifest";
 import { knowledgeAppManifest } from "../../../knowledge/knowledge.manifest";
 import { peopleAppManifest } from "../../../people/people.manifest";
 import { shiftsAppManifest } from "../../../shifts/shifts.manifest";
+import { assetsAppManifest } from "../../../assets/assets.manifest";
 import { signAppManifest } from "../../../sign/sign.manifest";
 import { timeAppManifest } from "../../../time/time.manifest";
 import { Injectable } from "@nestjs/common";
@@ -137,6 +138,7 @@ export class AppRegistry implements AppRegistryPort {
     this.register(requestsAppManifest);
     this.register(shiftsAppManifest);
     this.register(timeAppManifest);
+    this.register(assetsAppManifest);
     this.register(knowledgeAppManifest);
     this.register(signAppManifest);
     this.register(formsAppManifest);

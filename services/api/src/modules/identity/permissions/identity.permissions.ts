@@ -62,6 +62,40 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "assets",
+    label: "Equipment register",
+    permissions: [
+      {
+        key: "assets.equipment.read",
+        group: "assets",
+        label: "Look up equipment records",
+      },
+      {
+        key: "assets.equipment.manage",
+        group: "assets",
+        label: "Register, change and archive equipment",
+        danger: true,
+      },
+      {
+        key: "assets.custody.read",
+        group: "assets",
+        label: "See who holds equipment and earlier holders",
+        danger: true,
+      },
+      {
+        key: "assets.custody.manage",
+        group: "assets",
+        label: "Record equipment handovers and returns",
+        danger: true,
+      },
+      {
+        key: "assets.self.read",
+        group: "assets",
+        label: "See and confirm own equipment",
+      },
+    ],
+  },
+  {
     id: "helpdesk",
     label: "Helpdesk",
     permissions: [

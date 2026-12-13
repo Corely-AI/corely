@@ -112,7 +112,19 @@ recurring chasing/re-entry that the team's current process does not solve.
 
 [Epic](https://github.com/Corely-AI/corely/issues/293) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-assets).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (12 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic and
+its child tickets on 12 December 2026, ahead of the REL-04 / #334 promotion
+decision. The exception authorizes only ASSET-01 to ASSET-03 (#346–#348) as
+bounded in those issues: a compact equipment register, explicit custody
+assignments, handovers and returns, and return/warranty follow-up with
+source-linked assistance. It does not validate demand. Customer or pilot
+evidence remains **not collected**, no observed custody problem is attached,
+and the Assets app ships disabled by default (`defaultEnabled: false`). The
+checklist below stays open; the exception does not satisfy it. Implementation
+record: [ASSET-01 task](../../tasks/346-equipment-register.md) and
+[Assets module](../../backend/assets.md).
+
 Problem hypothesis: lost equipment, unclear custody or handovers repeatedly
 interrupt the team's work and are poorly served by its existing register.
 
