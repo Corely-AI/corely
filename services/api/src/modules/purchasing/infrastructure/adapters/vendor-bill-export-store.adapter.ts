@@ -38,7 +38,9 @@ export class VendorBillExportStoreAdapter implements VendorBillExportStore {
 
   async recentRow(scope: WorkspaceScope, billId: string, tx: TransactionContext) {
     const value = await this.kv.get(location(scope, `row:${billId}`), tx);
-    if (!value) return null;
+    if (!value) {
+      return null;
+    }
     const { batchId, row } = last.parse(value.value);
     return { batchId, row };
   }
