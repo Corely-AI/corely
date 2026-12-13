@@ -7,6 +7,7 @@ import {
   type TimeCorrection,
   type TimeCorrectionInbox,
   type TimeCorrectionView,
+  type TimeEvent,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -220,7 +221,14 @@ export class TimeCorrectionsUseCase {
             tx
           );
         }
-        const metadata = this.metadata(decided);
+        const event: TimeEvent<"time.correction.decided"> = {
+          eventType: "time.correction.decided",
+          payload: {
+            ...this.metadata(decided),
+            status: decided.status,
+            decidedAt: decided.decidedAt,
+          },
+        };
         await this.audit.log(
           {
             tenantId: auth.scope.tenantId,
@@ -228,17 +236,12 @@ export class TimeCorrectionsUseCase {
             action: `time.correction.${decided.status}`,
             entityType: "TimeCorrection",
             entityId: decided.id,
-            metadata,
+            metadata: event.payload,
           },
           tx
         );
         await this.outbox.enqueue(
-          {
-            tenantId: auth.scope.tenantId,
-            eventType: "time.correction.decided",
-            payload: metadata,
-            correlationId: ctx.correlationId,
-          },
+          { ...event, tenantId: auth.scope.tenantId, correlationId: ctx.correlationId },
           tx
         );
         await this.repo.saveReplay(auth.scope, commandKey, { fingerprint, result: decided }, tx);
