@@ -3,7 +3,7 @@
 [#362](https://github.com/Corely-AI/corely/issues/362) ·
 [#297](https://github.com/Corely-AI/corely/issues/297) ·
 [#302](https://github.com/Corely-AI/corely/issues/302) ·
-[Spending basis and bounded authorization](361-budget-spend-basis.md).
+[Spending basis and bounded authorization](https://github.com/Corely-AI/corely/pull/744).
 
 `362-budget-plans` targets `development`. Budgets is disabled by default.
 
