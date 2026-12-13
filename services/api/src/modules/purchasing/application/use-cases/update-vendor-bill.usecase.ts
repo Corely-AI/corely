@@ -43,6 +43,7 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
     if (vendorBill.status !== "DRAFT") {
       return err(new ValidationError("Vendor bill is not editable unless in draft"));
     }
+    const originalDraft = vendorBill.sourceFilename ? toVendorBillDto(vendorBill) : null;
     const patch = input.headerPatch;
     const pendingCurrencySelection =
       vendorBill.sourceFilename &&
@@ -157,7 +158,42 @@ export class UpdateVendorBillUseCase extends BaseUseCase<
       }
     }
 
-    await this.services.repo.save(tenantId, vendorBill);
+    const userId = ctx.userId;
+    if (originalDraft && userId && this.services.unitOfWork) {
+      await this.services.unitOfWork.withinTransaction(async (tx) => {
+        await this.services.repo.save(tenantId, vendorBill, tx);
+        await this.services.audit.log(
+          {
+            tenantId,
+            userId,
+            action: "purchasing.bill.original-draft-revised",
+            entityType: "VendorBill",
+            entityId: vendorBill.id,
+            metadata: {
+              workspaceId: vendorBill.workspaceId,
+              before: draftRevision(originalDraft),
+              after: draftRevision(toVendorBillDto(vendorBill)),
+            },
+          },
+          tx
+        );
+      });
+    } else {
+      await this.services.repo.save(tenantId, vendorBill);
+    }
     return ok({ vendorBill: toVendorBillDto(vendorBill) });
   }
+}
+
+function draftRevision(bill: ReturnType<typeof toVendorBillDto>) {
+  return {
+    revision: bill.updatedAt,
+    supplierPartyId: bill.supplierPartyId,
+    billNumber: bill.billNumber,
+    billDate: bill.billDate,
+    dueDate: bill.dueDate,
+    currency: bill.currency,
+    amountScale: bill.amountScale ?? null,
+    totalCents: bill.totals.totalCents,
+  };
 }

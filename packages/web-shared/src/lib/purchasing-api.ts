@@ -97,6 +97,17 @@ export class PurchasingApi {
     return apiClient.get(`/purchasing/invoice-email/bills/${encodeURIComponent(billId)}/original`);
   }
 
+  async importVendorBill(file: File, workspaceId: string): Promise<VendorBillDto> {
+    const body = new FormData();
+    body.append("file", file);
+    const result = await apiClient.request<CreateVendorBillOutput>(
+      "/purchasing/vendor-bills/import",
+      { method: "POST", body },
+      { workspaceId }
+    );
+    return result.vendorBill;
+  }
+
   getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {
     return apiClient.get("/purchasing/vendor-bill-money-basis");
   }

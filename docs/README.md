@@ -90,7 +90,7 @@ Backend specific documentation.
 - [CRM brand alignment review](./tasks/628-crm-ui-brand-review.md) — shared controls, theme borders, responsive layouts and browser evidence.
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
-- [Incoming invoice email](./backend/incoming-invoice-email.md) — workspace forwarding, draft review, and Resend setup
+- [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
 - [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, supplier submission, and vendor bill drafts
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
 - [Vietnamese sales journal pilot](./tasks/669-vietnam-sales-postings.md) — sales, cash and bank receipts, corrections, and verification

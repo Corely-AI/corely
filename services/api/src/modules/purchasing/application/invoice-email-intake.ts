@@ -17,6 +17,8 @@ import {
 import type { VendorBillDocumentsPort } from "../../documents/public";
 import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import { toVendorBillDto } from "./mappers/purchasing-dto.mapper";
+import { validateVendorBillOriginal } from "./validate-vendor-bill-original";
 
 export type WorkspaceScope = { tenantId: string; workspaceId: string };
 
@@ -89,6 +91,39 @@ export class InvoiceEmailIntake {
       throw new NotFoundError("Original invoice not found");
     }
     return original;
+  }
+
+  async uploadOriginal(
+    scope: WorkspaceScope & { userId: string },
+    input: { filename: string; contentType: string; bytes: Buffer }
+  ) {
+    const file = validateVendorBillOriginal(input);
+    const checksum = createHash("sha256").update(input.bytes).digest("hex");
+    const billId = createHash("sha256")
+      .update(JSON.stringify([scope.tenantId, scope.workspaceId, "upload", checksum]))
+      .digest("hex");
+    const existing = await this.deps.bills.findById(scope.tenantId, billId, scope.workspaceId);
+    if (existing) {
+      return { vendorBill: toVendorBillDto(existing) };
+    }
+    await this.persistOriginal(scope, billId, { ...file, bytes: input.bytes }, async (tx) => {
+      await this.deps.audit.log(
+        {
+          tenantId: scope.tenantId,
+          userId: scope.userId,
+          action: "purchasing.bill.original-uploaded",
+          entityType: "VendorBill",
+          entityId: billId,
+          metadata: { workspaceId: scope.workspaceId, contentType: file.contentType },
+        },
+        tx
+      );
+    });
+    const bill = await this.deps.bills.findById(scope.tenantId, billId, scope.workspaceId);
+    if (!bill) {
+      throw new NotFoundError("Vendor bill not found");
+    }
+    return { vendorBill: toVendorBillDto(bill) };
   }
 
   async receive(email: IncomingInvoiceEmail): Promise<boolean> {
@@ -168,8 +203,20 @@ export class InvoiceEmailIntake {
       });
       return;
     }
+    await this.persistOriginal(scope, billId, { ...file, bytes }, undefined, (tx) =>
+      this.deps.settings.enabled(scope, tx)
+    );
+  }
+
+  private async persistOriginal(
+    scope: WorkspaceScope,
+    billId: string,
+    file: { filename: string; contentType: string; bytes: Buffer },
+    audit?: (tx: TransactionContext) => Promise<void>,
+    enabled?: (tx: TransactionContext) => Promise<boolean>
+  ) {
     const owner = { ...scope, billId };
-    const document = await this.deps.documents.stage(owner, { ...file, bytes });
+    const document = await this.deps.documents.stage(owner, file);
     const draft = VendorBillAggregate.createDraft({
       ...scope,
       id: billId,
@@ -183,10 +230,11 @@ export class InvoiceEmailIntake {
     });
     await this.deps.unitOfWork.withinTransaction(async (tx) => {
       if (
-        (await this.deps.settings.enabled(scope, tx)) &&
-        (await this.deps.bills.createEmailDraft(draft, tx))
+        (!enabled || (await enabled(tx))) &&
+        (await this.deps.bills.createOriginalDraft(draft, tx))
       ) {
         await this.deps.documents.register(owner, document, tx);
+        await audit?.(tx);
       }
     });
   }

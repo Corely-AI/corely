@@ -200,7 +200,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     }
   }
 
-  async createEmailDraft(
+  async createOriginalDraft(
     vendorBill: VendorBillAggregate,
     tx: TransactionContext
   ): Promise<boolean> {

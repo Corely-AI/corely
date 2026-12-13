@@ -191,7 +191,12 @@ operational workflow and their existing billing tool/handoff is inadequate.
 
 [Epic](https://github.com/Corely-AI/corely/issues/296) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-bills).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation directed on 13 December 2026. Pilot evidence: not collected.**
+The direction to implement [#296](https://github.com/Corely-AI/corely/issues/296) and
+its four child tickets (#357–#360) authorizes the scoped work ahead of REL-04 / #334.
+Purchasing remains the owner of payables and Party remains the supplier master.
+The demand, reconciliation rules, and accountant acceptance below remain open until
+validated with the intended participants and recipient.
 Problem hypothesis: repeated supplier-document intake, duplicate review or
 accountant handoff creates material chasing or re-entry for the buyer/operator.
 
@@ -230,7 +235,7 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decisions, last updated on 12 December 2026:
+Current decisions, last updated on 13 December 2026:
 
 - **EP-INVOICES** has a separate maintainer decision authorizing the bounded
   implementation described above while its evidence and acceptance remain open.
@@ -238,6 +243,5 @@ Current decisions, last updated on 12 December 2026:
   implementation recorded in its section, while its evidence remains open.
 - **EP-EXPENSES** has a maintainer direction on 12 December 2026 for the bounded
   implementation recorded in its section, while its evidence remains open.
-- **The other five epics** are conditional and uncommitted. STR-04 recorded
-  promotion criteria. REL-04 or a documented equivalent must provide a separate
-  decision before implementation.
+- **EP-BILLS** has a bounded implementation direction on 13 December 2026 as recorded above.
+- The status of each other epic is recorded in its section. STR-04 recorded the promotion criteria.

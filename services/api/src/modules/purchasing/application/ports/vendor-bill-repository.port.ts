@@ -35,7 +35,7 @@ export interface VendorBillRepositoryPort {
   ): Promise<VendorBillAggregate | null>;
   list(tenantId: string, filters: ListVendorBillsFilters): Promise<ListVendorBillsResult>;
   create(tenantId: string, vendorBill: VendorBillAggregate): Promise<void>;
-  createEmailDraft(vendorBill: VendorBillAggregate, tx: TransactionContext): Promise<boolean>;
+  createOriginalDraft(vendorBill: VendorBillAggregate, tx: TransactionContext): Promise<boolean>;
   save(tenantId: string, vendorBill: VendorBillAggregate, tx?: TransactionContext): Promise<void>;
   savePaymentReversal(vendorBill: VendorBillAggregate, tx: TransactionContext): Promise<void>;
   findBySupplierBillNumber(

@@ -198,7 +198,7 @@ export function registerVietnameseVendorBillDraftCases(getFixture: () => VendorB
       lineItems: [],
       now,
     });
-    await uow.withinTransaction((tx) => bills.createEmailDraft(imported, tx));
+    await uow.withinTransaction((tx) => bills.createOriginalDraft(imported, tx));
     expect(
       await update.execute(
         { vendorBillId: imported.id, lineItems, expectedAmountScale: null },

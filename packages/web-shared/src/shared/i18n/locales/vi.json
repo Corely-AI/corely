@@ -4732,6 +4732,13 @@
       "paid": "Đã thanh toán",
       "void": "Đã hủy"
     },
+    "vendorBillImport": {
+      "action": "Tải lên hóa đơn nhà cung cấp",
+      "description": "Tải lên một tệp PDF, JPEG, PNG, UBL Invoice hoặc CII XML có dung lượng tối đa 10 MiB. Bạn có thể xem lại bản nháp trước khi phê duyệt.",
+      "review": "Mở bản nháp",
+      "uploading": "Đang tải lên…",
+      "failed": "Không thể tải tệp lên. Hãy kiểm tra định dạng và dung lượng rồi thử lại."
+    },
     "invoiceEmail": {
       "title": "Nhận hóa đơn qua email",
       "enable": "Bật nhận hóa đơn qua email",
