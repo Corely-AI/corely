@@ -194,4 +194,26 @@ describe.skipIf(!database)("supplier invoice ZIP handoff on disposable PostgreSQ
       { billId: healthy.id, batchId: recovered.id, reason: "ALREADY_EXPORTED" },
     ]);
   });
+
+  it("rebuilds the adjustment when another prepared batch is archived first", async () => {
+    const approved = await approvedBill(true);
+    const first = await service.prepare(actor, [approved.id], "prepare-approved");
+    const posted = await bills.findById(actor.tenantId, approved.id, actor.workspaceId);
+    if (!posted) throw new Error("Missing prepared bill");
+    const postedAt = new Date("2026-12-13T10:03:00Z");
+    posted.setPostedJournalEntry(randomUUID(), postedAt);
+    posted.post(postedAt, postedAt);
+    await bills.save(actor.tenantId, posted);
+    const competing = await service.prepare(actor, [posted.id], "prepare-posted");
+    expect(competing.rows).toMatchObject([{ status: "POSTED", replacesRowId: null }]);
+
+    await service.archive(actor, first.id);
+    await expect(service.archive(actor, competing.id)).rejects.toThrow("Prepare a new batch");
+    const adjusted = await service.prepare(actor, [posted.id], "refresh-posted");
+    expect(adjusted.rows).toMatchObject([
+      { status: "POSTED", replacesRowId: first.rows[0].rowId, liabilityChangeMinor: 0 },
+    ]);
+    await service.archive(actor, adjusted.id);
+    await expect(service.archive(actor, first.id)).resolves.toHaveProperty("bytes");
+  });
 });

@@ -13,14 +13,17 @@ Recipient acceptance remains open.
 Purchasing owns the bill and export snapshot. Documents supplies the original
 through the same private read port used by #358. The ZIP uses the existing archive
 library and safe CSV quoting. Batch snapshots and the latest exported row use
-extension storage within the workspace. The bill lock and existing idempotency
-storage protect batch replay and concurrent preparation. See the [format](../backend/vendor-bill-accountant-export.md).
+extension storage within the workspace. Batch preparation leaves export history
+available for retry until a ZIP is successfully generated. The bill lock and
+existing idempotency storage protect batch replay and concurrent preparation.
+See the [format](../backend/vendor-bill-accountant-export.md).
 
 ## Verification
 
-- The targeted test passed in disposable Docker PostgreSQL using synthetic private
-  storage. It verifies concurrent preparation, stable ZIP bytes on replay, original
-  bytes, workspace denial, formula-safe CSV, skipped rows and linked post-export voids.
+- The targeted tests passed in disposable Docker PostgreSQL using synthetic private
+  storage. They verify concurrent preparation, stable ZIP bytes on replay, original
+  bytes, workspace denial, formula-safe CSV, skipped rows, linked post-export voids,
+  and recovery after an unavailable original prevents ZIP generation.
 - The focused Chromium journey passed in English and German at 1440 × 900 and
   Vietnamese at 390 × 844. It verifies a skipped row and downloads the ZIP through
   the workspace-scoped browser client with a synthetic API.
