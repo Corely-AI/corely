@@ -66,6 +66,7 @@ export class VendorBillSpendReader {
               billDate: true,
               currency: true,
               amountScale: true,
+              supplierPartyId: true,
               possibleDuplicateOfBillId: true,
               totalMinor: true,
               totalCents: true,
@@ -92,6 +93,42 @@ export class VendorBillSpendReader {
           if (rows.length > MAX_BILLS) {
             return { status: "unavailable", reason: "sourceLimit" };
           }
+          const candidates = rows.flatMap(
+            ({ id, supplierPartyId, billNumber, possibleDuplicateOfBillId }) =>
+              possibleDuplicateOfBillId || (supplierPartyId && billNumber?.trim())
+                ? [{ id, supplierPartyId, billNumber, hintedId: possibleDuplicateOfBillId }]
+                : []
+          );
+          // Compare against eligible bills outside the requested month too. A historical hint
+          // remains a hold unless this workspace can confirm that the referenced bill was voided.
+          const flagged = candidates.length
+            ? await prisma.$queryRaw<{ id: string }[]>`
+                SELECT source.id
+                FROM jsonb_to_recordset(${JSON.stringify(candidates)}::jsonb)
+                  AS source(id text, "supplierPartyId" text, "billNumber" text, "hintedId" text)
+                WHERE EXISTS (
+                  SELECT 1
+                  FROM "commerce"."VendorBill" peer
+                  WHERE peer."tenantId" = ${tenantId}
+                    AND peer."workspaceId" = ${workspaceId}
+                    AND peer."supplierPartyId" = source."supplierPartyId"
+                    AND peer.id <> source.id
+                    AND peer.status::text = ANY(${[...BILL_STATES]}::text[])
+                    AND NULLIF(lower(btrim(peer."billNumber")), '') =
+                      NULLIF(lower(btrim(source."billNumber")), '')
+                ) OR (
+                  source."hintedId" IS NOT NULL AND NOT EXISTS (
+                    SELECT 1
+                    FROM "commerce"."VendorBill" hint
+                    WHERE hint."tenantId" = ${tenantId}
+                      AND hint."workspaceId" = ${workspaceId}
+                      AND hint.id = source."hintedId"
+                      AND hint.status = 'VOID'
+                  )
+                )
+              `
+            : [];
+          const duplicateIds = new Set(flagged.map(({ id }) => id));
           return {
             status: "available",
             observedAt: observedAt.toISOString(),
@@ -105,7 +142,7 @@ export class VendorBillSpendReader {
                 billDate: row.billDate && asDate(row.billDate),
                 currency: row.currency,
                 amountScale: row.amountScale,
-                possibleDuplicateOfBillId: row.possibleDuplicateOfBillId,
+                possibleDuplicate: duplicateIds.has(row.id),
                 amounts:
                   payable === null || due === null || paid === null ? null : { payable, due, paid },
                 categories: row.lines.map(({ category }) => category),

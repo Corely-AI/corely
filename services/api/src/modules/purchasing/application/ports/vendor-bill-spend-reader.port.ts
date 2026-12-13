@@ -4,7 +4,7 @@ export type VendorBillSpend = {
   billDate: string | null;
   currency: string | null;
   amountScale: number | null;
-  possibleDuplicateOfBillId: string | null;
+  possibleDuplicate: boolean;
   amounts: { payable: number; due: number; paid: number } | null;
   categories: (string | null)[];
   payments: { id: string; date: string; currency: string; amountCents: number | null }[];

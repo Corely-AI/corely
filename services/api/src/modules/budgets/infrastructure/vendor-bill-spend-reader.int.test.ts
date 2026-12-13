@@ -141,4 +141,72 @@ describe.skipIf(!database)("Purchasing bill spend snapshot with PostgreSQL", () 
       reason: "sourceAccess",
     });
   });
+
+  it("holds matching approved supplier bill numbers across months and releases a surviving bill after void", async () => {
+    const supplierPartyId = randomUUID();
+    const amounts = {
+      subtotalCents: 10000,
+      taxCents: 0,
+      totalCents: 10000,
+      paidCents: 0,
+      dueCents: 10000,
+    };
+    const base = {
+      tenantId,
+      workspaceId,
+      supplierPartyId,
+      currency: "EUR",
+      status: "APPROVED" as const,
+      ...amounts,
+    };
+    const june = await prisma.vendorBill.create({
+      data: {
+        ...base,
+        billDate: new Date("2026-06-30T00:00:00Z"),
+        billNumber: "Invoice-1",
+      },
+    });
+    const july = await prisma.vendorBill.create({
+      data: {
+        ...base,
+        billDate: new Date("2026-07-01T00:00:00Z"),
+        billNumber: " invoice-1 ",
+      },
+    });
+    await prisma.vendorBill.createMany({
+      data: [
+        { ...base, workspaceId: randomUUID(), billNumber: "INVOICE-1", billDate },
+        { ...base, supplierPartyId: randomUUID(), billNumber: "invoice-1", billDate },
+        { ...base, status: "DRAFT", billNumber: " Invoice-1 ", billDate },
+        { ...base, billNumber: "Invoice-2", billDate }, // Same supplier and amount is insufficient.
+      ],
+    });
+    const read = async (month: string) => projectBudgetUtilization(await reader.read(month, ctx));
+
+    expect(await read("2026-06")).toMatchObject({
+      status: "available",
+      committedCents: 0,
+      bills: [],
+      excluded: [{ billId: june.id, reason: "possibleDuplicate" }],
+    });
+    expect(await read("2026-07")).toMatchObject({
+      status: "available",
+      committedCents: 0,
+      bills: [],
+      excluded: [{ billId: july.id, reason: "possibleDuplicate" }],
+    });
+    await prisma.$transaction([
+      prisma.vendorBill.update({ where: { id: july.id }, data: { status: "VOID" } }),
+      prisma.vendorBill.update({
+        where: { id: june.id },
+        data: { possibleDuplicateOfBillId: july.id },
+      }),
+    ]);
+    expect(await read("2026-06")).toMatchObject({
+      status: "available",
+      committedCents: 10000,
+      bills: [{ billId: june.id }],
+      excluded: [],
+    });
+  });
 });
