@@ -14,7 +14,7 @@ import {
   type ExpenseClaimExport,
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
   ExpenseClaimRepository,
@@ -180,6 +180,24 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       items: rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord),
       total,
     };
+  }
+
+  async unassignedSubmissions(scope: ClaimScope, tx: TransactionContext) {
+    const client = tx as unknown as Prisma.TransactionClient;
+    const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
+    const rows = await client.extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: kvScope,
+        AND: [
+          field("status", "SUBMITTED"),
+          { value: { path: ["approval"], equals: Prisma.AnyNull } },
+        ],
+      },
+      select: { value: true },
+    });
+    return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
   }
 
   async replay(scope: ClaimScope, key: string, tx: TransactionContext) {

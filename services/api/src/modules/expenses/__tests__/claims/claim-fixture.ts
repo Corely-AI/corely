@@ -147,7 +147,9 @@ export async function createClaimFixture() {
   };
   const storage = new FakeObjectStoragePort();
   const documents = new ExpenseReceiptDocumentsAdapter(
-    new PrivateEmailOriginalsAdapter(prisma, storage, {} as EnvService)
+    new PrivateEmailOriginalsAdapter(prisma, storage, {} as EnvService),
+    prisma,
+    storage
   );
   const audit = new PrismaAuditAdapter(prisma);
   const databaseOutbox = new PrismaOutboxAdapter(prisma);
@@ -182,7 +184,7 @@ export async function createClaimFixture() {
   const reviews = new ClaimReviewUseCase(repo, commands, staff);
   const payments = new ClaimReimbursementUseCase(repo, commands, staff);
   const exports = new ClaimExportsUseCase(repo, access, staff, audit, outbox, clock);
-  const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit);
+  const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit, clock);
 
   const ctx = (userId: string, workspace = workspaceId): UseCaseContext => ({
     tenantId,

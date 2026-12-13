@@ -88,7 +88,9 @@ describe.skipIf(!database)("emailed expenses in disposable PostgreSQL", () => {
       store: new PrismaExpenseReceiptDraftStore(prisma, new PrismaExtKvAdapter(prisma)),
       unitOfWork: new PrismaUnitOfWork(prisma),
       documents: new ExpenseReceiptDocumentsAdapter(
-        new PrivateEmailOriginalsAdapter(prisma, storage, env)
+        new PrivateEmailOriginalsAdapter(prisma, storage, env),
+        prisma,
+        storage
       ),
       audit,
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },

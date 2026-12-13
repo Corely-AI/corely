@@ -19,6 +19,7 @@ export interface ExpenseReceiptDocumentsPort {
   ): Promise<void>;
   /** The stored original, for server-side reading. */
   read(owner: ExpenseReceiptDocumentOwner): Promise<Buffer | null>;
+  discardUnregistered(owner: ExpenseReceiptDocumentOwner): Promise<void>;
   downloadUrl(owner: ExpenseReceiptDocumentOwner): Promise<{ url: string } | null>;
 }
 

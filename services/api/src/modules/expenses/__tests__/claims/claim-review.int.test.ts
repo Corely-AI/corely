@@ -68,6 +68,33 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     expect((await decide(exact, "APPROVE", "max")).status).toBe("APPROVED");
   });
 
+  it("routes earlier submissions on settings save without rewriting their facts", async () => {
+    await f.configure();
+    const submitted = await f.submitted("anna", { amountCents: 3200 });
+    const scope = { tenantId: f.tenantId, workspaceId: f.workspaceId };
+    const submission = submitted.submissions[0];
+    const { approval: _old, ...legacy } = (await f.repo.get(scope, submitted.id))!;
+    void _old;
+    await f.kv.set({
+      ...scope,
+      moduleId: "expenses.claims",
+      scope: `workspace:${scope.workspaceId}:records`,
+      key: submitted.id,
+      value: legacy,
+    });
+    expect((await f.claims.list({ view: "review" }, f.ctx("rita"))).items).toHaveLength(0);
+
+    const settings = await f.settings.get(f.ctx("root"));
+    await f.configure({ version: settings.version, reviewerUserId: "max" });
+    const routed = await f.claims.detail(submitted.id, f.ctx("max"));
+    expect(routed).toMatchObject({
+      version: submitted.version + 1,
+      submissions: [submission],
+      reviewer: { name: "max Example", available: true },
+    });
+    await expect(decide(routed, "APPROVE", "max")).resolves.toMatchObject({ status: "APPROVED" });
+  });
+
   it("never routes a claim to its claimant", async () => {
     const own = await f.submitted("rita");
     expect(own.reviewer?.name).toBe("max Example");
