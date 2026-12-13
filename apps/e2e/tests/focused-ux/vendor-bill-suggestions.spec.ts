@@ -85,6 +85,7 @@ test("previews suggestions, applies only the selected field and shows possible d
     (url) => url.pathname === `${base}/comparisons`,
     (route) => {
       expect(route.request().method()).toBe("POST");
+      expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
       expect(route.request().postDataJSON()).toMatchObject({
         supplierPartyId: "edited-supplier",
         billNumber: "SUP-42",
