@@ -5,7 +5,7 @@ import {
   ExpenseClaimSchema,
 } from "@corely/contracts";
 import { isRestrictedDocumentId } from "@corely/domain";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   claimDatabase,
   claimDraft,
@@ -158,6 +158,32 @@ describe.skipIf(!claimDatabase)(
         current = await add(pngBytes(`file-${index}`), current.version);
       }
       await expect(add(pngBytes("sixth"), current.version)).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("leaves no staged receipt after an invalid command or a rolled back attachment", async () => {
+      const draft = await f.createDraft();
+      const objectCount = f.storage.objects.size;
+      const body = {
+        version: draft.version,
+        name: "private-receipt.png",
+        mediaType: "image/png",
+        base64: pngBytes(randomUUID()).toString("base64"),
+      };
+      const add = (key?: string) => f.claims.addReceipt(draft.id, body, key, f.ctx("anna"));
+      await expect(add()).rejects.toMatchObject({ status: 400 });
+      expect(f.storage.objects.size).toBe(objectCount);
+
+      const replay = vi.spyOn(f.repo, "saveReplay").mockRejectedValueOnce(new Error("Rollback"));
+      const key = randomUUID();
+      try {
+        await expect(add(key)).rejects.toThrow("Rollback");
+        expect(f.storage.objects.size).toBe(objectCount);
+        expect((await f.claims.detail(draft.id, f.ctx("anna"))).receipts).toHaveLength(0);
+        await expect(add(key)).resolves.toMatchObject({ version: draft.version + 1 });
+        expect(f.storage.objects.size).toBe(objectCount + 1);
+      } finally {
+        replay.mockRestore();
+      }
     });
 
     it("protects claims and receipts by ownership, permission, workspace and app", async () => {

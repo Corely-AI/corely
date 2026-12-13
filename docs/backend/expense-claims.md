@@ -112,8 +112,9 @@ Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
   reasons. The settings entry contains the configured reviewers and amounts.
 - Outbox events `expenses.claim.submitted|recalled|withdrawn|approved|returned|rejected` are
   acknowledged, but nothing reacts to them yet, so nobody is notified.
-- Files are uploaded before the lock is taken. If the command then fails, the unregistered upload
-  is not linked to any claim.
+- A receipt upload is staged after key validation and registered with the claim update. If the
+  update fails or replays an earlier attachment, the service checks registration before removing
+  the unused upload.
 
 ## Known limits
 

@@ -123,7 +123,9 @@ export async function createClaimFixture() {
   };
   const storage = new FakeObjectStoragePort();
   const documents = new ExpenseReceiptDocumentsAdapter(
-    new PrivateEmailOriginalsAdapter(prisma, storage, {} as EnvService)
+    new PrivateEmailOriginalsAdapter(prisma, storage, {} as EnvService),
+    prisma,
+    storage
   );
   const audit = new PrismaAuditAdapter(prisma);
   const databaseOutbox = new PrismaOutboxAdapter(prisma);
