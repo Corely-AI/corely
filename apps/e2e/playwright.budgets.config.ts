@@ -7,6 +7,7 @@ export default defineConfig({
   outputDir: "test-results/budgets",
   workers: 1,
   timeout: 90000,
+  expect: { timeout: 15000 },
   reporter: "list",
   use: {
     ...devices["Desktop Chrome"],

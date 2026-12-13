@@ -76,7 +76,9 @@ function BudgetPeriods({ scope, api }: { scope: string; api: Api }) {
               const month = BudgetMonthSchema.safeParse(
                 new FormData(event.currentTarget).get("month")
               );
-              if (month.success) {navigate(`/budgets/${month.data}`);}
+              if (month.success) {
+                navigate(`/budgets/${month.data}`);
+              }
             }}
           >
             <Label className="space-y-1">
@@ -151,7 +153,7 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
   });
   const latest = query.data?.versions[0];
   const published = query.data?.versions.find(({ status }) => status === "published");
-  const [amending, setAmending] = useState(false);
+  const [editing, setEditing] = useState(false);
   const replay = useRef<{ fingerprint: string; id: string }>();
   const write = useMutation({
     mutationFn: ({
@@ -162,17 +164,20 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
       input: BudgetDraft | BudgetPublish;
     }) => {
       const fingerprint = JSON.stringify([action, input]);
-      if (replay.current?.fingerprint !== fingerprint)
-        {replay.current = { fingerprint, id: crypto.randomUUID() };}
+      if (replay.current?.fingerprint !== fingerprint) {
+        replay.current = { fingerprint, id: crypto.randomUUID() };
+      }
       return api.write(month, action, input, replay.current.id);
     },
     onSuccess: async () => {
-      setAmending(false);
+      setEditing(false);
       toast.success(copy.saved);
       await client.invalidateQueries({ queryKey: ["budgets", scope] });
     },
     onError: (error) => {
-      if (denied(error)) {void query.refetch();}
+      if (denied(error)) {
+        void query.refetch();
+      }
     },
   });
   const total = (version: BudgetVersion) =>
@@ -191,8 +196,16 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
         title={monthIsValid ? monthLabel(month) : copy.title}
         back={{ label: copy.back, to: "/budgets" }}
         actions={
-          query.isSuccess && query.data.canManage && latest?.status === "published" && !amending ? (
-            <Button onClick={() => setAmending(true)}>{copy.change}</Button>
+          query.isSuccess && query.data.canManage && latest ? (
+            <Button
+              variant={editing ? "outline" : "default"}
+              onClick={() => {
+                write.reset();
+                setEditing(!editing);
+              }}
+            >
+              {editing ? copy.cancel : latest.status === "published" ? copy.change : copy.edit}
+            </Button>
           ) : undefined
         }
       />
@@ -269,18 +282,18 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
               )}
             </div>
           )}
-          {query.data.canManage && (!latest || latest.status === "draft" || amending) && (
+          {query.data.canManage && (!latest || editing) && (
             <BudgetDraftEditor
-              key={latest?.version ?? 0}
+              key={`draft:${latest?.version ?? 0}`}
               copy={copy}
               version={latest}
               busy={write.isPending}
               onSave={(input) => write.mutate({ action: "draft", input })}
             />
           )}
-          {query.data.canPublish && latest?.status === "draft" && (
+          {query.data.canPublish && !editing && latest?.status === "draft" && (
             <BudgetPublishEditor
-              key={latest.version}
+              key={`publish:${latest.version}`}
               copy={copy}
               version={latest}
               busy={write.isPending}

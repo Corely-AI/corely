@@ -101,8 +101,9 @@ export function BudgetDraftEditor({
               value={row.dimension}
               onChange={(event) => {
                 const dimension = event.target.value;
-                if (dimension === "workspace" || dimension === "team" || dimension === "location")
-                  {update(row.key, { dimension });}
+                if (dimension === "workspace" || dimension === "team" || dimension === "location") {
+                  update(row.key, { dimension });
+                }
               }}
             >
               <option value="workspace">{copy.workspace}</option>
@@ -182,7 +183,7 @@ export function BudgetPublishEditor({
   const [invalid, setInvalid] = useState(false);
   return (
     <form
-      className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4 sm:p-5"
+      className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[auto_minmax(12rem,1fr)_auto] sm:items-end sm:p-5"
       onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
@@ -192,7 +193,9 @@ export function BudgetPublishEditor({
           effectiveFrom: fields.get("effectiveFrom"),
         });
         setInvalid(!result.success);
-        if (result.success) {onPublish(result.data);}
+        if (result.success) {
+          onPublish(result.data);
+        }
       }}
     >
       <Label className="space-y-1">

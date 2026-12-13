@@ -26,7 +26,7 @@ test("publishes a budget, keeps its original version and renders at a phone widt
       const status = url.pathname.endsWith("/publish") ? "published" : "draft";
       if (request.method() === "POST") {
         expect(request.headers()["x-workspace-id"]).toBe("workspace-a");
-        expect(request.headers()["idempotency-key"]).toBeTruthy();
+        expect(request.headers()["x-idempotency-key"]).toBeTruthy();
         const input = request.postDataJSON() as BudgetDraft | BudgetPublish;
         expect(input.expectedVersion).toBe(versions[0]?.version ?? 0);
         const version: BudgetVersion = {

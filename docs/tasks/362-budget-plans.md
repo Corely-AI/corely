@@ -33,3 +33,8 @@ Focused API tests cover duplicate allocations, publication date rules, exact wor
 tenant storage scope, denied reads, concurrent changes and replays, and rollback when audit
 recording fails. Docker validation uses a disposable PostgreSQL database with the existing
 Prisma migrations. The Purchasing projection and variance are tracked in #363 and #364.
+
+Chromium passed the draft, publication, amendment, history, and denied-access journeys
+with a synthetic API. The mobile journey checks for horizontal overflow.
+[Published plan at 1280 × 720](362-assets/published-desktop.png) and
+[amended draft and history at 390 × 844](362-assets/amendment-mobile.png).
