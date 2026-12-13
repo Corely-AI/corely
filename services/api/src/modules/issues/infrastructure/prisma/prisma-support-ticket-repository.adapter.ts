@@ -105,7 +105,8 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
 
   async findForUpdate(scope: SupportScope, id: string, tx: TransactionContext) {
     await getPrismaClient(this.prisma, tx)
-      .$queryRaw`SELECT "id" FROM "crm"."Issue" WHERE "id" = ${id} AND "tenantId" = ${scope.tenantId} FOR UPDATE`;
+      .$queryRaw`SELECT "id" FROM "crm"."Issue" WHERE "id" = ${id} AND "tenantId" = ${scope.tenantId}
+        AND "workspaceId" = ${scope.workspaceId} AND "supportCategory" IS NOT NULL FOR UPDATE`;
     return this.find(scope, id, tx);
   }
 

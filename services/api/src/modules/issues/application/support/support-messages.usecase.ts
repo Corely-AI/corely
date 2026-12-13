@@ -52,7 +52,8 @@ export class SupportMessagesUseCase {
     const input = parsed.data;
     await this.uow.withinTransaction(async (tx) => {
       const auth = await this.access.authorize(ctx, tx);
-      const ticket = await this.repo.find(auth.scope, ticketId, tx);
+      // A reply can change status and the response clock. Read them after any concurrent command.
+      const ticket = await this.repo.findForUpdate(auth.scope, ticketId, tx);
       const own = ticket?.requesterUserId === auth.userId && auth.canReadOwn;
       if (!ticket || (!auth.canManage && !own)) {
         throw new NotFoundException("Ticket not found");

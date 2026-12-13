@@ -81,6 +81,27 @@ describe("helpdesk queue (HELP-02)", () => {
     expect(h.notifications.filter((n) => n.type === "helpdesk.ticket.assigned")).toHaveLength(0);
   });
 
+  it("rejects a requester reply when a resolution wins the ticket lock", async () => {
+    const h = supportHarness();
+    const { ticket } = await h.submit();
+    const setStatus = (version: number, status: string) =>
+      h.tickets.command(ticket.id, { action: "status", version, status }, as("agent-a"));
+    await setStatus(0, "IN_PROGRESS");
+    await setStatus(1, "WAITING");
+
+    const findForUpdate = h.repo.findForUpdate.bind(h.repo);
+    h.repo.findForUpdate = async (scope, id) => {
+      await setStatus(2, "RESOLVED");
+      return findForUpdate(scope, id);
+    };
+
+    await expect(h.messages.post(ticket.id, reply(2), as("employee-a"))).rejects.toMatchObject({
+      response: { code: "Helpdesk:TICKET_CLOSED" },
+    });
+    expect(h.repo.tickets.get(ticket.id)).toMatchObject({ status: "RESOLVED", version: 3 });
+    expect(h.repo.messages).toHaveLength(0);
+  });
+
   it("only assigns people who can currently work the queue and notifies them once", async () => {
     const h = supportHarness();
     const { ticket } = await h.submit();
