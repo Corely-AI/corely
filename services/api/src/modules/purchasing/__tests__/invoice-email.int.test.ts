@@ -315,8 +315,12 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
 
   it("routes the current bill revision, preserves returns, and serializes decisions and settlement evidence", async () => {
     const reviewerId = randomUUID();
+    const newReviewerId = randomUUID();
     const writer = { ...scope, userId };
     const reviewer = { ...scope, userId: reviewerId };
+    const newReviewer = { ...scope, userId: newReviewerId };
+    const manager = { ...scope, userId: randomUUID(), canManage: true };
+    const revoked = new Set<string>();
     const foreign = { ...otherScope, userId };
     const outbox = { enqueue: vi.fn(async () => {}) };
     const service = new VendorBillReviewService({
@@ -324,8 +328,8 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       suppliers: supplierQuery,
       store: new VendorBillReviewStoreAdapter(new PrismaExtKvAdapter(prisma)),
       policies: {
-        getPolicy: async () => ({
-          id: "approval-fixture",
+        getPolicy: async (_tenant, id) => ({
+          id,
           tenantId,
           key: "approval.payables",
           version: 1,
@@ -334,7 +338,16 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
           type: "APPROVAL",
           status: "ACTIVE",
           spec: JSON.stringify({
-            meta: { policy: { steps: [{ name: "Approve bill", assigneeUserId: reviewerId }] } },
+            meta: {
+              policy: {
+                steps: [
+                  {
+                    name: "Approve bill",
+                    assigneeUserId: id === "replacement-policy" ? newReviewerId : reviewerId,
+                  },
+                ],
+              },
+            },
           }),
           createdBy: userId,
           createdAt: new Date(),
@@ -342,7 +355,9 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
         }),
       },
       permissions: {
-        execute: async () => ({ permissions: { allowAll: true, allowed: [], denied: [] } }),
+        execute: async ({ userId: actorId }) => ({
+          permissions: { allowAll: !revoked.has(actorId), allowed: [], denied: [] },
+        }),
       },
       idempotency: new PrismaIdempotencyStorageAdapter(prisma),
       unitOfWork: new PrismaUnitOfWork(prisma),
@@ -391,26 +406,54 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     const returned = await service.decide(reviewer, draft.id, returnInput, "return-1");
     expect(returned.history.map(({ action }) => action)).toEqual(["SUBMIT", "RETURN"]);
     const second = await service.decide(writer, draft.id, submission, "submit-2");
-    const approval = {
-      action: "APPROVE",
+    revoked.add(writer.userId);
+    revoked.add(reviewerId);
+    await service.configure(manager, "replacement-policy");
+    const withdraw = {
+      action: "WITHDRAW",
       billRevision,
       submissionId: second.history[2].submissionId,
     } as const;
+    await expect(service.view(manager, draft.id)).resolves.toMatchObject({
+      managerWithdrawal: true,
+      actions: ["WITHDRAW"],
+    });
+    await expect(service.decide(newReviewer, draft.id, withdraw, "withdraw-other")).rejects.toThrow(
+      "workspace manager"
+    );
+    await expect(service.decide(manager, draft.id, withdraw, "withdraw-reason")).rejects.toThrow(
+      "Enter a reason"
+    );
+    await service.decide(
+      manager,
+      draft.id,
+      { ...withdraw, reason: "Original participants left the workspace" },
+      "withdraw-manager"
+    );
+    const reassigned = await service.decide(manager, draft.id, submission, "submit-3");
+    expect(reassigned.history.at(-1)).toMatchObject({ reviewerUserId: newReviewerId });
+    const approval = {
+      action: "APPROVE",
+      billRevision,
+      submissionId: reassigned.history.at(-1)?.submissionId,
+    } as const;
     const decisions = await Promise.allSettled([
-      service.decide(reviewer, draft.id, approval, "approve-1"),
-      service.decide(reviewer, draft.id, approval, "approve-2"),
+      service.decide(newReviewer, draft.id, approval, "approve-1"),
+      service.decide(newReviewer, draft.id, approval, "approve-2"),
     ]);
     expect(decisions.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
-    const approved = await service.view(writer, draft.id);
+    const approved = await service.view(manager, draft.id);
     expect(approved).toMatchObject({ settlement: "OUTSTANDING", accounted: false });
     expect(approved.history.map(({ action }) => action)).toEqual([
       "SUBMIT",
       "RETURN",
       "SUBMIT",
+      "WITHDRAW",
+      "SUBMIT",
       "APPROVE",
     ]);
     const scheduled = await service.schedule(
-      writer,
+      manager,
       draft.id,
       {
         billRevision: approved.billRevision,
@@ -420,6 +463,35 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       "schedule-1"
     );
     expect(scheduled).toMatchObject({ settlement: "SCHEDULED_EXTERNALLY", accounted: false });
+    const initialSchedule = scheduled.externalSchedule;
+    const correction = {
+      billRevision: approved.billRevision,
+      expectedScheduleRevision: initialSchedule?.revision,
+      scheduledDate: "2026-12-15",
+      evidenceRef: "External payable 43",
+    };
+    const competing = await Promise.allSettled([
+      service.schedule(manager, draft.id, correction, "schedule-2"),
+      service.schedule(
+        newReviewer,
+        draft.id,
+        { ...correction, evidenceRef: "External payable 44" },
+        "schedule-3"
+      ),
+    ]);
+    expect(competing.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    const currentSchedule = (await service.view(manager, draft.id)).externalSchedule;
+    expect(currentSchedule?.revision).not.toBe(initialSchedule?.revision);
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "purchasing.bill.scheduled-externally",
+        metadata: expect.objectContaining({
+          previousEvidenceRef: "External payable 42",
+          evidenceRef: currentSchedule?.evidenceRef,
+        }),
+      }),
+      expect.anything()
+    );
     const open = await bills.list(tenantId, {
       workspaceId,
       outstanding: true,
@@ -429,6 +501,94 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       paidCents: 0,
       dueCents: 5000,
     });
-    expect(outbox.enqueue).toHaveBeenCalledTimes(5);
+    expect(outbox.enqueue).toHaveBeenCalledTimes(8);
+  });
+
+  it("reconciles and corrects confirmed payments on an unposted workspace bill", async () => {
+    const actor = { ...scope, userId };
+    const accounting = mockDeep<PaymentDeps["accounting"]>();
+    const deps = Object.assign(mock<PaymentDeps>(), {
+      logger: new NoopLogger(),
+      billRepo: bills,
+      paymentRepo: new PrismaBillPaymentRepository(prisma),
+      idempotency: new PrismaIdempotencyStorageAdapter(prisma),
+      unitOfWork: new PrismaUnitOfWork(prisma),
+      idGenerator: { newId: randomUUID },
+      accounting,
+      audit,
+      clock,
+    });
+    const record = new RecordBillPaymentUseCase(deps);
+    const reverse = new ReverseBillPaymentUseCase(deps);
+    const now = clock.now();
+    const bill = VendorBillAggregate.createDraft({
+      ...scope,
+      id: randomUUID(),
+      supplierPartyId: supplierId,
+      billNumber: "EXTERNAL-SETTLEMENT",
+      billDate: parseLocalDate("2026-12-10"),
+      dueDate: parseLocalDate("2026-12-12"),
+      currency: "EUR",
+      lineItems: [{ id: randomUUID(), description: "Goods", quantity: 1, unitCostCents: 5000 }],
+      now,
+    });
+    bill.approve(now, now);
+    await bills.create(tenantId, bill);
+    const input = {
+      vendorBillId: bill.id,
+      amountCents: 2000,
+      currency: "EUR",
+      paymentDate: "2026-12-12",
+      method: "BANK_TRANSFER",
+      idempotencyKey: "external-1",
+      confirmedExternally: true,
+      reference: "Payment 777",
+    } as const;
+    const partial = unwrap(await record.execute(input, actor)).vendorBill;
+    expect(unwrap(await record.execute(input, actor)).vendorBill).toEqual(partial);
+    expect(partial).toMatchObject({
+      status: "PARTIALLY_PAID",
+      totals: { paidCents: 2000, dueCents: 3000 },
+      payments: [{ reference: "Payment 777" }],
+    });
+    const paymentId = partial.payments?.[0]?.id;
+    if (!paymentId) throw new Error("Missing external payment");
+    expect(
+      await record.execute(
+        { ...input, amountCents: 4000, reference: "Payment 778", idempotencyKey: "overpayment" },
+        actor
+      )
+    ).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    const settled = unwrap(
+      await record.execute(
+        { ...input, amountCents: 3000, reference: "Payment 778", idempotencyKey: "external-2" },
+        actor
+      )
+    ).vendorBill;
+    expect(settled).toMatchObject({ status: "PAID", totals: { dueCents: 0 } });
+    const corrected = unwrap(
+      await reverse.execute(
+        {
+          vendorBillId: bill.id,
+          paymentId,
+          reason: "Confirmation applied to the wrong bill",
+          idempotencyKey: "reverse-external",
+        },
+        actor
+      )
+    ).vendorBill;
+    expect(corrected).toMatchObject({
+      status: "PARTIALLY_PAID",
+      totals: { paidCents: 3000, dueCents: 2000 },
+    });
+    expect(corrected.payments?.find(({ id }) => id === paymentId)?.reversedAt).toBeTruthy();
+    expect(accounting.createJournalEntry.execute).not.toHaveBeenCalled();
+    expect(accounting.reverseJournalEntry.execute).not.toHaveBeenCalled();
   });
 });
+import { mock, mockDeep } from "vitest-mock-extended";
+import { NoopLogger, unwrap } from "@corely/kernel";
+import { RecordBillPaymentUseCase } from "../application/use-cases/record-bill-payment.usecase";
+import { ReverseBillPaymentUseCase } from "../application/use-cases/reverse-bill-payment.usecase";
+import type { PaymentDeps } from "../application/use-cases/purchasing-payment.deps";
+import { PrismaBillPaymentRepository } from "../infrastructure/adapters/prisma-bill-payment-repository.adapter";

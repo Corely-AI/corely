@@ -29,6 +29,10 @@ the accountant handoff are tracked by #358, #359 and #360. This change requires 
   email retry and draft approval, malformed uploads, duplicate upload concurrency, private original
   registration, workspace isolation and audited draft edits. Object storage uses the existing fake.
 - API and Backoffice type checks and `pnpm arch:check` passed. Scoped ESLint reported no errors.
+- The Docker API image built successfully. For the smoke test, installed the existing locked
+  `@corely/storage` dependencies in the disposable container because the base Dockerfile omits
+  that workspace manifest during installation. API health returned 200. Unauthenticated upload
+  and original download returned 401. Live object storage was not exercised.
 - `playwright.focused-ux.config.ts vendor-bill-import.spec.ts` passed in Chromium for English,
   German and Vietnamese. The browser fixture checks keyboard opening, unavailable submit before
   selection, invalid-file recovery, the workspace header and navigation to the resulting draft.

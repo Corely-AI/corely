@@ -233,7 +233,11 @@ export default function VendorBillsPage() {
                             onClick={() => navigate(`/purchasing/vendor-bills/${bill.id}/pay`)}
                           >
                             <CreditCard className="mr-2 h-4 w-4" />
-                            {t("purchasing.actions.recordPayment")}
+                            {t(
+                              bill.allowsExternalSettlement
+                                ? "purchasing.billReview.confirmPayment"
+                                : "purchasing.actions.recordPayment"
+                            )}
                           </DropdownMenuItem>
                         )}
                         {canWrite && (bill.status === "DRAFT" || bill.status === "APPROVED") && (

@@ -13,6 +13,7 @@ export const RecordBillPaymentInputSchema = z.object({
   reference: z.string().optional(),
   notes: z.string().optional(),
   idempotencyKey: z.string().optional(),
+  confirmedExternally: z.literal(true).optional(),
 });
 
 export const RecordBillPaymentOutputSchema = z.object({

@@ -80,14 +80,17 @@ export class PrismaBillPaymentRepository implements BillPaymentRepositoryPort {
   }
 
   async markReversed(tenantId: string, payment: BillPayment, tx?: TransactionContext) {
-    if (!payment.reversedAt || !payment.reversalJournalEntryId) {
-      throw new Error("A reversed payment needs its reversal time and journal");
+    if (
+      !payment.reversedAt ||
+      Boolean(payment.journalEntryId) !== Boolean(payment.reversalJournalEntryId)
+    ) {
+      throw new Error("A reversed payment needs a reversal time and matching journal evidence");
     }
     const updated = await getPrismaClient(this.prisma, tx).billPayment.updateMany({
       where: { id: payment.id, tenantId, vendorBillId: payment.vendorBillId, reversedAt: null },
       data: {
         reversedAt: payment.reversedAt,
-        reversalJournalEntryId: payment.reversalJournalEntryId,
+        reversalJournalEntryId: payment.reversalJournalEntryId ?? null,
         reversalReason: payment.reversalReason ?? null,
       },
     });

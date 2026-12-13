@@ -16,12 +16,17 @@ import { VENDOR_BILL_DOCUMENTS, type VendorBillDocumentsPort } from "../document
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { WorkspacesModule } from "../workspaces";
+import { TenantEntitlementService } from "../platform/public";
+import { PromptModule } from "../../shared/prompts/prompt.module";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
 import { InvoiceEmailController } from "./adapters/http/invoice-email.controller";
 import { InvoiceEmailWebhookController } from "./adapters/http/invoice-email-webhook.controller";
 import { InvoiceEmailIntake } from "./application/invoice-email-intake";
+import { VendorBillSuggestionsService } from "./application/vendor-bill-suggestions";
 import { InvoiceEmailSettingsAdapter } from "./infrastructure/adapters/invoice-email-settings.adapter";
 import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { PrismaPurchaseOrderRepository } from "./infrastructure/adapters/prisma-purchase-order-repository.adapter";
+import { VendorBillAiReader } from "./infrastructure/adapters/vendor-bill-ai-reader";
 import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attachment.adapter";
 
 @Module({
@@ -32,12 +37,43 @@ import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attac
     PlatformModule,
     DocumentsModule,
     WorkspacesModule,
+    PromptModule,
   ],
   controllers: [InvoiceEmailController, InvoiceEmailWebhookController],
   providers: [
     PrismaVendorBillRepository,
+    PrismaPurchaseOrderRepository,
+    VendorBillAiReader,
     InvoiceEmailSettingsAdapter,
     ResendAttachmentAdapter,
+    {
+      provide: VendorBillSuggestionsService,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        orders: PrismaPurchaseOrderRepository,
+        documents: VendorBillDocumentsPort,
+        reader: VendorBillAiReader,
+        entitlements: TenantEntitlementService,
+        audit: AuditPort
+      ) =>
+        new VendorBillSuggestionsService({
+          bills,
+          orders,
+          documents,
+          reader,
+          audit,
+          assistantEnabled: async (id) =>
+            (await entitlements.getTenantEntitlement(id)).isAppEnabled("ai-copilot"),
+        }),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaPurchaseOrderRepository,
+        VENDOR_BILL_DOCUMENTS,
+        VendorBillAiReader,
+        TenantEntitlementService,
+        AUDIT_PORT,
+      ],
+    },
     {
       provide: InvoiceEmailIntake,
       useFactory: (

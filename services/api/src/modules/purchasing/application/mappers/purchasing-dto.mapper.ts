@@ -97,6 +97,7 @@ export const toVendorBillDto = (bill: VendorBillAggregate): VendorBillDto => ({
     .map((payment) => payment.journalEntryId)
     .filter((value): value is string => Boolean(value)),
   payments: bill.payments.length ? bill.payments.map(toBillPaymentDto) : undefined,
+  allowsExternalSettlement: bill.allowsExternalSettlement || undefined,
   possibleDuplicateOfBillId: bill.possibleDuplicateOfBillId ?? undefined,
   duplicateScore: bill.duplicateScore ?? undefined,
 });

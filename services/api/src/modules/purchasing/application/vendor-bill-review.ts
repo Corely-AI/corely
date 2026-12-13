@@ -3,6 +3,7 @@ import {
   ApprovalPolicyStepSchema,
   ApprovalRulesSchema,
   VendorBillReviewSchema,
+  type ExternalBillSchedule,
   type ExternalBillScheduleCommand,
   type VendorBillReview,
   type VendorBillReviewCommand,
@@ -42,7 +43,7 @@ const policySpec = z.object({
 });
 const replaySchema = z.object({ fingerprint: z.string(), result: VendorBillReviewSchema });
 const reviewable = ["APPROVED", "POSTED", "PARTIALLY_PAID"] as const;
-type Actor = WorkspaceScope & { userId: string };
+type Actor = WorkspaceScope & { userId: string; canManage?: boolean };
 
 export class VendorBillReviewService {
   constructor(
@@ -134,6 +135,7 @@ export class VendorBillReviewService {
         let reviewer: string;
         let submissionId: string;
         let appliedPolicy: string;
+        let managerWithdrawal = false;
         if (input.action === "SUBMIT") {
           if (!policyId || pending) {
             throw new ConflictError(
@@ -161,7 +163,17 @@ export class VendorBillReviewService {
           submissionId = pending.submissionId;
           if (input.action === "WITHDRAW") {
             if (scope.userId !== pending.userId && scope.userId !== reviewer) {
-              throw new ForbiddenError("Only the submitter or reviewer can withdraw a bill review");
+              if (!scope.canManage) {
+                throw new ForbiddenError(
+                  "Only the submitter, reviewer or a workspace manager can withdraw a bill review"
+                );
+              }
+              if (!input.reason) {
+                throw new ValidationError(
+                  "Enter a reason for withdrawing on behalf of the submitter"
+                );
+              }
+              managerWithdrawal = true;
             }
           } else {
             if (
@@ -207,7 +219,8 @@ export class VendorBillReviewService {
             submissionId,
             revision: input.billRevision,
           },
-          tx
+          tx,
+          managerWithdrawal ? { withdrawnByManager: "true", reason: input.reason ?? "" } : undefined
         );
       }
     );
@@ -226,19 +239,35 @@ export class VendorBillReviewService {
             "Only approved bills with an outstanding balance can be scheduled"
           );
         }
+        const previous = record.schedule;
+        const currentRevision = previous ? scheduleRevision(previous) : null;
+        if ((input.expectedScheduleRevision ?? null) !== currentRevision) {
+          throw new ConflictError("The scheduled payment changed. Reopen the form to update it.");
+        }
         if (
-          record.schedule?.scheduledDate === input.scheduledDate &&
-          record.schedule.evidenceRef === input.evidenceRef
+          previous?.scheduledDate === input.scheduledDate &&
+          previous.evidenceRef === input.evidenceRef
         ) {
           return;
         }
-        record.schedule = { scheduledDate: input.scheduledDate, evidenceRef: input.evidenceRef };
+        const revision = randomUUID();
+        record.schedule = {
+          scheduledDate: input.scheduledDate,
+          evidenceRef: input.evidenceRef,
+          revision,
+        };
         await this.audit(
           scope,
           id,
           "scheduled-externally",
           { workspaceId: scope.workspaceId, scheduledDate: input.scheduledDate },
-          tx
+          tx,
+          {
+            previousScheduledDate: previous?.scheduledDate ?? "",
+            previousEvidenceRef: previous?.evidenceRef ?? "",
+            evidenceRef: input.evidenceRef,
+            scheduleRevision: revision,
+          }
         );
       }
     );
@@ -365,7 +394,8 @@ export class VendorBillReviewService {
     id: string,
     kind: string,
     metadata: Record<string, string>,
-    tx: TransactionContext
+    tx: TransactionContext,
+    auditDetails?: Record<string, string>
   ) {
     await this.deps.audit.log(
       {
@@ -374,7 +404,7 @@ export class VendorBillReviewService {
         action: `purchasing.bill.${kind}`,
         entityType: "VendorBill",
         entityId: id,
-        metadata,
+        metadata: { ...metadata, ...auditDetails },
       },
       tx
     );
@@ -399,6 +429,7 @@ export class VendorBillReviewService {
     const actions: VendorBillReview["actions"] = [];
     const latest = record.history.at(-1);
     const billRevision = bill.updatedAt.toISOString();
+    let managerWithdrawal = false;
     if (canWrite && bill.status === "DRAFT" && bill.workspaceId === scope.workspaceId) {
       if (latest?.action === "SUBMIT") {
         if (latest.reviewerUserId === scope.userId && latest.billRevision === billRevision) {
@@ -406,6 +437,9 @@ export class VendorBillReviewService {
         }
         if (latest.userId === scope.userId || latest.reviewerUserId === scope.userId) {
           actions.push("WITHDRAW");
+        } else if (scope.canManage) {
+          actions.push("WITHDRAW");
+          managerWithdrawal = true;
         }
       } else if (policyId) {
         actions.push("SUBMIT");
@@ -416,7 +450,10 @@ export class VendorBillReviewService {
       routePolicyId: policyId,
       actions,
       history: record.history,
-      externalSchedule: record.schedule,
+      managerWithdrawal,
+      externalSchedule: record.schedule
+        ? { ...record.schedule, revision: scheduleRevision(record.schedule) }
+        : null,
       mayRecordSchedule: canWrite && bill.workspaceId === scope.workspaceId && maySchedule(bill),
       settlement:
         bill.status === "VOID"
@@ -433,6 +470,15 @@ export class VendorBillReviewService {
       accounted: Boolean(bill.postedJournalEntryId) && bill.status !== "VOID",
     };
   }
+}
+
+function scheduleRevision(schedule: ExternalBillSchedule) {
+  return (
+    schedule.revision ??
+    createHash("sha256")
+      .update(JSON.stringify([schedule.scheduledDate, schedule.evidenceRef]))
+      .digest("hex")
+  );
 }
 
 function maySchedule(bill: VendorBillAggregate) {

@@ -107,8 +107,14 @@ export class VendorBillReviewController {
     if (!userId || !tenantId || !workspaceId) {
       throw new ForbiddenException("Workspace access denied");
     }
-    await this.workspaces.execute({ userId, tenantId, workspaceId, tenantAdminRoleId, manage });
-    return { userId, tenantId, workspaceId };
+    const workspace = await this.workspaces.execute({
+      userId,
+      tenantId,
+      workspaceId,
+      tenantAdminRoleId,
+      manage,
+    });
+    return { userId, tenantId, workspaceId, canManage: workspace.canManage };
   }
 
   private async call<T>(action: () => Promise<T>) {
