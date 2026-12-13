@@ -57,7 +57,7 @@ export function normalizeBillSuggestion(field: Field, value: string) {
     return /^[A-Z]{3}$/.test(cleaned) ? cleaned : null;
   }
   if (field === "reportedTotal") {
-    return /^[\d.,'   ]{1,40}$/u.test(cleaned) && /\d/.test(cleaned) ? cleaned : null;
+    return /^[\d.,'\u00a0\u202f ]{1,40}$/u.test(cleaned) && /\d/.test(cleaned) ? cleaned : null;
   }
   return cleaned;
 }
