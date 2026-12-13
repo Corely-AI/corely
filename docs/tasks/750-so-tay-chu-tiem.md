@@ -52,3 +52,13 @@ Landing lint, typecheck, both builds, architecture checks, 13 offline SEO checks
 - [German homepage preferences reopened at 1366 × 768](750-assets/posthog-home-de-desktop.jpg)
 
 The full workspace unit run recorded 2,531 passes, 7 skips and the same five failures previously reproduced on `development` in support reply drafting, AI receipt reading and vendor bill reading.
+
+### Privacy review
+
+The consent prompt now links straight to the analytics disclosure in English, German and Vietnamese. On the React landing pages, visitors open preferences themselves, so the disclosure can be read with the panel closed. The notice describes the event fields, browser storage, withdrawal and the project’s retention schedule.
+
+The empty [Corely Landing EU project](https://eu.posthog.com/project/398500/settings/project-product-analytics#project-events-retention) moved from the one-year organization default to three months. PostHog reported zero events eligible for deletion and showed IP discard enabled. The project’s Legal documents page showed no generated DPA. Before activation, confirm the controller details and verify a signed DPA with the owner. The review used the SDK only with intercepted synthetic events.
+
+Landing builds, typecheck, lint, architecture, 13 SEO checks, 21 landing unit tests and 8 CMS client unit tests passed. The Docker-hosted builds passed 37 Chromium landing tests, 8 Firefox handbook tests and 12 Chromium analytics tests. The analytics suite checks that the privacy link works with a keyboard and can be opened in all three languages before a choice or any SDK load.
+
+- [Vietnamese analytics disclosure at 390 × 844](750-assets/posthog-privacy-vi-phone.jpg)

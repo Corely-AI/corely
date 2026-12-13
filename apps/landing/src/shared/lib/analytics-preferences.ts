@@ -8,18 +8,25 @@ import "./analytics-preferences.css";
 
 type Translator = (source: string) => string;
 
-export function mountAnalyticsPreferences() {
+export const officeAnalyticsNoticeId = "office-analytics";
+
+export function officeAnalyticsNoticeLocale(locale: string | null) {
+  return locale === "de" || locale === "vi" ? locale : "en";
+}
+
+export function mountAnalyticsPreferences({ promptBeforeChoice = true } = {}) {
   if (!analyticsAvailable()) {
     return;
   }
 
   const dock = document.createElement("aside");
   dock.className = "analytics-preferences";
+  dock.lang = "en";
   dock.innerHTML = `
     <button class="analytics-settings" type="button" aria-controls="analytics-choices" aria-expanded="false"></button>
     <section id="analytics-choices" class="analytics-choices" aria-labelledby="analytics-title" hidden>
       <h2 id="analytics-title" tabindex="-1"></h2>
-      <p class="analytics-explanation"></p>
+      <p><span class="analytics-explanation"></span> <a class="analytics-privacy"></a></p>
       <div class="analytics-actions">
         <button type="button" data-choice="declined"></button>
         <button type="button" data-choice="accepted"></button>
@@ -30,9 +37,10 @@ export function mountAnalyticsPreferences() {
   const panel = dock.querySelector<HTMLElement>(".analytics-choices");
   const title = dock.querySelector<HTMLElement>("#analytics-title");
   const explanation = dock.querySelector<HTMLElement>(".analytics-explanation");
+  const privacy = dock.querySelector<HTMLAnchorElement>(".analytics-privacy");
   const decline = dock.querySelector<HTMLButtonElement>('[data-choice="declined"]');
   const accept = dock.querySelector<HTMLButtonElement>('[data-choice="accepted"]');
-  if (!settings || !panel || !title || !explanation || !decline || !accept) {
+  if (!settings || !panel || !title || !explanation || !privacy || !decline || !accept) {
     return;
   }
   document.body.append(dock);
@@ -48,8 +56,12 @@ export function mountAnalyticsPreferences() {
     settings.textContent = translate("Analytics preferences");
     title.textContent = translate("Optional analytics");
     explanation.textContent = translate(
-      "Allow Corely to measure Office visits and link clicks with PostHog EU. You can change your choice anytime."
+      "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime."
     );
+    const noticeLocale = officeAnalyticsNoticeLocale(dock.lang);
+    const query = noticeLocale === "en" ? "" : `?lang=${noticeLocale}`;
+    privacy.href = `/privacy${query}#${officeAnalyticsNoticeId}`;
+    privacy.textContent = translate("Privacy");
     decline.textContent = translate("Decline analytics");
     accept.textContent = translate("Allow analytics");
     const choice = getAnalyticsChoice();
@@ -77,17 +89,18 @@ export function mountAnalyticsPreferences() {
     });
   }
 
-  setOpen(!getAnalyticsChoice());
+  setOpen(promptBeforeChoice && !getAnalyticsChoice());
   renderCopy();
   onAnalyticsChoice(() => {
     if (!document.activeElement?.closest("#analytics-choices")) {
-      setOpen(!getAnalyticsChoice());
+      setOpen(promptBeforeChoice && !getAnalyticsChoice());
     }
     renderCopy();
   });
 
-  return (next: Translator) => {
+  return (next: Translator, locale = document.documentElement.lang) => {
     translate = next;
+    dock.lang = locale;
     renderCopy();
   };
 }

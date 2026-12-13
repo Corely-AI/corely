@@ -314,7 +314,7 @@
   "See how it works": "Nasıl işlediğini görün (İngilizce)",
   "Analytics preferences": "Analitik tercihleri",
   "Optional analytics": "İsteğe bağlı analitik",
-  "Allow Corely to measure Office visits and link clicks with PostHog EU. You can change your choice anytime.": "Corely’nin PostHog EU ile Corely Office ziyaretlerini ve bağlantı tıklamalarını ölçmesine izin verin. Tercihinizi istediğiniz zaman değiştirebilirsiniz.",
+  "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime.": "İzin verirseniz Corely, Corely Office görüntülemelerini ve bağlantı tıklamalarını ölçmek için PostHog EU kullanır. Her iki durumda da siteyi kullanabilir ve tercihinizi istediğiniz zaman değiştirebilirsiniz.",
   "Decline analytics": "Analitiği reddet",
   "Allow analytics": "Analitiğe izin ver"
 }

@@ -343,12 +343,69 @@ test("missing project key and pages without Office placement do not load the SDK
   await expect(page.locator(".analytics-preferences")).toHaveCount(0);
   await clickContact(page, '[data-office-track="office_email_click"]');
   await page.goto("/privacy");
+  await page.getByRole("button", { name: settings }).click();
   await page.getByRole("button", { name: "Allow analytics" }).click();
   await page.goto("/vi/so-tay");
   await expect(page.getByRole("button", { name: "Cài đặt phân tích" })).toBeVisible();
   expect(traffic.requests).toEqual([]);
   expect(traffic.sdkChunks).toEqual([]);
 });
+
+const privacyJourneys = [
+  {
+    locale: "en",
+    office: "/office",
+    link: "Privacy",
+    notice: "Optional Corely Office analytics",
+    preferencesLabel: "Analytics preferences",
+    decline: "Decline analytics",
+  },
+  {
+    locale: "de",
+    office: "/de/corely-office",
+    link: "Privatsphäre",
+    notice: "Optionale Webanalyse für Corely Office",
+    preferencesLabel: "Analytics-Einstellungen",
+    decline: "Analyse ablehnen",
+  },
+  {
+    locale: "vi",
+    office: "/vi/corely-office",
+    link: "Quyền riêng tư",
+    notice: "Phân tích tùy chọn cho Corely Office",
+    preferencesLabel: "Cài đặt phân tích",
+    decline: "Từ chối phân tích",
+  },
+] as const;
+
+for (const { locale, office, link, notice, preferencesLabel, decline } of privacyJourneys) {
+  test(`${locale} visitors can read the analytics privacy details before deciding`, async ({
+    page,
+    traffic,
+  }) => {
+    if (locale === "vi") {
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    await page.goto(office);
+    const preferences = page.locator(".analytics-preferences");
+    const privacyLink = preferences.getByRole("link", { name: link, exact: true });
+    await expect(privacyLink).toBeVisible();
+    await privacyLink.press("Enter");
+    const search = locale === "en" ? "" : `?lang=${locale}`;
+    await expect(page).toHaveURL(new URL(`/privacy${search}#office-analytics`, page.url()).href);
+    await expect(page.getByRole("heading", { name: notice })).toBeFocused();
+    const reopen = preferences.getByRole("button", { name: preferencesLabel });
+    await expect(reopen).toHaveAttribute("aria-expanded", "false");
+    if (locale === "vi") {
+      await capture(page, "posthog-privacy-vi-phone.jpg");
+    }
+    await reopen.press("Enter");
+    await expect(preferences.getByRole("button", { name: decline })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), consentKey)).toBeNull();
+    expect(traffic.sdkChunks).toEqual([]);
+    expect(traffic.requests).toEqual([]);
+  });
+}
 
 test("localized preference controls work with keyboard and fit a narrow viewport", async ({
   page,

@@ -36,6 +36,11 @@
   color: inherit;
 }
 
+.analytics-privacy {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .analytics-actions {
   display: flex;
   flex-wrap: wrap;

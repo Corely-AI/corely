@@ -1,7 +1,26 @@
+import { useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
 import { Container } from "@/shared/components/Container";
+import {
+  officeAnalyticsNoticeId,
+  officeAnalyticsNoticeLocale,
+} from "@/shared/lib/analytics-preferences";
+import { officeAnalyticsCopy } from "../office-analytics-copy";
 
 export function PrivacyPage() {
+  const { hash, search } = useLocation();
+  const analyticsLocale = officeAnalyticsNoticeLocale(new URLSearchParams(search).get("lang"));
+  const analytics = officeAnalyticsCopy[analyticsLocale];
+  const analyticsHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (hash === `#${officeAnalyticsNoticeId}`) {
+      analyticsHeading.current?.focus({ preventScroll: true });
+      analyticsHeading.current?.scrollIntoView({ block: "start" });
+    }
+  }, [hash]);
+
   return (
     <>
       <Seo
@@ -34,21 +53,37 @@ export function PrivacyPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-xl font-semibold">Website hosting and analytics</h2>
+              <h2 className="text-xl font-semibold">Website hosting</h2>
               <p className="text-body text-muted-foreground">
                 Our hosting provider may log technical details such as your IP address, browser, and
                 requested page to deliver the site, troubleshoot problems, and prevent abuse.
               </p>
               <p className="text-body text-muted-foreground">
-                When optional analytics is available and you allow it, Corely measures Office visits
-                and link clicks with PostHog EU. A random tab identifier relates those events within
-                the same tab. Your browser saves your choice. You can change or withdraw it under
-                Analytics preferences.
-              </p>
-              <p className="text-body text-muted-foreground">
                 The site requests fonts from Google Fonts. External sites such as GitHub handle
                 information under their own privacy policies.
               </p>
+            </section>
+
+            <section className="space-y-2" lang={analyticsLocale}>
+              <h2
+                className="scroll-mt-24 text-xl font-semibold"
+                id={officeAnalyticsNoticeId}
+                ref={analyticsHeading}
+                tabIndex={-1}
+              >
+                {analytics.heading}
+              </h2>
+              {[
+                analytics.purpose,
+                analytics.data,
+                analytics.retention,
+                analytics.choice,
+                analytics.basis,
+              ].map((paragraph) => (
+                <p className="text-body text-muted-foreground" key={paragraph}>
+                  {paragraph}
+                </p>
+              ))}
             </section>
 
             <section className="space-y-2">
