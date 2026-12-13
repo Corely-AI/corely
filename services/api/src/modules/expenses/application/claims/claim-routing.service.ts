@@ -42,6 +42,22 @@ export class ClaimRoutingService {
     facts: ClaimFacts,
     tx: TransactionContext
   ): Promise<{ approval: ClaimApproval; limitCents: number | null }> {
+    const routed = await this.findRoute(scope, claimantUserId, facts, tx);
+    if (routed) {
+      return routed;
+    }
+    throw new ConflictException({
+      code: ExpenseClaimRoutingMissingCode,
+      message: "No reviewer is available for this claim. Your draft is still saved.",
+    });
+  }
+
+  async findRoute(
+    scope: ClaimScope,
+    claimantUserId: string,
+    facts: ClaimFacts,
+    tx: TransactionContext
+  ) {
     const settings = await this.repo.settings(scope, tx);
     if (settings) {
       const byAmount = [...settings.thresholds].sort((a, b) => b.amountCents - a.amountCents);
@@ -62,10 +78,7 @@ export class ClaimRoutingService {
         break;
       }
     }
-    throw new ConflictException({
-      code: ExpenseClaimRoutingMissingCode,
-      message: "No reviewer is available for this claim. Your draft is still saved.",
-    });
+    return null;
   }
 
   /** The reviewer and rules of one route, or null when the policy is missing or inactive. */

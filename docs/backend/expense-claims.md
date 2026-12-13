@@ -62,7 +62,10 @@ Reviewers are configured at `/expenses/claims/settings` (`GET` and `PUT
 
 Each route is an approval policy with the reserved key prefix `approval.expense-claim.`; the generic
 approval and workflow APIs neither show nor change these policies. Saving the settings keeps the
-policies of unchanged routes. Claims already under review stay with the reviewer they were sent to.
+policies of unchanged routes. Claims already under review stay with the reviewer they were sent to. Saving
+settings also routes earlier submitted claims without an assignee when an eligible reviewer is
+available. Their submitted facts and receipts are preserved, and any missing-receipt reason still
+requires reviewer acknowledgment. New spending limits apply to new submissions.
 
 Submission fails with `EXPENSE_CLAIM_ROUTING_MISSING` and the draft stays saved when no route
 matches, when the reviewer no longer has the review permission, or when a claimant who would review
@@ -167,8 +170,9 @@ Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
 - Outbox events `expenses.claim.submitted|recalled|withdrawn|approved|returned|rejected|reopened|reimbursement-recorded|reimbursement-voided`
   and `expenses.claim-export.created` are
   acknowledged, but nothing reacts to them yet, so nobody is notified.
-- Files are uploaded before the lock is taken. If the command then fails, the unregistered upload
-  is not linked to any claim.
+- A receipt upload is staged after key validation and registered with the claim update. If the
+  update fails or replays an earlier attachment, the service checks registration before removing
+  the unused upload.
 
 ## Known limits
 

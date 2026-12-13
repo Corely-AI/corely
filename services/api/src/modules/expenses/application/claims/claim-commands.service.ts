@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
+import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { ExpenseClaimEventTypeSchema, type ExpenseClaim } from "@corely/contracts";
 import {
@@ -13,7 +13,7 @@ import { StaffOperationsLookup } from "../../../people/public";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
-import { toHttpError } from "./claim-errors";
+import { requireClaimIdempotencyKey, toHttpError } from "./claim-errors";
 import { ExpenseClaimRepository } from "./claim-repository.port";
 import { projectClaim } from "./claim-views";
 
@@ -46,10 +46,8 @@ const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(va
 
 /** Who sent which command, so a retry can be told apart from a reused key. */
 export function commandIdentity(userId: string, key: string | undefined, input: unknown) {
-  if (!key || !/^[\w-]{1,160}$/.test(key)) {
-    throw new BadRequestException("A valid Idempotency-Key is required");
-  }
-  return { key: digest([userId, key]), fingerprint: digest(input) };
+  const idempotencyKey = requireClaimIdempotencyKey(key);
+  return { key: digest([userId, idempotencyKey]), fingerprint: digest(input) };
 }
 
 @Injectable()

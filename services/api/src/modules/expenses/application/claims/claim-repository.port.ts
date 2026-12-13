@@ -50,6 +50,10 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     filter: ClaimListFilter
   ): Promise<{ items: ExpenseClaimRecord[]; total: number }>;
+  abstract unassignedSubmissions(
+    scope: ClaimScope,
+    tx: TransactionContext
+  ): Promise<ExpenseClaimRecord[]>;
   abstract replay(
     scope: ClaimScope,
     key: string,

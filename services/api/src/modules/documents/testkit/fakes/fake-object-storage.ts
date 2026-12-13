@@ -50,6 +50,14 @@ export class FakeObjectStoragePort implements ObjectStoragePort {
     return { exists: true, sizeBytes: stored.bytes.length, contentType: stored.contentType };
   }
 
+  async deleteObjectsByPrefix({ prefix }: { tenantId: string; prefix: string }): Promise<void> {
+    for (const key of this.objects.keys()) {
+      if (key.startsWith(prefix)) {
+        this.objects.delete(key);
+      }
+    }
+  }
+
   async putObject(args: {
     tenantId: string;
     objectKey: string;
