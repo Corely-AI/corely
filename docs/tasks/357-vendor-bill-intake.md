@@ -17,6 +17,9 @@ workspace and registers its private original and audit record in the bill transa
 draft form records the supplier, bill number, dates, currency and lines. A draft can be corrected
 before approval, with invoice identifiers and totals in the audit history.
 
+Upload and replay require Purchasing read and write access. The upload checks PDF
+structure and decodes JPEG and PNG originals before creating the draft.
+
 The [intake guide](../backend/incoming-invoice-email.md) describes the supported file types and limits.
 Structured support covers UTF-8 UBL Invoice and CII XML originals. Extraction, approval routing and
 the accountant handoff are tracked by #358, #359 and #360. This change requires no migration.
@@ -28,6 +31,8 @@ the accountant handoff are tracked by #358, #359 and #360. This change requires 
   with `INVOICE_EMAIL_TEST_DATABASE_URL` pointed at that database. Both tests passed. They cover
   email retry and draft approval, malformed uploads, duplicate upload concurrency, private original
   registration, workspace isolation and audited draft edits. Object storage uses the existing fake.
+- The review follow-up reran intake on disposable PostgreSQL and added three
+  checks for complete and truncated PDF, JPEG and PNG originals. All five tests passed.
 - API and Backoffice type checks and `pnpm arch:check` passed. Scoped ESLint reported no errors.
 - The Docker API image built successfully. For the smoke test, installed the existing locked
   `@corely/storage` dependencies in the disposable container because the base Dockerfile omits
