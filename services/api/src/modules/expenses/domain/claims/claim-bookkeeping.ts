@@ -60,7 +60,8 @@ export function recordReimbursement(
   now: string
 ): ExpenseClaimRecord {
   assertNotOwn(claim, bookkeeper);
-  if (claim.status !== "APPROVED") {
+  const submission = lastSubmission(claim);
+  if (claim.status !== "APPROVED" || !submission) {
     throw new ClaimRuleError("not_approved");
   }
   if (isFutureDate(evidence.paidOn, now)) {
@@ -86,7 +87,14 @@ export function recordReimbursement(
     ...advance(claim, now),
     reimbursements: [
       ...claim.reimbursements,
-      { ...evidence, currency, recordedAt: now, recordedByName: bookkeeper.name, voided: null },
+      {
+        ...evidence,
+        submissionNumber: submission.number,
+        currency,
+        recordedAt: now,
+        recordedByName: bookkeeper.name,
+        voided: null,
+      },
     ],
   };
 }

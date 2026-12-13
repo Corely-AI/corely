@@ -153,6 +153,8 @@ export const ExpenseClaimEventSchema = z.object({
 /** Evidence of a payment made outside Corely. Recording it moves no money. */
 export const ExpenseClaimReimbursementSchema = z.object({
   id: z.string().uuid(),
+  /** The approved submission this payment covered when it was recorded. */
+  submissionNumber: z.number().int().positive().optional(),
   amountCents: ExpenseClaimAmountSchema,
   currency: z.string(),
   paidOn: localDateSchema,

@@ -315,6 +315,19 @@ describe.skipIf(!claimDatabase)("expense claim bookkeeping on PostgreSQL", () =>
     ]);
   });
 
+  it("keeps a payment on its original approved submission even if a correction is exported first", async () => {
+    const original = await approved({ amountCents: 10_000, merchant: "Original Rail" });
+    const paid = await pay(original, 4000);
+    expect(paid.bookkeeping?.reimbursements[0].submissionNumber).toBe(1);
+
+    await correct(paid, { merchant: "Corrected Rail" });
+    const batch = await exportAll();
+    expect(batch.lines).toMatchObject([
+      { type: "CLAIM", submissionNumber: 2, merchant: "Corrected Rail" },
+      { type: "REIMBURSEMENT", submissionNumber: 1, merchant: "Original Rail", amountCents: 4000 },
+    ]);
+  });
+
   it("shows when a correction leaves the claim below what was paid", async () => {
     const claim = await approved({ amountCents: 10_000 });
     await pay(claim, 10_000);

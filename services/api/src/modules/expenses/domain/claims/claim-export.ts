@@ -20,10 +20,19 @@ function approvalOf(claim: ExpenseClaimRecord, submission: ExpenseClaimSubmissio
   return approval?.action === "APPROVE" ? approval : undefined;
 }
 
-/** The newest approved submission. A correction under review does not describe a payment yet. */
-function approvedSubmission(claim: ExpenseClaimRecord): ExpenseClaimSubmission {
-  const approved = claim.submissions.filter((submission) => approvalOf(claim, submission));
-  return approved[approved.length - 1] ?? claim.submissions[claim.submissions.length - 1];
+/** Legacy payments have no submission number. Use the approval history at payment recording. */
+function paymentSubmission(claim: ExpenseClaimRecord, payment: ExpenseClaimReimbursement) {
+  const recorded = claim.submissions.find(({ number }) => number === payment.submissionNumber);
+  if (recorded) {
+    return recorded;
+  }
+  const paidAt = Date.parse(payment.recordedAt);
+  return (
+    claim.submissions.findLast((submission) => {
+      const approval = approvalOf(claim, submission);
+      return approval && Date.parse(approval.at) <= paidAt;
+    }) ?? claim.submissions[0]
+  );
 }
 
 function claimLine(
@@ -98,10 +107,10 @@ export function pendingExportLines(claim: ExpenseClaimRecord): LineDraft[] {
       (line) => line.type === "REIMBURSEMENT" && line.reimbursementId === paid.id
     );
     if (!before && !paid.voided) {
-      lines.push(reimbursementLine(claim, paid, approvedSubmission(claim), {}));
+      lines.push(reimbursementLine(claim, paid, paymentSubmission(claim, paid), {}));
     } else if (before && paid.voided && !isReversed(claim, before)) {
       // Repeats the line it takes back, even if a correction was approved in between.
-      const original = submissionOf(before.submissionNumber) ?? approvedSubmission(claim);
+      const original = submissionOf(before.submissionNumber) ?? paymentSubmission(claim, paid);
       lines.push(
         reimbursementLine(claim, paid, original, {
           type: "REIMBURSEMENT_REVERSAL",
