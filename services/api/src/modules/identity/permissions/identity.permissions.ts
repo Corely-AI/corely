@@ -79,6 +79,25 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "helpdesk",
+    label: "Helpdesk",
+    permissions: [
+      { key: "helpdesk.own.read", group: "helpdesk", label: "Read own support tickets" },
+      {
+        key: "helpdesk.own.submit",
+        group: "helpdesk",
+        label: "Submit support tickets and reply to own tickets",
+      },
+      // The queue shows every employee's tickets and internal notes: grant explicitly.
+      {
+        key: "helpdesk.queue.manage",
+        group: "helpdesk",
+        label: "Work the support queue, internal notes and response targets",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "documents",
     label: "Restricted document access",
     permissions: [

@@ -3,8 +3,12 @@ import { type ObjectStoragePort, type SignedDownload, type SignedUpload } from "
 type StoredObject = { key: string; contentType: string; bytes: Buffer };
 
 export class FakeObjectStoragePort implements ObjectStoragePort {
-  getObject(args: { tenantId: string; objectKey: string }): Promise<Buffer> {
-    throw new Error("Method not implemented.");
+  async getObject(args: { tenantId: string; objectKey: string }): Promise<Buffer> {
+    const stored = this.objects.get(args.objectKey);
+    if (!stored) {
+      throw new Error("Object not found");
+    }
+    return stored.bytes;
   }
   bucketName = "fake-bucket";
   objects = new Map<string, StoredObject>();

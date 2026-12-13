@@ -101,6 +101,11 @@ Backend specific documentation.
 - [Clockify import and corrections verification](./tasks/340-time-import-corrections.md)
 - [Working-time period review and export verification](./tasks/341-time-period-export.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
+- [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
+- [Claim review routing verification](./tasks/343-claim-review-routing.md)
+- [Claim reimbursement and export verification](./tasks/344-claim-reimbursement-export.md)
+- [Receipt reading and duplicate hints verification](./tasks/345-receipt-extraction-duplicates.md)
 - [Business expense API access](./backend/expense-api-access.md) — sign-in, permissions, workspace scope and emailed receipt rules
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, assignment, expense submission, and Resend setup
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
@@ -118,6 +123,8 @@ Backend specific documentation.
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
 - [Shifts roster model](./backend/shifts.md) — versioned roster periods, templates, immutable publications, coverage requirements and conflict-checked assignment, change notifications, own schedule, the published-shifts booking policy, and open-shift claims and manager-reviewed swaps through Requests (disabled by default; demand not validated)
 - [Assets equipment register](./backend/assets.md) — equipment identity, identifiers, condition, location, warranty dates, private documents and change history (disabled by default; demand not validated)
+- [Helpdesk](./backend/helpdesk.md) — one internal IT support queue on the Issues owner: intake, requester-safe view, internal notes, first-response target, queue report and reply drafts from published Knowledge (disabled by default; demand not validated)
+- [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)
 - [Central SSO login and callbacks](./backend/sso.md) — passwordless email codes, password fallback, registered handoffs and isolated verification
@@ -238,7 +245,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — packaging, browser sign-in, workspace selection, and CRM CSV imports.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, and CRM CSV imports.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)
