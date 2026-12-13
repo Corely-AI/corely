@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto";
 import {
   type ApprovalPolicyInput,
   ApprovalPolicyInputSchema,
+  type ApprovalRules,
+  ExpenseClaimApprovalKeyPrefix,
+  isReviewerRoutingPolicyKey,
   OperationalRequestApprovalKeyPrefix,
   type OperationalRequestKind,
   WorkflowDefinitionStatusSchema,
@@ -29,8 +32,8 @@ export class ApprovalPolicyService {
     const key = input.key.startsWith(APPROVAL_KEY_PREFIX)
       ? input.key
       : `${APPROVAL_KEY_PREFIX}${input.key}`;
-    if (key.startsWith(OperationalRequestApprovalKeyPrefix)) {
-      throw new BadRequestException("Use workspace request routing to configure this policy");
+    if (isReviewerRoutingPolicyKey(key)) {
+      throw new BadRequestException("Use the workspace reviewer settings to configure this policy");
     }
     return this.persistPolicy(tenantId, input, createdBy);
   }
@@ -48,6 +51,26 @@ export class ApprovalPolicyService {
         key: `${OperationalRequestApprovalKeyPrefix}${randomUUID()}`,
         name: `Operational request reviewer: ${kind}`,
         steps: [{ name: "Review request", assigneeUserId: reviewerUserId }],
+      },
+      createdBy,
+      tx
+    );
+  }
+
+  /** One claim review route. Its rules decide which claims the reviewer receives. */
+  createClaimReviewPolicy(
+    tenantId: string,
+    route: { name: string; reviewerUserId: string; rules: ApprovalRules },
+    createdBy: string,
+    tx: TransactionContext
+  ) {
+    return this.persistPolicy(
+      tenantId,
+      {
+        key: `${ExpenseClaimApprovalKeyPrefix}${randomUUID()}`,
+        name: route.name,
+        rules: route.rules,
+        steps: [{ name: "Review expense claim", assigneeUserId: route.reviewerUserId }],
       },
       createdBy,
       tx
@@ -109,12 +132,12 @@ export class ApprovalPolicyService {
       normalizedStatus,
       "APPROVAL"
     );
-    return policies.filter(({ key }) => !key.startsWith(OperationalRequestApprovalKeyPrefix));
+    return policies.filter(({ key }) => !isReviewerRoutingPolicyKey(key));
   }
 
-  async getPolicy(tenantId: string, id: string) {
-    const definition = await this.definitions.findById(tenantId, id);
-    if (!definition || definition.key.startsWith(OperationalRequestApprovalKeyPrefix)) {
+  async getPolicy(tenantId: string, id: string, tx?: TransactionContext) {
+    const definition = await this.definitions.findById(tenantId, id, tx);
+    if (!definition || isReviewerRoutingPolicyKey(definition.key)) {
       throw new NotFoundException("Approval policy not found");
     }
     return definition;
@@ -129,18 +152,31 @@ export class ApprovalPolicyService {
     return result;
   }
 
-  async findActiveOperationalReviewPolicy(tenantId: string, id: string, tx?: TransactionContext) {
+  findActiveOperationalReviewPolicy(tenantId: string, id: string, tx?: TransactionContext) {
+    return this.findActiveRoute(tenantId, id, OperationalRequestApprovalKeyPrefix, tx);
+  }
+
+  findActiveClaimReviewPolicy(tenantId: string, id: string, tx?: TransactionContext) {
+    return this.findActiveRoute(tenantId, id, ExpenseClaimApprovalKeyPrefix, tx);
+  }
+
+  private async findActiveRoute(
+    tenantId: string,
+    id: string,
+    keyPrefix: string,
+    tx?: TransactionContext
+  ) {
     const definition = await this.definitions.findById(tenantId, id, tx);
     return definition?.type === "APPROVAL" &&
       definition.status === "ACTIVE" &&
-      definition.key.startsWith(OperationalRequestApprovalKeyPrefix)
+      definition.key.startsWith(keyPrefix)
       ? definition
       : null;
   }
 
   async findActivePolicyByKey(tenantId: string, key: string) {
     const lookupKey = key.startsWith(APPROVAL_KEY_PREFIX) ? key : `${APPROVAL_KEY_PREFIX}${key}`;
-    return lookupKey.startsWith(OperationalRequestApprovalKeyPrefix)
+    return isReviewerRoutingPolicyKey(lookupKey)
       ? null
       : this.definitions.findActiveByKey(tenantId, lookupKey);
   }

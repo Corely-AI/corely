@@ -9,6 +9,8 @@ export const ListVendorBillsInputSchema = z.object({
   toDate: localDateSchema.optional(),
   dueFromDate: localDateSchema.optional(),
   dueToDate: localDateSchema.optional(),
+  payable: z.enum(["OUTSTANDING", "OVERDUE"]).optional(),
+  asOf: localDateSchema.optional(),
   search: z.string().optional(),
   cursor: z.string().optional(),
   pageSize: z.number().int().positive().max(100).optional(),

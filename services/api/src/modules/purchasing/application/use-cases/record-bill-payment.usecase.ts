@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   BaseUseCase,
   type Result,
@@ -42,7 +43,8 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<RecordBillPaymentOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
-    if (!ctx.userId) {
+    const userId = ctx.userId;
+    if (!userId) {
       return err(new ValidationError("userId is required"));
     }
 
@@ -53,6 +55,9 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     );
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
+    }
+    if (input.confirmedExternally) {
+      return ok(await this.recordExternalPayment(input, tenantId, ctx.workspaceId, userId));
     }
     const ledgerCtx =
       vendorBill.amountScale === 0 ? ctx : await purchasingLedgerContext(ctx, this.services);
@@ -121,25 +126,11 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       return err(new ValidationError("Bank account is required for payment posting"));
     }
 
-    const paymentDate = parseLocalDate(input.paymentDate);
     const now = this.services.clock.now();
-
-    const payment: BillPayment = {
-      id: this.services.idGenerator.newId(),
-      vendorBillId: vendorBill.id,
-      amountCents: input.amountCents,
-      currency: input.currency,
-      paymentDate,
-      method: input.method,
-      reference: input.reference ?? null,
-      notes: input.notes ?? null,
-      recordedAt: now,
-      recordedByUserId: ctx.userId,
-      journalEntryId: null,
-    };
+    const payment = this.paymentFrom(input, userId, now);
 
     const createInput: CreateJournalEntryInput = {
-      postingDate: paymentDate,
+      postingDate: payment.paymentDate,
       memo: `Payment for Vendor Bill ${vendorBill.billNumber ?? vendorBill.id}`,
       lines: [
         {
@@ -195,7 +186,10 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
           }
           return previous;
         }
-        if (bill.status !== "POSTED" && bill.status !== "PARTIALLY_PAID") {
+        if (
+          bill.status !== "POSTED" &&
+          (bill.status !== "PARTIALLY_PAID" || bill.allowsExternalSettlement)
+        ) {
           throw new ValidationError("Payments can only be recorded on posted vendor bills");
         }
         if (bill.totals.dueCents < payment.amountCents) {
@@ -247,5 +241,106 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     );
 
     return ok(result);
+  }
+
+  private paymentFrom(input: RecordBillPaymentInput, userId: string, now: Date): BillPayment {
+    return {
+      id: this.services.idGenerator.newId(),
+      vendorBillId: input.vendorBillId,
+      amountCents: input.amountCents,
+      currency: input.currency,
+      paymentDate: parseLocalDate(input.paymentDate),
+      method: input.method,
+      reference: input.reference ?? null,
+      notes: input.notes ?? null,
+      recordedAt: now,
+      recordedByUserId: userId,
+      journalEntryId: null,
+    };
+  }
+
+  private async recordExternalPayment(
+    input: RecordBillPaymentInput,
+    tenantId: string,
+    workspaceId: string | null | undefined,
+    userId: string
+  ) {
+    if (!workspaceId || !this.services.unitOfWork) {
+      throw new ConflictError("External settlement requires a workspace bill and a transaction");
+    }
+    const reference = input.reference?.trim();
+    const idempotencyKey = input.idempotencyKey?.trim();
+    if (!reference || reference.length > 150 || !idempotencyKey || idempotencyKey.length > 128) {
+      throw new ValidationError("Enter a confirmation reference and supply a payment request key");
+    }
+    if (input.bankAccountId) {
+      throw new ValidationError("An external payment uses a confirmation reference for evidence");
+    }
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify([
+          input.amountCents,
+          input.currency,
+          input.paymentDate,
+          input.method,
+          reference,
+          input.notes,
+        ])
+      )
+      .digest("hex");
+    return this.services.unitOfWork.withinTransaction(async (tx) => {
+      const bill = await this.services.billRepo.findByIdForUpdate(
+        tenantId,
+        input.vendorBillId,
+        workspaceId,
+        tx
+      );
+      if (!bill || bill.workspaceId !== workspaceId) {
+        throw new NotFoundError("Workspace vendor bill not found");
+      }
+      const replay = {
+        idempotency: this.services.idempotency,
+        actionKey: `purchasing.record-external-payment:${workspaceId}:${bill.id}:${userId}`,
+        tenantId,
+        idempotencyKey,
+        transaction: tx,
+      };
+      const stored = await getIdempotentResult<{
+        fingerprint: string;
+        result: RecordBillPaymentOutput;
+      }>(replay);
+      if (stored) {
+        if (stored.fingerprint !== fingerprint) {
+          throw new ConflictError("The payment request key was used for a different confirmation");
+        }
+        return stored.result;
+      }
+      if (
+        bill.currency === "VND" &&
+        (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings
+          ?.reportingProfile?.jurisdiction === "VN"
+      ) {
+        throw new ConflictError("Settle this VND bill through its existing accounting workflow");
+      }
+      const now = this.services.clock.now();
+      const payment = this.paymentFrom({ ...input, reference }, userId, now);
+      bill.addExternalPayment(payment, now);
+      await this.services.paymentRepo.create(tenantId, payment, tx);
+      await this.services.billRepo.save(tenantId, bill, tx);
+      await this.services.audit.log(
+        {
+          tenantId,
+          userId,
+          action: "purchasing.bill.payment.recorded",
+          entityType: "VendorBill",
+          entityId: bill.id,
+          metadata: { workspaceId, paymentId: payment.id, confirmedExternally: true },
+        },
+        tx
+      );
+      const result = { vendorBill: toVendorBillDto(bill) };
+      await storeIdempotentResult({ ...replay, body: { fingerprint, result } });
+      return result;
+    });
   }
 }

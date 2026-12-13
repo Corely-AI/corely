@@ -68,6 +68,10 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
   const uiCopy = useUiCopy("ui.purchasing-recordbillpaymentpage");
   const navigate = useNavigate();
   const wholeDong = bill.currency === "VND" && bill.amountScale === 0;
+  const external = bill.allowsExternalSettlement === true;
+  const actionLabel = external
+    ? t("purchasing.billReview.confirmPayment")
+    : uiCopy("record-payment");
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState(() => String(bill.totals.dueCents));
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
@@ -85,6 +89,7 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
     method,
     reference: reference.trim() || undefined,
     idempotencyKey,
+    confirmedExternally: external ? true : undefined,
   });
 
   const recordPayment = useMutation({
@@ -92,7 +97,7 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
       purchasingApi.recordBillPayment(payment),
     onSuccess: (updatedBill) => {
       queryClient.setQueryData(["vendorBills", workspaceId, bill.id], updatedBill);
-      void queryClient.invalidateQueries({ queryKey: ["vendorBills", workspaceId], exact: true });
+      void queryClient.invalidateQueries({ queryKey: ["vendorBills", workspaceId] });
       navigate(`/purchasing/vendor-bills/${bill.id}`);
     },
   });
@@ -110,7 +115,7 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <h1 className="text-h1 text-foreground">{uiCopy("record-payment")}</h1>
+        <h1 className="text-h1 text-foreground">{actionLabel}</h1>
       </div>
 
       <Card className="max-w-2xl">
@@ -135,11 +140,21 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
               className="space-y-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (validAmount && input.success && !recordPayment.isPending) {
+                if (
+                  validAmount &&
+                  input.success &&
+                  (!external || reference.trim()) &&
+                  !recordPayment.isPending
+                ) {
                   recordPayment.mutate(input.data);
                 }
               }}
             >
+              {external && (
+                <p className="text-sm text-muted-foreground">
+                  {t("purchasing.billReview.confirmPaymentHelp")}
+                </p>
+              )}
               <fieldset className="grid grid-cols-1 gap-4" disabled={recordPayment.isPending}>
                 <div className="space-y-2">
                   <Label htmlFor="supplier-payment-amount">
@@ -194,9 +209,15 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="supplier-payment-reference">{uiCopy("reference")}</Label>
+                  <Label htmlFor="supplier-payment-reference">
+                    {external
+                      ? t("purchasing.billReview.confirmationReference")
+                      : uiCopy("reference")}
+                  </Label>
                   <Input
                     id="supplier-payment-reference"
+                    required={external}
+                    maxLength={external ? 150 : undefined}
                     value={reference}
                     onChange={(event) => {
                       setReference(event.target.value);
@@ -214,9 +235,14 @@ function BillPaymentForm({ bill, workspaceId }: { bill: VendorBillDto; workspace
               <Button
                 type="submit"
                 variant="accent"
-                disabled={recordPayment.isPending || !validAmount || !input.success}
+                disabled={
+                  recordPayment.isPending ||
+                  !validAmount ||
+                  !input.success ||
+                  (external && !reference.trim())
+                }
               >
-                {recordPayment.isPending ? uiCopy("recording") : uiCopy("record-payment")}
+                {recordPayment.isPending ? uiCopy("recording") : actionLabel}
               </Button>
             </form>
           )}

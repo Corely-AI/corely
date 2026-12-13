@@ -17,25 +17,29 @@ export function useAsyncCommands(
   }>({ scope: "", commands: [], loading: false, error: false });
   const enabled = open && !!load && query.trim().length >= 2;
   useEffect(() => {
-    if (!enabled || !load) {return;}
+    if (!enabled || !load) {
+      return;
+    }
     const controller = new AbortController();
     setState({ scope, commands: [], loading: true, error: false });
     const timer = setTimeout(() => {
       void load(query.trim(), controller.signal)
         .then((commands) => {
-          if (!controller.signal.aborted)
-            {setState({
+          if (!controller.signal.aborted) {
+            setState({
               scope,
               commands: commands
                 .slice(0, 30)
                 .map((command) => ({ ...command, persistRecent: false })),
               loading: false,
               error: false,
-            });}
+            });
+          }
         })
         .catch(() => {
-          if (!controller.signal.aborted)
-            {setState({ scope, commands: [], loading: false, error: true });}
+          if (!controller.signal.aborted) {
+            setState({ scope, commands: [], loading: false, error: true });
+          }
         });
     }, 250);
     return () => {

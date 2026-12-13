@@ -49,8 +49,9 @@ export class CrmNotesController {
   async get(@Param("id") id: string, @Req() req: Request) {
     const ctx = buildUseCaseContext(req);
     const { permissions } = await this.currentAccess.current(ctx);
-    if (!hasPermission(permissions, "crm.activities.read"))
-      {throw new ForbiddenError("Current note read access is required");}
+    if (!hasPermission(permissions, "crm.activities.read")) {
+      throw new ForbiddenError("Current note read access is required");
+    }
     const note = await this.notes.getNote(
       id,
       {

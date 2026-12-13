@@ -167,7 +167,13 @@ function TodaySources({
 }) {
   const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: data.timezone });
   const clockTime = (iso: string) => time.format(new Date(iso));
-  const kinds = { ABSENCE: copy.absence, EQUIPMENT: copy.equipment, GENERAL: copy.general };
+  const kinds = {
+    ABSENCE: copy.absence,
+    EQUIPMENT: copy.equipment,
+    GENERAL: copy.general,
+    SHIFT_CLAIM: copy.shiftClaim,
+    SHIFT_SWAP: copy.shiftSwap,
+  };
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
       <SourceCard

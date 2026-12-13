@@ -24,6 +24,10 @@ export {
   OperationalRequestDocuments,
   OPERATIONAL_REQUEST_DOCUMENT_PREFIX,
 } from "../application/ports/operational-request-documents.port";
+export {
+  SupportTicketDocuments,
+  SUPPORT_TICKET_DOCUMENT_PREFIX,
+} from "../application/ports/support-ticket-documents.port";
 export { TemplateDocuments } from "../application/ports/template-documents.port";
 export { templateDocumentId } from "../domain/template-document-id";
 export {
@@ -45,3 +49,9 @@ export {
   TASK_ATTACHMENTS,
   type TaskAttachmentsPort,
 } from "../application/ports/task-attachments.port";
+
+export {
+  EQUIPMENT_DOCUMENTS,
+  type EquipmentDocumentsPort,
+  type EquipmentDocumentScope,
+} from "../application/ports/equipment-documents.port";

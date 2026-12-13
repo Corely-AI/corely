@@ -40,8 +40,9 @@ export class CreateCrmMailboxUseCase extends BaseUseCase<
     }
 
     const actor = await this.policy.assertManager(ctx);
-    if (input.workspaceId !== actor.workspaceId)
-      {throw new ForbiddenError("Mailbox workspace must match the current workspace");}
+    if (input.workspaceId !== actor.workspaceId) {
+      throw new ForbiddenError("Mailbox workspace must match the current workspace");
+    }
     const descriptor = await this.policy.connection(
       {
         tenantId: actor.tenantId,

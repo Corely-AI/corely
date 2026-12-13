@@ -42,7 +42,19 @@ requirements with the decision.
 
 [Epic](https://github.com/Corely-AI/corely/issues/290) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-shifts).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (5 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic on
+5 December 2026, ahead of the REL-04 / #334 promotion decision. The exception
+authorizes only SHIFT-01 to SHIFT-04 (#335–#338) as bounded in the epic design:
+a versioned roster model, deterministic coverage gaps, publication with an
+opt-in booking constraint, and manager-reviewed claims/swaps through Requests.
+It does not validate demand. Customer or pilot evidence remains **not
+collected**, no observed coverage problem is attached, and the Shifts app ships
+disabled by default (`defaultEnabled: false`). The checklist below stays open;
+the exception does not satisfy it. Implementation record:
+[SHIFT-01 task](../../tasks/335-shift-roster-model.md) and
+[Shifts module](../../backend/shifts.md).
+
 Problem hypothesis: managers repeatedly cannot plan/publish coverage or resolve
 swaps using working patterns and appointment availability alone.
 
@@ -81,7 +93,10 @@ correct or export actual time using their existing recording workflow.
 
 [Epic](https://github.com/Corely-AI/corely/issues/292) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-expenses).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation directed by the maintainer on 12 December 2026.
+Evidence: not collected.** The direction covers #342–#345. It is not pilot evidence:
+the claim-frequency, baseline, commercial and accountant-acceptance items below remain
+open, and implementing the tickets does not complete them.
 Problem hypothesis: employee claims, receipts and accountant handoff require
 recurring chasing/re-entry that the team's current process does not solve.
 
@@ -97,7 +112,19 @@ recurring chasing/re-entry that the team's current process does not solve.
 
 [Epic](https://github.com/Corely-AI/corely/issues/293) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-assets).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (12 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic and
+its child tickets on 12 December 2026, ahead of the REL-04 / #334 promotion
+decision. The exception authorizes only ASSET-01 to ASSET-03 (#346–#348) as
+bounded in those issues: a compact equipment register, explicit custody
+assignments, handovers and returns, and return/warranty follow-up with
+source-linked assistance. It does not validate demand. Customer or pilot
+evidence remains **not collected**, no observed custody problem is attached,
+and the Assets app ships disabled by default (`defaultEnabled: false`). The
+checklist below stays open; the exception does not satisfy it. Implementation
+record: [ASSET-01 task](../../tasks/346-equipment-register.md) and
+[Assets module](../../backend/assets.md).
+
 Problem hypothesis: lost equipment, unclear custody or handovers repeatedly
 interrupt the team's work and are poorly served by its existing register.
 
@@ -113,7 +140,19 @@ interrupt the team's work and are poorly served by its existing register.
 
 [Epic](https://github.com/Corely-AI/corely/issues/294) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-helpdesk).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (12 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic on
+12 December 2026, ahead of the REL-04 / #334 promotion decision. The exception
+authorizes only HELP-01 to HELP-04 (#349–#352) as bounded in the
+[Helpdesk module](../../backend/helpdesk.md): one internal IT support queue on the
+existing Issues owner, with intake, private notes, one first-response target and
+reviewable reply drafts from published Knowledge. It does not validate demand.
+Customer or pilot evidence remains **not collected**, no observed ticket volume is
+attached, the choice of IT as the first function is an unvalidated assumption, and the
+Helpdesk app ships disabled by default (`defaultEnabled: false`). The checklist below
+stays open; the exception does not satisfy it. Implementation record:
+[function decision and intake](../../tasks/349-helpdesk-support-function-intake.md).
+
 Problem hypothesis: one internal support function has recurring requests whose
 volume, lost ownership or response delays justify a shared queue.
 
@@ -152,7 +191,12 @@ operational workflow and their existing billing tool/handoff is inadequate.
 
 [Epic](https://github.com/Corely-AI/corely/issues/296) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-bills).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation directed on 13 December 2026. Pilot evidence: not collected.**
+The direction to implement [#296](https://github.com/Corely-AI/corely/issues/296) and
+its four child tickets (#357–#360) authorizes the scoped work ahead of REL-04 / #334.
+Purchasing remains the owner of payables and Party remains the supplier master.
+The demand, reconciliation rules, and accountant acceptance below remain open until
+validated with the intended participants and recipient.
 Problem hypothesis: repeated supplier-document intake, duplicate review or
 accountant handoff creates material chasing or re-entry for the buyer/operator.
 
@@ -191,12 +235,13 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decisions, last updated on 5 December 2026:
+Current decisions, last updated on 13 December 2026:
 
 - **EP-INVOICES** has a separate maintainer decision authorizing the bounded
   implementation described above while its evidence and acceptance remain open.
 - **EP-TIME** has a maintainer direction on 5 December 2026 for the bounded
   implementation recorded in its section, while its evidence remains open.
-- **The other six epics** are conditional and uncommitted. STR-04 recorded
-  promotion criteria. REL-04 or a documented equivalent must provide a separate
-  decision before implementation.
+- **EP-EXPENSES** has a maintainer direction on 12 December 2026 for the bounded
+  implementation recorded in its section, while its evidence remains open.
+- **EP-BILLS** has a bounded implementation direction on 13 December 2026 as recorded above.
+- The status of each other epic is recorded in its section. STR-04 recorded the promotion criteria.

@@ -50,7 +50,9 @@ export class CrmFavoritesService {
           record: (await this.navigation.resolve(entry.target, ctx, undefined, initial)).hit,
         });
       } catch (error) {
-        if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) {throw error;}
+        if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) {
+          throw error;
+        }
         items.push({ ...entry, record: null });
       }
     }
@@ -59,8 +61,9 @@ export class CrmFavoritesService {
       if (
         !this.access.permits(entry.target.type, current) ||
         (entry.target.type === "NOTES" && initial.parties !== current.parties)
-      )
-        {entry.record = null;}
+      ) {
+        entry.record = null;
+      }
     }
     return { version: collection.version, items };
   }
@@ -116,12 +119,17 @@ export class CrmFavoritesService {
         const found = collection.items.findIndex((entry) => entry.key === key);
         if (action === "add") {
           await this.navigation.resolve(input.target, ctx, tx);
-          if (found >= 0) {return collection.version;}
-          if (collection.items.length >= 50)
-            {throw new ValidationError("Remove a favorite before adding another");}
+          if (found >= 0) {
+            return collection.version;
+          }
+          if (collection.items.length >= 50) {
+            throw new ValidationError("Remove a favorite before adding another");
+          }
           collection.items.push({ key, target: input.target });
         } else {
-          if (found < 0) {return collection.version;}
+          if (found < 0) {
+            return collection.version;
+          }
           collection.items.splice(found, 1);
         }
         collection.version++;
@@ -142,16 +150,18 @@ export class CrmFavoritesService {
         await this.access.current(ctx, tx);
         await this.repo.lock(actor, tx);
         const collection = await this.repo.get(actor, tx);
-        if (collection.version !== input.expectedVersion)
-          {throw new ConflictError("Favorites changed; reload and retry");}
+        if (collection.version !== input.expectedVersion) {
+          throw new ConflictError("Favorites changed; reload and retry");
+        }
         if (
           input.keys.length !== collection.items.length ||
           input.keys.some((key) => !collection.items.some((entry) => entry.key === key))
         ) {
           throw new ValidationError("Reorder the complete current set of favorites");
         }
-        if (collection.items.every((entry, index) => entry.key === input.keys[index]))
-          {return collection.version;}
+        if (collection.items.every((entry, index) => entry.key === input.keys[index])) {
+          return collection.version;
+        }
         collection.items = input.keys.map(
           (key) => collection.items.find((entry) => entry.key === key)!
         );

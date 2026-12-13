@@ -1,11 +1,8 @@
 import {
   OperationalRequestDraftSchema,
-  LinkOperationalRequestProcedureSchema,
   OperationalRequestKindSchema,
-  OperationalRequestRoutingMissingCode,
   SubmitOperationalRequestDraftSchema,
   type OperationalRequest,
-  type OperationalRequestKind,
 } from "@corely/contracts";
 import {
   Alert,
@@ -30,7 +27,19 @@ import { Link, useNavigate } from "react-router-dom";
 import { useWorkspaceConfig } from "@corely/web-shared/shared/workspaces/workspace-config-provider";
 import type { OperationalRequestsClient } from "./operational-requests-api";
 import { RequestReview } from "./request-review";
-import { emptyDraft, kindLabel, RequestDraftFields } from "./request-draft-fields";
+import {
+  emptyDraft,
+  formRequestKinds,
+  kindLabel,
+  RequestDraftFields,
+  type FormRequestKind,
+} from "./request-draft-fields";
+import {
+  fileToBase64,
+  isAcceptedAttachment,
+  isRoutingError,
+  publishedProcedureId,
+} from "./request-form-support";
 import { formatDate, statusLabel, statusOf, type RequestsCopy } from "./requests-copy";
 
 export function RequestForm({
@@ -200,20 +209,12 @@ export function RequestForm({
   }
 
   function attach(file: File, request: OperationalRequest) {
-    if (
-      !["application/pdf", "image/png", "image/jpeg"].includes(file.type) ||
-      file.size > 2 * 1024 * 1024
-    ) {
+    if (!isAcceptedAttachment(file)) {
       setError(copy.fileHint);
       return;
     }
     return run(async () => {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 32768) {
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
-      }
-      const base64 = btoa(binary);
+      const base64 = await fileToBase64(file);
       accept(
         await withKey(
           JSON.stringify(["attach", request.id, request.version, file.name, base64]),
@@ -265,11 +266,9 @@ export function RequestForm({
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-ring"
                 value={draft.kind}
                 disabled={pending}
-                onChange={(event) =>
-                  setDraft(emptyDraft(event.target.value as OperationalRequestKind))
-                }
+                onChange={(event) => setDraft(emptyDraft(event.target.value as FormRequestKind))}
               >
-                {OperationalRequestKindSchema.options.map((kind) => (
+                {formRequestKinds(OperationalRequestKindSchema.options).map((kind) => (
                   <option key={kind} value={kind}>
                     {kindLabel(kind, copy)}
                   </option>
@@ -282,6 +281,8 @@ export function RequestForm({
             change={setDraft}
             editable={editable && !pending}
             copy={copy}
+            shiftChange={saved?.shiftChange}
+            locale={locale}
           />
           {policyDocumentId && (
             <Button
@@ -494,34 +495,5 @@ export function RequestForm({
         </AlertDialogContent>
       </AlertDialog>
     </div>
-  );
-}
-
-function publishedProcedureId(raw: string) {
-  try {
-    const url = new URL(raw.trim(), window.location.origin);
-    const prefix = "/knowledge/published/";
-    if (url.origin !== window.location.origin || !url.pathname.startsWith(prefix)) {
-      return null;
-    }
-    const parsed = LinkOperationalRequestProcedureSchema.shape.procedureId.safeParse(
-      url.pathname.slice(prefix.length).replace(/\/$/, "")
-    );
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function isRoutingError(error: unknown) {
-  if (typeof error !== "object" || error === null || !("body" in error)) {
-    return false;
-  }
-  const { body } = error;
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    "code" in body &&
-    body.code === OperationalRequestRoutingMissingCode
   );
 }

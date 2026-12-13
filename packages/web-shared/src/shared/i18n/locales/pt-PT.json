@@ -461,6 +461,14 @@
   "nav": {
     "people": "Diretório de pessoal",
     "peopleSelfService": "O meu perfil",
+    "shiftRosters": "Escalas",
+    "assetsEquipment": "Equipamento",
+    "assetsCustody": "Entregas de equipamento",
+    "assetsFollowUps": "Devoluções e garantias a vencer",
+    "assetsMine": "O meu equipamento",
+    "myShifts": "Os meus turnos",
+    "supportTickets": "Suporte de TI",
+    "supportQueue": "Fila de suporte",
     "knowledge": "Conhecimento",
     "dashboard": "Painel",
     "portfolio": "Portfólio",
@@ -574,7 +582,10 @@
     "timeSelf": "O meu tempo",
     "timeReview": "Revisão de tempo",
     "timeSources": "Fontes de tempo",
-    "timeExports": "Exportações de tempo"
+    "timeExports": "Exportações de tempo",
+    "expenseClaims": "Os meus reembolsos",
+    "expenseClaimReview": "Revisão de reembolsos",
+    "expenseClaimBookkeeping": "Contabilidade de despesas"
   },
   "coaching": {
     "engagements": {

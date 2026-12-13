@@ -64,7 +64,12 @@ export function VendorBillCorrectionDialog({
     onSuccess: onCorrected,
   });
 
-  const copy = correction.kind === "bill" ? "correctBill" : "reversePayment";
+  const copy =
+    correction.kind === "bill"
+      ? "correctBill"
+      : bill.allowsExternalSettlement
+        ? "removeExternalPayment"
+        : "reversePayment";
   const trimmed = reason.trim();
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

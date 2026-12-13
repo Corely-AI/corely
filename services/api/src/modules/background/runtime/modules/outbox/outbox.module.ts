@@ -26,7 +26,9 @@ import {
 import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-recorded.handler";
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
 import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
+import { createExpenseClaimEventHandlers } from "../expenses/expense-claim-recorded.handler";
 import { createEmployeeTaskEventHandlers } from "../tasks/employee-task-recorded.handler";
+import { createTimeEventHandlers } from "../time/time-recorded.handler";
 import { createProcedurePublicationHandlers } from "../knowledge/procedure-publication.handler";
 import { SignModule } from "../../../../sign/public";
 import {
@@ -62,7 +64,13 @@ import { AppointmentDeliveryHandler } from "../booking/appointment-delivery.hand
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
+import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
+import { EquipmentReminderHandler } from "./equipment-reminder.handler";
+import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
+import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
+import { ShiftsModule } from "../../../../shifts/shifts.module";
+import { ShiftsRosterPublishedHandler } from "../shifts/shifts-roster-published.handler";
 
 import { CashEntryCreatedHandler } from "../accounting/handlers/cash-entry-created.handler";
 import { AccountingWorkerModule } from "../accounting/accounting-worker.module";
@@ -136,6 +144,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    ShiftsModule,
+    AssetsFollowUpModule,
   ],
   providers: [
     CrmImportBatchHandler,
@@ -144,6 +154,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     CrmExportExpirationHandler,
     CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
+    EquipmentReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
     OpenBukBookingCreatedHandler,
@@ -152,6 +163,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    ShiftsRosterPublishedHandler,
+    SupportResponseDueHandler,
+    SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
       useFactory: (): IdGeneratorPort => ({
@@ -220,6 +234,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         directoryLeadCreatedHandler: DirectoryLeadCreatedHandler,
         notificationIntentHandler: NotificationIntentHandler,
         requestReminderHandler: OperationalRequestReminderHandler,
+        equipmentReminderHandler: EquipmentReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
         paidCoachingConfirmedHandler: PaidCoachingConfirmedHandler,
@@ -246,7 +261,10 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmExportRequested: CrmExportRequestedHandler,
         crmExportExpiration: CrmExportExpirationHandler,
         crmExportCleanup: CrmExportCleanupHandler,
-        crmFollowUps: CrmFollowUpTriggerService
+        crmFollowUps: CrmFollowUpTriggerService,
+        shiftsRosterPublished: ShiftsRosterPublishedHandler,
+        supportResponseDue: SupportResponseDueHandler,
+        supportAttachmentCleanup: SupportAttachmentCleanupHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -256,6 +274,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supplierInvoiceRequestedHandler,
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
+          ...createExpenseClaimEventHandlers(),
           ...createIdentityMergeHandlers(),
           ...createCrmImportRecordedHandlers(),
           crmImportBatch,
@@ -270,6 +289,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           new CrmMailboxPolicyRecordedHandler(),
           new CrmMailDeliveryRecordedHandler(),
           new CrmMeetingChangedHandler(),
+          ...createTimeEventHandlers(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),
@@ -290,6 +310,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           directoryLeadCreatedHandler,
           notificationIntentHandler,
           requestReminderHandler,
+          equipmentReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
           paidCoachingConfirmedHandler,
@@ -303,6 +324,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
           coachingExportBundleRequestedHandler,
+          shiftsRosterPublished,
+          supportResponseDue,
+          supportAttachmentCleanup,
         ]);
       },
       inject: [
@@ -321,6 +345,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         DirectoryLeadCreatedHandler,
         NotificationIntentHandler,
         OperationalRequestReminderHandler,
+        EquipmentReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
         PaidCoachingConfirmedHandler,
@@ -348,6 +373,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CrmExportExpirationHandler,
         CrmExportCleanupHandler,
         CrmFollowUpTriggerService,
+        ShiftsRosterPublishedHandler,
+        SupportResponseDueHandler,
+        SupportAttachmentCleanupHandler,
       ],
     },
   ],

@@ -1,5 +1,5 @@
 import React from "react";
-import { cn } from "@corely/web-shared/shared/lib/utils";
+import { PageLayout } from "./page-layout";
 
 type CrudListPageLayoutProps = {
   title: string;
@@ -23,12 +23,7 @@ export const CrudListPageLayout: React.FC<CrudListPageLayoutProps> = ({
   className,
 }) => {
   return (
-    <div
-      className={cn(
-        "min-w-0 space-y-5 px-4 py-5 sm:px-5 sm:py-6 lg:space-y-6 lg:p-8 animate-fade-in",
-        className
-      )}
-    >
+    <PageLayout className={className}>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-h1 text-foreground">{title}</h1>
@@ -53,6 +48,6 @@ export const CrudListPageLayout: React.FC<CrudListPageLayoutProps> = ({
       ) : null}
 
       <div className="rounded-lg border border-border bg-card shadow-sm">{children}</div>
-    </div>
+    </PageLayout>
   );
 };

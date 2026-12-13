@@ -1,4 +1,5 @@
 import { normalizeError } from "@corely/api-client";
+import { VendorBillComparisonDraftSchema } from "@corely/contracts";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -27,6 +28,8 @@ import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-car
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
+import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
   VendorBillCorrectionStatus,
   type VendorBillCorrection,
@@ -68,6 +71,17 @@ export default function VendorBillDetailPage() {
     queryFn: () => purchasingApi.getVendorBill(id || ""),
     enabled: Boolean(id && activeWorkspaceId),
   });
+  const reviewQueryKey = ["vendor-bill-review", activeWorkspaceId, id, data?.updatedAt];
+  const review = useQuery({
+    queryKey: reviewQueryKey,
+    queryFn: () => purchasingApi.getVendorBillReview(id ?? "", activeWorkspaceId ?? ""),
+    enabled: Boolean(id && activeWorkspaceId && data),
+    retry: false,
+    meta: { persist: false },
+  });
+  const routed = Boolean(
+    review.data?.routePolicyId || review.data?.history.at(-1)?.action === "SUBMIT"
+  );
 
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<VendorBillDraftLine[]>([]);
@@ -77,6 +91,11 @@ export default function VendorBillDetailPage() {
     enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
   });
   const currencyCode = header.currency.trim().toUpperCase();
+  const importedHeader = {
+    supplierPartyId: header.supplierPartyId || null,
+    billNumber: header.billNumber.trim() || null,
+    currency: currencyCode || null,
+  };
   const checkImportedBasis = Boolean(
     data?.sourceFilename &&
     data.status === "DRAFT" &&
@@ -135,11 +154,9 @@ export default function VendorBillDetailPage() {
         headerPatch: data?.sourceFilename
           ? {
               notes,
-              supplierPartyId: header.supplierPartyId || null,
-              billNumber: header.billNumber.trim() || null,
+              ...importedHeader,
               billDate: header.billDate || null,
               dueDate: header.dueDate || null,
-              currency: currencyCode || null,
             }
           : { notes },
         expectedAmountScale: wholeDong && (currencyCode || parsedLines.length > 0) ? 0 : null,
@@ -218,7 +235,16 @@ export default function VendorBillDetailPage() {
       data.totals.totalCents > 0
     );
   const supplierOptions = suppliers?.suppliers ?? [];
+  const comparisonDraft =
+    importedDraft && dirty
+      ? VendorBillComparisonDraftSchema.safeParse({
+          ...importedHeader,
+          amountScale: wholeDong ? 0 : null,
+          lineItems: parsedLines,
+        })
+      : undefined;
   const correctable = canWrite && data.correctionByReversal === true;
+  const canCorrectPayment = canWrite && (correctable || data.allowsExternalSettlement);
   const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
 
   return (
@@ -254,7 +280,7 @@ export default function VendorBillDetailPage() {
               {t("purchasing.actions.saveDraft")}
             </Button>
           )}
-          {editable && (
+          {editable && !routed && (
             <Button
               variant="outline"
               disabled={pending || (importedDraft && (dirty || !savedBillComplete))}
@@ -276,7 +302,11 @@ export default function VendorBillDetailPage() {
               onClick={() => navigate(`/purchasing/vendor-bills/${data.id}/pay`)}
             >
               <CreditCard className="h-4 w-4" />
-              {t("purchasing.actions.recordPayment")}
+              {t(
+                data.allowsExternalSettlement
+                  ? "purchasing.billReview.confirmPayment"
+                  : "purchasing.actions.recordPayment"
+              )}
             </Button>
           )}
           {correctable && data.status === "POSTED" && !hasActivePayments && (
@@ -322,7 +352,11 @@ export default function VendorBillDetailPage() {
         bill={data}
         paymentsFirst={correctable && hasActivePayments}
         correction={
-          correctable && correction && correction.billId === id ? correction.selection : null
+          correction &&
+          correction.billId === id &&
+          (correction.selection.kind === "bill" ? correctable : canCorrectPayment)
+            ? correction.selection
+            : null
         }
         onClose={(corrected) => {
           setCorrection((current) => (current?.billId === data.id ? null : current));
@@ -460,6 +494,21 @@ export default function VendorBillDetailPage() {
               </CardContent>
             </Card>
           )}
+          {activeWorkspaceId && data.status === "DRAFT" && (
+            <VendorBillSuggestionsCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              bill={data}
+              workspaceId={activeWorkspaceId}
+              draft={
+                comparisonDraft
+                  ? !waitingForBasis && comparisonDraft.success
+                    ? comparisonDraft.data
+                    : null
+                  : undefined
+              }
+              onUse={editable && !pending ? updateHeader : undefined}
+            />
+          )}
           <Card className="order-3 lg:order-none">
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-semibold">
@@ -483,11 +532,26 @@ export default function VendorBillDetailPage() {
               ))}
             </CardContent>
           </Card>
+          {activeWorkspaceId && review.data?.billRevision === data.updatedAt && (
+            <VendorBillReviewCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              id={data.id}
+              workspaceId={activeWorkspaceId}
+              dirty={dirty || pending}
+              review={review.data}
+              afterChange={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ["vendorBills", activeWorkspaceId],
+                });
+                void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+              }}
+            />
+          )}
           <VendorBillSettlement
             bill={data}
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}
             onReversePayment={
-              correctable && !pending
+              canCorrectPayment && !pending
                 ? (paymentId) =>
                     setCorrection({ billId: data.id, selection: { kind: "payment", paymentId } })
                 : undefined

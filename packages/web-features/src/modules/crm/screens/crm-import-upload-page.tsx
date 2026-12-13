@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Label } from "@corely/ui";
@@ -8,6 +8,7 @@ import {
   type CrmImportDestination,
   type CrmImportUpload,
 } from "@corely/contracts";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmImportsApi } from "@corely/web-shared/lib/crm-imports-api";
 import { useCrmImports } from "../hooks/use-crm-imports";
 import {
@@ -64,18 +65,32 @@ function UploadForm() {
     mutation.mutate();
   }
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6 lg:p-8">
-      <Button asChild variant="ghost">
-        <Link to="/crm/imports">{t("crm.imports.back")}</Link>
-      </Button>
-      <div>
-        <h1 className="text-h1">{t("crm.imports.new")}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{t("crm.imports.uploadHelp")}</p>
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={t("crm.imports.new")}
+        subtitle={t("crm.imports.uploadHelp")}
+        back={{ to: "/crm/imports", label: t("crm.imports.back") }}
+        actions={
+          destinations.length > 0 && (
+            <Button
+              variant="accent"
+              type="submit"
+              form="crm-import-upload"
+              disabled={mutation.isPending || !file}
+            >
+              {t(mutation.isPending ? "crm.imports.uploading" : "crm.imports.upload")}
+            </Button>
+          )
+        }
+      />
       {destinations.length === 0 ? (
         <p role="alert">{t("crm.imports.denied")}</p>
       ) : (
-        <form onSubmit={submit} className="rounded-lg border border-border bg-card p-5 space-y-5">
+        <form
+          id="crm-import-upload"
+          onSubmit={submit}
+          className="max-w-3xl space-y-5 rounded-lg border border-border bg-card p-5"
+        >
           <ImportSelect
             id="import-destination"
             label={t("crm.imports.destination")}
@@ -119,12 +134,9 @@ function UploadForm() {
             disabled={mutation.isPending}
           />
           {mutation.isError && <ImportError error={mutation.error} />}
-          <Button variant="accent" type="submit" disabled={mutation.isPending || !file}>
-            {t(mutation.isPending ? "crm.imports.uploading" : "crm.imports.upload")}
-          </Button>
         </form>
       )}
       <p className="text-sm text-muted-foreground">{t("crm.imports.retention")}</p>
-    </div>
+    </PageLayout>
   );
 }

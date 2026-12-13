@@ -28,16 +28,19 @@ type Mode = "day" | "week" | "month" | "agenda";
 export default function CrmCalendarPage() {
   const { key, permissions } = useCrmSearchScope(),
     { t } = useTranslation();
-  if (permissions.isPending)
-    {return <LoadingSkeleton className="p-6" variant="calendar" label={t("common.loading")} />;}
-  if (permissions.isError)
-    {return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;}
-  if (!hasPermission(permissions.data?.permissions, "crm.calendar.read"))
-    {return (
+  if (permissions.isPending) {
+    return <LoadingSkeleton className="p-6" variant="calendar" label={t("common.loading")} />;
+  }
+  if (permissions.isError) {
+    return <ImportError error={permissions.error} retry={() => void permissions.refetch()} />;
+  }
+  if (!hasPermission(permissions.data?.permissions, "crm.calendar.read")) {
+    return (
       <p role="alert" className="p-6">
         {t("crm.calendar.denied")}
       </p>
-    );}
+    );
+  }
   return <CalendarContent key={JSON.stringify(key())} />;
 }
 function CalendarContent() {
@@ -57,11 +60,18 @@ function CalendarContent() {
   );
   const from = new Date(anchor);
   from.setHours(0, 0, 0, 0);
-  if (mode === "month" || mode === "agenda") {from.setDate(1);}
-  if (mode === "week") {from.setDate(from.getDate() - ((from.getDay() + 6) % 7));}
+  if (mode === "month" || mode === "agenda") {
+    from.setDate(1);
+  }
+  if (mode === "week") {
+    from.setDate(from.getDate() - ((from.getDay() + 6) % 7));
+  }
   const to = new Date(from);
-  if (mode === "month" || mode === "agenda") {to.setMonth(to.getMonth() + 1);}
-  else {to.setDate(to.getDate() + (mode === "week" ? 7 : 1));}
+  if (mode === "month" || mode === "agenda") {
+    to.setMonth(to.getMonth() + 1);
+  } else {
+    to.setDate(to.getDate() + (mode === "week" ? 7 : 1));
+  }
   const query = useQuery({
     queryKey: key("calendar", from.toISOString(), to.toISOString()),
     queryFn: ({ signal }) => crmCalendarApi.list(from.toISOString(), to.toISOString(), signal),
@@ -89,7 +99,9 @@ function CalendarContent() {
     if (mode === "month" || mode === "agenda") {
       next.setDate(1);
       next.setMonth(next.getMonth() + direction);
-    } else {next.setDate(next.getDate() + direction * (mode === "week" ? 7 : 1));}
+    } else {
+      next.setDate(next.getDate() + direction * (mode === "week" ? 7 : 1));
+    }
     setAnchor(next);
   };
   const dateFormat = new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" });
@@ -158,7 +170,9 @@ function CalendarContent() {
               month={anchor}
               onMonthChange={setAnchor}
               onSelect={(date) => {
-                if (date) {setAnchor(date);}
+                if (date) {
+                  setAnchor(date);
+                }
               }}
               locale={
                 i18n.language.startsWith("de") ? de : i18n.language.startsWith("vi") ? vi : enUS
@@ -249,7 +263,9 @@ function CalendarContent() {
       <Dialog
         open={!!transition}
         onOpenChange={(open) => {
-          if (!open && !close.isPending) {setTransition(undefined);}
+          if (!open && !close.isPending) {
+            setTransition(undefined);
+          }
         }}
       >
         <DialogContent closeLabel={t("common.close")}>

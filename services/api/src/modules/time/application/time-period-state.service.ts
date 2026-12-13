@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type {
   TimeCorrection,
+  TimeEvent,
   TimePeriod,
   TimePeriodReopenReason,
   TimePeriodSnapshot,
@@ -41,8 +42,8 @@ import {
   type TimePeriodRepositoryPort,
 } from "./ports/time-period-repository.port";
 
-/** Audit/outbox metadata for a period transition. Never contains return notes. */
-export function periodMetadata(period: TimePeriod, extra: Record<string, unknown> = {}) {
+/** Audit/outbox metadata shared by every period transition. Never contains return notes. */
+export function periodMetadata(period: TimePeriod) {
   return {
     workspaceId: period.workspaceId,
     staffId: period.staffId,
@@ -50,7 +51,6 @@ export function periodMetadata(period: TimePeriod, extra: Record<string, unknown
     status: period.status,
     periodVersion: period.version,
     approvalVersion: period.latestApprovalVersion || null,
-    ...extra,
   };
 }
 
@@ -281,28 +281,27 @@ export class TimePeriodStateService {
     tx: TransactionContext
   ) {
     await this.periods.savePeriod(scope, next, tx);
-    const metadata = periodMetadata(next, {
-      reasonCode: next.history.at(-1)?.reasonCode ?? reason,
-      snapshotId: snapshot,
-    });
+    const event: TimeEvent<"time.period.reopened"> = {
+      eventType: "time.period.reopened",
+      payload: {
+        ...periodMetadata(next),
+        reasonCode: next.history.at(-1)?.reasonCode ?? reason,
+        snapshotId: snapshot,
+      },
+    };
     await this.audit.log(
       {
         tenantId: scope.tenantId,
         userId: actor.userId ?? "system",
-        action: "time.period.reopened",
+        action: event.eventType,
         entityType: "TimePeriod",
         entityId: next.id,
-        metadata,
+        metadata: event.payload,
       },
       tx
     );
     await this.outbox.enqueue(
-      {
-        tenantId: scope.tenantId,
-        eventType: "time.period.reopened",
-        payload: metadata,
-        correlationId: actor.correlationId,
-      },
+      { ...event, tenantId: scope.tenantId, correlationId: actor.correlationId },
       tx
     );
   }

@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { ExtEntityLink as PrismaExtEntityLinkRecord } from "@prisma/client";
+import type { TransactionContext } from "@corely/kernel";
 import { PrismaService } from "../prisma/prisma.service";
+import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
 import type {
   ExtEntityLinkPort,
   EntityLinkCreateInput,
@@ -25,7 +27,7 @@ export class PrismaExtEntityLinkAdapter implements ExtEntityLinkPort {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(input: EntityLinkCreateInput): Promise<EntityLink> {
+  async create(input: EntityLinkCreateInput, tx?: TransactionContext): Promise<EntityLink> {
     // Validate metadata size if present
     if (input.metadata) {
       const metadataStr = JSON.stringify(input.metadata);
@@ -36,7 +38,7 @@ export class PrismaExtEntityLinkAdapter implements ExtEntityLinkPort {
       }
     }
 
-    const record = await this.prisma.extEntityLink.create({
+    const record = await getPrismaClient(this.prisma, tx).extEntityLink.create({
       data: {
         tenantId: input.tenantId,
         moduleId: input.moduleId,
@@ -82,8 +84,8 @@ export class PrismaExtEntityLinkAdapter implements ExtEntityLinkPort {
     return this.toDomain(record);
   }
 
-  async delete(input: EntityLinkDeleteInput): Promise<void> {
-    await this.prisma.extEntityLink.delete({
+  async delete(input: EntityLinkDeleteInput, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).extEntityLink.delete({
       where: {
         tenantId_moduleId_fromEntityType_fromEntityId_toEntityType_toEntityId_linkType: {
           tenantId: input.tenantId,
@@ -98,8 +100,8 @@ export class PrismaExtEntityLinkAdapter implements ExtEntityLinkPort {
     });
   }
 
-  async list(input: EntityLinkListInput): Promise<EntityLink[]> {
-    const records = await this.prisma.extEntityLink.findMany({
+  async list(input: EntityLinkListInput, tx?: TransactionContext): Promise<EntityLink[]> {
+    const records = await getPrismaClient(this.prisma, tx).extEntityLink.findMany({
       where: {
         tenantId: input.tenantId,
         ...(input.moduleId !== undefined ? { moduleId: input.moduleId } : {}),

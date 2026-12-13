@@ -21,7 +21,7 @@ export function VendorBillSettlement({
 }: {
   bill: VendorBillDto;
   canReadJournal: boolean;
-  /** Offered for active payments when the bill is corrected by reversal on a statutory ledger. */
+  /** Offered for active payments that can be corrected. */
   onReversePayment?: (paymentId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -100,7 +100,11 @@ export function VendorBillSettlement({
                       size="sm"
                       onClick={() => onReversePayment(payment.id)}
                     >
-                      {t("purchasing.vendorBills.correction.reversePayment")}
+                      {t(
+                        bill.allowsExternalSettlement
+                          ? "purchasing.vendorBills.correction.removeExternalPayment"
+                          : "purchasing.vendorBills.correction.reversePayment"
+                      )}
                     </Button>
                   </div>
                 )}

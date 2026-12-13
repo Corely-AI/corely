@@ -1,7 +1,20 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import {
+  ShiftClaimDraftSchema,
+  ShiftRequestContextSchema,
+  ShiftRequestRejectionSchema,
+  ShiftSwapDraftSchema,
+} from "../shifts/shift-requests.schema";
 
-export const OperationalRequestKindSchema = z.enum(["ABSENCE", "EQUIPMENT", "GENERAL"]);
+export const OperationalRequestKindSchema = z.enum([
+  "ABSENCE",
+  "EQUIPMENT",
+  "GENERAL",
+  // SHIFT-04: created from My shifts; applied through the Shifts public port on approval.
+  "SHIFT_CLAIM",
+  "SHIFT_SWAP",
+]);
 export type OperationalRequestKind = z.infer<typeof OperationalRequestKindSchema>;
 
 const policyDocumentId = z.string().trim().min(1).max(160).nullable().default(null);
@@ -32,6 +45,8 @@ const draft = z.discriminatedUnion("kind", [
       policyDocumentId,
     })
     .strict(),
+  ShiftClaimDraftSchema,
+  ShiftSwapDraftSchema,
 ]);
 
 function checkAbsenceRange(firstDay: string | null, lastDay: string | null, ctx: z.RefinementCtx) {
@@ -74,6 +89,17 @@ export const SubmitOperationalRequestDraftSchema = draft.superRefine((input, ctx
     case "GENERAL":
       required("subject", input.subject);
       required("details", input.details);
+      break;
+    case "SHIFT_SWAP":
+      if (input.counterpartShiftId === input.shiftId) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Choose a different shift",
+          path: ["counterpartShiftId"],
+        });
+      }
+      break;
+    case "SHIFT_CLAIM":
       break;
   }
 });
@@ -147,7 +173,9 @@ export const OperationalRequestApplicationSchema = z.discriminatedUnion("status"
   z.object({ status: z.literal("PENDING") }),
   z.object({
     status: z.literal("FAILED"),
-    failure: z.enum(["REJECTED_BY_PEOPLE", "TEMPORARILY_UNAVAILABLE"]),
+    failure: z.enum(["REJECTED_BY_PEOPLE", "REJECTED_BY_SHIFTS", "TEMPORARILY_UNAVAILABLE"]),
+    /** SHIFT-04: coarse Shifts reason for `REJECTED_BY_SHIFTS`. */
+    shiftsReason: ShiftRequestRejectionSchema.optional(),
   }),
   z.object({ status: z.literal("APPLIED"), at: utcInstantSchema }),
 ]);
@@ -181,6 +209,8 @@ export const OperationalRequestSchema = OperationalRequestSummarySchema.extend({
     ])
     .nullable()
     .default(null),
+  /** SHIFT-04: affected published shifts and participants for `SHIFT_*` kinds. */
+  shiftChange: ShiftRequestContextSchema.nullable().optional(),
 });
 const OperationalRequestQueueItemSchema = OperationalRequestSummarySchema.extend({
   queueStatus: z
@@ -251,3 +281,12 @@ export const OperationalRequestReminderSchema = z.object({
   workspaceId: z.string().min(1),
   version: z.number().int().positive(),
 });
+
+/** SHIFT-04 kinds: proposed from My shifts and applied by Shifts when approved. */
+export function isShiftRequestKind(
+  kind: OperationalRequestKind
+): kind is "SHIFT_CLAIM" | "SHIFT_SWAP" {
+  return kind === "SHIFT_CLAIM" || kind === "SHIFT_SWAP";
+}
+/** Retrying a failed shift application needs only the expected request version. */
+export const ApplyShiftRequestSchema = OperationalRequestVersionSchema;

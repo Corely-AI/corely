@@ -1,3 +1,4 @@
+import { PageLayout } from "@corely/web-shared/shared/crud";
 import { CrmCreatePageHeader } from "../components/crm-create-page-header";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
@@ -437,7 +438,7 @@ export default function NewActivityPage() {
   const canUseAi = aiEnabled && !offline;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none">
+    <PageLayout>
       <CrmCreatePageHeader
         title={t("crm.activity.newTitle")}
         subtitle={t("crm.activity.newSubtitle")}
@@ -1109,6 +1110,6 @@ export default function NewActivityPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageLayout>
   );
 }

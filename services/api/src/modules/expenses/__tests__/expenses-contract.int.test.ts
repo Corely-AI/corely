@@ -9,6 +9,7 @@ import {
   stopSharedContainer,
 } from "@corely/testkit";
 import { CreateExpenseOutputSchema } from "@corely/contracts";
+import { HEADER_TENANT_ID } from "@shared/request-context";
 
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 
@@ -41,14 +42,14 @@ describe("Expense contract responses", () => {
   it("matches the CreateExpenseOutput contract", async () => {
     const res = await request(server)
       .post("/expenses")
+      .set(HEADER_TENANT_ID, tenantId)
+      .set("x-user-id", userId)
       .send({
-        tenantId,
         merchant: "Contract Vendor",
         totalCents: 1010,
         currency: "USD",
         category: "Software",
         issuedAt: new Date("2024-07-01").toISOString(),
-        createdByUserId: userId,
         idempotencyKey: "contract-key",
       });
 

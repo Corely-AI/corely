@@ -5,7 +5,12 @@ timezone. It intersects those hours with linked staff working patterns, dated
 exceptions and approved neutral absence blocks. An unlinked legacy resource
 keeps its Booking rules. The offering must be active and the resource must
 still meet its eligibility. Service duration and buffers must fit the resulting
-window. Active holds and live allocations then remove overlapping times.
+window. When the workspace enables the Shifts booking policy "only inside
+published shifts", linked staff windows are further limited to the staff
+member's latest published shifts; drafts never count and existing bookings are
+not changed (see [Shifts](../../backend/shifts.md#booking-policy)). The default
+policy leaves this calculation unchanged.
+Active holds and live allocations then remove overlapping times.
 Overlap is half-open. An interval ending at the candidate's start is adjacent,
 and a hold expiring at the check time stops blocking. Public checkout validates
 the selected time again under the resource lock.

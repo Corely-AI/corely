@@ -1,10 +1,5 @@
 import { ValidationError } from "@corely/kernel";
-import type {
-  VendorBillLineItem,
-  VendorBillTotals,
-  PurchaseOrderTotals,
-  BillPayment,
-} from "./purchasing.types";
+import type { VendorBillTotals, PurchaseOrderTotals, BillPayment } from "./purchasing.types";
 import { activeBillPayments } from "./purchasing.types";
 
 type LineItemAmount = {
@@ -23,7 +18,7 @@ export const calculatePurchaseOrderTotals = (lineItems: LineItemAmount[]): Purch
 };
 
 export const calculateVendorBillTotals = (
-  lineItems: VendorBillLineItem[],
+  lineItems: LineItemAmount[],
   payments: BillPayment[],
   amountScale?: 0 | null
 ): VendorBillTotals => {

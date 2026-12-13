@@ -4,6 +4,7 @@ import {
   CreateTimeExportSchema,
   TIME_EXPORT_MAX_PERIODS,
   TimeMonthQuerySchema,
+  type TimeEvent,
   type TimeExportBatch,
   type TimeExportOverview,
   type TimePeriod,
@@ -357,35 +358,30 @@ export class TimeExportsUseCase {
     tx: TransactionContext
   ) {
     await this.periods.createExport(scope, batch, tx);
-    const metadata = {
-      workspaceId: batch.workspaceId,
-      batchId: batch.id,
-      month: batch.month,
-      schemaVersion: batch.schemaVersion,
-      ...(batch.offset ? { offset: true } : {}),
-      snapshotIds: batch.periods.map((period) => period.snapshotId),
-      ...batch.totals,
+    const event: TimeEvent<"time.export.created"> = {
+      eventType: "time.export.created",
+      payload: {
+        workspaceId: batch.workspaceId,
+        batchId: batch.id,
+        month: batch.month,
+        schemaVersion: batch.schemaVersion,
+        ...(batch.offset ? { offset: true } : {}),
+        snapshotIds: batch.periods.map((period) => period.snapshotId),
+        ...batch.totals,
+      },
     };
     await this.audit.log(
       {
         tenantId: scope.tenantId,
         userId,
-        action: "time.export.created",
+        action: event.eventType,
         entityType: "TimeExportBatch",
         entityId: batch.id,
-        metadata,
+        metadata: event.payload,
       },
       tx
     );
-    await this.outbox.enqueue(
-      {
-        tenantId: scope.tenantId,
-        eventType: "time.export.created",
-        payload: metadata,
-        correlationId,
-      },
-      tx
-    );
+    await this.outbox.enqueue({ ...event, tenantId: scope.tenantId, correlationId }, tx);
   }
 
   /** Render the stored batch as CSV schema v1; every download is audited. */

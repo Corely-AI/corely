@@ -1,8 +1,9 @@
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { CrmSelect, CrmSelectItem } from "../components/crm-select";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { Button } from "@corely/ui";
@@ -170,17 +171,38 @@ export default function AccountFormPage() {
   const isPending = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <h1 className="text-h1 text-foreground">
-          {isEdit ? t("crm.accountForm.editTitle") : t("crm.accountForm.newTitle")}
-        </h1>
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={isEdit ? t("crm.accountForm.editTitle") : t("crm.accountForm.newTitle")}
+        back={{ onClick: () => navigate(-1), label: t("common.back") }}
+        actions={
+          <>
+            <Button type="button" variant="outline" onClick={() => navigate(-1)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              form="crm-account-form"
+              variant="accent"
+              disabled={isPending}
+              data-testid="crm-account-save"
+            >
+              <Save className="h-4 w-4" />
+              {isPending
+                ? t("common.saving")
+                : isEdit
+                  ? t("crm.accountForm.update")
+                  : t("crm.accountForm.create")}
+            </Button>
+          </>
+        }
+      />
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <form
+        id="crm-account-form"
+        onSubmit={handleSubmit}
+        className="grid grid-cols-1 md:grid-cols-2 gap-6"
+      >
         {/* Identity Section (writes to Party) */}
         <Card>
           <CardHeader>
@@ -289,25 +311,6 @@ export default function AccountFormPage() {
             </div>
           </CardContent>
         </Card>
-
-        <div className="md:col-span-2 flex justify-end gap-3">
-          <Button type="button" variant="outline" onClick={() => navigate(-1)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            variant="accent"
-            disabled={isPending}
-            data-testid="crm-account-save"
-          >
-            <Save className="h-4 w-4" />
-            {isPending
-              ? t("common.saving")
-              : isEdit
-                ? t("crm.accountForm.update")
-                : t("crm.accountForm.create")}
-          </Button>
-        </div>
       </form>
 
       <div data-testid="crm-account-custom-attributes">
@@ -318,6 +321,6 @@ export default function AccountFormPage() {
           onChange={handleCustomAttributesChange}
         />
       </div>
-    </div>
+    </PageLayout>
   );
 }

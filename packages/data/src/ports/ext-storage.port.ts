@@ -178,10 +178,10 @@ export interface EntityLink {
 }
 
 export interface ExtEntityLinkPort {
-  create(input: EntityLinkCreateInput): Promise<EntityLink>;
+  create(input: EntityLinkCreateInput, tx?: TransactionContext): Promise<EntityLink>;
   update(input: EntityLinkUpdateInput): Promise<EntityLink>;
-  delete(input: EntityLinkDeleteInput): Promise<void>;
-  list(input: EntityLinkListInput): Promise<EntityLink[]>;
+  delete(input: EntityLinkDeleteInput, tx?: TransactionContext): Promise<void>;
+  list(input: EntityLinkListInput, tx?: TransactionContext): Promise<EntityLink[]>;
 }
 
 export const EXT_ENTITY_LINK_PORT = Symbol("EXT_ENTITY_LINK_PORT");

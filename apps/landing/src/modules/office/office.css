@@ -1,0 +1,7 @@
+/* Corely Office reuses the homepage brand tokens, buttons and type scale. */
+@import "../../shared/components/brand-mark.css";
+@import "../home/styles/base.css";
+@import "./styles/page.css";
+@import "./styles/example-offer-scope.css";
+@import "./styles/contact-and-footer.css";
+@import "./styles/responsive.css";

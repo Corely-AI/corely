@@ -3,7 +3,7 @@ import { CloudTasksClient } from "@google-cloud/tasks";
 import { Logger } from "@nestjs/common";
 
 export type OutboxDispatchInput = {
-  runAt?: Date;
+  runAt?: Date | undefined;
   outboxOnly?: boolean;
 };
 

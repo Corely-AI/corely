@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -16,6 +16,7 @@ import {
   DialogFooter,
 } from "@corely/ui";
 import type { CrmImportJob } from "@corely/contracts";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { crmImportsApi } from "@corely/web-shared/lib/crm-imports-api";
 import { useCrmImports } from "../hooks/use-crm-imports";
 import {
@@ -63,14 +64,16 @@ function ImportDetail({ id }: { id: string }) {
   }, [id]);
   if (query.isPending) {
     return (
-      <LoadingSkeleton className="p-6" variant="detail" withHeading label={t("common.loading")} />
+      <PageLayout>
+        <LoadingSkeleton variant="detail" withHeading label={t("common.loading")} />
+      </PageLayout>
     );
   }
   if (query.isError) {
     return (
-      <div className="p-6">
+      <PageLayout>
         <ImportError error={query.error} retry={() => void query.refetch()} />
-      </div>
+      </PageLayout>
     );
   }
   const job = query.data,
@@ -79,19 +82,13 @@ function ImportDetail({ id }: { id: string }) {
     busy = activeImportStatuses.has(job.status),
     canMap = canExecute && ["UPLOADED", "READY"].includes(job.status) && job.version < 5;
   return (
-    <div className="mx-auto max-w-6xl min-w-0 space-y-6 p-4 sm:p-6 lg:p-8">
-      <Button asChild variant="ghost">
-        <Link to="/crm/imports">{t("crm.imports.back")}</Link>
-      </Button>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-h1 break-words">{job.fileName || t("crm.imports.expiredFile")}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("crm.imports.destinations." + job.destination)}
-          </p>
-        </div>
-        <ImportStatus status={job.status} />
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={job.fileName || t("crm.imports.expiredFile")}
+        subtitle={t("crm.imports.destinations." + job.destination)}
+        back={{ to: "/crm/imports", label: t("crm.imports.back") }}
+        actions={<ImportStatus status={job.status} />}
+      />
       <p className="text-sm text-muted-foreground">
         {t(expired ? "crm.imports.expiredHelp" : "crm.imports.expires", {
           at: new Intl.DateTimeFormat(i18n.language, {
@@ -174,7 +171,7 @@ function ImportDetail({ id }: { id: string }) {
           {job.version > 0 && <CrmImportRows key={job.id + ":" + job.version} job={job} />}
         </>
       )}
-    </div>
+    </PageLayout>
   );
 }
 function ImportActions({

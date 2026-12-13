@@ -200,7 +200,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     }
   }
 
-  async createEmailDraft(
+  async createOriginalDraft(
     vendorBill: VendorBillAggregate,
     tx: TransactionContext
   ): Promise<boolean> {
@@ -351,15 +351,33 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   }
 
   async list(tenantId: string, filters: ListVendorBillsFilters): Promise<ListVendorBillsResult> {
+    const conditions = [workspaceScope(filters.workspaceId)];
     const where: Prisma.VendorBillWhereInput = {
       tenantId,
-      AND: workspaceScope(filters.workspaceId),
+      AND: conditions,
     };
     if (filters.status) {
       where.status = filters.status;
     }
     if (filters.supplierPartyId) {
       where.supplierPartyId = filters.supplierPartyId;
+    }
+    if (filters.excludeId) {
+      where.id = { not: filters.excludeId };
+      conditions.push({ status: { not: "VOID" } });
+    }
+    if (filters.exactBillNumber) {
+      where.billNumber = { equals: filters.exactBillNumber, mode: "insensitive" };
+    }
+    if (filters.sameTotal) {
+      const { currency, amountScale, totalCents } = filters.sameTotal;
+      where.currency = currency;
+      where.amountScale = amountScale;
+      const amounts: Prisma.VendorBillWhereInput[] = [{ totalMinor: totalCents }];
+      if (totalCents <= 2_147_483_647) {
+        amounts.push({ totalMinor: null, totalCents });
+      }
+      conditions.push({ OR: amounts });
     }
     if (filters.search) {
       where.OR = [
@@ -373,10 +391,17 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         lte: filters.toDate ? new Date(`${filters.toDate}T23:59:59.999Z`) : undefined,
       };
     }
-    if (filters.dueFromDate || filters.dueToDate) {
+    if (filters.outstanding) {
+      conditions.push({
+        status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
+        OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
+      });
+    }
+    if (filters.dueFromDate || filters.dueToDate || filters.dueBeforeDate) {
       where.dueDate = {
         gte: filters.dueFromDate ? new Date(`${filters.dueFromDate}T00:00:00.000Z`) : undefined,
         lte: filters.dueToDate ? new Date(`${filters.dueToDate}T23:59:59.999Z`) : undefined,
+        lt: filters.dueBeforeDate ? new Date(`${filters.dueBeforeDate}T00:00:00.000Z`) : undefined,
       };
     }
 

@@ -77,7 +77,9 @@ export function CrmFollowUpReview({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) {close();}
+        if (!open && !busy) {
+          close();
+        }
       }}
     >
       <DialogContent closeLabel={t("common.close")}>

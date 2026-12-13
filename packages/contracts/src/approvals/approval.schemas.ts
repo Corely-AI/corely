@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OperationalRequestApprovalKeyPrefix } from "../requests/operational-request.schema";
 import { WorkflowDefinitionStatusSchema } from "../workflows/workflow.types";
 
 export const ApprovalRuleOperatorSchema = z.enum([
@@ -57,6 +58,17 @@ export const ApprovalPolicySuggestionCardSchema = z.object({
   rationale: z.string(),
   provenance: z.record(z.unknown()).optional(),
 });
+
+export const ExpenseClaimApprovalKeyPrefix = "approval.expense-claim.";
+
+/**
+ * Policies owned by workspace reviewer routing. They are changed only through their own settings,
+ * so the generic approval and workflow APIs neither create nor return them.
+ */
+export const isReviewerRoutingPolicyKey = (key: string) =>
+  [OperationalRequestApprovalKeyPrefix, ExpenseClaimApprovalKeyPrefix].some((prefix) =>
+    key.startsWith(prefix)
+  );
 
 export type ApprovalRuleOperator = z.infer<typeof ApprovalRuleOperatorSchema>;
 export type ApprovalRule = z.infer<typeof ApprovalRuleSchema>;

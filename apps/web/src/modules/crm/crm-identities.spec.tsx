@@ -15,9 +15,12 @@ const { api, key } = vi.hoisted(() => ({
 }));
 
 vi.mock("@corely/web-shared/lib/crm-identities-api", () => ({ crmIdentitiesApi: api }));
-// These tests isolate identity edits from the timeline and custom field panels.
+// These tests isolate identity edits from the timeline, coaching, and custom field panels.
 vi.mock("@corely/web-features/modules/crm/components/crm-party-timeline", () => ({
   CrmPartyTimeline: () => null,
+}));
+vi.mock("@corely/web-features/modules/crm/components/crm-coaching-history", () => ({
+  CrmCoachingHistory: () => null,
 }));
 vi.mock("@corely/web-features/modules/crm/components/crm-custom-fields", () => ({
   CrmCustomFields: () => null,

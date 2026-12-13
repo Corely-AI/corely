@@ -97,6 +97,9 @@ export class VoidVendorBillUseCase extends BaseUseCase<VoidVendorBillInput, Void
           }
           const reversalDate = input.reversalDate ?? now.toISOString().slice(0, 10);
           for (const payment of bill.payments) {
+            if (!payment.journalEntryId && payment.reversedAt && !payment.reversalJournalEntryId) {
+              continue;
+            }
             const source = await this.services.ledger.findSourceEntry(
               tenantId,
               "BillPayment",

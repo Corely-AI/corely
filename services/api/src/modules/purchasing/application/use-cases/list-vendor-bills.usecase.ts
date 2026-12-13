@@ -4,6 +4,8 @@ import {
   type UseCaseContext,
   type UseCaseError,
   ok,
+  err,
+  ValidationError,
   RequireTenant,
 } from "@corely/kernel";
 import type { ListVendorBillsInput, ListVendorBillsOutput } from "@corely/contracts";
@@ -24,6 +26,9 @@ export class ListVendorBillsUseCase extends BaseUseCase<
     ctx: UseCaseContext
   ): Promise<Result<ListVendorBillsOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
+    if (input.payable === "OVERDUE" && !input.asOf) {
+      return err(new ValidationError("Overdue bills require the current workspace date"));
+    }
 
     const result = await this.services.repo.list(tenantId, {
       workspaceId: ctx.workspaceId,
@@ -33,6 +38,8 @@ export class ListVendorBillsUseCase extends BaseUseCase<
       toDate: input.toDate,
       dueFromDate: input.dueFromDate,
       dueToDate: input.dueToDate,
+      outstanding: Boolean(input.payable),
+      dueBeforeDate: input.payable === "OVERDUE" ? input.asOf : undefined,
       search: input.search,
       cursor: input.cursor,
       pageSize: input.pageSize,

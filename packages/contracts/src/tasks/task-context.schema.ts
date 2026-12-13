@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CreateEmployeeTaskSchema } from "./task.schema";
 
-export const TaskSourceKindSchema = z.enum(["booking", "request", "procedure"]);
+export const TaskSourceKindSchema = z.enum(["booking", "request", "procedure", "equipment"]);
 export const TaskSourceSchema = z
   .object({
     kind: TaskSourceKindSchema,

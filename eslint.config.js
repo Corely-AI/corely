@@ -33,6 +33,10 @@ export default tseslint.config(
       "**/vite.config.ts",
       "**/tailwind.config.ts",
       "apps/public-web/next-env.d.ts",
+      "apps/website-runtime/next-env.d.ts",
+      // Standalone tooling outside the projects ESLint loads type information from.
+      "apps/web/signing-dev-proxy.ts",
+      "services/api/scripts/sign/*.ts",
       "apps/public-web/.next/**",
     ],
   },

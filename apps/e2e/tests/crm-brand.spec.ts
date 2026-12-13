@@ -126,6 +126,23 @@ test("keeps CRM directories, forms and merge review within the brand in both the
         });
         expect(colors[0]).toBe(colors[1]);
         await expect(page.locator("main select:visible")).toHaveCount(0);
+        if (name === "person" || name === "new-person") {
+          const expectedInset = viewport.width >= 1024 ? 32 : 16;
+          const header = page
+            .locator("main header")
+            .filter({ has: page.getByRole("heading", { level: 1 }) });
+          const [mainBox, headerBox] = await Promise.all([
+            page.getByRole("main").boundingBox(),
+            header.boundingBox(),
+          ]);
+          expect(mainBox).not.toBeNull();
+          expect(headerBox).not.toBeNull();
+          expect(headerBox!.x - mainBox!.x).toBeCloseTo(expectedInset, 0);
+          const rightInset = mainBox!.x + mainBox!.width - headerBox!.x - headerBox!.width;
+          expect(rightInset).toBeGreaterThanOrEqual(expectedInset);
+          expect(rightInset).toBeLessThanOrEqual(expectedInset + 20); // Allow a vertical scrollbar.
+          await expect(header.getByRole("link").first()).toBeInViewport({ ratio: 1 });
+        }
         if (name === "people")
           await expect(page.getByRole("table", { name: "People", exact: true })).toBeVisible();
         if (name === "companies-empty")

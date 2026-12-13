@@ -51,7 +51,9 @@ export function formatVendorBillMoney(
 
 export function canRecordVendorBillPayment(bill: VendorBillDto): boolean {
   return (
-    (bill.status === "POSTED" || bill.status === "PARTIALLY_PAID") &&
+    (bill.allowsExternalSettlement ||
+      bill.status === "POSTED" ||
+      bill.status === "PARTIALLY_PAID") &&
     Boolean(bill.currency) &&
     bill.totals.dueCents > 0
   );

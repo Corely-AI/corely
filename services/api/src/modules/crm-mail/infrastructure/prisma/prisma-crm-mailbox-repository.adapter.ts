@@ -41,14 +41,17 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     tx?: TransactionContext
   ) {
     const stored = await this.kv.get(this.checkpoint(tenantId, workspaceId, mailboxId), tx);
-    if (!stored) {return 0;}
+    if (!stored) {
+      return 0;
+    }
     if (
       typeof stored.value !== "number" ||
       !Number.isSafeInteger(stored.value) ||
       stored.value < 0 ||
       stored.value >= Number.MAX_SAFE_INTEGER
-    )
-      {throw new ValidationError("Invalid mailbox checkpoint");}
+    ) {
+      throw new ValidationError("Invalid mailbox checkpoint");
+    }
     return stored.value;
   }
 
@@ -211,17 +214,21 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
       const current = await tx.crmMailbox.findFirst({
         where: { id: input.mailboxId, tenantId: input.tenantId, workspaceId: input.workspaceId },
       });
-      if (!current) {throw new NotFoundError("Mailbox not found");}
-      if (input.expectedCursor !== undefined && current.syncCursor !== input.expectedCursor)
-        {throw new ConflictError("Mailbox checkpoint changed; reload before syncing again");}
+      if (!current) {
+        throw new NotFoundError("Mailbox not found");
+      }
+      if (input.expectedCursor !== undefined && current.syncCursor !== input.expectedCursor) {
+        throw new ConflictError("Mailbox checkpoint changed; reload before syncing again");
+      }
       const version = await this.revision(
         input.tenantId,
         input.workspaceId,
         input.mailboxId,
         transaction
       );
-      if (input.expectedSyncVersion !== undefined && version !== input.expectedSyncVersion)
-        {throw new ConflictError("Mailbox checkpoint changed; reload before syncing again");}
+      if (input.expectedSyncVersion !== undefined && version !== input.expectedSyncVersion) {
+        throw new ConflictError("Mailbox checkpoint changed; reload before syncing again");
+      }
       const threadDtos: CrmMailThreadDto[] = [];
       const messageDtos: CrmMailMessageDto[] = [];
 

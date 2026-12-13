@@ -2,6 +2,8 @@ import { tasksAppManifest } from "../../../tasks/tasks.manifest";
 import { requestsAppManifest } from "../../../requests/requests.manifest";
 import { knowledgeAppManifest } from "../../../knowledge/knowledge.manifest";
 import { peopleAppManifest } from "../../../people/people.manifest";
+import { shiftsAppManifest } from "../../../shifts/shifts.manifest";
+import { assetsAppManifest } from "../../../assets/assets.manifest";
 import { signAppManifest } from "../../../sign/sign.manifest";
 import { timeAppManifest } from "../../../time/time.manifest";
 import { Injectable } from "@nestjs/common";
@@ -14,6 +16,7 @@ import { accountingAppManifest } from "../../../accounting/accounting.manifest";
 import { crmAppManifest } from "../../../crm/crm.manifest";
 import { portfolioAppManifest } from "../../../portfolio/portfolio.manifest";
 import { issuesAppManifest } from "../../../issues/issues.manifest";
+import { helpdeskAppManifest } from "../../../issues/helpdesk.manifest";
 import { cmsAppManifest } from "../../../cms/cms.manifest";
 import { expensesAppManifest } from "../../../expenses/expenses.manifest";
 import { partyAppManifest } from "../../../party/party.manifest";
@@ -109,6 +112,7 @@ export class AppRegistry implements AppRegistryPort {
 
     // Issues App
     this.register(issuesAppManifest);
+    this.register(helpdeskAppManifest);
 
     // CMS App
     this.register(cmsAppManifest);
@@ -132,7 +136,9 @@ export class AppRegistry implements AppRegistryPort {
     this.register(peopleAppManifest);
     this.register(tasksAppManifest);
     this.register(requestsAppManifest);
+    this.register(shiftsAppManifest);
     this.register(timeAppManifest);
+    this.register(assetsAppManifest);
     this.register(knowledgeAppManifest);
     this.register(signAppManifest);
     this.register(formsAppManifest);

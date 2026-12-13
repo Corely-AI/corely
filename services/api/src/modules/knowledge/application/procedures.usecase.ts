@@ -211,9 +211,13 @@ export class ProceduresUseCase implements PublishedProcedureReader {
     return readerSummary(record, readPublication(record), new Date().toISOString().slice(0, 10));
   }
 
-  async detailPublished(id: string, ctx: UseCaseContext): Promise<PublishedProcedureReaderDetail> {
-    const { scope } = await this.authorize(ctx);
-    const record = await this.record(scope, id);
+  async detailPublished(
+    id: string,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<PublishedProcedureReaderDetail> {
+    const { scope } = await this.authorize(ctx, tx);
+    const record = await this.record(scope, id, tx);
     const published = readPublication(record);
     return {
       id: record.id,

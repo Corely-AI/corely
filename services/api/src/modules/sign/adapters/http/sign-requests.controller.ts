@@ -5,7 +5,10 @@ import {
 } from "../../application/use-cases";
 import { Controller, Get, Post, Req, Query, Param, Body, Header, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
-import { toAuthenticatedWorkspaceContext, type ContextAwareRequest } from "../../../../shared/request-context";
+import {
+  toAuthenticatedWorkspaceContext,
+  type ContextAwareRequest,
+} from "../../../../shared/request-context";
 import { resolveIdempotencyKey } from "../../../../shared/http/usecase-mappers";
 @Controller("sign/requests")
 @UseGuards(AuthGuard)
@@ -23,7 +26,10 @@ export class SignRequestsController {
     @Query("status") status?: string,
     @Query("q") q?: string
   ) {
-    return this.listSignRequests.execute(toAuthenticatedWorkspaceContext(req), cursor, { status, q });
+    return this.listSignRequests.execute(toAuthenticatedWorkspaceContext(req), cursor, {
+      status,
+      q,
+    });
   }
   @Get(":id")
   @Header("Cache-Control", "private, no-store")

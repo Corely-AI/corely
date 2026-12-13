@@ -32,7 +32,7 @@ import {
   type OpenBukReceipt,
   type OpenBukTeamUpdate,
 } from "@corely/contracts";
-import { StaffAvailabilityConstraintService } from "../../../people/public";
+import { BOOKING_STAFF_WINDOWS, type StaffWindowsPort } from "../ports/booking-staff-schedule.port";
 import { createHash, randomBytes } from "node:crypto";
 import { AuthorizeWorkspaceUseCase, PilotSetupUseCase } from "../../../workspaces/public";
 import {
@@ -45,7 +45,6 @@ import { openBukAvailability, studioDate } from "../../domain/openbuk-availabili
 import { assertPublicModuleEnabled } from "../../../../shared/public";
 import { toHttpException } from "../../../../shared/http/usecase-error.mapper";
 import { OpenBukGuestCredentials } from "./openbuk-guest-credentials";
-
 import type { BookingPolicyRegistration } from "@corely/booking/extensions";
 import { BOOKING_POLICIES, enforceBookingPolicy } from "../booking-policy";
 
@@ -61,8 +60,8 @@ export class OpenBukStudioUseCase {
     private readonly authorize: Pick<AuthorizeWorkspaceUseCase, "execute">,
     @Inject(PilotSetupUseCase)
     private readonly pilot: Pick<PilotSetupUseCase, "publish" | "requirePublicBooking">,
-    @Inject(StaffAvailabilityConstraintService)
-    private readonly staffAvailability: Pick<StaffAvailabilityConstraintService, "windows">,
+    // People availability, intersected with published shifts only when Shifts constrains Booking.
+    @Inject(BOOKING_STAFF_WINDOWS) private readonly staffAvailability: StaffWindowsPort,
     @Inject(BOOKING_POLICIES)
     private readonly policies: readonly BookingPolicyRegistration[] = [],
     @Optional() private readonly guestCredentials?: OpenBukGuestCredentials
@@ -289,12 +288,10 @@ export class OpenBukStudioUseCase {
   async book(input: OpenBukBook, key: string, ctx: UseCaseContext) {
     return this.commitBooking(input, key, this.publicScope(ctx));
   }
-
   async bookForStudio(input: OpenBukManagerBook, key: string, ctx: UseCaseContext) {
     const { scope } = await this.admin(ctx, true);
     return this.commitBooking(input, key, scope, ctx);
   }
-
   private async commitBooking(
     input: OpenBukManagerBook & Pick<OpenBukBook, "confirmationEmailRequested">,
     key: string,
@@ -422,7 +419,6 @@ export class OpenBukStudioUseCase {
     const { scope } = await this.admin(ctx);
     return (await this.repo.studio(scope))?.timezone ?? null;
   }
-
   async operationalAppointments(window: { from: Date; to: Date }, ctx: UseCaseContext) {
     const { scope } = await this.admin(ctx, true);
     return this.repo.operationalAppointments(scope, window.from, window.to);

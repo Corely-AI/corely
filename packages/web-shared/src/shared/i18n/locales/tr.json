@@ -461,6 +461,14 @@
   "nav": {
     "people": "Personel dizini",
     "peopleSelfService": "Profilim",
+    "shiftRosters": "Vardiya planları",
+    "assetsEquipment": "Ekipman",
+    "assetsCustody": "Ekipman teslimleri",
+    "assetsFollowUps": "Yaklaşan iadeler ve garantiler",
+    "assetsMine": "Ekipmanım",
+    "myShifts": "Vardiyalarım",
+    "supportTickets": "BT desteği",
+    "supportQueue": "Destek kuyruğu",
     "knowledge": "Bilgi",
     "dashboard": "Kontrol Paneli",
     "portfolio": "Portföy",
@@ -574,7 +582,10 @@
     "timeSelf": "Zamanım",
     "timeReview": "Zaman incelemesi",
     "timeSources": "Zaman kaynakları",
-    "timeExports": "Zaman dışa aktarımları"
+    "timeExports": "Zaman dışa aktarımları",
+    "expenseClaims": "Masraf taleplerim",
+    "expenseClaimReview": "Masraf talebi onayı",
+    "expenseClaimBookkeeping": "Masraf muhasebesi"
   },
   "coaching": {
     "engagements": {

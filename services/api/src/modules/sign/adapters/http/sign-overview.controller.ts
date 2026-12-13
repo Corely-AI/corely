@@ -1,7 +1,10 @@
 import { GetSignOverviewUseCase, GetSignSettingsUseCase } from "../../application/use-cases";
 import { Controller, Get, Header, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
-import { toAuthenticatedWorkspaceContext, type ContextAwareRequest } from "../../../../shared/request-context";
+import {
+  toAuthenticatedWorkspaceContext,
+  type ContextAwareRequest,
+} from "../../../../shared/request-context";
 @Controller("sign")
 @UseGuards(AuthGuard)
 export class SignOverviewController {

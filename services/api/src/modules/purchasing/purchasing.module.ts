@@ -3,7 +3,15 @@ import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
-import { AUDIT_PORT, AuditPort } from "@corely/kernel";
+import {
+  AUDIT_PORT,
+  OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type AuditPort,
+  type ClockPort,
+  type OutboxPort,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import {
   IdempotencyStoragePort,
@@ -13,6 +21,8 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { AccountingModule } from "../accounting";
 import { IdentityModule } from "../identity";
+import { GetWorkspacePermissionsUseCase } from "../identity/public";
+import { ApprovalPoliciesModule, ApprovalPolicyService } from "../approvals/public";
 import { PlatformModule } from "../platform";
 import { PrismaPurchaseOrderRepository } from "./infrastructure/adapters/prisma-purchase-order-repository.adapter";
 import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
@@ -42,7 +52,11 @@ import { UpsertAccountMappingUseCase } from "./application/use-cases/upsert-acco
 import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.usecase";
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { VendorBillVatReviewModule } from "./vendor-bill-vat-review.module";
+import { VendorBillExportModule } from "./vendor-bill-export.module";
 import { purchasingBillProviders } from "./purchasing-bill.providers";
+import { VendorBillReviewController } from "./adapters/http/vendor-bill-review.controller";
+import { VendorBillReviewService } from "./application/vendor-bill-review";
+import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-bill-review-store.adapter";
 
 @Module({
   imports: [
@@ -53,8 +67,10 @@ import { purchasingBillProviders } from "./purchasing-bill.providers";
     AccountingModule,
     WorkspacesModule,
     VendorBillVatReviewModule,
+    ApprovalPoliciesModule,
+    VendorBillExportModule,
   ],
-  controllers: [PurchasingController],
+  controllers: [PurchasingController, VendorBillReviewController],
   providers: [
     PrismaPurchaseOrderRepository,
     PrismaVendorBillRepository,
@@ -62,6 +78,46 @@ import { purchasingBillProviders } from "./purchasing-bill.providers";
     PrismaPurchasingSettingsRepository,
     PrismaPurchasingAccountMappingRepository,
     PrismaSupplierQueryAdapter,
+    VendorBillReviewStoreAdapter,
+    {
+      provide: VendorBillReviewService,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        store: VendorBillReviewStoreAdapter,
+        policies: ApprovalPolicyService,
+        permissions: GetWorkspacePermissionsUseCase,
+        idempotency: IdempotencyStoragePort,
+        unitOfWork: UnitOfWorkPort,
+        audit: AuditPort,
+        outbox: OutboxPort,
+        clock: ClockPort
+      ) =>
+        new VendorBillReviewService({
+          bills,
+          suppliers,
+          store,
+          policies,
+          permissions,
+          idempotency,
+          unitOfWork,
+          audit,
+          outbox,
+          clock,
+        }),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaSupplierQueryAdapter,
+        VendorBillReviewStoreAdapter,
+        ApprovalPolicyService,
+        GetWorkspacePermissionsUseCase,
+        IDEMPOTENCY_STORAGE_PORT_TOKEN,
+        UNIT_OF_WORK,
+        AUDIT_PORT,
+        OUTBOX_PORT,
+        CLOCK_PORT_TOKEN,
+      ],
+    },
     { provide: PURCHASE_ORDER_REPO, useExisting: PrismaPurchaseOrderRepository },
     { provide: VENDOR_BILL_REPO, useExisting: PrismaVendorBillRepository },
     { provide: BILL_PAYMENT_REPO, useExisting: PrismaBillPaymentRepository },

@@ -1,8 +1,13 @@
+import type { TransactionContext } from "@corely/kernel";
 import type { IssueAttachment } from "../../domain/issue.types";
 
 export interface IssueAttachmentRepositoryPort {
-  createMany(attachments: IssueAttachment[]): Promise<void>;
-  listByIssue(tenantId: string, issueId: string): Promise<IssueAttachment[]>;
+  createMany(attachments: IssueAttachment[], tx?: TransactionContext): Promise<void>;
+  listByIssue(
+    tenantId: string,
+    issueId: string,
+    tx?: TransactionContext
+  ): Promise<IssueAttachment[]>;
   listByComment(tenantId: string, commentId: string): Promise<IssueAttachment[]>;
   update(tenantId: string, attachmentId: string, updates: Partial<IssueAttachment>): Promise<void>;
 }

@@ -19,6 +19,10 @@ export interface VendorBillDocumentsPort {
     tx: TransactionContext
   ): Promise<void>;
   downloadUrl(owner: VendorBillDocumentOwner): Promise<{ url: string } | null>;
+  read(
+    owner: VendorBillDocumentOwner,
+    maxBytes: number
+  ): Promise<{ bytes: Buffer; contentType: string } | null>;
 }
 
 export const VENDOR_BILL_DOCUMENTS = "documents/vendor-bill-documents";

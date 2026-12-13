@@ -21,6 +21,13 @@ import type {
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
+  VendorBillExportBatch,
+  VendorBillSuggestions,
+  VendorBillComparisons,
+  VendorBillComparisonDraft,
+  VendorBillReview,
+  VendorBillReviewCommand,
+  ExternalBillScheduleCommand,
   UpdateVendorBillInput,
   UpdateVendorBillOutput,
   ApproveVendorBillOutput,
@@ -44,6 +51,7 @@ import type {
   ListSuppliersOutput,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
+import { VendorBillReviewSchema } from "@corely/contracts";
 
 export class PurchasingApi {
   getVietnameseVatReview(billId: string): Promise<GetVendorBillVatReviewOutput> {
@@ -95,6 +103,129 @@ export class PurchasingApi {
 
   getVendorBillOriginal(billId: string): Promise<VendorBillOriginal> {
     return apiClient.get(`/purchasing/invoice-email/bills/${encodeURIComponent(billId)}/original`);
+  }
+
+  async importVendorBill(file: File, workspaceId: string): Promise<VendorBillDto> {
+    const body = new FormData();
+    body.append("file", file);
+    const result = await apiClient.request<CreateVendorBillOutput>(
+      "/purchasing/vendor-bills/import",
+      { method: "POST", body },
+      { workspaceId }
+    );
+    return result.vendorBill;
+  }
+
+  async getVendorBillReview(id: string, workspaceId: string): Promise<VendorBillReview> {
+    const raw = await apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/review`,
+      { method: "GET" },
+      { workspaceId }
+    );
+    return VendorBillReviewSchema.parse(raw);
+  }
+
+  getVendorBillReviewRoute(workspaceId: string): Promise<{ policyId: string | null }> {
+    return apiClient.request(
+      "/purchasing/vendor-bill-review-route",
+      { method: "GET" },
+      { workspaceId }
+    );
+  }
+
+  setVendorBillReviewRoute(
+    workspaceId: string,
+    policyId: string | null
+  ): Promise<{ policyId: string | null }> {
+    return apiClient.request(
+      "/purchasing/vendor-bill-review-route",
+      { method: "PATCH", body: JSON.stringify({ policyId }) },
+      { workspaceId }
+    );
+  }
+
+  sendVendorBillReview(
+    id: string,
+    workspaceId: string,
+    input: VendorBillReviewCommand,
+    key: string
+  ): Promise<VendorBillReview> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/review`,
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId, idempotencyKey: key }
+    );
+  }
+
+  recordVendorBillExternalSchedule(
+    id: string,
+    workspaceId: string,
+    input: ExternalBillScheduleCommand,
+    key: string
+  ): Promise<VendorBillReview> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/external-schedule`,
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId, idempotencyKey: key }
+    );
+  }
+
+  recentVendorBillExports(workspaceId: string): Promise<{ items: VendorBillExportBatch[] }> {
+    return apiClient.request("/purchasing/vendor-bill-exports", { method: "GET" }, { workspaceId });
+  }
+
+  prepareVendorBillExport(
+    workspaceId: string,
+    billIds: string[],
+    key: string
+  ): Promise<VendorBillExportBatch> {
+    return apiClient.request(
+      "/purchasing/vendor-bill-exports",
+      { method: "POST", body: JSON.stringify({ billIds }) },
+      { workspaceId, idempotencyKey: key }
+    );
+  }
+
+  async downloadVendorBillExport(workspaceId: string, id: string): Promise<Blob> {
+    const response = await apiClient.request<Response>(
+      `/purchasing/vendor-bill-exports/${encodeURIComponent(id)}/archive`,
+      { method: "POST" },
+      { workspaceId, parseJson: false }
+    );
+    return response.blob();
+  }
+
+  extractVendorBillSuggestions(id: string, workspaceId: string): Promise<VendorBillSuggestions> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/suggestions`,
+      { method: "POST" },
+      { workspaceId }
+    );
+  }
+
+  compareVendorBill(
+    id: string,
+    workspaceId: string,
+    billNumber?: string
+  ): Promise<VendorBillComparisons> {
+    const query = billNumber ? `?${new URLSearchParams({ billNumber })}` : "";
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons${query}`,
+      { method: "GET" },
+      { workspaceId }
+    );
+  }
+
+  compareVendorBillDraft(
+    id: string,
+    workspaceId: string,
+    draft: VendorBillComparisonDraft
+  ): Promise<VendorBillComparisons> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons`,
+      { method: "POST", body: JSON.stringify(draft) },
+      { workspaceId }
+    );
   }
 
   getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {
@@ -330,6 +461,12 @@ export class PurchasingApi {
 
   async listVendorBills(params?: ListVendorBillsInput): Promise<ListVendorBillsOutput> {
     const queryParams = new URLSearchParams();
+    if (params?.payable) {
+      queryParams.set("payable", params.payable);
+    }
+    if (params?.asOf) {
+      queryParams.set("asOf", params.asOf);
+    }
     if (params?.status) {
       queryParams.append("status", params.status);
     }

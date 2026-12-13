@@ -37,7 +37,9 @@ export class ExtKvCrmFavoritesRepository implements CrmFavoritesRepository {
       { tenantId: owner.tenantId, moduleId: "crm", scope: scope(owner), key: "collection" },
       tx
     );
-    if (!entry) {return { version: 0, items: [] };}
+    if (!entry) {
+      return { version: 0, items: [] };
+    }
     const parsed = schema.parse(entry.value);
     return {
       version: parsed.version,

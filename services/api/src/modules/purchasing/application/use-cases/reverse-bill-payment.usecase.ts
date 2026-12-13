@@ -21,11 +21,8 @@ import {
 import type { PaymentDeps } from "./purchasing-payment.deps";
 
 /**
- * Purchasing-owned correction of a recorded bill payment on a statutory ledger. Accounting refuses
- * to reverse a `BillPayment` journal directly (it is a managed source), so Purchasing reverses it
- * with its managed-source context, keeps the payment on record as reversed and restores the bill
- * balance — all in one transaction. Once every payment is reversed, the bill can be voided with a
- * reason, which reverses the bill journal.
+ * Purchasing retains the original payment and restores the bill balance in the same transaction.
+ * Payments recorded through Accounting also reverse their managed journal entry.
  */
 @RequireTenant()
 export class ReverseBillPaymentUseCase extends BaseUseCase<
@@ -62,7 +59,8 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
       idempotencyKey: input.idempotencyKey,
     };
 
-    if (!vendorBill.payments.some((payment) => payment.id === input.paymentId)) {
+    const original = vendorBill.payments.find((payment) => payment.id === input.paymentId);
+    if (!original) {
       return err(new NotFoundError("Bill payment not found"));
     }
     if (vendorBill.amountScale === 0) {
@@ -71,13 +69,14 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
       );
     }
 
-    const ledgerCtx = await purchasingLedgerContext(ctx, this.services);
+    const external = vendorBill.allowsExternalSettlement && !original.journalEntryId;
+    const ledgerCtx = external ? ctx : await purchasingLedgerContext(ctx, this.services);
     if (!ledgerCtx) {
       return err(
         new ForbiddenError("This workspace does not belong to the accounting legal entity.")
       );
     }
-    if (ledgerCtx === ctx) {
+    if (!external && ledgerCtx === ctx) {
       return err(
         new ConflictError("Payment reversal is only available on a statutory accounting ledger.")
       );
@@ -111,28 +110,43 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
         if (previous) {
           return previous;
         }
-        const payment = bill?.payments.find((candidate) => candidate.id === input.paymentId);
+        const payment = bill.payments.find((candidate) => candidate.id === input.paymentId);
         if (
           !payment ||
           payment.reversedAt ||
-          !payment.journalEntryId ||
           (bill.status !== "PAID" && bill.status !== "PARTIALLY_PAID")
         ) {
           throw new ConflictError("The vendor bill changed. Reload it before reversing a payment.");
         }
-        const journalEntryId = payment.journalEntryId;
-        const reversed = await this.services.accounting.reverseJournalEntry.execute(
-          {
-            entryId: journalEntryId,
-            reversalDate,
-            reversalMemo: `Reversal of payment for vendor bill ${bill.billNumber ?? bill.id}: ${reason}`,
-          },
-          ledger
-        );
-        if ("error" in reversed) {
-          throw reversed.error;
+        const journalEntryId = payment.journalEntryId ?? null;
+        let reversalJournalEntryId: string | null = null;
+        if (external) {
+          if (
+            !bill.allowsExternalSettlement ||
+            bill.workspaceId !== ctx.workspaceId ||
+            journalEntryId
+          ) {
+            throw new ConflictError(
+              "The external payment changed. Reload the bill before correcting it."
+            );
+          }
+        } else {
+          if (!journalEntryId) {
+            throw new ConflictError("The payment journal is unavailable");
+          }
+          const reversed = await this.services.accounting.reverseJournalEntry.execute(
+            {
+              entryId: journalEntryId,
+              reversalDate,
+              reversalMemo: `Reversal of payment for vendor bill ${bill.billNumber ?? bill.id}: ${reason}`,
+            },
+            ledger
+          );
+          if ("error" in reversed) {
+            throw reversed.error;
+          }
+          reversalJournalEntryId = reversed.value.reversalEntry.id;
         }
-        const reversalJournalEntryId = reversed.value.reversalEntry.id;
         try {
           bill.reversePayment(payment.id, { reversedAt: now, reversalJournalEntryId, reason }, now);
         } catch (error) {
@@ -166,7 +180,8 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
           transaction: tx,
         });
         return result;
-      }
+      },
+      { atomicWithoutProfile: external }
     );
     return ok(output);
   }

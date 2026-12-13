@@ -7,6 +7,7 @@ import { AppController } from "./app.controller";
 import { IdentityModule } from "./modules/identity";
 import { ExpensesModule } from "./modules/expenses";
 import { ExpenseReceiptEmailModule } from "./modules/expenses/expense-receipt-email.module";
+import { ExpenseClaimsModule } from "./modules/expenses/expense-claims.module";
 import { InvoicesModule } from "./modules/invoices";
 import { VietnameseEInvoiceModule } from "./modules/invoices/vietnamese-einvoice.module";
 import { WorkflowModule } from "./modules/workflow";
@@ -51,6 +52,8 @@ import { RemoteMcpModule } from "./modules/remote-mcp/remote-mcp.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
 import { PeopleModule } from "./modules/people/people.module";
 import { OperationalRequestsModule } from "./modules/requests/requests.module";
+import { ShiftsModule } from "./modules/shifts/shifts.module";
+import { AssetsFollowUpModule } from "./modules/assets/assets-follow-up.module";
 import { TimeModule } from "./modules/time/time.module";
 import { PortalModule } from "./modules/portal/portal.module";
 import { CashManagementModule } from "./modules/cash-management/cash-management.module";
@@ -101,6 +104,7 @@ import { SignModule } from "./modules/sign/sign.module";
     WorkspacesModule,
     ExpensesModule,
     ExpenseReceiptEmailModule,
+    ExpenseClaimsModule,
     InvoicesModule,
     VietnameseEInvoiceModule,
     DocumentsModule,
@@ -134,7 +138,9 @@ import { SignModule } from "./modules/sign/sign.module";
     RemoteMcpModule,
     OperationsTodayModule,
     OperationalRequestsModule,
+    ShiftsModule,
     TimeModule,
+    AssetsFollowUpModule,
     KnowledgeModule,
     CoachingEngagementsModule,
     RestaurantModule,

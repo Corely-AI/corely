@@ -6,7 +6,7 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft } from "lucide-react";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -149,43 +149,43 @@ export default function NewInvoicePage() {
     }
   };
 
+  const Layout = runtime ? "div" : PageLayout;
+
   return (
     <FormProvider {...methods}>
-      <div className={runtime ? "min-w-0 space-y-6" : "p-6 lg:p-8 space-y-6 animate-fade-in"}>
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => navigate("/invoices")}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <h1 className="text-h1 text-foreground">{t("invoices.createNewInvoice")}</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              onClick={() => setAppointmentOpen(true)}
-              disabled={isDirty || isSubmitting || createInvoiceMutation.isPending}
-            >
-              {t("invoiceAppointment.title")}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => navigate("/invoices")}
-              disabled={isSubmitting || createInvoiceMutation.isPending}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              variant="accent"
-              onClick={handleSubmit(onSubmit)}
-              data-testid="submit-invoice-button"
-              disabled={isSubmitting || createInvoiceMutation.isPending}
-            >
-              {isSubmitting || createInvoiceMutation.isPending
-                ? t("invoices.creating")
-                : t(savesDraft ? "invoices.saveDraft" : "invoices.createInvoice")}
-            </Button>
-          </div>
-        </div>
+      <Layout className={runtime ? "min-w-0 space-y-6" : undefined}>
+        <PageHeader
+          title={t("invoices.createNewInvoice")}
+          back={{ onClick: () => navigate("/invoices"), label: t("common.back") }}
+          actions={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setAppointmentOpen(true)}
+                disabled={isDirty || isSubmitting || createInvoiceMutation.isPending}
+              >
+                {t("invoiceAppointment.title")}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => navigate("/invoices")}
+                disabled={isSubmitting || createInvoiceMutation.isPending}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                variant="accent"
+                onClick={handleSubmit(onSubmit)}
+                data-testid="submit-invoice-button"
+                disabled={isSubmitting || createInvoiceMutation.isPending}
+              >
+                {isSubmitting || createInvoiceMutation.isPending
+                  ? t("invoices.creating")
+                  : t(savesDraft ? "invoices.saveDraft" : "invoices.createInvoice")}
+              </Button>
+            </>
+          }
+        />
 
         <form data-testid="invoice-form" onSubmit={handleSubmit(onSubmit)}>
           <Card>
@@ -232,7 +232,7 @@ export default function NewInvoicePage() {
           </Card>
         </form>
         {appointmentOpen && <InvoiceAppointmentDialog onClose={() => setAppointmentOpen(false)} />}
-      </div>
+      </Layout>
     </FormProvider>
   );
 }

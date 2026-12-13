@@ -1,8 +1,20 @@
-import type { OperationalRequestDraft, OperationalRequestKind } from "@corely/contracts";
+import {
+  isShiftRequestKind,
+  type OperationalRequest,
+  type OperationalRequestDraft,
+  type OperationalRequestKind,
+  type ShiftRequestKind,
+} from "@corely/contracts";
 import { Input, Label, Textarea } from "@corely/ui";
 import type { RequestsCopy } from "./requests-copy";
+import { RequestShiftChange } from "./request-shift-change";
 
-export function emptyDraft(kind: OperationalRequestKind): OperationalRequestDraft {
+/** Kinds a person can start from the Requests form; shift requests start in My shifts. */
+export type FormRequestKind = Exclude<OperationalRequestKind, ShiftRequestKind>;
+export const formRequestKinds = (kinds: readonly OperationalRequestKind[]) =>
+  kinds.filter((kind): kind is FormRequestKind => !isShiftRequestKind(kind));
+
+export function emptyDraft(kind: FormRequestKind): OperationalRequestDraft {
   const policyDocumentId = null;
   switch (kind) {
     case "ABSENCE":
@@ -14,7 +26,13 @@ export function emptyDraft(kind: OperationalRequestKind): OperationalRequestDraf
   }
 }
 export function kindLabel(kind: OperationalRequestKind, copy: RequestsCopy) {
-  return { ABSENCE: copy.absence, EQUIPMENT: copy.equipment, GENERAL: copy.general }[kind];
+  return {
+    ABSENCE: copy.absence,
+    EQUIPMENT: copy.equipment,
+    GENERAL: copy.general,
+    SHIFT_CLAIM: copy.shiftClaim,
+    SHIFT_SWAP: copy.shiftSwap,
+  }[kind];
 }
 
 export function RequestDraftFields({
@@ -22,11 +40,15 @@ export function RequestDraftFields({
   change,
   editable,
   copy,
+  shiftChange,
+  locale = "en",
 }: {
   draft: OperationalRequestDraft;
   change: (draft: OperationalRequestDraft) => void;
   editable: boolean;
   copy: RequestsCopy;
+  shiftChange?: OperationalRequest["shiftChange"];
+  locale?: string;
 }) {
   const input = (
     key: string,
@@ -104,7 +126,10 @@ export function RequestDraftFields({
           {text("details", copy.details, draft.details, (details) => change({ ...draft, details }))}
         </>
       )}
-      {(editable || draft.policyDocumentId) &&
+      {(draft.kind === "SHIFT_CLAIM" || draft.kind === "SHIFT_SWAP") && (
+        <RequestShiftChange context={shiftChange} kind={draft.kind} copy={copy} locale={locale} />
+      )}
+      {((editable && !isShiftRequestKind(draft.kind)) || draft.policyDocumentId) &&
         input("policy", copy.policy, draft.policyDocumentId, (value) =>
           change({ ...draft, policyDocumentId: value || null })
         )}
