@@ -1,4 +1,4 @@
-import type { VendorBillDto } from "@corely/contracts";
+import type { VendorBillComparisonDraft, VendorBillDto } from "@corely/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { Button, Card, CardContent } from "@corely/ui";
 import { useTranslation } from "react-i18next";
@@ -11,12 +11,12 @@ type HeaderField = "billNumber" | "billDate" | "dueDate" | "currency";
 export function VendorBillSuggestionsCard({
   bill,
   workspaceId,
-  draftNumber,
+  draft,
   onUse,
 }: {
   bill: VendorBillDto;
   workspaceId: string;
-  draftNumber?: string;
+  draft?: VendorBillComparisonDraft | null;
   onUse?: (field: HeaderField, value: string) => void;
 }) {
   const { t } = useTranslation();
@@ -24,11 +24,15 @@ export function VendorBillSuggestionsCard({
     mutationFn: () => purchasingApi.extractVendorBillSuggestions(bill.id, workspaceId),
   });
   const compare = useMutation({
-    mutationFn: () =>
-      purchasingApi.compareVendorBill(bill.id, workspaceId, draftNumber?.trim() || undefined),
+    mutationFn: (snapshot: VendorBillComparisonDraft | undefined) =>
+      snapshot
+        ? purchasingApi.compareVendorBillDraft(bill.id, workspaceId, snapshot)
+        : purchasingApi.compareVendorBill(bill.id, workspaceId),
   });
   const edition = read.data?.revision === bill.updatedAt ? read.data : undefined;
-  const order = compare.data?.purchaseOrder;
+  const currentComparison = JSON.stringify(compare.variables) === JSON.stringify(draft);
+  const comparison = currentComparison ? compare.data : undefined;
+  const order = comparison?.purchaseOrder;
   const xml = /\.xml$/i.test(bill.sourceFilename ?? "");
 
   return (
@@ -95,29 +99,40 @@ export function VendorBillSuggestionsCard({
           </div>
         )}
         <div className="space-y-2">
-          <Button variant="outline" disabled={compare.isPending} onClick={() => compare.mutate()}>
+          <Button
+            variant="outline"
+            disabled={draft === null || compare.isPending}
+            onClick={() => {
+              if (draft !== null) compare.mutate(draft);
+            }}
+          >
             {t(
               compare.isPending
                 ? "purchasing.billSuggestions.comparing"
                 : "purchasing.billSuggestions.compare"
             )}
           </Button>
-          {compare.isError && (
+          {draft === null && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t("purchasing.billSuggestions.invalidDraft")}
+            </p>
+          )}
+          {currentComparison && compare.isError && (
             <p className="text-sm text-destructive" role="alert">
               {t("purchasing.billSuggestions.compareFailed")}
             </p>
           )}
-          {compare.data && (
+          {comparison && (
             <div className="space-y-3 text-sm">
               <p>
                 {t(
-                  compare.data.duplicates.length
+                  comparison.duplicates.length
                     ? "purchasing.billSuggestions.possibleDuplicates"
                     : "purchasing.billSuggestions.noDuplicates"
                 )}
               </p>
               <ul className="space-y-2">
-                {compare.data.duplicates.map((candidate) => (
+                {comparison.duplicates.map((candidate) => (
                   <li key={candidate.id} className="rounded-md border p-3 break-words">
                     <Link
                       className="font-medium underline"

@@ -1,4 +1,5 @@
 import { normalizeError } from "@corely/api-client";
+import { VendorBillComparisonDraftSchema } from "@corely/contracts";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -78,6 +79,11 @@ export default function VendorBillDetailPage() {
     enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
   });
   const currencyCode = header.currency.trim().toUpperCase();
+  const importedHeader = {
+    supplierPartyId: header.supplierPartyId || null,
+    billNumber: header.billNumber.trim() || null,
+    currency: currencyCode || null,
+  };
   const checkImportedBasis = Boolean(
     data?.sourceFilename &&
     data.status === "DRAFT" &&
@@ -136,11 +142,9 @@ export default function VendorBillDetailPage() {
         headerPatch: data?.sourceFilename
           ? {
               notes,
-              supplierPartyId: header.supplierPartyId || null,
-              billNumber: header.billNumber.trim() || null,
+              ...importedHeader,
               billDate: header.billDate || null,
               dueDate: header.dueDate || null,
-              currency: currencyCode || null,
             }
           : { notes },
         expectedAmountScale: wholeDong && (currencyCode || parsedLines.length > 0) ? 0 : null,
@@ -219,6 +223,14 @@ export default function VendorBillDetailPage() {
       data.totals.totalCents > 0
     );
   const supplierOptions = suppliers?.suppliers ?? [];
+  const comparisonDraft =
+    importedDraft && dirty
+      ? VendorBillComparisonDraftSchema.safeParse({
+          ...importedHeader,
+          amountScale: wholeDong ? 0 : null,
+          lineItems: parsedLines,
+        })
+      : undefined;
   const correctable = canWrite && data.correctionByReversal === true;
   const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
 
@@ -466,7 +478,13 @@ export default function VendorBillDetailPage() {
               key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
               bill={data}
               workspaceId={activeWorkspaceId}
-              draftNumber={importedDraft ? header.billNumber : undefined}
+              draft={
+                comparisonDraft
+                  ? !waitingForBasis && comparisonDraft.success
+                    ? comparisonDraft.data
+                    : null
+                  : undefined
+              }
               onUse={editable && !pending ? updateHeader : undefined}
             />
           )}

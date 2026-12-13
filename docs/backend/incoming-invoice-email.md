@@ -19,8 +19,10 @@ the XML path or a model-reported excerpt, and any uncertainty. Choosing a value
 fills that field in the draft form. The supplier still comes from Party, and line
 amounts still determine the bill total. You can always enter the details yourself.
 
-**Compare invoices** looks for a matching invoice number or the same saved supplier,
-currency, amount basis and total. It shows the matching fields and leaves the decision
+**Compare invoices** looks for a matching invoice number or the same supplier,
+currency, amount basis and total. On an editable imported draft it uses the current
+form and calculates the total from its lines. Editing those details clears the
+displayed result. The comparison shows the matching fields and leaves the decision
 to the reviewer. When the draft already links to a purchase order, the comparison
 flags a lower total or a mismatch. A matching total alone does not establish that
 the order was fully invoiced or received.

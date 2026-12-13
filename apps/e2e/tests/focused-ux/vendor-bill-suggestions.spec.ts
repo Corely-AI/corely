@@ -11,7 +11,7 @@ const draft = {
   billNumber: null,
   status: "DRAFT",
   sourceFilename: "test-invoice.xml",
-  supplierPartyId: null,
+  supplierPartyId: "saved-supplier",
   billDate: null,
   dueDate: null,
   currency: null,
@@ -53,6 +53,13 @@ test("previews suggestions, applies only the selected field and shows possible d
     (route) => route.fulfill({ json: { wholeDongForVnd: false } })
   );
   await context.route(
+    (url) => url.pathname === "/api/purchasing/suppliers",
+    (route) =>
+      route.fulfill({
+        json: { suppliers: [{ id: "edited-supplier", displayName: "Example supplier" }] },
+      })
+  );
+  await context.route(
     (url) => url.pathname === `${base}/suggestions`,
     (route) => {
       expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
@@ -76,8 +83,14 @@ test("previews suggestions, applies only the selected field and shows possible d
   );
   await context.route(
     (url) => url.pathname === `${base}/comparisons`,
-    (route) =>
-      route.fulfill({
+    (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toMatchObject({
+        supplierPartyId: "edited-supplier",
+        billNumber: "SUP-42",
+        currency: "EUR",
+      });
+      return route.fulfill({
         json: {
           duplicates: [
             {
@@ -98,7 +111,8 @@ test("previews suggestions, applies only the selected field and shows possible d
             comparison: "LOWER_TOTAL",
           },
         },
-      })
+      });
+    }
   );
 
   await page.goto(`http://127.0.0.1:5192/purchasing/vendor-bills/${draft.id}`);
@@ -110,6 +124,8 @@ test("previews suggestions, applies only the selected field and shows possible d
     .getByRole("button", { name: copy.use.replace("{{field}}", copy.fields.billNumber) })
     .click();
   await expect(visibleNumber).toHaveValue("SUP-42");
+  await page.locator("#bill-supplier").selectOption("edited-supplier");
+  await page.locator("#bill-currency").fill("EUR");
   expect(saved).toBe(0);
   await page.getByRole("button", { name: copy.compare }).click();
   await expect(page.getByRole("link", { name: "SUP-41" })).toBeVisible();
@@ -118,4 +134,6 @@ test("previews suggestions, applies only the selected field and shows possible d
   await heading
     .locator("..")
     .screenshot({ path: info.outputPath("vendor-bill-suggestions.png"), animations: "disabled" });
+  await visibleNumber.fill("SUP-43");
+  await expect(page.getByRole("link", { name: "SUP-41" })).toHaveCount(0);
 });

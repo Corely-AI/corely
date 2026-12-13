@@ -1,12 +1,19 @@
 import type {
+  VendorBillComparisonDraft,
   VendorBillComparisons,
   VendorBillSuggestion,
   VendorBillSuggestions,
 } from "@corely/contracts";
 import type { AuditPort } from "@corely/kernel";
-import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { MAX_INBOUND_ATTACHMENT_BYTES } from "../../../shared/inbound-email/receipt-attachment";
 import type { VendorBillDocumentsPort } from "../../documents/public";
+import { calculateVendorBillTotals } from "../domain/totals";
 import type { WorkspaceScope } from "./invoice-email-intake";
 import type { PurchaseOrderRepositoryPort } from "./ports/purchase-order-repository.port";
 import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
@@ -93,27 +100,44 @@ export class VendorBillSuggestionsService {
   async compare(
     scope: WorkspaceScope,
     id: string,
-    draftBillNumber?: string
+    override?: string | VendorBillComparisonDraft
   ): Promise<VendorBillComparisons> {
     const bill = await this.bill(scope, id);
-    const billNumber = draftBillNumber ?? bill.billNumber;
+    const draft = typeof override === "object" ? override : undefined;
+    if (draft && (bill.status !== "DRAFT" || !bill.sourceFilename)) {
+      throw new ConflictException("Only an imported draft can be compared before saving");
+    }
+    const details = draft ?? bill;
+    const { supplierPartyId, currency, amountScale, lineItems } = details;
+    const billNumber = typeof override === "string" ? override : details.billNumber;
+    let totalCents = bill.totals.totalCents;
+    if (draft) {
+      try {
+        totalCents = calculateVendorBillTotals(lineItems, [], amountScale).totalCents;
+        if (!Number.isSafeInteger(totalCents)) {
+          throw new Error("Unrepresentable total");
+        }
+      } catch {
+        throw new BadRequestException("The draft total exceeds the supported range");
+      }
+    }
     const filters = {
       workspaceId: scope.workspaceId,
       excludeId: id,
-      supplierPartyId: bill.supplierPartyId ?? undefined,
+      supplierPartyId: supplierPartyId ?? undefined,
       pageSize: 8,
     };
     const [numbers, amounts, order] = await Promise.all([
       billNumber
         ? this.deps.bills.list(scope.tenantId, { ...filters, exactBillNumber: billNumber })
         : null,
-      bill.supplierPartyId && bill.currency && bill.totals.totalCents > 0
+      supplierPartyId && currency && totalCents > 0
         ? this.deps.bills.list(scope.tenantId, {
             ...filters,
             sameTotal: {
-              currency: bill.currency,
-              totalCents: bill.totals.totalCents,
-              amountScale: bill.amountScale,
+              currency,
+              totalCents,
+              amountScale,
             },
           })
         : null,
@@ -146,17 +170,14 @@ export class VendorBillSuggestionsService {
             currency: order.currency,
             totalCents: order.totals.totalCents,
             comparison:
-              !bill.supplierPartyId ||
-              !bill.currency ||
-              !bill.lineItems.length ||
-              bill.amountScale === 0
+              !supplierPartyId || !currency || !lineItems.length || amountScale === 0
                 ? "INCOMPLETE"
-                : order.supplierPartyId !== bill.supplierPartyId ||
-                    order.currency !== bill.currency ||
+                : order.supplierPartyId !== supplierPartyId ||
+                    order.currency !== currency ||
                     order.status === "CANCELED" ||
-                    order.totals.totalCents < bill.totals.totalCents
+                    order.totals.totalCents < totalCents
                   ? "MISMATCH"
-                  : order.totals.totalCents === bill.totals.totalCents
+                  : order.totals.totalCents === totalCents
                     ? "TOTAL_MATCH"
                     : "LOWER_TOTAL",
           }

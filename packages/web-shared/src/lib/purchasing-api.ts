@@ -23,6 +23,7 @@ import type {
   VendorBillOriginal,
   VendorBillSuggestions,
   VendorBillComparisons,
+  VendorBillComparisonDraft,
   UpdateVendorBillInput,
   UpdateVendorBillOutput,
   ApproveVendorBillOutput,
@@ -129,6 +130,16 @@ export class PurchasingApi {
       { method: "GET" },
       { workspaceId }
     );
+  }
+
+  compareVendorBillDraft(
+    id: string,
+    workspaceId: string,
+    draft: VendorBillComparisonDraft
+  ): Promise<VendorBillComparisons> {
+    return apiClient.post(`/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons`, draft, {
+      workspaceId,
+    });
   }
 
   getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {

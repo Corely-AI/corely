@@ -4,6 +4,7 @@ import { PurchaseOrderAggregate } from "../domain/purchase-order.aggregate";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { VendorBillSuggestionsService } from "./vendor-bill-suggestions";
 import { extractVendorBillXml } from "./vendor-bill-xml-suggestions";
+import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
 
 const scope = { tenantId: "tenant", workspaceId: "workspace", userId: "reviewer" };
 const now = new Date("2026-12-13T10:00:00Z");
@@ -50,7 +51,7 @@ function fixture(sourceFilename = "test-invoice.xml") {
       findById: vi.fn(async (_tenant: string, _id: string, workspaceId?: string | null) =>
         workspaceId === scope.workspaceId ? bill : null
       ),
-      list: vi.fn(async () => ({ items: [duplicate] })),
+      list: vi.fn<VendorBillRepositoryPort["list"]>(async () => ({ items: [duplicate] })),
     },
     orders: { findById: vi.fn(async () => order) },
     documents: { read: vi.fn(async () => ({ bytes: xml, contentType: "application/xml" })) },
@@ -122,5 +123,46 @@ describe("supplier invoice review suggestions", () => {
     await expect(service.compare(scope, bill.id)).resolves.toMatchObject({
       purchaseOrder: { comparison: "MISMATCH" },
     });
+  });
+
+  it("uses the edited supplier, number, currency and calculated total before saving", async () => {
+    const { deps, order, service, bill } = fixture();
+    const currentDraft = {
+      supplierPartyId: "replacement-supplier",
+      billNumber: "SUP-28",
+      currency: "USD",
+      amountScale: null,
+      lineItems: [{ quantity: 2, unitCostCents: 2_500 }],
+    };
+    const candidate = new VendorBillAggregate({
+      ...bill,
+      ...currentDraft,
+      id: "matching-edited-draft",
+      lineItems: [],
+    });
+    order.supplierPartyId = currentDraft.supplierPartyId;
+    order.currency = currentDraft.currency;
+    deps.bills.list.mockImplementation(async (_tenant, filter) => ({
+      items:
+        filter.supplierPartyId === currentDraft.supplierPartyId &&
+        (filter.exactBillNumber === currentDraft.billNumber ||
+          filter.sameTotal?.totalCents === 5000)
+          ? [candidate]
+          : [],
+    }));
+
+    await expect(service.compare(scope, bill.id, currentDraft)).resolves.toMatchObject({
+      duplicates: [{ id: candidate.id, matches: ["BILL_NUMBER", "SUPPLIER_AND_TOTAL"] }],
+      purchaseOrder: { comparison: "TOTAL_MATCH" },
+    });
+    expect(deps.bills.list).toHaveBeenCalledWith(
+      scope.tenantId,
+      expect.objectContaining({
+        workspaceId: scope.workspaceId,
+        supplierPartyId: "replacement-supplier",
+        sameTotal: { currency: "USD", totalCents: 5000, amountScale: null },
+      })
+    );
+    expect(bill.supplierPartyId).toBe("supplier");
   });
 });

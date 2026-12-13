@@ -17,6 +17,7 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import {
   UpdateInvoiceEmailSettingsSchema,
+  VendorBillComparisonDraftSchema,
   VendorBillComparisonInputSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
@@ -115,6 +116,18 @@ export class InvoiceEmailController {
   ) {
     const { billNumber } = VendorBillComparisonInputSchema.parse(query);
     return this.suggestions.compare(await this.authorize(req, false), billId, billNumber);
+  }
+
+  @Post("vendor-bills/:billId/comparisons")
+  @Header("Cache-Control", "no-store")
+  @RequirePermission("purchasing.read", "purchasing.write")
+  async compareDraft(
+    @Req() req: ContextAwareRequest,
+    @Param("billId") billId: string,
+    @Body() body: unknown
+  ) {
+    const scope = await this.authorize(req, false);
+    return this.suggestions.compare(scope, billId, VendorBillComparisonDraftSchema.parse(body));
   }
 
   private async authorize(req: ContextAwareRequest, manage: boolean) {
