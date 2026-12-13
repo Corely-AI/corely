@@ -137,9 +137,11 @@ export class PurchasingApi {
     workspaceId: string,
     draft: VendorBillComparisonDraft
   ): Promise<VendorBillComparisons> {
-    return apiClient.post(`/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons`, draft, {
-      workspaceId,
-    });
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons`,
+      { method: "POST", body: JSON.stringify(draft) },
+      { workspaceId }
+    );
   }
 
   getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {

@@ -113,7 +113,11 @@ export class VendorBillSuggestionsService {
     let totalCents = bill.totals.totalCents;
     if (draft) {
       try {
-        totalCents = calculateVendorBillTotals(lineItems, [], amountScale).totalCents;
+        const amounts = draft.lineItems.map(({ quantity, unitCostCents }) => ({
+          quantity,
+          unitCostCents,
+        }));
+        totalCents = calculateVendorBillTotals(amounts, [], amountScale).totalCents;
         if (!Number.isSafeInteger(totalCents)) {
           throw new Error("Unrepresentable total");
         }
