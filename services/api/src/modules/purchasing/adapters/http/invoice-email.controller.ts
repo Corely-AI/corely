@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UnsupportedMediaTypeException,
   UploadedFile,
@@ -14,7 +15,11 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { UpdateInvoiceEmailSettingsSchema } from "@corely/contracts";
+import {
+  UpdateInvoiceEmailSettingsSchema,
+  VendorBillComparisonDraftSchema,
+  VendorBillComparisonInputSchema,
+} from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
 import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../platform";
@@ -26,6 +31,7 @@ import {
 import { toHttpException } from "../../../../shared/http/usecase-error.mapper";
 import { UseCaseError } from "@corely/kernel";
 import { InvoiceEmailIntake } from "../../application/invoice-email-intake";
+import { VendorBillSuggestionsService } from "../../application/vendor-bill-suggestions";
 import { MAX_INBOUND_ATTACHMENT_BYTES } from "../../../../shared/inbound-email/receipt-attachment";
 
 @Controller("purchasing")
@@ -34,7 +40,8 @@ import { MAX_INBOUND_ATTACHMENT_BYTES } from "../../../../shared/inbound-email/r
 export class InvoiceEmailController {
   constructor(
     private readonly intake: InvoiceEmailIntake,
-    private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase
+    private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase,
+    private readonly suggestions: VendorBillSuggestionsService
   ) {}
 
   @Get("invoice-email/settings")
@@ -90,6 +97,37 @@ export class InvoiceEmailController {
     } catch (error) {
       throw error instanceof UseCaseError ? toHttpException(error) : error;
     }
+  }
+
+  @Post("vendor-bills/:billId/suggestions")
+  @Header("Cache-Control", "no-store")
+  @RequirePermission("purchasing.read", "purchasing.write")
+  async extract(@Req() req: ContextAwareRequest, @Param("billId") billId: string) {
+    return this.suggestions.extract(await this.authorize(req, false), billId);
+  }
+
+  @Get("vendor-bills/:billId/comparisons")
+  @Header("Cache-Control", "no-store")
+  @RequirePermission("purchasing.read")
+  async compare(
+    @Req() req: ContextAwareRequest,
+    @Param("billId") billId: string,
+    @Query() query: unknown
+  ) {
+    const { billNumber } = VendorBillComparisonInputSchema.parse(query);
+    return this.suggestions.compare(await this.authorize(req, false), billId, billNumber);
+  }
+
+  @Post("vendor-bills/:billId/comparisons")
+  @Header("Cache-Control", "no-store")
+  @RequirePermission("purchasing.read", "purchasing.write")
+  async compareDraft(
+    @Req() req: ContextAwareRequest,
+    @Param("billId") billId: string,
+    @Body() body: unknown
+  ) {
+    const scope = await this.authorize(req, false);
+    return this.suggestions.compare(scope, billId, VendorBillComparisonDraftSchema.parse(body));
   }
 
   private async authorize(req: ContextAwareRequest, manage: boolean) {
