@@ -17,7 +17,7 @@ See [review suggestions](../backend/incoming-invoice-email.md#review-suggestions
 
 ## Verification
 
-- The targeted Vitest suites passed six tests for conflicting XML evidence, untrusted
+- The targeted Vitest suites passed seven tests for XML validation, conflicting evidence, untrusted
   text, cross-workspace denial, optional AI, provider messages with no tools, and
   duplicate and purchase-order comparisons using saved and edited bill details.
 - API and Backoffice type checks and `pnpm arch:check` passed.
