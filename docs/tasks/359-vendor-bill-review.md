@@ -3,8 +3,8 @@
 [Issue #359](https://github.com/Corely-AI/corely/issues/359) ·
 [Bills #296](https://github.com/Corely-AI/corely/issues/296)
 
-`359-vendor-bill-review` targets `357-vendor-bill-intake` temporarily. Retarget
-to `development` after #357 integrates and rerun checks. #310 is complete.
+`359-vendor-bill-review` targets `358-vendor-bill-suggestions` temporarily so both
+features can coexist on the bill detail page before integration. #310 is complete.
 
 ## Reuse and scope
 

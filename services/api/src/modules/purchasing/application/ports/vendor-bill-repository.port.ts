@@ -6,6 +6,9 @@ export type ListVendorBillsFilters = {
   workspaceId?: string | null;
   status?: VendorBillStatus;
   supplierPartyId?: string;
+  exactBillNumber?: string;
+  sameTotal?: { currency: string; amountScale: 0 | null; totalCents: number };
+  excludeId?: string;
   fromDate?: string;
   toDate?: string;
   dueFromDate?: string;

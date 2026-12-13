@@ -1,4 +1,5 @@
 import { normalizeError } from "@corely/api-client";
+import { VendorBillComparisonDraftSchema } from "@corely/contracts";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -28,6 +29,7 @@ import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
+import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
   VendorBillCorrectionStatus,
   type VendorBillCorrection,
@@ -89,6 +91,11 @@ export default function VendorBillDetailPage() {
     enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
   });
   const currencyCode = header.currency.trim().toUpperCase();
+  const importedHeader = {
+    supplierPartyId: header.supplierPartyId || null,
+    billNumber: header.billNumber.trim() || null,
+    currency: currencyCode || null,
+  };
   const checkImportedBasis = Boolean(
     data?.sourceFilename &&
     data.status === "DRAFT" &&
@@ -147,11 +154,9 @@ export default function VendorBillDetailPage() {
         headerPatch: data?.sourceFilename
           ? {
               notes,
-              supplierPartyId: header.supplierPartyId || null,
-              billNumber: header.billNumber.trim() || null,
+              ...importedHeader,
               billDate: header.billDate || null,
               dueDate: header.dueDate || null,
-              currency: currencyCode || null,
             }
           : { notes },
         expectedAmountScale: wholeDong && (currencyCode || parsedLines.length > 0) ? 0 : null,
@@ -230,6 +235,14 @@ export default function VendorBillDetailPage() {
       data.totals.totalCents > 0
     );
   const supplierOptions = suppliers?.suppliers ?? [];
+  const comparisonDraft =
+    importedDraft && dirty
+      ? VendorBillComparisonDraftSchema.safeParse({
+          ...importedHeader,
+          amountScale: wholeDong ? 0 : null,
+          lineItems: parsedLines,
+        })
+      : undefined;
   const correctable = canWrite && data.correctionByReversal === true;
   const canCorrectPayment = canWrite && (correctable || data.allowsExternalSettlement);
   const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
@@ -480,6 +493,21 @@ export default function VendorBillDetailPage() {
                 </Button>
               </CardContent>
             </Card>
+          )}
+          {activeWorkspaceId && data.status === "DRAFT" && (
+            <VendorBillSuggestionsCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              bill={data}
+              workspaceId={activeWorkspaceId}
+              draft={
+                comparisonDraft
+                  ? !waitingForBasis && comparisonDraft.success
+                    ? comparisonDraft.data
+                    : null
+                  : undefined
+              }
+              onUse={editable && !pending ? updateHeader : undefined}
+            />
           )}
           <Card className="order-3 lg:order-none">
             <CardContent className="p-6 space-y-3">

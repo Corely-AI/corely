@@ -21,6 +21,9 @@ import type {
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
+  VendorBillSuggestions,
+  VendorBillComparisons,
+  VendorBillComparisonDraft,
   VendorBillReview,
   VendorBillReviewCommand,
   ExternalBillScheduleCommand,
@@ -164,6 +167,37 @@ export class PurchasingApi {
       { method: "POST", body: JSON.stringify(input) },
       { workspaceId, idempotencyKey: key }
     );
+  }
+
+  extractVendorBillSuggestions(id: string, workspaceId: string): Promise<VendorBillSuggestions> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/suggestions`,
+      { method: "POST" },
+      { workspaceId }
+    );
+  }
+
+  compareVendorBill(
+    id: string,
+    workspaceId: string,
+    billNumber?: string
+  ): Promise<VendorBillComparisons> {
+    const query = billNumber ? `?${new URLSearchParams({ billNumber })}` : "";
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons${query}`,
+      { method: "GET" },
+      { workspaceId }
+    );
+  }
+
+  compareVendorBillDraft(
+    id: string,
+    workspaceId: string,
+    draft: VendorBillComparisonDraft
+  ): Promise<VendorBillComparisons> {
+    return apiClient.post(`/purchasing/vendor-bills/${encodeURIComponent(id)}/comparisons`, draft, {
+      workspaceId,
+    });
   }
 
   getVendorBillMoneyBasis(): Promise<VendorBillMoneyBasis> {

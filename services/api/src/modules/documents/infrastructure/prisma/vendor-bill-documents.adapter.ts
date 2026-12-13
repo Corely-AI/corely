@@ -49,4 +49,12 @@ export class VendorBillDocumentsAdapter implements VendorBillDocumentsPort {
       `${VENDOR_BILL_DOCUMENT_PREFIX}${owner.billId}`
     );
   }
+
+  read(owner: VendorBillDocumentOwner, maxBytes: number) {
+    return this.originals.readWithType(
+      { ...owner, id: owner.billId },
+      `${VENDOR_BILL_DOCUMENT_PREFIX}${owner.billId}`,
+      maxBytes
+    );
+  }
 }

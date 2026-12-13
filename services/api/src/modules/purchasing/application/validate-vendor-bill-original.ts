@@ -1,5 +1,7 @@
 import { ValidationError } from "@corely/kernel";
+import { PDFDocument } from "pdf-lib";
 import { SaxesParser } from "saxes";
+import sharp from "sharp";
 import {
   describeReceiptAttachment,
   MAX_INBOUND_ATTACHMENT_BYTES,
@@ -11,7 +13,7 @@ const invoiceXmlRoots = new Map([
   ["CrossIndustryInvoice", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"],
 ]);
 
-export function validateVendorBillOriginal(input: {
+export async function validateVendorBillOriginal(input: {
   filename: string;
   contentType: string;
   bytes: Buffer;
@@ -35,6 +37,27 @@ export function validateVendorBillOriginal(input: {
   );
   if (!file || !matchesReceiptAttachment(file.contentType, input.bytes)) {
     throw new ValidationError("Upload a valid PDF, JPEG, PNG, UBL Invoice or CII XML file");
+  }
+  try {
+    if (file.contentType === "application/pdf") {
+      if (!input.bytes.subarray(-1024).toString("latin1").trimEnd().endsWith("%%EOF")) {
+        throw new Error("Missing PDF trailer");
+      }
+      const pdf = await PDFDocument.load(input.bytes, {
+        throwOnInvalidObject: true,
+        updateMetadata: false,
+      });
+      if (!pdf.getPageCount()) {
+        throw new Error("Empty PDF");
+      }
+    } else {
+      // Force decoding instead of accepting readable metadata from a truncated image.
+      await sharp(input.bytes, { failOn: "warning", limitInputPixels: 25_000_000 })
+        .resize(1, 1, { fit: "fill", fastShrinkOnLoad: false })
+        .toBuffer();
+    }
+  } catch {
+    throw new ValidationError("The PDF or image could not be read. Upload a complete original.");
   }
   return file;
 }
