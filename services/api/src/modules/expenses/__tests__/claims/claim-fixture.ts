@@ -154,7 +154,7 @@ export async function createClaimFixture() {
     clock
   );
   const reviews = new ClaimReviewUseCase(repo, commands, staff);
-  const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit);
+  const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit, clock);
 
   const ctx = (userId: string, workspace = workspaceId): UseCaseContext => ({
     tenantId,

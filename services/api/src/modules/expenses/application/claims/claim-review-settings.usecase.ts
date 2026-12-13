@@ -12,6 +12,8 @@ import {
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import { lastSubmission } from "../../domain/claims/expense-claim";
 import { ApprovalPolicyService } from "../../../approvals/public";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
@@ -32,7 +34,8 @@ export class ClaimReviewSettingsUseCase {
     private readonly routing: ClaimRoutingService,
     @Inject(ApprovalPolicyService)
     private readonly policies: Pick<ApprovalPolicyService, "createClaimReviewPolicy">,
-    @Inject(AUDIT_PORT) private readonly audit: AuditPort
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
   async get(ctx: UseCaseContext): Promise<ExpenseClaimReviewSettings> {
@@ -68,6 +71,7 @@ export class ClaimReviewSettingsUseCase {
         lastCommand: command,
       };
       await this.repo.saveSettings(scope, settings, tx);
+      const routedLegacyClaims = await this.routeLegacySubmissions(scope, tx);
       const { version: previousVersion, ...configured } = input;
       await this.audit.log(
         {
@@ -76,12 +80,53 @@ export class ClaimReviewSettingsUseCase {
           action: "expenses.claim-settings.changed",
           entityType: "ExpenseClaimSettings",
           entityId: scope.workspaceId,
-          metadata: { workspaceId: scope.workspaceId, previousVersion, ...configured },
+          metadata: {
+            workspaceId: scope.workspaceId,
+            previousVersion,
+            ...configured,
+            routedLegacyClaims,
+          },
         },
         tx
       );
       return this.view(scope, settings, tx);
     });
+  }
+
+  private async routeLegacySubmissions(scope: ClaimScope, tx: TransactionContext) {
+    let count = 0;
+    for (const claim of await this.repo.unassignedSubmissions(scope, tx)) {
+      const submission = lastSubmission(claim);
+      if (!submission) {
+        continue;
+      }
+      const route = await this.routing.findRoute(scope, claim.claimantUserId, submission.facts, tx);
+      if (!route) {
+        continue;
+      }
+      const { missingReceiptReason } = submission.facts;
+      const exceptions =
+        missingReceiptReason &&
+        !submission.exceptions.some(({ code }) => code === "MISSING_RECEIPT")
+          ? [
+              ...submission.exceptions,
+              { code: "MISSING_RECEIPT" as const, reason: missingReceiptReason, limitCents: null },
+            ]
+          : submission.exceptions;
+      await this.repo.save(
+        scope,
+        {
+          ...claim,
+          approval: route.approval,
+          submissions: [...claim.submissions.slice(0, -1), { ...submission, exceptions }],
+          version: claim.version + 1,
+          updatedAt: this.clock.now().toISOString(),
+        },
+        tx
+      );
+      count++;
+    }
+    return count;
   }
 
   private async assertReviewers(
