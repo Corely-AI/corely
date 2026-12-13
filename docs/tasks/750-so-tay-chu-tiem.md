@@ -62,3 +62,7 @@ The empty [Corely Landing EU project](https://eu.posthog.com/project/398500/sett
 Landing builds, typecheck, lint, architecture, 13 SEO checks, 21 landing unit tests and 8 CMS client unit tests passed. The Docker-hosted builds passed 37 Chromium landing tests, 8 Firefox handbook tests and 12 Chromium analytics tests. The analytics suite checks that the privacy link works with a keyboard and can be opened in all three languages before a choice or any SDK load.
 
 - [Vietnamese analytics disclosure at 390 × 844](750-assets/posthog-privacy-vi-phone.jpg)
+
+### Pull request review
+
+The analytics preferences follow the privacy page language on client-side navigation and browser back. If a withdrawal and re-acceptance are queued together, the withdrawal clears the old session before any new events are captured. Both regression tests failed on the previous build and passed on the updated build. The analytics browser suite intercepted all PostHog requests.

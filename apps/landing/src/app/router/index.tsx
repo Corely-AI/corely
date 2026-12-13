@@ -1,5 +1,5 @@
-import React from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import React, { useEffect } from "react";
+import { BrowserRouter, matchPath, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "@/app/AppShell";
 import { FreelancerPage } from "@/modules/freelancer";
 import { CompanyPage } from "@/modules/company";
@@ -8,10 +8,50 @@ import { DevelopersPage } from "@/modules/developers";
 import { PrivacyPage, TermsPage } from "@/modules/legal";
 import { BlogPage, BlogPostPage } from "@/modules/blog";
 import { NotFoundPage } from "@/modules/not-found";
+import {
+  officeAnalyticsNoticeLocale,
+  type mountAnalyticsPreferences,
+} from "@/shared/lib/analytics-preferences";
 import { ScrollToTop } from "./ScrollToTop";
 
-export const Router = () => (
+type RouterProps = { updatePreferenceCopy?: ReturnType<typeof mountAnalyticsPreferences> };
+
+function AnalyticsPreferenceLocale({ updatePreferenceCopy }: RouterProps) {
+  const { pathname, search } = useLocation();
+  const locale = matchPath("/privacy", pathname)
+    ? officeAnalyticsNoticeLocale(new URLSearchParams(search).get("lang"))
+    : "en";
+
+  useEffect(() => {
+    if (!updatePreferenceCopy) {
+      return;
+    }
+
+    updatePreferenceCopy((source) => source, "en");
+    if (locale === "en") {
+      return;
+    }
+
+    let active = true;
+    void import("@/modules/home/home-language")
+      .then(({ loadHomeCopy }) => loadHomeCopy(locale))
+      .then((copy) => {
+        if (active) {
+          updatePreferenceCopy(copy, locale);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [locale, updatePreferenceCopy]);
+
+  return null;
+}
+
+export const Router = ({ updatePreferenceCopy }: RouterProps) => (
   <BrowserRouter>
+    <AnalyticsPreferenceLocale updatePreferenceCopy={updatePreferenceCopy} />
     <ScrollToTop />
     <Routes>
       <Route element={<AppShell />}>

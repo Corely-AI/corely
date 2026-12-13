@@ -19,10 +19,13 @@ export function analyticsAvailable() {
   );
 }
 
+function parseChoice(value: string | null) {
+  return value === "accepted" || value === "declined" ? value : undefined;
+}
+
 function storedChoice() {
   try {
-    const value = localStorage.getItem(consentKey);
-    return value === "accepted" || value === "declined" ? value : undefined;
+    return parseChoice(localStorage.getItem(consentKey));
   } catch {
     return undefined;
   }
@@ -58,7 +61,9 @@ function watchChoice() {
   applyChoice(storedChoice());
   window.addEventListener("storage", (event) => {
     if (event.storageArea === localStorage && (event.key === consentKey || event.key === null)) {
-      applyChoice(storedChoice());
+      const next = parseChoice(event.newValue);
+      // Process queued withdrawals even if a later write has already restored consent.
+      applyChoice(next === "accepted" ? storedChoice() : next);
     }
   });
   window.addEventListener("pageshow", (event) => {

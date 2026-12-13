@@ -1,5 +1,1 @@
-import { Router } from "./app/router";
-
-const App = () => <Router />;
-
-export default App;
+export { Router as default } from "./app/router";

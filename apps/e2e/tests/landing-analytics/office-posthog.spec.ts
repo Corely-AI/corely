@@ -313,6 +313,31 @@ test("withdrawing across tabs clears analytics state across navigation and reloa
   expect(traffic.events[2].properties.distinct_id).not.toBe(firstId);
 });
 
+test("queued withdrawal and re-acceptance rotate the Office session", async ({ page, traffic }) => {
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view"]);
+  const firstId = traffic.events[0].properties.distinct_id;
+
+  await page.evaluate((key) => {
+    // Both writes in the other tab have finished before this tab receives their events.
+    for (const [oldValue, newValue] of [
+      ["accepted", "declined"],
+      ["declined", "accepted"],
+    ]) {
+      window.dispatchEvent(
+        new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage })
+      );
+    }
+  }, consentKey);
+  const sessionId = () => page.evaluate((key) => sessionStorage.getItem(key), sessionKey);
+  await expect.poll(sessionId).not.toBe(firstId);
+  await expect.poll(sessionId).toBeTruthy();
+  await clickContact(page, '[data-office-track="office_email_click"]');
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", "office_email_click"]);
+  expect(traffic.events[1].properties.distinct_id).toBe(await sessionId());
+});
+
 test("blocked ingestion does not retry and Office contact options remain usable", async ({
   page,
   traffic,
@@ -406,6 +431,30 @@ for (const { locale, office, link, notice, preferencesLabel, decline } of privac
     expect(traffic.requests).toEqual([]);
   });
 }
+
+test("analytics preferences follow client-side privacy navigation and browser back", async ({
+  page,
+  traffic,
+}) => {
+  await page.goto("/privacy?lang=vi");
+  const preferences = page.locator(".analytics-preferences");
+  const vietnamese = preferences.getByRole("button", { name: "Cài đặt phân tích" });
+  await expect(vietnamese).toBeVisible();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await preferences.getByRole("button", { name: settings }).click();
+  await expect(preferences.getByRole("link", { name: "Privacy" })).toHaveAttribute(
+    "href",
+    "/privacy#office-analytics"
+  );
+  await page.goBack();
+  await expect(preferences.getByRole("link", { name: "Quyền riêng tư" })).toHaveAttribute(
+    "href",
+    "/privacy?lang=vi#office-analytics"
+  );
+  expect(traffic.requests).toEqual([]);
+  expect(traffic.sdkChunks).toEqual([]);
+});
 
 test("localized preference controls work with keyboard and fit a narrow viewport", async ({
   page,
