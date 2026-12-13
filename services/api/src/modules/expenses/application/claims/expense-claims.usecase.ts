@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
@@ -54,7 +55,7 @@ import {
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
 import { ClaimAllocationService } from "./claim-allocation.service";
-import { toHttpError } from "./claim-errors";
+import { requireClaimIdempotencyKey, toHttpError } from "./claim-errors";
 import { ExpenseClaimRepository, type ClaimScope } from "./claim-repository.port";
 import { isReviewable, projectClaim, summarizeClaim } from "./claim-views";
 
@@ -90,6 +91,8 @@ const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(va
 
 @Injectable()
 export class ExpenseClaimsUseCase {
+  private readonly logger = new Logger(ExpenseClaimsUseCase.name);
+
   constructor(
     private readonly repo: ExpenseClaimRepository,
     private readonly access: ClaimAccessService,
@@ -189,6 +192,7 @@ export class ExpenseClaimsUseCase {
   }
 
   async addReceipt(id: string, raw: unknown, key: string | undefined, ctx: UseCaseContext) {
+    const idempotencyKey = requireClaimIdempotencyKey(key);
     const { version, name, mediaType, base64 } = AddExpenseClaimReceiptSchema.parse(raw);
     const bytes = Buffer.from(base64, "base64");
     const file = describeReceiptAttachment(
@@ -217,27 +221,43 @@ export class ExpenseClaimsUseCase {
     const caller = await this.access.require(ctx, SUBMIT);
     const current = await this.owned(caller, id);
     const owner = receiptOwner(caller.scope, id, receipt.id);
-    let staged: Awaited<ReturnType<ExpenseReceiptDocumentsPort["stage"]>> | null = null;
-    if (current.version === version) {
-      try {
+    let attemptedUpload = false;
+    let registered = false;
+    try {
+      let staged: Awaited<ReturnType<ExpenseReceiptDocumentsPort["stage"]>> | null = null;
+      if (current.version === version) {
         assertCanAddReceipt(current, sha256);
-      } catch (error) {
-        throw toHttpError(error);
+        attemptedUpload = true;
+        staged = await this.documents.stage(owner, { ...file, bytes });
       }
-      staged = await this.documents.stage(owner, { ...file, bytes });
-    }
 
-    const input = { version, name, mediaType, sha256 };
-    return this.run({ action: "receipt-added", id, input, key, ctx }, async (auth, now, tx) => {
-      const claim = await this.owned(auth, id, tx);
-      assertVersion(claim, version);
-      if (!staged) {
-        throw new ClaimRuleError("stale_version");
+      const input = { version, name, mediaType, sha256 };
+      const result = await this.run(
+        { action: "receipt-added", id, input, key: idempotencyKey, ctx },
+        async (auth, now, tx) => {
+          const claim = await this.owned(auth, id, tx);
+          assertVersion(claim, version);
+          if (!staged) {
+            throw new ClaimRuleError("stale_version");
+          }
+          const next = addReceipt(claim, receipt, now);
+          await this.documents.register(owner, staged, tx);
+          return next;
+        }
+      );
+      registered = result.receipts.some(({ id: receiptId }) => receiptId === receipt.id);
+      return result;
+    } catch (error) {
+      throw toHttpError(error);
+    } finally {
+      if (attemptedUpload && !registered) {
+        try {
+          await this.documents.discardUnregistered(owner);
+        } catch {
+          this.logger.warn(`Could not discard unregistered claim receipt ${receipt.id}`);
+        }
       }
-      const next = addReceipt(claim, receipt, now);
-      await this.documents.register(owner, staged, tx);
-      return next;
-    });
+    }
   }
 
   async removeReceipt(
@@ -283,14 +303,12 @@ export class ExpenseClaimsUseCase {
       tx: TransactionContext
     ) => Promise<ExpenseClaimRecord>
   ): Promise<ExpenseClaim> {
-    if (!key || !/^[\w-]{1,160}$/.test(key)) {
-      throw new BadRequestException("A valid Idempotency-Key is required");
-    }
+    const idempotencyKey = requireClaimIdempotencyKey(key);
     const { scope } = await this.access.require(ctx, SUBMIT);
     try {
       return await this.repo.transaction(scope, async (tx) => {
         const auth = await this.access.require(ctx, SUBMIT, tx);
-        const commandKey = digest([auth.userId, key]);
+        const commandKey = digest([auth.userId, idempotencyKey]);
         const fingerprint = digest([action, id, input]);
         const replay = await this.repo.replay(auth.scope, commandKey, tx);
         if (replay) {

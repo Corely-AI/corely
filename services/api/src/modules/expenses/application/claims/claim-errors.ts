@@ -2,6 +2,13 @@ import { BadRequestException, ConflictException, NotFoundException } from "@nest
 import { ExpenseClaimFutureDateCode, ExpenseClaimReceiptRequiredCode } from "@corely/contracts";
 import { ClaimRuleError } from "../../domain/claims/expense-claim";
 
+export function requireClaimIdempotencyKey(key: string | undefined): string {
+  if (!key || !/^[\w-]{1,160}$/.test(key)) {
+    throw new BadRequestException("A valid Idempotency-Key is required");
+  }
+  return key;
+}
+
 /** Map deterministic claim rules to HTTP semantics. */
 export function toHttpError(error: unknown): unknown {
   if (!(error instanceof ClaimRuleError)) {

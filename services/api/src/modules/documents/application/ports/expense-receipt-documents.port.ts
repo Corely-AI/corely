@@ -17,6 +17,7 @@ export interface ExpenseReceiptDocumentsPort {
     document: StagedVendorBillDocument,
     tx: TransactionContext
   ): Promise<void>;
+  discardUnregistered(owner: ExpenseReceiptDocumentOwner): Promise<void>;
   downloadUrl(owner: ExpenseReceiptDocumentOwner): Promise<{ url: string } | null>;
 }
 
