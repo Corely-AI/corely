@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import { EmployeeTasksUseCase, TaskContextUseCase } from "../../tasks/public";
 import type { FollowUpTask, FollowUpTasksPort } from "../application/ports/follow-up-tasks.port";
@@ -12,6 +12,22 @@ export class FollowUpTasksAdapter implements FollowUpTasksPort {
 
   async canRead(ctx: UseCaseContext): Promise<boolean> {
     return (await this.authorize(ctx)) !== null;
+  }
+
+  async canReadTask(
+    taskId: string,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    try {
+      await this.tasks.authorizeVisibleTask(taskId, ctx, tx);
+      return true;
+    } catch (error) {
+      if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   async canCreate(ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {

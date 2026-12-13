@@ -363,6 +363,7 @@ export class EquipmentFollowUpUseCase {
         auth.access.canManageCustody && (item.kind === "RETURN" || auth.access.canManage);
       const history =
         item.kind === "WARRANTY" ? await this.repo.listHistory(auth.scope, item.sourceId) : [];
+      const taskId = canReadTasks && reminder ? await this.visibleTaskId(reminder, ctx) : null;
       items.push({
         kind: item.kind,
         equipment: equipmentSummary(item.equipment),
@@ -372,7 +373,7 @@ export class EquipmentFollowUpUseCase {
         custodian: item.assignment
           ? custodianOf(item.assignment, directory.get(item.assignment.staffId))
           : null,
-        reminder: reminder ? reminderView(reminder, canReadTasks) : null,
+        reminder: reminder ? reminderView(reminder, taskId) : null,
         canRemind: canCreateTasks && canManage && !isOpenReminder(reminder),
         canCancel: canManage && reminder?.status === "SCHEDULED",
       });
@@ -471,13 +472,21 @@ export class EquipmentFollowUpUseCase {
     if (!reminder) {
       throw new NotFoundException("Reminder not found");
     }
-    return { reminder: reminderView(reminder, await this.tasks.canCreate(ctx, tx)) };
+    return { reminder: reminderView(reminder, await this.visibleTaskId(reminder, ctx, tx)) };
+  }
+
+  private async visibleTaskId(
+    { taskId }: EquipmentReminder,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ) {
+    return taskId && (await this.tasks.canReadTask(taskId, ctx, tx)) ? taskId : null;
   }
 }
 
-const reminderView = (reminder: EquipmentReminder, canReadTasks: boolean) => ({
+const reminderView = (reminder: EquipmentReminder, taskId: string | null) => ({
   version: reminder.version,
   status: reminder.status,
   remindOn: reminder.remindOn,
-  taskId: canReadTasks ? reminder.taskId : null,
+  taskId,
 });

@@ -165,6 +165,29 @@ describe.skipIf(!url)(
       expect(await followUpTasks()).toBe(before + 1);
     });
 
+    it("hides another assignee's task from a reader who can see only their own tasks", async () => {
+      const { item, reminder } = await lent("2026-12-10");
+      const { taskId } = (await remind(item.id, reminder)).body.reminder;
+      expect(taskId).toBeTruthy();
+      const { roleId } = await prisma.membership.findFirstOrThrow({
+        where: { tenantId: f.tenantA, userId: f.users.auditor },
+      });
+      const grant = { tenantId: f.tenantA, roleId, permissionKey: "tasks.read" };
+      await prisma.rolePermissionGrant.create({ data: grant });
+      try {
+        const response = await list("&withinDays=365", { actor: "auditor" });
+        expect(response.body.access.canUseTasks).toBe(true);
+        expect(response.body.items).toContainEqual(
+          expect.objectContaining({
+            equipment: expect.objectContaining({ id: item.id }),
+            reminder: expect.objectContaining({ status: "TASK_CREATED", taskId: null }),
+          })
+        );
+      } finally {
+        await prisma.rolePermissionGrant.deleteMany({ where: grant });
+      }
+    });
+
     it("removes the link from the task when the reader loses equipment access", async () => {
       const { item, reminder } = await lent("2026-12-10");
       const { taskId } = (await remind(item.id, reminder)).body.reminder;
