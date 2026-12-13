@@ -14,6 +14,7 @@ import { toUseCaseContext, type ContextAwareRequest } from "../../../shared/requ
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import { BudgetPlansUseCase } from "../application/budget-plans.usecase";
 import { BudgetUtilizationUseCase } from "../application/budget-utilization.usecase";
+import { BudgetVarianceUseCase } from "../application/budget-variance.usecase";
 
 @Controller("budgets/plans")
 @UseGuards(AuthGuard)
@@ -21,7 +22,8 @@ import { BudgetUtilizationUseCase } from "../application/budget-utilization.usec
 export class BudgetsController {
   constructor(
     private readonly plans: BudgetPlansUseCase,
-    private readonly utilization: BudgetUtilizationUseCase
+    private readonly utilization: BudgetUtilizationUseCase,
+    private readonly variance: BudgetVarianceUseCase
   ) {}
 
   @Get()
@@ -37,6 +39,11 @@ export class BudgetsController {
   @Get(":month/utilization")
   getUtilization(@Param("month") month: string, @Req() req: ContextAwareRequest) {
     return this.utilization.execute(month, toUseCaseContext(req));
+  }
+
+  @Get(":month/variance")
+  getVariance(@Param("month") month: string, @Req() req: ContextAwareRequest) {
+    return this.variance.execute(month, toUseCaseContext(req));
   }
 
   @Post(":month/draft")

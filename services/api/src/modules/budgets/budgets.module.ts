@@ -8,6 +8,7 @@ import { BudgetsController } from "./adapters/budgets.controller";
 import { BUDGET_PLANS } from "./application/budget-plans.port";
 import { BudgetPlansUseCase } from "./application/budget-plans.usecase";
 import { BudgetUtilizationUseCase } from "./application/budget-utilization.usecase";
+import { BudgetVarianceUseCase } from "./application/budget-variance.usecase";
 import { BudgetsAccessService } from "./application/budgets-access.service";
 import { ExtBudgetPlansAdapter } from "./infrastructure/ext-budget-plans.adapter";
 
@@ -17,8 +18,10 @@ import { ExtBudgetPlansAdapter } from "./infrastructure/ext-budget-plans.adapter
     BudgetsAccessService,
     BudgetPlansUseCase,
     BudgetUtilizationUseCase,
+    BudgetVarianceUseCase,
     { provide: BUDGET_PLANS, useClass: ExtBudgetPlansAdapter },
   ],
   controllers: [BudgetsController],
+  exports: [BudgetVarianceUseCase],
 })
 export class BudgetsModule {}

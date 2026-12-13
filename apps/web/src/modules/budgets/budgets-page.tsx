@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { useBudgetApi } from "./budget-api";
 import { useBudgetCopy } from "./budget-copy";
 import { BudgetDraftEditor, BudgetPublishEditor } from "./budget-editors";
+import { BudgetVariancePanel } from "./budget-variance-panel";
 
 const statusOf = (error: unknown) =>
   typeof error === "object" && error !== null && "status" in error ? Number(error.status) : 0;
@@ -266,6 +267,7 @@ function BudgetPeriod({ scope, api, month }: { scope: string; api: Api; month: s
           ) : (
             <p className="text-muted-foreground">{copy.noVersions}</p>
           )}
+          {latest && <BudgetVariancePanel month={month} scope={scope} api={api} />}
           {write.isError && (
             <div role="alert" className="space-y-2 text-sm text-destructive">
               <p>{errorCopy}</p>

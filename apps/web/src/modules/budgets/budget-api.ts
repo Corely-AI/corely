@@ -1,4 +1,9 @@
-import { BudgetPlanSchema, BudgetPlansSchema, BudgetVersionSchema } from "@corely/contracts";
+import {
+  BudgetPlanSchema,
+  BudgetPlansSchema,
+  BudgetVarianceSchema,
+  BudgetVersionSchema,
+} from "@corely/contracts";
 import type { BudgetDraft, BudgetPublish } from "@corely/contracts";
 import { useMemo } from "react";
 import { apiClient } from "@corely/web-shared/lib/api-client";
@@ -17,6 +22,10 @@ export function useBudgetApi(workspaceId: string) {
         { workspaceScope: "none", signal, idempotencyKey }
       );
     return {
+      variance: async (month: string, signal: AbortSignal) =>
+        BudgetVarianceSchema.parse(
+          await request(`/${encodeURIComponent(month)}/variance`, undefined, signal)
+        ),
       list: async (signal: AbortSignal) =>
         BudgetPlansSchema.parse(await request("", undefined, signal)),
       detail: async (month: string, signal: AbortSignal) =>
