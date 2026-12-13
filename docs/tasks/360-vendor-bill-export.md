@@ -4,8 +4,9 @@
 [Bills #296](https://github.com/Corely-AI/corely/issues/296)
 
 `360-vendor-bill-export` temporarily targets `359-vendor-bill-review`. Retarget to
-`development` and rerun checks after #359 integrates. The bounded format uses the
-repository's accountant ZIP pattern. Recipient acceptance remains open.
+`development` and rerun checks after #359 integrates. On 13 December 2026, the
+requester confirmed the repository's accountant ZIP pattern for this delivery.
+Recipient acceptance remains open.
 
 ## Reuse and scope
 
