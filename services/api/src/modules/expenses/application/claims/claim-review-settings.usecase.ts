@@ -100,11 +100,16 @@ export class ClaimReviewSettingsUseCase {
       if (!submission) {
         continue;
       }
-      const route = await this.routing.findRoute(scope, claim.claimantUserId, submission.facts, tx);
+      const { amountCents, currency, missingReceiptReason } = submission.facts;
+      const route = await this.routing.findRoute(
+        scope,
+        claim.claimantUserId,
+        { amountCents, currency },
+        tx
+      );
       if (!route) {
         continue;
       }
-      const { missingReceiptReason } = submission.facts;
       const exceptions =
         missingReceiptReason &&
         !submission.exceptions.some(({ code }) => code === "MISSING_RECEIPT")
