@@ -4775,6 +4775,25 @@
         "VOID": "Đã hủy"
       }
     },
+    "billExport": {
+      "title": "Xuất hóa đơn nhà cung cấp",
+      "description": "Tạo tệp ZIP chứa bản gốc và dữ liệu đối soát cho tối đa {{limit}} hóa đơn. Chia sẻ theo quy trình bàn giao kế toán của bạn.",
+      "visibleBills": "Hóa đơn trên trang này",
+      "empty": "Trang này chưa hiển thị hóa đơn có tệp gốc đã được duyệt hoặc đã xuất.",
+      "batch": "Lô {{reference}} · {{count}} hóa đơn",
+      "download": "Tải tệp ZIP",
+      "recent": "Các lô gần đây",
+      "loading": "Đang tải các lô gần đây…",
+      "loadFailed": "Không thể tải các lô gần đây.",
+      "prepare": "Chuẩn bị bản xuất",
+      "preparing": "Đang chuẩn bị bản xuất…",
+      "skips": {
+        "UNAVAILABLE": "Không có trong không gian làm việc này",
+        "INCOMPLETE": "Thiếu thông tin hoặc phê duyệt hóa đơn",
+        "ORIGINAL_REQUIRED": "Cần có tệp gốc riêng tư",
+        "ALREADY_EXPORTED": "Đã có trong một lô trước đó"
+      }
+    },
     "vendorBillImport": {
       "action": "Tải lên hóa đơn nhà cung cấp",
       "description": "Tải lên một tệp PDF, JPEG, PNG, UBL Invoice hoặc CII XML có dung lượng tối đa 10 MiB. Bạn có thể xem lại bản nháp trước khi phê duyệt.",
