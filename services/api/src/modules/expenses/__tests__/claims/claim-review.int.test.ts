@@ -85,7 +85,11 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     expect((await f.claims.list({ view: "review" }, f.ctx("rita"))).items).toHaveLength(0);
 
     const settings = await f.settings.get(f.ctx("root"));
-    await f.configure({ version: settings.version, reviewerUserId: "max" });
+    await f.configure({
+      version: settings.version,
+      reviewerUserId: "max",
+      alternateReviewerUserId: "rita",
+    });
     const routed = await f.claims.detail(submitted.id, f.ctx("max"));
     expect(routed).toMatchObject({
       version: submitted.version + 1,
