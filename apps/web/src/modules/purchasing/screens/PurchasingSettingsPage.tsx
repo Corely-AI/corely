@@ -8,10 +8,13 @@ import { Input } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { Switch } from "@corely/ui";
 import { purchasingApi } from "@/lib/purchasing-api";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { VendorBillReviewSettings } from "../components/vendor-bill-review-settings";
 
 export default function PurchasingSettingsPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { activeWorkspaceId } = useWorkspace();
   const { data, isLoading, isError } = useQuery({
     queryKey: ["purchasingSettings"],
     queryFn: () => purchasingApi.getSettings(),
@@ -26,7 +29,6 @@ export default function PurchasingSettingsPage() {
   const [autoPostOnBillPost, setAutoPostOnBillPost] = useState(true);
   const [autoPostOnPaymentRecord, setAutoPostOnPaymentRecord] = useState(true);
   const [billDuplicateDetectionEnabled, setBillDuplicateDetectionEnabled] = useState(true);
-  const [approvalRequiredForBills, setApprovalRequiredForBills] = useState(false);
 
   useEffect(() => {
     if (data) {
@@ -39,7 +41,6 @@ export default function PurchasingSettingsPage() {
       setAutoPostOnBillPost(data.autoPostOnBillPost);
       setAutoPostOnPaymentRecord(data.autoPostOnPaymentRecord);
       setBillDuplicateDetectionEnabled(data.billDuplicateDetectionEnabled);
-      setApprovalRequiredForBills(data.approvalRequiredForBills);
     }
   }, [data]);
 
@@ -55,7 +56,6 @@ export default function PurchasingSettingsPage() {
         autoPostOnBillPost,
         autoPostOnPaymentRecord,
         billDuplicateDetectionEnabled,
-        approvalRequiredForBills,
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["purchasingSettings"] }),
   });
@@ -162,21 +162,12 @@ export default function PurchasingSettingsPage() {
                 onCheckedChange={setBillDuplicateDetectionEnabled}
               />
             </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <Label>{t("purchasing.settings.approvalRequired")}</Label>
-                <p className="text-sm text-muted-foreground">
-                  {t("purchasing.settings.approvalRequiredHelp")}
-                </p>
-              </div>
-              <Switch
-                checked={approvalRequiredForBills}
-                onCheckedChange={setApprovalRequiredForBills}
-              />
-            </div>
           </div>
         </CardContent>
       </Card>
+      {activeWorkspaceId && (
+        <VendorBillReviewSettings key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+      )}
     </div>
   );
 }

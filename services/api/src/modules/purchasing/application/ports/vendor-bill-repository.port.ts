@@ -13,6 +13,8 @@ export type ListVendorBillsFilters = {
   toDate?: string;
   dueFromDate?: string;
   dueToDate?: string;
+  outstanding?: boolean;
+  dueBeforeDate?: string;
   search?: string;
   cursor?: string;
   pageSize?: number;

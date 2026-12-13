@@ -1,4 +1,4 @@
-import { ValidationError, type LocalDate } from "@corely/kernel";
+import { ConflictError, ValidationError, type LocalDate } from "@corely/kernel";
 import { calculateVendorBillTotals } from "./totals";
 import type {
   VendorBillLineItem,
@@ -208,7 +208,7 @@ export class VendorBillAggregate {
     this.touch(now);
   }
 
-  approve(approvedAt: Date, now: Date) {
+  assertApprovable() {
     this.ensureDraft();
     if (!this.supplierPartyId || !this.billDate || !this.dueDate || !this.currency) {
       throw new Error("Supplier, bill date, due date and currency are required");
@@ -219,6 +219,10 @@ export class VendorBillAggregate {
     if (!this.lineItems.length || this.totals.totalCents <= 0) {
       throw new Error("Vendor bill must have at least one line item with total > 0");
     }
+  }
+
+  approve(approvedAt: Date, now: Date) {
+    this.assertApprovable();
     this.status = "APPROVED";
     this.approvedAt = approvedAt;
     this.touch(now);
@@ -256,9 +260,52 @@ export class VendorBillAggregate {
   }
 
   addPayment(payment: BillPayment, now: Date) {
-    if (this.status !== "POSTED" && this.status !== "PARTIALLY_PAID") {
+    if (
+      this.status !== "POSTED" &&
+      (this.status !== "PARTIALLY_PAID" || this.allowsExternalSettlement)
+    ) {
       throw new Error("Payments can only be recorded on posted vendor bills");
     }
+    this.applyPayment(payment, now);
+  }
+
+  get allowsExternalSettlement(): boolean {
+    return Boolean(
+      this.workspaceId &&
+      this.currency &&
+      this.amountScale !== 0 &&
+      !this.postedAt &&
+      !this.postedJournalEntryId &&
+      this.payments.every(({ journalEntryId }) => !journalEntryId) &&
+      ["APPROVED", "PARTIALLY_PAID", "PAID"].includes(this.status)
+    );
+  }
+
+  addExternalPayment(payment: BillPayment, now: Date) {
+    if (!this.allowsExternalSettlement || !payment.reference || payment.journalEntryId) {
+      throw new ValidationError(
+        "External payments require an unposted approved bill and a confirmation reference"
+      );
+    }
+    if (
+      payment.currency !== this.currency ||
+      !Number.isSafeInteger(payment.amountCents) ||
+      payment.amountCents <= 0 ||
+      payment.amountCents > this.totals.dueCents
+    ) {
+      throw new ValidationError(
+        "The payment must use the bill currency and fit its remaining balance"
+      );
+    }
+    if (
+      activeBillPayments(this.payments).some(({ reference }) => reference === payment.reference)
+    ) {
+      throw new ConflictError("This payment confirmation has already been recorded on the bill");
+    }
+    this.applyPayment(payment, now);
+  }
+
+  private applyPayment(payment: BillPayment, now: Date) {
     this.payments = [...this.payments, payment];
     this.recalculateTotals();
     if (this.totals.dueCents <= 0) {
@@ -269,10 +316,9 @@ export class VendorBillAggregate {
     this.touch(now);
   }
 
-  /** Marks a payment as reversed after its journal was reversed and restores the bill balance. */
   reversePayment(
     paymentId: string,
-    reversal: { reversedAt: Date; reversalJournalEntryId: string; reason: string },
+    reversal: { reversedAt: Date; reversalJournalEntryId: string | null; reason: string },
     now: Date
   ) {
     if (this.status !== "PAID" && this.status !== "PARTIALLY_PAID") {
@@ -284,6 +330,13 @@ export class VendorBillAggregate {
     }
     if (payment.reversedAt) {
       throw new Error("The payment has already been reversed");
+    }
+    const external = this.allowsExternalSettlement;
+    if (
+      Boolean(payment.journalEntryId) !== Boolean(reversal.reversalJournalEntryId) ||
+      (!payment.journalEntryId && !external)
+    ) {
+      throw new Error("The payment reversal must match the original payment's accounting evidence");
     }
     this.payments = this.payments.map((candidate) =>
       candidate.id === paymentId
@@ -297,7 +350,7 @@ export class VendorBillAggregate {
     );
     this.recalculateTotals();
     if (!this.hasActivePayments()) {
-      this.status = "POSTED";
+      this.status = external ? "APPROVED" : "POSTED";
     } else {
       this.status = this.totals.dueCents <= 0 ? "PAID" : "PARTIALLY_PAID";
     }

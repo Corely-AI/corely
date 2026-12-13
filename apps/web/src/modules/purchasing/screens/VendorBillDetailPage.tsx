@@ -28,6 +28,7 @@ import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-car
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
   VendorBillCorrectionStatus,
@@ -70,6 +71,17 @@ export default function VendorBillDetailPage() {
     queryFn: () => purchasingApi.getVendorBill(id || ""),
     enabled: Boolean(id && activeWorkspaceId),
   });
+  const reviewQueryKey = ["vendor-bill-review", activeWorkspaceId, id, data?.updatedAt];
+  const review = useQuery({
+    queryKey: reviewQueryKey,
+    queryFn: () => purchasingApi.getVendorBillReview(id ?? "", activeWorkspaceId ?? ""),
+    enabled: Boolean(id && activeWorkspaceId && data),
+    retry: false,
+    meta: { persist: false },
+  });
+  const routed = Boolean(
+    review.data?.routePolicyId || review.data?.history.at(-1)?.action === "SUBMIT"
+  );
 
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<VendorBillDraftLine[]>([]);
@@ -232,6 +244,7 @@ export default function VendorBillDetailPage() {
         })
       : undefined;
   const correctable = canWrite && data.correctionByReversal === true;
+  const canCorrectPayment = canWrite && (correctable || data.allowsExternalSettlement);
   const hasActivePayments = (data.payments ?? []).some((payment) => !payment.reversedAt);
 
   return (
@@ -267,7 +280,7 @@ export default function VendorBillDetailPage() {
               {t("purchasing.actions.saveDraft")}
             </Button>
           )}
-          {editable && (
+          {editable && !routed && (
             <Button
               variant="outline"
               disabled={pending || (importedDraft && (dirty || !savedBillComplete))}
@@ -289,7 +302,11 @@ export default function VendorBillDetailPage() {
               onClick={() => navigate(`/purchasing/vendor-bills/${data.id}/pay`)}
             >
               <CreditCard className="h-4 w-4" />
-              {t("purchasing.actions.recordPayment")}
+              {t(
+                data.allowsExternalSettlement
+                  ? "purchasing.billReview.confirmPayment"
+                  : "purchasing.actions.recordPayment"
+              )}
             </Button>
           )}
           {correctable && data.status === "POSTED" && !hasActivePayments && (
@@ -335,7 +352,11 @@ export default function VendorBillDetailPage() {
         bill={data}
         paymentsFirst={correctable && hasActivePayments}
         correction={
-          correctable && correction && correction.billId === id ? correction.selection : null
+          correction &&
+          correction.billId === id &&
+          (correction.selection.kind === "bill" ? correctable : canCorrectPayment)
+            ? correction.selection
+            : null
         }
         onClose={(corrected) => {
           setCorrection((current) => (current?.billId === data.id ? null : current));
@@ -511,11 +532,26 @@ export default function VendorBillDetailPage() {
               ))}
             </CardContent>
           </Card>
+          {activeWorkspaceId && review.data?.billRevision === data.updatedAt && (
+            <VendorBillReviewCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              id={data.id}
+              workspaceId={activeWorkspaceId}
+              dirty={dirty || pending}
+              review={review.data}
+              afterChange={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ["vendorBills", activeWorkspaceId],
+                });
+                void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+              }}
+            />
+          )}
           <VendorBillSettlement
             bill={data}
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}
             onReversePayment={
-              correctable && !pending
+              canCorrectPayment && !pending
                 ? (paymentId) =>
                     setCorrection({ billId: data.id, selection: { kind: "payment", paymentId } })
                 : undefined

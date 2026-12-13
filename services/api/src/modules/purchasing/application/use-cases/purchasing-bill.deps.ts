@@ -14,6 +14,7 @@ import type { AccountingApplication, AccountingLedgerQueries } from "../../../ac
 import type { VendorBillLineItem } from "../../domain/purchasing.types";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
 import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
+import type { VendorBillReviewService } from "../vendor-bill-review";
 
 export type VendorBillDeps = {
   logger: LoggerPort;
@@ -29,6 +30,7 @@ export type VendorBillDeps = {
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
   unitOfWork?: UnitOfWorkPort;
+  review?: Pick<VendorBillReviewService, "assertDirectApprovalAllowed" | "getRoute">;
   workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };
 

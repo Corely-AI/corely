@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import type { ListVendorBillsInput } from "@corely/contracts";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, MoreHorizontal, Check, Upload, CreditCard, XCircle } from "lucide-react";
@@ -29,10 +30,18 @@ export default function VendorBillsPage() {
   const { activeWorkspaceId } = useWorkspace();
   const permissions = useEffectivePermissions().data?.permissions;
   const canWrite = hasPermission(permissions, "purchasing.write");
+  const [payable, setPayable] = useState<ListVendorBillsInput["payable"]>();
+  const [pagination, setPagination] = useState<{
+    workspaceId: string | null | undefined;
+    cursors: string[];
+  }>();
+  const cursors = pagination?.workspaceId === activeWorkspaceId ? (pagination?.cursors ?? []) : [];
+  const asOf =
+    payable === "OVERDUE" ? new Intl.DateTimeFormat("sv-SE").format(new Date()) : undefined;
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["vendorBills", activeWorkspaceId],
-    queryFn: () => purchasingApi.listVendorBills(),
+    queryKey: ["vendorBills", activeWorkspaceId, payable, asOf, cursors.at(-1)],
+    queryFn: () => purchasingApi.listVendorBills({ payable, asOf, cursor: cursors.at(-1) }),
     enabled: Boolean(activeWorkspaceId),
   });
 
@@ -83,6 +92,24 @@ export default function VendorBillsPage() {
           </p>
         )
       }
+      filters={
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          {t("purchasing.billReview.payableFilter")}
+          <select
+            className="rounded-md border bg-background px-2 py-1"
+            value={payable ?? ""}
+            onChange={(event) => {
+              const value = event.target.value;
+              setPayable(value === "OUTSTANDING" || value === "OVERDUE" ? value : undefined);
+              setPagination(undefined);
+            }}
+          >
+            <option value="">{t("purchasing.billReview.allBills")}</option>
+            <option value="OUTSTANDING">{t("purchasing.billReview.settlement.OUTSTANDING")}</option>
+            <option value="OVERDUE">{t("purchasing.billReview.overdue")}</option>
+          </select>
+        </label>
+      }
     >
       {isLoading ? (
         <LoadingSkeleton variant="list" label={t("purchasing.invoiceEmail.loading")} />
@@ -92,8 +119,10 @@ export default function VendorBillsPage() {
         </p>
       ) : bills.length === 0 ? (
         <EmptyState
-          title={t("purchasing.vendorBills.emptyTitle")}
-          description={t("purchasing.vendorBills.emptyDescription")}
+          title={t(
+            payable ? "purchasing.billReview.noBalances" : "purchasing.vendorBills.emptyTitle"
+          )}
+          description={payable ? undefined : t("purchasing.vendorBills.emptyDescription")}
         />
       ) : (
         <div className="overflow-x-auto">
@@ -115,6 +144,11 @@ export default function VendorBillsPage() {
                 <th className="text-right text-sm font-medium text-muted-foreground px-4 py-3">
                   {t("common.total")}
                 </th>
+                {payable && (
+                  <th className="text-right text-sm font-medium text-muted-foreground px-4 py-3">
+                    {t("purchasing.vendorBills.amounts.due")}
+                  </th>
+                )}
                 <th className="w-12"></th>
               </tr>
             </thead>
@@ -149,6 +183,16 @@ export default function VendorBillsPage() {
                       bill.amountScale
                     )}
                   </td>
+                  {payable && (
+                    <td className="px-4 py-3 text-sm text-right font-medium">
+                      {formatVendorBillMoney(
+                        bill.totals.dueCents,
+                        bill.currency,
+                        i18n.t("common.locale"),
+                        bill.amountScale
+                      )}
+                    </td>
+                  )}
                   <td className="px-2 py-3 text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -181,7 +225,11 @@ export default function VendorBillsPage() {
                             onClick={() => navigate(`/purchasing/vendor-bills/${bill.id}/pay`)}
                           >
                             <CreditCard className="mr-2 h-4 w-4" />
-                            {t("purchasing.actions.recordPayment")}
+                            {t(
+                              bill.allowsExternalSettlement
+                                ? "purchasing.billReview.confirmPayment"
+                                : "purchasing.actions.recordPayment"
+                            )}
                           </DropdownMenuItem>
                         )}
                         {canWrite && (bill.status === "DRAFT" || bill.status === "APPROVED") && (
@@ -197,6 +245,35 @@ export default function VendorBillsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {(data?.nextCursor || cursors.length > 0) && (
+        <div className="flex justify-end gap-2 p-3">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!cursors.length || isLoading}
+            onClick={() =>
+              setPagination({ workspaceId: activeWorkspaceId, cursors: cursors.slice(0, -1) })
+            }
+          >
+            {t("purchasing.billReview.previous")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!data?.nextCursor || isLoading}
+            onClick={() => {
+              if (data?.nextCursor) {
+                setPagination({
+                  workspaceId: activeWorkspaceId,
+                  cursors: [...cursors, data.nextCursor],
+                });
+              }
+            }}
+          >
+            {t("purchasing.billReview.next")}
+          </Button>
         </div>
       )}
     </CrudListPageLayout>

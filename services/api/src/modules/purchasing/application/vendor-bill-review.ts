@@ -1,0 +1,486 @@
+import { createHash, randomUUID } from "node:crypto";
+import {
+  ApprovalPolicyStepSchema,
+  ApprovalRulesSchema,
+  VendorBillReviewSchema,
+  type ExternalBillSchedule,
+  type ExternalBillScheduleCommand,
+  type VendorBillReview,
+  type VendorBillReviewCommand,
+  type VendorBillReviewEntry,
+} from "@corely/contracts";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+  type AuditPort,
+  type ClockPort,
+  type OutboxPort,
+  type TransactionContext,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
+import { z } from "zod";
+import type { ApprovalPolicyService } from "../../approvals/public";
+import type { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import type { IdempotencyStoragePort } from "../../../shared/ports/idempotency-storage.port";
+import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import type { WorkspaceScope } from "./invoice-email-intake";
+import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
+import type {
+  BillReviewRecord,
+  VendorBillReviewStore,
+} from "./ports/vendor-bill-review-store.port";
+import type { SupplierQueryPort } from "./ports/supplier-query.port";
+
+const policySpec = z.object({
+  meta: z.object({
+    policy: z.object({
+      steps: z.tuple([ApprovalPolicyStepSchema]),
+      rules: ApprovalRulesSchema.optional(),
+    }),
+  }),
+});
+const replaySchema = z.object({ fingerprint: z.string(), result: VendorBillReviewSchema });
+const reviewable = ["APPROVED", "POSTED", "PARTIALLY_PAID"] as const;
+type Actor = WorkspaceScope & { userId: string; canManage?: boolean };
+
+export class VendorBillReviewService {
+  constructor(
+    private readonly deps: {
+      bills: VendorBillRepositoryPort;
+      suppliers: Pick<SupplierQueryPort, "getSupplierById">;
+      store: VendorBillReviewStore;
+      policies: Pick<ApprovalPolicyService, "getPolicy">;
+      permissions: Pick<GetWorkspacePermissionsUseCase, "execute">;
+      idempotency: IdempotencyStoragePort;
+      unitOfWork: UnitOfWorkPort;
+      audit: AuditPort;
+      outbox: OutboxPort;
+      clock: ClockPort;
+    }
+  ) {}
+
+  async getRoute(scope: WorkspaceScope) {
+    return { policyId: await this.deps.store.route(scope) };
+  }
+
+  async configure(scope: Actor, policyId: string | null) {
+    await this.deps.unitOfWork.withinTransaction(async (tx) => {
+      if (policyId) {
+        const reviewer = await this.reviewer(scope, policyId, tx);
+        if (!(await this.canWrite({ ...scope, userId: reviewer }, tx))) {
+          throw new ValidationError(
+            "The selected reviewer needs Purchasing access in this workspace"
+          );
+        }
+      }
+      await this.deps.store.setRoute(scope, policyId, tx);
+      await this.deps.audit.log(
+        {
+          tenantId: scope.tenantId,
+          userId: scope.userId,
+          action: "purchasing.bill.review-route-set",
+          entityType: "Workspace",
+          entityId: scope.workspaceId,
+          metadata: { policyId },
+        },
+        tx
+      );
+    });
+    return { policyId };
+  }
+
+  async assertDirectApprovalAllowed(bill: VendorBillAggregate, tx?: TransactionContext) {
+    if (!bill.workspaceId) {
+      return;
+    }
+    const scope = { tenantId: bill.tenantId, workspaceId: bill.workspaceId };
+    const [policyId, record] = await Promise.all([
+      this.deps.store.route(scope, tx),
+      this.deps.store.get(scope, bill.id, tx),
+    ]);
+    if (policyId || record.history.at(-1)?.action === "SUBMIT") {
+      throw new ConflictError("This bill must be approved through the workspace review flow");
+    }
+  }
+
+  async view(scope: Actor, id: string) {
+    const bill = await this.deps.bills.findById(scope.tenantId, id, scope.workspaceId);
+    if (!bill) {
+      throw new NotFoundError("Vendor bill not found");
+    }
+    const [record, policyId, canWrite] = await Promise.all([
+      bill.workspaceId ? this.deps.store.get(scope, id) : { history: [], schedule: null },
+      bill.workspaceId ? this.deps.store.route(scope) : null,
+      this.canWrite(scope),
+    ]);
+    return this.present(scope, bill, record, policyId, canWrite);
+  }
+
+  decide(scope: Actor, id: string, input: VendorBillReviewCommand, key: string) {
+    return this.command(
+      scope,
+      id,
+      input,
+      input.billRevision,
+      key,
+      async (bill, record, policyId, tx) => {
+        const current = record.history.at(-1);
+        const pending = current?.action === "SUBMIT" ? current : null;
+        if (bill.status !== "DRAFT") {
+          throw new ConflictError("Review requires a draft bill");
+        }
+        const eventId = randomUUID();
+        let reviewer: string;
+        let submissionId: string;
+        let appliedPolicy: string;
+        let managerWithdrawal = false;
+        if (input.action === "SUBMIT") {
+          if (!policyId || pending) {
+            throw new ConflictError(
+              "Choose a review route and withdraw any pending submission first"
+            );
+          }
+          reviewer = await this.reviewer(scope, policyId, tx);
+          if (
+            reviewer === scope.userId ||
+            !(await this.canWrite({ ...scope, userId: reviewer }, tx))
+          ) {
+            throw new ForbiddenError(
+              "A different active Purchasing reviewer must decide this bill"
+            );
+          }
+          await this.validateApproval(bill, tx);
+          appliedPolicy = policyId;
+          submissionId = eventId;
+        } else {
+          if (!pending || input.submissionId !== pending.submissionId) {
+            throw new ConflictError("The bill submission changed. Refresh it before deciding.");
+          }
+          reviewer = pending.reviewerUserId;
+          appliedPolicy = pending.policyId;
+          submissionId = pending.submissionId;
+          if (input.action === "WITHDRAW") {
+            if (scope.userId !== pending.userId && scope.userId !== reviewer) {
+              if (!scope.canManage) {
+                throw new ForbiddenError(
+                  "Only the submitter, reviewer or a workspace manager can withdraw a bill review"
+                );
+              }
+              if (!input.reason) {
+                throw new ValidationError(
+                  "Enter a reason for withdrawing on behalf of the submitter"
+                );
+              }
+              managerWithdrawal = true;
+            }
+          } else {
+            if (
+              scope.userId !== reviewer ||
+              (await this.reviewer(scope, pending.policyId, tx)) !== reviewer
+            ) {
+              throw new ForbiddenError("Only the assigned reviewer can decide this bill");
+            }
+            if (pending.billRevision !== input.billRevision) {
+              throw new ConflictError(
+                "The draft changed after submission. Withdraw and submit the current draft."
+              );
+            }
+          }
+          if ((input.action === "RETURN" || input.action === "REJECT") && !input.reason) {
+            throw new ValidationError("Enter a reason for the review decision");
+          }
+          if (input.action === "APPROVE") {
+            await this.validateApproval(bill, tx);
+            const now = this.deps.clock.now();
+            bill.approve(now, now);
+            await this.deps.bills.save(scope.tenantId, bill, tx);
+          }
+        }
+        const entry: VendorBillReviewEntry = {
+          id: eventId,
+          submissionId,
+          policyId: appliedPolicy,
+          reviewerUserId: reviewer,
+          userId: scope.userId,
+          billRevision: input.billRevision,
+          action: input.action,
+          at: this.deps.clock.now().toISOString(),
+          ...(input.reason ? { reason: input.reason } : {}),
+        };
+        record.history.push(entry);
+        await this.audit(
+          scope,
+          id,
+          `review-${input.action.toLowerCase()}`,
+          {
+            workspaceId: scope.workspaceId,
+            submissionId,
+            revision: input.billRevision,
+          },
+          tx,
+          managerWithdrawal ? { withdrawnByManager: "true", reason: input.reason ?? "" } : undefined
+        );
+      }
+    );
+  }
+
+  schedule(scope: Actor, id: string, input: ExternalBillScheduleCommand, key: string) {
+    return this.command(
+      scope,
+      id,
+      input,
+      input.billRevision,
+      key,
+      async (bill, record, _policy, tx) => {
+        if (!maySchedule(bill)) {
+          throw new ConflictError(
+            "Only approved bills with an outstanding balance can be scheduled"
+          );
+        }
+        const previous = record.schedule;
+        const currentRevision = previous ? scheduleRevision(previous) : null;
+        if ((input.expectedScheduleRevision ?? null) !== currentRevision) {
+          throw new ConflictError("The scheduled payment changed. Reopen the form to update it.");
+        }
+        if (
+          previous?.scheduledDate === input.scheduledDate &&
+          previous.evidenceRef === input.evidenceRef
+        ) {
+          return;
+        }
+        const revision = randomUUID();
+        record.schedule = {
+          scheduledDate: input.scheduledDate,
+          evidenceRef: input.evidenceRef,
+          revision,
+        };
+        await this.audit(
+          scope,
+          id,
+          "scheduled-externally",
+          { workspaceId: scope.workspaceId, scheduledDate: input.scheduledDate },
+          tx,
+          {
+            previousScheduledDate: previous?.scheduledDate ?? "",
+            previousEvidenceRef: previous?.evidenceRef ?? "",
+            evidenceRef: input.evidenceRef,
+            scheduleRevision: revision,
+          }
+        );
+      }
+    );
+  }
+
+  private command(
+    scope: Actor,
+    id: string,
+    input: unknown,
+    expectedRevision: string,
+    key: string,
+    change: (
+      bill: VendorBillAggregate,
+      record: BillReviewRecord,
+      policyId: string | null,
+      tx: TransactionContext
+    ) => Promise<void>
+  ) {
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      if (!(await this.canWrite(scope, tx))) {
+        throw new ForbiddenError("Purchasing write access is required");
+      }
+      const bill = await this.deps.bills.findByIdForUpdate(
+        scope.tenantId,
+        id,
+        scope.workspaceId,
+        tx
+      );
+      if (!bill || bill.workspaceId !== scope.workspaceId) {
+        throw new NotFoundError("Workspace vendor bill not found");
+      }
+      const actionKey = `purchasing.bill-review:${scope.workspaceId}:${id}:${scope.userId}`;
+      const fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+      const replay = await this.deps.idempotency.get(actionKey, scope.tenantId, key, tx);
+      if (replay) {
+        const stored = replaySchema.parse(replay.body);
+        if (stored.fingerprint !== fingerprint) {
+          throw new ConflictError("The command key was already used for a different action");
+        }
+        return stored.result;
+      }
+      if (bill.updatedAt.toISOString() !== expectedRevision) {
+        throw new ConflictError("The bill changed. Refresh it before continuing.");
+      }
+      const [record, policyId] = await Promise.all([
+        this.deps.store.get(scope, id, tx),
+        this.deps.store.route(scope, tx),
+      ]);
+      await change(bill, record, policyId, tx);
+      await this.deps.store.save(scope, id, record, tx);
+      const result = this.present(scope, bill, record, policyId, true);
+      await this.deps.idempotency.store(
+        actionKey,
+        scope.tenantId,
+        key,
+        { body: { fingerprint, result } },
+        tx
+      );
+      return result;
+    });
+  }
+
+  private async reviewer(scope: Actor, policyId: string, tx: TransactionContext) {
+    try {
+      const definition = await this.deps.policies.getPolicy(scope.tenantId, policyId, tx);
+      const {
+        steps: [step],
+        rules,
+      } = policySpec.parse(JSON.parse(definition.spec)).meta.policy;
+      if (
+        definition.type === "APPROVAL" &&
+        definition.status === "ACTIVE" &&
+        !rules?.all?.length &&
+        !rules?.any?.length &&
+        step.assigneeUserId &&
+        !step.assigneeRoleId &&
+        !step.assigneePermissionKey
+      ) {
+        return step.assigneeUserId;
+      }
+    } catch (error) {
+      if (
+        !(
+          error instanceof z.ZodError ||
+          error instanceof SyntaxError ||
+          (error instanceof Error && error.name === "NotFoundException")
+        )
+      ) {
+        throw error;
+      }
+    }
+    throw new ValidationError(
+      "Choose an active approval policy with one named reviewer and no routing conditions"
+    );
+  }
+
+  private async canWrite(scope: Actor, tx?: TransactionContext) {
+    const { permissions } = await this.deps.permissions.execute(scope, tx);
+    return ["purchasing.read", "purchasing.write"].every(
+      (key) =>
+        !permissions.denied?.includes(key) &&
+        (permissions.allowAll || permissions.allowed?.includes(key))
+    );
+  }
+
+  private async validateApproval(bill: VendorBillAggregate, tx: TransactionContext) {
+    if (
+      !bill.supplierPartyId ||
+      !(await this.deps.suppliers.getSupplierById(bill.tenantId, bill.supplierPartyId, tx))
+    ) {
+      throw new ValidationError("The bill needs a valid supplier");
+    }
+    try {
+      bill.assertApprovable();
+    } catch (error) {
+      throw new ValidationError(
+        error instanceof Error ? error.message : "The bill cannot be approved"
+      );
+    }
+  }
+
+  private async audit(
+    scope: Actor,
+    id: string,
+    kind: string,
+    metadata: Record<string, string>,
+    tx: TransactionContext,
+    auditDetails?: Record<string, string>
+  ) {
+    await this.deps.audit.log(
+      {
+        tenantId: scope.tenantId,
+        userId: scope.userId,
+        action: `purchasing.bill.${kind}`,
+        entityType: "VendorBill",
+        entityId: id,
+        metadata: { ...metadata, ...auditDetails },
+      },
+      tx
+    );
+    await this.deps.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: `purchasing.bill.${kind}`,
+        payload: { vendorBillId: id, ...metadata },
+        dispatch: "outbox-only",
+      },
+      tx
+    );
+  }
+
+  private present(
+    scope: Actor,
+    bill: VendorBillAggregate,
+    record: BillReviewRecord,
+    policyId: string | null,
+    canWrite: boolean
+  ): VendorBillReview {
+    const actions: VendorBillReview["actions"] = [];
+    const latest = record.history.at(-1);
+    const billRevision = bill.updatedAt.toISOString();
+    let managerWithdrawal = false;
+    if (canWrite && bill.status === "DRAFT" && bill.workspaceId === scope.workspaceId) {
+      if (latest?.action === "SUBMIT") {
+        if (latest.reviewerUserId === scope.userId && latest.billRevision === billRevision) {
+          actions.push("APPROVE", "RETURN", "REJECT");
+        }
+        if (latest.userId === scope.userId || latest.reviewerUserId === scope.userId) {
+          actions.push("WITHDRAW");
+        } else if (scope.canManage) {
+          actions.push("WITHDRAW");
+          managerWithdrawal = true;
+        }
+      } else if (policyId) {
+        actions.push("SUBMIT");
+      }
+    }
+    return {
+      billRevision,
+      routePolicyId: policyId,
+      actions,
+      history: record.history,
+      managerWithdrawal,
+      externalSchedule: record.schedule
+        ? { ...record.schedule, revision: scheduleRevision(record.schedule) }
+        : null,
+      mayRecordSchedule: canWrite && bill.workspaceId === scope.workspaceId && maySchedule(bill),
+      settlement:
+        bill.status === "VOID"
+          ? "VOID"
+          : bill.status === "DRAFT"
+            ? "UNAPPROVED"
+            : bill.totals.dueCents <= 0
+              ? "SETTLED"
+              : bill.totals.paidCents > 0
+                ? "PARTIAL"
+                : record.schedule
+                  ? "SCHEDULED_EXTERNALLY"
+                  : "OUTSTANDING",
+      accounted: Boolean(bill.postedJournalEntryId) && bill.status !== "VOID",
+    };
+  }
+}
+
+function scheduleRevision(schedule: ExternalBillSchedule) {
+  return (
+    schedule.revision ??
+    createHash("sha256")
+      .update(JSON.stringify([schedule.scheduledDate, schedule.evidenceRef]))
+      .digest("hex")
+  );
+}
+
+function maySchedule(bill: VendorBillAggregate) {
+  return reviewable.some((status) => status === bill.status) && bill.totals.dueCents > 0;
+}

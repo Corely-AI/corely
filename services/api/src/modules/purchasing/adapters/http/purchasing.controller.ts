@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Header,
   Param,
@@ -40,7 +41,11 @@ import {
 import { PurchasingApplication } from "../../application/purchasing.application";
 import { resolveIdempotencyKey } from "../../../../shared/http/usecase-mappers";
 import { buildUseCaseContext, mapResultToHttp } from "./http-mappers";
-import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import {
+  hasAuthorizedPermission,
+  RbacGuard,
+  RequirePermission,
+} from "@/modules/identity/adapters/http/rbac.guard";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../platform";
 
@@ -226,6 +231,8 @@ export class PurchasingController {
       toDate: query.toDate,
       dueFromDate: query.dueFromDate,
       dueToDate: query.dueToDate,
+      payable: query.payable,
+      asOf: query.asOf,
       search: query.search,
       cursor: query.cursor,
       pageSize: query.pageSize ? Number(query.pageSize) : undefined,
@@ -240,6 +247,9 @@ export class PurchasingController {
   @RequirePermission("purchasing.write")
   async recordBillPayment(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = RecordBillPaymentInputSchema.parse({ ...(body as object), vendorBillId: id });
+    if (input.confirmedExternally && !hasAuthorizedPermission(req, "purchasing.read")) {
+      throw new ForbiddenException("Purchasing read access is required");
+    }
     const ctx = buildUseCaseContext(req);
     const result = await this.app.recordBillPayment.execute(
       { ...input, idempotencyKey: input.idempotencyKey || resolveIdempotencyKey(req) },

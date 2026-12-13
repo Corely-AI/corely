@@ -46,10 +46,10 @@ export class CreateVendorBillUseCase extends BaseUseCase<
   ): Promise<Result<CreateVendorBillOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
     const legacyActionKey = "purchasing.create-bill";
-    const workspaceActionKey =
-      input.currency === "VND" && ctx.workspaceId
-        ? `${legacyActionKey}:${ctx.workspaceId}`
-        : undefined;
+    const activeWorkspaceId = ctx.workspaceId ?? undefined;
+    const workspaceActionKey = activeWorkspaceId
+      ? `${legacyActionKey}:${activeWorkspaceId}`
+      : undefined;
     const idempotency = {
       idempotency: this.services.idempotency,
       tenantId,
@@ -81,10 +81,16 @@ export class CreateVendorBillUseCase extends BaseUseCase<
       return ok(cached);
     }
 
-    const pilot = workspaceActionKey
-      ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
-      : null;
-    const actionKey = pilot ? `${legacyActionKey}:${pilot.workspaceId}` : legacyActionKey;
+    const pilot =
+      input.currency === "VND" && activeWorkspaceId
+        ? await this.services.vietnamesePosting?.resolveScope(ctx, false)
+        : null;
+    const route =
+      activeWorkspaceId && this.services.review
+        ? await this.services.review.getRoute({ tenantId, workspaceId: activeWorkspaceId })
+        : null;
+    const billWorkspaceId = pilot?.workspaceId ?? (route?.policyId ? activeWorkspaceId : undefined);
+    const actionKey = billWorkspaceId ? `${legacyActionKey}:${billWorkspaceId}` : legacyActionKey;
     assertVendorBillAmountScale(input.expectedAmountScale, pilot ? 0 : null, Boolean(pilot));
 
     const supplier = await this.services.supplierQuery.getSupplierById(
@@ -127,7 +133,7 @@ export class CreateVendorBillUseCase extends BaseUseCase<
     const vendorBill = VendorBillAggregate.createDraft({
       id: this.services.idGenerator.newId(),
       tenantId,
-      workspaceId: pilot?.workspaceId,
+      workspaceId: billWorkspaceId,
       amountScale: pilot ? 0 : undefined,
       supplierPartyId: input.supplierPartyId,
       supplierContactPartyId: input.supplierContactPartyId ?? null,
