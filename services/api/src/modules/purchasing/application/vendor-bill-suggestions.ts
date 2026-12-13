@@ -88,7 +88,7 @@ export class VendorBillSuggestionsService {
         method,
         suggestions:
           method === "XML"
-            ? extractVendorBillXml(original.bytes)
+            ? await extractVendorBillXml(original.bytes)
             : await this.deps.reader.read({ ...original, ...scope }),
       };
     } catch {

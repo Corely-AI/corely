@@ -63,8 +63,8 @@ function fixture(sourceFilename = "test-invoice.xml") {
 }
 
 describe("supplier invoice review suggestions", () => {
-  it("preserves source paths and conflicting fields while ignoring instructions and bank fields", () => {
-    const reading = extractVendorBillXml(xml);
+  it("preserves source paths and conflicting fields while ignoring instructions and bank fields", async () => {
+    const reading = await extractVendorBillXml(xml);
     expect(reading).toEqual(
       expect.arrayContaining([
         { field: "billNumber", value: "SUP-12", evidence: "Invoice/ID", uncertain: false },
@@ -78,6 +78,12 @@ describe("supplier invoice review suggestions", () => {
       ])
     );
     expect(JSON.stringify(reading)).not.toMatch(/bank|Ignore/);
+  });
+
+  it("validates the stored XML before returning extracted fields", async () => {
+    await expect(extractVendorBillXml(Buffer.from("<Invoice/>"))).rejects.toThrow(
+      "Only UBL Invoice and CII XML files are supported"
+    );
   });
 
   it("reads XML locally for an authorized draft, including when AI is off", async () => {
