@@ -28,3 +28,15 @@ the accountant handoff are tracked by #358, #359 and #360. This change requires 
   with `INVOICE_EMAIL_TEST_DATABASE_URL` pointed at that database. Both tests passed. They cover
   email retry and draft approval, malformed uploads, duplicate upload concurrency, private original
   registration, workspace isolation and audited draft edits. Object storage uses the existing fake.
+- API and Backoffice type checks and `pnpm arch:check` passed. Scoped ESLint reported no errors.
+- `playwright.focused-ux.config.ts vendor-bill-import.spec.ts` passed in Chromium for English,
+  German and Vietnamese. The browser fixture checks keyboard opening, unavailable submit before
+  selection, invalid-file recovery, the workspace header and navigation to the resulting draft.
+  It uses a synthetic API.
+
+## UI review
+
+Purchasing workspace with bill write access. Inspected the rendered dialog and original file card.
+
+- [Upload dialog, German, 1440 × 900](357-assets/upload-de.png)
+- [New review draft, Vietnamese, 390 × 844](357-assets/draft-vi.png)

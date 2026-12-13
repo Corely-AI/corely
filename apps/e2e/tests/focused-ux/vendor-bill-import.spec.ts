@@ -38,6 +38,7 @@ test("uploads an invoice original, retries a rejected file and opens the review 
   await page.setViewportSize(
     locale === "vi" ? { width: 390, height: 844 } : { width: 1440, height: 900 }
   );
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await context.route(
     (url) => url.pathname === listApi,
     (route) => route.fulfill({ json: { items: [] } })
@@ -88,10 +89,13 @@ test("uploads an invoice original, retries a rejected file and opens the review 
     ),
   });
   await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("vendor-bill-upload.png") });
+  await page.screenshot({
+    path: info.outputPath("vendor-bill-upload.png"),
+    animations: "disabled",
+  });
   await submit.click();
   await expect(page).toHaveURL(new RegExp(`/purchasing/vendor-bills/${draft.id}$`));
   await expect(page.getByRole("heading", { name: copy.invoiceEmail.original })).toBeVisible();
   await expect(page.getByText(draft.sourceFilename!, { exact: true }).last()).toBeVisible();
-  await page.screenshot({ path: info.outputPath("vendor-bill-draft.png"), fullPage: true });
+  await page.screenshot({ path: info.outputPath("vendor-bill-draft.png"), animations: "disabled" });
 });
