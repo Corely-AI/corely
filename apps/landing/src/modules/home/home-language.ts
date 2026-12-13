@@ -27,12 +27,20 @@ export function homeCopy(source: string) {
   return translate(activeCatalog, source);
 }
 
+export async function loadHomeCopy(locale: string) {
+  const loadCatalog = catalogs[`./locales/${locale}.json`];
+  const catalog = loadCatalog ? await loadCatalog() : {};
+  return (source: string) => translate(catalog, source);
+}
+
 function collectCopy(root: HTMLElement): CopyBinding[] {
   const bindings: CopyBinding[] = [];
   const text = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) =>
       node.textContent?.trim() &&
-      !node.parentElement?.closest("svg, script, style, noscript, .home-language")
+      !node.parentElement?.closest(
+        "svg, script, style, noscript, .home-language, .analytics-preferences"
+      )
         ? NodeFilter.FILTER_ACCEPT
         : NodeFilter.FILTER_REJECT,
   });

@@ -1,4 +1,5 @@
-import { startLandingAnalytics, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
+import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
 import { officeService } from "../office";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
@@ -330,29 +331,21 @@ for (const link of officeLinks) {
   );
 }
 
+const updatePreferenceCopy = mountAnalyticsPreferences();
+const officePromo = document.querySelector<HTMLElement>('[data-office-link="hero"]');
+let watchingPromo = false;
 initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () => {
   setMenuOpen(!mobileNav.hidden);
   updateFilterStatus();
   renderWorkflow();
   renderGrowth();
   updateOfficeLinks();
+  updatePreferenceCopy?.(homeCopy);
+  if (officePromo && !watchingPromo) {
+    watchingPromo = true;
+    observeOfficeView(officePromo, "office_promo_view", () => ({
+      locale: document.documentElement.lang,
+      placement: "hero",
+    }));
+  }
 });
-
-startLandingAnalytics({ autocapture: false, disable_session_recording: true });
-
-const officePromo = document.querySelector<HTMLElement>('[data-office-link="hero"]');
-if (officePromo && "IntersectionObserver" in window) {
-  const observer = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6)) {
-        observer.disconnect();
-        trackOfficeEvent("office_promo_view", {
-          locale: document.documentElement.lang,
-          placement: "hero",
-        });
-      }
-    },
-    { threshold: 0.6 }
-  );
-  observer.observe(officePromo);
-}

@@ -35,7 +35,7 @@ This document describes the minimal CMS module that supports authoring, publishi
 
 ### Public
 
-- `GET /public/cms/posts`
+- `GET /public/cms/posts` accepts an optional exact `tag` alongside the existing search and pagination query parameters. The tenant, workspace and publication checks apply to both filtered and unfiltered requests.
 - `GET /public/cms/posts/:slug`
 - `GET /public/cms/posts/:slug/comments`
 - `POST /public/cms/posts/:slug/comments` (reader auth)

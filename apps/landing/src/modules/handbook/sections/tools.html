@@ -1,0 +1,216 @@
+<section class="handbook-band" id="so-sanh" aria-labelledby="comparison-title">
+  <div class="wrap handbook-section handbook-split">
+    <div class="handbook-section-head">
+      <h2 id="comparison-title">So sánh hai báo giá cho cả năm</h2>
+      <p>
+        Nhập các khoản trên cùng cơ sở VAT: cả hai cùng có VAT hoặc cùng chưa có VAT. Tổng năm gồm
+        12 tháng phí cố định và phí làm lương, cộng chi phí cuối năm và các khoản khác.
+      </p>
+      <h3>Cần hỏi gì trước khi chọn?</h3>
+      <p>
+        Xác nhận số chứng từ đã bao gồm, ai lập tờ khai VAT định kỳ, ai lập tờ khai thuế năm và phí
+        nào phát sinh khi chuyển dữ liệu. Kiểm tra phạm vi dịch vụ trước khi quyết định dựa vào giá.
+      </p>
+      <p class="handbook-note">
+        Số điền sẵn là ví dụ minh họa. Công cụ tính ngay trong trình duyệt.
+      </p>
+    </div>
+    <form id="quote-form" class="handbook-panel" aria-label="Công cụ so sánh chi phí cả năm">
+      <fieldset disabled>
+        <div class="handbook-staff">
+          <label for="staff">Số nhân viên làm lương mỗi tháng</label>
+          <input id="staff" type="number" min="0" max="10000" step="1" value="3" required />
+        </div>
+        <table class="handbook-quotes">
+          <thead>
+            <tr>
+              <th scope="col">Khoản phí (€)</th>
+              <th scope="col">Bên A</th>
+              <th scope="col">Bên B</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Cố định mỗi tháng</th>
+              <td>
+                <input
+                  aria-label="Phí cố định mỗi tháng bên A"
+                  name="monthly-a"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="100"
+                  required
+                />
+              </td>
+              <td>
+                <input
+                  aria-label="Phí cố định mỗi tháng bên B"
+                  name="monthly-b"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="65"
+                  required
+                />
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Làm lương mỗi người/tháng</th>
+              <td>
+                <input
+                  aria-label="Phí làm lương mỗi người mỗi tháng bên A"
+                  name="payroll-a"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="17"
+                  required
+                />
+              </td>
+              <td>
+                <input
+                  aria-label="Phí làm lương mỗi người mỗi tháng bên B"
+                  name="payroll-b"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="17"
+                  required
+                />
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Phí cuối năm</th>
+              <td>
+                <input
+                  aria-label="Phí cuối năm bên A"
+                  name="annual-a"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="650"
+                  required
+                />
+              </td>
+              <td>
+                <input
+                  aria-label="Phí cuối năm bên B"
+                  name="annual-b"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="500"
+                  required
+                />
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Phí khác cả năm</th>
+              <td>
+                <input
+                  aria-label="Phí khác cả năm bên A"
+                  name="other-a"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="0"
+                  required
+                />
+              </td>
+              <td>
+                <input
+                  aria-label="Phí khác cả năm bên B"
+                  name="other-b"
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  max="1000000"
+                  step="0.01"
+                  value="0"
+                  required
+                />
+              </td>
+            </tr>
+            <tr class="handbook-quote-totals">
+              <th scope="row">Tổng 12 tháng</th>
+              <td id="quote-a">2.462 €</td>
+              <td id="quote-b">1.892 €</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="handbook-result" id="quote-result" role="status">Bên B thấp hơn 570 € mỗi năm.</p>
+        <button type="reset" class="btn btn-outline handbook-small-btn">Đặt lại ví dụ</button>
+      </fieldset>
+      <noscript><p class="handbook-note">Bật JavaScript để thay số trong ví dụ.</p></noscript>
+    </form>
+  </div>
+</section>
+
+<section class="wrap handbook-section handbook-split" id="chung-tu" aria-labelledby="monthly-title">
+  <div class="handbook-section-head">
+    <h2 id="monthly-title">Checklist chứng từ hàng tháng</h2>
+    <p>
+      Trước khi gửi hồ sơ, xác nhận kỳ, hạn và kênh gửi với văn phòng thuế. Sau đó đối chiếu chứng
+      từ đã có, ghi rõ giấy tờ còn thiếu và xin xác nhận sau khi gửi.
+    </p>
+    <p>Đối chiếu từng mục với danh sách mà văn phòng thuế yêu cầu cho tiệm của anh chị.</p>
+    <a class="handbook-inline-link" href="#mau-ban-giao"
+      >Dùng mẫu thư bàn giao tiếng Đức <span aria-hidden="true">→</span></a
+    >
+  </div>
+  <div class="handbook-panel checklist">
+    <div id="month-controls" class="handbook-month-controls" hidden>
+      <label for="handbook-month">Kỳ chứng từ</label>
+      <select id="handbook-month"></select>
+      <p id="month-progress" role="status"></p>
+    </div>
+    <fieldset id="month-checklist" disabled>
+      <legend class="sr-only">Các việc cần chuẩn bị</legend>
+      <label
+        ><input type="checkbox" name="period" />
+        <span>Xác nhận kỳ, thời hạn và kênh gửi an toàn.</span></label
+      >
+      <label
+        ><input type="checkbox" name="receipts" />
+        <span>Đối chiếu hóa đơn, biên lai và chứng từ theo yêu cầu.</span></label
+      >
+      <label
+        ><input type="checkbox" name="exports" />
+        <span>Kiểm tra báo cáo thẻ, máy tính tiền và nền tảng giao hàng nếu có.</span></label
+      >
+      <label
+        ><input type="checkbox" name="missing" />
+        <span>Ghi lại mục còn thiếu, người bổ sung và ngày dự kiến.</span></label
+      >
+      <label
+        ><input type="checkbox" name="send" />
+        <span>Duyệt và gửi bảng bàn giao qua kênh đã thống nhất.</span></label
+      >
+      <label
+        ><input type="checkbox" name="confirm" />
+        <span>Lưu xác nhận đã nhận hồ sơ và các yêu cầu tiếp theo.</span></label
+      >
+    </fieldset>
+    <p class="handbook-note" id="month-storage">
+      Dấu tích được lưu cho từng tháng trong trình duyệt này.
+    </p>
+    <noscript
+      ><p class="handbook-note">Bật JavaScript để đánh dấu và theo dõi theo tháng.</p></noscript
+    >
+  </div>
+</section>
