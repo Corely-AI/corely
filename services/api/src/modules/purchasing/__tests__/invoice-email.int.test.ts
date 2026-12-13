@@ -3,6 +3,7 @@ import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
 import type { PartyDto } from "@corely/contracts";
 import type { EnvService } from "@corely/config";
+import type { AuditPort } from "@corely/kernel";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { isRestrictedDocumentId } from "@corely/domain";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -50,7 +51,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
   const storage = new FakeObjectStoragePort();
   const clock = { now: () => new Date() };
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  const audit = { log: vi.fn(async () => {}) };
+  const audit = { log: vi.fn<AuditPort["log"]>(async () => {}) };
   const supplierQuery = {
     listSuppliers: vi.fn(async () => ({ suppliers: [] })),
     getSupplierById: vi.fn(async (_tenant: string, id: string) =>
@@ -203,6 +204,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       repo: bills,
       clock,
       audit,
+      unitOfWork: new PrismaUnitOfWork(prisma),
       supplierQuery,
       idGenerator: { newId: randomUUID },
       get settingsRepo(): never {
@@ -216,6 +218,9 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       },
       get accounting(): never {
         throw new Error("Unexpected accounting operation");
+      },
+      get ledger(): never {
+        throw new Error("Unexpected accounting queries");
       },
     };
     const approve = new ApproveVendorBillUseCase(deps);
@@ -236,6 +241,16 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     };
     expect(await update.execute(edits, { ...otherScope, userId })).toHaveProperty("error");
     expect(await update.execute(edits, ctx)).toHaveProperty("value.vendorBill.status", "DRAFT");
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "purchasing.bill.original-draft-revised",
+        metadata: expect.objectContaining({
+          before: expect.objectContaining({ billNumber: null, totalCents: 0 }),
+          after: expect.objectContaining({ billNumber: "INV-42", totalCents: 2500 }),
+        }),
+      }),
+      expect.anything()
+    );
     expect(await approve.execute(command, ctx)).toHaveProperty(
       "value.vendorBill.status",
       "APPROVED"
@@ -253,5 +268,44 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     await intake.setEnabled(scope, userId, false);
     await deliver(event("disabled", [address], [pdf]));
     expect((await bills.list(tenantId, { workspaceId })).items).toHaveLength(2);
+  });
+
+  it("keeps uploaded originals private and reuses a draft after concurrent upload or retry", async () => {
+    const actor = { ...scope, userId };
+    const file = {
+      filename: "invoice.xml",
+      contentType: "text/xml",
+      bytes: Buffer.from(
+        '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>'
+      ),
+    };
+    await expect(
+      intake.uploadOriginal(actor, { ...file, bytes: Buffer.from("<Invoice>") })
+    ).rejects.toThrow("well-formed UTF-8 invoice XML");
+    await expect(
+      intake.uploadOriginal(actor, { ...file, bytes: Buffer.from("<!DOCTYPE Invoice><Invoice/>") })
+    ).rejects.toThrow("well-formed UTF-8 invoice XML");
+    await expect(
+      intake.uploadOriginal(actor, { ...file, filename: "bad.pdf", contentType: "application/pdf" })
+    ).rejects.toThrow("Upload a valid PDF");
+
+    const [{ vendorBill }, replay] = await Promise.all([
+      intake.uploadOriginal(actor, file),
+      intake.uploadOriginal(actor, file),
+    ]);
+    expect(replay.vendorBill.id).toBe(vendorBill.id);
+    expect(vendorBill).toMatchObject({ status: "DRAFT", sourceFilename: file.filename });
+    await expect(intake.original(otherScope, vendorBill.id)).rejects.toThrow(
+      "Original invoice not found"
+    );
+    expect((await intake.original(scope, vendorBill.id)).url).toContain(vendorBill.id);
+    const persisted = await prisma.file.findMany({
+      where: { tenantId, objectKey: { contains: vendorBill.id } },
+    });
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0]).toMatchObject({ contentType: "application/xml", isPublic: false });
+    expect(
+      audit.log.mock.calls.filter(([entry]) => entry.action === "purchasing.bill.original-uploaded")
+    ).toHaveLength(1);
   });
 });

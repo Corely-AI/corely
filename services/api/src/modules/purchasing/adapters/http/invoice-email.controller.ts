@@ -6,9 +6,14 @@ import {
   Header,
   Param,
   Patch,
+  Post,
   Req,
+  UnsupportedMediaTypeException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { UpdateInvoiceEmailSettingsSchema } from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
@@ -21,8 +26,9 @@ import {
 import { toHttpException } from "../../../../shared/http/usecase-error.mapper";
 import { UseCaseError } from "@corely/kernel";
 import { InvoiceEmailIntake } from "../../application/invoice-email-intake";
+import { MAX_INBOUND_ATTACHMENT_BYTES } from "../../../../shared/inbound-email/receipt-attachment";
 
-@Controller("purchasing/invoice-email")
+@Controller("purchasing")
 @UseGuards(AuthGuard, WorkspaceCapabilityGuard, RbacGuard)
 @RequireWorkspaceCapability("purchasing.purchaseOrders")
 export class InvoiceEmailController {
@@ -31,13 +37,13 @@ export class InvoiceEmailController {
     private readonly authorizeWorkspace: AuthorizeWorkspaceUseCase
   ) {}
 
-  @Get("settings")
+  @Get("invoice-email/settings")
   async getSettings(@Req() req: ContextAwareRequest) {
     const scope = await this.authorize(req, true);
     return this.intake.getSettings(scope);
   }
 
-  @Patch("settings")
+  @Patch("invoice-email/settings")
   async setSettings(@Req() req: ContextAwareRequest, @Body() body: unknown) {
     const { enabled } = UpdateInvoiceEmailSettingsSchema.parse(body);
     const scope = await this.authorize(req, true);
@@ -48,7 +54,33 @@ export class InvoiceEmailController {
     }
   }
 
-  @Get("bills/:billId/original")
+  @Post("vendor-bills/import")
+  @RequirePermission("purchasing.read", "purchasing.write")
+  @UseInterceptors(
+    FileInterceptor("file", {
+      limits: { fileSize: MAX_INBOUND_ATTACHMENT_BYTES, files: 1, fields: 0 },
+    })
+  )
+  async uploadOriginal(
+    @Req() req: ContextAwareRequest,
+    @UploadedFile() file: { originalname: string; mimetype: string; buffer: Buffer } | undefined
+  ) {
+    const scope = await this.authorize(req, false);
+    if (!file) {
+      throw new UnsupportedMediaTypeException("A vendor bill original is required");
+    }
+    try {
+      return await this.intake.uploadOriginal(scope, {
+        filename: file.originalname,
+        contentType: file.mimetype,
+        bytes: file.buffer,
+      });
+    } catch (error) {
+      throw error instanceof UseCaseError ? toHttpException(error) : error;
+    }
+  }
+
+  @Get("invoice-email/bills/:billId/original")
   @Header("Cache-Control", "no-store")
   @RequirePermission("purchasing.read")
   async getOriginal(@Req() req: ContextAwareRequest, @Param("billId") billId: string) {
