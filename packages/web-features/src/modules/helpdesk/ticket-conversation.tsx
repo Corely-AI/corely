@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Badge, Button, Label, Textarea } from "@corely/ui";
 import type { SupportTicketDetail, SupportTicketMessage } from "@corely/contracts";
+import { SUPPORT_MESSAGE_MAX_LENGTH } from "@corely/contracts";
 import {
   errorText,
   formatInstant,
@@ -155,7 +156,7 @@ export function TicketConversation({
             <Textarea
               id="support-message"
               rows={5}
-              maxLength={4000}
+              maxLength={SUPPORT_MESSAGE_MAX_LENGTH}
               value={composer.body}
               aria-describedby="support-message-hint"
               onChange={(event) => composer.setBody(event.target.value)}

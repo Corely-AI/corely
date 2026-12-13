@@ -111,6 +111,17 @@ export function TicketDetail({
           ) : undefined
         }
       />
+      {query.isRefetchError && !query.isFetching && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm"
+        >
+          <span>{t.loadFailed}</span>
+          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+            {t.retry}
+          </Button>
+        </div>
+      )}
       {stale && (
         <div
           role="alert"

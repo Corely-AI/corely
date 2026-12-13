@@ -54,8 +54,11 @@ Migration `20261212090000_helpdesk_support_tickets` is additive:
 - `crm.IssueComment`: `visibility` (default `INTERNAL`). Every existing comment was
   already an operator-only note, so the default keeps that meaning.
 
-Rollback: disable the app, then drop the index and columns. Support tickets would then
-look like ordinary workspace Issues, so delete or export those rows first.
+Rollback to a build without Helpdesk isolation requires a verified backup and a
+maintainer-approved removal of the live Helpdesk tickets and their private document
+records before restoring that build. Confirm that no tickets with `supportCategory`
+or Helpdesk document records remain. Keep the additive migration in place during the
+application rollback.
 
 ## Access
 
@@ -189,8 +192,9 @@ of open, overdue and unassigned tickets. Days are UTC calendar days and the peri
 at most 366 days. All figures come from ticket records. There are no per-person
 figures. The target is an internal aim, not a contractual service level.
 
-Limits: after a reopen, a ticket's figures describe its latest clock. The period query
-reads at most 10,000 tickets.
+Response figures use the latest clock after a reopen. Resolution totals count distinct
+tickets with a resolution in the period from their status history. Periods containing
+more than 10,000 submissions require a shorter date range.
 
 ## Reply drafts from Knowledge
 
@@ -210,7 +214,9 @@ How it stays grounded:
   text from the quoted passages.
 - Only the ticket title and description are sent to Knowledge search and the model.
   Replies and internal notes are never read by this flow.
-- A passage is dropped unless the requester may read that procedure too.
+- A passage is dropped unless the requester may read that procedure too. Before sending
+  a draft, Helpdesk verifies that the agent and requester can still read every cited
+  version. When a source changes, the agent can clear the reply and generate a new draft.
 - Nothing is posted. The agent edits the draft and sends it through the normal message
   command. The reply's audit entry records `draftOutcome` (`USED` or `EDITED`), so a
   review can count drafts kept or corrected instead of chat volume.

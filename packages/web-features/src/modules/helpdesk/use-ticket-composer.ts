@@ -1,5 +1,12 @@
 import { useRef, useState } from "react";
-import type { PostSupportMessage, SupportMessageVisibility } from "@corely/contracts";
+import {
+  SUPPORT_MESSAGE_MAX_DRAFT_SOURCES,
+  SUPPORT_MESSAGE_MAX_LENGTH,
+  type PostSupportMessage,
+  type SupportMessageVisibility,
+} from "@corely/contracts";
+
+type DraftSources = NonNullable<PostSupportMessage["draftSources"]>;
 
 /**
  * Reply composer state. It remembers whether the text started from an assistant draft so the
@@ -8,7 +15,7 @@ import type { PostSupportMessage, SupportMessageVisibility } from "@corely/contr
 export function useTicketComposer() {
   const [body, setBodyState] = useState("");
   const [visibility, setVisibility] = useState<SupportMessageVisibility>("REPLY");
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ text: string; sources: DraftSources } | null>(null);
   // The same text and visibility always retry with the same key.
   const retry = useRef<{ signature: string; key: string }>();
 
@@ -23,14 +30,28 @@ export function useTicketComposer() {
   }
 
   /** Puts draft text into the composer for review. An existing text is kept above it. */
-  function insertDraft(text: string) {
-    setBodyState((current) => (current.trim() ? `${current.trimEnd()}\n\n${text}` : text));
-    setDraft(text);
+  function insertDraft(text: string, sources: DraftSources): boolean {
+    const combined = body.trim() ? `${body.trimEnd()}\n\n${text}` : text;
+    const allSources = [
+      ...new Map(
+        [...(draft?.sources ?? []), ...sources].map((source) => [JSON.stringify(source), source])
+      ).values(),
+    ];
+    if (
+      combined.trim().length > SUPPORT_MESSAGE_MAX_LENGTH ||
+      allSources.length > SUPPORT_MESSAGE_MAX_DRAFT_SOURCES
+    ) {
+      return false;
+    }
+    setBodyState(combined);
+    setDraft({ text, sources: allSources });
+    return true;
   }
 
   function message(): PostSupportMessage {
     const trimmed = body.trim();
-    const signature = JSON.stringify([visibility, trimmed]);
+    const draftSources = visibility === "REPLY" ? draft?.sources : undefined;
+    const signature = JSON.stringify([visibility, trimmed, draftSources]);
     if (retry.current?.signature !== signature) {
       retry.current = { signature, key: crypto.randomUUID() };
     }
@@ -39,7 +60,10 @@ export function useTicketComposer() {
       body: trimmed,
       idempotencyKey: retry.current.key,
       ...(draft !== null && visibility === "REPLY"
-        ? { draftOutcome: trimmed === draft.trim() ? ("USED" as const) : ("EDITED" as const) }
+        ? {
+            draftOutcome: trimmed === draft.text.trim() ? ("USED" as const) : ("EDITED" as const),
+            draftSources: draft.sources,
+          }
         : {}),
     };
   }

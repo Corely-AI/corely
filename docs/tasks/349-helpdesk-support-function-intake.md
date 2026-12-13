@@ -125,3 +125,21 @@ theme across the Backoffice. It was not changed here.
 - Open: naming a responsible operator per tenant.
 - Stored role grants are not backfilled; existing tenants grant the permissions
   themselves.
+
+## Review follow-up, 13 December 2026
+
+- Links, history and audit now commit together, with the ticket locked while enforcing
+  the reference limit. A queue agent can remove an inaccessible link by its reference ID.
+- Resolution totals use status history. Unsupported date ranges and oversized reports
+  prompt the agent to change the dates.
+- Draft replies recheck the published versions and both readers at send time. Submission
+  and auth retries stay scoped to the originating workspace. Failed attachment attempts
+  get a delayed cleanup job that preserves registered files.
+- The Helpdesk Playwright flow exercised the upload failure, retry to a local GCS emulator,
+  downloaded bytes and cross-user denial. It also checked keyboard insertion of a scripted
+  draft and the report date and settings feedback. No live model or production storage was used.
+- Review images use synthetic data in the dark theme. On a 390 px phone, see the
+  [upload failure](assets/294/phone-en-ticket-image-failed.png) and
+  [successful retry](assets/294/phone-en-ticket-image-uploaded.png). At 1366 px, see the agent's
+  [draft in the composer](assets/294/desktop-en-ticket-draft-filled.png) and
+  [invalid report dates](assets/294/desktop-en-report-invalid-period.png).

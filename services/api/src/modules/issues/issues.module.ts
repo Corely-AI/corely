@@ -10,6 +10,7 @@ import {
   type IdempotencyStoragePort,
 } from "@/shared/ports/idempotency-storage.port";
 import { WorkspacesModule } from "../workspaces";
+import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { NotificationsModule, PublishNotificationUseCase } from "../notifications/public";
 import { OperationalRequestsModule } from "../requests/requests.module";
 import { OperationalRequestsUseCase } from "../requests/public";
@@ -90,6 +91,7 @@ import {
     NotificationsModule,
     TasksModule,
     OperationalRequestsModule,
+    KnowledgeModule,
   ],
   controllers: [IssuesController, SupportTicketsController],
   providers: [
@@ -402,6 +404,11 @@ import {
       ],
     },
   ],
-  exports: [CreateIssueUseCase, DeliverClientUpdateUseCase, SupportTicketsUseCase],
+  exports: [
+    CreateIssueUseCase,
+    DeliverClientUpdateUseCase,
+    SupportTicketsUseCase,
+    SupportAttachmentsUseCase,
+  ],
 })
 export class IssuesModule {}

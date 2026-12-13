@@ -60,22 +60,31 @@ function listQuery(filters: SupportTicketListFilters) {
  * Typed Helpdesk client. Workspace context comes from the shared API client; every response is
  * parsed with the contract schema so an unexpected shape fails loudly instead of rendering.
  */
-export function createHelpdeskClient(api: Pick<ApiClient, "request">) {
+export function createHelpdeskClient(api: Pick<ApiClient, "request">, workspaceId?: string) {
   const read = (path: string, signal?: AbortSignal) =>
-    api.request(path, { cache: "no-store" }, { signal });
-  const send = (method: "POST" | "PUT" | "DELETE", path: string, body?: unknown) =>
-    api.request(path, {
-      method,
-      ...(body === undefined
-        ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-    });
+    api.request(path, { cache: "no-store" }, { signal, workspaceId });
+  const send = (
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal
+  ) =>
+    api.request(
+      path,
+      {
+        method,
+        ...(body === undefined
+          ? {}
+          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      },
+      { signal, workspaceId }
+    );
   const ticket = (id: string) => `/support/tickets/${encodeURIComponent(id)}`;
   return {
     list: async (filters: SupportTicketListFilters, signal?: AbortSignal) =>
       SupportTicketListSchema.parse(await read(`/support/tickets?${listQuery(filters)}`, signal)),
-    submit: async (body: SubmitSupportTicket) =>
-      SupportTicketDetailSchema.parse(await send("POST", "/support/tickets", body)),
+    submit: async (body: SubmitSupportTicket, signal?: AbortSignal) =>
+      SupportTicketDetailSchema.parse(await send("POST", "/support/tickets", body, signal)),
     detail: async (id: string, signal?: AbortSignal) =>
       SupportTicketDetailSchema.parse(await read(ticket(id), signal)),
     command: async (id: string, command: SupportTicketCommand) =>
@@ -83,8 +92,10 @@ export function createHelpdeskClient(api: Pick<ApiClient, "request">) {
     postMessage: async (id: string, message: PostSupportMessage) =>
       SupportTicketDetailSchema.parse(await send("POST", `${ticket(id)}/messages`, message)),
     /** Stores one private image on a ticket the caller submitted. */
-    attach: async (id: string, image: AddSupportAttachment) =>
-      SupportTicketDetailSchema.parse(await send("POST", `${ticket(id)}/attachments`, image)),
+    attach: async (id: string, image: AddSupportAttachment, signal?: AbortSignal) =>
+      SupportTicketDetailSchema.parse(
+        await send("POST", `${ticket(id)}/attachments`, image, signal)
+      ),
     /** A short-lived link, issued after the API checked access to the ticket. */
     attachmentUrl: async (id: string, attachmentId: string) =>
       SupportAttachmentDownloadSchema.parse(
@@ -98,6 +109,10 @@ export function createHelpdeskClient(api: Pick<ApiClient, "request">) {
           "DELETE",
           `${ticket(id)}/links/${encodeURIComponent(link.kind)}/${encodeURIComponent(link.id)}`
         )
+      ),
+    removeLinkReference: async (id: string, linkId: string) =>
+      SupportTicketDetailSchema.parse(
+        await send("DELETE", `${ticket(id)}/links/${encodeURIComponent(linkId)}`)
       ),
     settings: async (signal?: AbortSignal) =>
       SupportSettingsSchema.parse(await read("/support/settings", signal)),

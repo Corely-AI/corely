@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SupportTicketDetail } from "@corely/contracts";
+import {
+  SUPPORT_REPORT_MAX_DAYS,
+  supportReportDays,
+  type SupportTicketDetail,
+} from "@corely/contracts";
 import type { HelpdeskClient, SupportTicketListFilters } from "./helpdesk-client";
 import { helpdeskErrorKind, type HelpdeskErrorKind, type SupportMember } from "./helpdesk-copy";
 
@@ -63,11 +67,12 @@ export function useSupportSettings(client: HelpdeskClient, scope: string) {
 }
 
 export function useSupportReport(client: HelpdeskClient, scope: string, from: string, to: string) {
+  const days = supportReportDays(from, to);
   return useQuery({
     ...privateQuery,
     queryKey: helpdeskKeys.report(scope, from, to),
     queryFn: ({ signal }) => client.report(from, to, signal),
-    enabled: Boolean(from && to && from <= to),
+    enabled: days >= 1 && days <= SUPPORT_REPORT_MAX_DAYS,
   });
 }
 
@@ -91,8 +96,10 @@ export function useTicketActions(client: HelpdeskClient, scope: string, id: stri
   const perform: PerformTicketAction = async (run) => {
     try {
       const detail = await mutation.mutateAsync(run);
+      const detailKey = helpdeskKeys.detail(scope, id);
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
       setStale(false);
-      queryClient.setQueryData(helpdeskKeys.detail(scope, id), detail);
+      queryClient.setQueryData(detailKey, detail);
       void queryClient.invalidateQueries({ queryKey: helpdeskKeys.lists(scope) });
       return "ok";
     } catch (error: unknown) {

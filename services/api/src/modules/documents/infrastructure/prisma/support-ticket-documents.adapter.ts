@@ -16,9 +16,14 @@ export class SupportTicketDocumentsAdapter extends SupportTicketDocuments {
 
   stage(
     owner: SupportTicketDocumentOwner,
-    input: { filename: string; contentType: string; bytes: Buffer }
+    input: { filename: string; contentType: string; bytes: Buffer },
+    attemptId: string
   ) {
-    return this.originals.stage(owner, input, "support-tickets");
+    return this.originals.stage(owner, input, "support-tickets", attemptId);
+  }
+
+  discardUnregisteredAttempt(owner: SupportTicketDocumentOwner, attemptId: string) {
+    return this.originals.discardUnregisteredAttempt(owner, "support-tickets", attemptId);
   }
 
   register(

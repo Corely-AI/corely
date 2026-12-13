@@ -183,10 +183,17 @@ describe("support reply drafts from published Knowledge (HELP-04)", () => {
 
   it("records whether a sent reply kept or corrected a draft, for agent replies only", async () => {
     const { h, ticket } = await fixture();
+    h.detailPublished.mockResolvedValue({ published: { version: 1 } });
     const post = (userId: string, n: number, draftOutcome: "USED" | "EDITED") =>
       h.messages.post(
         ticket.id,
-        { visibility: "REPLY", body: `Reply ${n}`, idempotencyKey: key(n), draftOutcome },
+        {
+          visibility: "REPLY",
+          body: `Reply ${n}`,
+          idempotencyKey: key(n),
+          draftOutcome,
+          draftSources: [{ id: "7b0c3c64-6f0e-4a55-9a53-1f6f0a1c2d3e", version: 1 }],
+        },
         as(userId)
       );
     await post("agent-a", 20, "EDITED");

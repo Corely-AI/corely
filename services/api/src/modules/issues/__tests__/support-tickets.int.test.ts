@@ -8,7 +8,7 @@ import {
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
-import { SupportResponseDueEvent } from "@corely/contracts";
+import { SupportAttachmentCleanupEvent, SupportResponseDueEvent } from "@corely/contracts";
 import { PrismaDocumentRepoAdapter } from "../../documents/infrastructure/prisma/prisma-document-repo.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
 import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/prisma/support-ticket-documents.adapter";
@@ -86,7 +86,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const clock = { now: () => new Date() };
     const settings = new SupportSettingsStore(new PrismaExtKvAdapter(prisma));
     const links = new SupportLinksService(new PrismaExtEntityLinkAdapter(prisma), {
-      task: { canRead: async (id) => id === "task-1" },
+      task: { canRead: async (id) => /^task-\d+$/.test(id) },
     });
     const published: Array<{ dedupeKey: string; recipientUserIds: string[] }> = [];
     const tickets = new SupportTicketsUseCase(
@@ -101,8 +101,27 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       links,
       { publish: async (intent) => void published.push(intent as (typeof published)[number]) }
     );
-    const messages = new SupportMessagesUseCase(access, tickets, repo, uow, audit, clock);
-    const desk = new SupportDeskUseCase(access, tickets, links, settings, repo, uow, audit, clock);
+    const messages = new SupportMessagesUseCase(access, tickets, repo, uow, audit, clock, {
+      detailPublished: async () => {
+        throw new Error("Knowledge is not configured in this fixture");
+      },
+    });
+    let rejectLinkAudit = false;
+    const desk = new SupportDeskUseCase(
+      access,
+      tickets,
+      links,
+      settings,
+      repo,
+      uow,
+      {
+        log: async (entry, tx) => {
+          if (rejectLinkAudit) throw new Error("Audit unavailable");
+          return audit.log(entry, tx);
+        },
+      },
+      clock
+    );
     const objects = new Map<string, Buffer>();
     const storage = {
       provider: () => "gcs",
@@ -112,6 +131,11 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       createSignedDownloadUrl: async ({ objectKey }: { objectKey: string }) => ({
         url: `https://files.invalid/${objectKey}`,
       }),
+      deleteObjectsByPrefix: async ({ prefix }: { prefix: string }) => {
+        for (const key of objects.keys()) {
+          if (key.startsWith(prefix)) objects.delete(key);
+        }
+      },
     };
     const images = new SupportAttachmentsUseCase(
       access,
@@ -127,10 +151,26 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       ),
       uow,
       audit,
-      clock
+      clock,
+      new PrismaOutboxAdapter(prisma)
     );
     const as = (userId: string, ws = workspaceId) => ({ tenantId, workspaceId: ws, userId });
-    return { tenantId, workspaceId, users, tickets, images, messages, desk, repo, published, as };
+    return {
+      tenantId,
+      workspaceId,
+      users,
+      tickets,
+      images,
+      messages,
+      desk,
+      repo,
+      published,
+      objects,
+      as,
+      rejectLinkAudit: (value: boolean) => {
+        rejectLinkAudit = value;
+      },
+    };
   }
 
   it("stores tickets once, scopes them to the workspace and hides them from Issues", async () => {
@@ -323,6 +363,14 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     });
     expect(files).toHaveLength(5);
     expect(files.every((file) => !file.isPublic)).toBe(true);
+    const cleanups = await prisma.outboxEvent.findMany({
+      where: { tenantId: h.tenantId, eventType: SupportAttachmentCleanupEvent },
+    });
+    expect(cleanups.length).toBeGreaterThan(5);
+    for (const cleanup of cleanups) {
+      await h.images.cleanup(h.tenantId, JSON.parse(cleanup.payloadJson));
+    }
+    expect([...h.objects.keys()].sort()).toEqual(files.map((file) => file.objectKey).sort());
     // The generic Documents repository refuses these ids, so documents.read is no way around.
     const generic = new PrismaDocumentRepoAdapter(prisma);
     await expect(generic.findById(h.tenantId, rows[0]!.documentId)).resolves.toBeNull();
@@ -351,7 +399,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       false,
       h.as(h.users.agentA)
     );
-    expect(linked.links).toEqual([{ kind: "task", id: "task-1", status: "available" }]);
+    expect(linked.links).toEqual([
+      { kind: "task", id: "task-1", linkId: expect.any(String), status: "available" },
+    ]);
     await expect(
       h.desk.link(ticket.id, { kind: "request", id: "request-1" }, false, h.as(h.users.agentA))
     ).rejects.toMatchObject({ status: 404 });
@@ -375,5 +425,50 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       awaitingWithinTarget: 1,
     });
     expect(report.openedByCategory.HARDWARE).toBe(1);
+    for (const filters of [
+      { status: "NEW", open: "false" },
+      { overdue: "true", open: "false" },
+    ]) {
+      const result = await h.tickets.list({ view: "queue", ...filters }, h.as(h.users.agentA));
+      expect(result.items).toEqual([]);
+    }
+    await h.tickets.command(
+      ticket.id,
+      { action: "status", status: "RESOLVED", version: 0 },
+      h.as(h.users.agentA)
+    );
+    await h.tickets.command(
+      ticket.id,
+      { action: "status", status: "REOPENED", version: 1 },
+      h.as(h.users.employee)
+    );
+    expect((await h.desk.report({ from: today, to: today }, h.as(h.users.agentA))).resolved).toBe(
+      1
+    );
+  });
+
+  it("rolls back links on audit failure and serializes the last available slot", async () => {
+    const h = build();
+    const { ticket } = await h.tickets.submit(
+      {
+        category: "HARDWARE",
+        title: "Broken monitor",
+        description: "The screen is blank.",
+        idempotencyKey: randomUUID(),
+      },
+      h.as(h.users.employee)
+    );
+    const add = (n: number) =>
+      h.desk.link(ticket.id, { kind: "task", id: `task-${n}` }, false, h.as(h.users.agentA));
+    h.rejectLinkAudit(true);
+    await expect(add(1)).rejects.toThrow("Audit unavailable");
+    expect((await h.tickets.detail(ticket.id, h.as(h.users.agentA))).links).toEqual([]);
+    h.rejectLinkAudit(false);
+    for (let i = 1; i <= 9; i++) await add(i);
+    const results = await Promise.allSettled([add(10), add(11)]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const detail = await h.tickets.detail(ticket.id, h.as(h.users.agentA));
+    expect(detail.links).toHaveLength(10);
+    expect(detail.history.filter((entry) => entry.type === "LINK_ADDED")).toHaveLength(10);
   });
 });

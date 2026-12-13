@@ -7,6 +7,9 @@ import {
 } from "@nestjs/common";
 import {
   SUPPORT_TICKET_MAX_LINKS,
+  SUPPORT_REPORT_MAX_DAYS,
+  SUPPORT_REPORT_MAX_TICKETS,
+  supportReportDays,
   SupportReportQuerySchema,
   SupportSettingsSchema,
   SupportTicketCategorySchema,
@@ -36,7 +39,6 @@ import { SupportSettingsStore } from "./support-settings.store";
 import { SupportTicketsUseCase } from "./support-tickets.usecase";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_REPORT_DAYS = 366;
 
 /** Agent-only helpdesk follow-up: linked records, the response target and the queue report. */
 @Injectable()
@@ -70,14 +72,23 @@ export class SupportDeskUseCase {
     remove: boolean,
     ctx: UseCaseContext
   ): Promise<SupportTicketDetail> {
-    const link = this.parseLink(raw);
-    const auth = await this.access.requireManage(ctx);
-    if (!(await this.repo.find(auth.scope, ticketId))) {
-      throw new NotFoundException("Ticket not found");
-    }
-    const stored = await this.links.stored(auth, ticketId);
-    const exists = stored.some((item) => item.kind === link.kind && item.id === link.id);
-    if (remove ? exists : !exists) {
+    const target = remove && typeof raw === "string" ? raw : this.parseLink(raw);
+    await this.uow.withinTransaction(async (tx) => {
+      const auth = await this.access.requireManage(ctx, tx);
+      if (!(await this.repo.findForUpdate(auth.scope, ticketId, tx))) {
+        throw new NotFoundException("Ticket not found");
+      }
+      const stored = await this.links.stored(auth, ticketId, tx);
+      const existing = stored.find((item) =>
+        typeof target === "string"
+          ? item.linkId === target
+          : item.kind === target.kind && item.id === target.id
+      );
+      const link = remove ? existing : typeof target === "string" ? undefined : target;
+      if (!link || (!remove && existing)) {
+        return;
+      }
+      let referenceId = existing?.linkId;
       if (!remove) {
         if (!(await this.links.canRead(auth, link))) {
           throw new NotFoundException("That record was not found or is not available to you");
@@ -85,38 +96,36 @@ export class SupportDeskUseCase {
         if (stored.length >= SUPPORT_TICKET_MAX_LINKS) {
           throw new ConflictException(`A ticket can reference ${SUPPORT_TICKET_MAX_LINKS} records`);
         }
-        await this.links.add(auth, ticketId, link);
+        referenceId = (await this.links.add(auth, ticketId, link, tx)).id;
       } else {
-        await this.links.remove(auth, ticketId, link);
+        await this.links.remove(auth, ticketId, link, tx);
       }
       const now = this.clock.now();
       const event = remove ? "LINK_REMOVED" : "LINK_ADDED";
-      await this.uow.withinTransaction(async (tx) => {
-        await this.repo.addActivity(
-          auth.scope,
-          ticketId,
-          {
-            id: supportId([ticketId, event, link.kind, link.id, now.toISOString()]),
-            event,
-            actorUserId: auth.userId,
-            createdAt: now,
-            detail: { kind: link.kind },
-          },
-          tx
-        );
-        await this.audit.log(
-          {
-            tenantId: auth.scope.tenantId,
-            userId: auth.userId,
-            action: remove ? "helpdesk.ticket.link-removed" : "helpdesk.ticket.link-added",
-            entityType: "SupportTicket",
-            entityId: ticketId,
-            metadata: { workspaceId: auth.scope.workspaceId, kind: link.kind, targetId: link.id },
-          },
-          tx
-        );
-      });
-    }
+      await this.repo.addActivity(
+        auth.scope,
+        ticketId,
+        {
+          id: supportId([ticketId, event, referenceId ?? ""]),
+          event,
+          actorUserId: auth.userId,
+          createdAt: now,
+          detail: { kind: link.kind },
+        },
+        tx
+      );
+      await this.audit.log(
+        {
+          tenantId: auth.scope.tenantId,
+          userId: auth.userId,
+          action: remove ? "helpdesk.ticket.link-removed" : "helpdesk.ticket.link-added",
+          entityType: "SupportTicket",
+          entityId: ticketId,
+          metadata: { workspaceId: auth.scope.workspaceId, kind: link.kind, targetId: link.id },
+        },
+        tx
+      );
+    });
     return this.tickets.detail(ticketId, ctx);
   }
 
@@ -162,9 +171,9 @@ export class SupportDeskUseCase {
     // Days are UTC calendar days; `to` is inclusive.
     const from = new Date(`${parsed.data.from}T00:00:00.000Z`);
     const to = new Date(new Date(`${parsed.data.to}T00:00:00.000Z`).getTime() + DAY_MS);
-    const days = (to.getTime() - from.getTime()) / DAY_MS;
-    if (days < 1 || days > MAX_REPORT_DAYS) {
-      throw new BadRequestException("Choose a period of up to 366 days");
+    const days = supportReportDays(parsed.data.from, parsed.data.to);
+    if (days < 1 || days > SUPPORT_REPORT_MAX_DAYS) {
+      throw new BadRequestException(`Choose a period of up to ${SUPPORT_REPORT_MAX_DAYS} days`);
     }
     const now = this.clock.now();
     const [rows, resolved, openNow, overdueNow, unassignedNow, settings] = await Promise.all([
@@ -175,6 +184,12 @@ export class SupportDeskUseCase {
       this.repo.countOpen(auth.scope, { unassigned: true }),
       this.settings.get(auth.scope),
     ]);
+    if (rows.length > SUPPORT_REPORT_MAX_TICKETS) {
+      throw new BadRequestException({
+        message: "Choose a shorter period to include at most 10,000 tickets",
+        code: "Helpdesk:REPORT_PERIOD_TOO_LARGE",
+      });
+    }
     const openedByCategory = Object.fromEntries(
       SupportTicketCategorySchema.options.map((category) => [
         category,

@@ -76,7 +76,10 @@ export function TicketLinks({
         <ul className="divide-y divide-border rounded-md border border-border text-sm">
           {detail.links.map((link, index) => (
             <li
-              key={link.status === "available" ? `${link.kind}:${link.id}` : `unavailable:${index}`}
+              key={
+                link.linkId ??
+                (link.status === "available" ? `${link.kind}:${link.id}` : `unavailable:${index}`)
+              }
               className="flex flex-wrap items-center justify-between gap-2 p-2"
             >
               <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -87,17 +90,26 @@ export function TicketLinks({
                   <span className="text-muted-foreground">{t.linkUnavailable}</span>
                 )}
               </span>
-              {link.status === "available" && (
+              {(link.linkId || link.status === "available") && (
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={busy}
-                  aria-label={fill(t.removeLink, { kind: t.linkKind[link.kind], id: link.id })}
-                  onClick={() =>
-                    void run(() =>
-                      client.removeLink(detail.ticket.id, { kind: link.kind, id: link.id })
-                    )
+                  aria-label={
+                    link.status === "available"
+                      ? fill(t.removeLink, { kind: t.linkKind[link.kind], id: link.id })
+                      : `${t.remove} ${t.linkKind[link.kind]} – ${t.linkUnavailable}`
                   }
+                  onClick={() => {
+                    if (link.linkId) {
+                      const linkId = link.linkId;
+                      void run(() => client.removeLinkReference(detail.ticket.id, linkId));
+                    } else if (link.status === "available") {
+                      void run(() =>
+                        client.removeLink(detail.ticket.id, { kind: link.kind, id: link.id })
+                      );
+                    }
+                  }}
                 >
                   {t.remove}
                 </Button>

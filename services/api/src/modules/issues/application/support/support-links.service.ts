@@ -5,6 +5,7 @@ import {
   type SupportTicketLinkInput,
 } from "@corely/contracts";
 import { EXT_ENTITY_LINK_PORT, type ExtEntityLinkPort } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import {
   SUPPORT_LINK_READERS,
   type SupportLinkReaders,
@@ -37,11 +38,11 @@ export class SupportLinksService {
     };
   }
 
-  async stored(auth: SupportAuthorization, ticketId: string): Promise<SupportTicketLinkInput[]> {
-    const rows = await this.store.list(this.key(auth, ticketId));
+  async stored(auth: SupportAuthorization, ticketId: string, tx?: TransactionContext) {
+    const rows = await this.store.list(this.key(auth, ticketId), tx);
     return rows.flatMap((row) => {
       const kind = SupportTicketLinkKindSchema.safeParse(row.toEntityType);
-      return kind.success ? [{ kind: kind.data, id: row.toEntityId }] : [];
+      return kind.success ? [{ kind: kind.data, id: row.toEntityId, linkId: row.id }] : [];
     });
   }
 
@@ -58,25 +59,41 @@ export class SupportLinksService {
       links.map(async (link) =>
         (await this.canRead(auth, link))
           ? { ...link, status: "available" as const }
-          : { kind: link.kind, status: "unavailable" as const }
+          : { kind: link.kind, linkId: link.linkId, status: "unavailable" as const }
       )
     );
   }
 
-  async add(auth: SupportAuthorization, ticketId: string, link: SupportTicketLinkInput) {
-    await this.store.create({
-      ...this.key(auth, ticketId),
-      toEntityType: link.kind,
-      toEntityId: link.id,
-      metadata: { workspaceId: auth.scope.workspaceId, createdByUserId: auth.userId },
-    });
+  async add(
+    auth: SupportAuthorization,
+    ticketId: string,
+    link: SupportTicketLinkInput,
+    tx: TransactionContext
+  ) {
+    return this.store.create(
+      {
+        ...this.key(auth, ticketId),
+        toEntityType: link.kind,
+        toEntityId: link.id,
+        metadata: { workspaceId: auth.scope.workspaceId, createdByUserId: auth.userId },
+      },
+      tx
+    );
   }
 
-  async remove(auth: SupportAuthorization, ticketId: string, link: SupportTicketLinkInput) {
-    await this.store.delete({
-      ...this.key(auth, ticketId),
-      toEntityType: link.kind,
-      toEntityId: link.id,
-    });
+  async remove(
+    auth: SupportAuthorization,
+    ticketId: string,
+    link: SupportTicketLinkInput,
+    tx: TransactionContext
+  ) {
+    await this.store.delete(
+      {
+        ...this.key(auth, ticketId),
+        toEntityType: link.kind,
+        toEntityId: link.id,
+      },
+      tx
+    );
   }
 }

@@ -2,12 +2,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
-import { SupportTicketCategorySchema, type SupportReport } from "@corely/contracts";
+import {
+  SUPPORT_REPORT_MAX_DAYS,
+  supportReportDays,
+  SupportTicketCategorySchema,
+  type SupportReport,
+} from "@corely/contracts";
 import type { HelpdeskClient } from "./helpdesk-client";
 import {
   fill,
   formatInstant,
   helpdeskCopy,
+  helpdeskErrorCode,
   localDate,
   statusOf,
   type HelpdeskCopy,
@@ -184,8 +190,12 @@ function SettingsForm({
               step={1}
               className="max-w-40"
               value={hours}
+              disabled={save.isPending}
               aria-describedby="support-target-hint"
-              onChange={(event) => setHours(event.target.value)}
+              onChange={(event) => {
+                setHours(event.target.value);
+                setStatus("");
+              }}
             />
             <p id="support-target-hint" className="text-sm text-muted-foreground">
               {t.settingsHint}
@@ -227,7 +237,8 @@ export function SupportReportView({
   const t = helpdeskCopy(locale);
   const [from, setFrom] = useState(() => localDate(-29, today));
   const [to, setTo] = useState(() => localDate(0, today));
-  const validPeriod = Boolean(from && to && from <= to);
+  const days = supportReportDays(from, to);
+  const validPeriod = days >= 1 && days <= SUPPORT_REPORT_MAX_DAYS;
   const report = useSupportReport(client, scope, from, to);
 
   if (report.isError && [401, 403].includes(statusOf(report.error))) {
@@ -270,11 +281,18 @@ export function SupportReportView({
         </div>
       </form>
       {!validPeriod ? (
-        <p role="alert" className="text-sm text-destructive">
-          {t.periodInvalid}
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {days > SUPPORT_REPORT_MAX_DAYS
+            ? fill(t.periodTooLong, { days: SUPPORT_REPORT_MAX_DAYS })
+            : t.periodInvalid}
         </p>
       ) : report.isPending || (report.isError && report.isFetching) ? (
         <LoadingSkeleton label={t.loading} variant="list" withHeading />
+      ) : report.isError &&
+        helpdeskErrorCode(report.error) === "Helpdesk:REPORT_PERIOD_TOO_LARGE" ? (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {t.periodTooManyTickets}
+        </p>
       ) : report.isError ? (
         <div className="space-y-3" role="alert">
           <p>{t.loadFailed}</p>

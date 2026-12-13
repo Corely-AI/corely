@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type { SupportFilesPort } from "../application/ports/support-files.port";
 import { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
 import type {
@@ -127,6 +128,13 @@ export class MemorySupportRepository implements SupportTicketRepositoryPort {
   async addActivity(_s: SupportScope, ticketId: string, activity: SupportActivity) {
     this.activity.push({ ...activity, ticketId });
   }
+  async claimActivity(_s: SupportScope, ticketId: string, activity: SupportActivity) {
+    if (this.activity.some((entry) => entry.id === activity.id)) {
+      return false;
+    }
+    this.activity.push({ ...activity, ticketId });
+    return true;
+  }
   async listActivity(s: SupportScope, ticketId: string) {
     return (await this.find(s, ticketId))
       ? this.activity.filter((entry) => entry.ticketId === ticketId)
@@ -138,13 +146,21 @@ export class MemorySupportRepository implements SupportTicketRepositoryPort {
     );
   }
   async countResolvedBetween(s: SupportScope, from: Date, to: Date) {
-    return [...this.tickets.values()].filter(
-      (ticket) =>
-        inScope(ticket, s) &&
-        ticket.resolvedAt !== null &&
-        ticket.resolvedAt >= from &&
-        ticket.resolvedAt < to
-    ).length;
+    return new Set(
+      this.activity
+        .filter((entry) => {
+          const ticket = this.tickets.get(entry.ticketId);
+          return (
+            ticket &&
+            inScope(ticket, s) &&
+            entry.event === "STATUS_CHANGED" &&
+            entry.detail?.to === "RESOLVED" &&
+            entry.createdAt >= from &&
+            entry.createdAt < to
+          );
+        })
+        .map((entry) => entry.ticketId)
+    ).size;
   }
   async countOpen(s: SupportScope, filter: { unassigned?: boolean; overdueAt?: Date } = {}) {
     return (
@@ -220,12 +236,14 @@ export function supportHarness() {
     a.fromEntityId === b.fromEntityId &&
     a.toEntityType === b.toEntityType &&
     a.toEntityId === b.toEntityId;
+  let linkSequence = 0;
   const linkPort = {
     list: async (input: { fromEntityId?: string }) =>
       links.filter((link) => link.fromEntityId === input.fromEntityId),
     create: async (input: EntityLink) => {
-      links.push(input);
-      return input;
+      const record = { ...input, id: `link-${++linkSequence}` };
+      links.push(record);
+      return record;
     },
     delete: async (input: Partial<EntityLink>) => {
       const index = links.findIndex((link) => same(link, input));
@@ -254,14 +272,23 @@ export function supportHarness() {
     {
       publish: async (payload: unknown) => {
         const next = payload as NotificationIntentPayload;
-        // Mirrors the unique (tenant, workspace, dedupeKey) constraint of Notifications.
-        if (!notifications.some((item) => item.dedupeKey === next.dedupeKey)) {
+        // Mirrors Notifications: one row per dedupe key, but a new recipient on a repeated key
+        // still gets a recipient row. Only an exact (key, recipient) repeat is dropped.
+        const recipient = next.recipientUserIds[0];
+        if (
+          !notifications.some(
+            (item) => item.dedupeKey === next.dedupeKey && item.recipientUserIds[0] === recipient
+          )
+        ) {
           notifications.push(next);
         }
       },
     }
   );
-  const messages = new SupportMessagesUseCase(access, tickets, repo, uow, audit, clock);
+  const detailPublished = vi.fn();
+  const messages = new SupportMessagesUseCase(access, tickets, repo, uow, audit, clock, {
+    detailPublished,
+  });
   const desk = new SupportDeskUseCase(
     access,
     tickets,
@@ -276,12 +303,18 @@ export function supportHarness() {
   const stored = new Map<string, Buffer>();
   const registered = new Map<string, string>();
   const files: SupportFilesPort = {
-    stage: async (owner, { filename, contentType, bytes }) => {
-      const objectKey = `${owner.workspaceId}/${owner.id}/${stored.size}`;
+    stage: async (owner, { filename, contentType, bytes }, attemptId) => {
+      const objectKey = `${owner.workspaceId}/${owner.id}/${attemptId}`;
       stored.set(objectKey, bytes);
       return { filename, contentType, sizeBytes: bytes.length, objectKey };
     },
     register: async (_owner, file, _tx, id) => void registered.set(id, file.objectKey),
+    discardUnregisteredAttempt: async (owner, attemptId) => {
+      const key = `${owner.workspaceId}/${owner.id}/${attemptId}`;
+      if (![...registered.values()].includes(key)) {
+        stored.delete(key);
+      }
+    },
     downloadUrl: async (_owner, id) =>
       registered.has(id) ? `https://files.invalid/${registered.get(id)}` : null,
   };
@@ -293,7 +326,8 @@ export function supportHarness() {
     files,
     uow,
     audit,
-    clock
+    clock,
+    outbox
   );
 
   const submit = (userId = "employee-a", n = 1, title = "Laptop will not start") =>
@@ -312,6 +346,7 @@ export function supportHarness() {
 
   return {
     state,
+    detailPublished,
     repo,
     audits,
     events,

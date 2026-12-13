@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
-import type { KnowledgeCitation } from "@corely/contracts";
+import type { KnowledgeCitation, PostSupportMessage } from "@corely/contracts";
 import type { HelpdeskClient } from "./helpdesk-client";
 import { fill, formatInstant, type HelpdeskCopy } from "./helpdesk-copy";
 
@@ -29,10 +29,10 @@ export function TicketDraftPanel({
   locale: string;
   client: HelpdeskClient;
   ticketId: string;
-  onInsert: (text: string) => void;
+  onInsert: (text: string, sources: NonNullable<PostSupportMessage["draftSources"]>) => boolean;
   knowledgeBasePath?: string;
 }) {
-  const [inserted, setInserted] = useState(false);
+  const [inserted, setInserted] = useState<"inserted" | "tooLong" | "">("");
   const draft = useMutation({
     mutationFn: () => client.draft(ticketId),
     gcTime: 0,
@@ -47,9 +47,11 @@ export function TicketDraftPanel({
         ? t.draftInsufficient
         : result?.status === "source-changed"
           ? t.draftChanged
-          : inserted
-            ? t.draftInserted
-            : "";
+          : inserted === "tooLong"
+            ? t.draftTooLong
+            : inserted === "inserted"
+              ? t.draftInserted
+              : "";
 
   return (
     <section
@@ -64,7 +66,7 @@ export function TicketDraftPanel({
         variant="outline"
         disabled={draft.isPending}
         onClick={() => {
-          setInserted(false);
+          setInserted("");
           draft.mutate();
         }}
       >
@@ -110,8 +112,10 @@ export function TicketDraftPanel({
           </ul>
           <Button
             onClick={() => {
-              onInsert(draftFromCitations(t, result.citations));
-              setInserted(true);
+              const sources = result.citations.map(({ id, version }) => ({ id, version }));
+              setInserted(
+                onInsert(draftFromCitations(t, result.citations), sources) ? "inserted" : "tooLong"
+              );
             }}
           >
             {t.draftInsert}

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { SupportTicketDetailSchema } from "@corely/contracts";
 import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { seedTestData } from "../../utils/testData.ts";
 import { getPrisma } from "../directory/helpers/db.ts";
@@ -90,7 +91,7 @@ export async function helpdeskFixture(request: APIRequestContext) {
       idempotencyKey: randomUUID(),
     });
     expect(status, JSON.stringify(body)).toBeLessThan(300);
-    return body as { id: string; reference: string };
+    return SupportTicketDetailSchema.parse(body).ticket;
   }
 
   return {

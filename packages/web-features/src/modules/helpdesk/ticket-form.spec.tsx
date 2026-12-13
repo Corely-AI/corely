@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { HelpdeskClient } from "./helpdesk-client";
 import { apiError, mockClient, renderHelpdesk, requesterDetail } from "./helpdesk-fixtures";
@@ -17,6 +17,27 @@ function fillForm(title = "Laptop will not start") {
 const submitButton = () => screen.getByRole("button", { name: "Submit ticket" });
 
 describe("Ticket form", () => {
+  it("stops a pending submission after cancel without uploading or redirecting", async () => {
+    let finishSubmit!: (detail: ReturnType<typeof requesterDetail>) => void;
+    const submit = vi.fn<HelpdeskClient["submit"]>(
+      () =>
+        new Promise((resolve) => {
+          finishSubmit = resolve;
+        })
+    );
+    const client = mockClient({ submit });
+    setup(client);
+    fillForm();
+    fireEvent.change(screen.getByLabelText("Attachments"), {
+      target: { files: [new File(["x"], "screen.png", { type: "image/png" })] },
+    });
+    fireEvent.click(submitButton());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(submit.mock.calls[0][1]?.aborted).toBe(true);
+    await act(async () => finishSubmit(requesterDetail()));
+    expect(client.attach).not.toHaveBeenCalled();
+    expect(screen.getByText("Navigated away")).toBeInTheDocument();
+  });
   it("validates locally before calling the API", () => {
     const client = mockClient();
     setup(client);
@@ -90,6 +111,7 @@ describe("Ticket form", () => {
         base64: "eA==",
         idempotencyKey: expect.stringMatching(/^[\w-]{8,160}$/),
       },
+      expect.any(AbortSignal),
     ]);
   });
 });

@@ -10,6 +10,14 @@ import {
 import type { SupportTicketPatch } from "../ports/support-ticket-repository.port";
 import type { SupportAuthorization } from "./support-access.service";
 
+/** `requester` notices go to the ticket's requester; `queue` notices need queue access. */
+export type SupportNotice = {
+  userId: string;
+  audience: "requester" | "queue";
+  type: string;
+  title: string;
+};
+
 export interface PlanDeps {
   canWorkQueue(userId: string, tx: TransactionContext): Promise<boolean>;
   responseTargetHours(tx: TransactionContext): Promise<number>;
@@ -31,7 +39,7 @@ export async function planTicketCommand(
   patch: SupportTicketPatch;
   event: "ASSIGNED" | "PRIORITY_CHANGED" | "STATUS_CHANGED";
   detail: Record<string, string>;
-  notify?: { userId: string; type: string; title: string };
+  notify?: SupportNotice;
 } | null> {
   if (input.action !== "status" && !asAgent) {
     throw new ForbiddenException("Support queue permission required");
@@ -50,6 +58,7 @@ export async function planTicketCommand(
       notify: input.assigneeUserId
         ? {
             userId: input.assigneeUserId,
+            audience: "queue",
             type: SupportNotificationTypes.assigned,
             title: "A support ticket was assigned to you",
           }
@@ -83,7 +92,7 @@ export async function planTicketCommand(
     });
   }
   const patch: SupportTicketPatch = { status: input.status, updatedAt: now };
-  let notify: { userId: string; type: string; title: string } | undefined;
+  let notify: SupportNotice | undefined;
   if (input.status === "RESOLVED") {
     patch.resolvedAt = now;
     patch.resolvedByUserId = auth.userId;
@@ -92,6 +101,7 @@ export async function planTicketCommand(
     if (ticket.requesterUserId) {
       notify = {
         userId: ticket.requesterUserId,
+        audience: "requester",
         type: SupportNotificationTypes.status,
         title: "Your support ticket was resolved",
       };
@@ -111,6 +121,8 @@ export async function planTicketCommand(
     if (ticket.assigneeUserId) {
       notify = {
         userId: ticket.assigneeUserId,
+        // The assignee must still work the queue; following one's own tickets is not enough.
+        audience: "queue",
         type: SupportNotificationTypes.status,
         title: "A support ticket assigned to you was reopened",
       };

@@ -212,11 +212,22 @@ export const SupportTicketLinkInputSchema = z
   .strict();
 export type SupportTicketLinkInput = z.infer<typeof SupportTicketLinkInputSchema>;
 export const SupportTicketLinkSchema = z.discriminatedUnion("status", [
-  SupportTicketLinkInputSchema.extend({ status: z.literal("available") }).strict(),
-  z.object({ kind: SupportTicketLinkKindSchema, status: z.literal("unavailable") }).strict(),
+  SupportTicketLinkInputSchema.extend({
+    status: z.literal("available"),
+    linkId: z.string().min(1).optional(),
+  }).strict(),
+  z
+    .object({
+      kind: SupportTicketLinkKindSchema,
+      status: z.literal("unavailable"),
+      linkId: z.string().min(1).optional(),
+    })
+    .strict(),
 ]);
 export type SupportTicketLink = z.infer<typeof SupportTicketLinkSchema>;
 export const SUPPORT_TICKET_MAX_LINKS = 10;
+export const SUPPORT_MESSAGE_MAX_LENGTH = 4000;
+export const SUPPORT_MESSAGE_MAX_DRAFT_SOURCES = 20;
 
 export const SupportTicketDetailSchema = z
   .object({
@@ -238,13 +249,18 @@ export type SupportTicketDetail = z.infer<typeof SupportTicketDetailSchema>;
 export const PostSupportMessageSchema = z
   .object({
     visibility: SupportMessageVisibilitySchema,
-    body: z.string().trim().min(1).max(4000),
+    body: z.string().trim().min(1).max(SUPPORT_MESSAGE_MAX_LENGTH),
     idempotencyKey: SupportIdempotencyKeySchema,
     /**
      * Set when the reply started from an assistant draft. Recorded in the audit trail so
      * reviews can count drafts that were kept or corrected, not chatbot volume.
      */
     draftOutcome: z.enum(["USED", "EDITED"]).optional(),
+    draftSources: z
+      .array(KnowledgeCitationSchema.pick({ id: true, version: true }).strict())
+      .min(1)
+      .max(SUPPORT_MESSAGE_MAX_DRAFT_SOURCES)
+      .optional(),
   })
   .strict();
 export type PostSupportMessage = z.infer<typeof PostSupportMessageSchema>;
@@ -265,6 +281,12 @@ export type SupportSettings = z.infer<typeof SupportSettingsSchema>;
 export const SupportReportQuerySchema = z
   .object({ from: z.string().date(), to: z.string().date() })
   .strict();
+export const SUPPORT_REPORT_MAX_DAYS = 366;
+export const SUPPORT_REPORT_MAX_TICKETS = 10_000;
+
+export function supportReportDays(from: string, to: string): number {
+  return (Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 86_400_000 + 1;
+}
 export const SupportReportSchema = z
   .object({
     from: z.string().date(),
@@ -295,6 +317,15 @@ export const SupportResponseDuePayloadSchema = z
   .object({ workspaceId: z.string().min(1), ticketId: z.string().min(1), clockStartedAt: instant })
   .strict();
 export type SupportResponseDuePayload = z.infer<typeof SupportResponseDuePayloadSchema>;
+
+export const SupportAttachmentCleanupEvent = "helpdesk.ticket.attachment-cleanup";
+export const SupportAttachmentCleanupPayloadSchema = z
+  .object({
+    workspaceId: z.string().min(1),
+    ticketId: z.string().regex(/^[a-f0-9]{64}$/),
+    attemptId: z.string().uuid(),
+  })
+  .strict();
 
 export const SupportNotificationTypes = {
   reply: "helpdesk.ticket.reply",

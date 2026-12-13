@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ForbiddenException } from "@nestjs/common";
 import { as, key, supportHarness } from "./support-test-harness";
 
 const note = (n: number, body = "Internal: check the asset register") => ({
@@ -13,6 +14,37 @@ const reply = (n: number, body = "We are looking into it.") => ({
 });
 
 describe("helpdesk queue (HELP-02)", () => {
+  it("revalidates both readers and the published version before sending a draft", async () => {
+    const h = supportHarness();
+    const { ticket } = await h.submit();
+    const draft = {
+      ...reply(88),
+      draftOutcome: "USED",
+      draftSources: [{ id: "7b0c3c64-6f0e-4a55-9a53-1f6f0a1c2d3e", version: 2 }],
+    };
+    const deny = async (_id: string, context: { userId: string }) => {
+      if (context.userId === "employee-a") throw new ForbiddenException();
+      return { published: { version: 2 } };
+    };
+    h.detailPublished.mockImplementation(deny);
+    await expect(h.messages.post(ticket.id, draft, as("agent-a"))).rejects.toMatchObject({
+      response: { code: "Helpdesk:DRAFT_SOURCE_CHANGED" },
+    });
+    h.detailPublished.mockResolvedValue({ published: { version: 3 } });
+    await expect(h.messages.post(ticket.id, draft, as("agent-a"))).rejects.toMatchObject({
+      status: 409,
+    });
+    expect((await h.tickets.detail(ticket.id, as("employee-a"))).messages).toEqual([]);
+    expect(h.notifications).toEqual([]);
+
+    h.detailPublished.mockResolvedValue({ published: { version: 2 } });
+    await h.messages.post(ticket.id, draft, as("agent-a"));
+    h.detailPublished.mockImplementation(deny);
+    // A replay of an already accepted message must not send again or recheck stale sources.
+    await h.messages.post(ticket.id, draft, as("agent-a"));
+    expect((await h.tickets.detail(ticket.id, as("employee-a"))).messages).toHaveLength(1);
+    expect(h.notifications).toHaveLength(1);
+  });
   it("lets agents filter, assign, prioritize and move tickets through explicit statuses", async () => {
     const h = supportHarness();
     const a = (await h.submit("employee-a", 1, "Laptop will not start")).ticket;
@@ -248,7 +280,7 @@ describe("helpdesk queue (HELP-02)", () => {
   it("links tasks and requests by reference through their owners without copying them", async () => {
     const h = supportHarness();
     const { ticket } = await h.submit();
-    const link = (userId: string, body: object, remove = false) =>
+    const link = (userId: string, body: object | string, remove = false) =>
       h.desk.link(ticket.id, body, remove, as(userId));
     await expect(link("employee-a", { kind: "task", id: "task-1" })).rejects.toMatchObject({
       status: 403,
@@ -264,14 +296,15 @@ describe("helpdesk queue (HELP-02)", () => {
     // Adding the same link again is a no-op.
     await link("agent-a", { kind: "request", id: "request-1" });
     expect(detail.links).toEqual([
-      { kind: "task", id: "task-1", status: "available" },
-      { kind: "request", id: "request-1", status: "available" },
+      { kind: "task", id: "task-1", linkId: "link-1", status: "available" },
+      { kind: "request", id: "request-1", linkId: "link-2", status: "available" },
     ]);
     // Only the reference is stored: no title, status or content of the target.
     expect(h.links.map((item) => Object.keys(item).sort())).toEqual(
       Array(2).fill([
         "fromEntityId",
         "fromEntityType",
+        "id",
         "linkType",
         "metadata",
         "moduleId",
@@ -283,14 +316,15 @@ describe("helpdesk queue (HELP-02)", () => {
     // When the owner stops allowing the read, the link is masked without its id.
     h.state.readableTargets.delete("request:request-1");
     detail = await h.tickets.detail(ticket.id, as("agent-a"));
-    expect(detail.links[1]).toEqual({ kind: "request", status: "unavailable" });
+    expect(detail.links[1]).toEqual({ kind: "request", linkId: "link-2", status: "unavailable" });
     expect((await h.tickets.detail(ticket.id, as("employee-a"))).links).toEqual([]);
-    detail = await link("agent-a", { kind: "task", id: "task-1" }, true);
+    detail = await link("agent-a", "link-2", true);
     expect(detail.links).toHaveLength(1);
     expect(detail.history.map((entry) => entry.type).slice(-3)).toEqual([
       "LINK_ADDED",
       "LINK_ADDED",
       "LINK_REMOVED",
     ]);
+    expect(detail.links[0]).toMatchObject({ kind: "task", id: "task-1" });
   });
 });

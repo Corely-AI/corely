@@ -110,6 +110,15 @@ export class SupportTicketsController {
     return this.desk.link(ticketId, { kind, id }, true, toUseCaseContext(req));
   }
 
+  @Delete("tickets/:ticketId/links/:linkId")
+  unlinkReference(
+    @Param("ticketId") ticketId: string,
+    @Param("linkId") linkId: string,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.desk.link(ticketId, linkId, true, toUseCaseContext(req));
+  }
+
   @Get("settings")
   settings(@Req() req: ContextAwareRequest) {
     return this.desk.getSettings(toUseCaseContext(req));

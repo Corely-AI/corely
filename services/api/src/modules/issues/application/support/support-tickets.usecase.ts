@@ -50,7 +50,7 @@ import { SupportAccessService, type SupportAuthorization } from "./support-acces
 import { SupportLinksService } from "./support-links.service";
 import { staleTicket, supportId, toHistory, toMessage, toTicketItem } from "./support-projection";
 import { SupportSettingsStore } from "./support-settings.store";
-import { planTicketCommand } from "./support-ticket-commands";
+import { planTicketCommand, type SupportNotice } from "./support-ticket-commands";
 
 const invalid = (message: string) => new BadRequestException(message);
 
@@ -95,6 +95,10 @@ export class SupportTicketsUseCase {
     ]);
     const now = this.clock.now();
     await this.uow.withinTransaction(async (tx) => {
+      // Permission may have been revoked since the first check: decide again inside the write.
+      if (!(await this.access.authorize(ctx, tx)).canSubmit) {
+        throw new ForbiddenException("Ticket submission permission required");
+      }
       const { responseTargetHours } = await this.settings.get(auth.scope, tx);
       const ticket: SupportTicket = {
         id,
@@ -146,6 +150,7 @@ export class SupportTicketsUseCase {
       throw invalid("Unsupported ticket filter");
     }
     const query = parsed.data;
+    const open = query.open === undefined ? undefined : query.open === "true";
     const queue = query.view === "queue";
     if (queue ? !auth.canManage : !auth.canReadOwn) {
       throw new ForbiddenException("Helpdesk permission required");
@@ -155,7 +160,7 @@ export class SupportTicketsUseCase {
       auth.scope,
       {
         status: query.status,
-        open: query.open === undefined ? undefined : query.open === "true",
+        open,
         category: query.category,
         q: query.q,
         ...(queue
@@ -327,15 +332,13 @@ export class SupportTicketsUseCase {
   async notify(
     scope: SupportScope,
     ticketId: string,
-    input: { userId: string; type: string; title: string; dedupeKey: string },
+    input: SupportNotice & { dedupeKey: string },
     tx: TransactionContext
   ) {
     const allowed =
-      input.type === SupportNotificationTypes.reply ||
-      input.type === SupportNotificationTypes.status
-        ? (await this.access.canFollowOwn(scope, input.userId, tx)) ||
-          (await this.access.canWorkQueue(scope, input.userId, tx))
-        : await this.access.canWorkQueue(scope, input.userId, tx);
+      (input.audience === "requester" &&
+        (await this.access.canFollowOwn(scope, input.userId, tx))) ||
+      (await this.access.canWorkQueue(scope, input.userId, tx));
     if (!allowed) {
       return;
     }
@@ -370,7 +373,8 @@ export class SupportTicketsUseCase {
       return;
     }
     await this.uow.withinTransaction(async (tx) => {
-      const ticket = await this.repo.find(scope, ticketId, tx);
+      // Hold the row so a reply or reassignment either lands first and is seen here, or waits.
+      const ticket = await this.repo.findForUpdate(scope, ticketId, tx);
       if (
         !ticket?.assigneeUserId ||
         ticket.respondedAt ||
@@ -379,11 +383,28 @@ export class SupportTicketsUseCase {
       ) {
         return;
       }
+      // One reminder per clock, whoever is assigned when it fires or is redelivered. The claim
+      // rolls back with the transaction if publishing fails.
+      const claimed = await this.repo.claimActivity(
+        scope,
+        ticketId,
+        {
+          id: supportId([ticketId, "response-due", clockStartedAt]),
+          event: "RESPONSE_REMINDER_SENT",
+          actorUserId: null,
+          createdAt: this.clock.now(),
+        },
+        tx
+      );
+      if (!claimed) {
+        return;
+      }
       await this.notify(
         scope,
         ticketId,
         {
           userId: ticket.assigneeUserId,
+          audience: "queue",
           type: SupportNotificationTypes.responseDue,
           title: "A support ticket is past its response target",
           dedupeKey: `helpdesk.response-due:${ticketId}:${clockStartedAt}`,

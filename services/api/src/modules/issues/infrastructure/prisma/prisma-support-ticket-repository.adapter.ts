@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { TransactionContext } from "@corely/kernel";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type { Prisma } from "@prisma/client";
+import { SUPPORT_REPORT_MAX_TICKETS } from "@corely/contracts";
 import type {
   SupportMessageVisibility,
   SupportTicketCategory,
@@ -20,7 +21,6 @@ import type {
 type IssueRow = Prisma.IssueGetPayload<object>;
 
 const OPEN_STATUSES = ["NEW", "IN_PROGRESS", "WAITING", "REOPENED"] as const;
-const REPORT_ROW_LIMIT = 10_000;
 
 const toTicket = (row: IssueRow): SupportTicket => ({
   id: row.id,
@@ -67,6 +67,24 @@ const parseDetail = (value: string | null): Record<string, string> => {
     return {};
   }
 };
+
+const toActivityRow = (scope: SupportScope, ticketId: string, activity: SupportActivity) => ({
+  id: activity.id,
+  tenantId: scope.tenantId,
+  issueId: ticketId,
+  // The Issues activity enum is reused; the helpdesk event name lives in the metadata.
+  type:
+    activity.event === "CREATED"
+      ? ("CREATED" as const)
+      : activity.event === "ASSIGNED"
+        ? ("ASSIGNED" as const)
+        : activity.event === "REPLIED" || activity.event === "NOTE_ADDED"
+          ? ("COMMENT_ADDED" as const)
+          : ("STATUS_CHANGED" as const),
+  metadataJson: JSON.stringify({ ...activity.detail, event: activity.event }),
+  createdAt: activity.createdAt,
+  createdByUserId: activity.actorUserId,
+});
 
 @Injectable()
 export class PrismaSupportTicketRepositoryAdapter implements SupportTicketRepositoryPort {
@@ -121,8 +139,12 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     }
     if (filters.status) {
       where.status = filters.status;
-    } else if (filters.open !== undefined) {
-      where.status = filters.open ? { in: [...OPEN_STATUSES] } : { in: ["RESOLVED", "CLOSED"] };
+    }
+    const statusFilters: Prisma.IssueWhereInput[] = [];
+    if (filters.open !== undefined) {
+      statusFilters.push({
+        status: { in: filters.open ? [...OPEN_STATUSES] : ["RESOLVED", "CLOSED"] },
+      });
     }
     if (filters.category) {
       where.supportCategory = filters.category;
@@ -136,8 +158,9 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     if (filters.overdueAt) {
       where.supportRespondedAt = null;
       where.supportResponseDueAt = { lt: filters.overdueAt };
-      where.status = filters.status ?? { in: [...OPEN_STATUSES] };
+      statusFilters.push({ status: { in: [...OPEN_STATUSES] } });
     }
+    where.AND = statusFilters;
     if (filters.q) {
       // Search covers the ticket's own title and description only. Messages and internal
       // notes are never matched, so a note cannot surface through a search result.
@@ -237,25 +260,20 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     tx: TransactionContext
   ): Promise<void> {
     const client = getPrismaClient(this.prisma, tx);
-    await client.issueActivity.create({
-      data: {
-        id: activity.id,
-        tenantId: scope.tenantId,
-        issueId: ticketId,
-        // The Issues activity enum is reused; the helpdesk event name lives in the metadata.
-        type:
-          activity.event === "CREATED"
-            ? "CREATED"
-            : activity.event === "ASSIGNED"
-              ? "ASSIGNED"
-              : activity.event === "REPLIED" || activity.event === "NOTE_ADDED"
-                ? "COMMENT_ADDED"
-                : "STATUS_CHANGED",
-        metadataJson: JSON.stringify({ ...activity.detail, event: activity.event }),
-        createdAt: activity.createdAt,
-        createdByUserId: activity.actorUserId,
-      },
+    await client.issueActivity.create({ data: toActivityRow(scope, ticketId, activity) });
+  }
+
+  async claimActivity(
+    scope: SupportScope,
+    ticketId: string,
+    activity: SupportActivity,
+    tx: TransactionContext
+  ): Promise<boolean> {
+    const { count } = await getPrismaClient(this.prisma, tx).issueActivity.createMany({
+      data: [toActivityRow(scope, ticketId, activity)],
+      skipDuplicates: true,
     });
+    return count === 1;
   }
 
   async listActivity(scope: SupportScope, ticketId: string): Promise<SupportActivity[]> {
@@ -285,7 +303,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
         supportRespondedAt: true,
       },
       orderBy: { createdAt: "asc" },
-      take: REPORT_ROW_LIMIT,
+      take: SUPPORT_REPORT_MAX_TICKETS + 1,
     });
     return rows.map((row) => ({
       category: row.supportCategory as SupportTicketCategory,
@@ -297,7 +315,20 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
 
   countResolvedBetween(scope: SupportScope, from: Date, to: Date): Promise<number> {
     return this.prisma.issue.count({
-      where: { ...scoped(scope), resolvedAt: { gte: from, lt: to } },
+      where: {
+        ...scoped(scope),
+        activity: {
+          some: {
+            tenantId: scope.tenantId,
+            type: "STATUS_CHANGED",
+            createdAt: { gte: from, lt: to },
+            AND: [
+              { metadataJson: { contains: '"to":"RESOLVED"' } },
+              { metadataJson: { contains: '"event":"STATUS_CHANGED"' } },
+            ],
+          },
+        },
+      },
     });
   }
 

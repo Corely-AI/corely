@@ -9,6 +9,7 @@ import {
 import {
   PostSupportMessageSchema,
   SupportNotificationTypes,
+  type PostSupportMessage,
   type SupportTicketDetail,
 } from "@corely/contracts";
 import {
@@ -17,8 +18,10 @@ import {
   type AuditPort,
   type UnitOfWorkPort,
   type UseCaseContext,
+  type TransactionContext,
 } from "@corely/kernel";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "@/shared/ports/clock.port";
+import { PUBLISHED_PROCEDURES, type PublishedProcedureReader } from "../../../knowledge/public";
 import { isSupportTicketOpen } from "../../domain/support-ticket.rules";
 import {
   SUPPORT_TICKET_REPOSITORY,
@@ -41,7 +44,9 @@ export class SupportMessagesUseCase {
     @Inject(SUPPORT_TICKET_REPOSITORY) private readonly repo: SupportTicketRepositoryPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(PUBLISHED_PROCEDURES)
+    private readonly procedures: Pick<PublishedProcedureReader, "detailPublished">
   ) {}
 
   async post(ticketId: string, raw: unknown, ctx: UseCaseContext): Promise<SupportTicketDetail> {
@@ -63,6 +68,12 @@ export class SupportMessagesUseCase {
           throw new ForbiddenException("Support queue permission required");
         }
         if (!isSupportTicketOpen(ticket.status)) {
+          // A retry of a reply that was accepted before the ticket closed is acknowledged.
+          const replayId = supportId([ticketId, auth.userId, "message", input.idempotencyKey]);
+          const replies = await this.repo.listMessages(auth.scope, ticketId, "REPLY");
+          if (replies.some((message) => message.id === replayId)) {
+            return;
+          }
           throw new ConflictException({
             message: "Reopen the ticket before replying",
             code: "Helpdesk:TICKET_CLOSED",
@@ -71,6 +82,20 @@ export class SupportMessagesUseCase {
       }
       const now = this.clock.now();
       const messageId = supportId([ticketId, auth.userId, "message", input.idempotencyKey]);
+      const reply = input.visibility === "REPLY";
+      const fromRequester = ticket.requesterUserId === auth.userId;
+      if (reply && auth.canManage && !fromRequester && (input.draftOutcome || input.draftSources)) {
+        const messages = await this.repo.listMessages(auth.scope, ticketId, "REPLY");
+        if (messages.some((message) => message.id === messageId)) {
+          return;
+        }
+        await this.checkDraftSources(
+          input.draftSources,
+          { ...auth.scope, userId: auth.userId },
+          ticket.requesterUserId,
+          tx
+        );
+      }
       const inserted = await this.repo.insertMessage(
         auth.scope,
         {
@@ -87,8 +112,6 @@ export class SupportMessagesUseCase {
         // Same author, ticket and key: the earlier attempt already did everything below.
         return;
       }
-      const reply = input.visibility === "REPLY";
-      const fromRequester = ticket.requesterUserId === auth.userId;
       await this.repo.addActivity(
         auth.scope,
         ticketId,
@@ -140,6 +163,7 @@ export class SupportMessagesUseCase {
           ticketId,
           {
             userId: recipient,
+            audience: fromRequester ? "queue" : "requester",
             type: fromRequester
               ? SupportNotificationTypes.requesterReply
               : SupportNotificationTypes.reply,
@@ -153,5 +177,41 @@ export class SupportMessagesUseCase {
       }
     });
     return this.tickets.detail(ticketId, ctx);
+  }
+
+  private async checkDraftSources(
+    sources: PostSupportMessage["draftSources"],
+    agent: UseCaseContext,
+    requesterId: string | null,
+    tx: TransactionContext
+  ) {
+    try {
+      if (requesterId && sources) {
+        const requester = { ...agent, userId: requesterId };
+        const current = await Promise.all(
+          sources.map(async ({ id, version }) => {
+            const [agentView, requesterView] = await Promise.all([
+              this.procedures.detailPublished(id, agent, tx),
+              this.procedures.detailPublished(id, requester, tx),
+            ]);
+            return (
+              agentView.published.version === version && requesterView.published.version === version
+            );
+          })
+        );
+        if (current.every(Boolean)) {
+          return;
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) {
+        throw error;
+      }
+    }
+    throw new ConflictException({
+      message:
+        "A draft source changed or is no longer available. Clear the reply and generate a fresh draft.",
+      code: "Helpdesk:DRAFT_SOURCE_CHANGED",
+    });
   }
 }

@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
  * Helpdesk across the built Backoffice, a running API and its disposable PostgreSQL database.
  * Build `apps/web` with `VITE_API_BASE_URL=/api`, start the API with the test harness enabled,
  * and set `API_URL` and `DATABASE_URL` to that API and database.
+ * Set `HELPDESK_E2E_STORAGE_URL` to the API's local GCS emulator to verify image retry and readback.
  */
 export default defineConfig({
   testDir: "./tests/helpdesk",

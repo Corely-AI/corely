@@ -22,7 +22,10 @@ export function HelpdeskPage({ view }: { view: HelpdeskView }) {
   const { i18n } = useTranslation();
   const { id = "" } = useParams();
   const locale = i18n.language.split("-")[0];
-  const client = useMemo(() => createHelpdeskClient(apiClient), []);
+  const client = useMemo(
+    () => createHelpdeskClient(apiClient, activeWorkspaceId ?? undefined),
+    [activeWorkspaceId]
+  );
   // Re-mount and re-key on identity/workspace change so no other account's tickets stay visible.
   const scope = JSON.stringify([user?.userId, user?.activeTenantId, activeWorkspaceId]);
   const loadMembers = useCallback(async (): Promise<SupportMember[]> => {

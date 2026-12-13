@@ -163,6 +163,7 @@ export function mockClient(overrides: Partial<HelpdeskClient> = {}): HelpdeskCli
     attachmentUrl: vi.fn(async () => "https://files.invalid/image"),
     addLink: vi.fn(async () => agentDetail()),
     removeLink: vi.fn(async () => agentDetail()),
+    removeLinkReference: vi.fn(async () => agentDetail()),
     settings: vi.fn(async () => ({ responseTargetHours: 24 })),
     saveSettings: vi.fn(async (settings) => settings),
     report: vi.fn(async () => report),

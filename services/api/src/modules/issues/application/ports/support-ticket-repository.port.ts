@@ -92,7 +92,18 @@ export interface SupportTicketRepositoryPort {
     activity: SupportActivity,
     tx: TransactionContext
   ): Promise<void>;
+  /**
+   * Inserts the activity once per id and returns false when it already existed. Used as a
+   * transactional claim, so a rolled-back transaction releases it.
+   */
+  claimActivity(
+    scope: SupportScope,
+    ticketId: string,
+    activity: SupportActivity,
+    tx: TransactionContext
+  ): Promise<boolean>;
   listActivity(scope: SupportScope, ticketId: string): Promise<SupportActivity[]>;
+  /** Fetches one row beyond the report limit so callers can detect an overflow. */
   createdBetween(scope: SupportScope, from: Date, to: Date): Promise<SupportReportRow[]>;
   countResolvedBetween(scope: SupportScope, from: Date, to: Date): Promise<number>;
   countOpen(

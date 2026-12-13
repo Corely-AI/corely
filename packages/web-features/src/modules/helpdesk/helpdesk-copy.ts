@@ -40,6 +40,7 @@ export type HelpdeskErrorKind =
   | "stale"
   | "transition"
   | "closed"
+  | "draftChanged"
   | "invalid"
   | "denied"
   | "notFound"
@@ -53,7 +54,9 @@ export function helpdeskErrorKind(error: unknown): HelpdeskErrorKind {
       ? "transition"
       : code === "Helpdesk:TICKET_CLOSED"
         ? "closed"
-        : "stale";
+        : code === "Helpdesk:DRAFT_SOURCE_CHANGED"
+          ? "draftChanged"
+          : "stale";
   }
   return status === 400
     ? "invalid"

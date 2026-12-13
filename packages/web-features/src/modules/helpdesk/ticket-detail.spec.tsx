@@ -235,7 +235,18 @@ describe("Ticket detail for a support agent", () => {
     expect(postMessage.mock.calls[0][1]).toMatchObject({
       visibility: "REPLY",
       draftOutcome: "USED",
+      draftSources: [{ id: "7b0c3c64-6f0e-4a55-9a53-1f6f0a1c2d3e", version: 2 }],
     });
+  });
+
+  it("keeps existing reply text when a Knowledge draft exceeds the message limit", async () => {
+    setup(agentClient());
+    fireEvent.click(await screen.findByRole("button", { name: "Draft from Knowledge" }));
+    const existing = "a".repeat(3999);
+    fireEvent.change(composer(), { target: { value: existing } });
+    fireEvent.click(await screen.findByRole("button", { name: "Insert draft into reply" }));
+    expect(composer().value).toBe(existing);
+    expect(screen.getByText(/The draft does not fit/)).toBeInTheDocument();
   });
 
   it("reports an edited draft as EDITED and drops the marker for typed-only text", async () => {

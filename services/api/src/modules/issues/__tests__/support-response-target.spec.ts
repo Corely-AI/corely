@@ -103,6 +103,11 @@ describe("helpdesk response target (HELP-03)", () => {
     );
     h.advance(25);
     await deliver(h);
+    await h.tickets.command(
+      ticket.id,
+      { action: "assign", version: 1, assigneeUserId: "agent-b" },
+      as("agent-a")
+    );
     await deliver(h);
     expect(reminders(h)).toHaveLength(1);
     expect(reminders(h)[0]).toMatchObject({
@@ -210,5 +215,11 @@ describe("helpdesk response target (HELP-03)", () => {
     }
     // Another workspace of the same tenant has its own, empty report.
     expect((await h.desk.report(period, as("agent-a", "workspace-b"))).opened).toBe(0);
+    await h.tickets.command(
+      late.id,
+      { action: "status", version: 2, status: "REOPENED" },
+      as("employee-a")
+    );
+    expect((await h.desk.report(period, as("agent-a"))).resolved).toBe(1);
   });
 });

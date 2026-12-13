@@ -65,15 +65,21 @@ export class ApiClient {
       signal?: AbortSignal;
       /** Account-level discovery/recovery must not depend on a saved workspace. */
       workspaceScope?: "active" | "none";
+      /** Multi-step operations may retain the workspace that initiated them. */
+      workspaceId?: string;
     }
   ): Promise<T> {
+    opts?.signal?.throwIfAborted();
+    const workspaceId =
+      opts?.workspaceScope === "none"
+        ? null
+        : (opts?.workspaceId ?? (await this.storage.getActiveWorkspaceId()));
     if (!opts?.skipTokenRefresh) {
       await this.authClient.ensureValidAccessToken();
     }
+    opts?.signal?.throwIfAborted();
 
     const accessToken = this.authClient.getAccessToken();
-    const workspaceId =
-      opts?.workspaceScope === "none" ? null : await this.storage.getActiveWorkspaceId();
     const parseJson = opts?.parseJson ?? true;
     const requestOptions = {
       url: `${this.apiUrl}${endpoint}`,
@@ -122,11 +128,9 @@ export class ApiClient {
           await this.refreshPromise;
         }
 
-        // Retry the request with the new token
-        return this.request<T>(endpoint, options, {
-          ...opts,
-          skipTokenRefresh: true, // Prevent infinite loops
-        });
+        // Replay with the new token and the workspace captured for the original request.
+        opts?.signal?.throwIfAborted();
+        return request<T>({ ...requestOptions, accessToken: this.authClient.getAccessToken() });
       }
 
       throw error;

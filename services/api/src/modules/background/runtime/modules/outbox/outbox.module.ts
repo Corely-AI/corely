@@ -64,6 +64,7 @@ import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
+import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
 import { ShiftsModule } from "../../../../shifts/shifts.module";
 import { ShiftsRosterPublishedHandler } from "../shifts/shifts-roster-published.handler";
@@ -159,6 +160,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SupplierInvoiceRequestedHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
+    SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
       useFactory: (): IdGeneratorPort => ({
@@ -255,7 +257,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmExportCleanup: CrmExportCleanupHandler,
         crmFollowUps: CrmFollowUpTriggerService,
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
-        supportResponseDue: SupportResponseDueHandler
+        supportResponseDue: SupportResponseDueHandler,
+        supportAttachmentCleanup: SupportAttachmentCleanupHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -315,6 +318,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingExportBundleRequestedHandler,
           shiftsRosterPublished,
           supportResponseDue,
+          supportAttachmentCleanup,
         ]);
       },
       inject: [
@@ -362,6 +366,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CrmFollowUpTriggerService,
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
+        SupportAttachmentCleanupHandler,
       ],
     },
   ],

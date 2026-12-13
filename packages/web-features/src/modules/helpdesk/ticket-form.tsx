@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Label, Textarea } from "@corely/ui";
@@ -47,6 +47,8 @@ export function TicketForm({
   const [busy, setBusy] = useState<"" | "submitting" | "uploading">("");
   // One key per distinct submission: retrying unchanged input can never create a second ticket.
   const retryKeys = useRef(new Map<string, string>());
+  const submission = useRef<AbortController>();
+  useEffect(() => () => submission.current?.abort(), [scope]);
 
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -65,7 +67,7 @@ export function TicketForm({
     ];
     setFieldErrors(invalid);
     setError("");
-    if (invalid.length || !category || busy) {
+    if (invalid.length || !category || submission.current) {
       return;
     }
     const content = {
@@ -76,11 +78,17 @@ export function TicketForm({
     const signature = JSON.stringify(content);
     const idempotencyKey = retryKeys.current.get(signature) ?? crypto.randomUUID();
     retryKeys.current.set(signature, idempotencyKey);
+    const controller = new AbortController();
+    submission.current = controller;
+    const { signal } = controller;
     setBusy("submitting");
     try {
-      const detail = await client.submit({ ...content, idempotencyKey });
+      const detail = await client.submit({ ...content, idempotencyKey }, signal);
       retryKeys.current.delete(signature);
       void queryClient.invalidateQueries({ queryKey: helpdeskKeys.lists(scope) });
+      if (signal.aborted) {
+        return;
+      }
       // The ticket exists from here on. A failed image never blocks it; the ticket page says so
       // and lets the requester add the image again.
       let failedImages = 0;
@@ -88,19 +96,32 @@ export function TicketForm({
         setBusy("uploading");
         for (const image of images) {
           await toAttachment(image)
-            .then((body) => client.attach(detail.ticket.id, body))
+            .then((body) => {
+              signal.throwIfAborted();
+              return client.attach(detail.ticket.id, body, signal);
+            })
             .catch(() => {
               failedImages += 1;
             });
+          if (signal.aborted) {
+            return;
+          }
         }
       }
       navigate(`${basePath}/tickets/${detail.ticket.id}`, { state: { failedImages } });
     } catch (failure: unknown) {
+      if (signal.aborted) {
+        return;
+      }
       const kind = helpdeskErrorKind(failure);
       setError(
         kind === "denied" ? t.errors.denied : kind === "invalid" ? t.errors.invalid : t.submitFailed
       );
       setBusy("");
+    } finally {
+      if (submission.current === controller) {
+        submission.current = undefined;
+      }
     }
   }
 
@@ -241,7 +262,14 @@ export function TicketForm({
           <Button type="submit" disabled={Boolean(busy)}>
             {busy === "uploading" ? t.uploading : busy ? t.submitting : t.submit}
           </Button>
-          <Button type="button" variant="outline" onClick={() => navigate(basePath)}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              submission.current?.abort();
+              navigate(basePath);
+            }}
+          >
             {t.cancel}
           </Button>
         </div>

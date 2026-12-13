@@ -100,12 +100,12 @@ export function TicketAttachments({
         </ul>
       )}
       {failed > 0 && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {t.imagesNotUploaded}
         </p>
       )}
       {openError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {t.imageOpenFailed}
         </p>
       )}
