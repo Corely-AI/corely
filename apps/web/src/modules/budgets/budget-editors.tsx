@@ -37,11 +37,13 @@ export function BudgetDraftEditor({
   copy,
   version,
   busy,
+  onFocus,
   onSave,
 }: {
   copy: BudgetCopy;
   version?: BudgetVersion;
   busy: boolean;
+  onFocus: () => void;
   onSave: (input: BudgetDraft) => void;
 }) {
   const [rows, setRows] = useState<AllocationField[]>(
@@ -78,7 +80,11 @@ export function BudgetDraftEditor({
   };
 
   return (
-    <form className="space-y-4 rounded-lg border bg-card p-4 sm:p-5" onSubmit={submit}>
+    <form
+      className="space-y-4 rounded-lg border bg-card p-4 sm:p-5"
+      onFocusCapture={onFocus}
+      onSubmit={submit}
+    >
       <h2 className="text-lg font-semibold">{copy.draftChanges}</h2>
       {rows.map((row, index) => (
         <fieldset key={row.key} className="grid gap-3 border-b pb-3 sm:grid-cols-2 xl:grid-cols-4">
