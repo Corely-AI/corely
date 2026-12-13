@@ -11,18 +11,21 @@ to `development` after #357 integrates and rerun checks. #326 is complete.
 Purchasing reads the private original through the Documents port. The shared AI SDK,
 prompt registry, and Copilot entitlement support optional PDF and image extraction.
 UBL Invoice and CII header fields are read locally. Comparisons use the active
-workspace's visible bills and any linked purchase order. See [review suggestions](../backend/incoming-invoice-email.md#review-suggestions).
+workspace's visible bills and any linked purchase order. The edited supplier,
+invoice number, currency and line amounts are compared together before saving.
+See [review suggestions](../backend/incoming-invoice-email.md#review-suggestions).
 
 ## Verification
 
-- The targeted Vitest suites passed 5 tests for conflicting XML evidence, untrusted
+- The targeted Vitest suites passed six tests for conflicting XML evidence, untrusted
   text, cross-workspace denial, optional AI, provider messages with no tools, and
-  duplicate and purchase-order comparisons.
+  duplicate and purchase-order comparisons using saved and edited bill details.
 - API and Backoffice type checks and `pnpm arch:check` passed.
 - The focused Chromium test passed in English and German at 1440 × 900 and Vietnamese
   at 390 × 844. It checks that one reviewed value reaches the form without saving,
-  the possible duplicate is visible, and the linked order is flagged as a possible
-  partial invoice. The browser test uses a synthetic API.
+  the edited supplier goes to the comparison API, the possible duplicate is
+  visible, and editing again clears the old result. The browser test uses a
+  synthetic API.
 
 ## UI review
 
