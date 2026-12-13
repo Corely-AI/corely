@@ -467,6 +467,8 @@
     "assetsFollowUps": "Restituzioni e garanzie in scadenza",
     "assetsMine": "Le mie attrezzature",
     "myShifts": "I miei turni",
+    "supportTickets": "Supporto IT",
+    "supportQueue": "Coda di supporto",
     "knowledge": "Conoscenza",
     "dashboard": "Cruscotto",
     "portfolio": "Portafoglio",
@@ -580,7 +582,10 @@
     "timeSelf": "Il mio tempo",
     "timeReview": "Revisione tempi",
     "timeSources": "Fonti dei tempi",
-    "timeExports": "Esportazioni tempi"
+    "timeExports": "Esportazioni tempi",
+    "expenseClaims": "Le mie note spese",
+    "expenseClaimReview": "Revisione note spese",
+    "expenseClaimBookkeeping": "Contabilità dei rimborsi"
   },
   "coaching": {
     "engagements": {

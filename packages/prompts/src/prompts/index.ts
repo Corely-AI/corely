@@ -9,6 +9,7 @@ import { websitePrompts } from "./website";
 import { invoicePrompts } from "./invoices";
 import { restaurantPrompts } from "./restaurant";
 import { cashPrompts } from "./cash";
+import { expensePrompts } from "./expenses";
 
 export const promptDefinitions = [
   ...copilotPrompts,
@@ -22,4 +23,5 @@ export const promptDefinitions = [
   ...invoicePrompts,
   ...restaurantPrompts,
   ...cashPrompts,
+  ...expensePrompts,
 ];

@@ -469,6 +469,8 @@
     "assetsFollowUps": "Fällige Rückgaben und Garantien",
     "assetsMine": "Meine Ausstattung",
     "myShifts": "Meine Schichten",
+    "supportTickets": "IT-Support",
+    "supportQueue": "Support-Warteschlange",
     "knowledge": "Wissen",
     "dashboard": "Übersicht",
     "portfolio": "Portfolio",
@@ -573,7 +575,10 @@
     "timeSelf": "Meine Zeit",
     "timeReview": "Zeitprüfung",
     "timeSources": "Zeitquellen",
-    "timeExports": "Zeitexporte"
+    "timeExports": "Zeitexporte",
+    "expenseClaims": "Meine Auslagen",
+    "expenseClaimReview": "Auslagen prüfen",
+    "expenseClaimBookkeeping": "Auslagen verbuchen"
   },
   "coaching": {
     "engagements": {

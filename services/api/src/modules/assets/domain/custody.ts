@@ -53,7 +53,7 @@ export function startCustody(
   }
   if (earlier.length >= ASSETS_LIMITS.assignmentsPerEquipment) {
     throw new AssetsRuleViolation(
-      "LIMIT_EXCEEDED",
+      "CUSTODY_LIMIT_EXCEEDED",
       `Equipment keeps at most ${ASSETS_LIMITS.assignmentsPerEquipment} custody periods`
     );
   }

@@ -33,8 +33,9 @@ interface CustodyFormValues {
 
 /** `datetime-local` value for the browser's own timezone. */
 function localNow(): string {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  // Round up to a whole second so the default never predates a just-recorded handover.
+  const now = new Date(Math.ceil(Date.now() / 1000) * 1000);
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 }
 
 export function custodianName(t: AssetsCopy, view: CustodyAssignmentView): string {
@@ -249,6 +250,7 @@ export function EquipmentCustody({
                 <Input
                   id="custody-at"
                   type="datetime-local"
+                  step={1}
                   value={values.at}
                   max={localNow()}
                   onChange={set("at")}

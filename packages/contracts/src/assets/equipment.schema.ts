@@ -152,11 +152,16 @@ export const EquipmentListSchema = z
   .strict();
 
 /** Exact identifier lookup for typing a tag or serial number by hand. */
-export const LookupEquipmentQuerySchema = z.object({ identifier: AssetIdentifierSchema }).strict();
+const EquipmentIdentifierKindSchema = z.enum(["assetTag", "serialNumber"]);
+export type EquipmentIdentifierKind = z.infer<typeof EquipmentIdentifierKindSchema>;
+
+export const LookupEquipmentQuerySchema = z
+  .object({ identifier: AssetIdentifierSchema, kind: EquipmentIdentifierKindSchema.optional() })
+  .strict();
 export const EquipmentLookupSchema = z
   .object({
     match: EquipmentSchema.nullable(),
-    matchedOn: z.enum(["assetTag", "serialNumber"]).nullable(),
+    matchedOn: EquipmentIdentifierKindSchema.nullable(),
   })
   .strict();
 

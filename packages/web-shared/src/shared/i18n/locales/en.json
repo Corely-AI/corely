@@ -473,6 +473,8 @@
     "assetsFollowUps": "Due returns and warranties",
     "assetsMine": "My equipment",
     "myShifts": "My shifts",
+    "supportTickets": "IT support",
+    "supportQueue": "Support queue",
     "knowledge": "Knowledge",
     "dashboard": "Dashboard",
     "portfolio": "Portfolio",
@@ -586,7 +588,10 @@
     "timeSelf": "My time",
     "timeReview": "Time review",
     "timeSources": "Time sources",
-    "timeExports": "Time exports"
+    "timeExports": "Time exports",
+    "expenseClaims": "My claims",
+    "expenseClaimReview": "Claim review",
+    "expenseClaimBookkeeping": "Claim bookkeeping"
   },
   "coaching": {
     "engagements": {

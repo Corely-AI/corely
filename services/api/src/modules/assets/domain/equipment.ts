@@ -157,7 +157,7 @@ export function assertCanAddDocument(current: Equipment): void {
   assertActive(current);
   if (current.documents.length >= ASSETS_LIMITS.documentsPerEquipment) {
     throw new AssetsRuleViolation(
-      "LIMIT_EXCEEDED",
+      "DOCUMENT_LIMIT_EXCEEDED",
       `Equipment holds at most ${ASSETS_LIMITS.documentsPerEquipment} documents`
     );
   }

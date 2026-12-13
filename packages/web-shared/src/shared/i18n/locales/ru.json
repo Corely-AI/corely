@@ -467,6 +467,8 @@
     "assetsFollowUps": "Сроки возврата и гарантии",
     "assetsMine": "Моё оборудование",
     "myShifts": "Мои смены",
+    "supportTickets": "ИТ-поддержка",
+    "supportQueue": "Очередь поддержки",
     "knowledge": "Знания",
     "dashboard": "Панель управления",
     "portfolio": "Портфолио",
@@ -580,7 +582,10 @@
     "timeSelf": "Моё время",
     "timeReview": "Проверка времени",
     "timeSources": "Источники времени",
-    "timeExports": "Экспорт времени"
+    "timeExports": "Экспорт времени",
+    "expenseClaims": "Мои возмещения",
+    "expenseClaimReview": "Проверка возмещений",
+    "expenseClaimBookkeeping": "Учёт возмещений"
   },
   "coaching": {
     "engagements": {

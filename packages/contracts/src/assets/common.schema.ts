@@ -47,8 +47,13 @@ export const AssetIdentifierSchema = z
     "Use at least one letter or digit"
   );
 
-/** Comparison form: upper-cased letters and digits only. */
+/** Comparison form, including characters that compose after separator removal. */
 export function normalizeAssetIdentifier(value: string): string {
+  return legacyAssetIdentifierKey(value).normalize("NFKC");
+}
+
+/** Storage key produced before the final normalization step was added. */
+export function legacyAssetIdentifierKey(value: string): string {
   return value
     .normalize("NFKC")
     .toUpperCase()

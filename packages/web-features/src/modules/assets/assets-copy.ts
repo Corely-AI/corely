@@ -26,6 +26,9 @@ export type AssetsErrorKind =
   | "dateChanged"
   | "tasksUnavailable"
   | "billUnavailable"
+  | "custodyLimit"
+  | "equipmentLimit"
+  | "ambiguousIdentifier"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -52,6 +55,7 @@ const custodyKinds: Partial<Record<string, AssetsErrorKind>> = {
   "Assets:DUE_DATE_CHANGED": "dateChanged",
   "Assets:TASKS_UNAVAILABLE": "tasksUnavailable",
   "Assets:BILL_UNAVAILABLE": "billUnavailable",
+  "Assets:CUSTODY_LIMIT_EXCEEDED": "custodyLimit",
 };
 
 /** Maps an API failure to a localized state; 401/403 and 404 clear protected content. */
@@ -67,12 +71,18 @@ export function commandErrorKind(error: unknown): AssetsErrorKind {
   if (code === "Assets:EQUIPMENT_ARCHIVED") {
     return "archivedConflict";
   }
-  if (code === "Assets:LIMIT_EXCEEDED") {
+  if (code === "Assets:LIMIT_EXCEEDED" || code === "Assets:DOCUMENT_LIMIT_EXCEEDED") {
     return "documentLimit";
   }
   const custodyKind = custodyKinds[code];
   if (custodyKind) {
     return custodyKind;
+  }
+  if (code === "Assets:EQUIPMENT_LIMIT_EXCEEDED") {
+    return "equipmentLimit";
+  }
+  if (code === "Assets:AMBIGUOUS_IDENTIFIER") {
+    return "ambiguousIdentifier";
   }
   return status === 400
     ? "invalid"

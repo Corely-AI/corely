@@ -8,7 +8,6 @@ import {
   ReturnCustodySchema,
   type AssignCustody,
   type CustodyAssignment,
-  type CustodyAssignmentView,
   type CustodyList,
   type CustodyStaffOptions,
   type Equipment,
@@ -41,7 +40,7 @@ import {
   type AssetsAuthorization,
 } from "./assets-access.service";
 import { AssetsCommandRunner, staleVersion } from "./assets-command-runner";
-import { custodyView, type StaffDirectory } from "./custody-view";
+import { custodyView, visibleCustodyRequests, type StaffDirectory } from "./custody-view";
 import {
   ASSETS_REPOSITORY,
   type AssetsRepositoryPort,
@@ -106,11 +105,12 @@ export class CustodyUseCase {
       )
       .sort(compareCustody);
     return {
-      items: await this.visibleRequests(
+      items: await visibleCustodyRequests(
         matches
           .slice((page - 1) * pageSize, page * pageSize)
           .flatMap((assignment) => custodyView(assignment, byId, directory, own)),
-        auth
+        auth,
+        this.requests
       ),
       page,
       pageSize,
@@ -140,12 +140,13 @@ export class CustodyUseCase {
     const directory: StaffDirectory = new Map([[own.id, own]]);
     return {
       staffLinked: true,
-      items: await this.visibleRequests(
+      items: await visibleCustodyRequests(
         assignments
           .filter((assignment) => assignment.status === "ACTIVE" && assignment.staffId === own.id)
           .sort(compareCustody)
           .flatMap((assignment) => custodyView(assignment, byId, directory, new Set([own.id]))),
-        auth
+        auth,
+        this.requests
       ),
     };
   }
@@ -287,6 +288,8 @@ export class CustodyUseCase {
       replay: (auth, _reference, tx) => this.ownItems(auth, tx),
       run: async (auth, tx) => {
         const current = await this.repo.getAssignment(auth.scope, equipmentId, assignmentId, tx);
+        // Keep the account link and active profile stable until the acknowledgment commits.
+        await this.staff.lock(auth.scope, tx);
         const own = await this.staff.forAccount(auth.scope, auth.userId, tx);
         if (!current || !own || current.staffId !== own.id) {
           // Also the answer for someone else's assignment.
@@ -431,35 +434,18 @@ export class CustodyUseCase {
       this.ownStaffIds(auth, tx),
     ]);
     const byId = new Map([[equipment.id, equipment]]);
-    const views = await this.visibleRequests(
+    const views = await visibleCustodyRequests(
       assignments
         .sort(compareCustody)
         .flatMap((assignment) => custodyView(assignment, byId, directory, own)),
-      auth
+      auth,
+      this.requests
     );
     return {
       current: views.find((item) => item.status === "ACTIVE") ?? null,
       past: views.filter((item) => item.status === "RETURNED"),
       access: { canManage: auth.access.canManageCustody },
     };
-  }
-
-  private visibleRequests(views: CustodyAssignmentView[], auth: AssetsAuthorization) {
-    const context = { ...auth.scope, userId: auth.userId };
-    const checks = new Map<string, Promise<boolean>>();
-    return Promise.all(
-      views.map(async (view) => {
-        if (!view.requestId) {
-          return view;
-        }
-        let visible = checks.get(view.requestId);
-        if (!visible) {
-          visible = this.requests.isLinkable(view.requestId, context);
-          checks.set(view.requestId, visible);
-        }
-        return (await visible) ? view : { ...view, requestId: null };
-      })
-    );
   }
 
   private async directory(scope: AssetsScope, tx?: TransactionContext): Promise<StaffDirectory> {

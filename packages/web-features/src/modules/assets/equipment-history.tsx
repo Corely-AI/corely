@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button } from "@corely/ui";
+import { Button, LoadingSkeleton } from "@corely/ui";
 import type { EquipmentHistoryEntry, EquipmentTrackedField } from "@corely/contracts";
 import type { AssetsClient } from "./assets-client";
 import { formatCivilDate, formatInstant, type AssetsCopy } from "./assets-copy";
@@ -81,7 +81,7 @@ export function EquipmentHistory({
           </Button>
         </div>
       ) : !items ? (
-        <p className="text-sm text-muted-foreground">{t.loading}</p>
+        <LoadingSkeleton variant="detail" label={t.loading} />
       ) : (
         <ol className="space-y-3">
           {items.map((entry) => (

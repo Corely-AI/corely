@@ -93,7 +93,10 @@ correct or export actual time using their existing recording workflow.
 
 [Epic](https://github.com/Corely-AI/corely/issues/292) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-expenses).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation directed by the maintainer on 12 December 2026.
+Evidence: not collected.** The direction covers #342–#345. It is not pilot evidence:
+the claim-frequency, baseline, commercial and accountant-acceptance items below remain
+open, and implementing the tickets does not complete them.
 Problem hypothesis: employee claims, receipts and accountant handoff require
 recurring chasing/re-entry that the team's current process does not solve.
 
@@ -137,7 +140,19 @@ interrupt the team's work and are poorly served by its existing register.
 
 [Epic](https://github.com/Corely-AI/corely/issues/294) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-helpdesk).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation exception (12 December 2026). Evidence: not collected.**
+The repository maintainer explicitly directed implementation of this epic on
+12 December 2026, ahead of the REL-04 / #334 promotion decision. The exception
+authorizes only HELP-01 to HELP-04 (#349–#352) as bounded in the
+[Helpdesk module](../../backend/helpdesk.md): one internal IT support queue on the
+existing Issues owner, with intake, private notes, one first-response target and
+reviewable reply drafts from published Knowledge. It does not validate demand.
+Customer or pilot evidence remains **not collected**, no observed ticket volume is
+attached, the choice of IT as the first function is an unvalidated assumption, and the
+Helpdesk app ships disabled by default (`defaultEnabled: false`). The checklist below
+stays open; the exception does not satisfy it. Implementation record:
+[function decision and intake](../../tasks/349-helpdesk-support-function-intake.md).
+
 Problem hypothesis: one internal support function has recurring requests whose
 volume, lost ownership or response delays justify a shared queue.
 
@@ -215,12 +230,14 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decisions, last updated on 5 December 2026:
+Current decisions, last updated on 12 December 2026:
 
 - **EP-INVOICES** has a separate maintainer decision authorizing the bounded
   implementation described above while its evidence and acceptance remain open.
 - **EP-TIME** has a maintainer direction on 5 December 2026 for the bounded
   implementation recorded in its section, while its evidence remains open.
-- **The other six epics** are conditional and uncommitted. STR-04 recorded
+- **EP-EXPENSES** has a maintainer direction on 12 December 2026 for the bounded
+  implementation recorded in its section, while its evidence remains open.
+- **The other five epics** are conditional and uncommitted. STR-04 recorded
   promotion criteria. REL-04 or a documented equivalent must provide a separate
   decision before implementation.

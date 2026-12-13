@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CustodyAssignment, Equipment } from "@corely/contracts";
+import { ASSETS_LIMITS, type CustodyAssignment, type Equipment } from "@corely/contracts";
 import { AssetsRuleViolation } from "../domain/assets-rule-violation";
 import {
   acknowledgeCustody,
@@ -75,6 +75,17 @@ describe("custody rules", () => {
 
   it("refuses a second holder while a period is active", () => {
     expect(code(() => start([start()]))).toBe("ALREADY_IN_CUSTODY");
+  });
+
+  it("reports the custody-specific error after the equipment reaches its custody history limit", () => {
+    const returned = endCustody(
+      start(),
+      { returnedAt: "2026-12-12T09:30:00.000Z", condition: "GOOD", note: null },
+      context()
+    );
+    const earlier = Array.from({ length: ASSETS_LIMITS.assignmentsPerEquipment }, () => returned);
+
+    expect(code(() => start(earlier))).toBe("CUSTODY_LIMIT_EXCEEDED");
   });
 
   it("hands over only equipment that is in service and in the register", () => {

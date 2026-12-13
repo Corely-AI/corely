@@ -85,6 +85,64 @@ describe("Equipment detail", () => {
     expect(command.mock.calls[1][3]).not.toBe(command.mock.calls[0][3]);
   });
 
+  it("keeps the edit baseline after a document command returns a newer record", async () => {
+    const latest = equipmentView({ version: 5, name: "Renamed elsewhere" });
+    const command = vi
+      .fn<AssetsClient["command"]>()
+      .mockResolvedValueOnce(latest)
+      .mockRejectedValueOnce({ status: 409, code: "Assets:STALE_VERSION" })
+      .mockResolvedValueOnce(equipmentView({ version: 6, name: latest.name }));
+    const detail = vi
+      .fn<AssetsClient["detail"]>()
+      .mockResolvedValueOnce(equipmentView())
+      .mockResolvedValueOnce(latest);
+    setup(mockClient({ command, detail }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Location (optional)"), { target: { value: "Shelf" } });
+    fireEvent.change(screen.getByLabelText("File"), { target: { files: [pdfFile()] } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await screen.findByText("LT-0042 · Version 5");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Someone changed this equipment");
+    expect(command.mock.calls[1][2]).toMatchObject({ version: 2, name: "Laptop 14" });
+    fireEvent.change(screen.getByLabelText("Location (optional)"), {
+      target: { value: "Shelf 2" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Someone changed this equipment");
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue(latest.name));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("status");
+    expect(command.mock.calls[2][2]).toMatchObject({
+      version: 5,
+      name: latest.name,
+      location: "Shelf 2",
+    });
+  });
+
+  it.each([
+    [403, "do not have access"],
+    [404, "does not exist in this workspace"],
+  ])("clears the details and draft when conflict reload returns %i", async (status, message) => {
+    const command = vi
+      .fn<AssetsClient["command"]>()
+      .mockRejectedValueOnce({ status: 409, code: "Assets:STALE_VERSION" });
+    const detail = vi
+      .fn<AssetsClient["detail"]>()
+      .mockResolvedValueOnce(equipmentView())
+      .mockRejectedValueOnce({ status });
+    setup(mockClient({ command, detail }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+    expect(screen.queryByRole("heading", { name: "Laptop 14" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "History" })).not.toBeInTheDocument();
+    expect(screen.queryByText("warranty.pdf")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
   it("archives after confirmation and offers only restore on an archived record", async () => {
     const command = vi
       .fn<AssetsClient["command"]>()
