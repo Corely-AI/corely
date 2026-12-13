@@ -50,7 +50,7 @@ export function VendorBillImportDialog({ workspaceId }: { workspaceId: string })
           {t("purchasing.vendorBillImport.action")}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent closeLabel={t("common.close")}>
         <DialogHeader>
           <DialogTitle>{t("purchasing.vendorBillImport.action")}</DialogTitle>
           <DialogDescription>{t("purchasing.vendorBillImport.description")}</DialogDescription>

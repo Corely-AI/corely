@@ -4723,8 +4723,8 @@
     },
     "vendorBillImport": {
       "action": "Lieferantenrechnung hochladen",
-      "description": "Laden Sie eine PDF-, JPEG-, PNG-, UBL-Invoice- oder CII-XML-Datei mit bis zu 10 MiB hoch. Sie können den Entwurf vor der Freigabe prüfen.",
-      "review": "Entwurf öffnen",
+      "description": "Laden Sie eine PDF-, JPEG-, PNG-, UBL-Invoice- oder CII-XML-Datei mit bis zu 10 MiB hoch. Anschließend können Sie die Rechnung öffnen und die Angaben prüfen.",
+      "review": "Rechnung öffnen",
       "uploading": "Wird hochgeladen…",
       "failed": "Die Datei konnte nicht hochgeladen werden. Prüfen Sie Format und Größe und versuchen Sie es erneut."
     },
