@@ -578,7 +578,8 @@
     "timeSources": "Zaman kaynakları",
     "timeExports": "Zaman dışa aktarımları",
     "expenseClaims": "Masraf taleplerim",
-    "expenseClaimReview": "Masraf talebi onayı"
+    "expenseClaimReview": "Masraf talebi onayı",
+    "expenseClaimBookkeeping": "Masraf muhasebesi"
   },
   "coaching": {
     "engagements": {

@@ -48,9 +48,10 @@ export function ClaimOutcome({ claim, copy }: { claim: ExpenseClaim; copy: Claim
     return null;
   }
   const decision = claim.history.at(-1);
+  const unpaid = claim.bookkeeping?.reimbursementState === "OPEN" || !claim.bookkeeping;
   const hint = {
     RETURNED: isOwn ? copy.returnedHint : "",
-    APPROVED: copy.approvedHint,
+    APPROVED: unpaid ? copy.approvedHint : "",
     REJECTED: isOwn ? copy.rejectedHint : "",
   }[status];
   return (
@@ -58,7 +59,7 @@ export function ClaimOutcome({ claim, copy }: { claim: ExpenseClaim; copy: Claim
       <AlertDescription className="space-y-1">
         <p className="font-medium">
           {copy.statuses[status]}
-          {decision?.reviewerName && ` · ${decision.reviewerName}`}
+          {decision?.actorName && ` · ${decision.actorName}`}
         </p>
         {decision?.note && <p className="whitespace-pre-wrap break-words">{decision.note}</p>}
         {hint && <p className="text-muted-foreground">{hint}</p>}

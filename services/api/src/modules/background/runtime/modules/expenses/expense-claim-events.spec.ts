@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import type { EnvService } from "@corely/config";
 import type { OutboxRepository } from "@corely/data";
-import { ExpenseClaimEventTypeSchema } from "@corely/contracts";
+import { ExpenseClaimEventTypeSchema, ExpenseClaimExportCreatedEventType } from "@corely/contracts";
 import { OutboxPollerService } from "../outbox/outbox-poller.service";
 import { createExpenseClaimEventHandlers } from "./expense-claim-recorded.handler";
 
@@ -11,15 +11,26 @@ const payload = {
   workspaceId: "workspace",
   version: 2,
 };
+const exportPayload = {
+  workspaceId: "workspace",
+  batchId: "35f708b5-cbda-4bc1-bcee-51506c9e6019",
+  number: 1,
+  lineCount: 3,
+  claimCount: 2,
+};
+const payloadOf = (eventType: string) =>
+  eventType === ExpenseClaimExportCreatedEventType ? exportPayload : payload;
 
 describe("Expense claim facts in the outbox", () => {
   it("acknowledges every emitted claim fact instead of failing the queue", async () => {
-    const events = ExpenseClaimEventTypeSchema.options.map((eventType) => ({
-      id: eventType,
-      tenantId: "tenant",
-      eventType,
-      payload,
-    }));
+    const events = [...ExpenseClaimEventTypeSchema.options, ExpenseClaimExportCreatedEventType].map(
+      (eventType) => ({
+        id: eventType,
+        tenantId: "tenant",
+        eventType,
+        payload: payloadOf(eventType),
+      })
+    );
     const repo = {
       getQueueStats: vi.fn(async () => ({
         duePendingCount: events.length,
@@ -58,11 +69,14 @@ describe("Expense claim facts in the outbox", () => {
 
   it("rejects facts without a tenant, of another type or with unexpected data", async () => {
     for (const handler of createExpenseClaimEventHandlers()) {
-      const event = { id: "event", tenantId: "tenant", eventType: handler.eventType, payload };
+      const { eventType } = handler;
+      const valid = payloadOf(eventType);
+      const event = { id: "event", tenantId: "tenant", eventType, payload: valid };
+      await expect(handler.handle(event)).resolves.toBeUndefined();
       for (const broken of [
         { ...event, tenantId: "" },
         { ...event, eventType: "expenses.claim.unknown" },
-        { ...event, payload: { ...payload, merchant: "must not be here" } },
+        { ...event, payload: { ...valid, merchant: "must not be here" } },
       ]) {
         await expect(handler.handle(broken)).rejects.toMatchObject({ permanent: true });
       }

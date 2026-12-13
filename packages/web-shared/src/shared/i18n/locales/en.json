@@ -584,7 +584,8 @@
     "timeSources": "Time sources",
     "timeExports": "Time exports",
     "expenseClaims": "My claims",
-    "expenseClaimReview": "Claim review"
+    "expenseClaimReview": "Claim review",
+    "expenseClaimBookkeeping": "Claim bookkeeping"
   },
   "coaching": {
     "engagements": {

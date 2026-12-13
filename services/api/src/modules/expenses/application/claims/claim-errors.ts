@@ -5,10 +5,13 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import {
+  ExpenseClaimCurrencyLockedCode,
   ExpenseClaimExceptionsCode,
   ExpenseClaimFutureDateCode,
   ExpenseClaimOverLimitCode,
   ExpenseClaimReceiptRequiredCode,
+  ExpenseClaimReimbursementDuplicateCode,
+  ExpenseClaimReimbursementExceedsCode,
 } from "@corely/contracts";
 import { ClaimRuleError } from "../../domain/claims/expense-claim";
 
@@ -47,7 +50,7 @@ export function toHttpError(error: unknown): unknown {
     case "future_date":
       return new BadRequestException({
         code: ExpenseClaimFutureDateCode,
-        message: "The expense date cannot be in the future",
+        message: "The date cannot be in the future",
       });
     case "over_limit":
       return new BadRequestException({
@@ -65,6 +68,29 @@ export function toHttpError(error: unknown): unknown {
         code: ExpenseClaimExceptionsCode,
         message: "Accept every policy exception before approving, or return the claim",
       });
+    case "currency_locked":
+      return new BadRequestException({
+        code: ExpenseClaimCurrencyLockedCode,
+        message: "Keep the currency of the payments already recorded for this claim",
+      });
+    case "not_approved":
+      return new ConflictException("Only an approved claim can be paid back or reopened");
+    case "own_bookkeeping":
+      return new ForbiddenException("Someone else has to do the bookkeeping for your own claim");
+    case "reimbursement_exceeds":
+      return new BadRequestException({
+        code: ExpenseClaimReimbursementExceedsCode,
+        message: "The payment is higher than the amount still open",
+      });
+    case "reimbursement_duplicate":
+      return new BadRequestException({
+        code: ExpenseClaimReimbursementDuplicateCode,
+        message: "This payment is already recorded for the claim",
+      });
+    case "reimbursement_missing":
+      return new NotFoundException("Payment record not found");
+    case "reimbursement_voided":
+      return new ConflictException("This payment record is already voided");
     case "history_limit":
       return new ConflictException("The claim history limit was reached");
   }

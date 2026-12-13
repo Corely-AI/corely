@@ -141,13 +141,49 @@ export const ExpenseClaimSubmissionSchema = z.object({
 });
 
 export const ExpenseClaimEventSchema = z.object({
-  action: z.enum(["SUBMIT", "RECALL", "WITHDRAW", "APPROVE", "RETURN", "REJECT"]),
+  action: z.enum(["SUBMIT", "RECALL", "WITHDRAW", "APPROVE", "RETURN", "REJECT", "REOPEN"]),
   version: z.number().int().positive(),
   at: utcInstantSchema,
   note: z.string().nullable(),
-  /** Set on review decisions when the reviewer has a staff profile. */
-  reviewerName: z.string().nullable().default(null),
+  /** The reviewer or bookkeeper who acted, when they have a staff profile. */
+  actorName: z.string().nullable().default(null),
   acceptedExceptions: z.array(ExpenseClaimExceptionCodeSchema).default([]),
+});
+
+/** Evidence of a payment made outside Corely. Recording it moves no money. */
+export const ExpenseClaimReimbursementSchema = z.object({
+  id: z.string().uuid(),
+  /** The approved submission this payment covered when it was recorded. */
+  submissionNumber: z.number().int().positive().optional(),
+  amountCents: ExpenseClaimAmountSchema,
+  currency: z.string(),
+  paidOn: localDateSchema,
+  reference: z.string(),
+  note: z.string().nullable(),
+  recordedAt: utcInstantSchema,
+  recordedByName: z.string().nullable(),
+  voided: z
+    .object({ at: utcInstantSchema, reason: z.string(), byName: z.string().nullable() })
+    .nullable(),
+});
+
+/** OPEN: nothing paid back yet. EXCEEDED: a correction left the claim below what was paid. */
+export const ExpenseClaimReimbursementStateSchema = z.enum(["OPEN", "PARTIAL", "PAID", "EXCEEDED"]);
+/** CHANGED: exported before, and something new waits for the next export. */
+export const ExpenseClaimExportStateSchema = z.enum(["NOT_EXPORTED", "EXPORTED", "CHANGED"]);
+
+const bookkeeping = z.object({
+  reimbursementState: ExpenseClaimReimbursementStateSchema,
+  currency: z.string(),
+  reimbursedCents: z.number().int(),
+  /** Negative when more was paid back than the claim now covers. */
+  outstandingCents: z.number().int(),
+  reimbursements: z.array(ExpenseClaimReimbursementSchema),
+  /** Only for bookkeepers. */
+  exportState: ExpenseClaimExportStateSchema.nullable(),
+  exports: z.array(
+    z.object({ batchId: z.string().uuid(), number: z.number().int(), at: utcInstantSchema })
+  ),
 });
 
 const actions = z.object({
@@ -156,6 +192,9 @@ const actions = z.object({
   canRecall: z.boolean(),
   canWithdraw: z.boolean(),
   canDecide: z.boolean(),
+  canReimburse: z.boolean(),
+  canVoidReimbursement: z.boolean(),
+  canReopen: z.boolean(),
 });
 
 export const ExpenseClaimSchema = z.object({
@@ -173,6 +212,8 @@ export const ExpenseClaimSchema = z.object({
   history: z.array(ExpenseClaimEventSchema),
   /** Who the claim waits for. `available` is false once that person can no longer review. */
   reviewer: z.object({ name: z.string().nullable(), available: z.boolean() }).nullable(),
+  /** Present once the claim was approved, for its employee and for bookkeepers. */
+  bookkeeping: bookkeeping.nullable(),
   actions,
 });
 
@@ -186,11 +227,14 @@ export const ExpenseClaimSummarySchema = z.object({
   currency: z.string(),
   submittedAt: utcInstantSchema.nullable(),
   updatedAt: utcInstantSchema,
+  reimbursementState: ExpenseClaimReimbursementStateSchema.nullable(),
+  exportState: ExpenseClaimExportStateSchema.nullable(),
 });
 export const ExpenseClaimAccessSchema = z.object({
   canSubmit: z.boolean(),
   canReview: z.boolean(),
   canConfigure: z.boolean(),
+  canBookkeep: z.boolean(),
 });
 export const ExpenseClaimPageSchema = z.object({
   items: z.array(ExpenseClaimSummarySchema),
@@ -200,7 +244,9 @@ export const ExpenseClaimPageSchema = z.object({
   access: ExpenseClaimAccessSchema,
 });
 export const ExpenseClaimListQuerySchema = z.object({
-  view: z.enum(["own", "review"]).default("own"),
+  view: z.enum(["own", "review", "bookkeeping"]).default("own"),
+  /** Bookkeeping work that is still open. */
+  open: z.enum(["reimbursement", "export"]).optional(),
   status: ExpenseClaimStatusSchema.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
@@ -237,6 +283,17 @@ export const DecideExpenseClaimSchema = ExpenseClaimVersionSchema.extend({
   }
 });
 
+export const RecordExpenseClaimReimbursementSchema = ExpenseClaimVersionSchema.extend({
+  amountCents: ExpenseClaimAmountSchema,
+  paidOn: localDateSchema,
+  /** For example the bank transfer or payroll run. */
+  reference: z.string().trim().min(1).max(160),
+  note: z.string().trim().max(500).nullable().default(null),
+});
+export const ExpenseClaimReasonSchema = ExpenseClaimVersionSchema.extend({
+  reason: z.string().trim().min(1).max(1000),
+});
+
 /** Machine-readable reasons shown next to the claim instead of a generic failure. */
 export const ExpenseClaimReceiptRequiredCode = "EXPENSE_CLAIM_RECEIPT_REQUIRED";
 export const ExpenseClaimFutureDateCode = "EXPENSE_CLAIM_FUTURE_DATE";
@@ -246,6 +303,14 @@ export const ExpenseClaimRoutingMissingCode = "EXPENSE_CLAIM_ROUTING_MISSING";
 export const ExpenseClaimOverLimitCode = "EXPENSE_CLAIM_OVER_LIMIT";
 export const ExpenseClaimExceptionsCode = "EXPENSE_CLAIM_EXCEPTIONS_NOT_ACCEPTED";
 
+export const ExpenseClaimReimbursementExceedsCode = "EXPENSE_CLAIM_REIMBURSEMENT_EXCEEDS";
+export const ExpenseClaimReimbursementDuplicateCode = "EXPENSE_CLAIM_REIMBURSEMENT_DUPLICATE";
+export const ExpenseClaimCurrencyLockedCode = "EXPENSE_CLAIM_CURRENCY_LOCKED";
+
+export type ExpenseClaimReimbursement = z.infer<typeof ExpenseClaimReimbursementSchema>;
+export type ExpenseClaimReimbursementState = z.infer<typeof ExpenseClaimReimbursementStateSchema>;
+export type ExpenseClaimExportState = z.infer<typeof ExpenseClaimExportStateSchema>;
+export type RecordExpenseClaimReimbursement = z.infer<typeof RecordExpenseClaimReimbursementSchema>;
 export type ExpenseClaimCategory = z.infer<typeof ExpenseClaimCategorySchema>;
 export type ExpenseClaimDraft = z.infer<typeof ExpenseClaimDraftSchema>;
 export type ExpenseClaimStatus = z.infer<typeof ExpenseClaimStatusSchema>;

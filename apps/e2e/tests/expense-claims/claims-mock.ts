@@ -6,20 +6,35 @@ import type {
   ExpenseClaimDraft,
   ExpenseClaimEvent,
   ExpenseClaimException,
+  ExpenseClaimExport,
+  ExpenseClaimReimbursement,
   ExpenseClaimReviewSettings,
   ExpenseClaimStatus,
   ExpenseClaimSummary,
 } from "@corely/contracts";
+import {
+  bookkeepingView,
+  createExport,
+  exportsList,
+  exportStateOf,
+  payment,
+  wasApproved,
+} from "./claims-bookkeeping-mock";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 // Synthetic, stateful stand-in for the claims API. No real person, receipt or account is used.
-export type Role = "employee" | "reviewer" | "admin";
+export type Role = "employee" | "reviewer" | "admin" | "bookkeeper";
 const users: Record<Role, { userId: string; name: string }> = {
   employee: { userId: "user-ada", name: "Ada Synthetic" },
   reviewer: { userId: "user-rita", name: "Rita Reviewer" },
   admin: { userId: "user-omar", name: "Omar Admin" },
+  bookkeeper: { userId: "user-bea", name: "Bea Books" },
 };
-type StoredClaim = ExpenseClaim & { owner: string; workingDraft: ExpenseClaimDraft };
+export type StoredClaim = ExpenseClaim & {
+  owner: string;
+  workingDraft: ExpenseClaimDraft;
+  payments: ExpenseClaimReimbursement[];
+};
 const START = Date.parse("2026-12-10T09:00:00.000Z");
 
 export class ClaimsApiState {
@@ -33,11 +48,12 @@ export class ClaimsApiState {
     limits: [],
     unavailableReviewerIds: [],
   };
+  batches: ExpenseClaimExport[] = [];
   failures = new Map<string, number>();
   /** Pause list responses to review the first load. */
   hold: Promise<void> | null = null;
   commandKeys: string[] = [];
-  private replays = new Map<string, ExpenseClaim>();
+  private replays = new Map<string, unknown>();
   private ticks = 0;
 
   now() {
@@ -77,12 +93,17 @@ export class ClaimsApiState {
       submissions: [],
       history: [],
       reviewer: null,
+      bookkeeping: null,
+      payments: [],
       actions: {
         canEdit: true,
         canSubmit: true,
         canRecall: false,
         canWithdraw: true,
         canDecide: false,
+        canReimburse: false,
+        canVoidReimbursement: false,
+        canReopen: false,
       },
     };
     this.claims.unshift(claim);
@@ -175,7 +196,7 @@ export class ClaimsApiState {
     ];
     this.record(claim, decision, this.now(), {
       note,
-      reviewerName: users.reviewer.name,
+      actorName: users.reviewer.name,
       acceptedExceptions,
     });
   }
@@ -193,7 +214,7 @@ export class ClaimsApiState {
         version: claim.version,
         at,
         note: null,
-        reviewerName: null,
+        actorName: null,
         acceptedExceptions: [],
         ...details,
       },
@@ -201,8 +222,13 @@ export class ClaimsApiState {
   }
 
   view(claim: StoredClaim, role: Role): ExpenseClaim {
-    const { owner, workingDraft, ...stored } = claim;
+    const { owner, workingDraft, payments, ...stored } = claim;
     const isOwn = owner === users[role].userId;
+    const bookkept = role === "bookkeeper" && !isOwn && wasApproved(claim);
+    const bookkeeping =
+      bookkept || (isOwn && wasApproved(claim))
+        ? bookkeepingView(claim, this.batches, bookkept)
+        : null;
     const editable = isOwn && (claim.status === "DRAFT" || claim.status === "RETURNED");
     return structuredClone({
       ...stored,
@@ -215,6 +241,7 @@ export class ClaimsApiState {
               available: !this.settings.unavailableReviewerIds.includes(users.reviewer.userId),
             }
           : null,
+      bookkeeping,
       receipts: isOwn ? claim.receipts : (claim.submissions.at(-1)?.receipts ?? []),
       actions: {
         canEdit: editable,
@@ -222,11 +249,15 @@ export class ClaimsApiState {
         canRecall: isOwn && claim.status === "SUBMITTED",
         canWithdraw: editable,
         canDecide: role === "reviewer" && !isOwn && claim.status === "SUBMITTED",
+        canReimburse:
+          bookkept && claim.status === "APPROVED" && (bookkeeping?.outstandingCents ?? 0) > 0,
+        canVoidReimbursement: bookkept,
+        canReopen: bookkept && claim.status === "APPROVED",
       },
     });
   }
 
-  summary(claim: StoredClaim): ExpenseClaimSummary {
+  summary(claim: StoredClaim, role: Role): ExpenseClaimSummary {
     const facts = claim.status === "SUBMITTED" ? claim.submissions.at(-1)?.facts : undefined;
     const { merchant, expenseDate, amountCents, currency } = facts ?? claim.workingDraft;
     return {
@@ -239,10 +270,12 @@ export class ClaimsApiState {
       currency,
       submittedAt: claim.submissions.at(-1)?.submittedAt ?? null,
       updatedAt: claim.updatedAt,
+      reimbursementState: this.view(claim, role).bookkeeping?.reimbursementState ?? null,
+      exportState: role === "bookkeeper" ? exportStateOf(claim, this.batches) : null,
     };
   }
 
-  replay(key: string, work: () => ExpenseClaim) {
+  replay(key: string, work: () => unknown) {
     this.commandKeys.push(key);
     const result = this.replays.get(key) ?? work();
     this.replays.set(key, result);
@@ -278,22 +311,52 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
   }
   if (path === "" && method === "GET") {
     await state.hold;
-    const review = url.searchParams.get("view") === "review";
+    const view = url.searchParams.get("view");
+    const review = view === "review";
     const status = url.searchParams.get("status") as ExpenseClaimStatus | null;
-    const items = state.claims.filter(
-      (claim) =>
+    const open = url.searchParams.get("open");
+    const items = state.claims.filter((claim) => {
+      if (view === "bookkeeping") {
+        const { reimbursementState, exportState } = state.summary(claim, role);
+        return (
+          wasApproved(claim) &&
+          (open !== "reimbursement" || reimbursementState !== "PAID") &&
+          (open !== "export" || exportState !== "EXPORTED")
+        );
+      }
+      return (
         (claim.owner === users[role].userId) !== review &&
         (!review || !["DRAFT", "WITHDRAWN"].includes(claim.status)) &&
         (!status || claim.status === status)
-    );
+      );
+    });
     return route.fulfill({
       json: {
-        items: items.map((claim) => state.summary(claim)),
+        items: items.map((claim) => state.summary(claim, role)),
         total: items.length,
         page: 1,
         pageSize: 25,
-        access: { canSubmit: true, canReview: role !== "employee", canConfigure: role === "admin" },
+        access: {
+          canSubmit: true,
+          canReview: role === "reviewer" || role === "admin",
+          canConfigure: role === "admin",
+          canBookkeep: role === "bookkeeper",
+        },
       },
+    });
+  }
+  if (path.startsWith("/exports")) {
+    const [, , batchId, csv] = path.split("/");
+    if (method === "POST") {
+      const key = headers["x-idempotency-key"];
+      const batch = state.replay(key, () => createExport(state, users[role].name));
+      return route.fulfill({ status: 201, json: batch });
+    }
+    const batch = state.batches.find(({ id }) => id === batchId);
+    return route.fulfill({
+      json: csv
+        ? { fileName: `export-${batch?.number}.csv`, csv: "line_number\r\n1\r\n" }
+        : (batch ?? exportsList(state)),
     });
   }
   const [, id, command, child, file] = path.split("/");
@@ -332,6 +395,23 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
       state.submit(claim);
     } else if (command === "decision") {
       state.decide(claim, body);
+    } else if (command === "reimbursements" && child) {
+      claim.version += 1;
+      claim.payments = claim.payments.map((paid) =>
+        paid.id === child
+          ? { ...paid, voided: { at: state.now(), reason: body.reason, byName: users[role].name } }
+          : paid
+      );
+    } else if (command === "reimbursements") {
+      claim.version += 1;
+      claim.payments = [...claim.payments, payment(claim, body, state.now(), users[role].name)];
+    } else if (command === "reopen") {
+      claim.version += 1;
+      claim.status = "RETURNED";
+      state.record(claim, "REOPEN", state.now(), {
+        note: body.reason,
+        actorName: users[role].name,
+      });
     } else {
       claim.version += 1;
       claim.status = command === "recall" ? "DRAFT" : "WITHDRAWN";

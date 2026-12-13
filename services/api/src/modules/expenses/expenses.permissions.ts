@@ -4,6 +4,7 @@ export const EXPENSE_CLAIM_PERMISSIONS = {
   submit: "expenses.claims.submit",
   review: "expenses.claims.review",
   settings: "expenses.claims.settings",
+  bookkeeping: "expenses.claims.bookkeeping",
 } as const;
 
 // Submitting an own claim is an ordinary staff grant. Reading other employees' claims and
@@ -28,6 +29,12 @@ export const expenseClaimPermissions: PermissionGroup[] = [
         key: EXPENSE_CLAIM_PERMISSIONS.settings,
         group: "expense-claims",
         label: "Choose expense claim reviewers and limits",
+        danger: true,
+      },
+      {
+        key: EXPENSE_CLAIM_PERMISSIONS.bookkeeping,
+        group: "expense-claims",
+        label: "Record reimbursements and export approved expense claims",
         danger: true,
       },
     ],

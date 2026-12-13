@@ -10,21 +10,22 @@ domain but is a separate record from a business `Expense` and from a supplier bi
   employee to confirm that they paid with their own money.
 
 This page describes what is implemented. Delivery evidence is in
-[EXP-01](../tasks/342-employee-claim-capture.md) and
-[EXP-02](../tasks/343-claim-review-routing.md).
+[EXP-01](../tasks/342-employee-claim-capture.md),
+[EXP-02](../tasks/343-claim-review-routing.md) and
+[EXP-03](../tasks/344-claim-reimbursement-export.md).
 
 ## Ownership
 
-| Concern                                | Owner                                                                                              |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Claim rules, use cases, API            | `services/api/src/modules/expenses` (`domain/claims`, `application/claims`, `/expense-claims`)     |
-| Original receipt files                 | Documents, through `ExpenseReceiptDocumentsPort` (private storage, restricted document)            |
-| Employee identity                      | People: `StaffOperationsLookup`; an active profile linked to the account is required               |
-| Cost allocation                        | Existing dimensions for entity type `expense`, through `DIMENSIONS_READ_PORT`                      |
-| Reviewer routes and their rules        | Approvals: `ApprovalPolicyService`, with the same rule matching as other approvals                 |
-| Permissions, entitlement, audit, event | Identity catalog, platform entitlements, `AuditPort`, `OutboxPort`                                 |
-| Wire schemas                           | `packages/contracts/src/expenses/expense-claim*.schema.ts`                                         |
-| Screens                                | `apps/web/src/modules/expense-claims` (`/expenses/claims`, `/new`, `/review`, `/settings`, `/:id`) |
+| Concern                                | Owner                                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Claim rules, use cases, API            | `services/api/src/modules/expenses` (`domain/claims`, `application/claims`, `/expense-claims`)                                 |
+| Original receipt files                 | Documents, through `ExpenseReceiptDocumentsPort` (private storage, restricted document)                                        |
+| Employee identity                      | People: `StaffOperationsLookup`; an active profile linked to the account is required                                           |
+| Cost allocation                        | Existing dimensions for entity type `expense`, through `DIMENSIONS_READ_PORT`                                                  |
+| Reviewer routes and their rules        | Approvals: `ApprovalPolicyService`, with the same rule matching as other approvals                                             |
+| Permissions, entitlement, audit, event | Identity catalog, platform entitlements, `AuditPort`, `OutboxPort`                                                             |
+| Wire schemas                           | `packages/contracts/src/expenses/expense-claim*.schema.ts`                                                                     |
+| Screens                                | `apps/web/src/modules/expense-claims` (`/expenses/claims`, `/new`, `/review`, `/bookkeeping`, `/exports`, `/settings`, `/:id`) |
 
 ## Claim lifecycle
 
@@ -33,6 +34,7 @@ This page describes what is implemented. Delivery evidence is in
 - `SUBMITTED` → `APPROVED`, `RETURNED` or `REJECTED` when the assigned reviewer decides.
 - `RETURNED` → `SUBMITTED` after a correction. The employee can edit a returned claim like a draft.
 - `DRAFT` or `RETURNED` → `WITHDRAWN`.
+- `APPROVED` → `RETURNED` when a bookkeeper reopens the claim for correction, with a reason.
 
 `REJECTED` and `WITHDRAWN` are final.
 
@@ -81,13 +83,65 @@ Decisions:
 - Approval records that the claim was accepted. It does not pay anyone, post to a ledger, create an
   `Expense` or say whether the cost is tax deductible.
 
+## Bookkeeping
+
+Approval, payment and export are three separate facts. Only approval is the claim status; the other
+two are derived from the recorded payments and export batches every time.
+
+| Fact    | Values                                                                                          |
+| ------- | ----------------------------------------------------------------------------------------------- |
+| Payment | `OPEN`, `PARTIAL`, `PAID`, `EXCEEDED` (a correction left the claim below what was already paid) |
+| Export  | `NOT_EXPORTED`, `EXPORTED`, `CHANGED` (something new waits for the next export)                 |
+
+**Payments.** A bookkeeper records a payment after it was made elsewhere: amount, date, reference
+and an optional note. Corely sends no money and checks nothing with a bank.
+
+- Only approved claims accept payments, in the claim currency, up to the open amount. The same
+  reference, date and amount cannot be recorded twice.
+- A wrong entry is voided with a reason. It stays visible and no longer counts.
+- The employee sees the payments of their own claim, but not the export details.
+- Nobody records payments for, or reopens, their own claim.
+
+**Corrections.** Reopening returns the claim to the employee. It needs a new submission and a new
+approval. Once payments exist, the claim currency cannot change.
+
+**Exports.** `POST /expense-claims/exports` creates a batch with everything that is not exported
+yet, for up to 200 claims. A batch has a stable id, a consecutive number in the workspace, and never
+changes. Each line is exported once:
+
+| Line                     | When                                                           | Amount   |
+| ------------------------ | -------------------------------------------------------------- | -------- |
+| `CLAIM`                  | An approved submission is exported for the first time          | Positive |
+| `CLAIM_REVERSAL`         | An exported submission was replaced, or the claim was rejected | Negative |
+| `REIMBURSEMENT`          | A recorded payment is exported for the first time              | Positive |
+| `REIMBURSEMENT_REVERSAL` | An exported payment was voided                                 | Negative |
+
+A reversal names the line and the export it reverses. Adding up all lines of all exports therefore
+gives the current totals. A claim under correction waits for its new decision. Its recorded payments are
+still exported, because that money was already paid. Totals are kept per
+currency and never converted.
+
+`GET /expense-claims/exports/:id/csv` renders the stored batch, so the same export always gives the
+same file. Version 1 is UTF-8 with a byte order mark, comma separated, with CRLF line ends and these
+columns: `schema_version`, `export_id`, `export_number`, `export_created_at`, `line_number`,
+`line_id`, `line_type`, `claim_id`, `submission_number`, `employee`, `expense_date`, `merchant`,
+`category`, `purpose`, `amount`, `currency`, `allocation`, `approved_at`, `approved_by`, `paid_on`,
+`payment_reference`, `reverses_line_id`, `reverses_export`, `receipt_files`, `receipt_sha256`,
+`missing_receipt_reason`. Amounts are signed decimals with a point; text cells are protected against
+spreadsheet formulas. The original receipts open from the export page, and `receipt_sha256`
+identifies each file.
+
+No accountant has confirmed this format yet, and it contains no account numbers or tax codes. It
+needs neither the Accounting nor a Payments app.
+
 ## Access
 
-| Permission                 | Allows                                                          | Default roles                   |
-| -------------------------- | --------------------------------------------------------------- | ------------------------------- |
-| `expenses.claims.submit`   | Create, change, submit, take back and withdraw one's own claims | Staff, accountant, admin, owner |
-| `expenses.claims.review`   | Read and decide on the claims assigned to this person           | Accountant, admin, owner        |
-| `expenses.claims.settings` | Choose reviewers, amounts and limits                            | Accountant, admin, owner        |
+| Permission                    | Allows                                                                    | Default roles                   |
+| ----------------------------- | ------------------------------------------------------------------------- | ------------------------------- |
+| `expenses.claims.submit`      | Create, change, submit, take back and withdraw one's own claims           | Staff, accountant, admin, owner |
+| `expenses.claims.review`      | Read and decide on the claims assigned to this person                     | Accountant, admin, owner        |
+| `expenses.claims.settings`    | Choose reviewers, amounts and limits                                      | Accountant, admin, owner        |
+| `expenses.claims.bookkeeping` | Read claims from their first approval on, record payments, reopen, export | Accountant, admin, owner        |
 
 Every request checks workspace membership, the permission, and that the Expenses and People apps
 are enabled. Commands check again inside their transaction. Reviewers never see drafts, unsubmitted
@@ -103,17 +157,18 @@ run the existing role synchronization, before employees see the menu.
 ## Reliability
 
 Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
-`workspace:<workspaceId>:records|commands|settings`). There is no schema change.
+`workspace:<workspaceId>:records|commands|settings|exports`). There is no schema change.
 
 - Every write needs an idempotency key and the claim version the caller saw. A retry returns the
   first result; the same key with different content, or an old version, returns `409`.
 - Commands of one workspace run one at a time under an advisory lock. The claim, audit entry,
   outbox event and replay record commit together.
-- Audit actions are `expenses.claim.created|updated|receipt-added|receipt-removed|submitted|recalled|withdrawn|approved|returned|rejected`
-  and `expenses.claim-settings.changed`.
+- Audit actions are `expenses.claim.created|updated|receipt-added|receipt-removed|submitted|recalled|withdrawn|approved|returned|rejected|reopened|reimbursement-recorded|reimbursement-voided`,
+  `expenses.claim-settings.changed` and `expenses.claim-export.created|downloaded`.
   Claim entries contain ids, version and status, not amounts, merchants or
   reasons. The settings entry contains the configured reviewers and amounts.
-- Outbox events `expenses.claim.submitted|recalled|withdrawn|approved|returned|rejected` are
+- Outbox events `expenses.claim.submitted|recalled|withdrawn|approved|returned|rejected|reopened|reimbursement-recorded|reimbursement-voided`
+  and `expenses.claim-export.created` are
   acknowledged, but nothing reacts to them yet, so nobody is notified.
 - A receipt upload is staged after key validation and registered with the claim update. If the
   update fails or replays an earlier attachment, the service checks registration before removing
@@ -121,6 +176,9 @@ Claims use extension storage (`ext.kv`, module `expenses.claims`, scope
 
 ## Known limits
 
+- The person who approves a claim may also record its payment if they hold both permissions, as the
+  default accountant role does. Use separate roles where duties must be separated.
+- The CSV has not been checked with a real accountant or bookkeeping product.
 - One reviewer decides each claim. There are no multi-step approvals or reminders.
 - The screens are translated into English, German and Vietnamese. Menu labels exist in all ten
   locales; other languages see English claim screens.

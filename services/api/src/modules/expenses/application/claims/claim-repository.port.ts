@@ -1,4 +1,9 @@
-import type { ExpenseClaimLimit, ExpenseClaimStatus } from "@corely/contracts";
+import type {
+  ExpenseClaimExport,
+  ExpenseClaimExportSummary,
+  ExpenseClaimLimit,
+  ExpenseClaimStatus,
+} from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 
@@ -6,7 +11,9 @@ export type ClaimScope = { tenantId: string; workspaceId: string };
 /** The claim as it was when the command completed, so a retry returns the same answer. */
 export type ClaimReplay = { fingerprint: string; record: ExpenseClaimRecord };
 export type ClaimListFilter = {
-  audience: { kind: "claimant" | "reviewer"; userId: string };
+  audience: { kind: "claimant" | "reviewer" | "bookkeeper"; userId: string };
+  /** Bookkeeping work that is still open. */
+  open?: "reimbursement" | "export";
   status?: ExpenseClaimStatus;
   page: number;
   pageSize: number;
@@ -58,6 +65,29 @@ export abstract class ExpenseClaimRepository {
     replay: ClaimReplay,
     tx: TransactionContext
   ): Promise<void>;
+  /** Claims with something to export, oldest approval work first, and how many there are. */
+  abstract pendingExport(
+    scope: ClaimScope,
+    limit: number,
+    tx?: TransactionContext
+  ): Promise<{ items: ExpenseClaimRecord[]; total: number }>;
+  abstract getExport(
+    scope: ClaimScope,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<ExpenseClaimExport | null>;
+  abstract addExport(
+    scope: ClaimScope,
+    batch: ExpenseClaimExport,
+    tx: TransactionContext
+  ): Promise<void>;
+  /** Newest batches first, without their lines. */
+  abstract listExports(
+    scope: ClaimScope,
+    page: number,
+    pageSize: number,
+    tx?: TransactionContext
+  ): Promise<{ items: ExpenseClaimExportSummary[]; total: number }>;
   abstract settings(
     scope: ClaimScope,
     tx?: TransactionContext

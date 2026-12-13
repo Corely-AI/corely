@@ -1,6 +1,12 @@
 import { Route } from "react-router-dom";
 import { RequireSurface } from "@corely/web-shared/shared/permissions";
-import { ClaimPage, ClaimSettingsPage, ClaimsListPage } from "../../modules/expense-claims";
+import {
+  ClaimExportPage,
+  ClaimExportsPage,
+  ClaimPage,
+  ClaimSettingsPage,
+  ClaimsListPage,
+} from "../../modules/expense-claims";
 import {
   ExpenseDetailPage,
   ExpensesPage,
@@ -35,6 +41,30 @@ export const expenseRoutes = (
       element={
         <RequireSurface surfaces={["platform"]}>
           <ClaimsListPage key="review" view="review" />
+        </RequireSurface>
+      }
+    />
+    <Route
+      path="/expenses/claims/bookkeeping"
+      element={
+        <RequireSurface surfaces={["platform"]}>
+          <ClaimsListPage key="bookkeeping" view="bookkeeping" />
+        </RequireSurface>
+      }
+    />
+    <Route
+      path="/expenses/claims/exports"
+      element={
+        <RequireSurface surfaces={["platform"]}>
+          <ClaimExportsPage />
+        </RequireSurface>
+      }
+    />
+    <Route
+      path="/expenses/claims/exports/:batchId"
+      element={
+        <RequireSurface surfaces={["platform"]}>
+          <ClaimExportPage />
         </RequireSurface>
       }
     />

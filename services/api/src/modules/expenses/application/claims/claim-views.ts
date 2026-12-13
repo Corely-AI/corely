@@ -1,5 +1,10 @@
 import type { ExpenseClaim, ExpenseClaimSummary } from "@corely/contracts";
 import {
+  exportState,
+  reimbursementBalance,
+  wasApproved,
+} from "../../domain/claims/claim-bookkeeping";
+import {
   isEditable,
   lastSubmission,
   type ExpenseClaimRecord,
@@ -18,6 +23,11 @@ export function isReviewable(claim: ExpenseClaimRecord, auth: ClaimAuthorization
   );
 }
 
+/** Bookkeepers see a claim from its first approval on, including later corrections. */
+export function isBookkept(claim: ExpenseClaimRecord, auth: ClaimAuthorization) {
+  return auth.can(EXPENSE_CLAIM_PERMISSIONS.bookkeeping) && wasApproved(claim);
+}
+
 /** Unsubmitted corrections are shown to the claimant only. Everyone else sees the last submission. */
 export function summarizeClaim(
   claim: ExpenseClaimRecord,
@@ -26,6 +36,8 @@ export function summarizeClaim(
   const submission = lastSubmission(claim);
   const isOwn = claim.claimantUserId === auth.userId;
   const working = isOwn && (isEditable(claim.status) || claim.status === "WITHDRAWN");
+  const bookkept = isBookkept(claim, auth);
+  const paid = (isOwn || bookkept) && wasApproved(claim);
   const { merchant, expenseDate, amountCents, currency } =
     working || !submission ? claim.draft : submission.facts;
   return {
@@ -38,6 +50,32 @@ export function summarizeClaim(
     currency,
     submittedAt: submission?.submittedAt ?? null,
     updatedAt: claim.updatedAt,
+    reimbursementState: paid ? reimbursementBalance(claim).state : null,
+    exportState: bookkept ? exportState(claim) : null,
+  };
+}
+
+function bookkeepingView(
+  claim: ExpenseClaimRecord,
+  auth: ClaimAuthorization
+): ExpenseClaim["bookkeeping"] {
+  const bookkept = isBookkept(claim, auth);
+  if (!bookkept && !(claim.claimantUserId === auth.userId && wasApproved(claim))) {
+    return null;
+  }
+  const { state, ...balance } = reimbursementBalance(claim);
+  const batches = new Map(
+    claim.exportedLines.map(({ batchId, batchNumber: number, at }) => [
+      batchId,
+      { batchId, number, at },
+    ])
+  );
+  return {
+    ...balance,
+    reimbursementState: state,
+    reimbursements: claim.reimbursements,
+    exportState: bookkept ? exportState(claim) : null,
+    exports: bookkept ? [...batches.values()] : [],
   };
 }
 
@@ -49,6 +87,8 @@ export function projectClaim(
   const isOwn = claim.claimantUserId === auth.userId;
   const canWrite = isOwn && auth.can(EXPENSE_CLAIM_PERMISSIONS.submit);
   const editable = canWrite && isEditable(claim.status);
+  const canBookkeep = !isOwn && isBookkept(claim, auth);
+  const bookkeeping = bookkeepingView(claim, auth);
   return {
     id: claim.id,
     status: claim.status,
@@ -62,12 +102,17 @@ export function projectClaim(
     submissions: claim.submissions,
     history: claim.history,
     reviewer,
+    bookkeeping,
     actions: {
       canEdit: editable,
       canSubmit: editable,
       canRecall: canWrite && claim.status === "SUBMITTED",
       canWithdraw: editable,
       canDecide: claim.status === "SUBMITTED" && isReviewable(claim, auth),
+      canReimburse:
+        canBookkeep && claim.status === "APPROVED" && (bookkeeping?.outstandingCents ?? 0) > 0,
+      canVoidReimbursement: canBookkeep,
+      canReopen: canBookkeep && claim.status === "APPROVED",
     },
   };
 }

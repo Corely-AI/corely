@@ -572,7 +572,8 @@
     "timeSources": "Nguồn thời gian",
     "timeExports": "Xuất thời gian",
     "expenseClaims": "Đề nghị hoàn chi của tôi",
-    "expenseClaimReview": "Duyệt hoàn chi"
+    "expenseClaimReview": "Duyệt hoàn chi",
+    "expenseClaimBookkeeping": "Kế toán hoàn chi"
   },
   "coaching": {
     "engagements": {

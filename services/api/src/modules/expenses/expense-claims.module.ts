@@ -10,11 +10,14 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes";
 import { ClaimAccessService } from "./application/claims/claim-access.service";
 import { ClaimAllocationService } from "./application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "./application/claims/claim-commands.service";
+import { ClaimExportsUseCase } from "./application/claims/claim-exports.usecase";
+import { ClaimReimbursementUseCase } from "./application/claims/claim-reimbursement.usecase";
 import { ExpenseClaimRepository } from "./application/claims/claim-repository.port";
 import { ClaimReviewSettingsUseCase } from "./application/claims/claim-review-settings.usecase";
 import { ClaimReviewUseCase } from "./application/claims/claim-review.usecase";
 import { ClaimRoutingService } from "./application/claims/claim-routing.service";
 import { ExpenseClaimsUseCase } from "./application/claims/expense-claims.usecase";
+import { ExpenseClaimBookkeepingController } from "./http/expense-claim-bookkeeping.controller";
 import { ExpenseClaimsController } from "./http/expense-claims.controller";
 import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-claim-repository";
 
@@ -30,11 +33,13 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ApprovalPoliciesModule,
     PlatformCustomAttributesModule,
   ],
-  controllers: [ExpenseClaimsController],
+  controllers: [ExpenseClaimBookkeepingController, ExpenseClaimsController],
   providers: [
     ClaimAccessService,
     ClaimAllocationService,
     ClaimCommandsService,
+    ClaimExportsUseCase,
+    ClaimReimbursementUseCase,
     ClaimReviewSettingsUseCase,
     ClaimReviewUseCase,
     ClaimRoutingService,

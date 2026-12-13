@@ -578,7 +578,8 @@
     "timeSources": "Fonti dei tempi",
     "timeExports": "Esportazioni tempi",
     "expenseClaims": "Le mie note spese",
-    "expenseClaimReview": "Revisione note spese"
+    "expenseClaimReview": "Revisione note spese",
+    "expenseClaimBookkeeping": "Contabilità dei rimborsi"
   },
   "coaching": {
     "engagements": {

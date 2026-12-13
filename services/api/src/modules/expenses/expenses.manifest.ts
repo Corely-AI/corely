@@ -56,5 +56,17 @@ export const expensesAppManifest: AppManifest = {
       requiresApps: ["people"],
       requiresPermissions: [EXPENSE_CLAIM_PERMISSIONS.review],
     },
+    {
+      id: "expense-claim-bookkeeping",
+      scope: "web",
+      section: "expenses",
+      labelKey: "nav.expenseClaimBookkeeping",
+      defaultLabel: "Claim bookkeeping",
+      route: "/expenses/claims/bookkeeping",
+      icon: "Coins",
+      order: 23,
+      requiresApps: ["people"],
+      requiresPermissions: [EXPENSE_CLAIM_PERMISSIONS.bookkeeping],
+    },
   ],
 };

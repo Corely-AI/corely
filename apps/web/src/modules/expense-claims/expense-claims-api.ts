@@ -1,4 +1,7 @@
 import {
+  ExpenseClaimExportFileSchema,
+  ExpenseClaimExportSchema,
+  ExpenseClaimExportsSchema,
   ExpenseClaimOptionsSchema,
   ExpenseClaimPageSchema,
   ExpenseClaimReviewSettingsSchema,
@@ -7,6 +10,7 @@ import {
   type ExpenseClaimDraft,
   type ExpenseClaimReviewSettingsInput,
   type ExpenseClaimStatus,
+  type RecordExpenseClaimReimbursement,
 } from "@corely/contracts";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { z } from "zod";
@@ -20,7 +24,11 @@ const linkSchema = z.object({
     .refine((value) => /^https?:\/\//i.test(value)),
 });
 
-export type ClaimView = "own" | "review";
+export type ClaimView = "own" | "review" | "bookkeeping";
+export type ClaimListFilter = {
+  status?: ExpenseClaimStatus;
+  open?: "reimbursement" | "export";
+};
 
 export function createClaimsClient(workspaceId: string) {
   const get = (endpoint: string, signal?: AbortSignal) =>
@@ -48,16 +56,8 @@ export function createClaimsClient(workspaceId: string) {
     ExpenseClaimSchema.parse(await send(...command));
 
   return {
-    async list(
-      view: ClaimView,
-      page: number,
-      status: ExpenseClaimStatus | undefined,
-      signal?: AbortSignal
-    ) {
-      const query = new URLSearchParams({ view, page: String(page) });
-      if (status) {
-        query.set("status", status);
-      }
+    async list(view: ClaimView, page: number, filter: ClaimListFilter, signal?: AbortSignal) {
+      const query = new URLSearchParams({ view, page: String(page), ...filter });
       return ExpenseClaimPageSchema.parse(await get(`${root}?${query}`, signal));
     },
     async get(id: string, signal?: AbortSignal) {
@@ -77,6 +77,33 @@ export function createClaimsClient(workspaceId: string) {
     ) => write(`${path(id)}/${command}`, "POST", { version }, key),
     decide: (id: string, decision: DecideExpenseClaim, key: string) =>
       write(`${path(id)}/decision`, "POST", decision, key),
+    recordPayment: (id: string, evidence: RecordExpenseClaimReimbursement, key: string) =>
+      write(`${path(id)}/reimbursements`, "POST", evidence, key),
+    voidPayment: (id: string, version: number, paymentId: string, reason: string, key: string) =>
+      write(
+        `${path(id)}/reimbursements/${encodeURIComponent(paymentId)}/void`,
+        "POST",
+        { version, reason },
+        key
+      ),
+    reopen: (id: string, version: number, reason: string, key: string) =>
+      write(`${path(id)}/reopen`, "POST", { version, reason }, key),
+    async exports(page: number, signal?: AbortSignal) {
+      return ExpenseClaimExportsSchema.parse(await get(`${root}/exports?page=${page}`, signal));
+    },
+    async createExport(key: string) {
+      return ExpenseClaimExportSchema.parse(await send(`${root}/exports`, "POST", {}, key));
+    },
+    async export(id: string, signal?: AbortSignal) {
+      return ExpenseClaimExportSchema.parse(
+        await get(`${root}/exports/${encodeURIComponent(id)}`, signal)
+      );
+    },
+    async exportFile(id: string) {
+      return ExpenseClaimExportFileSchema.parse(
+        await get(`${root}/exports/${encodeURIComponent(id)}/csv`)
+      );
+    },
     async reviewSettings(signal?: AbortSignal) {
       return ExpenseClaimReviewSettingsSchema.parse(await get(`${root}/review-settings`, signal));
     },
