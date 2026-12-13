@@ -4721,6 +4721,49 @@
       "paid": "Bezahlt",
       "void": "Storniert"
     },
+    "billReview": {
+      "title": "Freigabe und Zahlung",
+      "pending": "Freigabe ausstehend",
+      "accounted": "Buchung vorhanden",
+      "reason": "Grund für Rückgabe oder Ablehnung",
+      "history": "Freigabeverlauf",
+      "schedule": "Externe Terminierung erfassen",
+      "scheduleDate": "Geplanter Zahlungstermin",
+      "reference": "Externe Referenz",
+      "scheduleEvidence": "Geplant für {{date}} · {{reference}}",
+      "scheduleHelp": "Erfassen Sie Datum und Referenz aus Ihrem externen Zahlungsprozess. Hier wird nur der Termin dokumentiert.",
+      "route": "Freigaberichtlinie für Rechnungen",
+      "routeHelp": "Verwenden Sie die ID einer aktiven Freigaberichtlinie mit einer benannten prüfenden Person und ohne Bedingungen. Lassen Sie das Feld für die direkte Freigabe neuer Entwürfe leer.",
+      "policy": "ID der Freigaberichtlinie",
+      "payableFilter": "Offene Beträge",
+      "allBills": "Alle Rechnungen",
+      "overdue": "Überfällig",
+      "noBalances": "Keine Rechnungen mit passendem Saldo",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "actions": {
+        "SUBMIT": "Zur Prüfung einreichen",
+        "APPROVE": "Rechnung freigeben",
+        "RETURN": "Zur Korrektur zurückgeben",
+        "REJECT": "Rechnung ablehnen",
+        "WITHDRAW": "Einreichung zurückziehen"
+      },
+      "events": {
+        "SUBMIT": "Zur Prüfung eingereicht",
+        "APPROVE": "Freigegeben",
+        "RETURN": "Zur Korrektur zurückgegeben",
+        "REJECT": "Abgelehnt",
+        "WITHDRAW": "Einreichung zurückgezogen"
+      },
+      "settlement": {
+        "UNAPPROVED": "Entwurf",
+        "OUTSTANDING": "Offen",
+        "SCHEDULED_EXTERNALLY": "Extern terminiert",
+        "PARTIAL": "Teilweise bezahlt",
+        "SETTLED": "Bezahlt",
+        "VOID": "Storniert"
+      }
+    },
     "vendorBillImport": {
       "action": "Lieferantenrechnung hochladen",
       "description": "Laden Sie eine PDF-, JPEG-, PNG-, UBL-Invoice- oder CII-XML-Datei mit bis zu 10 MiB hoch. Sie können den Entwurf vor der Freigabe prüfen.",

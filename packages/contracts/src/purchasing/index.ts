@@ -31,3 +31,4 @@ export * from "./list-suppliers.schema";
 export * from "./invoice-email.schema";
 export * from "./supplier-invoice-request.schema";
 export * from "./vendor-bill-vat-review.schema";
+export * from "./vendor-bill-review.schema";

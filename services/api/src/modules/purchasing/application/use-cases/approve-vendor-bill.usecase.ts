@@ -1,6 +1,7 @@
 import {
   BaseUseCase,
   type Result,
+  type TransactionContext,
   type UseCaseContext,
   type UseCaseError,
   NotFoundError,
@@ -26,24 +27,41 @@ export class ApproveVendorBillUseCase extends BaseUseCase<
     input: ApproveVendorBillInput,
     ctx: UseCaseContext
   ): Promise<Result<ApproveVendorBillOutput, UseCaseError>> {
+    if (ctx.transaction) {
+      return this.approve(input, ctx, ctx.transaction);
+    }
+    return this.services.unitOfWork
+      ? this.services.unitOfWork.withinTransaction((tx) => this.approve(input, ctx, tx))
+      : this.approve(input, ctx);
+  }
+
+  private async approve(
+    input: ApproveVendorBillInput,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<Result<ApproveVendorBillOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
     if (!ctx.userId) {
       return err(new ValidationError("userId is required"));
     }
 
-    const vendorBill = await this.services.repo.findById(
-      tenantId,
-      input.vendorBillId,
-      ctx.workspaceId
-    );
+    const vendorBill = tx
+      ? await this.services.repo.findByIdForUpdate(
+          tenantId,
+          input.vendorBillId,
+          ctx.workspaceId,
+          tx
+        )
+      : await this.services.repo.findById(tenantId, input.vendorBillId, ctx.workspaceId);
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
+    await this.services.review?.assertDirectApprovalAllowed(vendorBill, tx);
 
     if (
       vendorBill.sourceFilename &&
       vendorBill.supplierPartyId &&
-      !(await this.services.supplierQuery.getSupplierById(tenantId, vendorBill.supplierPartyId))
+      !(await this.services.supplierQuery.getSupplierById(tenantId, vendorBill.supplierPartyId, tx))
     ) {
       return err(new ValidationError("Supplier not found"));
     }
@@ -54,15 +72,18 @@ export class ApproveVendorBillUseCase extends BaseUseCase<
     } catch (error) {
       return err(new ValidationError((error as Error).message));
     }
-    await this.services.repo.save(tenantId, vendorBill);
+    await this.services.repo.save(tenantId, vendorBill, tx);
 
-    await this.services.audit.log({
-      tenantId,
-      userId: ctx.userId,
-      action: "purchasing.bill.approved",
-      entityType: "VendorBill",
-      entityId: vendorBill.id,
-    });
+    await this.services.audit.log(
+      {
+        tenantId,
+        userId: ctx.userId,
+        action: "purchasing.bill.approved",
+        entityType: "VendorBill",
+        entityId: vendorBill.id,
+      },
+      tx
+    );
 
     return ok({ vendorBill: toVendorBillDto(vendorBill) });
   }

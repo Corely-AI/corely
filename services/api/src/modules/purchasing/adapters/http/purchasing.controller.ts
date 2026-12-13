@@ -226,6 +226,8 @@ export class PurchasingController {
       toDate: query.toDate,
       dueFromDate: query.dueFromDate,
       dueToDate: query.dueToDate,
+      payable: query.payable,
+      asOf: query.asOf,
       search: query.search,
       cursor: query.cursor,
       pageSize: query.pageSize ? Number(query.pageSize) : undefined,

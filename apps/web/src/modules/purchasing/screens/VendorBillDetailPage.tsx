@@ -27,6 +27,7 @@ import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-car
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import {
   VendorBillCorrectionStatus,
   type VendorBillCorrection,
@@ -68,6 +69,17 @@ export default function VendorBillDetailPage() {
     queryFn: () => purchasingApi.getVendorBill(id || ""),
     enabled: Boolean(id && activeWorkspaceId),
   });
+  const reviewQueryKey = ["vendor-bill-review", activeWorkspaceId, id, data?.updatedAt];
+  const review = useQuery({
+    queryKey: reviewQueryKey,
+    queryFn: () => purchasingApi.getVendorBillReview(id ?? "", activeWorkspaceId ?? ""),
+    enabled: Boolean(id && activeWorkspaceId && data),
+    retry: false,
+    meta: { persist: false },
+  });
+  const routed = Boolean(
+    review.data?.routePolicyId || review.data?.history.at(-1)?.action === "SUBMIT"
+  );
 
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<VendorBillDraftLine[]>([]);
@@ -254,7 +266,7 @@ export default function VendorBillDetailPage() {
               {t("purchasing.actions.saveDraft")}
             </Button>
           )}
-          {editable && (
+          {editable && !routed && (
             <Button
               variant="outline"
               disabled={pending || (importedDraft && (dirty || !savedBillComplete))}
@@ -483,6 +495,21 @@ export default function VendorBillDetailPage() {
               ))}
             </CardContent>
           </Card>
+          {activeWorkspaceId && review.data?.billRevision === data.updatedAt && (
+            <VendorBillReviewCard
+              key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
+              id={data.id}
+              workspaceId={activeWorkspaceId}
+              dirty={dirty || pending}
+              review={review.data}
+              afterChange={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: ["vendorBills", activeWorkspaceId],
+                });
+                void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+              }}
+            />
+          )}
           <VendorBillSettlement
             bill={data}
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}

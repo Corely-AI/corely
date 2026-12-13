@@ -4774,6 +4774,49 @@
       "paid": "Paid",
       "void": "Void"
     },
+    "billReview": {
+      "title": "Review and settlement",
+      "pending": "Awaiting review",
+      "accounted": "Accounting entry linked",
+      "reason": "Reason for returning or rejecting",
+      "history": "Review history",
+      "schedule": "Record external schedule",
+      "scheduleDate": "Scheduled date",
+      "reference": "External reference",
+      "scheduleEvidence": "Scheduled for {{date}} · {{reference}}",
+      "scheduleHelp": "Record a date and reference from your external payment process. This only records the schedule.",
+      "route": "Workspace bill review policy",
+      "routeHelp": "Use the ID of an active Approvals policy with one named reviewer and no routing conditions. Leave it blank to allow direct approval for new drafts.",
+      "policy": "Approval policy ID",
+      "payableFilter": "Balances",
+      "allBills": "All bills",
+      "overdue": "Overdue",
+      "noBalances": "No bills have a matching balance",
+      "previous": "Previous",
+      "next": "Next",
+      "actions": {
+        "SUBMIT": "Submit for review",
+        "APPROVE": "Approve bill",
+        "RETURN": "Return for correction",
+        "REJECT": "Reject bill",
+        "WITHDRAW": "Withdraw submission"
+      },
+      "events": {
+        "SUBMIT": "Submitted for review",
+        "APPROVE": "Approved",
+        "RETURN": "Returned for correction",
+        "REJECT": "Rejected",
+        "WITHDRAW": "Submission withdrawn"
+      },
+      "settlement": {
+        "UNAPPROVED": "Draft",
+        "OUTSTANDING": "Outstanding",
+        "SCHEDULED_EXTERNALLY": "Scheduled externally",
+        "PARTIAL": "Partially settled",
+        "SETTLED": "Settled",
+        "VOID": "Voided"
+      }
+    },
     "vendorBillImport": {
       "action": "Upload supplier invoice",
       "description": "Upload one PDF, JPEG, PNG, UBL Invoice or CII XML file up to 10 MiB. You can review the draft before approving it.",

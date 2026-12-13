@@ -54,6 +54,7 @@ import { VendorBillVatReviewService } from "./application/vendor-bill-vat-review
 import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bill-posting";
 
 import type { VendorBillDeps } from "./application/use-cases/purchasing-bill.deps";
+import { VendorBillReviewService } from "./application/vendor-bill-review";
 
 function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Provider {
   return {
@@ -71,7 +72,8 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       audit: AuditPort,
       vietnamesePosting: VietnameseVendorBillPosting,
       workspaces: WorkspaceRepositoryPort,
-      unitOfWork: UnitOfWorkPort
+      unitOfWork: UnitOfWorkPort,
+      review: VendorBillReviewService
     ) =>
       new UseCase({
         workspaces,
@@ -87,6 +89,7 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
         accounting,
         ledger,
         audit,
+        review,
         vietnamesePosting,
       }),
     inject: [
@@ -103,6 +106,7 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       VietnameseVendorBillPosting,
       WORKSPACE_REPOSITORY_PORT,
       UNIT_OF_WORK,
+      VendorBillReviewService,
     ],
   };
 }

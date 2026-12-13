@@ -373,10 +373,20 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         lte: filters.toDate ? new Date(`${filters.toDate}T23:59:59.999Z`) : undefined,
       };
     }
-    if (filters.dueFromDate || filters.dueToDate) {
+    if (filters.outstanding) {
+      where.AND = [
+        workspaceScope(filters.workspaceId),
+        {
+          status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
+          OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
+        },
+      ];
+    }
+    if (filters.dueFromDate || filters.dueToDate || filters.dueBeforeDate) {
       where.dueDate = {
         gte: filters.dueFromDate ? new Date(`${filters.dueFromDate}T00:00:00.000Z`) : undefined,
         lte: filters.dueToDate ? new Date(`${filters.dueToDate}T23:59:59.999Z`) : undefined,
+        lt: filters.dueBeforeDate ? new Date(`${filters.dueBeforeDate}T00:00:00.000Z`) : undefined,
       };
     }
 

@@ -208,7 +208,7 @@ export class VendorBillAggregate {
     this.touch(now);
   }
 
-  approve(approvedAt: Date, now: Date) {
+  assertApprovable() {
     this.ensureDraft();
     if (!this.supplierPartyId || !this.billDate || !this.dueDate || !this.currency) {
       throw new Error("Supplier, bill date, due date and currency are required");
@@ -219,6 +219,10 @@ export class VendorBillAggregate {
     if (!this.lineItems.length || this.totals.totalCents <= 0) {
       throw new Error("Vendor bill must have at least one line item with total > 0");
     }
+  }
+
+  approve(approvedAt: Date, now: Date) {
+    this.assertApprovable();
     this.status = "APPROVED";
     this.approvedAt = approvedAt;
     this.touch(now);

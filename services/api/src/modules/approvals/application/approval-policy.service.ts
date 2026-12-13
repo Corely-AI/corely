@@ -135,8 +135,8 @@ export class ApprovalPolicyService {
     return policies.filter(({ key }) => !isReviewerRoutingPolicyKey(key));
   }
 
-  async getPolicy(tenantId: string, id: string) {
-    const definition = await this.definitions.findById(tenantId, id);
+  async getPolicy(tenantId: string, id: string, tx?: TransactionContext) {
+    const definition = await this.definitions.findById(tenantId, id, tx);
     if (!definition || isReviewerRoutingPolicyKey(definition.key)) {
       throw new NotFoundException("Approval policy not found");
     }

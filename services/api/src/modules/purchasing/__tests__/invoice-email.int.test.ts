@@ -3,7 +3,7 @@ import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
 import type { PartyDto } from "@corely/contracts";
 import type { EnvService } from "@corely/config";
-import type { AuditPort } from "@corely/kernel";
+import { parseLocalDate, type AuditPort } from "@corely/kernel";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { isRestrictedDocumentId } from "@corely/domain";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -16,6 +16,10 @@ import type { VendorBillDeps } from "../application/use-cases/purchasing-bill.de
 import { ApproveVendorBillUseCase } from "../application/use-cases/approve-vendor-bill.usecase";
 import { InvoiceEmailSettingsAdapter } from "../infrastructure/adapters/invoice-email-settings.adapter";
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
+import { VendorBillReviewStoreAdapter } from "../infrastructure/adapters/vendor-bill-review-store.adapter";
+import { VendorBillReviewService } from "../application/vendor-bill-review";
+import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 
 const database = process.env.INVOICE_EMAIL_TEST_DATABASE_URL;
 const tenantId = randomUUID();
@@ -307,5 +311,124 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     expect(
       audit.log.mock.calls.filter(([entry]) => entry.action === "purchasing.bill.original-uploaded")
     ).toHaveLength(1);
+  });
+
+  it("routes the current bill revision, preserves returns, and serializes decisions and settlement evidence", async () => {
+    const reviewerId = randomUUID();
+    const writer = { ...scope, userId };
+    const reviewer = { ...scope, userId: reviewerId };
+    const foreign = { ...otherScope, userId };
+    const outbox = { enqueue: vi.fn(async () => {}) };
+    const service = new VendorBillReviewService({
+      bills,
+      suppliers: supplierQuery,
+      store: new VendorBillReviewStoreAdapter(new PrismaExtKvAdapter(prisma)),
+      policies: {
+        getPolicy: async () => ({
+          id: "approval-fixture",
+          tenantId,
+          key: "approval.payables",
+          version: 1,
+          name: "Bill approval",
+          description: null,
+          type: "APPROVAL",
+          status: "ACTIVE",
+          spec: JSON.stringify({
+            meta: { policy: { steps: [{ name: "Approve bill", assigneeUserId: reviewerId }] } },
+          }),
+          createdBy: userId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      },
+      permissions: {
+        execute: async () => ({ permissions: { allowAll: true, allowed: [], denied: [] } }),
+      },
+      idempotency: new PrismaIdempotencyStorageAdapter(prisma),
+      unitOfWork: new PrismaUnitOfWork(prisma),
+      audit,
+      outbox,
+      clock,
+    });
+    const draft = VendorBillAggregate.createDraft({
+      ...scope,
+      id: randomUUID(),
+      supplierPartyId: supplierId,
+      billNumber: "INV-REVIEW",
+      billDate: parseLocalDate("2026-12-10"),
+      dueDate: parseLocalDate("2026-12-12"),
+      currency: "EUR",
+      lineItems: [{ id: randomUUID(), description: "Goods", quantity: 1, unitCostCents: 5000 }],
+      now: clock.now(),
+    });
+    await bills.create(tenantId, draft);
+    await service.configure(writer, "approval-fixture");
+    await expect(service.assertDirectApprovalAllowed(draft)).rejects.toThrow(
+      "workspace review flow"
+    );
+    await expect(service.view(foreign, draft.id)).rejects.toThrow("Vendor bill not found");
+    const billRevision = draft.updatedAt.toISOString();
+    const submission = { action: "SUBMIT", billRevision } as const;
+    const first = await service.decide(writer, draft.id, submission, "submit-1");
+    expect(await service.decide(writer, draft.id, submission, "submit-1")).toEqual(first);
+    const returnInput = {
+      action: "RETURN",
+      billRevision,
+      submissionId: first.history[0].submissionId,
+      reason: "Check the supplier invoice",
+    } as const;
+    await expect(service.decide(writer, draft.id, returnInput, "return-other")).rejects.toThrow(
+      "assigned reviewer"
+    );
+    await expect(
+      service.decide(
+        reviewer,
+        draft.id,
+        { ...returnInput, billRevision: "2026-12-01T10:00:00.000Z" },
+        "return-stale"
+      )
+    ).rejects.toThrow("bill changed");
+    const returned = await service.decide(reviewer, draft.id, returnInput, "return-1");
+    expect(returned.history.map(({ action }) => action)).toEqual(["SUBMIT", "RETURN"]);
+    const second = await service.decide(writer, draft.id, submission, "submit-2");
+    const approval = {
+      action: "APPROVE",
+      billRevision,
+      submissionId: second.history[2].submissionId,
+    } as const;
+    const decisions = await Promise.allSettled([
+      service.decide(reviewer, draft.id, approval, "approve-1"),
+      service.decide(reviewer, draft.id, approval, "approve-2"),
+    ]);
+    expect(decisions.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    const approved = await service.view(writer, draft.id);
+    expect(approved).toMatchObject({ settlement: "OUTSTANDING", accounted: false });
+    expect(approved.history.map(({ action }) => action)).toEqual([
+      "SUBMIT",
+      "RETURN",
+      "SUBMIT",
+      "APPROVE",
+    ]);
+    const scheduled = await service.schedule(
+      writer,
+      draft.id,
+      {
+        billRevision: approved.billRevision,
+        scheduledDate: "2026-12-14",
+        evidenceRef: "External payable 42",
+      },
+      "schedule-1"
+    );
+    expect(scheduled).toMatchObject({ settlement: "SCHEDULED_EXTERNALLY", accounted: false });
+    const open = await bills.list(tenantId, {
+      workspaceId,
+      outstanding: true,
+      dueBeforeDate: "2026-12-13",
+    });
+    expect(open.items.find(({ id }) => id === draft.id)?.totals).toMatchObject({
+      paidCents: 0,
+      dueCents: 5000,
+    });
+    expect(outbox.enqueue).toHaveBeenCalledTimes(5);
   });
 });
