@@ -1,7 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { EquipmentReminderEvent } from "@corely/contracts";
-import { PrismaService } from "@corely/data";
+import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { ExtStaffRepositoryAdapter } from "../../people/infrastructure/ext-staff-repository.adapter";
+import { ExtTaskRepositoryAdapter } from "../../tasks/infrastructure/ext-task-repository.adapter";
+import { FollowUpTasksAdapter } from "../infrastructure/follow-up-tasks.adapter";
 import { assetsTestDatabase, type AssetsSendOptions } from "./assets-fixture";
 import { followUpFixture, type FollowUpFixture } from "./follow-up-fixture";
 
@@ -164,6 +167,52 @@ describe.skipIf(!url)(
       expect(new Set(raced.map((response) => response.body.reminder.taskId)).size).toBe(1);
       expect(await followUpTasks()).toBe(before + 1);
     });
+
+    it.each(["immediate", "scheduled"] as const)(
+      "keeps %s delivery in the same lock order as an ordinary task write",
+      async (kind) => {
+        const { item, reminder } = await lent("2026-12-18");
+        let deliver: () => Promise<unknown> = () => Promise.resolve(remind(item.id, reminder));
+        if (kind === "scheduled") {
+          expect((await remind(item.id, { ...reminder, remindOn: "2026-12-14" })).status).toBe(201);
+          f.setNow("2026-12-14T12:00:00.000Z");
+          const { payload } = await pending(item.id);
+          deliver = () => f.followUps.deliver(f.tenantA, payload);
+        }
+        const scope = managerContext();
+        const kv = new PrismaExtKvAdapter(prisma);
+        const tasks = new ExtTaskRepositoryAdapter(prisma, kv);
+        const staff = new ExtStaffRepositoryAdapter(prisma, kv);
+        let releaseTask!: () => void;
+        const enteringTasks = new Promise<void>((resolve) => (releaseTask = resolve));
+        let confirmTaskLock!: () => void;
+        const taskLocked = new Promise<void>((resolve) => (confirmTaskLock = resolve));
+        const create = FollowUpTasksAdapter.prototype.create;
+        const spy = vi.spyOn(FollowUpTasksAdapter.prototype, "create").mockImplementation(function (
+          this: FollowUpTasksAdapter,
+          ...args: Parameters<FollowUpTasksAdapter["create"]>
+        ) {
+          releaseTask();
+          return create.apply(this, args);
+        });
+        try {
+          const competingWrite = tasks.transaction(scope, async (tx) => {
+            confirmTaskLock();
+            await enteringTasks;
+            await staff.lock(scope, tx);
+          });
+          await Promise.race([taskLocked, competingWrite]);
+          const reminderWrite = deliver().finally(releaseTask);
+          const results = await Promise.allSettled([competingWrite, reminderWrite]);
+          expect(results.map(({ status }) => status)).toEqual(["fulfilled", "fulfilled"]);
+          expect(await find(item.id)).toMatchObject({
+            reminder: { status: "TASK_CREATED", taskId: expect.any(String) },
+          });
+        } finally {
+          spy.mockRestore();
+        }
+      }
+    );
 
     it("hides another assignee's task from a reader who can see only their own tasks", async () => {
       const { item, reminder } = await lent("2026-12-10");

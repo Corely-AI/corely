@@ -155,8 +155,13 @@ export class EquipmentFollowUpUseCase {
             "Creating a follow-up task needs the Tasks app and task management access"
           );
         }
-        await this.requireOwner(auth.scope, input.ownerStaffId, tx);
         const now = this.clock.now();
+        const createNow = input.remindOn <= utcDate(now);
+        // Tasks locks People after locking Tasks. Only scheduling needs its own People lock.
+        if (!createNow) {
+          await this.staff.lock(auth.scope, tx);
+        }
+        await this.requireOwner(auth.scope, input.ownerStaffId, tx);
         const scheduled: EquipmentReminder = {
           key: id,
           version: (previous?.version ?? 0) + 1,
@@ -173,7 +178,7 @@ export class EquipmentFollowUpUseCase {
           createdAt: now.toISOString(),
           updatedAt: now.toISOString(),
         };
-        if (input.remindOn <= utcDate(now)) {
+        if (createNow) {
           const taskId = await this.createTask(scheduled, ctx, tx);
           await this.save(
             auth,
@@ -400,8 +405,6 @@ export class EquipmentFollowUpUseCase {
   }
 
   private async requireOwner(scope: AssetsScope, staffId: string, tx: TransactionContext) {
-    // People lock after the Assets lock, as in custody commands.
-    await this.staff.lock(scope, tx);
     const owner = await this.staff.get(scope, staffId, tx);
     if (!owner || owner.archivedAt) {
       throw new AssetsRuleViolation(

@@ -6,7 +6,7 @@
   [#348](https://github.com/Corely-AI/corely/issues/348), parent epic
   [EP-ASSETS / #293](https://github.com/Corely-AI/corely/issues/293). Builds on
   ASSET-01 (#346) and ASSET-02 (#347).
-- Branch and intended PR base: `348-equipment-follow-up` → `347-equipment-custody`.
+- Branch and PR base: `348-equipment-follow-up` → `development`. The register and custody prerequisites are already integrated into the base.
 - PR: Draft, linked from the issue.
 - Goal and acceptance criteria: show due returns and warranties with the origin of
   each date; create deduplicated, linked follow-up tasks; let the assistant find
@@ -31,6 +31,9 @@ Same bounded exception as ASSET-01, recorded in
   no workspace and are deliberately not linkable.
 - `AssetsFollowUpModule` is separate from `AssetsModule` because Tasks imports the
   latter to check equipment links; one module would create an import cycle.
+- When a reminder creates a task, Tasks acquires its workspace lock before
+  locking People and revalidating the owner. Scheduling alone locks People
+  without taking a Tasks write lock.
 - Canonical design and API: [Assets module](../backend/assets.md#follow-up).
 
 ## Verification
