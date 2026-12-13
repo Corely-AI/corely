@@ -22,6 +22,7 @@ import { hasPermission, useEffectivePermissions } from "@corely/web-shared/share
 import { canRecordVendorBillPayment, formatVendorBillMoney } from "../vendor-bill-money";
 import { CrudListPageLayout } from "@/shared/crud";
 import { VendorBillImportDialog } from "../components/vendor-bill-import-dialog";
+import { VendorBillExportDialog } from "../components/vendor-bill-export-dialog";
 
 export default function VendorBillsPage() {
   const { t, i18n } = useTranslation();
@@ -78,6 +79,13 @@ export default function VendorBillsPage() {
             </Button>
             {activeWorkspaceId && (
               <VendorBillImportDialog key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+            )}
+            {activeWorkspaceId && (
+              <VendorBillExportDialog
+                key={`exports:${activeWorkspaceId}`}
+                workspaceId={activeWorkspaceId}
+                bills={bills}
+              />
             )}
             <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
               {t("purchasing.vendorBills.aiCreate")}

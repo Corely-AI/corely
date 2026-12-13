@@ -21,6 +21,7 @@ import type {
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
   VendorBillOriginal,
+  VendorBillExportBatch,
   VendorBillSuggestions,
   VendorBillComparisons,
   VendorBillComparisonDraft,
@@ -167,6 +168,31 @@ export class PurchasingApi {
       { method: "POST", body: JSON.stringify(input) },
       { workspaceId, idempotencyKey: key }
     );
+  }
+
+  recentVendorBillExports(workspaceId: string): Promise<{ items: VendorBillExportBatch[] }> {
+    return apiClient.request("/purchasing/vendor-bill-exports", { method: "GET" }, { workspaceId });
+  }
+
+  prepareVendorBillExport(
+    workspaceId: string,
+    billIds: string[],
+    key: string
+  ): Promise<VendorBillExportBatch> {
+    return apiClient.request(
+      "/purchasing/vendor-bill-exports",
+      { method: "POST", body: JSON.stringify({ billIds }) },
+      { workspaceId, idempotencyKey: key }
+    );
+  }
+
+  async downloadVendorBillExport(workspaceId: string, id: string): Promise<Blob> {
+    const response = await apiClient.request<Response>(
+      `/purchasing/vendor-bill-exports/${encodeURIComponent(id)}/archive`,
+      { method: "POST" },
+      { workspaceId, parseJson: false }
+    );
+    return response.blob();
   }
 
   extractVendorBillSuggestions(id: string, workspaceId: string): Promise<VendorBillSuggestions> {

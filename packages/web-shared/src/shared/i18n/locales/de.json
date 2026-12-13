@@ -4772,6 +4772,26 @@
         "VOID": "Storniert"
       }
     },
+    "billExport": {
+      "title": "Eingangsrechnungen exportieren",
+      "description": "Erstellen Sie eine ZIP-Datei mit Originalen und einer Abstimmungsübersicht für bis zu {{limit}} Rechnungen. Nutzen Sie Ihren üblichen Weg zur Buchhaltung.",
+      "visibleBills": "Rechnungen auf dieser Seite",
+      "empty": "Auf dieser Seite sind keine freigegebenen oder bereits exportierten Rechnungen mit Original sichtbar.",
+      "batch_one": "Stapel {{reference}} · {{count}} Rechnung",
+      "batch_other": "Stapel {{reference}} · {{count}} Rechnungen",
+      "download": "ZIP herunterladen",
+      "recent": "Letzte Exportstapel",
+      "loading": "Letzte Exportstapel werden geladen…",
+      "loadFailed": "Die letzten Exportstapel konnten nicht geladen werden.",
+      "prepare": "Export vorbereiten",
+      "preparing": "Export wird vorbereitet…",
+      "skips": {
+        "UNAVAILABLE": "In diesem Arbeitsbereich nicht verfügbar",
+        "INCOMPLETE": "Rechnungsangaben oder Freigabe fehlen",
+        "ORIGINAL_REQUIRED": "Ein privates Original ist erforderlich",
+        "ALREADY_EXPORTED": "Bereits in einem früheren Stapel enthalten"
+      }
+    },
     "billSuggestions": {
       "title": "Vorschläge prüfen",
       "readXml": "XML-Felder lesen",

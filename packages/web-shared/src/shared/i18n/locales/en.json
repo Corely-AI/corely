@@ -4825,6 +4825,26 @@
         "VOID": "Voided"
       }
     },
+    "billExport": {
+      "title": "Export vendor bills",
+      "description": "Prepare a ZIP with originals and a reconciliation manifest for up to {{limit}} bills. Share it through your usual accountant handoff.",
+      "visibleBills": "Bills on this page",
+      "empty": "No approved or previously exported bills with originals are visible on this page.",
+      "batch_one": "Batch {{reference}} · {{count}} bill",
+      "batch_other": "Batch {{reference}} · {{count}} bills",
+      "download": "Download ZIP",
+      "recent": "Recent batches",
+      "loading": "Loading recent batches…",
+      "loadFailed": "Recent batches could not be loaded.",
+      "prepare": "Prepare export",
+      "preparing": "Preparing export…",
+      "skips": {
+        "UNAVAILABLE": "Unavailable in this workspace",
+        "INCOMPLETE": "Bill details or approval are incomplete",
+        "ORIGINAL_REQUIRED": "A private original is required",
+        "ALREADY_EXPORTED": "Already included in an earlier batch"
+      }
+    },
     "billSuggestions": {
       "title": "Review suggestions",
       "readXml": "Read XML fields",

@@ -52,6 +52,7 @@ import { UpsertAccountMappingUseCase } from "./application/use-cases/upsert-acco
 import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.usecase";
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { VendorBillVatReviewModule } from "./vendor-bill-vat-review.module";
+import { VendorBillExportModule } from "./vendor-bill-export.module";
 import { purchasingBillProviders } from "./purchasing-bill.providers";
 import { VendorBillReviewController } from "./adapters/http/vendor-bill-review.controller";
 import { VendorBillReviewService } from "./application/vendor-bill-review";
@@ -67,6 +68,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     WorkspacesModule,
     VendorBillVatReviewModule,
     ApprovalPoliciesModule,
+    VendorBillExportModule,
   ],
   controllers: [PurchasingController, VendorBillReviewController],
   providers: [

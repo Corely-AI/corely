@@ -92,6 +92,7 @@ Backend specific documentation.
 
 - [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
 - [Vendor bill review and settlement](./backend/vendor-bill-review.md) — review policies, outstanding balances, and external schedule evidence
+- [Vendor bill accountant export](./backend/vendor-bill-accountant-export.md) — original files, batch replay, and linked adjustments
 - [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, supplier submission, and vendor bill drafts
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
 - [Vietnamese sales journal pilot](./tasks/669-vietnam-sales-postings.md) — sales, cash and bank receipts, corrections, and verification
