@@ -12,17 +12,20 @@ type OriginalOwner = { tenantId: string; workspaceId: string; id: string };
 export class PrivateEmailOriginalsAdapter {
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(GcsObjectStorageAdapter) private readonly storage: ObjectStoragePort,
+    @Inject(GcsObjectStorageAdapter)
+    private readonly storage: ObjectStoragePort &
+      Partial<Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">>,
     private readonly env: EnvService
   ) {}
 
   async stage(
     owner: OriginalOwner,
     input: { filename: string; contentType: string; bytes: Buffer },
-    kind: string
+    kind: string,
+    attemptId?: string
   ): Promise<StagedVendorBillDocument> {
     const checksum = createHash("sha256").update(input.bytes).digest("hex");
-    const objectKey = this.directory(owner, kind) + checksum;
+    const objectKey = this.directory(owner, kind) + (attemptId ? `${attemptId}/` : "") + checksum;
     await this.storage.putObject({
       tenantId: owner.tenantId,
       objectKey,
@@ -40,6 +43,20 @@ export class PrivateEmailOriginalsAdapter {
   directory(owner: OriginalOwner, kind: string): string {
     const prefix = this.env.STORAGE_KEY_PREFIX ? `${this.env.STORAGE_KEY_PREFIX}/` : "";
     return `${prefix}tenant/${owner.tenantId}/workspaces/${owner.workspaceId}/${kind}/${owner.id}/`;
+  }
+
+  async discardUnregisteredAttempt(owner: OriginalOwner, kind: string, attemptId: string) {
+    const prefix = `${this.directory(owner, kind)}${attemptId}/`;
+    const registered = await this.prisma.file.findFirst({
+      where: { tenantId: owner.tenantId, objectKey: { startsWith: prefix } },
+      select: { id: true },
+    });
+    if (!registered) {
+      if (!this.storage.deleteObjectsByPrefix) {
+        throw new Error("This storage provider cannot clean up staged attachments");
+      }
+      await this.storage.deleteObjectsByPrefix({ tenantId: owner.tenantId, prefix });
+    }
   }
 
   async register(

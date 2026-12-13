@@ -30,6 +30,7 @@ const appRoutes = {
   crm: ["/crm/*", "/settings/engagement/templates"],
   expenses: ["/expenses/*"],
   forms: ["/forms/*"],
+  helpdesk: ["/support/*"],
   import: ["/import/*"],
   invoices: ["/audit", "/invoices/time"],
   issues: ["/issues/*"],

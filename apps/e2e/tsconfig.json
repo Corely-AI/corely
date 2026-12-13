@@ -17,6 +17,7 @@
     "playwright.requests.config.ts",
     "playwright.time.config.ts",
     "playwright.shifts.config.ts",
+    "playwright.helpdesk.config.ts",
     "playwright.expense-claims.config.ts",
     "playwright.pilot-accessibility.config.ts",
     "playwright.operations-today.config.ts",

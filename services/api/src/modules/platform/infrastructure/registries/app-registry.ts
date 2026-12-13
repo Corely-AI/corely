@@ -15,6 +15,7 @@ import { accountingAppManifest } from "../../../accounting/accounting.manifest";
 import { crmAppManifest } from "../../../crm/crm.manifest";
 import { portfolioAppManifest } from "../../../portfolio/portfolio.manifest";
 import { issuesAppManifest } from "../../../issues/issues.manifest";
+import { helpdeskAppManifest } from "../../../issues/helpdesk.manifest";
 import { cmsAppManifest } from "../../../cms/cms.manifest";
 import { expensesAppManifest } from "../../../expenses/expenses.manifest";
 import { partyAppManifest } from "../../../party/party.manifest";
@@ -110,6 +111,7 @@ export class AppRegistry implements AppRegistryPort {
 
     // Issues App
     this.register(issuesAppManifest);
+    this.register(helpdeskAppManifest);
 
     // CMS App
     this.register(cmsAppManifest);

@@ -63,6 +63,8 @@ import { AppointmentDeliveryHandler } from "../booking/appointment-delivery.hand
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
+import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
+import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
 import { ShiftsModule } from "../../../../shifts/shifts.module";
 import { ShiftsRosterPublishedHandler } from "../shifts/shifts-roster-published.handler";
@@ -157,6 +159,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
     ShiftsRosterPublishedHandler,
+    SupportResponseDueHandler,
+    SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
       useFactory: (): IdGeneratorPort => ({
@@ -252,7 +256,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmExportExpiration: CrmExportExpirationHandler,
         crmExportCleanup: CrmExportCleanupHandler,
         crmFollowUps: CrmFollowUpTriggerService,
-        shiftsRosterPublished: ShiftsRosterPublishedHandler
+        shiftsRosterPublished: ShiftsRosterPublishedHandler,
+        supportResponseDue: SupportResponseDueHandler,
+        supportAttachmentCleanup: SupportAttachmentCleanupHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -311,6 +317,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingDebriefRequestedHandler,
           coachingExportBundleRequestedHandler,
           shiftsRosterPublished,
+          supportResponseDue,
+          supportAttachmentCleanup,
         ]);
       },
       inject: [
@@ -357,6 +365,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CrmExportCleanupHandler,
         CrmFollowUpTriggerService,
         ShiftsRosterPublishedHandler,
+        SupportResponseDueHandler,
+        SupportAttachmentCleanupHandler,
       ],
     },
   ],

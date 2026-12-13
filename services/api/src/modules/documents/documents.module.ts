@@ -1,3 +1,5 @@
+import { SupportTicketDocuments } from "./application/ports/support-ticket-documents.port";
+import { SupportTicketDocumentsAdapter } from "./infrastructure/prisma/support-ticket-documents.adapter";
 import { CRM_TABULAR_DOCUMENTS } from "./application/ports/crm-tabular-documents.port";
 import { CrmTabularDocumentsAdapter } from "./infrastructure/prisma/crm-tabular-documents.adapter";
 import { CRM_NOTE_DOCUMENTS } from "./application/ports/crm-note-documents.port";
@@ -94,6 +96,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     { provide: VENDOR_BILL_DOCUMENTS, useExisting: VendorBillDocumentsAdapter },
     { provide: PERSONNEL_DOCUMENTS, useExisting: PersonnelDocumentsAdapter },
     { provide: OperationalRequestDocuments, useClass: OperationalRequestDocumentsAdapter },
+    { provide: SupportTicketDocuments, useClass: SupportTicketDocumentsAdapter },
     { provide: PROCEDURE_DOCUMENTS, useClass: ProcedureDocumentsAdapter },
     { provide: TemplateDocuments, useClass: PrismaTemplateDocuments },
     PrismaDocumentRepoAdapter,
@@ -410,6 +413,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     PROCEDURE_DOCUMENTS,
     TemplateDocuments,
     OperationalRequestDocuments,
+    SupportTicketDocuments,
     DocumentsApplication,
     GcsObjectStorageAdapter,
     ListLinkedDocumentsUseCase,
