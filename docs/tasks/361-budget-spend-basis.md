@@ -64,16 +64,18 @@ still outstanding.
 - **Identity and coverage.** Count by `(tenant, workspace, bill ID)` and use the owning bill plus
   payment ID for settlement. A request, linked purchase order, duplicate export, journal entry or
   scheduled payment adds no utilization to that same cost. A duplicate intake that produced two
-  distinct bill IDs needs Purchasing review. Hold unresolved duplicate candidates as explicit
-  exceptions rather than merging by amount or supplier name. Report scope and exclusions so a
-  partial total cannot be mistaken for all spend.
+  distinct bill IDs needs Purchasing review. Hold both eligible bills when they share the same
+  supplier and case-insensitive bill number, ignoring surrounding spaces, even across bill
+  months. An amount or supplier name alone is insufficient to identify a duplicate.
 - **Access and freshness.** A future Purchasing-owned reader must use exact tenant and workspace
   scope. The current [general-purpose repository](../../services/api/src/modules/purchasing/infrastructure/adapters/prisma-vendor-bill-repository.adapter.ts)
-  includes tenant-wide records in workspace reads, which is too broad for this proposal. Recheck
-  source permission for totals and drilldown before returning data. A failed, stale, or incomplete
-  read needs an explicit coverage state. Use an owner snapshot with stable IDs for verification and
-  prove complete events, replay and rebuild before relying on an event projection. Budgets plans
-  can own versions and allocations while Purchasing retains the transaction records.
+  includes tenant-wide records in workspace reads. Budgets totals cover workspace-owned EUR bills
+  only. Legacy tenant-wide bills, including manual bills created without workspace ownership, are
+  outside the report. An empty workspace result establishes zero eligible bills under this basis.
+  Recheck source permission for totals and drilldown before returning data. A failed, stale, or
+  incomplete read needs an explicit coverage state. Use an owner snapshot with stable IDs for
+  verification and prove complete events, replay and rebuild before relying on an event projection.
+  Budgets plans can own versions and allocations while Purchasing retains transaction records.
 
 ## Verification
 
