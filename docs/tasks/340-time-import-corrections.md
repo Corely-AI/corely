@@ -117,7 +117,7 @@ journey exercised the employee and reviewer flows at desktop and mobile widths.
   review decisions. Clockify sync can only restore current provider entries. Record the tenant's
   prior People app state before enabling Time. Disabling Time leaves People enabled; have the
   Platform operator verify whether People is still required by the tenant or other apps.
-- Outbox events `time.correction.decided` and `time.records.synced` have no consumer yet; like
-  `people.absence.changed`, the poller records them as unhandled until TIME-03 adds handlers.
+- Outbox events `time.correction.decided` and `time.records.synced` are acknowledged but have no
+  consumer yet (see [Outbox events](../backend/working-time.md#outbox-events)).
 - Open: live Clockify proof (see [TIME-01](339-time-recording-decision.md#live-provider-proof-open)),
   scheduled sync policy, German/Vietnamese visual review, TIME-03 period review and export.

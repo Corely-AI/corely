@@ -28,6 +28,7 @@ import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recor
 import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
 import { createExpenseClaimEventHandlers } from "../expenses/expense-claim-recorded.handler";
 import { createEmployeeTaskEventHandlers } from "../tasks/employee-task-recorded.handler";
+import { createTimeEventHandlers } from "../time/time-recorded.handler";
 import { createProcedurePublicationHandlers } from "../knowledge/procedure-publication.handler";
 import { SignModule } from "../../../../sign/public";
 import {
@@ -283,6 +284,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           new CrmMailboxPolicyRecordedHandler(),
           new CrmMailDeliveryRecordedHandler(),
           new CrmMeetingChangedHandler(),
+          ...createTimeEventHandlers(),
           ...createProcedurePublicationHandlers(),
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),

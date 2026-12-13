@@ -4,6 +4,7 @@ import {
   ReturnTimePeriodSchema,
   TimeMonthQuerySchema,
   TimeMonthSchema,
+  type TimeEvent,
   type TimePeriod,
   type TimePeriodList,
   type TimePeriodView,
@@ -163,14 +164,17 @@ export class TimePeriodsUseCase {
         await this.periods.createSnapshot(auth.scope, snapshot, tx);
         return {
           next,
-          action: "approved",
-          metadata: periodMetadata(next, {
-            snapshotId: snapshot.id,
-            snapshotHash: snapshot.snapshotHash,
-            workedSeconds: snapshot.content.workedSeconds,
-            breakSeconds: snapshot.content.breakSeconds,
-            acknowledgedWarnings: snapshot.acknowledgedWarnings.length,
-          }),
+          event: {
+            eventType: "time.period.approved",
+            payload: {
+              ...periodMetadata(next),
+              snapshotId: snapshot.id,
+              snapshotHash: snapshot.snapshotHash,
+              workedSeconds: snapshot.content.workedSeconds,
+              breakSeconds: snapshot.content.breakSeconds,
+              acknowledgedWarnings: snapshot.acknowledgedWarnings.length,
+            },
+          },
         };
       }
     );
@@ -198,7 +202,10 @@ export class TimePeriodsUseCase {
           now: this.clock.now().toISOString(),
         });
         // The note is stored in the period history only; audit and outbox never carry it.
-        return { next, action: "returned", metadata: periodMetadata(next) };
+        return {
+          next,
+          event: { eventType: "time.period.returned", payload: periodMetadata(next) },
+        };
       }
     );
   }
@@ -215,7 +222,10 @@ export class TimePeriodsUseCase {
       period: TimePeriod,
       tx: TransactionContext,
       input: T
-    ) => Promise<{ next: TimePeriod; action: string; metadata: Record<string, unknown> }>
+    ) => Promise<{
+      next: TimePeriod;
+      event: TimeEvent<"time.period.approved" | "time.period.returned">;
+    }>
   ): Promise<TimePeriodView> {
     const initial = await this.access.authorize(ctx, REVIEW);
     const month = TimeMonthSchema.parse(rawMonth);
@@ -241,26 +251,21 @@ export class TimePeriodsUseCase {
         const period =
           (await this.periods.period(auth.scope, staffId, month, tx)) ??
           openPeriod(auth.scope.workspaceId, staffId, month);
-        const { next, action, metadata } = await apply(auth, period, tx, input);
+        const { next, event } = await apply(auth, period, tx, input);
         await this.periods.savePeriod(auth.scope, next, tx);
         await this.audit.log(
           {
             tenantId: auth.scope.tenantId,
             userId: auth.userId,
-            action: `time.period.${action}`,
+            action: event.eventType,
             entityType: "TimePeriod",
             entityId: next.id,
-            metadata,
+            metadata: event.payload,
           },
           tx
         );
         await this.outbox.enqueue(
-          {
-            tenantId: auth.scope.tenantId,
-            eventType: `time.period.${action}`,
-            payload: metadata,
-            correlationId: ctx.correlationId,
-          },
+          { ...event, tenantId: auth.scope.tenantId, correlationId: ctx.correlationId },
           tx
         );
         await this.repo.saveReplay(

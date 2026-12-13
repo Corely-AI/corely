@@ -128,7 +128,8 @@ snapshot IDs until confirmation, and stale selections are blocked when the overv
   While Time is disabled, existing CSVs cannot be re-downloaded through Time. Before disabling it
   or force-disabling People, verify outstanding batches have been downloaded and placed in
   authorized custody for reconciliation.
-- Outbox events `time.period.approved|returned|reopened` and `time.export.created` have no
-  consumer yet; the poller records them as unhandled.
+- Outbox events `time.period.approved|returned|reopened` and `time.export.created` are
+  acknowledged but have no consumer yet (see
+  [Outbox events](../backend/working-time.md#outbox-events)).
 - Open: validation of CSV schema v1 with a payroll specialist or the receiving system, German and
   Vietnamese visual review by native speakers, live Clockify proof (TIME-01), scheduled sync.

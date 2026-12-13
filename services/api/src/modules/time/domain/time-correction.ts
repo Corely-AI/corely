@@ -5,6 +5,12 @@ import type {
 } from "@corely/contracts";
 import type { EffectiveRecord } from "./working-time";
 
+/** A correction after the reviewer's decision. */
+export type DecidedTimeCorrection = TimeCorrection & {
+  status: "approved" | "rejected";
+  decidedAt: string;
+};
+
 export type TimeRuleCode =
   | "record_not_found"
   | "record_voided"
@@ -107,7 +113,7 @@ export function decideCorrection(
   input: DecideTimeCorrection,
   reviewerUserId: string,
   now: string
-): TimeCorrection {
+): DecidedTimeCorrection {
   if (correction.status !== "pending") {
     throw new TimeRuleError("not_pending");
   }
