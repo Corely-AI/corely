@@ -3,7 +3,7 @@
 [#363](https://github.com/Corely-AI/corely/issues/363) ·
 [#297](https://github.com/Corely-AI/corely/issues/297) ·
 [BILL-03 #359](https://github.com/Corely-AI/corely/issues/359) ·
-[Spending basis](361-budget-spend-basis.md).
+[Spending basis](https://github.com/Corely-AI/corely/pull/744).
 
 `363-budget-source` temporarily targets `362-budget-plans`. Retarget and recheck after #362
 integrates. The selected Purchasing source dependency is linked natively on #363.
