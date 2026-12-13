@@ -103,7 +103,9 @@ export function VendorBillSuggestionsCard({
             variant="outline"
             disabled={draft === null || compare.isPending}
             onClick={() => {
-              if (draft !== null) compare.mutate(draft);
+              if (draft !== null) {
+                compare.mutate(draft);
+              }
             }}
           >
             {t(

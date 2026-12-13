@@ -62,8 +62,12 @@ export function normalizeBillSuggestion(field: Field, value: string) {
   return cleaned;
 }
 
-export function extractVendorBillXml(bytes: Buffer): VendorBillSuggestion[] {
-  validateVendorBillOriginal({ filename: "invoice.xml", contentType: "application/xml", bytes });
+export async function extractVendorBillXml(bytes: Buffer): Promise<VendorBillSuggestion[]> {
+  await validateVendorBillOriginal({
+    filename: "invoice.xml",
+    contentType: "application/xml",
+    bytes,
+  });
   const suggestions = new Map<Field, VendorBillSuggestion>();
   const path: string[] = [];
   const parser = new SaxesParser({ xmlns: true });
