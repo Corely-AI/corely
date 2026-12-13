@@ -49,6 +49,8 @@ import {
   Star,
   Clock,
   ClipboardCheck,
+  Inbox,
+  LifeBuoy,
   RefreshCw,
   FileDown,
 } from "lucide-react";
@@ -107,6 +109,8 @@ export const iconMap: Record<string, LucideIcon> = {
   Star,
   Clock,
   ClipboardCheck,
+  Inbox,
+  LifeBuoy,
   RefreshCw,
   FileDown,
 };

@@ -68,6 +68,21 @@ export function equipmentFields(values: EquipmentFormValues): Required<CreateEqu
   };
 }
 
+export function afterEquipmentFieldEdit(
+  error: AssetsErrorKind | "",
+  previous: EquipmentFormValues,
+  next: EquipmentFormValues
+): AssetsErrorKind | "" {
+  if (
+    error === "invalid" ||
+    (error === "duplicateTag" && previous.assetTag !== next.assetTag) ||
+    (error === "duplicateSerial" && previous.serialNumber !== next.serialNumber)
+  ) {
+    return "";
+  }
+  return error;
+}
+
 const selectClass = "h-10 w-full rounded-md border bg-background px-3";
 
 export function EquipmentForm({
@@ -93,8 +108,10 @@ export function EquipmentForm({
   onReload?: () => void;
 }) {
   const [invalid, setInvalid] = useState(false);
-  const set = (name: keyof EquipmentFormValues) => (event: { target: { value: string } }) =>
+  const set = (name: keyof EquipmentFormValues) => (event: { target: { value: string } }) => {
+    setInvalid(false);
     onChange({ ...values, [name]: event.target.value });
+  };
   function submit(event: FormEvent) {
     event.preventDefault();
     const fields = equipmentFields(values);

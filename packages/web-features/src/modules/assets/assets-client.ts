@@ -8,6 +8,7 @@ import {
   EquipmentLookupSchema,
   EquipmentViewSchema,
   MyCustodySchema,
+  type EquipmentIdentifierKind,
 } from "@corely/contracts";
 
 export interface EquipmentListFilter {
@@ -92,10 +93,13 @@ export function createAssetsClient(api: Pick<ApiClient, "request">, workspaceId:
       }
       return EquipmentListSchema.parse(await request(`?${params}`, {}, signal));
     },
-    lookup: async (identifier: string, signal?: AbortSignal) =>
-      EquipmentLookupSchema.parse(
-        await request(`/lookup?${new URLSearchParams({ identifier })}`, {}, signal)
-      ),
+    lookup: async (identifier: string, signal?: AbortSignal, kind?: EquipmentIdentifierKind) => {
+      const params = new URLSearchParams({ identifier });
+      if (kind) {
+        params.set("kind", kind);
+      }
+      return EquipmentLookupSchema.parse(await request(`/lookup?${params}`, {}, signal));
+    },
     detail: async (equipmentId: string, signal: AbortSignal) =>
       EquipmentViewSchema.parse(await request(`/${id(equipmentId)}`, {}, signal)),
     history: async (equipmentId: string, signal: AbortSignal) =>

@@ -1,8 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { PackageSearch } from "lucide-react";
+import { toast } from "sonner";
 import {
   Badge,
   Button,
+  EmptyState,
   Input,
   Label,
   LoadingSkeleton,
@@ -24,10 +27,17 @@ import {
   EquipmentConditionSchema,
   EquipmentLifecycleStatusSchema,
   type Equipment,
+  type EquipmentIdentifierKind,
   type EquipmentList as EquipmentListData,
 } from "@corely/contracts";
 import type { AssetsClient, EquipmentListFilter } from "./assets-client";
-import { assetsCopy, formatCivilDate, statusOf, type AssetsCopy } from "./assets-copy";
+import {
+  assetsCopy,
+  commandErrorKind,
+  formatCivilDate,
+  statusOf,
+  type AssetsCopy,
+} from "./assets-copy";
 
 const selectClass = "h-10 rounded-md border bg-background px-3";
 
@@ -71,7 +81,9 @@ export function EquipmentList({
   });
   const [search, setSearch] = useState("");
   const [identifier, setIdentifier] = useState("");
-  const [lookupState, setLookupState] = useState<"" | "busy" | "miss" | "error">("");
+  const [lookupState, setLookupState] = useState<"" | "busy" | "miss" | "error" | "ambiguous">("");
+  const lookupRequest = useRef<AbortController>();
+  useEffect(() => () => lookupRequest.current?.abort(), [client, basePath]);
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<EquipmentListData>();
   const [loading, setLoading] = useState(true);
@@ -87,36 +99,51 @@ export function EquipmentList({
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setData(undefined);
-          setLoadError([401, 403].includes(statusOf(error)) ? "denied" : "error");
+          const kind = [401, 403].includes(statusOf(error)) ? "denied" : "error";
+          setLoadError(kind);
+          toast.error(t[kind]);
         }
       })
       .finally(() => !controller.signal.aborted && setLoading(false));
     return () => controller.abort();
-  }, [client, filter, revision]);
+  }, [client, filter, revision, t]);
 
   const change = (patch: Partial<EquipmentListFilter>) =>
     setFilter((current) => ({ ...current, page: 1, ...patch }));
 
-  async function lookup(event: FormEvent) {
-    event.preventDefault();
+  async function lookup(kind?: EquipmentIdentifierKind) {
+    lookupRequest.current?.abort();
     if (!AssetIdentifierSchema.safeParse(identifier).success) {
       setLookupState("miss");
       return;
     }
+    const controller = new AbortController();
+    lookupRequest.current = controller;
     setLookupState("busy");
     try {
-      const { match } = await client.lookup(identifier.trim());
+      const { match } = await client.lookup(identifier.trim(), controller.signal, kind);
+      if (controller.signal.aborted) {
+        return;
+      }
+      setLookupState(match ? "" : "miss");
       if (match) {
         navigate(`${basePath}/${match.id}`);
-      } else {
-        setLookupState("miss");
       }
     } catch (error: unknown) {
-      if ([401, 403].includes(statusOf(error))) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      const errorKind = commandErrorKind(error);
+      if (errorKind === "ambiguousIdentifier") {
+        setLookupState("ambiguous");
+        return;
+      }
+      if (errorKind === "denied") {
         setData(undefined);
         setLoadError("denied");
       }
       setLookupState("error");
+      toast.error(t[errorKind]);
     }
   }
 
@@ -129,21 +156,32 @@ export function EquipmentList({
     );
   }
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const filtered = Boolean(
+    filter.q.trim() || filter.archived !== "active" || filter.status || filter.condition
+  );
+  const empty = data?.items.length === 0;
+  const registerEquipment = (
+    <Button asChild>
+      <Link to={`${basePath}/new`}>{t.newEquipment}</Link>
+    </Button>
+  );
   return (
     <CrudListPageLayout
       title={t.title}
       subtitle={t.intro}
       primaryAction={
-        data?.access.canManage ? (
-          <Button asChild>
-            <Link to={`${basePath}/new`}>{t.newEquipment}</Link>
-          </Button>
-        ) : null
+        data?.access.canManage && (!empty || filtered || filter.page > 1) ? registerEquipment : null
       }
       afterHeading={<p className="text-sm text-muted-foreground">{t.registerNote}</p>}
       toolbar={
         <div className="flex w-full flex-col gap-4">
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void lookup(event)}>
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void lookup();
+            }}
+          >
             <div className="grid min-w-0 flex-1 gap-1 sm:max-w-xs">
               <Label htmlFor="equipment-lookup">{t.lookup}</Label>
               <Input
@@ -151,6 +189,7 @@ export function EquipmentList({
                 maxLength={64}
                 value={identifier}
                 onChange={(event) => {
+                  lookupRequest.current?.abort();
                   setIdentifier(event.target.value);
                   setLookupState("");
                 }}
@@ -159,6 +198,19 @@ export function EquipmentList({
             <Button type="submit" variant="outline" disabled={lookupState === "busy"}>
               {t.lookupAction}
             </Button>
+            {lookupState === "ambiguous" && (
+              <div className="flex w-full flex-wrap gap-2">
+                <p role="status" className="w-full text-sm text-muted-foreground">
+                  {t.ambiguousIdentifier}
+                </p>
+                <Button type="button" variant="outline" onClick={() => void lookup("assetTag")}>
+                  {t.lookupByTag}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => void lookup("serialNumber")}>
+                  {t.lookupBySerial}
+                </Button>
+              </div>
+            )}
             {(lookupState === "miss" || lookupState === "error") && (
               <p role="status" className="w-full text-sm text-muted-foreground">
                 {lookupState === "miss" ? t.lookupMiss : t.error}
@@ -247,20 +299,37 @@ export function EquipmentList({
             {t.retry}
           </Button>
         </div>
-      ) : data && data.items.length === 0 ? (
-        <div className="p-8 text-center">
-          <h2 className="font-semibold">{t.empty}</h2>
-          <p className="text-muted-foreground">{t.emptyHint}</p>
-          {filter.page > 1 && (
-            <Button
-              className="mt-4"
-              variant="outline"
-              onClick={() => setFilter({ ...filter, page: filter.page - 1 })}
-            >
-              {t.previous}
-            </Button>
-          )}
-        </div>
+      ) : empty ? (
+        <EmptyState
+          icon={PackageSearch}
+          title={t.empty}
+          description={
+            filtered
+              ? t.emptyHint
+              : data?.access.canManage
+                ? t.emptyRegisterHint
+                : t.emptyReadOnlyHint
+          }
+          action={
+            filter.page > 1 ? (
+              <Button variant="outline" onClick={() => change({ page: filter.page - 1 })}>
+                {t.previous}
+              </Button>
+            ) : filtered ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  change({ q: "", archived: "active", status: "", condition: "" });
+                }}
+              >
+                {t.clearFilters}
+              </Button>
+            ) : data?.access.canManage ? (
+              registerEquipment
+            ) : null
+          }
+        />
       ) : (
         data && (
           <>

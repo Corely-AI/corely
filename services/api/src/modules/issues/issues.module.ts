@@ -10,6 +10,31 @@ import {
   type IdempotencyStoragePort,
 } from "@/shared/ports/idempotency-storage.port";
 import { WorkspacesModule } from "../workspaces";
+import { KnowledgeModule } from "../knowledge/knowledge.module";
+import { NotificationsModule, PublishNotificationUseCase } from "../notifications/public";
+import { OperationalRequestsModule } from "../requests/requests.module";
+import { OperationalRequestsUseCase } from "../requests/public";
+import { TasksModule } from "../tasks/tasks.module";
+import { EmployeeTasksUseCase } from "../tasks/public";
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { SupportTicketsController } from "./http/support-tickets.controller";
+import { PrismaSupportTicketRepositoryAdapter } from "./infrastructure/prisma/prisma-support-ticket-repository.adapter";
+import {
+  SUPPORT_LINK_READERS,
+  SUPPORT_NOTIFIER,
+  SUPPORT_TICKET_REPOSITORY,
+  type SupportLinkReaders,
+  type SupportNotifierPort,
+} from "./application/ports/support-ticket-repository.port";
+import { SupportAccessService } from "./application/support/support-access.service";
+import { SUPPORT_FILES } from "./application/ports/support-files.port";
+import { SupportAttachmentsUseCase } from "./application/support/support-attachments.usecase";
+import { SupportTicketDocuments } from "../documents/public";
+import { SupportDeskUseCase } from "./application/support/support-desk.usecase";
+import { SupportLinksService } from "./application/support/support-links.service";
+import { SupportMessagesUseCase } from "./application/support/support-messages.usecase";
+import { SupportSettingsStore } from "./application/support/support-settings.store";
+import { SupportTicketsUseCase } from "./application/support/support-tickets.usecase";
 import { ServiceRequestsUseCase } from "./application/use-cases/service-requests.usecase";
 import { DeliverClientUpdateUseCase } from "./application/use-cases/deliver-client-update.usecase";
 import { IssuesController } from "./http/issues.controller";
@@ -63,9 +88,55 @@ import {
     IdentityModule,
     PlatformModule,
     WorkspacesModule,
+    NotificationsModule,
+    TasksModule,
+    OperationalRequestsModule,
+    KnowledgeModule,
   ],
-  controllers: [IssuesController],
+  controllers: [IssuesController, SupportTicketsController],
   providers: [
+    // Corely Helpdesk (#294): internal support tickets stored in the Issues tables.
+    SupportAccessService,
+    SupportSettingsStore,
+    SupportLinksService,
+    SupportTicketsUseCase,
+    SupportMessagesUseCase,
+    SupportDeskUseCase,
+    SupportAttachmentsUseCase,
+    { provide: SUPPORT_FILES, useExisting: SupportTicketDocuments },
+    PrismaSupportTicketRepositoryAdapter,
+    { provide: SUPPORT_TICKET_REPOSITORY, useExisting: PrismaSupportTicketRepositoryAdapter },
+    {
+      provide: SUPPORT_NOTIFIER,
+      useFactory: (notifications: PublishNotificationUseCase): SupportNotifierPort => ({
+        publish: (intent, tx) => notifications.execute(intent, tx),
+      }),
+      inject: [PublishNotificationUseCase],
+    },
+    {
+      // Links are shown only when the owning module lets this viewer read the target.
+      provide: SUPPORT_LINK_READERS,
+      useFactory: (
+        tasks: EmployeeTasksUseCase,
+        requests: OperationalRequestsUseCase
+      ): SupportLinkReaders => ({
+        task: {
+          canRead: async (id, ctx) => {
+            try {
+              await tasks.authorizeVisibleTask(id, ctx);
+              return true;
+            } catch (error) {
+              if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+                return false;
+              }
+              throw error;
+            }
+          },
+        },
+        request: { canRead: (id, ctx) => requests.canRead(id, ctx) },
+      }),
+      inject: [EmployeeTasksUseCase, OperationalRequestsUseCase],
+    },
     ServiceRequestsUseCase,
     DeliverClientUpdateUseCase,
     PrismaIssueRepositoryAdapter,
@@ -333,6 +404,11 @@ import {
       ],
     },
   ],
-  exports: [CreateIssueUseCase, DeliverClientUpdateUseCase],
+  exports: [
+    CreateIssueUseCase,
+    DeliverClientUpdateUseCase,
+    SupportTicketsUseCase,
+    SupportAttachmentsUseCase,
+  ],
 })
 export class IssuesModule {}

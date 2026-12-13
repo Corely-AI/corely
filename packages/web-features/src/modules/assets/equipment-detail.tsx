@@ -12,7 +12,12 @@ import {
 } from "./assets-copy";
 import { EquipmentCustody } from "./equipment-custody";
 import { EquipmentDocuments } from "./equipment-documents";
-import { EquipmentForm, equipmentFormValues, type EquipmentFormValues } from "./equipment-form";
+import {
+  EquipmentForm,
+  afterEquipmentFieldEdit,
+  equipmentFormValues,
+  type EquipmentFormValues,
+} from "./equipment-form";
 import { EquipmentHistory } from "./equipment-history";
 import { EquipmentBadges } from "./equipment-list";
 
@@ -37,7 +42,10 @@ export function EquipmentDetail({
   const [error, setError] = useState<AssetsErrorKind | "">("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(false);
-  const [editing, setEditing] = useState<EquipmentFormValues | null>(null);
+  const [editing, setEditing] = useState<{
+    baseline: EquipmentView;
+    values: EquipmentFormValues;
+  } | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const keys = useRef(new Map<string, string>());
   const load = useRef<AbortController>();
@@ -46,6 +54,12 @@ export function EquipmentDetail({
     const controller = new AbortController();
     load.current = controller;
     setLoading(true);
+    setEquipment(undefined);
+    setEditing(null);
+    setBusy(false);
+    setError("");
+    setNotice(false);
+    setConfirmArchive(false);
     setLoadError("");
     void client
       .detail(equipmentId, controller.signal)
@@ -60,24 +74,35 @@ export function EquipmentDetail({
         }
       })
       .finally(() => !controller.signal.aborted && setLoading(false));
-    return () => controller.abort();
+    return () => load.current?.abort();
   }, [client, equipmentId, revision]);
 
+  function showCommandError(failure: unknown) {
+    const kind = commandErrorKind(failure);
+    if (kind === "denied" || kind === "notFound") {
+      setEquipment(undefined);
+      setEditing(null);
+      setLoadError(kind);
+    }
+    setError(kind);
+  }
+
   /**
-   * Runs one command at the loaded version. A retry of the same command and input reuses its
+   * Runs one command at the supplied or loaded version. A retry of the same command and input reuses its
    * idempotency key; losing access clears the record from the screen.
    */
   async function run(
     name: string,
     method: "POST" | "PATCH" | "DELETE",
     path: string,
-    body: (version: number) => unknown
+    body: (version: number) => unknown,
+    expectedVersion = equipment?.version
   ): Promise<boolean> {
-    if (!equipment) {
+    if (!equipment || expectedVersion === undefined) {
       return false;
     }
-    const payload = body(equipment.version);
-    const signature = JSON.stringify([name, equipment.version, method === "POST" ? name : payload]);
+    const payload = body(expectedVersion);
+    const signature = JSON.stringify([name, expectedVersion, method === "POST" ? name : payload]);
     const key = keys.current.get(signature) ?? crypto.randomUUID();
     keys.current.set(signature, key);
     const signal = load.current?.signal;
@@ -97,13 +122,7 @@ export function EquipmentDetail({
       if (signal?.aborted) {
         return false;
       }
-      const kind = commandErrorKind(failure);
-      if (kind === "denied" || kind === "notFound") {
-        setEquipment(undefined);
-        setEditing(null);
-        setLoadError(kind);
-      }
-      setError(kind);
+      showCommandError(failure);
       return false;
     } finally {
       if (!signal?.aborted) {
@@ -114,7 +133,6 @@ export function EquipmentDetail({
 
   /** After a stale-version conflict, reapply local edits to the newly loaded record. */
   async function reloadKeepingInput() {
-    const previous = equipmentFormValues(equipment);
     const controller = new AbortController();
     load.current?.abort();
     load.current = controller;
@@ -126,17 +144,21 @@ export function EquipmentDetail({
           if (!draft || !latest.access.canManage || latest.archivedAt) {
             return null;
           }
-          const editedFields = Object.entries(draft).filter(
+          const previous = equipmentFormValues(draft.baseline);
+          const editedFields = Object.entries(draft.values).filter(
             ([field, value]) => value !== previous[field as keyof EquipmentFormValues]
           );
-          return { ...equipmentFormValues(latest), ...Object.fromEntries(editedFields) };
+          return {
+            baseline: latest,
+            values: { ...equipmentFormValues(latest), ...Object.fromEntries(editedFields) },
+          };
         });
         setEquipment(latest);
         setError("");
       }
     } catch (failure: unknown) {
       if (!controller.signal.aborted) {
-        setError(commandErrorKind(failure));
+        showCommandError(failure);
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -173,7 +195,16 @@ export function EquipmentDetail({
   const archived = !!equipment.archivedAt;
   const canManage = equipment.access.canManage;
   const save = async (fields: Required<CreateEquipment>) => {
-    if (await run("update", "PATCH", "", (version) => ({ version, ...fields }))) {
+    if (
+      editing &&
+      (await run(
+        "update",
+        "PATCH",
+        "",
+        (version) => ({ version, ...fields }),
+        editing.baseline.version
+      ))
+    ) {
       setEditing(null);
     }
   };
@@ -223,7 +254,7 @@ export function EquipmentDetail({
                   onClick={() => {
                     setError("");
                     setNotice(false);
-                    setEditing(equipmentFormValues(equipment));
+                    setEditing({ baseline: equipment, values: equipmentFormValues(equipment) });
                   }}
                 >
                   {t.edit}
@@ -288,8 +319,11 @@ export function EquipmentDetail({
       {editing ? (
         <EquipmentForm
           t={t}
-          values={editing}
-          onChange={setEditing}
+          values={editing.values}
+          onChange={(values) => {
+            setError((current) => afterEquipmentFieldEdit(current, editing.values, values));
+            setEditing({ ...editing, values });
+          }}
           busy={busy}
           error={error}
           submitLabel={t.save}

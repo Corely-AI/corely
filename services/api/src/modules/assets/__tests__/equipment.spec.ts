@@ -55,6 +55,8 @@ describe("equipment identifiers", () => {
   it("compares tags and serial numbers without case, spacing or punctuation", () => {
     expect(normalizeAssetIdentifier(" lt-0042 ")).toBe("LT0042");
     expect(normalizeAssetIdentifier("LT 0042")).toBe("LT0042");
+    expect(normalizeAssetIdentifier("\u1100-\u1161")).toBe("\uAC00");
+    expect(normalizeAssetIdentifier("\u1100\u1161")).toBe("\uAC00");
     expect(normalizeAssetIdentifier("ｌｔ／００４２")).toBe("LT0042");
     expect(identifierKeys({ assetTag: "lt_0042", serialNumber: null })).toEqual({
       assetTag: "LT0042",
@@ -180,9 +182,9 @@ describe("equipment lifecycle and history", () => {
     for (let index = 2; index <= 10; index += 1) {
       current = addDocument(current, doc(`doc-${index}`), context()).equipment;
     }
-    expect(code(() => assertCanAddDocument(current))).toBe("LIMIT_EXCEEDED:invalid");
+    expect(code(() => assertCanAddDocument(current))).toBe("DOCUMENT_LIMIT_EXCEEDED:invalid");
     expect(code(() => addDocument(current, doc("doc-11"), context()))).toBe(
-      "LIMIT_EXCEEDED:invalid"
+      "DOCUMENT_LIMIT_EXCEEDED:invalid"
     );
   });
 });

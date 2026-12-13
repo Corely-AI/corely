@@ -73,10 +73,26 @@ remote database was used.
 | Pre-push hook: unit tests (473 files), formatting, ESLint, typecheck, API build                             | Passed, with at most four test workers                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `pnpm locales:check`                                                                                        | Not run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
-Document upload was not exercised end to end in the browser: the local stack
-has no object-storage credentials. Upload, retry, download, access loss and
-removal are covered by the PostgreSQL integration test with a fake storage port
-and by component tests.
+The PostgreSQL integration tests use a fake storage port for upload, retry,
+download and removal. They also revoke a viewer's read grant after a successful
+download and verify the same viewer receives 403 on a repeat request. Component
+tests exercise the document controls. Browser coverage uses a local stack
+without object-storage credentials.
+
+### PR #731 review follow-up (2026-12-13)
+
+- Ran the Assets API suite (28 tests) with migrated Docker PostgreSQL
+  (`assets_test_review_731`) and the Assets component suite (21 tests).
+  Coverage includes legacy identifier keys, stale edit versions, document
+  access revocation and cleanup of a failed upload with identical bytes.
+- Ran `playwright test --config playwright.assets.config.ts` in Chrome against
+  the built Backoffice and local API (1 test). Both identifier choices opened
+  the expected record on desktop and phone.
+- API and Backoffice builds, type checks for the API, Backoffice, contracts
+  and web features, changed-file ESLint and formatting, and
+  `pnpm arch:check` passed. The repository locale check reported existing
+  translation gaps, including the seven Assets catalogs that fall back to
+  English.
 
 ## UI/UX evidence
 
@@ -85,6 +101,9 @@ tenant, users and equipment.
 
 - [Register list, EN desktop 1366 × 850](./assets/346/desktop-en-list.png):
   exact lookup, search, filters, status and warranty columns.
+- Both choices for an identifier shared by two records, verified in
+  [EN desktop](./assets/346/desktop-en-ambiguous-lookup.png) and
+  [EN phone, read-only](./assets/346/mobile-en-ambiguous-lookup.png).
 - [Duplicate asset tag on create, EN desktop](./assets/346/desktop-en-create-duplicate.png):
   the typed values stay and the message names the tag.
 - [Detail with history, EN desktop](./assets/346/desktop-en-detail-history.png):
@@ -108,8 +127,10 @@ not by screenshots. Keyboard-only and screen-reader passes were not performed.
 - Compatibility: additive. New routes under `/assets/equipment`, a new `assets`
   app manifest (disabled by default), a new "Equipment register" permission
   group, a `nav.assetsEquipment` key and one more restricted document prefix. No
-  migration; rollback is reverting the commit (`ext.kv` rows with moduleId
-  `assets` become unused).
+  migration. To roll back the feature, disable Assets and revert its routes,
+  manifest and UI. Preserve the `equipment-private-` restriction in Documents
+  while equipment document rows or storage objects remain. The `ext.kv` rows
+  with moduleId `assets` become unused.
 - Translations: register copy exists in EN, DE and VI; other locales fall back
   to English. The menu label is machine-drafted in ES, FR, IT, PL, PT-PT, RU and
   TR for native review.

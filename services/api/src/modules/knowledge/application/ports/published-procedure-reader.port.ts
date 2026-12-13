@@ -11,5 +11,9 @@ export interface PublishedProcedureReader {
   canRead(id: string, ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean>;
   previewPublished(id: string, ctx: UseCaseContext): Promise<PublishedProcedureSummary>;
   findPublishedPassages(question: string, ctx: UseCaseContext): Promise<KnowledgeCitation[]>;
-  detailPublished(id: string, ctx: UseCaseContext): Promise<PublishedProcedureReaderDetail>;
+  detailPublished(
+    id: string,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<PublishedProcedureReaderDetail>;
 }

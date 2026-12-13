@@ -23,6 +23,7 @@ test("a manager registers, finds, changes and archives equipment; a member can o
     condition: "FAIR",
   });
   await f.register({ assetTag: "CAM-3", name: "Studio camera", status: "IN_REPAIR" });
+  await f.register({ assetTag: "SN-55A", name: "Network switch" });
   const capture = (page: Page, name: string) =>
     page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
 
@@ -62,7 +63,7 @@ test("a manager registers, finds, changes and archives equipment; a member can o
     await capture(manager, "desktop-en-detail-history");
   });
 
-  await test.step("the list finds it by search and by a hand-typed serial number", async () => {
+  await test.step("the list finds it by search and disambiguates a hand-typed identifier", async () => {
     await manager.goto("/equipment");
     await expect(manager.getByRole("link", { name: "LT-0042" })).toBeVisible();
     await capture(manager, "desktop-en-list");
@@ -75,6 +76,9 @@ test("a manager registers, finds, changes and archives equipment; a member can o
     await expect(manager.getByText("No equipment has this tag or serial number.")).toBeVisible();
     await manager.getByLabel("Exact tag or serial number").fill("sn55a");
     await manager.getByRole("button", { name: "Look up" }).click();
+    await expect(manager.getByRole("status")).toContainText("different records");
+    await capture(manager, "desktop-en-ambiguous-lookup");
+    await manager.getByRole("button", { name: "Open by serial number" }).click();
     await expect(manager.getByRole("heading", { level: 1, name: "Laptop 14" })).toBeVisible();
   });
 
@@ -87,6 +91,13 @@ test("a manager registers, finds, changes and archives equipment; a member can o
     await expect(viewer.getByRole("link", { name: "Register equipment" })).toHaveCount(0);
     expect(await noOverflow(viewer)).toBe(true);
     await capture(viewer, "mobile-en-list-read-only");
+    await viewer.getByLabel("Exact tag or serial number").fill("sn55a");
+    await viewer.getByRole("button", { name: "Look up" }).click();
+    await expect(viewer.getByRole("status")).toContainText("different records");
+    expect(await noOverflow(viewer)).toBe(true);
+    await capture(viewer, "mobile-en-ambiguous-lookup");
+    await viewer.getByRole("button", { name: "Open by asset tag" }).click();
+    await expect(viewer.getByRole("heading", { level: 1, name: "Network switch" })).toBeVisible();
     await viewer.goto(detailUrl);
     await expect(viewer.getByRole("heading", { level: 1, name: "Laptop 14" })).toBeVisible();
     await expect(viewer.getByRole("button", { name: "Edit" })).toHaveCount(0);

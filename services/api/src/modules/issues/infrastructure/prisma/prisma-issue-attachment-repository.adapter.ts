@@ -1,7 +1,8 @@
 import { isPersonnelDocumentId } from "../../../documents/public";
 import { NotFoundException } from "@nestjs/common";
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import type { IssueAttachment, IssueTranscriptionSegment } from "../../domain/issue.types";
 import type { IssueAttachmentRepositoryPort } from "../../application/ports/issue-attachment-repository.port";
 
@@ -42,7 +43,7 @@ const serializeSegments = (segments?: IssueTranscriptionSegment[] | null) =>
 export class PrismaIssueAttachmentRepositoryAdapter implements IssueAttachmentRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createMany(attachments: IssueAttachment[]): Promise<void> {
+  async createMany(attachments: IssueAttachment[], tx?: TransactionContext): Promise<void> {
     if (!attachments.length) {
       return;
     }
@@ -50,7 +51,7 @@ export class PrismaIssueAttachmentRepositoryAdapter implements IssueAttachmentRe
     if (attachments.some((a) => isPersonnelDocumentId(a.documentId))) {
       throw new NotFoundException("Document not found");
     }
-    await this.prisma.issueAttachment.createMany({
+    await getPrismaClient(this.prisma, tx).issueAttachment.createMany({
       data: attachments.map((attachment) => ({
         id: attachment.id,
         tenantId: attachment.tenantId,
@@ -71,8 +72,13 @@ export class PrismaIssueAttachmentRepositoryAdapter implements IssueAttachmentRe
     });
   }
 
-  async listByIssue(tenantId: string, issueId: string): Promise<IssueAttachment[]> {
-    const rows = await this.prisma.issueAttachment.findMany({
+  async listByIssue(
+    tenantId: string,
+    issueId: string,
+    tx?: TransactionContext
+  ): Promise<IssueAttachment[]> {
+    const client = getPrismaClient(this.prisma, tx);
+    const rows = await client.issueAttachment.findMany({
       where: { tenantId, issueId },
       orderBy: { createdAt: "asc" },
     });
@@ -82,7 +88,7 @@ export class PrismaIssueAttachmentRepositoryAdapter implements IssueAttachmentRe
     }
 
     const documentIds = [...new Set(rows.map((r: any) => r.documentId))] as string[];
-    const files = await this.prisma.file.findMany({
+    const files = await client.file.findMany({
       where: {
         tenantId,
         documentId: { in: documentIds },

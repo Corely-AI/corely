@@ -23,6 +23,8 @@ export type AssetsErrorKind =
   | "requestUnavailable"
   | "invalidTime"
   | "notAssignable"
+  | "equipmentLimit"
+  | "ambiguousIdentifier"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -61,12 +63,18 @@ export function commandErrorKind(error: unknown): AssetsErrorKind {
   if (code === "Assets:EQUIPMENT_ARCHIVED") {
     return "archivedConflict";
   }
-  if (code === "Assets:LIMIT_EXCEEDED") {
+  if (code === "Assets:LIMIT_EXCEEDED" || code === "Assets:DOCUMENT_LIMIT_EXCEEDED") {
     return "documentLimit";
   }
   const custodyKind = custodyKinds[code];
   if (custodyKind) {
     return custodyKind;
+  }
+  if (code === "Assets:EQUIPMENT_LIMIT_EXCEEDED") {
+    return "equipmentLimit";
+  }
+  if (code === "Assets:AMBIGUOUS_IDENTIFIER") {
+    return "ambiguousIdentifier";
   }
   return status === 400
     ? "invalid"

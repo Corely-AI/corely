@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { getPrismaClient, PrismaService } from "@corely/data";
@@ -19,20 +18,23 @@ export class EquipmentDocumentsAdapter implements EquipmentDocumentsPort {
   constructor(
     private readonly prisma: PrismaService,
     private readonly originals: PrivateEmailOriginalsAdapter,
-    @Inject(GcsObjectStorageAdapter) private readonly storage: ObjectStoragePort,
+    @Inject(GcsObjectStorageAdapter)
+    private readonly storage: ObjectStoragePort &
+      Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">,
     private readonly env: EnvService
   ) {}
 
   async upload(
     scope: EquipmentDocumentScope,
+    uploadId: string,
     input: { filename: string; contentType: EquipmentDocument["contentType"]; bytes: Buffer },
     tx: TransactionContext
   ): Promise<EquipmentDocument> {
-    const documentId = EQUIPMENT_DOCUMENT_PREFIX + randomUUID();
+    const documentId = EQUIPMENT_DOCUMENT_PREFIX + uploadId;
     const owner = {
       tenantId: scope.tenantId,
       workspaceId: scope.workspaceId,
-      id: scope.equipmentId,
+      id: `${scope.equipmentId}/${uploadId}`,
     };
     const staged = await this.originals.stage(owner, input, contextPath);
     await this.originals.register(owner, staged, tx, documentId);
@@ -45,15 +47,32 @@ export class EquipmentDocumentsAdapter implements EquipmentDocumentsPort {
     };
   }
 
-  private where(scope: EquipmentDocumentScope, documentId: string) {
+  async discardUnregistered(scope: EquipmentDocumentScope, uploadId: string): Promise<void> {
+    // A caller can see a commit error even when the database kept the document.
+    const committed = await this.prisma.document.findFirst({
+      where: { id: EQUIPMENT_DOCUMENT_PREFIX + uploadId, tenantId: scope.tenantId },
+      select: { id: true },
+    });
+    if (!committed) {
+      await this.storage.deleteObjectsByPrefix({
+        tenantId: scope.tenantId,
+        prefix: `${this.root(scope)}${uploadId}/`,
+      });
+    }
+  }
+
+  private root(scope: EquipmentDocumentScope) {
     const prefix = this.env.STORAGE_KEY_PREFIX ? this.env.STORAGE_KEY_PREFIX + "/" : "";
-    const root = `${prefix}tenant/${scope.tenantId}/workspaces/${scope.workspaceId}/${contextPath}/${scope.equipmentId}/`;
+    return `${prefix}tenant/${scope.tenantId}/workspaces/${scope.workspaceId}/${contextPath}/${scope.equipmentId}/`;
+  }
+
+  private where(scope: EquipmentDocumentScope, documentId: string) {
     return {
       tenantId: scope.tenantId,
       documentId,
       kind: "ORIGINAL" as const,
       isPublic: false,
-      objectKey: { startsWith: root },
+      objectKey: { startsWith: this.root(scope) },
       document: { archivedAt: null },
     };
   }

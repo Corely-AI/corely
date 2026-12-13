@@ -1,4 +1,6 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
+import { PrismaService } from "@corely/data";
+import { GcsObjectStorageAdapter } from "@corely/storage";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX } from "@corely/domain";
 import type { TransactionContext } from "@corely/kernel";
 import type {
@@ -10,7 +12,12 @@ import { PrivateEmailOriginalsAdapter } from "./private-email-originals.adapter"
 
 @Injectable()
 export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPort {
-  constructor(private readonly originals: PrivateEmailOriginalsAdapter) {}
+  constructor(
+    private readonly originals: PrivateEmailOriginalsAdapter,
+    private readonly prisma: PrismaService,
+    @Inject(GcsObjectStorageAdapter)
+    private readonly storage: Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">
+  ) {}
 
   stage(
     owner: ExpenseReceiptDocumentOwner,
@@ -30,6 +37,30 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
       tx,
       `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`
     );
+  }
+
+  read(owner: ExpenseReceiptDocumentOwner) {
+    return this.originals.read(
+      { ...owner, id: owner.receiptId },
+      `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`
+    );
+  }
+
+  async discardUnregistered(owner: ExpenseReceiptDocumentOwner) {
+    // A commit can succeed even when its caller sees an error. Verify registration before removal.
+    const registered = await this.prisma.document.findFirst({
+      where: {
+        id: `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`,
+        tenantId: owner.tenantId,
+      },
+      select: { id: true },
+    });
+    if (!registered) {
+      await this.storage.deleteObjectsByPrefix({
+        tenantId: owner.tenantId,
+        prefix: this.originals.directory({ ...owner, id: owner.receiptId }, "receipt-originals"),
+      });
+    }
   }
 
   downloadUrl(owner: ExpenseReceiptDocumentOwner) {

@@ -468,6 +468,8 @@
     "assetsCustody": "Bàn giao thiết bị",
     "assetsMine": "Thiết bị của tôi",
     "myShifts": "Ca làm của tôi",
+    "supportTickets": "Hỗ trợ CNTT",
+    "supportQueue": "Hàng đợi hỗ trợ",
     "knowledge": "Kiến thức",
     "dashboard": "Tổng quan",
     "portfolio": "Hồ sơ năng lực",
@@ -573,7 +575,10 @@
     "timeSelf": "Thời gian của tôi",
     "timeReview": "Duyệt thời gian",
     "timeSources": "Nguồn thời gian",
-    "timeExports": "Xuất thời gian"
+    "timeExports": "Xuất thời gian",
+    "expenseClaims": "Đề nghị hoàn chi của tôi",
+    "expenseClaimReview": "Duyệt hoàn chi",
+    "expenseClaimBookkeeping": "Kế toán hoàn chi"
   },
   "coaching": {
     "engagements": {
