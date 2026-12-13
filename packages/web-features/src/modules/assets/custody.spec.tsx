@@ -85,7 +85,28 @@ describe("Equipment custody section", () => {
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   });
 
-  it("records a return at the loaded version", async () => {
+  it("shows a custody-specific message when the assignment history is full", async () => {
+    detail(
+      mockClient({
+        detail: vi.fn(async () => custodyReader()),
+        custodyCommand: vi.fn(async () => {
+          throw apiError(400, "Assets:CUSTODY_LIMIT_EXCEEDED");
+        }),
+      })
+    );
+    const section = within(await holder());
+    fireEvent.click(await section.findByRole("button", { name: "Hand over" }));
+    const form = within(section.getByRole("form", { name: "Hand over equipment" }));
+    await form.findByRole("option", { name: "Lena" });
+    fireEvent.change(form.getByLabelText("Team member"), { target: { value: "staff-lena" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+
+    expect(await form.findByRole("alert")).toHaveTextContent(
+      "This equipment has reached the maximum number of custody periods."
+    );
+  });
+
+  it("records a same-minute return at the loaded version without backdating it", async () => {
     const custodyCommand = vi.fn<AssetsClient["custodyCommand"]>(async () =>
       equipmentCustody({
         past: [
@@ -101,12 +122,23 @@ describe("Equipment custody section", () => {
     detail(
       mockClient({
         detail: vi.fn(async () => custodyReader({ held: true })),
-        custody: vi.fn(async () => equipmentCustody({ current: custodyView({ version: 3 }) })),
+        custody: vi.fn(async () =>
+          equipmentCustody({
+            current: custodyView({ version: 3, assignedAt: "2026-12-10T10:00:23.100Z" }),
+          })
+        ),
         custodyCommand,
       })
     );
     const section = within(await holder());
-    fireEvent.click(await section.findByRole("button", { name: "Record return" }));
+    const button = await section.findByRole("button", { name: "Record return" });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-10T10:00:23.800Z"));
+      fireEvent.click(button);
+    } finally {
+      vi.useRealTimers();
+    }
     const form = within(section.getByRole("form", { name: "Record return" }));
     expect(form.queryByLabelText("Team member")).not.toBeInTheDocument();
     fireEvent.change(form.getByLabelText("Condition"), { target: { value: "DAMAGED" } });
@@ -116,7 +148,12 @@ describe("Equipment custody section", () => {
     expect(custodyCommand).toHaveBeenCalledWith(
       equipmentId,
       `/${assignmentId}/return`,
-      expect.objectContaining({ version: 3, condition: "DAMAGED", note: null }),
+      expect.objectContaining({
+        version: 3,
+        returnedAt: "2026-12-10T10:00:24.000Z",
+        condition: "DAMAGED",
+        note: null,
+      }),
       expect.any(String)
     );
   });
@@ -142,8 +179,8 @@ describe("Equipment custody section", () => {
     fireEvent.click(section.getByRole("button", { name: "Save" }));
     expect(await section.findByRole("alert")).toHaveTextContent("holder of this equipment changed");
     fireEvent.click(section.getByRole("button", { name: "Reload" }));
-    expect(await section.findByText("Lena")).toBeInTheDocument();
-    expect(section.queryByRole("form")).not.toBeInTheDocument();
+    expect(await screen.findByText("Lena")).toBeInTheDocument();
+    expect(within(await holder()).queryByRole("form")).not.toBeInTheDocument();
   });
 
   it("marks a holder who left and offers no changes to someone who may only read", async () => {

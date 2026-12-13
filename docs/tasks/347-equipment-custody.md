@@ -37,6 +37,18 @@ Same bounded exception as ASSET-01, recorded in
   item can neither be missed nor reassigned by a failed delivery.
 - Canonical design and API: [Assets module](../backend/assets.md#custody).
 
+## Follow-up review
+
+PR #733 incorporates the latest equipment register from PR #731. The
+review fixes a distinct custody-history limit message, preserves seconds in
+handover and return times, and locks the active People account link while a
+receipt is acknowledged.
+
+The follow-up run passed 51 Assets API tests, 10 DI smoke tests and 32
+Assets web component tests. PostgreSQL 17 ran in Docker with disposable
+databases. The full locale checker reported the same 7,427 findings on
+the register base and the custody candidate.
+
 ## Verification
 
 Windows 11, Node 22, pnpm from the repository lockfile. Integration tests ran only

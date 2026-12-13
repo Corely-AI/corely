@@ -1,5 +1,7 @@
 import type { CustodyAssignment, CustodyAssignmentView, Equipment } from "@corely/contracts";
 import type { OperationalStaff } from "../../people/public";
+import type { AssetsAuthorization } from "./assets-access.service";
+import type { EquipmentRequestLinksPort } from "./ports/equipment-request-links.port";
 
 export type StaffDirectory = ReadonlyMap<string, OperationalStaff>;
 
@@ -45,4 +47,26 @@ export function custodyView(
       mine: ownStaffIds.has(assignment.staffId),
     },
   ];
+}
+
+export function visibleCustodyRequests(
+  views: CustodyAssignmentView[],
+  auth: AssetsAuthorization,
+  requests: EquipmentRequestLinksPort
+) {
+  const context = { ...auth.scope, userId: auth.userId };
+  const checks = new Map<string, Promise<boolean>>();
+  return Promise.all(
+    views.map(async (view) => {
+      if (!view.requestId) {
+        return view;
+      }
+      let visible = checks.get(view.requestId);
+      if (!visible) {
+        visible = requests.isLinkable(view.requestId, context);
+        checks.set(view.requestId, visible);
+      }
+      return (await visible) ? view : { ...view, requestId: null };
+    })
+  );
 }

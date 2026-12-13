@@ -23,6 +23,7 @@ export type AssetsErrorKind =
   | "requestUnavailable"
   | "invalidTime"
   | "notAssignable"
+  | "custodyLimit"
   | "equipmentLimit"
   | "ambiguousIdentifier"
   | "failed";
@@ -48,6 +49,7 @@ const custodyKinds: Partial<Record<string, AssetsErrorKind>> = {
   "Assets:REQUEST_UNAVAILABLE": "requestUnavailable",
   "Assets:INVALID_EFFECTIVE_TIME": "invalidTime",
   "Assets:EQUIPMENT_NOT_ASSIGNABLE": "notAssignable",
+  "Assets:CUSTODY_LIMIT_EXCEEDED": "custodyLimit",
 };
 
 /** Maps an API failure to a localized state; 401/403 and 404 clear protected content. */

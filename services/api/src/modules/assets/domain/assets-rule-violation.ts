@@ -8,7 +8,7 @@ export type AssetsRuleCode =
   | "EQUIPMENT_ARCHIVED"
   | "EQUIPMENT_NOT_ARCHIVED"
   | "INVALID_WARRANTY"
-  | "LIMIT_EXCEEDED"
+  | "CUSTODY_LIMIT_EXCEEDED"
   | "EQUIPMENT_LIMIT_EXCEEDED"
   | "DOCUMENT_LIMIT_EXCEEDED"
   | "DOCUMENT_NOT_FOUND"
@@ -28,7 +28,7 @@ const kinds: Record<AssetsRuleCode, "invalid" | "conflict" | "not-found"> = {
   EQUIPMENT_ARCHIVED: "conflict",
   EQUIPMENT_NOT_ARCHIVED: "conflict",
   INVALID_WARRANTY: "invalid",
-  LIMIT_EXCEEDED: "invalid",
+  CUSTODY_LIMIT_EXCEEDED: "invalid",
   EQUIPMENT_LIMIT_EXCEEDED: "invalid",
   DOCUMENT_LIMIT_EXCEEDED: "invalid",
   DOCUMENT_NOT_FOUND: "not-found",
