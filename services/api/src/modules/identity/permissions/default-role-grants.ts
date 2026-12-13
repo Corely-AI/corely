@@ -40,6 +40,7 @@ export const buildDefaultRoleGrants = (
         key === "people.self.update" ||
         key === "requests.own.submit" ||
         key === "helpdesk.own.submit" ||
+        key === "expenses.claims.submit" ||
         key === "coaching.sessions.manage" ||
         key === "time.self.correct") &&
       !key.startsWith("settings.") &&

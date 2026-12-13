@@ -571,7 +571,10 @@
     "timeSelf": "Meine Zeit",
     "timeReview": "Zeitprüfung",
     "timeSources": "Zeitquellen",
-    "timeExports": "Zeitexporte"
+    "timeExports": "Zeitexporte",
+    "expenseClaims": "Meine Auslagen",
+    "expenseClaimReview": "Auslagen prüfen",
+    "expenseClaimBookkeeping": "Auslagen verbuchen"
   },
   "coaching": {
     "engagements": {

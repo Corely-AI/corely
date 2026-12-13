@@ -93,7 +93,10 @@ correct or export actual time using their existing recording workflow.
 
 [Epic](https://github.com/Corely-AI/corely/issues/292) ·
 [reuse evidence](p1-p2-backlog/capability-reuse-inventory.md#ep-expenses).
-**State: conditional / not committed. Evidence: not collected.**
+**State: bounded implementation directed by the maintainer on 12 December 2026.
+Evidence: not collected.** The direction covers #342–#345. It is not pilot evidence:
+the claim-frequency, baseline, commercial and accountant-acceptance items below remain
+open, and implementing the tickets does not complete them.
 Problem hypothesis: employee claims, receipts and accountant handoff require
 recurring chasing/re-entry that the team's current process does not solve.
 
@@ -215,12 +218,14 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decisions, last updated on 5 December 2026:
+Current decisions, last updated on 12 December 2026:
 
 - **EP-INVOICES** has a separate maintainer decision authorizing the bounded
   implementation described above while its evidence and acceptance remain open.
 - **EP-TIME** has a maintainer direction on 5 December 2026 for the bounded
   implementation recorded in its section, while its evidence remains open.
-- **The other six epics** are conditional and uncommitted. STR-04 recorded
+- **EP-EXPENSES** has a maintainer direction on 12 December 2026 for the bounded
+  implementation recorded in its section, while its evidence remains open.
+- **The other five epics** are conditional and uncommitted. STR-04 recorded
   promotion criteria. REL-04 or a documented equivalent must provide a separate
   decision before implementation.

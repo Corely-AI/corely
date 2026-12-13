@@ -4,7 +4,6 @@ import { OperationsBriefingPage } from "../../modules/operations-today/operation
 import { OperationalRequestsPage } from "../../modules/operational-requests/operational-requests-page";
 import { StaffProfilePage } from "../../modules/people/staff-profile-extensions";
 import { BackofficeDirectory } from "../../modules/app-center/backoffice-directory";
-import { ExpenseBrowserTools } from "../../modules/mcp-finance/expense-browser-tools";
 import { FinanceMcpReviewPage } from "../../modules/mcp-finance/finance-mcp-review-page";
 import { InvoiceBrowserTools } from "../../modules/mcp-finance/invoice-browser-tools";
 import { DailyWorkWebMcpOptIn } from "../../modules/tasks/daily-work-webmcp-opt-in";
@@ -22,12 +21,6 @@ import { SignWorkspace } from "./sign-workspace";
 import { AppShell } from "../AppShell";
 import { DashboardPage } from "../../modules/core";
 import {
-  ExpensesPage,
-  NewExpensePage,
-  ExpenseDetailPage,
-  ReceiptInboxPage,
-} from "../../modules/expenses";
-import {
   InvoicesPage,
   NewInvoicePage,
   InvoiceDetailPage,
@@ -44,6 +37,7 @@ import {
 } from "../../modules/issues";
 import { TeacherDashboardPage } from "../../modules/classes";
 import { accountingRoutes } from "./app-shell-accounting-routes";
+import { expenseRoutes } from "./app-shell-expense-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
   RentalPropertiesPage,
@@ -296,11 +290,7 @@ export const appShellRoutes = (
       <Route path="/issues/submit" element={<SubmitRequestPage />} />
       <Route path="/issues/new" element={<NewIssuePage />} />
       <Route path="/issues/:id" element={<IssueDetailPage />} />
-      <Route path="/expenses" element={<ExpensesPage afterHeading={<ExpenseBrowserTools />} />} />
-      <Route path="/expenses/receipt-inbox" element={<ReceiptInboxPage />} />
-      <Route path="/expenses/new" element={<NewExpensePage />} />
-      <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
-      <Route path="/expenses/:id/edit" element={<NewExpensePage />} />
+      {expenseRoutes}
       <Route
         path="/cash/*"
         element={

@@ -22,8 +22,7 @@ export class PrivateEmailOriginalsAdapter {
     kind: string
   ): Promise<StagedVendorBillDocument> {
     const checksum = createHash("sha256").update(input.bytes).digest("hex");
-    const prefix = this.env.STORAGE_KEY_PREFIX ? `${this.env.STORAGE_KEY_PREFIX}/` : "";
-    const objectKey = `${prefix}tenant/${owner.tenantId}/workspaces/${owner.workspaceId}/${kind}/${owner.id}/${checksum}`;
+    const objectKey = this.directory(owner, kind) + checksum;
     await this.storage.putObject({
       tenantId: owner.tenantId,
       objectKey,
@@ -36,6 +35,11 @@ export class PrivateEmailOriginalsAdapter {
       sizeBytes: input.bytes.length,
       objectKey,
     };
+  }
+
+  directory(owner: OriginalOwner, kind: string): string {
+    const prefix = this.env.STORAGE_KEY_PREFIX ? `${this.env.STORAGE_KEY_PREFIX}/` : "";
+    return `${prefix}tenant/${owner.tenantId}/workspaces/${owner.workspaceId}/${kind}/${owner.id}/`;
   }
 
   async register(

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, Inject } from "@nestjs/common";
 import {
-  OperationalRequestApprovalKeyPrefix,
+  isReviewerRoutingPolicyKey,
   WORKFLOW_START_EVENT,
   type CompleteWorkflowTaskInput,
   type CreateWorkflowDefinitionInput,
@@ -48,8 +48,8 @@ export class WorkflowService {
   ) {}
 
   async createDefinition(tenantId: string, input: CreateWorkflowDefinitionInput) {
-    if (input.key.startsWith(OperationalRequestApprovalKeyPrefix)) {
-      throw new BadRequestException("Use workspace request routing to configure this policy");
+    if (isReviewerRoutingPolicyKey(input.key)) {
+      throw new BadRequestException("Use the workspace reviewer settings to configure this policy");
     }
     const specJson = JSON.stringify(input.spec);
 
@@ -80,12 +80,12 @@ export class WorkflowService {
 
   async listDefinitions(tenantId: string, query: ListWorkflowDefinitionsQuery) {
     const definitions = await this.definitions.list(tenantId, query);
-    return definitions.filter(({ key }) => !key.startsWith(OperationalRequestApprovalKeyPrefix));
+    return definitions.filter(({ key }) => !isReviewerRoutingPolicyKey(key));
   }
 
   async getDefinition(tenantId: string, id: string) {
     const definition = await this.definitions.findById(tenantId, id);
-    if (!definition || definition.key.startsWith(OperationalRequestApprovalKeyPrefix)) {
+    if (!definition || isReviewerRoutingPolicyKey(definition.key)) {
       throw new NotFoundException("Workflow definition not found");
     }
     return definition;
@@ -113,7 +113,7 @@ export class WorkflowService {
           input.definitionVersion
         );
 
-    if (!definition || definition.key.startsWith(OperationalRequestApprovalKeyPrefix)) {
+    if (!definition || isReviewerRoutingPolicyKey(definition.key)) {
       throw new NotFoundException("Workflow definition not found");
     }
 
