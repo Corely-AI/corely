@@ -37,9 +37,13 @@ export function PrivacyPage() {
               <h2 className="text-xl font-semibold">Website hosting and analytics</h2>
               <p className="text-body text-muted-foreground">
                 Our hosting provider may log technical details such as your IP address, browser, and
-                requested page to deliver the site, troubleshoot problems, and prevent abuse. When
-                enabled, PostHog helps us understand which pages visitors use. Analytics may use
-                cookies or browser storage to recognize a browser across visits.
+                requested page to deliver the site, troubleshoot problems, and prevent abuse.
+              </p>
+              <p className="text-body text-muted-foreground">
+                When optional analytics is available and you allow it, Corely measures Office visits
+                and link clicks with PostHog EU. A random tab identifier relates those events within
+                the same tab. Your browser saves your choice. You can change or withdraw it under
+                Analytics preferences.
               </p>
               <p className="text-body text-muted-foreground">
                 The site requests fonts from Google Fonts. External sites such as GitHub handle

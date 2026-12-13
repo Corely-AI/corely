@@ -135,6 +135,10 @@ export default defineConfig(() => {
               return;
             }
 
+            if (id.includes("/posthog-js/") || id.includes("/@posthog/")) {
+              return "posthog";
+            }
+
             if (id.includes("react") || id.includes("scheduler")) {
               return "react";
             }

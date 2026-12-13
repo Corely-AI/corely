@@ -49,7 +49,7 @@ From the repository root, after dependencies are installed:
 ```sh
 pnpm --filter @corely/landing lint
 pnpm --filter @corely/landing typecheck
-VITE_POSTHOG_KEY='' pnpm --filter @corely/landing build
+VITE_LANDING_POSTHOG_APPROVED=false pnpm --filter @corely/landing build
 pnpm --filter @corely/landing check:seo
 ```
 

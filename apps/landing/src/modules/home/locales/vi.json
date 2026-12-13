@@ -311,5 +311,10 @@
   "Explore CRM": "Khám phá CRM",
   "Monthly paperwork help in Vietnamese for business owners in Germany.": "Cần người nhắc và sắp xếp chứng từ gửi văn phòng thuế ở Đức?",
   "Paperwork help in Vietnamese.": "Hỗ trợ chứng từ bằng tiếng Việt.",
-  "See how it works": "Xem dịch vụ"
+  "See how it works": "Xem dịch vụ",
+  "Analytics preferences": "Cài đặt phân tích",
+  "Optional analytics": "Phân tích tùy chọn",
+  "Allow Corely to measure Office visits and link clicks with PostHog EU. You can change your choice anytime.": "Cho phép Corely dùng PostHog EU để đo lượt truy cập và lượt nhấp vào liên kết Corely Office. Bạn có thể đổi lựa chọn bất cứ lúc nào.",
+  "Decline analytics": "Từ chối phân tích",
+  "Allow analytics": "Cho phép phân tích"
 }

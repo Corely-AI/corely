@@ -1,0 +1,93 @@
+import {
+  analyticsAvailable,
+  getAnalyticsChoice,
+  onAnalyticsChoice,
+  setAnalyticsChoice,
+} from "./analytics-consent";
+import "./analytics-preferences.css";
+
+type Translator = (source: string) => string;
+
+export function mountAnalyticsPreferences() {
+  if (!analyticsAvailable()) {
+    return;
+  }
+
+  const dock = document.createElement("aside");
+  dock.className = "analytics-preferences";
+  dock.innerHTML = `
+    <button class="analytics-settings" type="button" aria-controls="analytics-choices" aria-expanded="false"></button>
+    <section id="analytics-choices" class="analytics-choices" aria-labelledby="analytics-title" hidden>
+      <h2 id="analytics-title" tabindex="-1"></h2>
+      <p class="analytics-explanation"></p>
+      <div class="analytics-actions">
+        <button type="button" data-choice="declined"></button>
+        <button type="button" data-choice="accepted"></button>
+      </div>
+    </section>
+  `;
+  const settings = dock.querySelector<HTMLButtonElement>(".analytics-settings");
+  const panel = dock.querySelector<HTMLElement>(".analytics-choices");
+  const title = dock.querySelector<HTMLElement>("#analytics-title");
+  const explanation = dock.querySelector<HTMLElement>(".analytics-explanation");
+  const decline = dock.querySelector<HTMLButtonElement>('[data-choice="declined"]');
+  const accept = dock.querySelector<HTMLButtonElement>('[data-choice="accepted"]');
+  if (!settings || !panel || !title || !explanation || !decline || !accept) {
+    return;
+  }
+  document.body.append(dock);
+  let translate: Translator = (source) => source;
+
+  function setOpen(open: boolean) {
+    settings.setAttribute("aria-expanded", String(open));
+    settings.hidden = open;
+    panel.hidden = !open;
+  }
+
+  function renderCopy() {
+    settings.textContent = translate("Analytics preferences");
+    title.textContent = translate("Optional analytics");
+    explanation.textContent = translate(
+      "Allow Corely to measure Office visits and link clicks with PostHog EU. You can change your choice anytime."
+    );
+    decline.textContent = translate("Decline analytics");
+    accept.textContent = translate("Allow analytics");
+    const choice = getAnalyticsChoice();
+    for (const button of [decline, accept]) {
+      button.setAttribute("aria-pressed", String(button.dataset.choice === choice));
+    }
+  }
+
+  settings.addEventListener("click", () => {
+    setOpen(true);
+    title.focus();
+  });
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      settings.focus();
+    }
+  });
+  for (const button of [decline, accept]) {
+    button.addEventListener("click", () => {
+      setAnalyticsChoice(button === accept ? "accepted" : "declined");
+      setOpen(false);
+      settings.focus();
+    });
+  }
+
+  setOpen(!getAnalyticsChoice());
+  renderCopy();
+  onAnalyticsChoice(() => {
+    if (!document.activeElement?.closest("#analytics-choices")) {
+      setOpen(!getAnalyticsChoice());
+    }
+    renderCopy();
+  });
+
+  return (next: Translator) => {
+    translate = next;
+    renderCopy();
+  };
+}

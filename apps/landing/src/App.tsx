@@ -1,10 +1,5 @@
-import { Providers } from "./app/providers";
 import { Router } from "./app/router";
 
-const App = () => (
-  <Providers>
-    <Router />
-  </Providers>
-);
+const App = () => <Router />;
 
 export default App;

@@ -1,0 +1,390 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test as base, type Page, type Route } from "@playwright/test";
+
+const token = "phc_OnlySyntheticLandingTestingKey01";
+const settings = "Analytics preferences";
+const consentKey = "corely-landing-analytics-choice";
+const sessionKey = "corely-landing-analytics-session";
+const chunk = /\/landing-assets\/posthog-[^/]+\.js(?:\?|$)/;
+const posthogHost = /(?:^|\.)posthog\.com$/;
+
+type EventPayload = {
+  event: string;
+  properties: Record<string, unknown>;
+};
+
+type AnalyticsTraffic = {
+  events: EventPayload[];
+  requests: string[];
+  referrers: string[];
+  sdkChunks: string[];
+  blocked: boolean;
+};
+
+const test = base.extend<{ traffic: AnalyticsTraffic }>({
+  traffic: async ({ context }, use) => {
+    const traffic: AnalyticsTraffic = {
+      events: [],
+      requests: [],
+      referrers: [],
+      sdkChunks: [],
+      blocked: false,
+    };
+    // Let the installed SDK exercise its normal human capture path for synthetic tests.
+    await context.addInitScript(() => {
+      Object.defineProperty(navigator, "webdriver", { get: () => false });
+      Object.defineProperty(navigator, "userAgentData", {
+        get: () => ({ brands: [{ brand: "Chromium", version: "143" }] }),
+      });
+    });
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.hostname === "127.0.0.1") {
+        if (chunk.test(url.pathname)) {
+          traffic.sdkChunks.push(url.pathname);
+        }
+        await route.continue();
+        return;
+      }
+      if (!posthogHost.test(url.hostname)) {
+        await route.abort();
+        return;
+      }
+      const headers = await request.allHeaders();
+      const cors = {
+        "access-control-allow-origin": headers.origin ?? "*",
+        "access-control-allow-credentials": "true",
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-allow-headers": "content-type",
+      };
+      if (request.method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: cors });
+        return;
+      }
+      traffic.requests.push(url.href);
+      traffic.referrers.push(headers.referer ?? "");
+      expect(url.origin).toBe("https://eu.i.posthog.com");
+      expect(url.pathname).toBe("/e/");
+      expect(url.searchParams.get("beacon")).toBe("1");
+      expect(url.searchParams.get("ip")).toBe("0");
+      expect(request.method()).toBe("POST");
+      const payload = request.postDataJSON() as EventPayload;
+      expect(payload.properties.token).toBe(token);
+      traffic.events.push(payload);
+      if (traffic.blocked) {
+        await route.abort("blockedbyclient");
+      } else {
+        await route.fulfill({ json: { status: 1 }, headers: cors });
+      }
+    });
+    await use(traffic);
+  },
+});
+
+// Simulate the external app handoff while leaving the production event listener active.
+async function clickContact(page: Page, selector: string, value?: string) {
+  const link = page.locator(selector).first();
+  await expect(link).toBeVisible();
+  await link.evaluate((element, href) => {
+    if (href) {
+      element.setAttribute("href", href);
+    }
+    element.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  }, value);
+  await link.click();
+}
+
+const names = (traffic: AnalyticsTraffic) => traffic.events.map(({ event }) => event);
+
+test("before consent and after decline the SDK stays unloaded across visits", async ({
+  page,
+  traffic,
+}) => {
+  await page.goto("/");
+  await page.locator('[data-office-link="hero"]').click();
+  await expect(page).toHaveURL(/\/office$/);
+  await clickContact(page, '[data-office-track="office_email_click"]');
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  await clickContact(page, '[data-office-track="office_whatsapp_click"]');
+  await page.reload();
+  await expect(page.getByRole("button", { name: settings })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow analytics" })).toBeHidden();
+  await page.goto("/");
+  expect(traffic.requests).toEqual([]);
+  expect(traffic.sdkChunks).toEqual([]);
+  expect(await page.evaluate((key) => localStorage.getItem(key), consentKey)).toBe("declined");
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), sessionKey)).toBeNull();
+});
+
+test("consenting measures both funnels with a tab ID and only allowlisted outbound fields", async ({
+  page,
+  traffic,
+  baseURL,
+}) => {
+  await page.goto("/?utm_source=query-canary#fragment-canary", {
+    referer: new URL("/referrer-canary?query=private-canary", baseURL).href,
+  });
+  await page
+    .locator("#brief-form textarea")
+    .first()
+    .evaluate((field) => {
+      (field as HTMLTextAreaElement).value = "workflow-input-canary";
+    });
+  expect(traffic.requests).toEqual([]);
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
+
+  await page.locator('[data-office-link="hero"]').click();
+  await expect
+    .poll(() => names(traffic))
+    .toEqual(["office_promo_view", "office_promo_click", "office_detail_view"]);
+  await page.locator('[data-office-track="office_contact_start"]').click();
+  await clickContact(
+    page,
+    '[data-office-track="office_email_click"]',
+    "mailto:destination-canary@example.test?body=message-canary"
+  );
+  await clickContact(
+    page,
+    '[data-office-track="office_whatsapp_click"]',
+    "https://wa.me/0000000?text=whatsapp-canary"
+  );
+  await expect
+    .poll(() => names(traffic))
+    .toEqual([
+      "office_promo_view",
+      "office_promo_click",
+      "office_detail_view",
+      "office_contact_start",
+      "office_email_click",
+      "office_whatsapp_click",
+    ]);
+
+  const session = traffic.events[0].properties.distinct_id;
+  expect(session).toMatch(/^[a-f0-9-]{36}$/);
+  expect(new Set(traffic.events.map((event) => event.properties.distinct_id)).size).toBe(1);
+  for (const { properties } of traffic.events) {
+    expect(
+      Object.keys(properties).filter(
+        (key) =>
+          ![
+            "token",
+            "distinct_id",
+            "$geoip_disable",
+            "$process_person_profile",
+            "locale",
+            "placement",
+            "offer",
+          ].includes(key)
+      )
+    ).toEqual([]);
+    expect(properties).toMatchObject({
+      token,
+      distinct_id: session,
+      locale: "en",
+      $geoip_disable: true,
+      $process_person_profile: false,
+    });
+  }
+  expect(traffic.events[0].properties.placement).toBe("hero");
+  expect(traffic.events[2].properties.placement).toBe("page");
+  expect(
+    JSON.stringify({ events: traffic.events, urls: traffic.requests, referrers: traffic.referrers })
+  ).not.toContain("canary");
+  expect(await page.evaluate(() => document.cookie)).not.toContain("ph_");
+});
+
+test("a hero view waits until the consented visitor can actually see the promotion", async ({
+  page,
+  traffic,
+}) => {
+  await page.goto("/");
+  const hero = page.locator('[data-office-link="hero"]');
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
+  );
+  await expect(hero).not.toBeInViewport();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeTruthy();
+  expect(traffic.events).toEqual([]);
+  await hero.scrollIntoViewIfNeeded();
+  await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
+  );
+  await expect(hero).not.toBeInViewport();
+  await hero.scrollIntoViewIfNeeded();
+  expect(names(traffic)).toEqual(["office_promo_view"]);
+});
+
+test("direct Office visits wait until the page is in the foreground", async ({ page, traffic }) => {
+  await page.addInitScript(() => {
+    let visibility: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", { get: () => visibility });
+    document.addEventListener("test-set-foreground", () => {
+      visibility = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  });
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeTruthy();
+  expect(traffic.events).toEqual([]);
+  await page.evaluate(() => document.dispatchEvent(new Event("test-set-foreground")));
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view"]);
+});
+
+test("withdrawing during the lazy import prevents initialization and discards early actions", async ({
+  page,
+  traffic,
+}) => {
+  let release: (() => void) | undefined;
+  let pending = false;
+  await page.route(
+    chunk,
+    async (route: Route) => {
+      pending = true;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => pending).toBe(true);
+  await clickContact(page, '[data-office-track="office_email_click"]');
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  const finished = page.waitForResponse((response) => chunk.test(response.url()));
+  release?.();
+  await finished;
+  await clickContact(page, '[data-office-track="office_whatsapp_click"]');
+  expect(traffic.requests).toEqual([]);
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), sessionKey)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("button", { name: settings })).toBeVisible();
+  expect(traffic.requests).toEqual([]);
+});
+
+test("withdrawing across tabs clears analytics state across navigation and reloads", async ({
+  page,
+  context,
+  traffic,
+}) => {
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view"]);
+  const firstId = traffic.events[0].properties.distinct_id;
+  const other = await context.newPage();
+  await other.goto("/office");
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", "office_detail_view"]);
+  await page.evaluate(() => {
+    localStorage.setItem("corely-keep-test-choice", "preserved");
+    sessionStorage.setItem("corely-keep-test-draft", "preserved");
+  });
+  await other.getByRole("button", { name: settings }).click();
+  await other.getByRole("button", { name: "Decline analytics" }).click();
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeNull();
+  await clickContact(page, '[data-office-track="office_email_click"]');
+  await page.reload();
+  await page.goto("/?lang=en");
+  await page.locator('[data-office-link="hero"]').click();
+  await clickContact(page, '[data-office-track="office_whatsapp_click"]');
+  expect(names(traffic)).toEqual(["office_detail_view", "office_detail_view"]);
+  expect(await page.evaluate(() => localStorage.getItem("corely-keep-test-choice"))).toBe(
+    "preserved"
+  );
+  expect(await page.evaluate(() => sessionStorage.getItem("corely-keep-test-draft"))).toBe(
+    "preserved"
+  );
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => traffic.events.length).toBe(3);
+  expect(traffic.events[2].properties.distinct_id).not.toBe(firstId);
+});
+
+test("blocked ingestion does not retry and Office contact options remain usable", async ({
+  page,
+  traffic,
+}) => {
+  await page.clock.install();
+  traffic.blocked = true;
+  await page.goto("/office");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view"]);
+  const contact = page.locator('[data-office-track="office_contact_start"]');
+  await contact.click();
+  await expect(page).toHaveURL(/#contact$/);
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", "office_contact_start"]);
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  await page.clock.fastForward(30_000);
+  expect(names(traffic)).toEqual(["office_detail_view", "office_contact_start"]);
+  await expect(page.getByRole("link", { name: /WhatsApp/ }).first()).toBeVisible();
+});
+
+test("missing project key and pages without Office placement do not load the SDK", async ({
+  page,
+  traffic,
+}) => {
+  const offURL = process.env.LANDING_ANALYTICS_OFF_URL || "http://127.0.0.1:4181";
+  await page.goto(offURL + "/office");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator(".analytics-preferences")).toHaveCount(0);
+  await clickContact(page, '[data-office-track="office_email_click"]');
+  await page.goto("/privacy");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await page.goto("/vi/so-tay");
+  await expect(page.getByRole("button", { name: "Cài đặt phân tích" })).toBeVisible();
+  expect(traffic.requests).toEqual([]);
+  expect(traffic.sdkChunks).toEqual([]);
+});
+
+test("localized preference controls work with keyboard and fit a narrow viewport", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/vi/corely-office");
+  const decline = page.getByRole("button", { name: "Từ chối phân tích" });
+  const allow = page.getByRole("button", { name: "Cho phép phân tích" });
+  await expect(decline).toBeVisible();
+  await expect(allow).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await capture(page, "posthog-office-vi-phone.jpg");
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
+  );
+  await clickContact(page, 'footer [data-office-track="office_whatsapp_click"]');
+  await expect(decline).toBeVisible();
+  await decline.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Cài đặt phân tích" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Phân tích tùy chọn" })).toBeFocused();
+  await expect(decline).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Cài đặt phân tích" })).toBeFocused();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/?lang=de");
+  await page.getByRole("button", { name: "Analytics-Einstellungen" }).click();
+  await expect(page.getByRole("button", { name: "Analyse erlauben" })).toBeVisible();
+  await capture(page, "posthog-home-de-desktop.jpg");
+});
+
+async function capture(page: Page, filename: string) {
+  const directory = process.env.LANDING_POSTHOG_SCREENSHOTS_DIR;
+  if (directory) {
+    mkdirSync(directory, { recursive: true });
+    await page.screenshot({ path: path.join(directory, filename), quality: 85 });
+  }
+}

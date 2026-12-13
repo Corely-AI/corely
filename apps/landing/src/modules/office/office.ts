@@ -1,14 +1,20 @@
-import { startLandingAnalytics, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
+import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
 
 // The page is complete without this script. It only adds copying and measurement.
-const locale = document.body.dataset.officeLocale;
+const locale = document.body.dataset.officeLocale ?? "en";
 
-startLandingAnalytics({
-  autocapture: false,
-  capture_pageview: false,
-  disable_session_recording: true,
-});
-trackOfficeEvent("office_detail_view", { locale, placement: "page" });
+const updatePreferenceCopy = mountAnalyticsPreferences();
+if (updatePreferenceCopy && locale !== "en") {
+  void import("../home/home-language")
+    .then(({ loadHomeCopy }) => loadHomeCopy(locale))
+    .then(updatePreferenceCopy)
+    .catch(() => undefined);
+}
+const officePage = document.querySelector<HTMLElement>("main");
+if (officePage) {
+  observeOfficeView(officePage, "office_detail_view", () => ({ locale, placement: "page" }));
+}
 
 document.addEventListener("click", (event) => {
   const trigger =

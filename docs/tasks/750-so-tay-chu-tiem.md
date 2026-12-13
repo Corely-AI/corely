@@ -41,3 +41,14 @@ The Search Console follow-up was verified locally on the same branch. Landing li
 ## Release
 
 No schema migration is required. After integrating the change, verify the workspace's CMS public publishing settings and confirm the exact tag on a published Vietnamese post. Stage the landing release with `apps/landing/vercel.json` and verify the clean route, redirects, metadata, social card, and published feed on that deployment before promoting.
+
+## PostHog follow-up
+
+The PostHog changes are a separate commit after the Search Console work on the same draft branch. The [PostHog owner checklist](../../apps/landing/docs/office-posthog.md) covers EU project approval, privacy-copy review and dashboard funnels. Neither production configuration nor a real project was used for testing.
+
+Landing lint, typecheck, both builds, architecture checks, 13 offline SEO checks and 21 focused analytics and permalink unit tests passed. The Docker-hosted builds passed 36 landing browser tests and 9 analytics browser tests. Playwright intercepted all PostHog test requests and inspected the EU endpoint, beacon transport and payloads, including canary data. The local browser checks covered consent, decline, missing configuration, blocked ingestion, foreground-only views, withdrawal during SDK loading, cross-tab withdrawal, reload and accessible localized controls. At 390 px, the footer WhatsApp link remained usable before a decision.
+
+- [Vietnamese Office consent options at 390 × 844](750-assets/posthog-office-vi-phone.jpg)
+- [German homepage preferences reopened at 1366 × 768](750-assets/posthog-home-de-desktop.jpg)
+
+The full workspace unit run recorded 2,531 passes, 7 skips and the same five failures previously reproduced on `development` in support reply drafting, AI receipt reading and vendor bill reading.

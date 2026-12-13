@@ -1,3 +1,4 @@
+import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
 import { setupHandbookFeed } from "./handbook-feed";
 
 const euro = new Intl.NumberFormat("vi-VN", {
@@ -162,3 +163,11 @@ setupQuoteComparison();
 setupMonthlyChecklist();
 setupTemplates();
 setupHandbookFeed();
+
+const updatePreferenceCopy = mountAnalyticsPreferences();
+if (updatePreferenceCopy) {
+  void import("../home/home-language")
+    .then(({ loadHomeCopy }) => loadHomeCopy("vi"))
+    .then(updatePreferenceCopy)
+    .catch(() => undefined);
+}

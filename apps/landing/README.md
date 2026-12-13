@@ -29,7 +29,7 @@ The URL decides the page language; a saved homepage language is ignored. All thr
 
 **Pricing gate.** `pricingApproved: false` keeps numeric prices, document limits and `Offer` structured data out of the HTML, metadata and share images. The pages show “Request pilot pricing”. Publish prices only after the service owner approves price, VAT wording, scope and availability.
 
-**Analytics.** With `VITE_POSTHOG_KEY`, `src/shared/lib/landing-analytics.ts` sends `office_promo_view`, `office_promo_click`, `office_detail_view`, `office_contact_start`, `office_email_click` and `office_whatsapp_click` with allowlisted `locale`, `placement` and `offer` only, and strips query strings from their URLs. `office_inquiry_accepted` is reserved for a future server-accepted form. Email and WhatsApp clicks are not inquiries.
+**Analytics.** Optional Office measurement requires visitor consent and an explicitly approved EU project. See the [PostHog owner checklist and review procedure](docs/office-posthog.md) for the event contract, local testing and dashboard setup.
 
 **Preview checks.** Build, serve with `vite preview` and run `tests/landing-corely-office.spec.ts` from `apps/e2e` with `BASE_URL` pointing at the preview. On the deployed preview also confirm direct loads and refreshes of the three clean URLs, one-hop redirects of the trailing-slash and `.html` variants, the share-image responses and the Vietnamese Facebook link preview.
 
