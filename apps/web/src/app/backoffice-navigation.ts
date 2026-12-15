@@ -14,6 +14,7 @@ import { isLegacyInvoiceEntry } from "./router/legacy-invoice-observation";
 const appRoutes = {
   "ai-copilot": ["/assistant/*", "/copilot"],
   booking: ["/booking/*", "/openbuk/app/*"],
+  budgets: ["/budgets/*"],
   catalog: ["/catalog/*"],
   "cash-management": ["/cash/*", "/cash-registers/*"],
   classes: [
