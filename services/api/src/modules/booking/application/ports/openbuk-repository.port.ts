@@ -48,6 +48,11 @@ export interface OpenBukRepositoryPort {
     tx?: TransactionContext,
     selection?: OpenBukSelection
   ): Promise<OpenBukStudio | null>;
+  appointmentRoster(
+    scope: StudioScope,
+    current: OpenBukSelection,
+    tx?: TransactionContext
+  ): Promise<{ original: OpenBukStudio; eligible: OpenBukStudio[] } | null>;
   studioSettings(scope: StudioScope): Promise<OpenBukStudio | null>;
   publicCatalog(
     scope: StudioScope
@@ -84,6 +89,12 @@ export interface OpenBukRepositoryPort {
     scope: StudioScope,
     key: string,
     record: BookingReceiptRecord,
+    tx: TransactionContext
+  ): Promise<void>;
+  updateAppointmentStaff(
+    scope: StudioScope,
+    bookingId: string,
+    staffName: string,
     tx: TransactionContext
   ): Promise<void>;
   snapshot(

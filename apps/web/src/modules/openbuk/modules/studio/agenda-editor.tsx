@@ -4,12 +4,14 @@ import type { OpenBukAppointment, OpenBukReplacement } from "@corely/contracts";
 import { api } from "../../shared/api";
 import { useLanguage } from "../../shared/i18n";
 import { Field, Loading, time } from "../../shared/ui";
+import { CoverageEditor } from "./coverage-editor";
 import { agendaCommand, agendaErrorStatus, useAgenda } from "./agenda-client";
 
 type Selection = { serviceId: string; staffId: string };
 export type AgendaAction =
   | { kind: "create"; day: string; selection: Selection }
   | { kind: "move"; appointment: OpenBukAppointment }
+  | { kind: "cover"; appointment: OpenBukAppointment }
   | { kind: "cancel"; appointment: OpenBukAppointment };
 
 type EditorProps = {
@@ -21,6 +23,9 @@ type EditorProps = {
 };
 
 export function AgendaEditor(props: EditorProps) {
+  if (props.action.kind === "cover") {
+    return <CoverageEditor {...props} appointment={props.action.appointment} />;
+  }
   if (props.action.kind === "cancel") {
     return <CancelEditor {...props} appointment={props.action.appointment} />;
   }
@@ -71,6 +76,7 @@ function CancelEditor({
       await agendaCommand(workspaceId, "agenda/cancellations", {
         bookingId: appointment.id,
         version: appointment.version,
+        absenceVersion: appointment.absenceVersion,
       });
       onClose(true);
     } catch (failure) {
@@ -89,7 +95,8 @@ function CancelEditor({
       <h2 id="agenda-cancel-title">{t("agendaCancel")}</h2>
       <p>
         <strong>{appointment.customerName || appointment.reference}</strong> ·{" "}
-        {time(appointment.startAt, timezone, locale)} · {appointment.serviceName}
+        {localDate(appointment.startAt, timezone)} · {time(appointment.startAt, timezone, locale)} ·{" "}
+        {appointment.serviceName} · {appointment.staffName}
       </p>
       <p>{t("agendaCancelWarning")}</p>
       {error && (
@@ -178,7 +185,7 @@ function SlotEditor({
         const result = await agendaCommand<OpenBukReplacement>(
           workspaceId,
           "booking-changes/preview",
-          { bookingId: appointment.id, startAt: start }
+          { bookingId: appointment.id, startAt: start, absenceVersion: appointment.absenceVersion }
         );
         if (result.version !== appointment.version) {
           stale();

@@ -1,8 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService, PrismaExtKvAdapter, getPrismaClient } from "@corely/data";
 import {
-  OpenBukReceiptSchema,
-  OpenBukLocaleSchema,
   OpenBukStudioSchema,
   OpenBukSetupDraftSchema,
   type OpenBukSetupDraft,
@@ -16,7 +14,6 @@ import {
 import type { TransactionContext } from "@corely/kernel";
 
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import type {
   OpenBukRepositoryPort,
   StudioScope,
@@ -35,12 +32,14 @@ import {
   writePrimaryStudioRecords,
   writeTeamRecords,
 } from "./openbuk-team-records";
-import { listStudioAppointments, settingsKey, snapshotKey } from "./openbuk-appointment-records";
-
-const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
-  locale: OpenBukLocaleSchema.optional(),
-  confirmationEmailRequested: z.literal(true).optional(),
-});
+import {
+  ConfirmationSnapshotSchema,
+  createStudioAppointment,
+  operationalAppointments,
+  listStudioAppointments,
+  settingsKey,
+  snapshotKey,
+} from "./openbuk-appointment-records";
 
 @Injectable()
 export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
@@ -156,6 +155,21 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
       return this.selection(roster, selection);
     }
     return this.catalog(roster)?.studio ?? null;
+  }
+
+  async appointmentRoster(scope: StudioScope, current: OpenBukSelection, tx?: TransactionContext) {
+    const roster = await this.roster(scope, tx);
+    // An existing assignment survives archival or removal from a service.
+    const original = roster && this.selection(roster, current, true);
+    if (!roster || !original) {
+      return null;
+    }
+    const { serviceId } = current;
+    const ids = roster.services.find((service) => service.id === serviceId)?.staffIds ?? [];
+    const eligible = ids
+      .map((staffId) => this.selection(roster, { serviceId, staffId }))
+      .filter((pair) => pair !== null);
+    return { original, eligible };
   }
 
   async studioSettings(scope: StudioScope) {
@@ -429,58 +443,21 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
     createdByUserId?: string,
     confirmationEmailRequested?: boolean
   ) {
-    const id = randomUUID();
-    await getPrismaClient(this.prisma, tx).booking.create({
-      data: {
-        id,
-        ...scope,
-        status: "CONFIRMED",
-        startAt: receipt.startAt,
-        endAt: receipt.endAt,
-        referenceNumber: receipt.reference,
-        serviceOfferingId: studio.serviceId,
-        bookedByName: input.customer.name,
-        bookedByEmail: input.customer.email,
-        createdByUserId,
-        allocations: {
-          create: {
-            tenantId: scope.tenantId,
-            resourceId: studio.staffId,
-            role: "PRIMARY",
-            startAt: new Date(Date.parse(receipt.startAt) - studio.bufferBeforeMinutes * 60000),
-            endAt: new Date(Date.parse(receipt.endAt) + studio.bufferAfterMinutes * 60000),
-          },
-        },
-      },
-    });
-    await this.kv.set(
-      {
-        ...snapshotKey(scope, id),
-        value: {
-          ...receipt,
-          locale: input.locale ?? studio.locale,
-          ...(!createdByUserId && confirmationEmailRequested
-            ? { confirmationEmailRequested: true }
-            : {}),
-        },
-      },
-      tx
+    return createStudioAppointment(
+      this.prisma,
+      this.kv,
+      scope,
+      studio,
+      input,
+      receipt,
+      tx,
+      createdByUserId,
+      confirmationEmailRequested
     );
-    return id;
   }
 
   async operationalAppointments(scope: StudioScope, from: Date, to: Date) {
-    return this.prisma.booking.findMany({
-      where: { ...scope, startAt: { gte: from, lt: to } },
-      select: {
-        id: true,
-        status: true,
-        startAt: true,
-        endAt: true,
-        allocations: { select: { resourceId: true, startAt: true, endAt: true } },
-      },
-      orderBy: [{ startAt: "asc" }, { id: "asc" }],
-    });
+    return operationalAppointments(this.prisma, scope, from, to);
   }
 
   async appointments(scope: StudioScope, day: string, options?: { snapshottedOnly: boolean }) {
@@ -489,6 +466,23 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
       return [];
     }
     return listStudioAppointments(this.prisma, this.kv, scope, studio, day, options);
+  }
+
+  // Keep the guest management view and agenda in sync. The original checkout
+  // receipt is a separate immutable idempotency record.
+  async updateAppointmentStaff(
+    scope: StudioScope,
+    bookingId: string,
+    staffName: string,
+    tx: TransactionContext
+  ) {
+    const snapshot = await this.snapshot(scope, bookingId, tx);
+    if (snapshot) {
+      await this.kv.set(
+        { ...snapshotKey(scope, bookingId), value: { ...snapshot, staffName } },
+        tx
+      );
+    }
   }
 
   async snapshot(scope: StudioScope, bookingId: string, tx?: TransactionContext) {

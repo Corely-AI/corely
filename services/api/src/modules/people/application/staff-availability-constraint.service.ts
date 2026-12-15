@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { absenceBlocks, subtractAbsences } from "../domain/staff-absence";
 import { STAFF_ABSENCE_REPOSITORY, type StaffAbsenceRepository } from "./ports/staff-absence.port";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
@@ -17,6 +18,51 @@ export class StaffAvailabilityConstraintService {
     @Inject(STAFF_AVAILABILITY_REPOSITORY) private readonly schedules: StaffAvailabilityRepository,
     @Inject(STAFF_ABSENCE_REPOSITORY) private readonly absences: StaffAbsenceRepository
   ) {}
+  // A neutral change token binds a review to the current overlapping revisions.
+  // Never send absence identifiers or personnel fields to Booking.
+  async absenceVersions(
+    scope: StaffLinkScope,
+    visits: readonly { id: string; resourceId: string; startAt: string; endAt: string }[],
+    tx?: TransactionContext
+  ) {
+    const versions = new Map<string, string>();
+    if (!visits.length) {
+      return versions;
+    }
+    const profiles = await this.staff.list(scope, tx);
+    for (const resourceId of new Set(visits.map((v) => v.resourceId))) {
+      const linked = profiles.filter((profile) => profile.resourceId === resourceId);
+      if (linked.length !== 1) {
+        continue;
+      }
+      const records = await this.absences.list(scope, linked[0].id, tx);
+      const blocks = records.flatMap((record) =>
+        absenceBlocks([record]).map((block) => ({
+          ...block,
+          revision: record.id + ":" + record.revisions[record.revisions.length - 1].version,
+        }))
+      );
+      for (const visit of visits) {
+        if (visit.resourceId !== resourceId) {
+          continue;
+        }
+        const overlaps = blocks
+          .filter((block) => block.startAt < visit.endAt && visit.startAt < block.endAt)
+          .map((block) => block.revision)
+          .sort();
+        if (overlaps.length) {
+          versions.set(
+            visit.id,
+            createHash("sha256")
+              .update(JSON.stringify([visit.id, resourceId, overlaps]))
+              .digest("hex")
+          );
+        }
+      }
+    }
+    return versions;
+  }
+
   async windows(
     scope: StaffLinkScope,
     resourceId: string,

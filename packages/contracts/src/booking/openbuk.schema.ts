@@ -257,8 +257,10 @@ export const OpenBukManageDetailsSchema = OpenBukSlotSchema.extend({
   canMove: z.boolean(),
 });
 export type OpenBukManageDetails = z.infer<typeof OpenBukManageDetailsSchema>;
+const AbsenceVersionSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const OpenBukAppointmentSchema = OpenBukReceiptSchema.extend({
   id: z.string(),
+  absenceVersion: AbsenceVersionSchema.optional(),
   customerName: z.string(),
   status: z.string(),
   version: z.string().datetime().optional(),
@@ -294,13 +296,23 @@ export const OpenBukAgendaSchema = z.object({
 export type OpenBukAgenda = z.infer<typeof OpenBukAgendaSchema>;
 
 export const OpenBukManagerCancelSchema = z
-  .object({ bookingId: OpenBukIdSchema, version: z.string().datetime() })
+  .object({
+    bookingId: OpenBukIdSchema,
+    version: z.string().datetime(),
+    absenceVersion: AbsenceVersionSchema.optional(),
+  })
   .strict();
 export type OpenBukManagerCancel = z.infer<typeof OpenBukManagerCancelSchema>;
+
+export const OpenBukCoverageQuerySchema = OpenBukManagerCancelSchema.extend({
+  absenceVersion: AbsenceVersionSchema,
+}).strict();
+export type OpenBukCoverageQuery = z.infer<typeof OpenBukCoverageQuerySchema>;
 
 export const OpenBukReplacementInputSchema = z
   .object({
     bookingId: z.string().uuid(),
+    absenceVersion: AbsenceVersionSchema.optional(),
     startAt: z.string().datetime({ offset: true }),
   })
   .strict();
@@ -316,6 +328,7 @@ export const OpenBukReplacementSchema = z
     reference: z.string(),
     version: z.string().datetime(),
     timezone: z.string(),
+    absenceVersion: AbsenceVersionSchema.optional(),
     current: OpenBukReplacementTimeSchema,
     replacement: OpenBukReplacementTimeSchema,
   })

@@ -27,6 +27,11 @@ export const BOOKING_STAFF_SCHEDULE = Symbol("BOOKING_STAFF_SCHEDULE");
  * published schedule when it constrains Booking). `null` for resources no staff profile links.
  */
 export interface StaffWindowsPort {
+  absenceVersions?(
+    scope: StaffLinkScope,
+    visits: readonly { id: string; resourceId: string; startAt: string; endAt: string }[],
+    tx?: TransactionContext
+  ): Promise<Map<string, string>>;
   windows(
     scope: StaffLinkScope,
     resourceId: string,

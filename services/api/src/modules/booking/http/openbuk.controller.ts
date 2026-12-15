@@ -24,6 +24,7 @@ import {
   OpenBukAgendaQuerySchema,
   OpenBukManagerBookSchema,
   OpenBukManagerCancelSchema,
+  OpenBukCoverageQuerySchema,
 } from "@corely/contracts";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import { buildUseCaseContext, resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
@@ -89,6 +90,11 @@ export class OpenBukAdminController {
   @Header("Cache-Control", "no-store")
   agenda(@Query() query: Record<string, unknown>, @Req() req: Request) {
     return this.app.agenda(OpenBukAgendaQuerySchema.parse(query), buildUseCaseContext(req));
+  }
+  @Post("agenda/coverage")
+  @Header("Cache-Control", "no-store")
+  coverage(@Body() body: unknown, @Req() req: Request) {
+    return this.changes.coverage(OpenBukCoverageQuerySchema.parse(body), buildUseCaseContext(req));
   }
   @Post("agenda/bookings")
   @Header("Cache-Control", "no-store")

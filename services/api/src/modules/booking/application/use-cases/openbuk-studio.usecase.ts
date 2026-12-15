@@ -1,3 +1,4 @@
+import { defaultService, markAbsenceConflicts } from "./openbuk-agenda";
 import {
   BadRequestException,
   ConflictException,
@@ -24,6 +25,7 @@ import {
   OpenBukSetupDraftSchema,
   OpenBukTeamUpdateSchema,
   type OpenBukSetupDraft,
+  type OpenBukStudio,
   type OpenBukSetup,
   type OpenBukBook,
   type OpenBukPublicBookResponse,
@@ -232,6 +234,15 @@ export class OpenBukStudioUseCase {
         message: "Booking:ServiceUnavailable",
       });
     }
+    return this.studioSlots(scope, studio, day, tx, excludeBookingId);
+  }
+  private async studioSlots(
+    scope: StudioScope,
+    studio: OpenBukStudio,
+    day: string,
+    tx?: TransactionContext,
+    excludeBookingId?: string
+  ) {
     const midnight = Date.parse(`${day}T00:00:00Z`);
     const now = this.clock.now();
     const busy = await this.repo.occupied(
@@ -254,16 +265,15 @@ export class OpenBukStudioUseCase {
   }
   async replacementSlot(
     scope: StudioScope,
-    timezone: string,
+    studio: OpenBukStudio,
     bookingId: string,
     startAt: Date,
-    tx?: TransactionContext,
-    selection?: OpenBukSelection
+    tx?: TransactionContext
   ) {
-    const { slots } = await this.bookingSlots(
+    const { slots } = await this.studioSlots(
       scope,
-      studioDate(startAt, timezone),
-      selection,
+      studio,
+      studioDate(startAt, studio.timezone),
       tx,
       bookingId
     );
@@ -439,7 +449,7 @@ export class OpenBukStudioUseCase {
     if (!settings) {
       throw new NotFoundException("Studio not found");
     }
-    const services = catalog?.services ?? (catalog ? [this.defaultService(catalog.studio)] : []);
+    const services = catalog?.services ?? (catalog ? [defaultService(catalog.studio)] : []);
     const service = services.find(({ serviceId }) => serviceId === query.serviceId) ?? services[0];
     const staff =
       service?.staff.find(({ staffId }) => staffId === query.staffId) ?? service?.staff[0];
@@ -452,34 +462,25 @@ export class OpenBukStudioUseCase {
         return this.agendaDay(scope, day, selection);
       })
     );
+    await markAbsenceConflicts(
+      scope,
+      days.flatMap((day) => day.appointments),
+      this.staffAvailability,
+      this.clock.now()
+    );
     return { timezone: settings.timezone, services, selection, days };
   }
 
-  private defaultService(
-    studio: NonNullable<Awaited<ReturnType<OpenBukRepositoryPort["studio"]>>>
+  async assertAbsence(
+    scope: StudioScope,
+    visit: { id: string; resourceId: string; startAt: string; endAt: string },
+    version: string,
+    tx?: TransactionContext
   ) {
-    const {
-      serviceId,
-      serviceName,
-      durationMinutes,
-      priceCents,
-      currency,
-      bufferBeforeMinutes,
-      bufferAfterMinutes,
-      staffId,
-      staffName,
-      timezone,
-    } = studio;
-    return {
-      serviceId,
-      serviceName,
-      durationMinutes,
-      priceCents,
-      currency,
-      bufferBeforeMinutes,
-      bufferAfterMinutes,
-      staff: [{ staffId, staffName, timezone }],
-    };
+    const current = await this.staffAvailability.absenceVersions?.(scope, [visit], tx);
+    if (current?.get(visit.id) !== version) {
+      throw new ConflictException("Booking:ReviewStale");
+    }
   }
 
   private async agendaDay(scope: StudioScope, day: string, selection: OpenBukSelection | null) {

@@ -52,6 +52,25 @@
   .agenda-appointment {
     flex-wrap: wrap;
   }
+  .agenda-appointment[data-review="pending"] {
+    background: #fff9eb;
+    border-inline-start: 4px solid #c47b13;
+  }
+  .agenda-conflict {
+    display: block;
+    font-size: 0.875rem;
+    color: #854509;
+  }
+  .coverage-editor .field {
+    max-width: 26rem;
+    margin: 0;
+  }
+  .coverage-preview {
+    padding: 12px;
+    background: #eef6e9;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+  }
   .agenda-row-actions {
     margin-left: auto;
   }

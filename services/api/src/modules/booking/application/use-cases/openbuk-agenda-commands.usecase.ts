@@ -16,7 +16,8 @@ type MoveResult = Awaited<ReturnType<OpenBukAppointmentChangeUseCase["applyRevie
 @Injectable()
 export class OpenBukAgendaCommandsUseCase {
   constructor(
-    private readonly authorize: AuthorizeWorkspaceUseCase,
+    @Inject(AuthorizeWorkspaceUseCase)
+    private readonly authorize: Pick<AuthorizeWorkspaceUseCase, "execute">,
     private readonly changes: OpenBukAppointmentChangeUseCase,
     private readonly cancelBooking: CancelBookingUseCase,
     @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepositoryPort,
@@ -61,6 +62,13 @@ export class OpenBukAgendaCommandsUseCase {
     const manager = this.manager(ctx);
     return this.uow.withinTransaction(async (tx) => {
       await this.authorize.execute(manager, tx);
+      if (input.absenceVersion) {
+        await this.changes.assertCancellation(
+          { ...input, absenceVersion: input.absenceVersion },
+          ctx,
+          tx
+        );
+      }
       const booking = await this.cancelBooking.executeInTransaction(
         { bookingId: input.bookingId, expectedVersion: input.version },
         ctx,

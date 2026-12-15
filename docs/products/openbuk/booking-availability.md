@@ -64,6 +64,40 @@ version and the selected time. If the time is taken, the form reloads the
 available options and preserves the draft. Cancellation requires a separate
 confirmation and releases the time while preserving the appointment record.
 
+## Cover during a staff absence
+
+Record the approved absence in [People](../../backend/people-absences.md).
+The day and week agenda marks future confirmed single-staff appointments
+that overlap the absence. An appointment ending exactly at its start stays
+unmarked. The booking keeps its confirmed status while it needs review.
+The agenda receives an opaque version for each conflict. It never receives
+the reason or notes.
+
+1. Choose **Find cover** on an affected appointment. The preview lists active
+   team members eligible for the service who can take the original time,
+   including both buffers. It makes no reservation. You can still find cover
+   if the original team member has been archived or removed from the service.
+   The studio's minimum notice applies to new bookings and time changes.
+   It does not apply when only the staff member changes.
+2. Check the original and proposed staff member and confirm the change.
+   Booking retains the appointment ID, guest, service and time. The agenda
+   and guest management view reflect the new staff member. The original
+   checkout receipt remains a record of the initial booking.
+3. If nobody can cover, go back to review a move with the original team
+   member or explicitly confirm cancellation. Closing review changes nothing.
+   There is no bulk action or new customer communication.
+
+The manager-only `POST /openbuk/agenda/coverage` uses the agenda booking ID,
+booking version and absence version. The reviewed change and cancellation
+commands recheck the conflict while holding the booking and resource locks.
+A changed or withdrawn absence invalidates pending decisions. A new booking
+or hold can take a proposed slot before confirmation. Refresh the agenda
+and review the remaining choices after a conflict.
+
+A manager can finish a pending cancellation after the appointment starts.
+The booking and absence versions must still match. Retrying a completed
+cancellation returns the saved status without repeating the audit or event.
+
 ## Guest management
 
 Guests who confirm through the public OpenBuk page can save a private link to

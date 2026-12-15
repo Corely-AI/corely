@@ -40,7 +40,9 @@ export class RescheduleBookingUseCase {
   async executeInTransaction(
     input: RescheduleBookingInput,
     ctx: UseCaseContext,
-    tx: TransactionContext
+    tx: TransactionContext,
+    // Internal only. The reviewed studio workflow validates service eligibility.
+    cover?: { from: string; to: string }
   ) {
     const { tenantId } = ctx;
     const { bookingId, startAt, endAt, idempotencyKey } = input;
@@ -54,9 +56,18 @@ export class RescheduleBookingUseCase {
       throw new NotFoundException("Booking not found");
     }
 
+    if (
+      cover &&
+      (booking.allocations.length !== 1 ||
+        booking.allocations[0].resourceId !== cover.from ||
+        booking.startAt.getTime() !== startAt.getTime() ||
+        booking.endAt.getTime() !== endAt.getTime())
+    ) {
+      throw new ConflictException("Booking:ReviewStale");
+    }
     const action = `booking.reschedule:${bookingId}`;
     const fingerprint = createHash("sha256")
-      .update(JSON.stringify([startAt, endAt, input.notes ?? null]))
+      .update(JSON.stringify([startAt, endAt, input.notes ?? null, ...(cover ? [cover] : [])]))
       .digest("hex");
     if (idempotencyKey) {
       const receipt = await this.bookingRepo.mutationReceipt(
@@ -86,7 +97,7 @@ export class RescheduleBookingUseCase {
         this.idGenerator.newId(),
         tenantId,
         bookingId,
-        allocation.resourceId,
+        cover?.to ?? allocation.resourceId,
         allocation.role,
         new Date(startAt.getTime() - before),
         new Date(endAt.getTime() + after),
@@ -113,7 +124,7 @@ export class RescheduleBookingUseCase {
         action: "booking.rescheduled",
         entityType: "Booking",
         entityId: bookingId,
-        metadata: { workspaceId: booking.workspaceId, startAt, endAt },
+        metadata: { workspaceId: booking.workspaceId, startAt, endAt, ...(cover && { cover }) },
       },
       tx
     );
@@ -121,7 +132,13 @@ export class RescheduleBookingUseCase {
       {
         tenantId,
         eventType: "booking.rescheduled",
-        payload: { bookingId, workspaceId: booking.workspaceId, startAt, endAt },
+        payload: {
+          bookingId,
+          workspaceId: booking.workspaceId,
+          startAt,
+          endAt,
+          ...(cover && { cover }),
+        },
       },
       tx
     );

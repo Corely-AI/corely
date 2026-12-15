@@ -85,6 +85,18 @@
   .appointment {
     @apply border-t border-border py-3;
   }
+  .agenda-appointment[data-review="pending"] {
+    @apply rounded-md border-l-4 border-l-amber-500 bg-amber-50 px-3 dark:bg-amber-950/30;
+  }
+  .agenda-conflict {
+    @apply block text-sm font-semibold text-amber-900 dark:text-amber-200;
+  }
+  .coverage-editor .field {
+    @apply max-w-md;
+  }
+  .coverage-preview {
+    @apply rounded-lg bg-muted p-3 text-sm break-words;
+  }
   .appointment-time {
     @apply grid text-sm;
   }
