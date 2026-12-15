@@ -54,6 +54,7 @@ import { PeopleModule } from "./modules/people/people.module";
 import { OperationalRequestsModule } from "./modules/requests/requests.module";
 import { ShiftsModule } from "./modules/shifts/shifts.module";
 import { AssetsFollowUpModule } from "./modules/assets/assets-follow-up.module";
+import { BudgetsModule } from "./modules/budgets/budgets.module";
 import { TimeModule } from "./modules/time/time.module";
 import { PortalModule } from "./modules/portal/portal.module";
 import { CashManagementModule } from "./modules/cash-management/cash-management.module";
@@ -141,6 +142,7 @@ import { SignModule } from "./modules/sign/sign.module";
     ShiftsModule,
     TimeModule,
     AssetsFollowUpModule,
+    BudgetsModule,
     KnowledgeModule,
     CoachingEngagementsModule,
     RestaurantModule,

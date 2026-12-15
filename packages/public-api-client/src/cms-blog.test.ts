@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createPublicApiClient } from "./core";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it.each([
   ["überblick", "/posts/%C3%BCberblick"],
@@ -37,3 +40,28 @@ it.each([
     expect.objectContaining({ credentials: "omit", method: "GET" })
   );
 });
+
+it.each([true, false])(
+  "preserves the caller's retry budget when cancellation is %s",
+  async (cancellable) => {
+    vi.useFakeTimers();
+    const emptyList = {
+      items: [],
+      pageInfo: { page: 1, pageSize: 20, total: 0, hasNextPage: false },
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({}, { status: 429, headers: { "Retry-After": "120" } }))
+      .mockResolvedValueOnce(Response.json(emptyList));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = createPublicApiClient({ baseUrl: "https://api.corely.one" });
+    const signal = cancellable ? new AbortController().signal : undefined;
+    const request = api.listBlogPosts({ signal });
+    const assertion = cancellable
+      ? expect(request).rejects.toMatchObject({ status: 429 })
+      : expect(request).resolves.toEqual(emptyList);
+
+    await Promise.all([assertion, vi.runAllTimersAsync()]);
+    expect(fetchMock).toHaveBeenCalledTimes(cancellable ? 1 : 2);
+  }
+);

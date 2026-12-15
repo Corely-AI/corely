@@ -311,5 +311,10 @@
   "Explore CRM": "CRM’yi keşfedin",
   "Monthly paperwork help in Vietnamese for business owners in Germany.": "Almanya’daki işletme sahiplerine Vietnamca aylık evrak desteği.",
   "Paperwork help in Vietnamese.": "Vietnamca evrak desteği.",
-  "See how it works": "Nasıl işlediğini görün (İngilizce)"
+  "See how it works": "Nasıl işlediğini görün (İngilizce)",
+  "Analytics preferences": "Analitik tercihleri",
+  "Optional analytics": "İsteğe bağlı analitik",
+  "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime.": "İzin verirseniz Corely, Corely Office görüntülemelerini ve bağlantı tıklamalarını ölçmek için PostHog EU kullanır. Her iki durumda da siteyi kullanabilir ve tercihinizi istediğiniz zaman değiştirebilirsiniz.",
+  "Decline analytics": "Analitiği reddet",
+  "Allow analytics": "Analitiğe izin ver"
 }

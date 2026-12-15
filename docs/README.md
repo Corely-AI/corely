@@ -34,6 +34,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 - [Pilot booking decision](./products/corely/pilot-booking-decision.md) — OpenBuk replacement, staff surface and cutover gates
 - [Pilot research protocol](./products/corely/pilot-research-protocol.md) — hypotheses, baseline measures and evidence handling
 - [Conditional P2 promotion criteria](./products/corely/p2-promotion-criteria.md) — eight epic-specific evidence checklists; no implementation commitment
+- [Budgets spend-source discovery](./tasks/361-budget-spend-basis.md) — proposed supplier-bill basis and reconciliation example
 - [P1/P2 backlog package](./products/corely/p1-p2-backlog/README.md) — issue specifications and live project reconciliation
 - [P1/P2 capability reuse inventory](./products/corely/p1-p2-backlog/capability-reuse-inventory.md) — current owners, evidence and residual gaps for all 68 features
 - [Repository alignment and discrepancies](./products/corely/repository-alignment.md)
@@ -92,6 +93,7 @@ Backend specific documentation.
 
 - [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
 - [Vendor bill review and settlement](./backend/vendor-bill-review.md) — review policies, outstanding balances, and external schedule evidence
+- [Budget plans](./tasks/362-budget-plans.md), [Purchasing spend projection](./tasks/363-budget-source.md), and [advisory variance](./tasks/364-budget-variance.md)
 - [Vendor bill accountant export](./backend/vendor-bill-accountant-export.md) — original files, batch replay, and linked adjustments
 - [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, supplier submission, and vendor bill drafts
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
@@ -142,9 +144,11 @@ Frontend guidelines and specific docs.
 
 - [CRM marketing page](./tasks/656-crm-website-introduction.md) — route, product screenshots, responsive checks and implementation evidence.
 - [Corely Office service pages](./tasks/723-corely-office-landing.md) — homepage announcement, Vietnamese/German/English pages, contact mode, SEO and evidence.
+- [Vietnamese shop owner's handbook](./tasks/750-so-tay-chu-tiem.md) — adviser tools, monthly checklist, CMS feed and review evidence.
 
 - [Brand](./frontend/BRAND.md)
 - [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, and routing
+- [Corely.one Search Console](../apps/landing/docs/google-search-console.md) — DNS ownership, sitemap checks and search reporting
 - [Menu](./menu/)
 - [CRUD and operational entry-point standard](./frontend/crud-ui-standard.md)
 - [Skeleton loading for new features](./frontend/crud-ui-standard.md#skeleton-loading-for-new-features)

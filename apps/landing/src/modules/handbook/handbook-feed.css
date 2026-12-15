@@ -1,0 +1,45 @@
+.handbook-feed {
+  margin-top: 28px;
+}
+
+.handbook-feed a {
+  display: block;
+}
+
+.handbook-feed a span {
+  display: block;
+  font-size: 1.03rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.handbook-feed time {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.handbook-feed-card {
+  height: 100%;
+  overflow-wrap: anywhere;
+}
+
+.handbook-feed-grid[aria-hidden="true"] .handbook-feed-card {
+  min-height: 110px;
+  background: var(--line);
+  animation: handbook-pulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes handbook-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .handbook-feed-grid[aria-hidden="true"] .handbook-feed-card {
+    animation: none;
+  }
+}

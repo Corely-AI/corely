@@ -29,7 +29,7 @@ The URL decides the page language; a saved homepage language is ignored. All thr
 
 **Pricing gate.** `pricingApproved: false` keeps numeric prices, document limits and `Offer` structured data out of the HTML, metadata and share images. The pages show “Request pilot pricing”. Publish prices only after the service owner approves price, VAT wording, scope and availability.
 
-**Analytics.** With `VITE_POSTHOG_KEY`, `src/shared/lib/landing-analytics.ts` sends `office_promo_view`, `office_promo_click`, `office_detail_view`, `office_contact_start`, `office_email_click` and `office_whatsapp_click` with allowlisted `locale`, `placement` and `offer` only, and strips query strings from their URLs. `office_inquiry_accepted` is reserved for a future server-accepted form. Email and WhatsApp clicks are not inquiries.
+**Analytics.** Optional Office measurement requires visitor consent and an explicitly approved EU project. See the [PostHog owner checklist and review procedure](docs/office-posthog.md) for the event contract, local testing and dashboard setup.
 
 **Preview checks.** Build, serve with `vite preview` and run `tests/landing-corely-office.spec.ts` from `apps/e2e` with `BASE_URL` pointing at the preview. On the deployed preview also confirm direct loads and refreshes of the three clean URLs, one-hop redirects of the trailing-slash and `.html` variants, the share-image responses and the Vietnamese Facebook link preview.
 
@@ -44,6 +44,14 @@ Writers manage articles in **CMS → Posts** in Backoffice. Both `/blog` and `/b
 For production, stage and verify the direct blog URLs using the landing Vercel config as described in the [landing release record](../../docs/tasks/579-release-corely-landing.md). Confirm both CMS list and detail requests succeed anonymously before promoting the landing build.
 
 The previous freelancer invoicing guide URL temporarily redirects to `/blog/time-tracking-and-invoicing-for-freelancers`. Verify that the published destination is readable before promotion. Keep the redirect temporary until the live permalink and its rollback path have been checked.
+
+## Vietnamese shop owner's handbook
+
+`/vi/so-tay` serves Vietnamese HTML with the adviser guide, verified launch update and German templates from `vi/so-tay.html`. The comparison and checklist live in `src/modules/handbook/`. The checklist keeps checkmarks by calendar month in the visitor's browser and uses the German time zone for the default month.
+
+Publish Vietnamese handbook articles in **CMS → Posts** under the configured editorial workspace with the exact tag `so-tay-chu-tiem-vi`. The page reads the latest six from the public CMS and links to their existing blog permalinks. Lead each article with the direct answer, write a useful excerpt, and include relevant official sources and effective dates. Update the featured notice in the static page when a more relevant development supersedes it and refresh the social card when its copy changes.
+
+Before release, verify a published and tagged article anonymously through both the list and permalink, along with the handbook's canonical URL and social image. Add the handbook to the static sitemap once the public URL serves the guide. The handbook tools and sourced featured notice are available independently of the feed.
 
 ## Local development
 
@@ -69,7 +77,8 @@ When editing homepage copy, update the corresponding entries in `src/modules/hom
 
 ## SEO and FAQ updates
 
+- Use the [Google Search Console runbook](docs/google-search-console.md) for DNS verification, final sitemap submission, URL Inspection, reporting, and the offline `check:seo` and landing browser commands.
 - Edit the homepage metadata and FAQ in `index.html`. Vite inserts the homepage sections from `src/modules/home/sections/` in both development and production. Homepage styles and interactions are in `src/modules/home/`.
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
 - For React routes, edit the `Seo` component usage inside each page module. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
-- Update static SEO files in `apps/landing/assets/public/robots.txt`, `apps/landing/assets/public/sitemap.xml`, and `apps/landing/assets/public/rss.xml` when routes or the primary domain change.
+- Maintain the approved canonical URLs in `assets/public/sitemap.xml`. Keep legal pages, editorial drafts, aliases and routes awaiting public content out of the list. The crawler policy and canonical sitemap URL live in `assets/public/robots.txt`.

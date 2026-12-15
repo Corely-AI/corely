@@ -6,12 +6,14 @@ import { PlatformModule } from "../platform";
 import { TenantEntitlementService } from "../platform/public";
 import { VendorBillLinkAccess } from "./application/vendor-bill-link-access";
 import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { VendorBillSpendReader } from "./infrastructure/adapters/vendor-bill-spend-reader";
 
 /** Read-only bill links for other modules, without the rest of Purchasing. */
 @Module({
   imports: [DataModule, IdentityModule, PlatformModule],
   providers: [
     PrismaVendorBillRepository,
+    VendorBillSpendReader,
     {
       provide: VendorBillLinkAccess,
       useFactory: (
@@ -26,6 +28,6 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
       ],
     },
   ],
-  exports: [VendorBillLinkAccess],
+  exports: [VendorBillLinkAccess, VendorBillSpendReader],
 })
 export class VendorBillLinkModule {}

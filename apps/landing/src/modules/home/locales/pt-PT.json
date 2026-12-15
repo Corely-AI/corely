@@ -311,5 +311,10 @@
   "Explore CRM": "Explorar CRM",
   "Monthly paperwork help in Vietnamese for business owners in Germany.": "Ajuda mensal com a papelada, em vietnamita, para empresários na Alemanha.",
   "Paperwork help in Vietnamese.": "Ajuda com a papelada em vietnamita.",
-  "See how it works": "Ver como funciona (em inglês)"
+  "See how it works": "Ver como funciona (em inglês)",
+  "Analytics preferences": "Preferências de análise",
+  "Optional analytics": "Análise opcional",
+  "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime.": "Com a sua autorização, a Corely utiliza o PostHog EU para medir as visitas e os cliques nas ligações do Corely Office. Pode utilizar o site com qualquer uma das opções e alterar a sua escolha a qualquer momento.",
+  "Decline analytics": "Recusar análise",
+  "Allow analytics": "Permitir análise"
 }

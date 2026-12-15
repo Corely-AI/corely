@@ -31,6 +31,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "catalog:",
+    "jsdom": "^24.1.0",
     "postcss": "catalog:",
     "tailwindcss": "catalog:",
     "tailwindcss-animate": "^1.0.7",
@@ -43,6 +44,7 @@
     "prebuild": "pnpm --filter @corely/vite-config build",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "check:seo": "node --test scripts/check-seo.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit"

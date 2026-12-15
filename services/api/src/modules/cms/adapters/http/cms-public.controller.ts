@@ -43,6 +43,7 @@ export class CmsPublicController {
     const listQuery = parseListQuery(query, { defaultPageSize: 20 });
     const input = ListPublicCmsPostsInputSchema.parse({
       q: listQuery.q,
+      tag: typeof query.tag === "string" ? query.tag.trim() || undefined : undefined,
       page: listQuery.page,
       pageSize: listQuery.pageSize,
     });
