@@ -148,7 +148,7 @@ Frontend guidelines and specific docs.
 - [Vietnamese shop owner's handbook](./tasks/750-so-tay-chu-tiem.md) — adviser tools, monthly checklist, CMS feed and review evidence.
 
 - [Brand](./frontend/BRAND.md)
-- [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, and routing
+- [Corely landing app](../apps/landing/README.md) — homepage languages, Fieldnotes guides, CMS blog, [Vercel releases and routing](../apps/landing/README.md#vercel-releases)
 - [Corely.one Search Console](../apps/landing/docs/google-search-console.md) — DNS ownership, sitemap checks and search reporting
 - [Menu](./menu/)
 - [CRUD and operational entry-point standard](./frontend/crud-ui-standard.md)

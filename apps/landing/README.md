@@ -41,7 +41,7 @@ Production builds read the `ha-corely` editorial workspace at `https://api.corel
 
 Writers manage articles in **CMS → Posts** in Backoffice. Both `/blog` and `/blog/:slug` read published posts from the existing unauthenticated CMS API. The editorial workspace must have public publishing enabled with CMS allowed. Verify the public workspace configuration before rollout, including explicit settings for any other public modules that should stay closed.
 
-For production, stage and verify the direct blog URLs using the landing Vercel config as described in the [landing release record](../../docs/tasks/579-release-corely-landing.md). Confirm both CMS list and detail requests succeed anonymously before promoting the landing build.
+Follow the [landing release procedure](#vercel-releases). Confirm both CMS list and detail requests succeed anonymously before promoting the landing build.
 
 The previous freelancer invoicing guide URL temporarily redirects to `/blog/time-tracking-and-invoicing-for-freelancers`. Verify that the published destination is readable before promotion. Keep the redirect temporary until the live permalink and its rollback path have been checked.
 
@@ -65,9 +65,41 @@ pnpm --filter @corely/landing dev
 pnpm --filter @corely/landing build
 ```
 
+## Vercel releases
+
+The `soloroute/corely-landing` project serves `corely.one` and redirects `www.corely.one` to it. Keep the Git connection on `main` and verify these project settings before releasing.
+
+| Vercel setting                                  | Expected value                           |
+| ----------------------------------------------- | ---------------------------------------- |
+| Root Directory                                  | `apps/landing`                           |
+| Include source files outside the Root Directory | Enabled for workspace dependencies       |
+| Install Command                                 | `pnpm install --frozen-lockfile`         |
+| Build Command                                   | `pnpm --filter @corely/landing... build` |
+| Output Directory                                | `dist`                                   |
+| Auto-assign Custom Production Domains           | Disabled                                 |
+
+Vercel reads [vercel.json](./vercel.json) from the project root. It contains the route definitions and disables Git-triggered deployments. Manual promotion also protects the public domains if a build runs unexpectedly. The [routing incident](../../docs/tasks/756-landing-vercel-routing.md) explains why the project root matters.
+
+Follow the [release skill](../../.agents/skills/release/SKILL.md) and run these commands from the **repository root** of a clean checkout of the verified release commit on `main`. Check the project settings and record both current deployment IDs before staging. Omit `--local-config` so the build tests automatic configuration discovery.
+
+```sh
+vercel link --yes --scope soloroute --project corely-landing
+vercel project inspect corely-landing --scope soloroute
+vercel api /v9/projects/corely-landing --scope soloroute | \
+  node -e "const p=JSON.parse(require('node:fs').readFileSync(0,'utf8')); console.log(p.link.productionBranch, p.sourceFilesOutsideRootDirectory, p.autoAssignCustomDomains)"
+vercel inspect https://corely.one --scope soloroute
+vercel inspect https://www.corely.one --scope soloroute
+vercel deploy --prod --skip-domain --archive=tgz --yes --scope soloroute \
+  --meta "corelyReleaseCommit=$(git rev-parse HEAD)" --meta corelySurface=landing
+```
+
+Verify the Ready deployment's SHA and that production still serves the recorded deployment. On the staged URL, open and refresh `/`, `/crm`, `/privacy`, the three Office URLs, `/vi/so-tay`, `/blog` and a published article. Check page content because an HTML fallback can also return HTTP 200. Follow the handbook feed to a Vietnamese post and back. Check the Office and handbook redirects and the temporary freelancer guide redirect.
+
+After verification, run `vercel promote <verified-deployment-url> --scope soloroute`. Recheck both domains, the path-preserving www redirect, the routes and the automatic domain assignment setting. For rollback, restore the recorded working deployment using Vercel's [Instant Rollback](https://vercel.com/docs/instant-rollback). A deployment rollback leaves CMS settings and published posts unchanged.
+
 ## Vercel routing note
 
-`index.html` serves `/`; `/crm` uses `crm.html` with dedicated link-preview metadata and the React CRM page. `/office`, `/vi/corely-office` and `/de/corely-office` map to their generated HTML files before the catch-all. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The existing Vercel proxy rewrites serve `/web`, `/vi/nails`, and `/docs` in the hosted environment.
+`index.html` serves `/`. The `/crm` route uses `crm.html` with dedicated link-preview metadata and the React CRM page. The three Office URLs and `/vi/so-tay` map to their HTML files before the catch-all. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing, blog and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The hosted configuration also defines proxy rewrites for `/web`, `/vi/nails` and `/docs`.
 
 ## Homepage languages
 
