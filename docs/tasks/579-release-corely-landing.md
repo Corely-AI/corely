@@ -13,6 +13,8 @@ The landing package build and typecheck passed. Desktop and mobile Chromium chec
 
 ## Vercel release
 
+These settings describe the original release. For current project settings and commands, use the [landing release procedure](../../apps/landing/README.md#vercel-releases).
+
 - Existing target `soloroute/corely-landing` serves `corely.one` and `www.corely.one`. The project uses the repository root, pnpm workspace build, and `apps/landing/dist` output.
 - Use the release skill after the source is on `main`. Deploy from a clean copy of the verified commit, with `--local-config apps/landing/vercel.json` so the root project uses the landing route definitions. Stage the production deployment with `--skip-domain` and verify the homepage and direct routes before promotion.
 - The production deployment observed during preparation was `dpl_8bHwb2GM6r6ZuHUrtyfofcXtUtZ3`. Capture the current deployment again immediately before promotion for rollback.
