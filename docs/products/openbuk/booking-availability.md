@@ -75,7 +75,10 @@ the reason or notes.
 
 1. Choose **Find cover** on an affected appointment. The preview lists active
    team members eligible for the service who can take the original time,
-   including both buffers. It makes no reservation.
+   including both buffers. It makes no reservation. You can still find cover
+   if the original team member has been archived or removed from the service.
+   The studio's minimum notice applies to new bookings and time changes.
+   It does not apply when only the staff member changes.
 2. Check the original and proposed staff member and confirm the change.
    Booking retains the appointment ID, guest, service and time. The agenda
    and guest management view reflect the new staff member. The original
@@ -90,6 +93,10 @@ commands recheck the conflict while holding the booking and resource locks.
 A changed or withdrawn absence invalidates pending decisions. A new booking
 or hold can take a proposed slot before confirmation. Refresh the agenda
 and review the remaining choices after a conflict.
+
+A manager can finish a pending cancellation after the appointment starts.
+The booking and absence versions must still match. Retrying a completed
+cancellation returns the saved status without repeating the audit or event.
 
 ## Guest management
 

@@ -20,8 +20,8 @@ import { studioFixture } from "./openbuk-fixtures";
 
 describe.skipIf(!absenceTestsEnabled)("Studio absence decisions", () => {
   const fixture = absenceTestFixture();
-  async function prepare(bufferAfterMinutes = 0) {
-    const { f, prisma, staffId, now, create, fields } = fixture.current;
+  async function prepare(bufferAfterMinutes = 0, minimumNoticeMinutes = 0) {
+    const { f, prisma, staffId, create, fields } = fixture.current;
     const uow = new PrismaUnitOfWork(prisma);
     const repo = new PrismaOpenBukRepositoryAdapter(prisma, new PrismaExtKvAdapter(prisma));
     const bookings = new PrismaBookingRepoAdapter(
@@ -46,7 +46,7 @@ describe.skipIf(!absenceTestsEnabled)("Studio absence decisions", () => {
         return { slug: "test-studio", name: "Studio" };
       },
     };
-    const clock = { now: () => now };
+    const clock = { now: () => fixture.current.now };
     const app = new OpenBukStudioUseCase(
       repo,
       uow,
@@ -87,10 +87,10 @@ describe.skipIf(!absenceTestsEnabled)("Studio absence decisions", () => {
       staffId: _staff,
       slug: _slug,
       ...setup
-    } = studioFixture({ bufferAfterMinutes });
+    } = studioFixture({ bufferAfterMinutes, minimumNoticeMinutes });
     const { studio } = await app.configure(setup, manager);
     const substitute = randomUUID();
-    await app.saveTeam(
+    const { team } = await app.saveTeam(
       {
         revision: null,
         updateId: randomUUID(),
@@ -158,8 +158,107 @@ describe.skipIf(!absenceTestsEnabled)("Studio absence decisions", () => {
         randomUUID(),
         manager
       );
-    return { commands, changes, agenda, manager, reviews, book, withdraw, substitute, prisma, f };
+    const changeTeam = (
+      change: "archive original" | "unassign original" | "archive substitute" | "archive service"
+    ) =>
+      app.saveTeam(
+        {
+          revision: team.revision,
+          updateId: randomUUID(),
+          staff: team.staff.map(({ id, staffName }) => ({
+            id,
+            staffName,
+            active:
+              !(change === "archive original" && id === studio.staffId) &&
+              !(change === "archive substitute" && id === substitute),
+          })),
+          services: team.services.map(({ futureCommitments: _, ...service }) => ({
+            ...service,
+            active: change !== "archive service",
+            staffIds: change === "unassign original" ? [substitute] : service.staffIds,
+          })),
+        },
+        manager
+      );
+    return {
+      commands,
+      changes,
+      agenda,
+      manager,
+      reviews,
+      book,
+      withdraw,
+      substitute,
+      prisma,
+      f,
+      changeTeam,
+    };
   }
+  it.each(["archive original", "unassign original"] as const)(
+    "keeps the existing assignment available for cover after a roster change (%s)",
+    async (change) => {
+      const { commands, changes, manager, reviews, changeTeam, substitute } = await prepare();
+      await changeTeam(change);
+      const [cover] = await changes.coverage(reviews[0], manager);
+      expect(cover.current.resourceName).toBe("Anna");
+      expect(cover.replacement.resourceId).toBe(substitute);
+      const saved = await commands.move(cover, randomUUID(), manager);
+      expect(saved.appointment.resourceId).toBe(substitute);
+    }
+  );
+  it.each(["archive substitute", "archive service"] as const)(
+    "rechecks substitute eligibility at confirmation (%s)",
+    async (change) => {
+      const { commands, changes, manager, reviews, changeTeam } = await prepare();
+      const [cover] = await changes.coverage(reviews[0], manager);
+      await changeTeam(change);
+      expect(await changes.coverage(reviews[0], manager)).toEqual([]);
+      await expect(commands.move(cover, randomUUID(), manager)).rejects.toThrow("ReviewStale");
+    }
+  );
+  it("waives minimum notice only for cover at the original time", async () => {
+    const { commands, changes, manager, reviews, book, substitute } = await prepare(0, 60);
+    fixture.setClock(new Date("2026-11-09T08:30:00Z"));
+    await expect(book("09:00", substitute)).rejects.toThrow("SlotUnavailable");
+    const [cover] = await changes.coverage(reviews[0], manager);
+    expect(cover.replacement.resourceId).toBe(substitute);
+    await commands.move(cover, randomUUID(), manager);
+    await expect(
+      changes.preview({ bookingId: reviews[0].bookingId, startAt: "2026-11-09T08:45:00Z" }, manager)
+    ).rejects.toThrow("SlotUnavailable");
+  });
+  it("replays an authorized cancellation without repeating effects", async () => {
+    const { commands, manager, reviews, withdraw, prisma, f } = await prepare();
+    const saved = await commands.cancel(reviews[0], manager);
+    await withdraw();
+    await expect(commands.cancel(reviews[0], { ...manager, userId: randomUUID() })).rejects.toThrow(
+      ForbiddenException
+    );
+    expect(await commands.cancel(reviews[0], manager)).toEqual(saved);
+    expect(
+      await prisma.auditLog.count({ where: { tenantId: f.tenantA, action: "booking.cancelled" } })
+    ).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: f.tenantA, eventType: "booking.cancelled" },
+      })
+    ).toBe(1);
+  });
+  it("allows cancellation after the start while checking the reviewed versions", async () => {
+    const { commands, changes, manager, reviews } = await prepare();
+    fixture.setClock(new Date("2026-11-09T09:01:00Z"));
+    await expect(changes.coverage(reviews[0], manager)).rejects.toThrow("ReplacementUnsupported");
+    await expect(
+      commands.cancel({ ...reviews[0], version: "2026-10-01T00:00:00.000Z" }, manager)
+    ).rejects.toThrow("ReviewStale");
+    await expect(
+      commands.cancel({ ...reviews[0], absenceVersion: "0".repeat(64) }, manager)
+    ).rejects.toThrow("ReviewStale");
+    expect(await commands.cancel(reviews[0], manager)).toEqual({
+      bookingId: reviews[0].bookingId,
+      status: "CANCELLED",
+    });
+  });
   it("preserves confirmed bookings, previews qualified cover and applies it once", async () => {
     const { commands, changes, agenda, manager, reviews, book, substitute, prisma, f } =
       await prepare();

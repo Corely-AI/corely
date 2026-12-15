@@ -20,6 +20,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
+import type { BookingAllocation, BookingEntity } from "../../domain/booking.entities";
 import { BOOKING_POLICIES, enforceBookingPolicy } from "../booking-policy";
 import type { BookingPolicyRegistration } from "@corely/booking/extensions";
 import { BOOKING_REPOSITORY, type BookingRepositoryPort } from "../ports/booking-repo.ports";
@@ -30,6 +31,14 @@ import {
 } from "../ports/openbuk-repository.port";
 import { OpenBukStudioUseCase } from "./openbuk-studio.usecase";
 import { RescheduleBookingUseCase } from "./reschedule-booking.usecase";
+
+type ManagedBooking = { scope: StudioScope; booking: BookingEntity; userId: string };
+type AppointmentSource = {
+  scope: StudioScope;
+  booking: BookingEntity;
+  allocation: BookingAllocation;
+  serviceId: string;
+};
 
 @Injectable()
 export class OpenBukAppointmentChangeUseCase {
@@ -172,12 +181,7 @@ export class OpenBukAppointmentChangeUseCase {
     };
   }
 
-  private async source(
-    bookingId: string,
-    ctx: UseCaseContext,
-    tx?: TransactionContext,
-    targetId?: string
-  ) {
+  private async managedBooking(bookingId: string, ctx: UseCaseContext, tx?: TransactionContext) {
     const { tenantId, workspaceId, userId } = ctx;
     if (!tenantId || !workspaceId || !userId) {
       throw new BadRequestException("An authenticated studio workspace is required");
@@ -192,14 +196,33 @@ export class OpenBukAppointmentChangeUseCase {
     if (!booking || booking.workspaceId !== workspaceId) {
       throw new NotFoundException("Booking not found");
     }
+    return { scope, booking, userId };
+  }
 
+  private async replacementSource(
+    bookingId: string,
+    ctx: UseCaseContext,
+    tx?: TransactionContext,
+    targetId?: string
+  ) {
+    const current = await this.managedBooking(bookingId, ctx, tx);
+    if (current.booking.startAt <= this.clock.now()) {
+      throw new ConflictException("Booking:ReplacementUnsupported");
+    }
+    return this.confirmedSource(current, tx, targetId);
+  }
+
+  private async confirmedSource(
+    { scope, booking, userId }: ManagedBooking,
+    tx?: TransactionContext,
+    targetId?: string
+  ): Promise<AppointmentSource> {
     const allocation = booking.allocations[0];
     if (
       !allocation ||
       booking.allocations.length !== 1 ||
       !booking.serviceOfferingId ||
-      booking.status !== "CONFIRMED" ||
-      booking.startAt <= this.clock.now()
+      booking.status !== "CONFIRMED"
     ) {
       throw new ConflictException("Booking:ReplacementUnsupported");
     }
@@ -214,7 +237,7 @@ export class OpenBukAppointmentChangeUseCase {
   }
 
   private async verifyConflict(
-    source: Awaited<ReturnType<OpenBukAppointmentChangeUseCase["source"]>>,
+    source: AppointmentSource,
     version: string,
     tx?: TransactionContext
   ) {
@@ -237,26 +260,39 @@ export class OpenBukAppointmentChangeUseCase {
     ctx: UseCaseContext,
     tx: TransactionContext
   ) {
-    const source = await this.source(input.bookingId, ctx, tx);
+    const current = await this.managedBooking(input.bookingId, ctx, tx);
+    // CancelBooking returns the committed result before checking the pre-cancel version.
+    if (current.booking.status === "CANCELLED") {
+      return;
+    }
+    const source = await this.confirmedSource(current, tx);
     if (source.booking.updatedAt.toISOString() !== input.version) {
       throw new ConflictException("Booking:ReviewStale");
     }
     await this.verifyConflict(source, input.absenceVersion, tx);
   }
 
+  private async roster(source: AppointmentSource, tx?: TransactionContext) {
+    const roster = await this.studioRepository.appointmentRoster(
+      source.scope,
+      { serviceId: source.serviceId, staffId: source.allocation.resourceId },
+      tx
+    );
+    if (!roster) {
+      throw new ConflictException("Booking:ReviewStale");
+    }
+    return roster;
+  }
+
   async coverage(input: OpenBukCoverageQuery, ctx: UseCaseContext) {
-    const source = await this.source(input.bookingId, ctx);
+    const source = await this.replacementSource(input.bookingId, ctx);
     if (source.booking.updatedAt.toISOString() !== input.version) {
       throw new ConflictException("Booking:ReviewStale");
     }
     await this.verifyConflict(source, input.absenceVersion);
-    const staff = await this.studioRepository.eligibleStaff(source.scope, source.serviceId);
-    const original = staff.find((pair) => pair.staffId === source.allocation.resourceId);
-    if (!original) {
-      throw new ConflictException("Booking:ReviewStale");
-    }
+    const { original, eligible } = await this.roster(source);
     const options: OpenBukReplacement[] = [];
-    for (const member of staff) {
+    for (const member of eligible) {
       if (member.staffId === source.allocation.resourceId) {
         continue;
       }
@@ -292,24 +328,23 @@ export class OpenBukAppointmentChangeUseCase {
     tx?: TransactionContext,
     targetId?: string
   ) {
-    const source = await this.source(input.bookingId, ctx, tx, targetId);
+    const source = await this.replacementSource(input.bookingId, ctx, tx, targetId);
     if (input.absenceVersion) {
       await this.verifyConflict(source, input.absenceVersion, tx);
     }
     if (targetId && (!input.absenceVersion || targetId === source.allocation.resourceId)) {
       throw new ConflictException("Booking:ReviewStale");
     }
-    const staff = await this.studioRepository.eligibleStaff(source.scope, source.serviceId, tx);
-    const original = staff.find((pair) => pair.staffId === source.allocation.resourceId);
-    const replacement = targetId ? staff.find((pair) => pair.staffId === targetId) : original;
-    if (!original || !replacement) {
+    const { original, eligible } = await this.roster(source, tx);
+    const replacement = eligible.find((pair) => pair.staffId === (targetId ?? original.staffId));
+    if (!replacement) {
       throw new ConflictException("Booking:ReviewStale");
     }
     return this.replacement(source, input, original, replacement, tx);
   }
 
   private async replacement(
-    source: Awaited<ReturnType<OpenBukAppointmentChangeUseCase["source"]>>,
+    source: AppointmentSource,
     input: OpenBukReplacementInput,
     original: OpenBukStudio,
     studio: OpenBukStudio,
@@ -339,7 +374,14 @@ export class OpenBukAppointmentChangeUseCase {
     if (!covering && sameTime) {
       throw new BadRequestException("Select a different appointment time");
     }
-    const slot = await this.studioApp.replacementSlot(scope, studio, booking.id, start, tx);
+    // Cover keeps the guest's confirmed time, so only a time change needs advance notice.
+    const slot = await this.studioApp.replacementSlot(
+      scope,
+      covering ? { ...studio, minimumNoticeMinutes: 0 } : studio,
+      booking.id,
+      start,
+      tx
+    );
     enforceBookingPolicy(this.policies, scope, start, new Date(slot.endAt), now);
     return OpenBukReplacementSchema.parse({
       bookingId: booking.id,

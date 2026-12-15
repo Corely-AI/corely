@@ -48,11 +48,11 @@ export interface OpenBukRepositoryPort {
     tx?: TransactionContext,
     selection?: OpenBukSelection
   ): Promise<OpenBukStudio | null>;
-  eligibleStaff(
+  appointmentRoster(
     scope: StudioScope,
-    serviceId: string,
+    current: OpenBukSelection,
     tx?: TransactionContext
-  ): Promise<OpenBukStudio[]>;
+  ): Promise<{ original: OpenBukStudio; eligible: OpenBukStudio[] } | null>;
   studioSettings(scope: StudioScope): Promise<OpenBukStudio | null>;
   publicCatalog(
     scope: StudioScope

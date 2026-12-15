@@ -157,15 +157,19 @@ export class PrismaOpenBukRepositoryAdapter implements OpenBukRepositoryPort {
     return this.catalog(roster)?.studio ?? null;
   }
 
-  async eligibleStaff(scope: StudioScope, serviceId: string, tx?: TransactionContext) {
+  async appointmentRoster(scope: StudioScope, current: OpenBukSelection, tx?: TransactionContext) {
     const roster = await this.roster(scope, tx);
-    if (!roster) {
-      return [];
+    // An existing assignment survives archival or removal from a service.
+    const original = roster && this.selection(roster, current, true);
+    if (!roster || !original) {
+      return null;
     }
+    const { serviceId } = current;
     const ids = roster.services.find((service) => service.id === serviceId)?.staffIds ?? [];
-    return ids
+    const eligible = ids
       .map((staffId) => this.selection(roster, { serviceId, staffId }))
       .filter((pair) => pair !== null);
+    return { original, eligible };
   }
 
   async studioSettings(scope: StudioScope) {

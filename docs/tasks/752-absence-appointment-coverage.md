@@ -40,6 +40,20 @@ with the repository migrations. No production services were used.
 | E2E TypeScript                                                                                                                           | The new spec passed a strict standalone type check. The package check reported 73 diagnostics in other files, including optional Playwright configuration fields.                  |
 | Chromium on the standalone Studio build                                                                                                  | 3 passed with mocked API responses. See below.                                                                                                                                     |
 
+## [PR #753](https://github.com/Corely-AI/corely/pull/753) review follow-up
+
+The original staff assignment is read separately from eligible destinations.
+Same-time cover can proceed inside the studio notice window. A pending
+cancellation can complete after the start, and an authorized retry returns
+the committed result without repeating side effects.
+
+Six of seven new regression cases failed before the fix. All 11 cases in
+`openbuk-absence-coverage.int.test.ts` passed afterward. The focused API
+Vitest runs passed 82 tests across 19 files, including the coverage suite,
+OpenBuk, staff windows, absences, appointment review and workspace authorization.
+The tests used disposable Docker PostgreSQL 16 databases. The follow-up
+changes only the API and documentation.
+
 ## UI/UX evidence
 
 Serve the web build locally in Docker with SPA fallback, setting
