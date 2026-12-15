@@ -1,9 +1,15 @@
+import { randomUUID } from "node:crypto";
+import type { TransactionContext } from "@corely/kernel";
+import { z } from "zod";
 import {
   OpenBukReceiptSchema,
+  OpenBukLocaleSchema,
   type OpenBukAppointment,
+  type OpenBukManagerBook,
+  type OpenBukReceipt,
   type OpenBukStudio,
 } from "@corely/contracts";
-import type { PrismaService, PrismaExtKvAdapter } from "@corely/data";
+import { getPrismaClient, type PrismaService, type PrismaExtKvAdapter } from "@corely/data";
 import type { StudioScope } from "../../application/ports/openbuk-repository.port";
 import { studioDate } from "../../domain/openbuk-availability";
 
@@ -74,4 +80,79 @@ export async function listStudioAppointments(
       },
     ];
   });
+}
+
+export const ConfirmationSnapshotSchema = OpenBukReceiptSchema.extend({
+  locale: OpenBukLocaleSchema.optional(),
+  confirmationEmailRequested: z.literal(true).optional(),
+});
+
+export async function operationalAppointments(
+  prisma: PrismaService,
+  scope: StudioScope,
+  from: Date,
+  to: Date
+) {
+  return prisma.booking.findMany({
+    where: { ...scope, startAt: { gte: from, lt: to } },
+    select: {
+      id: true,
+      status: true,
+      startAt: true,
+      endAt: true,
+      allocations: { select: { resourceId: true, startAt: true, endAt: true } },
+    },
+    orderBy: [{ startAt: "asc" }, { id: "asc" }],
+  });
+}
+
+export async function createStudioAppointment(
+  prisma: PrismaService,
+  kv: PrismaExtKvAdapter,
+  scope: StudioScope,
+  studio: OpenBukStudio,
+  input: Pick<OpenBukManagerBook, "customer" | "locale">,
+  receipt: OpenBukReceipt,
+  tx: TransactionContext,
+  createdByUserId?: string,
+  confirmationEmailRequested?: boolean
+) {
+  const id = randomUUID();
+  await getPrismaClient(prisma, tx).booking.create({
+    data: {
+      id,
+      ...scope,
+      status: "CONFIRMED",
+      startAt: receipt.startAt,
+      endAt: receipt.endAt,
+      referenceNumber: receipt.reference,
+      serviceOfferingId: studio.serviceId,
+      bookedByName: input.customer.name,
+      bookedByEmail: input.customer.email,
+      createdByUserId,
+      allocations: {
+        create: {
+          tenantId: scope.tenantId,
+          resourceId: studio.staffId,
+          role: "PRIMARY",
+          startAt: new Date(Date.parse(receipt.startAt) - studio.bufferBeforeMinutes * 60000),
+          endAt: new Date(Date.parse(receipt.endAt) + studio.bufferAfterMinutes * 60000),
+        },
+      },
+    },
+  });
+  await kv.set(
+    {
+      ...snapshotKey(scope, id),
+      value: {
+        ...receipt,
+        locale: input.locale ?? studio.locale,
+        ...(!createdByUserId && confirmationEmailRequested
+          ? { confirmationEmailRequested: true }
+          : {}),
+      },
+    },
+    tx
+  );
+  return id;
 }

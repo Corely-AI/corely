@@ -256,14 +256,7 @@ export class OpenBukGuestManagementUseCase {
     if (!studio || !this.compatible(studio, booking)) {
       throw new ConflictException("Booking:SlotUnavailable");
     }
-    const slot = await this.studioApp.replacementSlot(
-      scope,
-      studio.timezone,
-      booking.id,
-      start,
-      tx,
-      selection
-    );
+    const slot = await this.studioApp.replacementSlot(scope, studio, booking.id, start, tx);
     const changed = await this.reschedule.executeInTransaction(
       { bookingId: booking.id, startAt: start, endAt: new Date(slot.endAt), idempotencyKey: key },
       ctx,

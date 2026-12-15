@@ -18,11 +18,18 @@ import { intersectStaffWindows, type StaffWindow } from "../../domain/staff-wind
 export class BookingStaffWindows {
   constructor(
     @Inject(StaffAvailabilityConstraintService)
-    private readonly people: Pick<StaffAvailabilityConstraintService, "windows">,
+    private readonly people: Pick<
+      StaffAvailabilityConstraintService,
+      "windows" | "absenceVersions"
+    >,
     @Optional()
     @Inject(BOOKING_STAFF_SCHEDULE)
     private readonly schedule?: BookingStaffSchedulePort
   ) {}
+
+  absenceVersions(...args: Parameters<StaffAvailabilityConstraintService["absenceVersions"]>) {
+    return this.people.absenceVersions(...args);
+  }
 
   async windows(
     scope: StaffLinkScope,

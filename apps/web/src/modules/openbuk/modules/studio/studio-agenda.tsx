@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { Button, Input } from "@corely/ui";
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef, useLayoutEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { OpenBukAgendaQuery, OpenBukAppointment, OpenBukStudio } from "@corely/contracts";
 import { useLanguage } from "../../shared/i18n";
@@ -42,6 +42,8 @@ export function StudioAgenda({
   const [action, setAction] = useState<AgendaAction | null>(null);
   const [saved, setSaved] = useState(false);
   const opener = useRef<HTMLButtonElement | null>(null);
+  const coverButtons = useRef(new Map<string, HTMLButtonElement>());
+  const restoreCover = useRef<string | null>(null);
   const toolbar = useRef<HTMLButtonElement | null>(null);
   const { phase, data, dataMatchesQuery, refresh } = useAgenda(workspaceId, query);
   const selection = data?.selection;
@@ -62,17 +64,25 @@ export function StudioAgenda({
   }
 
   function close(changed = false) {
+    restoreCover.current = !changed && action?.kind === "cover" ? action.appointment.id : null;
     setAction(null);
     if (changed) {
       setSaved(true);
       refresh();
     }
-    requestAnimationFrame(() => {
-      const origin = opener.current;
-      const target = origin?.isConnected && !origin.disabled ? origin : toolbar.current;
-      target?.focus();
-    });
   }
+
+  useLayoutEffect(() => {
+    if (action || !opener.current) {
+      return;
+    }
+    const origin = restoreCover.current
+      ? coverButtons.current.get(restoreCover.current)
+      : opener.current;
+    const target = origin?.isConnected && !origin.disabled ? origin : toolbar.current;
+    opener.current = null;
+    target?.focus();
+  }, [action]);
 
   function card(appointment: OpenBukAppointment) {
     const cancellable =
@@ -88,12 +98,19 @@ export function StudioAgenda({
       ) &&
       Date.parse(appointment.startAt) > Date.now();
     return (
-      <article key={appointment.id} className="appointment agenda-appointment">
+      <article
+        key={appointment.id}
+        className="appointment agenda-appointment"
+        data-review={appointment.absenceVersion ? "pending" : undefined}
+      >
         <div className="appointment-time">
           <strong>{time(appointment.startAt, data?.timezone ?? studio.timezone, locale)}</strong>
           <small>{time(appointment.endAt, data?.timezone ?? studio.timezone, locale)}</small>
         </div>
         <div className="appointment-person">
+          {appointment.absenceVersion && (
+            <strong className="agenda-conflict">{t("agendaUnavailable")}</strong>
+          )}
           <h3>{appointment.customerName || appointment.reference}</h3>
           <p>{[appointment.serviceName, appointment.staffName].filter(Boolean).join(" · ")}</p>
         </div>
@@ -110,6 +127,23 @@ export function StudioAgenda({
         </span>
         {ready && !action && (cancellable || movable) && (
           <div className="actions agenda-row-actions">
+            {appointment.absenceVersion && (
+              <Button
+                variant="accent"
+                size="sm"
+                className="button small"
+                ref={(button) => {
+                  if (button) {
+                    coverButtons.current.set(appointment.id, button);
+                  } else {
+                    coverButtons.current.delete(appointment.id);
+                  }
+                }}
+                onClick={(e) => open({ kind: "cover", appointment }, e.currentTarget)}
+              >
+                {t("agendaCover")}
+              </Button>
+            )}
             {movable && (
               <Button
                 variant="outline"
@@ -120,7 +154,7 @@ export function StudioAgenda({
                 {t("agendaMove")}
               </Button>
             )}
-            {movable && reviewsEnabled && (
+            {movable && !appointment.absenceVersion && reviewsEnabled && (
               <Link
                 className="button secondary small"
                 to={
@@ -131,7 +165,7 @@ export function StudioAgenda({
                 {reviewLabel}
               </Link>
             )}
-            {movable && reviewsEnabled && (
+            {movable && !appointment.absenceVersion && reviewsEnabled && (
               <Link
                 className="button secondary small"
                 to={
