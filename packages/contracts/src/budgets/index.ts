@@ -2,6 +2,7 @@ import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
 
 export * from "./utilization.schema";
+export * from "./variance.schema";
 
 export const BudgetPermissions = {
   read: "budgets.plans.read",
