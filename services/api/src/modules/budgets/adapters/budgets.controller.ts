@@ -13,12 +13,16 @@ import { PrivateResponseInterceptor } from "../../../shared/http/private-respons
 import { toUseCaseContext, type ContextAwareRequest } from "../../../shared/request-context";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import { BudgetPlansUseCase } from "../application/budget-plans.usecase";
+import { BudgetUtilizationUseCase } from "../application/budget-utilization.usecase";
 
 @Controller("budgets/plans")
 @UseGuards(AuthGuard)
 @UseInterceptors(PrivateResponseInterceptor)
 export class BudgetsController {
-  constructor(private readonly plans: BudgetPlansUseCase) {}
+  constructor(
+    private readonly plans: BudgetPlansUseCase,
+    private readonly utilization: BudgetUtilizationUseCase
+  ) {}
 
   @Get()
   list(@Req() req: ContextAwareRequest) {
@@ -28,6 +32,11 @@ export class BudgetsController {
   @Get(":month")
   detail(@Param("month") month: string, @Req() req: ContextAwareRequest) {
     return this.plans.detail(month, toUseCaseContext(req));
+  }
+
+  @Get(":month/utilization")
+  getUtilization(@Param("month") month: string, @Req() req: ContextAwareRequest) {
+    return this.utilization.execute(month, toUseCaseContext(req));
   }
 
   @Post(":month/draft")
