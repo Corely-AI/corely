@@ -81,6 +81,20 @@
 .dialog .dialog-actions .btn {
   font-size: 12px;
 }
+.dialog .booking-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.dialog .booking-actions .btn {
+  padding-inline: 12px;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 660px) {
+  .dialog .booking-actions {
+    grid-template-columns: 1fr;
+  }
+}
 .dialog footer {
   padding: 0;
   background: none;
