@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="354" viewBox="0 0 650 354" role="img" aria-labelledby="title description">
+  <title id="title">Booking preview actions with keyboard focus on signup</title>
+  <desc id="description">Chromium layout measurements at 1440 pixels in English and 390 pixels in German. The same three actions stack on mobile.</desc>
+  <defs>
+    <symbol id="arrow" viewBox="0 0 24 24">
+      <path d="M5 12h14m-5-5 5 5-5 5" />
+    </symbol>
+    <symbol id="external" viewBox="0 0 24 24">
+      <path d="M14 4h6v6m0-6L10 14m-1-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4" />
+    </symbol>
+  </defs>
+  <rect width="650" height="354" fill="white" />
+  <g font-family="Segoe UI, sans-serif" font-weight="600" font-size="12" fill="#0f1729">
+    <text x="24" y="26">Desktop · 1440 px · English</text>
+    <g transform="translate(24 48)">
+      <rect x="-6.5" y="-6.5" width="207" height="61" rx="15.5" fill="none" stroke="#0da2e7" stroke-width="3" />
+      <rect width="194" height="48" rx="9" />
+      <rect x="204.5" y=".5" width="193" height="47" rx="9" fill="white" stroke="#d8e2ed" />
+      <rect x="408.5" y=".5" width="193" height="47" rx="9" fill="white" stroke="#d8e2ed" />
+      <text x="63.28" y="28" fill="white" textLength="41.44">Sign up</text>
+      <text x="237.77" y="28" textLength="100.45">Explore the source</text>
+      <text x="449.63" y="28" textLength="84.75">Plan your setup</text>
+      <g fill="none" stroke="#0f1729" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <use href="#arrow" x="114.72" y="16" width="16" height="16" stroke="white" />
+        <use href="#external" x="348.22" y="16" width="16" height="16" />
+        <use href="#arrow" x="544.38" y="16" width="16" height="16" />
+      </g>
+    </g>
+    <text x="24" y="144">Mobile · 390 px · German</text>
+    <g transform="translate(24 166)" font-size="11">
+      <rect x="-6.5" y="-6.5" width="315" height="61" rx="15.5" fill="none" stroke="#0da2e7" stroke-width="3" />
+      <rect width="302" height="48" rx="9" />
+      <rect x=".5" y="58.5" width="301" height="47" rx="9" fill="white" stroke="#d8e2ed" />
+      <rect x=".5" y="116.5" width="301" height="47" rx="9" fill="white" stroke="#d8e2ed" />
+      <text x="108.17" y="28" fill="white" textLength="59.66">Registrieren</text>
+      <text x="76.61" y="86" textLength="122.78">Entdecken Sie die Quelle</text>
+      <text x="91.95" y="144" textLength="92.09">Einführung planen</text>
+      <g fill="none" stroke="#0f1729" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <use href="#arrow" x="177.83" y="16" width="16" height="16" stroke="white" />
+        <use href="#external" x="209.39" y="74" width="16" height="16" />
+        <use href="#arrow" x="194.05" y="132" width="16" height="16" />
+      </g>
+    </g>
+  </g>
+</svg>

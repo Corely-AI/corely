@@ -85,6 +85,10 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
     if (!app) {
       return;
     }
+    const isBooking = appId === "booking";
+    const signup = isBooking
+      ? `<a class="btn btn-primary" href="https://app.corely.one/auth/signup">Sign up ${icon("arrow", "small")}</a>`
+      : "";
     showContent(
       `${appSymbol(appId)}
       <h2 id="content-title">${app.name}</h2>
@@ -93,8 +97,9 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
       <h3>An example connection</h3>
       <p>${app.workflow}</p>
       <p class="callout">${previewNote}</p>
-      <div class="dialog-actions">
-        <a class="btn btn-primary" href="${repository}" target="_blank" rel="noopener noreferrer">Explore the source ${icon("external", "small")}</a>
+      <div class="dialog-actions${isBooking ? " booking-actions" : ""}">
+        ${signup}
+        <a class="btn ${isBooking ? "btn-outline" : "btn-primary"}" href="${repository}" target="_blank" rel="noopener noreferrer">Explore the source ${icon("external", "small")}</a>
         <button class="btn btn-outline" type="button" data-contact>Plan your setup ${icon("arrow", "small")}</button>
       </div>`,
       button
