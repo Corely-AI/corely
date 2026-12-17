@@ -1,4 +1,5 @@
-@import "@corely/ui/tokens.css";
+/* Keep the lazy backoffice stylesheet independent of remote font imports. */
+@import "@corely/ui/theme-tokens.css";
 
 @tailwind base;
 @tailwind components;
