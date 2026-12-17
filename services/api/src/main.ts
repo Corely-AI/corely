@@ -34,6 +34,8 @@ async function bootstrap() {
   configureRemoteMcpOAuthTransport(app);
   configureSsoSessionTransport(app);
   configureSsoHttpTransport(app);
+  // This public counter accepts only a tiny, uncompressed JSON payload.
+  app.use("/auth/signup-metrics", json({ limit: 256, inflate: false }));
 
   app.use(
     json({

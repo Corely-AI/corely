@@ -39,6 +39,17 @@ export function PrivacyPage() {
             </p>
 
             <section className="space-y-2">
+              <h2 className="text-xl font-semibold">Signup counters</h2>
+              <p className="text-body text-muted-foreground">
+                We count homepage visits, Booking previews and signup clicks to check whether the
+                signup flow works. Our app also counts form views, attempts, errors and
+                confirmations. These counters send only the surface and step to Corely, without form
+                contents, cookies or visitor identifiers. We do not link visits across pages. Your
+                browser can disable these counters with Do Not Track or Global Privacy Control.
+              </p>
+            </section>
+
+            <section className="space-y-2">
               <h2 className="text-xl font-semibold">Email, WhatsApp and workflow briefs</h2>
               <p className="text-body text-muted-foreground">
                 If you email Corely, we use your email address and the information you share to
