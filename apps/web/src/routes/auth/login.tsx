@@ -1,4 +1,5 @@
 import { COPILOT_AUTH_RETURN_TO_KEY } from "@corely/web-shared/lib/copilot-auth-fetch";
+import { countSignup } from "@corely/web-shared/lib/signup-metrics";
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link, useSearchParams, useLocation } from "react-router-dom";
 import { authReturnPath } from "../../app/router/auth-return-path";
@@ -201,6 +202,7 @@ export const LoginPage: React.FC = () => {
                   {t("auth.signin.noAccount")}{" "}
                   <Link
                     to="/auth/signup"
+                    onClick={() => countSignup("web", "signup_click")}
                     state={location.state}
                     className="font-medium text-accent hover:underline underline-offset-4"
                   >
