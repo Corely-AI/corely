@@ -36,9 +36,10 @@ export function invalidAttempt(surface: SignupMetric["surface"]) {
   return () => {
     if (pending) return;
     pending = true;
-    queueMicrotask(() => {
+    // Chromium can run microtasks between native invalid events on one submit.
+    setTimeout(() => {
       pending = false;
-    });
+    }, 0);
     countSignup(surface, "validation_error");
   };
 }

@@ -42,6 +42,9 @@ it("reports one validation event per attempt, without credentials or page data",
   expect(send).toHaveBeenCalledTimes(1);
   await Promise.resolve();
   invalid();
+  expect(send).toHaveBeenCalledTimes(1);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  invalid();
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0][1]).toMatchObject({
     credentials: "omit",
