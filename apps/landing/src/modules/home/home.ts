@@ -1,5 +1,6 @@
 import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
 import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { countSignup } from "@corely/web-shared/lib/signup-metrics";
 import { officeService } from "../office";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
@@ -75,6 +76,7 @@ function showContent(markup: string, trigger: HTMLElement) {
 }
 
 const repository = "https://github.com/Corely-AI/corely";
+countSignup("landing", "landing_view");
 const previewNote =
   "These workflows are illustrative. Confirm the capabilities you need before planning a rollout.";
 
@@ -87,7 +89,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
     }
     const isBooking = appId === "booking";
     const signup = isBooking
-      ? `<a class="btn btn-primary" href="https://app.corely.one/auth/signup">Sign up ${icon("arrow", "small")}</a>`
+      ? `<a data-signup class="btn btn-primary" href="https://app.corely.one/auth/signup">Sign up ${icon("arrow", "small")}</a>`
       : "";
     showContent(
       `${appSymbol(appId)}
@@ -104,6 +106,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
       </div>`,
       button
     );
+    if (isBooking) {
+      countSignup("landing", "offer_view");
+      contentBody
+        .querySelector("[data-signup]")
+        ?.addEventListener("click", () => countSignup("landing", "signup_click"));
+    }
   });
 }
 

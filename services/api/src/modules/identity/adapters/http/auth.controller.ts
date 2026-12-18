@@ -1,6 +1,7 @@
 import type { ContextAwareRequest } from "../../../../shared/request-context";
 import {
   Controller,
+  HttpCode,
   Post,
   Get,
   Body,
@@ -43,6 +44,7 @@ import { buildRequestContext } from "../../../../shared/context/request-context"
 import type { Request } from "express";
 import {
   PasswordResetRequestInputSchema,
+  SignupMetricSchema,
   PasswordResetConfirmInputSchema,
   type PasswordResetRequestResponse,
   type PasswordResetConfirmResponse,
@@ -82,6 +84,31 @@ export class AuthController {
     private readonly membershipRepo: MembershipRepositoryPort,
     @Inject(TENANT_REPOSITORY_TOKEN) private readonly tenantRepo: TenantRepositoryPort
   ) {}
+
+  private metricMinute = -1;
+  private metricCount = 0;
+
+  @Post("signup-metrics")
+  @HttpCode(204)
+  signupMetric(@Body() body: unknown, @Headers("origin") origin?: string): void {
+    if (process.env.SIGNUP_METRICS_ENABLED !== "true") {return;}
+    const landing = origin === "https://corely.one" || origin === "https://www.corely.one";
+    if (!landing && origin !== "https://app.corely.one") {return;}
+    const minute = Math.floor(Date.now() / 60_000);
+    if (minute !== this.metricMinute) {
+      this.metricMinute = minute;
+      this.metricCount = 0;
+    }
+    // Bound log volume without collecting client identifiers.
+    if (this.metricCount >= 600) {return;}
+    const metric = SignupMetricSchema.safeParse(body);
+    if (!metric.success || landing !== (metric.data.surface === "landing")) {
+      throw new BadRequestException("Invalid signup metric");
+    }
+    this.metricCount++;
+    // No raw request, headers, account fields or client timestamps in this record.
+    process.stdout.write(JSON.stringify({ event: "signup_funnel", ...metric.data }) + "\n");
+  }
 
   /**
    * POST /auth/signup

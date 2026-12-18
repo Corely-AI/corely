@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CustomValuesSchema } from "./common/customization/custom-field";
 import { ListQuerySchema, PageInfoSchema } from "./common/list.contract";
 export * from "./common/list.contract";
+export * from "./signup-metrics";
 export * from "./documents";
 export * from "./invoices";
 export * from "./customers";

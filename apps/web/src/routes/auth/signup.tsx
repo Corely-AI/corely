@@ -1,5 +1,6 @@
 import { getReturnPath } from "@/app/router/return-path";
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { countSignup, invalidAttempt } from "@corely/web-shared/lib/signup-metrics";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth-provider";
@@ -15,7 +16,14 @@ import { normalizeError } from "@corely/api-client";
 export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, pathname } = useLocation();
+  const surface = pathname === "/cash/signup" ? "cash" : "web";
+  const invalid = useMemo(() => invalidAttempt(surface), [surface]);
+  const viewed = useRef<string | null>(null);
+  useEffect(() => {
+    if (viewed.current !== surface) {countSignup(surface, "form_view");}
+    viewed.current = surface;
+  }, [surface]);
   const { signup } = useAuth();
 
   const [fullName, setFullName] = useState("");
@@ -31,28 +39,33 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
 
     // Basic validation
     if (password.length < 6) {
+      invalid();
       setError(t("auth.errors.passwordLength"));
       setIsLoading(false);
       return;
     }
 
     try {
+      countSignup(surface, "submitted");
       await signup({
         fullName: fullName.trim() || undefined,
         email,
         password,
       });
 
-      navigate(getReturnPath(state, defaultPath), { replace: true });
+      countSignup(surface, "confirmed");
     } catch (err) {
       const apiError = normalizeError(err);
+      countSignup(surface, apiError.isNetworkError ? "network_error" : "response_error");
       const message = apiError.isNetworkError
         ? t("auth.errors.networkError")
         : apiError.detail || t("auth.errors.signupFailed");
       setError(message);
+      return;
     } finally {
       setIsLoading(false);
     }
+    navigate(getReturnPath(state, defaultPath), { replace: true });
   };
 
   const displayError = error;
@@ -75,7 +88,7 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
               </h2>
             </div>
 
-            <form className="space-y-4" onSubmit={handleSubmit}>
+            <form className="space-y-4" onInvalidCapture={invalid} onSubmit={handleSubmit}>
               {displayError && (
                 <div className="rounded-md bg-destructive/10 p-3">
                   <p className="text-sm text-destructive text-center">{displayError}</p>

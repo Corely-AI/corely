@@ -1,4 +1,5 @@
 import { COPILOT_AUTH_RETURN_TO_KEY } from "@corely/web-shared/lib/copilot-auth-fetch";
+import { countSignup } from "@corely/web-shared/lib/signup-metrics";
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link, useSearchParams, useLocation } from "react-router-dom";
 import { authReturnPath } from "../../app/router/auth-return-path";
@@ -191,23 +192,24 @@ export const LoginPage: React.FC = () => {
                 data-testid="login-submit"
                 disabled={isLoading}
                 variant="accent"
-                className="w-full h-11"
+                className="w-full h-11 text-foreground dark:text-primary-foreground focus-visible:ring-foreground"
               >
                 {isLoading ? t("auth.signin.signingIn") : t("auth.signin.cta")}
               </Button>
 
-              <div className="text-center pt-2">
-                <p className="text-sm text-muted-foreground">
-                  {t("auth.signin.noAccount")}{" "}
-                  <Link
-                    to="/auth/signup"
-                    state={location.state}
-                    className="font-medium text-accent hover:underline underline-offset-4"
-                  >
-                    {t("auth.signup.cta")}
-                  </Link>
-                </p>
-              </div>
+              <Button
+                asChild
+                variant="outline"
+                className="w-full h-auto min-h-11 whitespace-normal border-foreground-muted hover:border-foreground focus-visible:ring-foreground"
+              >
+                <Link
+                  to="/auth/signup"
+                  onClick={() => countSignup("web", "signup_click")}
+                  state={location.state}
+                >
+                  {t("auth.signup.cta")}
+                </Link>
+              </Button>
             </form>
           </CardContent>
         </Card>
