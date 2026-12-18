@@ -21,7 +21,9 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
   const invalid = useMemo(() => invalidAttempt(surface), [surface]);
   const viewed = useRef<string | null>(null);
   useEffect(() => {
-    if (viewed.current !== surface) {countSignup(surface, "form_view");}
+    if (viewed.current !== surface) {
+      countSignup(surface, "form_view");
+    }
     viewed.current = surface;
   }, [surface]);
   const { signup } = useAuth();

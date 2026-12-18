@@ -14,7 +14,9 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "reset" 
   const viewed = useRef(false);
   const [invalid] = useState(() => invalidAttempt("openbuk"));
   useEffect(() => {
-    if (mode === "signup" && !viewed.current) {countSignup("openbuk", "form_view");}
+    if (mode === "signup" && !viewed.current) {
+      countSignup("openbuk", "form_view");
+    }
     viewed.current = mode === "signup";
   }, [mode]);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -50,7 +52,9 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "reset" 
         navigate(sessionStorage.getItem("openbuk:invite") ? "/invite" : "/app");
       }
     } catch {
-      if (mode === "signup") {countSignup("openbuk", "response_error");}
+      if (mode === "signup") {
+        countSignup("openbuk", "response_error");
+      }
       setError(true);
     } finally {
       setPending(false);
@@ -107,7 +111,9 @@ export default function AuthPage({ mode }: { mode: "login" | "signup" | "reset" 
           <Link
             to={mode === "signup" ? "/login" : "/signup"}
             onClick={() => {
-              if (mode === "login") {countSignup("openbuk", "signup_click");}
+              if (mode === "login") {
+                countSignup("openbuk", "signup_click");
+              }
             }}
           >
             {t(mode === "signup" ? "login" : "signup")}

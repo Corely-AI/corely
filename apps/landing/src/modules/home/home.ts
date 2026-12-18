@@ -1,6 +1,6 @@
 import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
 import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
-import { countSignup } from "@corely/web-shared/lib/signup-metrics";
+import { countSignup } from "@corely/web-shared/lib/signup-metrics.ts";
 import { officeService } from "../office";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";

@@ -9,13 +9,20 @@ export function countSignup(surface: SignupMetric["surface"], stage: SignupMetri
       typeof window === "undefined" ||
       navigator.doNotTrack === "1" ||
       ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl === true)
-    )
-      {return;}
+    ) {
+      return;
+    }
     const base = import.meta.env.VITE_SIGNUP_METRICS_API_URL;
-    if (!base) {return;}
+    if (!base) {
+      return;
+    }
     const endpoint = new URL("/auth/signup-metrics", base);
-    if (endpoint.origin !== "https://api.corely.one" && endpoint.hostname !== "localhost") {return;}
-    if (endpoint.username || endpoint.password) {return;}
+    if (endpoint.origin !== "https://api.corely.one" && endpoint.hostname !== "localhost") {
+      return;
+    }
+    if (endpoint.username || endpoint.password) {
+      return;
+    }
     void fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -34,7 +41,9 @@ export function countSignup(surface: SignupMetric["surface"], stage: SignupMetri
 export function invalidAttempt(surface: SignupMetric["surface"]) {
   let pending = false;
   return () => {
-    if (pending) {return;}
+    if (pending) {
+      return;
+    }
     pending = true;
     // Chromium can run microtasks between native invalid events on one submit.
     setTimeout(() => {

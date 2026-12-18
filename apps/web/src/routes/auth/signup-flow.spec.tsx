@@ -41,8 +41,9 @@ it.each(["confirmed", "response_error", "network_error"])(
         stages.push(body.stage);
       })
     );
-    if (outcome !== "confirmed")
-      {signup.mockRejectedValueOnce({ isNetworkError: outcome === "network_error" });}
+    if (outcome !== "confirmed") {
+      signup.mockRejectedValueOnce({ isNetworkError: outcome === "network_error" });
+    }
     const { container } = render(
       <StrictMode>
         <SignupPage />

@@ -18,8 +18,12 @@ export const SignupMetricSchema = z
   })
   .strict()
   .refine(({ surface, stage }) => {
-    if (stage === "signup_click") {return surface !== "cash";}
-    if (stage === "landing_view" || stage === "offer_view") {return surface === "landing";}
+    if (stage === "signup_click") {
+      return surface !== "cash";
+    }
+    if (stage === "landing_view" || stage === "offer_view") {
+      return surface === "landing";
+    }
     return surface !== "landing";
   });
 export type SignupMetric = z.infer<typeof SignupMetricSchema>;
