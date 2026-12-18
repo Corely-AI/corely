@@ -359,8 +359,12 @@ p {
 .nav-actions > .text-link {
   font-size: 12px;
 }
+.nav-actions [data-account] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .nav .btn {
-  min-height: 40px;
   padding: 10px 16px;
   font-size: 12px;
 }

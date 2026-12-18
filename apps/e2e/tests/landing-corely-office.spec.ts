@@ -78,7 +78,7 @@ test.describe("homepage Corely Office discovery", () => {
     });
   }
 
-  test("updates destinations when the language changes and keeps existing hero actions", async ({
+  test("updates destinations when the language changes and keeps the hero anchors", async ({
     page,
   }) => {
     await page.goto("/?lang=en");
@@ -95,15 +95,12 @@ test.describe("homepage Corely Office discovery", () => {
     await page.locator("#home-language").selectOption("en");
 
     const hero = page.locator(".hero-actions");
-    await expect(hero.getByRole("link", { name: "Explore the apps" })).toHaveAttribute(
-      "href",
-      "#apps"
-    );
-    await expect(hero.getByRole("link", { name: "Get implementation help" })).toHaveAttribute(
+    await expect(hero.getByRole("link", { name: "See the apps" })).toHaveAttribute("href", "#apps");
+    await expect(hero.getByRole("link", { name: "Plan onboarding" })).toHaveAttribute(
       "href",
       "#services"
     );
-    await page.locator(".nav-actions [data-contact]").click();
+    await page.locator(".final-actions [data-contact]").click();
     await expect(page.locator("#brief-dialog")).toBeVisible();
     await expect(page.locator("#brief-form")).toHaveAttribute("method", "dialog");
     await page.keyboard.press("Escape");

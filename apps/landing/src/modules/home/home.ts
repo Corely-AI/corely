@@ -1,6 +1,7 @@
 import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
 import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
 import { countSignup } from "@corely/web-shared/lib/signup-metrics";
+import { accountUrl, trackAccountClick } from "./account-links";
 import { officeService } from "../office";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
@@ -77,6 +78,19 @@ function showContent(markup: string, trigger: HTMLElement) {
 
 const repository = "https://github.com/Corely-AI/corely";
 countSignup("landing", "landing_view");
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const link = event.target.closest<HTMLAnchorElement>("a[data-account]");
+  if (link) {
+    trackAccountClick(link, window);
+    if (link.dataset.account === "signup") {
+      countSignup("landing", "signup_click");
+    }
+  }
+});
+
 const previewNote =
   "These workflows are illustrative. Confirm the capabilities you need before planning a rollout.";
 
@@ -89,7 +103,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
     }
     const isBooking = appId === "booking";
     const signup = isBooking
-      ? `<a data-signup class="btn btn-primary" href="https://app.corely.one/auth/signup">Sign up ${icon("arrow", "small")}</a>`
+      ? `<a data-account="signup" class="btn btn-primary" href="${accountUrl("coach")}">Create account ${icon("arrow", "small")}</a>`
       : "";
     showContent(
       `${appSymbol(appId)}
@@ -108,9 +122,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
     );
     if (isBooking) {
       countSignup("landing", "offer_view");
-      contentBody
-        .querySelector("[data-signup]")
-        ?.addEventListener("click", () => countSignup("landing", "signup_click"));
     }
   });
 }
@@ -212,7 +223,8 @@ const renderGrowth = wireTabs("growth", (key) => {
   }
   growthPanel.innerHTML = `<h3>${preview.title}</h3><ul class="growth-list">${preview.items
     .map((item) => `<li>${icon("check")}<span>${item}</span></li>`)
-    .join("")}</ul>`;
+    .join("")}</ul>
+    <a class="btn btn-primary" data-account="signup" href="${accountUrl("team_size")}">Create account</a>`;
   localizeHomeCopy(growthPanel);
 });
 
@@ -353,6 +365,12 @@ initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () =>
   renderWorkflow();
   renderGrowth();
   updateOfficeLinks();
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-account]")) {
+    const src = new URL(link.href).searchParams.get("src");
+    if (src) {
+      link.href = accountUrl(src);
+    }
+  }
   updatePreferenceCopy?.(homeCopy);
   if (officePromo && !watchingPromo) {
     watchingPromo = true;

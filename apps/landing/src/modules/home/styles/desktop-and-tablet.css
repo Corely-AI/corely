@@ -75,9 +75,6 @@
   .nav-links {
     gap: 18px;
   }
-  .nav-actions > .text-link {
-    display: none;
-  }
   .nav .btn {
     font-size: 11px;
   }
