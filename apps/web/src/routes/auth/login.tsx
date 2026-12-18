@@ -192,7 +192,7 @@ export const LoginPage: React.FC = () => {
                 data-testid="login-submit"
                 disabled={isLoading}
                 variant="accent"
-                className="w-full h-11"
+                className="w-full h-11 text-foreground dark:text-primary-foreground focus-visible:ring-foreground"
               >
                 {isLoading ? t("auth.signin.signingIn") : t("auth.signin.cta")}
               </Button>
@@ -200,7 +200,7 @@ export const LoginPage: React.FC = () => {
               <Button
                 asChild
                 variant="outline"
-                className="w-full h-auto min-h-11 whitespace-normal"
+                className="w-full h-auto min-h-11 whitespace-normal border-foreground-muted hover:border-foreground focus-visible:ring-foreground"
               >
                 <Link
                   to="/auth/signup"
