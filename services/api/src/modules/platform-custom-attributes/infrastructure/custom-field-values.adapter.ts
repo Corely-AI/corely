@@ -226,6 +226,42 @@ export class CustomFieldValuesAdapter implements CustomFieldsReadPort, CustomFie
     return intersection ? Array.from(intersection) : [];
   }
 
+  async resolveEntityIdsByStoredValues(
+    tenantId: string,
+    entityType: string,
+    filters: Array<{ fieldId: string; value: string | number | boolean }>,
+    limit: number
+  ): Promise<string[]> {
+    let intersection: Set<string> | null = null;
+    for (const filter of filters) {
+      const rows = await this.prisma.extEntityAttr.findMany({
+        where: {
+          tenantId,
+          moduleId: MODULE_ID,
+          entityType,
+          attrKey: filter.fieldId,
+          OR: [
+            { attrValue: { equals: filter.value } },
+            { attrValue: { array_contains: [filter.value] } },
+          ],
+          ...(intersection ? { entityId: { in: Array.from(intersection) } } : {}),
+        },
+        select: { entityId: true },
+        take: limit + 1,
+      });
+      if (rows.length > limit) {
+        throw new ValidationFailedError("Custom field filter result set too large", [
+          { message: `Result set exceeds ${limit} IDs`, members: ["fields"] },
+        ]);
+      }
+      intersection = new Set(rows.map((row) => row.entityId));
+      if (intersection.size === 0) {
+        return [];
+      }
+    }
+    return intersection ? Array.from(intersection) : [];
+  }
+
   async listIndexedFields(
     tenantId: string,
     entityType: string

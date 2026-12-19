@@ -42,6 +42,8 @@ export interface GmailSendInput {
   subject: string;
   html?: string;
   text?: string;
+  /** Extra headers such as List-Unsubscribe. Names and values must be single-line. */
+  headers?: Record<string, string>;
 }
 
 export interface GmailSyncInput {
@@ -125,6 +127,11 @@ export class GoogleGmailClient {
       lines.push(`Bcc: ${input.bcc.join(", ")}`);
     }
     lines.push(`Subject: ${input.subject}`);
+    for (const [name, value] of Object.entries(input.headers ?? {})) {
+      if (/^[A-Za-z0-9-]+$/.test(name) && !/[\r\n]/.test(value)) {
+        lines.push(`${name}: ${value}`);
+      }
+    }
 
     if (input.html) {
       lines.push('Content-Type: text/html; charset="UTF-8"');

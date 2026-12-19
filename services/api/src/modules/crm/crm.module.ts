@@ -34,6 +34,17 @@ import { CRM_APPLICATION_PROVIDER } from "./crm-application.provider";
 import { CRM_AI_PROVIDERS } from "./crm-ai.providers";
 import { CRM_HTTP_CONTROLLERS } from "./crm.controllers";
 import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
+import { CrmAudienceService } from "./application/services/crm-audience.service";
+import { CrmContactFilterService } from "./application/services/crm-contact-filter.service";
+import {
+  PrismaCrmAudienceRepository,
+  PrismaCrmSegmentRepository,
+} from "./infrastructure/prisma/prisma-crm-audience.repository";
+import {
+  CRM_EMAIL_PERMISSION_REPOSITORY,
+  CRM_SEGMENT_REPOSITORY,
+  CRM_SUPPRESSION_REPOSITORY,
+} from "./application/ports/crm-audience.port";
 
 @Module({
   imports: [
@@ -63,6 +74,13 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     ExtKvCrmCalendarAdapter,
     { provide: CRM_CALENDAR_PORT, useExisting: ExtKvCrmCalendarAdapter },
     CrmSharedCommunicationService,
+    PrismaCrmAudienceRepository,
+    PrismaCrmSegmentRepository,
+    { provide: CRM_EMAIL_PERMISSION_REPOSITORY, useExisting: PrismaCrmAudienceRepository },
+    { provide: CRM_SUPPRESSION_REPOSITORY, useExisting: PrismaCrmAudienceRepository },
+    { provide: CRM_SEGMENT_REPOSITORY, useExisting: PrismaCrmSegmentRepository },
+    CrmContactFilterService,
+    CrmAudienceService,
     ...CRM_CORE_PROVIDERS,
     ...CRM_AI_PROVIDERS,
     ...CRM_IMPORT_PROVIDERS,
@@ -71,6 +89,7 @@ import { CRM_CORE_PROVIDERS } from "./crm-core.providers";
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [
+    CrmAudienceService,
     CrmFollowUpTriggerService,
     CrmOperationalReportService,
     CrmReviewedFollowUpService,

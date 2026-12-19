@@ -26,6 +26,8 @@ export class IntegrationsEmailProviderService {
     replyTo?: string;
     idempotencyKey?: string;
     expectedConnectionFingerprint?: string;
+    headers?: Record<string, string>;
+    tags?: Array<{ name: string; value: string }>;
   }): Promise<{ providerMessageId?: string }> {
     const resolved = await this.resolver.resolveById(input.tenantId, input.connectionId);
     const kind = resolved.connection.toObject().kind;
@@ -70,6 +72,8 @@ export class IntegrationsEmailProviderService {
         text: input.text,
         replyTo,
         idempotencyKey: input.idempotencyKey,
+        headers: input.headers,
+        tags: input.tags,
       });
     }
 
@@ -97,6 +101,7 @@ export class IntegrationsEmailProviderService {
       subject: input.subject,
       html: input.html,
       text: input.text,
+      headers: input.headers,
     });
   }
 

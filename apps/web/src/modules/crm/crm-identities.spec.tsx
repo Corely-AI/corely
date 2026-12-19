@@ -25,6 +25,9 @@ vi.mock("@corely/web-features/modules/crm/components/crm-coaching-history", () =
 vi.mock("@corely/web-features/modules/crm/components/crm-custom-fields", () => ({
   CrmCustomFields: () => null,
 }));
+vi.mock("@corely/web-features/modules/crm/components/crm-email-permission", () => ({
+  CrmEmailPermissionCard: () => null,
+}));
 vi.mock("@corely/web-features/modules/crm/hooks/use-crm-identities", () => ({
   useCrmIdentityContext: () => ({ key, canManage: true, invalidate: vi.fn() }),
 }));

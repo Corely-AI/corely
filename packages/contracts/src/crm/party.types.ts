@@ -119,10 +119,35 @@ export const PartyDtoSchema = z.object({
 export type PartyDto = z.infer<typeof PartyDtoSchema>;
 export type PartyDTO = PartyDto;
 
+/** Why a contact may receive CRM email. Contacts without a record count as NONE. */
+export const CrmEmailPermissionBasisSchema = z.enum(["OPT_IN", "EXISTING_CUSTOMER", "NONE"]);
+export type CrmEmailPermissionBasis = z.infer<typeof CrmEmailPermissionBasisSchema>;
+export const CrmContactTagSchema = z.string().trim().min(1).max(64);
+export const CrmCustomFieldKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/, "Use the field key, such as plan or region");
+export const CrmContactFieldFilterSchema = z
+  .object({
+    key: CrmCustomFieldKeySchema,
+    value: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type CrmContactFieldFilter = z.infer<typeof CrmContactFieldFilterSchema>;
+
 export const ListCrmIdentitiesSchema = z.object({
   kind: PartyKindSchema,
   q: z.string().trim().max(200).optional(),
   includeArchived: z.boolean().optional(),
+  /** Contacts carrying any (or, with tagMatch "all", every) listed tag. */
+  tags: z.array(CrmContactTagSchema).max(20).optional(),
+  tagMatch: z.enum(["any", "all"]).optional(),
+  /** Custom field values that must all match exactly. */
+  fields: z.array(CrmContactFieldFilterSchema).max(10).optional(),
+  /** Recorded email permission bases; NONE also matches contacts without a record. */
+  permission: z.array(CrmEmailPermissionBasisSchema).max(3).optional(),
+  /** Also return the number of contacts matching the filter. */
+  includeCount: z.boolean().optional(),
   cursor: z.string().min(1).optional(),
   pageSize: z.number().int().min(1).max(100).default(30),
 });
@@ -130,6 +155,8 @@ export type ListCrmIdentities = z.infer<typeof ListCrmIdentitiesSchema>;
 export const CrmIdentityPageSchema = z.object({
   items: z.array(PartyDtoSchema),
   nextCursor: z.string().nullable(),
+  /** Present when the request asked for includeCount. */
+  total: z.number().int().nonnegative().optional(),
 });
 export type CrmIdentityPage = z.infer<typeof CrmIdentityPageSchema>;
 export const PartyEmploymentSchema = z.object({

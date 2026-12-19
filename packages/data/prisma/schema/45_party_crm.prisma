@@ -706,3 +706,107 @@ model SequenceEnrollment {
   @@index([tenantId, nextExecutionAt])
   @@schema("crm")
 }
+
+// Why a contact may receive CRM email (#781). A contact without a row has no basis.
+model CrmEmailPermission {
+  id               String    @id @default(cuid())
+  tenantId         String
+  partyId          String
+  basis            String    @db.VarChar(32)
+  source           String?   @db.VarChar(200)
+  grantedAt        DateTime? @db.Timestamptz(6)
+  reason           String?   @db.VarChar(500)
+  recordedByUserId String?
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@unique([tenantId, partyId], map: "crm_email_permission_tenant_party")
+  @@index([tenantId, basis])
+  @@schema("crm")
+}
+
+// Saved contact filter with a live count (#781).
+model CrmSegment {
+  id              String   @id @default(cuid())
+  tenantId        String
+  workspaceId     String
+  name            String   @db.VarChar(120)
+  description     String?  @db.VarChar(500)
+  filter          Json
+  createdByUserId String
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([tenantId, workspaceId, name], map: "crm_segment_tenant_workspace_name")
+  @@index([tenantId, workspaceId, createdAt])
+  @@schema("crm")
+}
+
+// Addresses no CRM mailbox in the workspace may send to (#781).
+model CrmEmailSuppression {
+  id              String   @id @default(cuid())
+  tenantId        String
+  workspaceId     String
+  email           String   @db.VarChar(320)
+  reason          String   @db.VarChar(32)
+  source          String?  @db.VarChar(200)
+  note            String?  @db.VarChar(500)
+  createdByUserId String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([tenantId, workspaceId, email], map: "crm_email_suppression_tenant_workspace_email")
+  @@index([tenantId, workspaceId, createdAt])
+  @@schema("crm")
+}
+
+// One reviewed message sent separately to each contact in a segment (#781).
+model CrmMailBatch {
+  id               String    @id @default(cuid())
+  tenantId         String
+  workspaceId      String
+  mailboxId        String
+  segmentId        String
+  segmentName      String?   @db.VarChar(120)
+  subject          String    @db.VarChar(300)
+  text             String?
+  html             String?
+  status           String    @default("DRAFT") @db.VarChar(20)
+  ratePerMinute    Int
+  idempotencyKey   String    @db.VarChar(200)
+  createdByUserId  String
+  approvedByUserId String?
+  approvedAt       DateTime? @db.Timestamptz(6)
+  completedAt      DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(6)
+
+  recipients CrmMailBatchRecipient[]
+
+  @@unique([tenantId, workspaceId, idempotencyKey], map: "crm_mail_batch_tenant_workspace_key")
+  @@index([tenantId, workspaceId, createdAt])
+  @@schema("crm")
+}
+
+model CrmMailBatchRecipient {
+  id                String    @id @default(cuid())
+  tenantId          String
+  workspaceId       String
+  batchId           String
+  partyId           String
+  email             String?   @db.VarChar(320)
+  status            String    @default("PENDING") @db.VarChar(32)
+  attempts          Int       @default(0)
+  leaseUntil        DateTime? @db.Timestamptz(6)
+  providerMessageId String?   @db.VarChar(255)
+  sentAt            DateTime? @db.Timestamptz(6)
+  lastEventAt       DateTime? @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(6)
+
+  batch CrmMailBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, partyId], map: "crm_mail_batch_recipient_batch_party")
+  @@index([tenantId, workspaceId, batchId, status])
+  @@index([providerMessageId])
+  @@schema("crm")
+}

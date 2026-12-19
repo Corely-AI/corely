@@ -87,6 +87,7 @@ Backend specific documentation.
 - [CRM export delivery](./tasks/623-crm-csv-export.md) — implementation checks and responsive brand evidence.
 - [Typed CRM fields](./backend/crm-custom-fields.md) — current record access, versioned editing and metadata limits.
 - [Configurable CRM record design](./architecture/crm-configurable-records.md) — proposed object, relation and layout boundaries for review.
+- [CRM segments, email permission and batch email](./backend/crm-segments-batch-email.md) — contact filters, saved segments, suppression list, approved per-recipient sending, unsubscribe and bounce handling.
 - [CRM search and favorites](./backend/crm-search-favorites.md) — authorized record queries, current navigation and scoped preferences.
 - [CRM search/favorites UI evidence](./tasks/624-crm-search-favorites.md) — responsive themes, locales and keyboard checks.
 - [CRM brand alignment review](./tasks/628-crm-ui-brand-review.md) — shared controls, theme borders, responsive layouts and browser evidence.
@@ -253,7 +254,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM record commands, and CRM CSV imports.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM record commands, CRM CSV imports, and CRM segments and batch email.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

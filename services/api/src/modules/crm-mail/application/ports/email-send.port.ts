@@ -14,6 +14,10 @@ export interface EmailSendPort {
     replyTo?: string;
     idempotencyKey?: string;
     expectedConnectionFingerprint?: string;
+    /** Extra message headers, such as List-Unsubscribe. Providers that refuse them drop them. */
+    headers?: Record<string, string>;
+    /** Provider tags that come back on delivery webhooks (Resend only). */
+    tags?: Array<{ name: string; value: string }>;
   }): Promise<{ providerMessageId?: string }>;
 }
 

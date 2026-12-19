@@ -142,6 +142,8 @@ Every user-facing CRM API route has a CLI action, so you can list, read, create,
 act on accounts, people and companies (`identities`), leads, deals, pipelines, saved deal views,
 activities, notes, meetings (`calendar`), communications, sequences, custom fields, exports,
 favorites, search, reports, and CRM AI tools. Run `corely crm --help` for the full list.
+Contact filters, segments, suppressions, and batch email have [dedicated
+commands](#crm-contacts-segments-and-batch-email).
 
 ```sh
 corely crm <resource> <action> [<id>...] --workspace <id-or-slug>
@@ -193,7 +195,79 @@ closing deals, and cancelling meetings, imports, or exports. Downloads
 The API accepts CLI sessions only on CRM controllers that opt in with `CliSessionGuard`. The
 `app.corely.one` ingress forwards `/sso/cli/crm/*` paths made of plain segments to the API's
 `/crm/*` routes. It forwards no cookies and no browser origin. Webhooks, internal sequence
-runners, and the separate CRM mail module are not available to the CLI.
+runners, and the CRM mail module are not available to the CLI, except batch email
+(`crm/mail-batches`), which the commands below use.
+
+## CRM contacts, segments and batch email
+
+These commands take named flags instead of `--data`. Each requires `--workspace <id-or-slug>`
+and supports `--json`. They use the signed-in user's CRM permissions: reading contacts and
+segments needs CRM read access, recording email permission and managing suppressions needs
+`crm.audience.manage`, and batch email needs the batch and send permissions plus send access to
+the mailbox.
+
+```sh
+corely crm contacts list [--kind INDIVIDUAL|ORGANIZATION] [--q <text>] [--tag <tag>]...
+  [--match any|all] [--field <key=value>]... [--permission OPT_IN|EXISTING_CUSTOMER|NONE]...
+  [--count] [--cursor <cursor>] [--page-size <1-100>]
+corely crm contacts permission show <id>
+corely crm contacts permission set <id> --basis <basis> --source <text> --reason <text>
+  [--granted-at <date>] [--idempotency-key <key>]
+corely crm segments list
+corely crm segments create --name <name> [--description <text>] [contacts list filter flags]
+  [--idempotency-key <key>]
+corely crm segments show <id>
+corely crm suppressions list [--q <text>] [--reason UNSUBSCRIBED|HARD_BOUNCE|COMPLAINT|MANUAL]
+  [--cursor <cursor>] [--page-size <1-100>]
+corely crm suppressions add <email> [--note <text>] [--idempotency-key <key>]
+corely crm batches create --mailbox <id> --segment <id> --subject <text>
+  [--text <text | @file>] [--html <html | @file>] [--rate <1-120>] [--idempotency-key <key>]
+corely crm batches preview <id> [--contact <id>]
+corely crm batches send <id> --yes [--idempotency-key <key>]
+corely crm batches status <id>
+```
+
+The contact filter flags build the same query as the Backoffice contact list
+(`crmContactFilterToQuery` in `packages/contracts/src/crm/audience.schema.ts`), so the CLI and
+Backoffice select the same contacts. Repeat `--tag`, `--field`, and `--permission` for several
+values; `--match all` requires every tag. `--field plan=pro` matches a custom field value
+exactly. `--permission NONE` also matches contacts without a recorded permission. `--count`
+prints only the number of matching contacts. Use `--cursor` with the returned `nextCursor` for
+the next page.
+
+```sh
+corely crm contacts list --workspace demo-crm --tag customer --permission OPT_IN --count
+corely crm contacts permission set <party-id> --workspace demo-crm --basis OPT_IN \
+  --source "Webinar sign-up form" --reason "Opted in at the December webinar" --granted-at 2026-12-01
+corely crm segments create --workspace demo-crm --name "Opted-in customers" \
+  --tag customer --permission OPT_IN
+corely crm batches create --workspace demo-crm --mailbox <mailbox-id> --segment <segment-id> \
+  --subject "Our winter schedule" --text @message.txt
+corely crm batches preview <batch-id> --workspace demo-crm
+corely crm batches send <batch-id> --workspace demo-crm --yes
+corely crm batches status <batch-id> --workspace demo-crm
+```
+
+Only contacts whose email permission basis is `OPT_IN` or `EXISTING_CUSTOMER`, who have an email
+address, and whose address is not suppressed receive batch email. `segments show` and
+`batches preview` report how many contacts may be emailed and why the others may not.
+`batches create` only drafts the message; take the mailbox ID from Backoffice. Message text and
+HTML can use the merge fields `{{firstName}}`, `{{lastName}}`, `{{displayName}}`, `{{email}}`,
+`{{companyName}}`, and `{{unsubscribeUrl}}`, optionally with a fallback such as
+`{{firstName|there}}`.
+
+`batches send` requires `--yes`. It first previews the batch, then approves it with the number
+of contacts the preview reported as emailable. Corely refuses the send if the segment changed in
+the meantime; preview again and rerun. The CLI then prints how many messages were queued and how
+many contacts were skipped as suppressed, not permitted, or without an email address. Delivery
+runs in the background at the batch's rate; follow it with `batches status`.
+
+Commands that change data (`permission set`, `segments create`, `suppressions add`,
+`batches create`, `batches send`) are deduplicated by Corely. They use `--idempotency-key` or a
+generated key that the CLI prints to stderr before sending, and report `OUTCOME_UNKNOWN` with
+that key when Corely does not confirm the result. Rerun with the same key and flags. A rerun of
+`batches send` without a key stops when the batch is no longer a draft. `batches preview` is
+never retried automatically.
 
 ## Agent grants
 

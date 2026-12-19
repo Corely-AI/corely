@@ -113,6 +113,10 @@ export class EnvService {
   }
   // WORKER
 
+  get CRM_MAIL_UNSUBSCRIBE_SECRET(): string | undefined {
+    return this.config.CRM_MAIL_UNSUBSCRIBE_SECRET;
+  }
+
   get API_BASE_URL(): string | undefined {
     return this.config.API_BASE_URL;
   }

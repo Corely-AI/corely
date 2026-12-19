@@ -1,6 +1,14 @@
 import { MailboxSharingService } from "./application/services/mailbox-sharing.service";
 import { MailboxQueriesService } from "./application/services/mailbox-queries.service";
 import { Module } from "@nestjs/common";
+import { EnvModule } from "@corely/config";
+import { MailBatchService } from "./application/services/mail-batch.service";
+import { MailAudienceEventsService } from "./application/services/mail-audience-events.service";
+import { UnsubscribeLinkService } from "./application/services/unsubscribe-link.service";
+import { MAIL_BATCH_REPOSITORY } from "./application/ports/mail-batch-repository.port";
+import { PrismaMailBatchRepository } from "./infrastructure/prisma/prisma-mail-batch.repository";
+import { CrmMailBatchesController } from "./adapters/http/crm-mail-batches.controller";
+import { CrmMailPublicController } from "./adapters/http/crm-mail-public.controller";
 import { MailDeliveryService } from "./application/services/mail-delivery.service";
 import { ExtKvMailDeliveryReceiptAdapter } from "./infrastructure/prisma/ext-kv-mail-delivery-receipt.adapter";
 import { MAIL_DELIVERY_RECEIPT_PORT } from "./application/ports/mail-delivery-receipt.port";
@@ -27,18 +35,24 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
 @Module({
   imports: [
     DataModule,
+    EnvModule,
     KernelModule,
     IdentityModule,
     IntegrationsModule,
     PlatformModule,
     CrmModule,
   ],
-  controllers: [CrmMailboxesController],
+  controllers: [CrmMailboxesController, CrmMailBatchesController, CrmMailPublicController],
   providers: [
     MailboxPolicyService,
     MailboxQueriesService,
     MailboxSharingService,
     MailDeliveryService,
+    UnsubscribeLinkService,
+    MailBatchService,
+    MailAudienceEventsService,
+    PrismaMailBatchRepository,
+    { provide: MAIL_BATCH_REPOSITORY, useExisting: PrismaMailBatchRepository },
     ExtKvMailDeliveryReceiptAdapter,
     { provide: MAIL_DELIVERY_RECEIPT_PORT, useExisting: ExtKvMailDeliveryReceiptAdapter },
     ExtKvMailboxPolicyAdapter,
@@ -70,6 +84,6 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
       inject: [CreateCrmMailboxUseCase, SendCrmMailboxMessageUseCase, SyncCrmMailboxUseCase],
     },
   ],
-  exports: [CrmMailApplication],
+  exports: [CrmMailApplication, MailBatchService],
 })
 export class CrmMailModule {}

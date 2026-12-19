@@ -10,6 +10,13 @@ import {
 import metadata from "../package.json";
 import { runAgentCommand } from "./agent-commands";
 import { authorizeInBrowser } from "./browser-login";
+import {
+  crmAudienceHelp,
+  crmAudienceOnlyFlags,
+  isCrmAudienceCommand,
+  parseCrmAudienceCommand,
+  runCrmAudienceCommand,
+} from "./crm-audience-commands";
 import { crmHelp, parseCrmCommand, runCrmCommand } from "./crm-commands";
 import { parseCrmImportCommand, runCrmImportCommand } from "./crm-import-commands";
 import { CliError, crmApiProblem, terminalLabel } from "./errors";
@@ -31,6 +38,13 @@ Commands
   corely whoami [--workspace <id-or-slug>] [--json]
 
 ${crmImportHelp}
+
+CRM contacts, segments and batch email (each command requires --workspace <id-or-slug>)
+  corely crm contacts list|permission show|permission set
+  corely crm segments list|create|show
+  corely crm suppressions list|add
+  corely crm batches create|preview|send|status
+  Run corely crm --help for their flags.
 
 CRM records (each command requires --workspace <id-or-slug> and supports --json)
   corely crm <resource> <action> [<id>...] [--data <json | @file | ->] [--query key=value]
@@ -193,6 +207,28 @@ async function run() {
       query: { type: "string", multiple: true },
       output: { type: "string" },
       "idempotency-key": { type: "string" },
+      kind: { type: "string" },
+      q: { type: "string" },
+      tag: { type: "string", multiple: true },
+      match: { type: "string" },
+      field: { type: "string", multiple: true },
+      permission: { type: "string", multiple: true },
+      count: { type: "boolean" },
+      cursor: { type: "string" },
+      "page-size": { type: "string" },
+      basis: { type: "string" },
+      source: { type: "string" },
+      reason: { type: "string" },
+      "granted-at": { type: "string" },
+      description: { type: "string" },
+      note: { type: "string" },
+      mailbox: { type: "string" },
+      segment: { type: "string" },
+      subject: { type: "string" },
+      text: { type: "string" },
+      html: { type: "string" },
+      rate: { type: "string" },
+      contact: { type: "string" },
     },
   });
   commandGroup = positionals[0];
@@ -202,7 +238,7 @@ async function run() {
     return;
   }
   if (positionals[0] === "crm" && (values.help || positionals.length === 1)) {
-    const text = `Corely CLI CRM commands\n\n${crmHelp()}\n\n${crmImportHelp}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
+    const text = `Corely CLI CRM commands\n\n${crmHelp()}\n\n${crmAudienceHelp}\n\n${crmImportHelp}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
     emit({ help: text }, text);
     return;
   }
@@ -228,6 +264,19 @@ async function run() {
     emit(result, JSON.stringify(result, null, 2));
     return;
   }
+  const audience = isCrmAudienceCommand(positionals)
+    ? parseCrmAudienceCommand(positionals, values)
+    : undefined;
+  if (!audience) {
+    for (const key of crmAudienceOnlyFlags) {
+      if (values[key] !== undefined) {
+        throw new CliError(
+          "USAGE",
+          `--${key} is only for corely crm contacts, segments, suppressions and batches commands.`
+        );
+      }
+    }
+  }
   const legacyImport =
     positionals[0] === "crm" &&
     positionals[1] === "imports" &&
@@ -241,7 +290,9 @@ async function run() {
   }
   const crm = legacyImport ? parseCrmImportCommand(positionals, values) : undefined;
   const crmRecord =
-    positionals[0] === "crm" && !legacyImport ? parseCrmCommand(positionals, values) : undefined;
+    positionals[0] === "crm" && !legacyImport && !audience
+      ? parseCrmCommand(positionals, values)
+      : undefined;
   if (crmRecord) {
     for (const key of legacyImportOptions) {
       if (values[key] !== undefined) {
@@ -252,11 +303,12 @@ async function run() {
   if (
     !crm &&
     !crmRecord &&
+    !audience &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
   }
-  if (!crm && !crmRecord && values.workspace !== undefined && command !== "whoami") {
+  if (!crm && !crmRecord && !audience && values.workspace !== undefined && command !== "whoami") {
     throw new CliError("USAGE", "--workspace is supported by whoami.");
   }
   if (command === "auth login" && (json || !process.stdin.isTTY || !process.stderr.isTTY)) {
@@ -324,6 +376,19 @@ async function run() {
     );
     const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
     emit(scoped, JSON.stringify(scoped, null, 2));
+    return;
+  }
+  if (audience) {
+    const result = await runCrmAudienceCommand(audience, values, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result.data };
+    emit(scoped, result.display ?? JSON.stringify(scoped, null, 2));
     return;
   }
   if (crmRecord) {
