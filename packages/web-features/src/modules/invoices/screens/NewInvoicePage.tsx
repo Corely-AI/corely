@@ -1,5 +1,5 @@
 import { useInvoicesApi, useInvoiceKeys, useInvoiceNavigate } from "../invoice-runtime";
-import { useInvoiceDraftGuard, useInvoiceWorkspace } from "../invoice-runtime";
+import { useInvoiceDraftGuard, useInvoiceRuntime, useInvoiceWorkspace } from "../invoice-runtime";
 import { flushSync } from "react-dom";
 import React, { useState } from "react";
 
@@ -32,6 +32,7 @@ import { InvoiceSellerPreview } from "../components/invoice-seller-preview";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 
 export default function NewInvoicePage() {
+  const runtime = useInvoiceRuntime();
   const { activeWorkspace } = useInvoiceWorkspace();
   const invoicesApi = useInvoicesApi();
   const invoiceQueryKeys = useInvoiceKeys();
