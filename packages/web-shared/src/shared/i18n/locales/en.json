@@ -977,7 +977,6 @@
         "year-end": "Year-End Filing",
         "other": "Tax Filing"
       },
-
       "status": {
         "draft": "Draft",
         "needsFix": "Needs attention",
@@ -3835,6 +3834,38 @@
         "saveFailed": "Failed to save settings",
         "saveConnectionFirst": "Save a Resend connection first.",
         "connectionTestFailed": "Connection test failed"
+      },
+      "providers": {
+        "resend": "Resend",
+        "google_gmail": "Gmail",
+        "microsoft_graph_mail": "Microsoft 365"
+      },
+      "providerTitle": "Email provider",
+      "providerHelp": "Choose how CRM mail is sent. Gmail and Microsoft 365 also sync received mail.",
+      "providerConnected": "Connected",
+      "providerNeedsReconnect": "Reconnect required",
+      "providerNotSetUp": "Not set up",
+      "accountTitle": "{{provider}} account",
+      "accountHelp": "Sign in with the {{provider}} account CRM should send from. Connecting does not give anyone mailbox access.",
+      "notConnected": "No {{provider}} account is connected.",
+      "statusConnected": "Connected",
+      "statusReconnect": "Reconnect required",
+      "statusDisconnected": "Disconnected",
+      "reconnectHelp": "{{provider}} no longer accepts Corely's access. Reconnect the same account to resume sending and syncing.",
+      "oauthNotConfigured": "Signing in with {{provider}} is not set up on this server. Ask your administrator to configure it.",
+      "connect": "Connect {{provider}}",
+      "reconnect": "Reconnect {{provider}}",
+      "disconnect": "Disconnect",
+      "disconnectConfirm": "Disconnect this account? Corely deletes its stored tokens. Mailboxes on it stop sending and syncing until you connect it again and review mailbox access.",
+      "oauthPrivacy": "Corely stores the {{provider}} tokens encrypted and asks only to send and read mail. You can also revoke access in your {{provider}} account settings.",
+      "oauthResult": {
+        "connected": "{{provider}} account connected. Review mailbox access before anyone uses it.",
+        "denied": "{{provider}} sign-in was cancelled. Nothing was connected.",
+        "expired": "The {{provider}} sign-in expired or was already used. Start again.",
+        "forbidden": "You can no longer manage connections in this workspace, so the {{provider}} account was not connected.",
+        "missing_scope": "Allow Corely to send and read mail on the {{provider}} consent screen, then connect again.",
+        "account_mismatch": "You signed in to a different account. Reconnect with the account this connection belongs to, or disconnect it first.",
+        "failed": "{{provider}} could not be connected. Try again."
       }
     },
     "merge": {

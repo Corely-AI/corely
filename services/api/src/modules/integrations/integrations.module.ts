@@ -21,6 +21,16 @@ import { IntegrationsCashlessGatewayService } from "./infrastructure/providers/i
 import { IntegrationsEmailProviderService } from "./infrastructure/providers/integrations-email-provider.service";
 import { WorkspaceIntegrationConnections } from "./application/services/workspace-integration-connections.service";
 import { PlatformMailCredentialsService } from "./infrastructure/providers/platform-mail-credentials.service";
+import { MailOAuthTokenService } from "./application/services/mail-oauth-token.service";
+import { StartMailOAuthUseCase } from "./application/use-cases/start-mail-oauth.usecase";
+import { CompleteMailOAuthUseCase } from "./application/use-cases/complete-mail-oauth.usecase";
+import { DisconnectMailOAuthUseCase } from "./application/use-cases/disconnect-mail-oauth.usecase";
+import {
+  MAIL_OAUTH_PROVIDER_PORT,
+  MAIL_OAUTH_STATE_PORT,
+} from "./application/ports/mail-oauth.port";
+import { HttpMailOAuthProviderAdapter } from "./infrastructure/oauth/http-mail-oauth-provider.adapter";
+import { MailOAuthStateCodec } from "./infrastructure/oauth/mail-oauth-state.codec";
 
 @Module({
   imports: [DataModule, KernelModule, IdentityModule, forwardRef(() => PosModule)],
@@ -42,6 +52,14 @@ import { PlatformMailCredentialsService } from "./infrastructure/providers/platf
     IntegrationsCashlessGatewayService,
     IntegrationsEmailProviderService,
     PlatformMailCredentialsService,
+    HttpMailOAuthProviderAdapter,
+    { provide: MAIL_OAUTH_PROVIDER_PORT, useExisting: HttpMailOAuthProviderAdapter },
+    MailOAuthStateCodec,
+    { provide: MAIL_OAUTH_STATE_PORT, useExisting: MailOAuthStateCodec },
+    MailOAuthTokenService,
+    StartMailOAuthUseCase,
+    CompleteMailOAuthUseCase,
+    DisconnectMailOAuthUseCase,
     WorkspaceIntegrationConnections,
     CreateIntegrationConnectionUseCase,
     ListIntegrationConnectionsUseCase,

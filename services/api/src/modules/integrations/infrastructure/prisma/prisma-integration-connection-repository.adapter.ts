@@ -64,6 +64,28 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
     });
   }
 
+  async replaceCredentialsIfUnchanged(input: {
+    tenantId: string;
+    id: string;
+    expectedSecretEncrypted: string;
+    secretEncrypted?: string;
+    status?: IntegrationConnectionStatus;
+  }): Promise<boolean> {
+    const result = await this.prisma.integrationConnection.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        id: input.id,
+        secretEncrypted: input.expectedSecretEncrypted,
+      },
+      data: {
+        ...(input.secretEncrypted !== undefined ? { secretEncrypted: input.secretEncrypted } : {}),
+        ...(input.status !== undefined ? { status: this.toPrismaStatus(input.status) } : {}),
+        updatedAt: new Date(),
+      },
+    });
+    return result.count === 1;
+  }
+
   async updateWorkspaceStatus(
     tenantId: string,
     workspaceId: string,

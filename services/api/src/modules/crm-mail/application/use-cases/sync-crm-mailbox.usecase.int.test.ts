@@ -8,6 +8,7 @@ import { IntegrationConnectionResolverService } from "../../../integrations/appl
 import { IntegrationsEmailProviderService } from "../../../integrations/infrastructure/providers/integrations-email-provider.service";
 import { PlatformMailCredentialsService } from "../../../integrations/infrastructure/providers/platform-mail-credentials.service";
 import type { EnvService } from "@corely/config";
+import type { MailOAuthTokenService } from "../../../integrations/application/services/mail-oauth-token.service";
 import { IntegrationsEmailAdapter } from "../../infrastructure/adapters/integrations-email.adapter";
 import type {
   CrmMailboxRecord,
@@ -138,6 +139,12 @@ const ctx: UseCaseContext = {
   correlationId: "corr-1",
 };
 
+// Hand-entered OAuth tokens are used as they are; refresh is covered by mail-oauth tests.
+const handEnteredTokens = {
+  accessToken: async (_connection: unknown, secret: string | null) =>
+    new IntegrationProviderRegistryService().getOauthAccessToken(secret ?? ""),
+} as unknown as MailOAuthTokenService;
+
 describe("SyncCrmMailboxUseCase (integration)", () => {
   const originalFetch = globalThis.fetch;
 
@@ -205,7 +212,8 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
     const providerService = new IntegrationsEmailProviderService(
       resolver,
       providerRegistry,
-      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService)
+      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService),
+      handEnteredTokens
     );
     const inboxPort = new IntegrationsEmailAdapter(providerService);
     const useCase = new SyncCrmMailboxUseCase(repository, inboxPort, {

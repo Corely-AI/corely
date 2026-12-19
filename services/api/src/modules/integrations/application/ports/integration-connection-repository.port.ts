@@ -13,6 +13,18 @@ export interface IntegrationConnectionRepositoryPort {
     status: IntegrationConnectionStatus,
     tx: TransactionContext
   ): Promise<void>;
+  /**
+   * Replaces the secret and/or status only while the stored secret still equals
+   * `expectedSecretEncrypted` (compare-and-set). Returns false when another writer got there
+   * first, for example a concurrent token refresh or a reconnect.
+   */
+  replaceCredentialsIfUnchanged(input: {
+    tenantId: string;
+    id: string;
+    expectedSecretEncrypted: string;
+    secretEncrypted?: string;
+    status?: IntegrationConnectionStatus;
+  }): Promise<boolean>;
   findById(
     tenantId: string,
     id: string,

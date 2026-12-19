@@ -7,13 +7,15 @@ import { IntegrationConnectionResolverService } from "../../application/services
 import { IntegrationProviderRegistryService } from "../../application/services/integration-provider-registry.service";
 import { usesPlatformMailCredentials } from "@corely/contracts";
 import { PlatformMailCredentialsService } from "./platform-mail-credentials.service";
+import { MailOAuthTokenService } from "../../application/services/mail-oauth-token.service";
 
 @Injectable()
 export class IntegrationsEmailProviderService {
   constructor(
     private readonly resolver: IntegrationConnectionResolverService,
     private readonly providers: IntegrationProviderRegistryService,
-    private readonly platformMail: PlatformMailCredentialsService
+    private readonly platformMail: PlatformMailCredentialsService,
+    private readonly oauthTokens: MailOAuthTokenService
   ) {}
 
   async send(input: {
@@ -83,7 +85,8 @@ export class IntegrationsEmailProviderService {
       });
     }
 
-    const accessToken = this.providers.getOauthAccessToken(resolved.secret ?? "");
+    // Refreshes an expiring Gmail / Microsoft 365 token first; the fingerprint above stays valid.
+    const accessToken = await this.oauthTokens.accessToken(resolved.connection, resolved.secret);
 
     if (kind === "microsoft_graph_mail") {
       const client = this.providers.getMailClient(resolved.connection) as MicrosoftGraphMailClient;
@@ -136,7 +139,8 @@ export class IntegrationsEmailProviderService {
       throw new ValidationError("Resend does not support mailbox sync in this integration");
     }
 
-    const accessToken = this.providers.getOauthAccessToken(resolved.secret ?? "");
+    // Refreshes an expiring Gmail / Microsoft 365 token first; the fingerprint above stays valid.
+    const accessToken = await this.oauthTokens.accessToken(resolved.connection, resolved.secret);
 
     if (kind === "microsoft_graph_mail") {
       const client = this.providers.getMailClient(resolved.connection) as MicrosoftGraphMailClient;

@@ -14,6 +14,9 @@ class FakeIntegrationConnectionRepository implements IntegrationConnectionReposi
   async create(_connection: IntegrationConnectionEntity): Promise<void> {}
   async update(_connection: IntegrationConnectionEntity): Promise<void> {}
   async updateWorkspaceStatus(): Promise<void> {}
+  async replaceCredentialsIfUnchanged(): Promise<boolean> {
+    return false;
+  }
 
   async findById(tenantId: string, id: string): Promise<IntegrationConnectionEntity | null> {
     const connection = this.byId.get(id);

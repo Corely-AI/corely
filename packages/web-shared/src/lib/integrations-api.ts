@@ -1,6 +1,11 @@
 import type {
   CreateIntegrationConnectionInput,
+  DisconnectMailOAuthOutput,
   IntegrationConnectionDto,
+  ListMailOAuthProvidersOutput,
+  MailOAuthProvider,
+  StartMailOAuthInput,
+  StartMailOAuthOutput,
   ListIntegrationConnectionsOutput,
   PlatformMailAvailability,
   TestIntegrationConnectionOutput,
@@ -57,6 +62,27 @@ export const integrationsApi = {
   /** Whether this tenant may send with Corely's own email configuration (Corely tenant only). */
   async platformMail(): Promise<PlatformMailAvailability> {
     return apiClient.get<PlatformMailAvailability>("/integrations/platform-mail");
+  },
+
+  /** Which sign-in providers (Gmail, Microsoft 365) the server has OAuth clients for. */
+  async mailOAuthProviders(): Promise<ListMailOAuthProvidersOutput> {
+    return apiClient.get<ListMailOAuthProvidersOutput>("/integrations/oauth/providers");
+  },
+
+  /** Returns the provider consent URL; the page navigates there to connect the account. */
+  async startMailOAuth(
+    kind: MailOAuthProvider,
+    input: StartMailOAuthInput
+  ): Promise<StartMailOAuthOutput> {
+    return apiClient.post<StartMailOAuthOutput>(`/integrations/oauth/${kind}/start`, input);
+  },
+
+  async disconnectMailOAuth(id: string): Promise<IntegrationConnectionDto> {
+    const response = await apiClient.post<DisconnectMailOAuthOutput>(
+      `/integrations/oauth/connections/${id}/disconnect`,
+      {}
+    );
+    return response.connection;
   },
 
   async testConnection(id: string): Promise<TestIntegrationConnectionOutput> {

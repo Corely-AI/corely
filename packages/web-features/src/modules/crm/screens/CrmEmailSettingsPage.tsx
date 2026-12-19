@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -12,8 +14,21 @@ import {
   Input,
   Label,
   LoadingSkeleton,
+  RadioGroup,
+  RadioGroupItem,
 } from "@corely/ui";
-import { PLATFORM_MAIL_CREDENTIALS, usesPlatformMailCredentials } from "@corely/contracts";
+import {
+  MAIL_OAUTH_PROVIDER_PARAM,
+  MAIL_OAUTH_RESULT_PARAM,
+  MailOAuthProviderSchema,
+  MailOAuthResultSchema,
+  PLATFORM_MAIL_CREDENTIALS,
+  mailOAuthAccountAddress,
+  usesPlatformMailCredentials,
+  type IntegrationConnectionDto,
+  type MailOAuthProvider,
+  type MailOAuthResult,
+} from "@corely/contracts";
 import { CrudListPageLayout } from "@corely/web-shared/shared/crud";
 import { integrationsApi } from "@corely/web-shared/lib/integrations-api";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
@@ -21,6 +36,20 @@ import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { CrmMailboxAccess } from "../components/crm-mailbox-access";
 import { ImportError } from "../components/crm-import-ui";
+
+type MailKind = "resend" | MailOAuthProvider;
+const MAIL_KINDS: readonly MailKind[] = ["resend", "google_gmail", "microsoft_graph_mail"];
+const isMailKind = (value: unknown): value is MailKind =>
+  typeof value === "string" && (MAIL_KINDS as readonly string[]).includes(value);
+
+/** The connection a kind's settings show: the active one, else the most recently changed. */
+function pickConnection(rows: IntegrationConnectionDto[], kind: MailKind) {
+  const ofKind = rows
+    .filter((row) => row.kind === kind)
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  return ofKind.find((row) => row.status === "active") || ofKind[0] || null;
+}
+
 export default function CrmEmailSettingsPage() {
   const { t } = useTranslation(),
     { key } = useCrmSearchScope(),
@@ -44,34 +73,327 @@ export default function CrmEmailSettingsPage() {
   }
   return <SettingsContent key={scope} />;
 }
+
 function SettingsContent() {
+  const { t } = useTranslation(),
+    { activeWorkspaceId } = useWorkspace(),
+    { key } = useCrmSearchScope();
+  const [params, setParams] = useSearchParams();
+  // The OAuth callback returns here with a result code; keep it, then clean the address bar.
+  const [oauthReturn] = useState(() => {
+    const result = MailOAuthResultSchema.safeParse(params.get(MAIL_OAUTH_RESULT_PARAM));
+    const provider = MailOAuthProviderSchema.safeParse(params.get(MAIL_OAUTH_PROVIDER_PARAM));
+    return {
+      result: result.success ? result.data : null,
+      provider: provider.success ? provider.data : null,
+    };
+  });
+  useEffect(() => {
+    if (params.has(MAIL_OAUTH_RESULT_PARAM) || params.has(MAIL_OAUTH_PROVIDER_PARAM)) {
+      const next = new URLSearchParams(params);
+      next.delete(MAIL_OAUTH_RESULT_PARAM);
+      next.delete(MAIL_OAUTH_PROVIDER_PARAM);
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
+
+  const queryKey = key("mail-connections");
+  const connections = useQuery({
+    queryKey,
+    queryFn: async () =>
+      (await integrationsApi.listConnections({ workspaceId: activeWorkspaceId! })).filter((row) =>
+        isMailKind(row.kind)
+      ),
+    enabled: !!activeWorkspaceId,
+    meta: { persist: false },
+  });
+  const rows = useMemo(() => connections.data ?? [], [connections.data]);
+  const [picked, setPicked] = useState<MailKind | null>(oauthReturn.provider);
+  const defaultKind = useMemo<MailKind>(() => {
+    const active = rows
+      .filter((row) => row.status === "active")
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
+    return active && isMailKind(active.kind) ? active.kind : "resend";
+  }, [rows]);
+  const kind = picked ?? defaultKind;
+  const connection = pickConnection(rows, kind);
+  const [resendAddress, setResendAddress] = useState("");
+  const mailboxAddress =
+    kind === "resend" ? resendAddress : (mailOAuthAccountAddress(connection?.config) ?? "");
+  const labels: Record<MailKind, string> = {
+    resend: t("crm.emailSettings.providers.resend"),
+    google_gmail: t("crm.emailSettings.providers.google_gmail"),
+    microsoft_graph_mail: t("crm.emailSettings.providers.microsoft_graph_mail"),
+  };
+
+  return (
+    <CrudListPageLayout title={t("crm.emailSettings.title")} subtitle={t("crm.mail.settingsHelp")}>
+      <div className="max-w-3xl space-y-6 p-4 sm:p-6">
+        {oauthReturn.result && oauthReturn.provider && (
+          <OAuthResultNotice result={oauthReturn.result} provider={labels[oauthReturn.provider]} />
+        )}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("crm.emailSettings.providerTitle")}</CardTitle>
+            <CardDescription>{t("crm.emailSettings.providerHelp")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <RadioGroup
+              value={kind}
+              onValueChange={(value) => isMailKind(value) && setPicked(value)}
+              className="grid gap-2 sm:grid-cols-3"
+              aria-label={t("crm.emailSettings.providerTitle")}
+            >
+              {MAIL_KINDS.map((option) => {
+                const current = pickConnection(rows, option);
+                return (
+                  <Label
+                    key={option}
+                    htmlFor={"mail-provider-" + option}
+                    className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 has-[[data-state=checked]]:border-primary"
+                  >
+                    <RadioGroupItem value={option} id={"mail-provider-" + option} />
+                    <span className="space-y-1">
+                      <span className="block font-medium">{labels[option]}</span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {current?.status === "active"
+                          ? t("crm.emailSettings.providerConnected")
+                          : current?.status === "invalid"
+                            ? t("crm.emailSettings.providerNeedsReconnect")
+                            : t("crm.emailSettings.providerNotSetUp")}
+                      </span>
+                    </span>
+                  </Label>
+                );
+              })}
+            </RadioGroup>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {kind === "resend"
+                ? t("crm.emailSettings.connectionTitle")
+                : t("crm.emailSettings.accountTitle", { provider: labels[kind] })}
+            </CardTitle>
+            <CardDescription>
+              {kind === "resend"
+                ? t("crm.mail.connectionHelp")
+                : t("crm.emailSettings.accountHelp", { provider: labels[kind] })}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {connections.isPending ? (
+              <LoadingSkeleton variant="detail" label={t("common.loading")} />
+            ) : connections.isError ? (
+              <ImportError error={connections.error} retry={() => void connections.refetch()} />
+            ) : kind === "resend" ? (
+              <ResendConnectionForm
+                connection={connection}
+                address={resendAddress}
+                setAddress={setResendAddress}
+                queryKey={queryKey}
+              />
+            ) : (
+              <OAuthAccount
+                kind={kind}
+                label={labels[kind]}
+                connection={connection}
+                queryKey={queryKey}
+              />
+            )}
+          </CardContent>
+        </Card>
+        {!connections.isPending && !connections.isError && (
+          <CrmMailboxAccess
+            key={kind}
+            connection={kind === "resend" || connection?.status === "active" ? connection : null}
+            address={mailboxAddress}
+          />
+        )}
+      </div>
+    </CrudListPageLayout>
+  );
+}
+
+function OAuthResultNotice({ result, provider }: { result: MailOAuthResult; provider: string }) {
+  const { t } = useTranslation();
+  const ok = result === "connected";
+  return (
+    <p
+      role={ok ? "status" : "alert"}
+      className={
+        "rounded-md border p-3 text-sm " +
+        (ok ? "border-border" : "border-destructive/50 text-destructive")
+      }
+    >
+      {t("crm.emailSettings.oauthResult." + result, { provider })}
+    </p>
+  );
+}
+
+function OAuthAccount({
+  kind,
+  label,
+  connection,
+  queryKey,
+}: {
+  kind: MailOAuthProvider;
+  label: string;
+  connection: IntegrationConnectionDto | null;
+  queryKey: readonly unknown[];
+}) {
+  const { t } = useTranslation(),
+    { activeWorkspaceId } = useWorkspace(),
+    { key } = useCrmSearchScope();
+  const client = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const providers = useQuery({
+    queryKey: key("mail-oauth-providers"),
+    queryFn: () => integrationsApi.mailOAuthProviders(),
+    meta: { persist: false },
+  });
+  const configured = providers.data?.providers.find((row) => row.kind === kind)?.configured;
+  const address = mailOAuthAccountAddress(connection?.config);
+  const connected = connection?.status === "active" && connection.hasSecret;
+  const start = useMutation({
+    mutationFn: () =>
+      integrationsApi.startMailOAuth(kind, {
+        workspaceId: activeWorkspaceId!,
+        ...(connection && address ? { connectionId: connection.id } : {}),
+      }),
+    onSuccess: ({ authorizationUrl }) => {
+      window.location.assign(authorizationUrl);
+    },
+  });
+  const disconnect = useMutation({
+    mutationFn: () => integrationsApi.disconnectMailOAuth(connection!.id),
+    onSuccess: async () => {
+      setConfirming(false);
+      await client.invalidateQueries({ queryKey });
+    },
+  });
+  useEffect(() => setConfirming(false), [connection?.id]);
+
+  if (providers.isPending) {
+    return <LoadingSkeleton variant="detail" label={t("common.loading")} />;
+  }
+  if (providers.isError) {
+    return <ImportError error={providers.error} retry={() => void providers.refetch()} />;
+  }
+  const busy = start.isPending || disconnect.isPending;
+  return (
+    <div className="space-y-4">
+      {connection && address ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium break-all">{address}</span>
+          <Badge
+            variant={connected ? "success" : connection.status === "invalid" ? "warning" : "muted"}
+          >
+            {connected
+              ? t("crm.emailSettings.statusConnected")
+              : connection.status === "invalid"
+                ? t("crm.emailSettings.statusReconnect")
+                : t("crm.emailSettings.statusDisconnected")}
+          </Badge>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {t("crm.emailSettings.notConnected", { provider: label })}
+        </p>
+      )}
+      {connection?.status === "invalid" && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("crm.emailSettings.reconnectHelp", { provider: label })}
+        </p>
+      )}
+      {!configured && (
+        <p role="note" className="text-sm text-muted-foreground">
+          {t("crm.emailSettings.oauthNotConfigured", { provider: label })}
+        </p>
+      )}
+      {start.isError && <ImportError error={start.error} />}
+      {disconnect.isError && <ImportError error={disconnect.error} />}
+      {confirming && connection ? (
+        <div className="space-y-3 rounded-md border border-border p-3" role="group">
+          <p className="text-sm">{t("crm.emailSettings.disconnectConfirm", { provider: label })}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              type="button"
+              disabled={busy}
+              onClick={() => disconnect.mutate()}
+            >
+              {t("crm.emailSettings.disconnect")}
+            </Button>
+            <Button
+              variant="outline"
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirming(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="accent"
+            type="button"
+            disabled={!activeWorkspaceId || !configured || busy}
+            onClick={() => start.mutate()}
+          >
+            {connection && address
+              ? t("crm.emailSettings.reconnect", { provider: label })
+              : t("crm.emailSettings.connect", { provider: label })}
+          </Button>
+          {connection?.hasSecret && (
+            <Button
+              variant="outline"
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirming(true)}
+            >
+              {t("crm.emailSettings.disconnect")}
+            </Button>
+          )}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        {t("crm.emailSettings.oauthPrivacy", { provider: label })}
+      </p>
+    </div>
+  );
+}
+
+function ResendConnectionForm({
+  connection,
+  address,
+  setAddress,
+  queryKey,
+}: {
+  connection: IntegrationConnectionDto | null;
+  address: string;
+  setAddress: (value: string) => void;
+  queryKey: readonly unknown[];
+}) {
   const { t } = useTranslation(),
     { activeWorkspaceId } = useWorkspace(),
     { key } = useCrmSearchScope();
   const client = useQueryClient();
   const [name, setName] = useState(""),
-    [address, setAddress] = useState(""),
     [replyTo, setReplyTo] = useState(""),
     [secret, setSecret] = useState(""),
     [platform, setPlatform] = useState(false);
   const [saved, setSaved] = useState(false),
     [checked, setChecked] = useState(false);
-  const queryKey = key("mail-connections", "resend");
-  const connections = useQuery({
-    queryKey,
-    queryFn: () =>
-      integrationsApi.listConnections({ workspaceId: activeWorkspaceId!, kind: "resend" }),
-    enabled: !!activeWorkspaceId,
-    meta: { persist: false },
-  });
   // Only the Corely tenant may send with Corely's own email configuration.
   const platformMail = useQuery({
     queryKey: key("mail-connections", "platform"),
     queryFn: () => integrationsApi.platformMail(),
     meta: { persist: false },
   });
-  const connection =
-    connections.data?.find((row) => row.status === "active") || connections.data?.[0] || null;
   const platformAvailable = platformMail.data?.available === true;
   const usePlatform = platformAvailable && platform;
   useEffect(() => {
@@ -83,7 +405,7 @@ function SettingsContent() {
     setPlatform(usesPlatformMailCredentials(config));
     setSaved(false);
     setChecked(false);
-  }, [connection]);
+  }, [connection, setAddress]);
   const save = useMutation({
     mutationFn: async () => {
       const config = {
@@ -119,129 +441,106 @@ function SettingsContent() {
     onSuccess: (result) => setChecked(result.ok),
   });
   return (
-    <CrudListPageLayout title={t("crm.emailSettings.title")} subtitle={t("crm.mail.settingsHelp")}>
-      <div className="max-w-3xl space-y-6 p-4 sm:p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("crm.emailSettings.connectionTitle")}</CardTitle>
-            <CardDescription>{t("crm.mail.connectionHelp")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {connections.isPending ? (
-              <LoadingSkeleton variant="detail" label={t("common.loading")} />
-            ) : connections.isError ? (
-              <ImportError error={connections.error} retry={() => void connections.refetch()} />
-            ) : (
-              <form
-                className="space-y-4"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setSaved(false);
-                  setChecked(false);
-                  save.mutate();
-                }}
-              >
-                <div className="space-y-2">
-                  <Label htmlFor="mail-name">{t("crm.emailSettings.connectionName")}</Label>
-                  <Input
-                    id="mail-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    maxLength={200}
-                  />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="mail-from">{t("crm.emailSettings.fromAddress")}</Label>
-                    <Input
-                      id="mail-from"
-                      type="email"
-                      required
-                      value={address}
-                      onChange={(event) => setAddress(event.target.value)}
-                      placeholder="sales@example.com"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="mail-reply">{t("crm.emailSettings.replyToAddress")}</Label>
-                    <Input
-                      id="mail-reply"
-                      type="email"
-                      value={replyTo}
-                      onChange={(event) => setReplyTo(event.target.value)}
-                      placeholder="sales@example.com"
-                    />
-                  </div>
-                </div>
-                {platformAvailable && (
-                  <div className="space-y-1">
-                    <label className="flex items-center gap-2 text-sm" htmlFor="mail-platform">
-                      <Checkbox
-                        id="mail-platform"
-                        checked={platform}
-                        onCheckedChange={(value) => setPlatform(value === true)}
-                        aria-describedby="mail-platform-help"
-                      />
-                      {t("crm.emailSettings.usePlatformMail")}
-                    </label>
-                    <p id="mail-platform-help" className="text-xs text-muted-foreground">
-                      {t("crm.emailSettings.usePlatformMailHelp")}
-                    </p>
-                  </div>
-                )}
-                {!usePlatform && (
-                  <div className="space-y-2">
-                    <Label htmlFor="mail-secret">{t("crm.emailSettings.apiKeyLabel")}</Label>
-                    <Input
-                      id="mail-secret"
-                      type="password"
-                      autoComplete="new-password"
-                      required={!connection?.hasSecret}
-                      value={secret}
-                      onChange={(event) => setSecret(event.target.value)}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {t("crm.emailSettings.apiKeyLeaveBlank")}
-                    </p>
-                  </div>
-                )}
-                {save.isError && <ImportError error={save.error} />}
-                {test.isError && <ImportError error={test.error} />}
-                {test.data && !test.data.ok && (
-                  <p role="alert" className="text-sm">
-                    {t("crm.mail.configInvalid")}
-                  </p>
-                )}
-                {(saved || checked) && (
-                  <p role="status" className="text-sm">
-                    {t(checked ? "crm.mail.configChecked" : "crm.emailSettings.saved")}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="accent"
-                    type="submit"
-                    disabled={!activeWorkspaceId || save.isPending || test.isPending}
-                  >
-                    {t("common.save")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    disabled={!connection || save.isPending || test.isPending}
-                    onClick={() => test.mutate()}
-                  >
-                    {t("crm.mail.checkConfig")}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </CardContent>
-        </Card>
-        {!connections.isPending && !connections.isError && (
-          <CrmMailboxAccess connection={connection} address={address} />
-        )}
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSaved(false);
+        setChecked(false);
+        save.mutate();
+      }}
+    >
+      <div className="space-y-2">
+        <Label htmlFor="mail-name">{t("crm.emailSettings.connectionName")}</Label>
+        <Input
+          id="mail-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={200}
+        />
       </div>
-    </CrudListPageLayout>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="mail-from">{t("crm.emailSettings.fromAddress")}</Label>
+          <Input
+            id="mail-from"
+            type="email"
+            required
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            placeholder="sales@example.com"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="mail-reply">{t("crm.emailSettings.replyToAddress")}</Label>
+          <Input
+            id="mail-reply"
+            type="email"
+            value={replyTo}
+            onChange={(event) => setReplyTo(event.target.value)}
+            placeholder="sales@example.com"
+          />
+        </div>
+      </div>
+      {platformAvailable && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-sm" htmlFor="mail-platform">
+            <Checkbox
+              id="mail-platform"
+              checked={platform}
+              onCheckedChange={(value) => setPlatform(value === true)}
+              aria-describedby="mail-platform-help"
+            />
+            {t("crm.emailSettings.usePlatformMail")}
+          </label>
+          <p id="mail-platform-help" className="text-xs text-muted-foreground">
+            {t("crm.emailSettings.usePlatformMailHelp")}
+          </p>
+        </div>
+      )}
+      {!usePlatform && (
+        <div className="space-y-2">
+          <Label htmlFor="mail-secret">{t("crm.emailSettings.apiKeyLabel")}</Label>
+          <Input
+            id="mail-secret"
+            type="password"
+            autoComplete="new-password"
+            required={!connection?.hasSecret}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">{t("crm.emailSettings.apiKeyLeaveBlank")}</p>
+        </div>
+      )}
+      {save.isError && <ImportError error={save.error} />}
+      {test.isError && <ImportError error={test.error} />}
+      {test.data && !test.data.ok && (
+        <p role="alert" className="text-sm">
+          {t("crm.mail.configInvalid")}
+        </p>
+      )}
+      {(saved || checked) && (
+        <p role="status" className="text-sm">
+          {t(checked ? "crm.mail.configChecked" : "crm.emailSettings.saved")}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="accent"
+          type="submit"
+          disabled={!activeWorkspaceId || save.isPending || test.isPending}
+        >
+          {t("common.save")}
+        </Button>
+        <Button
+          variant="outline"
+          type="button"
+          disabled={!connection || save.isPending || test.isPending}
+          onClick={() => test.mutate()}
+        >
+          {t("crm.mail.checkConfig")}
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -21,7 +21,11 @@ import {
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
 import { OWNED_KINDS } from "./create-integration-connection.usecase";
 import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
-import { usesPlatformMailCredentials } from "@corely/contracts";
+import {
+  mailOAuthCredentialId,
+  usesPlatformMailCredentials,
+  withoutMailOAuthCredential,
+} from "@corely/contracts";
 
 @RequireTenant()
 @Injectable()
@@ -51,7 +55,12 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
     }
 
     const current = connection.toObject();
-    const config = input.config ?? current.config;
+    let config = input.config ?? current.config;
+    if (input.secret && mailOAuthCredentialId(config)) {
+      // A secret entered by hand is no longer the signed-in credential: drop its ID so the
+      // connection fingerprint changes and CRM mailbox owners review access again.
+      config = withoutMailOAuthCredential(config);
+    }
     this.platformMail.assertConnection({
       tenantId: ctx.tenantId!,
       kind: current.kind,
@@ -63,7 +72,7 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
     connection.update({
       displayName: input.displayName,
       status: input.status,
-      config: input.config,
+      config: input.config || config !== current.config ? config : undefined,
       secretEncrypted: platform
         ? null
         : input.secret

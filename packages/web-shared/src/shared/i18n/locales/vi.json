@@ -952,7 +952,6 @@
         "year-end": "Tờ khai cuối năm",
         "other": "Tờ khai thuế"
       },
-
       "status": {
         "draft": "Nháp",
         "needsFix": "Cần xử lý",
@@ -3810,6 +3809,38 @@
         "saveFailed": "Không thể lưu cài đặt",
         "saveConnectionFirst": "Hãy lưu kết nối Resend trước.",
         "connectionTestFailed": "Kiểm tra kết nối thất bại"
+      },
+      "providers": {
+        "resend": "Resend",
+        "google_gmail": "Gmail",
+        "microsoft_graph_mail": "Microsoft 365"
+      },
+      "providerTitle": "Nhà cung cấp email",
+      "providerHelp": "Chọn cách gửi email CRM. Gmail và Microsoft 365 cũng đồng bộ thư đến.",
+      "providerConnected": "Đã kết nối",
+      "providerNeedsReconnect": "Cần kết nối lại",
+      "providerNotSetUp": "Chưa thiết lập",
+      "accountTitle": "Tài khoản {{provider}}",
+      "accountHelp": "Đăng nhập bằng tài khoản {{provider}} mà CRM sẽ dùng để gửi. Kết nối không cấp quyền truy cập hộp thư cho ai.",
+      "notConnected": "Chưa kết nối tài khoản {{provider}} nào.",
+      "statusConnected": "Đã kết nối",
+      "statusReconnect": "Cần kết nối lại",
+      "statusDisconnected": "Đã ngắt kết nối",
+      "reconnectHelp": "{{provider}} không còn chấp nhận quyền truy cập của Corely. Kết nối lại cùng tài khoản để tiếp tục gửi và đồng bộ.",
+      "oauthNotConfigured": "Máy chủ này chưa thiết lập đăng nhập bằng {{provider}}. Hãy nhờ quản trị viên cấu hình.",
+      "connect": "Kết nối {{provider}}",
+      "reconnect": "Kết nối lại {{provider}}",
+      "disconnect": "Ngắt kết nối",
+      "disconnectConfirm": "Ngắt kết nối tài khoản này? Corely sẽ xóa các token đã lưu. Các hộp thư dùng tài khoản này sẽ ngừng gửi và đồng bộ cho đến khi bạn kết nối lại và xem lại quyền truy cập.",
+      "oauthPrivacy": "Corely lưu token {{provider}} ở dạng mã hóa và chỉ xin quyền gửi và đọc thư. Bạn cũng có thể thu hồi quyền trong cài đặt tài khoản {{provider}}.",
+      "oauthResult": {
+        "connected": "Đã kết nối tài khoản {{provider}}. Hãy xem lại quyền truy cập hộp thư trước khi sử dụng.",
+        "denied": "Đã hủy đăng nhập {{provider}}. Không có gì được kết nối.",
+        "expired": "Phiên đăng nhập {{provider}} đã hết hạn hoặc đã được dùng. Hãy bắt đầu lại.",
+        "forbidden": "Bạn không còn quyền quản lý kết nối trong không gian làm việc này nên tài khoản {{provider}} chưa được kết nối.",
+        "missing_scope": "Hãy cho phép Corely gửi và đọc thư trên màn hình đồng ý của {{provider}}, rồi kết nối lại.",
+        "account_mismatch": "Bạn đã đăng nhập bằng tài khoản khác. Hãy kết nối lại đúng tài khoản của kết nối này hoặc ngắt kết nối trước.",
+        "failed": "Không thể kết nối {{provider}}. Hãy thử lại."
       }
     },
     "merge": {

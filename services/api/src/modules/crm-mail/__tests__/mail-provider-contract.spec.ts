@@ -7,7 +7,14 @@ import { IntegrationConnectionEntity } from "../../integrations/domain/integrati
 import { IntegrationProviderRegistryService } from "../../integrations/application/services/integration-provider-registry.service";
 import { PlatformMailCredentialsService } from "../../integrations/infrastructure/providers/platform-mail-credentials.service";
 import type { EnvService } from "@corely/config";
+import type { MailOAuthTokenService } from "../../integrations/application/services/mail-oauth-token.service";
 afterEach(() => vi.unstubAllGlobals());
+// Hand-entered OAuth tokens are used as they are; refresh is covered by mail-oauth tests.
+const handEnteredTokens = {
+  accessToken: async (_connection: unknown, secret: string | null) =>
+    new IntegrationProviderRegistryService().getOauthAccessToken(secret ?? ""),
+} as unknown as MailOAuthTokenService;
+
 describe("Mail provider transport contracts", () => {
   it("rejects a rotated or inactive resolved credential before send or retrieval", async () => {
     const fetch = vi.fn();
@@ -31,7 +38,8 @@ describe("Mail provider transport contracts", () => {
     const service = new IntegrationsEmailProviderService(
       resolver,
       new IntegrationProviderRegistryService(),
-      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService)
+      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService),
+      handEnteredTokens
     );
     const scope = {
       tenantId: "tenant",

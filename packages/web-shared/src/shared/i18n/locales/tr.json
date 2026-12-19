@@ -3442,6 +3442,38 @@
         "saveFailed": "Ayarlar kaydedilemedi",
         "saveConnectionFirst": "Önce bir Yeniden Gönder bağlantısını kaydedin.",
         "connectionTestFailed": "Bağlantı testi başarısız oldu"
+      },
+      "providers": {
+        "resend": "Resend",
+        "google_gmail": "Gmail",
+        "microsoft_graph_mail": "Microsoft 365"
+      },
+      "providerTitle": "E-posta sağlayıcısı",
+      "providerHelp": "CRM e-postalarının nasıl gönderileceğini seçin. Gmail ve Microsoft 365 alınan e-postaları da eşitler.",
+      "providerConnected": "Bağlı",
+      "providerNeedsReconnect": "Yeniden bağlanmalı",
+      "providerNotSetUp": "Ayarlanmadı",
+      "accountTitle": "{{provider}} hesabı",
+      "accountHelp": "CRM'in göndereceği {{provider}} hesabıyla oturum açın. Bağlanmak kimseye posta kutusu erişimi vermez.",
+      "notConnected": "Bağlı {{provider}} hesabı yok.",
+      "statusConnected": "Bağlı",
+      "statusReconnect": "Yeniden bağlanmalı",
+      "statusDisconnected": "Bağlantı kesildi",
+      "reconnectHelp": "{{provider}} artık Corely erişimini kabul etmiyor. Gönderme ve eşitlemeye devam etmek için aynı hesabı yeniden bağlayın.",
+      "oauthNotConfigured": "{{provider}} ile oturum açma bu sunucuda ayarlanmamış. Yöneticinizden yapılandırmasını isteyin.",
+      "connect": "{{provider}} bağla",
+      "reconnect": "{{provider}} yeniden bağla",
+      "disconnect": "Bağlantıyı kes",
+      "disconnectConfirm": "Bu hesabın bağlantısı kesilsin mi? Corely kayıtlı belirteçleri siler. Bu hesaptaki posta kutuları, yeniden bağlayıp erişimi gözden geçirene kadar göndermeyi ve eşitlemeyi durdurur.",
+      "oauthPrivacy": "Corely {{provider}} belirteçlerini şifreli saklar ve yalnızca e-posta gönderme ve okuma izni ister. Erişimi {{provider}} hesap ayarlarınızdan da iptal edebilirsiniz.",
+      "oauthResult": {
+        "connected": "{{provider}} hesabı bağlandı. Kimse kullanmadan önce posta kutusu erişimini gözden geçirin.",
+        "denied": "{{provider}} oturum açma iptal edildi. Hiçbir şey bağlanmadı.",
+        "expired": "{{provider}} oturum açmanın süresi doldu veya zaten kullanıldı. Yeniden başlayın.",
+        "forbidden": "Bu çalışma alanında artık bağlantıları yönetemiyorsunuz; {{provider}} hesabı bağlanmadı.",
+        "missing_scope": "{{provider}} onay ekranında Corely'nin e-posta göndermesine ve okumasına izin verin, sonra yeniden bağlayın.",
+        "account_mismatch": "Farklı bir hesapla oturum açtınız. Bu bağlantının ait olduğu hesabı yeniden bağlayın veya önce bağlantıyı kesin.",
+        "failed": "{{provider}} bağlanamadı. Yeniden deneyin."
       }
     }
   },

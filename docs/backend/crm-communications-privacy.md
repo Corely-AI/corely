@@ -29,6 +29,66 @@ every send and connection check, so a connection left behind after `CORELY_TENAN
 cannot reach Corely's key. Such connections store no secret. Inbound reply routing
 (`findResendRecipientTenants`) still considers only connections with a stored key.
 
+## Connecting Gmail and Microsoft 365
+
+A tenant connects its own Gmail or Microsoft 365 account by signing in (OAuth 2.0 authorization
+code with PKCE). Resend keeps using a tenant API key (or, for the Corely tenant only, Corely's
+own configuration); neither path changed.
+
+1. CRM Email Settings calls `POST /integrations/oauth/:kind/start` (`google_gmail` or
+   `microsoft_graph_mail`) with `{ workspaceId, connectionId? }`. It requires
+   `settings.integrations.manage` and the caller's current workspace. The Backoffice sends a
+   bearer token, which a browser redirect cannot carry, so the route returns the consent URL and
+   the page navigates to it. Scopes: Gmail `gmail.send` and `gmail.readonly`; Microsoft Graph
+   `Mail.Send`, `Mail.Read`, `User.Read` and `offline_access`, plus `openid email`. Google is
+   asked for offline access with fresh consent so that it returns a refresh token.
+2. The `state` parameter is sealed with AES-256-GCM under a key derived from
+   `INTEGRATIONS_SECRET_KEY` (falling back to `JWT_SECRET`) with its own label. It binds the flow
+   to tenant, workspace, user and provider, expires after ten minutes and carries the PKCE
+   verifier, which therefore never appears in readable form in the browser.
+3. `GET /integrations/oauth/:kind/callback` is public: it trusts only the sealed state, checks
+   again that the user still holds `settings.integrations.manage` in that workspace, exchanges
+   the code with the verifier, requires the send and read scopes and a refresh token, and reads
+   the account address from Google's userinfo or Graph `/me`. Access token, refresh token, expiry
+   and granted scopes are stored encrypted through `IntegrationSecretsService`; the config records
+   `accountAddress`, a new `oauthCredentialId`, `oauthConnectedAt` and `oauthScopes`. Signing in
+   again with the same address updates that connection; reconnecting a connection with a
+   different account is refused (`account_mismatch`). The connection and an
+   `integrations.mail_oauth.connected` audit entry are written in one transaction. The browser
+   returns to `WEB_BASE_URL/crm/settings/email?mailOauth=<result>&mailProvider=<kind>`, with a
+   result code only (`connected`, `denied`, `expired`, `forbidden`, `missing_scope`,
+   `account_mismatch`, `failed`), never tokens or provider error text. Codes are single use, so
+   a replayed callback fails without creating anything.
+4. Before every Gmail / Graph send or sync, Integrations refreshes an access token that expires
+   within two minutes. The new tokens replace the stored secret with a compare-and-set on the
+   previous ciphertext, so concurrent refreshes do not overwrite each other and a refresh never
+   undoes a reconnect. When the provider answers `invalid_grant` (consent revoked, password reset,
+   refresh token expired) the connection is marked `invalid` and the request fails with
+   `Integrations:ReconnectRequired`; other provider errors fail the request and leave the
+   connection active.
+5. `POST /integrations/oauth/connections/:id/disconnect` (`settings.integrations.manage`) deletes
+   the stored tokens, sets the connection to `disabled`, removes the credential ID and writes an
+   `integrations.mail_oauth.disconnected` audit entry. Corely does not call the provider's
+   revocation endpoint; users can also revoke access in their Google or Microsoft account.
+
+**Refresh and mailbox approval.** A mailbox policy is bound to the connection fingerprint
+(`IntegrationConnectionResolverService.fingerprint`). For connections made by signing in (config
+has `oauthCredentialId`) the fingerprint leaves out the encrypted secret, because it changes on
+every automatic refresh, and covers the credential ID instead. A token refresh therefore keeps
+mailbox approval. Signing in again (a new credential ID), disconnecting, a revoked consent (status
+`invalid`), any config change, or a secret entered by hand through the generic connection API
+(which drops the credential ID) changes the fingerprint, and mailbox owners must review access
+again. Connections without a credential ID, including hand-entered OAuth tokens and Resend, keep
+the previous rule: any secret change voids approval. Hand-entered tokens are never refreshed.
+
+Configuration: `GOOGLE_MAIL_OAUTH_CLIENT_ID` / `_CLIENT_SECRET` / `_REDIRECT_URI` and
+`MICROSOFT_MAIL_OAUTH_CLIENT_ID` / `_CLIENT_SECRET` / `_REDIRECT_URI` / `_TENANT` (see
+`.env.example`). A provider is offered only when its client ID and secret are set
+(`GET /integrations/oauth/providers`). Redirect URIs default to
+`${API_BASE_URL}/integrations/oauth/<kind>/callback` and must be registered with the provider.
+Tests use a fake provider behind an injected `fetch` and synthetic tokens; no live Google or
+Microsoft consent has been exercised.
+
 Missing approval and paused/revoked access deny provider paths. Blocked recipients apply to
 To/Cc/Bcc. The stored date threshold filters retrieved messages before persistence; it does not
 delete historical stored messages or claim to prevent upstream retrieval outside that period.
@@ -112,8 +172,8 @@ server integration that can associate incoming messages with records. It rejects
 requires a verified original raw body, and derives tenant authority from one active recipient
 configuration through Integrations. Generic communication callbacks require the configured service
 token and consistent tenant context. See [access verification](./crm-access-verification.md). It is not the private
-mailbox sync path and has not been migrated into mailbox policies. The generic OAuth callback
-is a placeholder, not a completed mailbox or calendar onboarding flow. No additional provider,
+mailbox sync path and has not been migrated into mailbox policies. OAuth sign-in covers Gmail
+and Microsoft 365 mail only, not calendar onboarding. No additional provider,
 live-authentication, recurrence, invitation delivery or external calendar synchronization is
 claimed here. Notifications keeps its existing ownership; status facts do not duplicate its
 delivery engine.

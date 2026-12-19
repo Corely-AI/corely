@@ -3447,6 +3447,38 @@
         "saveFailed": "Impossibile salvare le impostazioni",
         "saveConnectionFirst": "Salvare prima una connessione di rinvio.",
         "connectionTestFailed": "Il test di connessione è fallito"
+      },
+      "providers": {
+        "resend": "Resend",
+        "google_gmail": "Gmail",
+        "microsoft_graph_mail": "Microsoft 365"
+      },
+      "providerTitle": "Provider email",
+      "providerHelp": "Scegli come inviare le email del CRM. Gmail e Microsoft 365 sincronizzano anche la posta ricevuta.",
+      "providerConnected": "Connesso",
+      "providerNeedsReconnect": "Riconnessione necessaria",
+      "providerNotSetUp": "Non configurato",
+      "accountTitle": "Account {{provider}}",
+      "accountHelp": "Accedi con l'account {{provider}} da cui il CRM deve inviare. Collegarlo non dà a nessuno l'accesso alla casella.",
+      "notConnected": "Nessun account {{provider}} collegato.",
+      "statusConnected": "Connesso",
+      "statusReconnect": "Riconnessione necessaria",
+      "statusDisconnected": "Disconnesso",
+      "reconnectHelp": "{{provider}} non accetta più l'accesso di Corely. Ricollega lo stesso account per riprendere invio e sincronizzazione.",
+      "oauthNotConfigured": "L'accesso con {{provider}} non è configurato su questo server. Chiedi all'amministratore di configurarlo.",
+      "connect": "Collega {{provider}}",
+      "reconnect": "Ricollega {{provider}}",
+      "disconnect": "Scollega",
+      "disconnectConfirm": "Scollegare questo account? Corely elimina i token salvati. Le caselle che lo usano smettono di inviare e sincronizzare finché non lo ricolleghi e verifichi l'accesso.",
+      "oauthPrivacy": "Corely conserva i token {{provider}} cifrati e chiede solo di inviare e leggere email. Puoi anche revocare l'accesso nelle impostazioni del tuo account {{provider}}.",
+      "oauthResult": {
+        "connected": "Account {{provider}} collegato. Verifica l'accesso alla casella prima che qualcuno la usi.",
+        "denied": "L'accesso a {{provider}} è stato annullato. Non è stato collegato nulla.",
+        "expired": "L'accesso a {{provider}} è scaduto o è già stato usato. Ricomincia.",
+        "forbidden": "Non puoi più gestire le connessioni in questo spazio di lavoro, quindi l'account {{provider}} non è stato collegato.",
+        "missing_scope": "Consenti a Corely di inviare e leggere email nella schermata di consenso di {{provider}}, poi ricollega.",
+        "account_mismatch": "Hai effettuato l'accesso con un altro account. Ricollega l'account a cui appartiene questa connessione o scollegala prima.",
+        "failed": "Impossibile collegare {{provider}}. Riprova."
       }
     }
   },

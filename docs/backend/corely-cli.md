@@ -204,7 +204,13 @@ connection: the tenant's own Resend, Gmail, or Microsoft 365 connection. The Cor
 (`RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO`): in Backoffice, open **CRM Email
 settings** and turn on **Use Corely's email configuration**. No other tenant sees that option,
 and the API rejects it for them when a connection is saved and again on every send.
-Connections are set up in Backoffice; the CLI does not manage them.
+Connections are set up in Backoffice; the CLI does not manage them. To use Gmail or Microsoft
+365, choose the provider in **CRM Email settings**, select **Connect**, and sign in with the
+account the mailbox should send from; then add the mailbox and approve its access. Access
+tokens refresh automatically and keep that approval. If the provider revokes consent, sending
+fails with `Integrations:ReconnectRequired` until someone reconnects the same account in
+Backoffice and reviews mailbox access again. The server operator configures the Google and
+Microsoft OAuth clients (see [CRM communications privacy](./crm-communications-privacy.md)).
 
 ```sh
 corely crm mailboxes accessible --workspace demo-crm

@@ -951,7 +951,6 @@
         "year-end": "Jahresabschluss",
         "other": "Steuermeldung"
       },
-
       "status": {
         "draft": "Entwurf",
         "needsFix": "Handlung erforderlich",
@@ -3799,6 +3798,38 @@
         "saveFailed": "Einstellungen konnten nicht gespeichert werden",
         "saveConnectionFirst": "Speichern Sie zuerst eine Resend-Verbindung.",
         "connectionTestFailed": "Verbindungstest fehlgeschlagen"
+      },
+      "providers": {
+        "resend": "Resend",
+        "google_gmail": "Gmail",
+        "microsoft_graph_mail": "Microsoft 365"
+      },
+      "providerTitle": "E-Mail-Anbieter",
+      "providerHelp": "Wählen Sie, wie CRM-E-Mails gesendet werden. Gmail und Microsoft 365 synchronisieren auch empfangene E-Mails.",
+      "providerConnected": "Verbunden",
+      "providerNeedsReconnect": "Erneut verbinden",
+      "providerNotSetUp": "Nicht eingerichtet",
+      "accountTitle": "{{provider}}-Konto",
+      "accountHelp": "Melden Sie sich mit dem {{provider}}-Konto an, von dem das CRM senden soll. Die Verbindung gibt niemandem Zugriff auf das Postfach.",
+      "notConnected": "Kein {{provider}}-Konto verbunden.",
+      "statusConnected": "Verbunden",
+      "statusReconnect": "Erneut verbinden",
+      "statusDisconnected": "Getrennt",
+      "reconnectHelp": "{{provider}} akzeptiert den Zugriff von Corely nicht mehr. Verbinden Sie dasselbe Konto erneut, um Senden und Synchronisieren fortzusetzen.",
+      "oauthNotConfigured": "Die Anmeldung mit {{provider}} ist auf diesem Server nicht eingerichtet. Bitten Sie Ihren Administrator, sie zu konfigurieren.",
+      "connect": "{{provider}} verbinden",
+      "reconnect": "{{provider}} erneut verbinden",
+      "disconnect": "Trennen",
+      "disconnectConfirm": "Dieses Konto trennen? Corely löscht die gespeicherten Tokens. Postfächer darauf senden und synchronisieren nicht mehr, bis Sie es erneut verbinden und den Postfachzugriff prüfen.",
+      "oauthPrivacy": "Corely speichert die {{provider}}-Tokens verschlüsselt und fragt nur nach Senden und Lesen von E-Mails. Sie können den Zugriff auch in Ihren {{provider}}-Kontoeinstellungen widerrufen.",
+      "oauthResult": {
+        "connected": "{{provider}}-Konto verbunden. Prüfen Sie den Postfachzugriff, bevor es jemand nutzt.",
+        "denied": "Die {{provider}}-Anmeldung wurde abgebrochen. Es wurde nichts verbunden.",
+        "expired": "Die {{provider}}-Anmeldung ist abgelaufen oder wurde bereits verwendet. Beginnen Sie erneut.",
+        "forbidden": "Sie können in diesem Arbeitsbereich keine Verbindungen mehr verwalten, daher wurde das {{provider}}-Konto nicht verbunden.",
+        "missing_scope": "Erlauben Sie Corely auf der {{provider}}-Zustimmungsseite, E-Mails zu senden und zu lesen, und verbinden Sie dann erneut.",
+        "account_mismatch": "Sie haben sich mit einem anderen Konto angemeldet. Verbinden Sie das Konto, zu dem diese Verbindung gehört, oder trennen Sie sie zuerst.",
+        "failed": "{{provider}} konnte nicht verbunden werden. Versuchen Sie es erneut."
       }
     },
     "merge": {
