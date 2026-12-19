@@ -45,6 +45,7 @@ const googleConnections = {
   label: "myaccount.google.com/connections",
 };
 const microsoftConsent = { href: "https://microsoft.com/consent", label: "microsoft.com/consent" };
+const microsoftMyApps = { href: "https://myapps.microsoft.com", label: "myapps.microsoft.com" };
 const contact = { href: "mailto:hi@corely.one", label: "hi@corely.one" };
 
 export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailboxesCopy> = {
@@ -94,9 +95,11 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
     revoke: [
       "To disconnect a mailbox, open Email Settings in Corely CRM and choose Disconnect. Corely deletes the stored tokens and stops sending and syncing for that mailbox. Disconnecting does not remove Corely from your Google or Microsoft account, so you can also revoke access there: for Google at ",
       googleConnections,
-      " (Third-party apps with account access), and for Microsoft at ",
+      " (Third-party apps with account access). For a personal Microsoft account, use ",
       microsoftConsent,
-      ". For a work or school account, your organization’s administrator can also remove Corely. Once Google or Microsoft rejects Corely’s tokens, Corely stops using the connection and asks for a new sign-in.",
+      ". For a work or school account, revoke permissions you granted in My Apps at ",
+      microsoftMyApps,
+      ", or contact your organization’s administrator for permissions granted on your behalf. Once Google or Microsoft rejects Corely’s tokens, Corely stops using the connection and asks for a new sign-in.",
     ],
     retention: [
       "Messages that were already synced, and emails shared into CRM records, stay in your workspace after you disconnect. To have them deleted, email ",
@@ -155,9 +158,11 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
     revoke: [
       "Um ein Postfach zu trennen, öffnen Sie in Corely CRM die E-Mail-Einstellungen und wählen Sie „Trennen“. Corely löscht die gespeicherten Token und beendet Senden und Synchronisieren für dieses Postfach. Das Trennen entfernt Corely nicht aus Ihrem Google- oder Microsoft-Konto. Sie können den Zugriff dort zusätzlich widerrufen: bei Google unter ",
       googleConnections,
-      " (Drittanbieter-Apps mit Kontozugriff), bei Microsoft unter ",
+      " (Drittanbieter-Apps mit Kontozugriff). Für ein persönliches Microsoft-Konto nutzen Sie ",
       microsoftConsent,
-      ". Bei einem Arbeits- oder Schulkonto kann auch die Administration Ihrer Organisation Corely entfernen. Sobald Google oder Microsoft die Token von Corely ablehnt, verwendet Corely die Verbindung nicht mehr und bittet um eine neue Anmeldung.",
+      ". Bei einem Arbeits- oder Schulkonto widerrufen Sie selbst erteilte Berechtigungen in „Meine Apps“ unter ",
+      microsoftMyApps,
+      ". Für Berechtigungen, die in Ihrem Namen erteilt wurden, wenden Sie sich an die Administration Ihrer Organisation. Sobald Google oder Microsoft die Token von Corely ablehnt, verwendet Corely die Verbindung nicht mehr und bittet um eine neue Anmeldung.",
     ],
     retention: [
       "Bereits synchronisierte Nachrichten und in CRM-Datensätze geteilte E-Mails bleiben nach dem Trennen in Ihrem Workspace. Wenn Sie sie löschen lassen möchten, schreiben Sie an ",
@@ -215,9 +220,11 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
     revoke: [
       "Để ngắt kết nối hộp thư, mở Cài đặt Email trong Corely CRM và chọn Ngắt kết nối. Corely xóa các mã đã lưu và dừng gửi và đồng bộ cho hộp thư đó. Việc ngắt kết nối không gỡ Corely khỏi tài khoản Google hoặc Microsoft của bạn, vì vậy bạn cũng có thể thu hồi quyền tại đó: với Google tại ",
       googleConnections,
-      " (Ứng dụng bên thứ ba có quyền truy cập tài khoản), với Microsoft tại ",
+      " (Ứng dụng bên thứ ba có quyền truy cập tài khoản). Với tài khoản Microsoft cá nhân, hãy dùng ",
       microsoftConsent,
-      ". Với tài khoản công việc hoặc trường học, quản trị viên của tổ chức bạn cũng có thể gỡ Corely. Khi Google hoặc Microsoft từ chối mã của Corely, Corely ngừng dùng kết nối và yêu cầu đăng nhập lại.",
+      ". Với tài khoản công việc hoặc trường học, hãy thu hồi quyền do bạn cấp trong My Apps tại ",
+      microsoftMyApps,
+      ", hoặc liên hệ quản trị viên của tổ chức nếu quyền được cấp thay mặt bạn. Khi Google hoặc Microsoft từ chối mã của Corely, Corely ngừng dùng kết nối và yêu cầu đăng nhập lại.",
     ],
     retention: [
       "Thư đã đồng bộ và email đã chia sẻ vào bản ghi CRM vẫn ở trong workspace sau khi bạn ngắt kết nối. Để yêu cầu xóa, hãy gửi email đến ",
