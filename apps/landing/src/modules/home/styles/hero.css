@@ -106,95 +106,169 @@
   width: 15px;
   height: 15px;
 }
-/* Coaching use case: one link card under the hero actions. */
-.coaching-card {
+/* Hero slider: slides share one grid cell, so switching never shifts the page. */
+.hero-slides {
+  display: grid;
+}
+.hero-slide {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.45s ease,
+    visibility 0.45s;
+}
+.hero-slide:not(.is-active) {
+  opacity: 0;
+  visibility: hidden;
+}
+.hero .hero-title {
+  font-size: clamp(45px, 4.5vw, 66px);
+  line-height: 1.075;
+  letter-spacing: -0.052em;
+  font-weight: 650;
+  margin-bottom: 25px;
+}
+.hero .hero-title .accent {
+  color: var(--cyan-dark);
+}
+.hero-steps {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  max-width: 465px;
-  margin-top: 28px;
-  padding: 16px 18px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.hero-steps > span {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--wash);
+  font-size: 12px;
+  color: var(--muted);
+}
+.hero-art.hero-shots {
+  padding-bottom: 34px;
+}
+.shot-window {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
   border: 1px solid #d6e1ed;
   border-radius: 14px;
   background: white;
-  color: var(--ink);
+  box-shadow:
+    0 25px 60px -20px #23476b32,
+    0 4px 13px #0f172a06;
+}
+.shot-window img,
+.shot-phone img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.shot-phone {
+  position: absolute;
+  right: -14px;
+  bottom: 0;
+  width: 30%;
+  margin: 0;
+  padding: 6px;
+  border-radius: 24px;
+  background: var(--ink);
+  box-shadow: 0 22px 40px -16px #0f172a73;
+}
+.shot-phone img {
+  border-radius: 18px;
+}
+.hero-slider-nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 30px;
+}
+.hero-slider-nav[hidden] {
+  display: none;
+}
+.hero-slider-tabs {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  max-width: 560px;
+}
+.hero-slider-tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: #6b7a8f;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
   text-align: left;
-  box-shadow: 0 12px 28px -18px #23476b40;
-  transition:
-    border-color 0.18s,
-    box-shadow 0.18s,
-    transform 0.18s;
+  cursor: pointer;
 }
-.coaching-card:hover {
-  border-color: #8dd2f0;
-  box-shadow: 0 16px 32px -18px #23476b55;
-  transform: translateY(-2px);
+.hero-slider-tab:hover,
+.hero-slider-tab[aria-current="true"] {
+  color: var(--ink);
 }
-.coaching-card:focus-visible {
+.hero-slider-tab:focus-visible,
+.hero-slider-pause:focus-visible {
   outline: 3px solid var(--cyan);
   outline-offset: 3px;
+  border-radius: 6px;
 }
-.coaching-card-icon {
+.hero-slider-bar {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.hero-slider-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--cyan-dark);
+}
+.hero-slider-tab[aria-current="true"] .hero-slider-bar i {
+  width: 100%;
+}
+/* The progress animation is the autoplay timer: it ends, the next slide shows. */
+.hero-slider.is-playing .hero-slider-tab[aria-current="true"] .hero-slider-bar i {
+  animation: hero-slide-progress 7s linear forwards;
+}
+.hero-slider.is-playing:hover .hero-slider-tab[aria-current="true"] .hero-slider-bar i,
+.hero-slider.is-playing:focus-within .hero-slider-tab[aria-current="true"] .hero-slider-bar i {
+  animation-play-state: paused;
+}
+@keyframes hero-slide-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.hero-slider-pause {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: var(--ice);
-  color: var(--cyan-dark);
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: white;
+  color: var(--ink);
+  cursor: pointer;
 }
-.coaching-card-icon .icon {
-  width: 18px;
-  height: 18px;
+.hero-slider-pause:hover {
+  border-color: #8dd2f0;
 }
-.coaching-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.coaching-card-kicker {
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--cyan-dark);
-}
-.coaching-card-title {
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
-}
-.coaching-card-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-.coaching-card-steps > span {
-  padding: 3px 9px;
-  border: 1px solid #e1e8f0;
-  border-radius: 999px;
-  background: var(--wash);
-  font-size: 11px;
-  color: var(--muted);
-}
-.coaching-card-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--cyan-dark);
-}
-.coaching-card-cta .icon {
-  transition: transform 0.2s;
-}
-.coaching-card:hover .coaching-card-cta .icon {
-  transform: translateX(3px);
+.hero-slider-pause[hidden] {
+  display: none;
 }
 .hero-art {
   position: relative;
@@ -212,6 +286,7 @@
 }
 .art-orbit {
   position: absolute;
+  pointer-events: none;
   width: 600px;
   height: 600px;
   border: 1px solid #dcecf6;

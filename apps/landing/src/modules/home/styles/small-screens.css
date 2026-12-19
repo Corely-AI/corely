@@ -2,7 +2,8 @@
   .wrap {
     width: calc(100% - 32px);
   }
-  .hero h1 {
+  .hero h1,
+  .hero .hero-title {
     font-size: 46px;
   }
   .hero-lead {
@@ -336,7 +337,8 @@
   margin: 0;
 }
 @media (max-width: 440px) {
-  .hero h1 {
+  .hero h1,
+  .hero .hero-title {
     font-size: clamp(37px, 11.8vw, 46px);
   }
 }

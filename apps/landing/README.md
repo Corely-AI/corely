@@ -10,7 +10,9 @@ Edit `src/modules/crm/screens/crm-page.tsx` for visible copy and `crm.html` for 
 
 ## Coaching introduction
 
-`/coaching` presents the paid coaching workflow from the `coaching-engagements` module. The homepage links to it from the menu, footer and a hero card. Keep its claims aligned with the implemented module; list requested but unbuilt capabilities as "Not available yet".
+`/coaching` presents the paid coaching workflow from the `coaching-engagements` module. The homepage links to it from the menu, the footer and the second hero slide.
+
+The homepage hero is a three-slide slider (connected apps, coaching, CRM), driven by `src/modules/home/hero-slider.ts`. Slide images are real app screens with example data in `assets/public/hero/`. Autoplay pauses on hover and focus, stops when a visitor picks a slide and is off with reduced motion. Only the first slide may hold the `h1`. Keep its claims aligned with the implemented module; list requested but unbuilt capabilities as "Not available yet".
 
 The page is translated into all ten Corely locales. Edit copy in `src/modules/coaching/copy/{locale}.ts` (typed by `CoachingCopy` in `coaching-copy.ts`) and metadata in `coaching.html`. Language comes from `?lang=`, then the saved homepage language, then the browser. The picker saves the choice. New homepage strings go in every catalog under `src/modules/home/locales/`. See the [implementation and visual evidence](../../docs/tasks/773-coaching-landing.md).
 

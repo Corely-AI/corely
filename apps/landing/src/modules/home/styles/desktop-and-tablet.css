@@ -30,7 +30,8 @@
   .office-promo-row {
     margin-bottom: 44px;
   }
-  .hero h1 {
+  .hero h1,
+  .hero .hero-title {
     font-size: 55px;
   }
   .hero-lead {
@@ -105,10 +106,15 @@
   .hero-size {
     justify-content: center;
   }
-  .coaching-card {
-    margin-inline: auto;
+  .hero-steps,
+  .hero-slider-nav {
+    justify-content: center;
   }
-  .hero h1 {
+  .hero-slider-tab {
+    text-align: center;
+  }
+  .hero h1,
+  .hero .hero-title {
     font-size: 62px;
   }
   .hero-lead {
