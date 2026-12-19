@@ -21,6 +21,7 @@ import {
 import { PartyApplication, PartyCompanyService, IdentityMergeService } from "../../../party/public";
 import { CrmIdentityQueryService } from "../../application/services/crm-identity-query.service";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { AllowSurfaces } from "../../../../shared/surface";
@@ -32,7 +33,7 @@ import {
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/identities")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class CrmIdentitiesController {
   constructor(

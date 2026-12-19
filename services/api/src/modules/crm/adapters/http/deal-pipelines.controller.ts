@@ -7,6 +7,7 @@ import {
 } from "@corely/contracts";
 import { buildUseCaseContext } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequireAnyPermission,
@@ -18,7 +19,7 @@ import { DealPipelineService } from "../../application/deal-pipeline.service";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/pipelines")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class DealPipelinesController {
   constructor(private readonly pipelines: DealPipelineService) {}

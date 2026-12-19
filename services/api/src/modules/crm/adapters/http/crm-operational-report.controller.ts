@@ -7,6 +7,7 @@ import {
   SetCrmFollowUpRuleSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { AllowSurfaces } from "../../../../shared/surface";
@@ -16,7 +17,7 @@ import { CrmOperationalReportService } from "../../application/services/crm-oper
 import { CrmReviewedFollowUpService } from "../../application/services/crm-reviewed-follow-up.service";
 @AllowSurfaces("platform", "crm")
 @Controller("crm/reports")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class CrmOperationalReportController {
   constructor(

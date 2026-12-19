@@ -26,6 +26,7 @@ import {
   resolveIdempotencyKey,
 } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequirePermission,
@@ -37,7 +38,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/activities")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class ActivitiesHttpController {
   constructor(
@@ -130,7 +131,7 @@ export class ActivitiesHttpController {
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/timeline")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class TimelineHttpController {
   constructor(private readonly app: CrmApplication) {}
