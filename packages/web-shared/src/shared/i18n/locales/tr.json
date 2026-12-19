@@ -3418,6 +3418,8 @@
       "replyToAddress": "Yanıt adresi",
       "apiKeyLabel": "API anahtarı",
       "apiKeyLeaveBlank": "Geçerli anahtarı korumak için boş bırakın",
+      "usePlatformMail": "Use Corely's email configuration",
+      "usePlatformMailHelp": "Send with Corely's own email settings. No API key is needed; only the Corely workspace has this option.",
       "apiKeyPlaceholder": "yeniden...",
       "testConnection": "Bağlantıyı test edin",
       "noWorkspace": "Aktif çalışma alanı seçilmedi.",

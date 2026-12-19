@@ -7,6 +7,8 @@ import {
   type IntegrationConnectionRepositoryPort,
 } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
+import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
+import { usesPlatformMailCredentials } from "@corely/contracts";
 import type { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 
 export interface ResolvedIntegrationConnection {
@@ -19,7 +21,8 @@ export class IntegrationConnectionResolverService {
   constructor(
     @Inject(INTEGRATION_CONNECTION_REPOSITORY_PORT)
     private readonly repository: IntegrationConnectionRepositoryPort,
-    private readonly secrets: IntegrationSecretsService
+    private readonly secrets: IntegrationSecretsService,
+    private readonly platformMail: PlatformMailCredentialsService
   ) {}
 
   async resolveResendWebhookTenant(recipients: readonly string[]): Promise<string | null> {
@@ -41,6 +44,17 @@ export class IntegrationConnectionResolverService {
       secretEncrypted: value.secretEncrypted,
       config: value.config,
     });
+  }
+  /**
+   * Whether the connection can authenticate: it stores its own secret, or it is a Resend
+   * connection of the Corely tenant that uses Corely's email configuration.
+   */
+  hasUsableCredentials(entity: IntegrationConnectionEntity): boolean {
+    const value = entity.toObject();
+    if (usesPlatformMailCredentials(value.config)) {
+      return value.kind === "resend" && this.platformMail.allows(value.tenantId);
+    }
+    return !!value.secretEncrypted;
   }
   async describeById(tenantId: string, connectionId: string): Promise<IntegrationConnectionEntity> {
     const connection = await this.repository.findById(tenantId, connectionId);

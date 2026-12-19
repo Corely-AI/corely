@@ -307,6 +307,10 @@ export class EnvService {
     return this.config.RESEND_REPLY_TO;
   }
 
+  get CORELY_TENANT_ID(): string | undefined {
+    return this.config.CORELY_TENANT_ID;
+  }
+
   get INVOICE_EMAIL_DOMAIN(): string | undefined {
     return this.config.INVOICE_EMAIL_DOMAIN;
   }

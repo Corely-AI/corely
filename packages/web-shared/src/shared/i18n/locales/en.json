@@ -3811,6 +3811,8 @@
       "replyToAddress": "Reply-to address",
       "apiKeyLabel": "API key",
       "apiKeyLeaveBlank": "leave blank to keep current key",
+      "usePlatformMail": "Use Corely's email configuration",
+      "usePlatformMailHelp": "Send with Corely's own email settings. No API key is needed; only the Corely workspace has this option.",
       "apiKeyPlaceholder": "re_...",
       "testConnection": "Test connection",
       "noWorkspace": "No active workspace selected.",

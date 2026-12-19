@@ -6,6 +6,8 @@ import { IntegrationConnectionEntity } from "../../../integrations/domain/integr
 import { IntegrationProviderRegistryService } from "../../../integrations/application/services/integration-provider-registry.service";
 import { IntegrationConnectionResolverService } from "../../../integrations/application/services/integration-connection-resolver.service";
 import { IntegrationsEmailProviderService } from "../../../integrations/infrastructure/providers/integrations-email-provider.service";
+import { PlatformMailCredentialsService } from "../../../integrations/infrastructure/providers/platform-mail-credentials.service";
+import type { EnvService } from "@corely/config";
 import { IntegrationsEmailAdapter } from "../../infrastructure/adapters/integrations-email.adapter";
 import type {
   CrmMailboxRecord,
@@ -200,7 +202,11 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
       }),
     } as unknown as IntegrationConnectionResolverService;
     const providerRegistry = new IntegrationProviderRegistryService();
-    const providerService = new IntegrationsEmailProviderService(resolver, providerRegistry);
+    const providerService = new IntegrationsEmailProviderService(
+      resolver,
+      providerRegistry,
+      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService)
+    );
     const inboxPort = new IntegrationsEmailAdapter(providerService);
     const useCase = new SyncCrmMailboxUseCase(repository, inboxPort, {
       assert: async () => ({

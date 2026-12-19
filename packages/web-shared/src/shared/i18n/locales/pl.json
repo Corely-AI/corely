@@ -3428,6 +3428,8 @@
       "replyToAddress": "Adres zwrotny",
       "apiKeyLabel": "Klucz API",
       "apiKeyLeaveBlank": "pozostaw puste, aby zachować bieżący klucz",
+      "usePlatformMail": "Use Corely's email configuration",
+      "usePlatformMailHelp": "Send with Corely's own email settings. No API key is needed; only the Corely workspace has this option.",
       "apiKeyPlaceholder": "ponownie_...",
       "testConnection": "Połączenie testowe",
       "noWorkspace": "Nie wybrano aktywnego obszaru roboczego.",

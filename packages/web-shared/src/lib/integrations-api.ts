@@ -2,6 +2,7 @@ import type {
   CreateIntegrationConnectionInput,
   IntegrationConnectionDto,
   ListIntegrationConnectionsOutput,
+  PlatformMailAvailability,
   TestIntegrationConnectionOutput,
   UpdateIntegrationConnectionInput,
 } from "@corely/contracts";
@@ -51,6 +52,11 @@ export const integrationsApi = {
       patch
     );
     return response.connection;
+  },
+
+  /** Whether this tenant may send with Corely's own email configuration (Corely tenant only). */
+  async platformMail(): Promise<PlatformMailAvailability> {
+    return apiClient.get<PlatformMailAvailability>("/integrations/platform-mail");
   },
 
   async testConnection(id: string): Promise<TestIntegrationConnectionOutput> {

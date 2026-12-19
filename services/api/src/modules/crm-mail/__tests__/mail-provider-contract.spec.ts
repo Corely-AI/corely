@@ -5,6 +5,8 @@ import { IntegrationConnectionResolverService } from "../../integrations/applica
 import { IntegrationsEmailProviderService } from "../../integrations/infrastructure/providers/integrations-email-provider.service";
 import { IntegrationConnectionEntity } from "../../integrations/domain/integration-connection.entity";
 import { IntegrationProviderRegistryService } from "../../integrations/application/services/integration-provider-registry.service";
+import { PlatformMailCredentialsService } from "../../integrations/infrastructure/providers/platform-mail-credentials.service";
+import type { EnvService } from "@corely/config";
 afterEach(() => vi.unstubAllGlobals());
 describe("Mail provider transport contracts", () => {
   it("rejects a rotated or inactive resolved credential before send or retrieval", async () => {
@@ -28,7 +30,8 @@ describe("Mail provider transport contracts", () => {
     } as unknown as IntegrationConnectionResolverService;
     const service = new IntegrationsEmailProviderService(
       resolver,
-      new IntegrationProviderRegistryService()
+      new IntegrationProviderRegistryService(),
+      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService)
     );
     const scope = {
       tenantId: "tenant",

@@ -185,6 +185,12 @@ export const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM: z.string().optional(),
   RESEND_REPLY_TO: z.string().optional(),
+  // The tenant that operates Corely. Only it may send CRM mail through the RESEND_* settings above;
+  // every other tenant sends through its own mail connections.
+  CORELY_TENANT_ID: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z.string().optional()
+  ),
   RESEND_WEBHOOK_SECRET: z.string().optional(),
   INVOICE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
   EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),

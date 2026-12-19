@@ -4,6 +4,8 @@ import { IntegrationConnectionResolverService } from "./integration-connection-r
 import { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 import type { IntegrationConnectionRepositoryPort } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
+import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
+import type { EnvService } from "@corely/config";
 
 class FakeIntegrationConnectionRepository implements IntegrationConnectionRepositoryPort {
   public byId = new Map<string, IntegrationConnectionEntity>();
@@ -64,7 +66,11 @@ describe("IntegrationConnectionResolverService", () => {
     secrets = {
       decrypt: vi.fn().mockReturnValue("plain-secret"),
     } as unknown as IntegrationSecretsService;
-    service = new IntegrationConnectionResolverService(repository, secrets);
+    service = new IntegrationConnectionResolverService(
+      repository,
+      secrets,
+      new PlatformMailCredentialsService({ EMAIL_PROVIDER: "resend" } as unknown as EnvService)
+    );
   });
 
   it("resolves active connection and decrypts secret", async () => {

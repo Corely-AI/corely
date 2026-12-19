@@ -3786,6 +3786,8 @@
       "replyToAddress": "Địa chỉ trả lời",
       "apiKeyLabel": "API key",
       "apiKeyLeaveBlank": "để trống để giữ key hiện tại",
+      "usePlatformMail": "Dùng cấu hình email của Corely",
+      "usePlatformMailHelp": "Gửi bằng cấu hình email riêng của Corely. Không cần API key; chỉ workspace Corely có tùy chọn này.",
       "apiKeyPlaceholder": "re_...",
       "testConnection": "Kiểm tra kết nối",
       "noWorkspace": "Chưa chọn workspace đang hoạt động.",

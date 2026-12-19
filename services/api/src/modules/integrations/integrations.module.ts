@@ -7,6 +7,7 @@ import { IntegrationsApplication } from "./application/integrations.application"
 import { IntegrationsConnectionsController } from "./adapters/http/integrations-connections.controller";
 import { IntegrationsOauthController } from "./adapters/http/integrations-oauth.controller";
 import { IntegrationsWebhooksController } from "./adapters/http/integrations-webhooks.controller";
+import { IntegrationsPlatformMailController } from "./adapters/http/integrations-platform-mail.controller";
 import { CreateIntegrationConnectionUseCase } from "./application/use-cases/create-integration-connection.usecase";
 import { ListIntegrationConnectionsUseCase } from "./application/use-cases/list-integration-connections.usecase";
 import { UpdateIntegrationConnectionUseCase } from "./application/use-cases/update-integration-connection.usecase";
@@ -19,6 +20,7 @@ import { IntegrationProviderRegistryService } from "./application/services/integ
 import { IntegrationsCashlessGatewayService } from "./infrastructure/providers/integrations-cashless-gateway.service";
 import { IntegrationsEmailProviderService } from "./infrastructure/providers/integrations-email-provider.service";
 import { WorkspaceIntegrationConnections } from "./application/services/workspace-integration-connections.service";
+import { PlatformMailCredentialsService } from "./infrastructure/providers/platform-mail-credentials.service";
 
 @Module({
   imports: [DataModule, KernelModule, IdentityModule, forwardRef(() => PosModule)],
@@ -26,6 +28,7 @@ import { WorkspaceIntegrationConnections } from "./application/services/workspac
     IntegrationsConnectionsController,
     IntegrationsOauthController,
     IntegrationsWebhooksController,
+    IntegrationsPlatformMailController,
   ],
   providers: [
     PrismaIntegrationConnectionRepositoryAdapter,
@@ -38,6 +41,7 @@ import { WorkspaceIntegrationConnections } from "./application/services/workspac
     IntegrationProviderRegistryService,
     IntegrationsCashlessGatewayService,
     IntegrationsEmailProviderService,
+    PlatformMailCredentialsService,
     WorkspaceIntegrationConnections,
     CreateIntegrationConnectionUseCase,
     ListIntegrationConnectionsUseCase,

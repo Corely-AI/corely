@@ -20,6 +20,8 @@ import {
 } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
 import { OWNED_KINDS } from "./create-integration-connection.usecase";
+import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
+import { usesPlatformMailCredentials } from "@corely/contracts";
 
 @RequireTenant()
 @Injectable()
@@ -30,7 +32,8 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
   constructor(
     @Inject(INTEGRATION_CONNECTION_REPOSITORY_PORT)
     private readonly repository: IntegrationConnectionRepositoryPort,
-    private readonly secrets: IntegrationSecretsService
+    private readonly secrets: IntegrationSecretsService,
+    private readonly platformMail: PlatformMailCredentialsService
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -47,11 +50,25 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
       throw new ValidationError("This connection is managed by its owning app");
     }
 
+    const current = connection.toObject();
+    const config = input.config ?? current.config;
+    this.platformMail.assertConnection({
+      tenantId: ctx.tenantId!,
+      kind: current.kind,
+      config,
+      secret: input.secret,
+    });
+    // Switching to Corely's email configuration drops the tenant's own stored key.
+    const platform = usesPlatformMailCredentials(config);
     connection.update({
       displayName: input.displayName,
       status: input.status,
       config: input.config,
-      secretEncrypted: input.secret ? this.secrets.encrypt(input.secret) : undefined,
+      secretEncrypted: platform
+        ? null
+        : input.secret
+          ? this.secrets.encrypt(input.secret)
+          : undefined,
     });
 
     await this.repository.update(connection);

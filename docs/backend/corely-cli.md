@@ -140,8 +140,8 @@ for permissions, supported matching strategies, and retention.
 
 Every user-facing CRM API route has a CLI action, so you can list, read, create, update, and
 act on accounts, people and companies (`identities`), leads, deals, pipelines, saved deal views,
-activities, notes, meetings (`calendar`), communications, sequences, custom fields, exports,
-favorites, search, reports, and CRM AI tools. Run `corely crm --help` for the full list.
+activities, notes, meetings (`calendar`), communications, mailboxes, sequences, custom fields,
+exports, favorites, search, reports, and CRM AI tools. Run `corely crm --help` for the full list.
 
 ```sh
 corely crm <resource> <action> [<id>...] --workspace <id-or-slug>
@@ -167,8 +167,8 @@ API's reason.
 
 Some actions are deduplicated by the API: creating deals, activities, and people or companies,
 moving a deal's stage, and every action whose body takes an `idempotencyKey` (meetings, custom
-fields, exports, merges, notes, favorites, pipelines, saved views, board edits, and import
-resume or cancel). For these, the CLI sends the `X-Idempotency-Key` header and fills in the
+fields, exports, merges, notes, favorites, pipelines, saved views, board edits, import
+resume or cancel, and mailbox review, send, share, and policy changes). For these, the CLI sends the `X-Idempotency-Key` header and fills in the
 body's `idempotencyKey` where required. It uses `--idempotency-key`, otherwise the `idempotencyKey` in
 `--data`, otherwise a generated key that it prints to stderr before sending. Rerun with the same
 key and request body if the response is lost. Keys can contain 1–128 letters, digits, or
@@ -183,7 +183,8 @@ AI actions (`crm ai ...` and `crm channel-templates generate`) run the model whi
 The CLI waits up to 60 seconds and the `app.corely.one` ingress up to 55 seconds, and neither
 retries them. The ingress host must allow requests that long.
 
-Actions that can't be undone or that reach people require `--yes`: sending a communication,
+Actions that can't be undone or that reach people require `--yes`: sending email from a
+mailbox, sharing a mailbox message, changing mailbox access, queuing a communication,
 enrolling in a sequence, logging a deal message, merging or archiving identities, applying
 follow-ups, deleting templates or saved views, removing note attachments, converting leads,
 closing deals, and cancelling meetings, imports, or exports. Downloads
@@ -192,8 +193,42 @@ closing deals, and cancelling meetings, imports, or exports. Downloads
 
 The API accepts CLI sessions only on CRM controllers that opt in with `CliSessionGuard`. The
 `app.corely.one` ingress forwards `/sso/cli/crm/*` paths made of plain segments to the API's
-`/crm/*` routes. It forwards no cookies and no browser origin. Webhooks, internal sequence
-runners, and the separate CRM mail module are not available to the CLI.
+`/crm/*` routes. It forwards no cookies and no browser origin. Webhooks and internal sequence
+runners are not available to the CLI.
+
+### Email a customer
+
+Email goes out only through a CRM mailbox (`crm mailboxes`), which sends with a mail
+connection: the tenant's own Resend, Gmail, or Microsoft 365 connection. The Corely tenant
+(`CORELY_TENANT_ID` on the API) can instead use Corely's own email configuration
+(`RESEND_API_KEY`, `RESEND_FROM`, `RESEND_REPLY_TO`): in Backoffice, open **CRM Email
+settings** and turn on **Use Corely's email configuration**. No other tenant sees that option,
+and the API rejects it for them when a connection is saved and again on every send.
+Connections are set up in Backoffice; the CLI does not manage them.
+
+```sh
+corely crm mailboxes accessible --workspace demo-crm
+corely crm mailboxes review <mailbox-id> --workspace demo-crm \
+  --data '{"to":["buyer@example.com"],"subject":"Your offer","text":"Hello"}' \
+  --idempotency-key offer-2026-12-19
+corely crm mailboxes send <mailbox-id> --workspace demo-crm --yes \
+  --data '{"to":["buyer@example.com"],"subject":"Your offer","text":"Hello"}' \
+  --idempotency-key offer-2026-12-19
+corely crm mailboxes delivery-status <mailbox-id> --workspace demo-crm \
+  --data '{"idempotencyKey":"offer-2026-12-19"}'
+corely crm mailboxes share <mailbox-id> <message-id> --workspace demo-crm --yes \
+  --data '{"target":{"type":"party","id":"<customer-id>"}}'
+```
+
+`review` checks the message against the mailbox's access policy without sending it. `send`
+needs `--yes`, which the CLI passes to the API as the message's approval; use the same key for
+`review`, `send`, and `delivery-status`. Rerunning `send` with the same key and message never
+sends a second email. `share` adds the sent message to a customer, lead, or deal timeline.
+Sending needs the `crm.mail.send` and `crm.activities.manage` permissions and send access in
+the mailbox's policy.
+
+`crm communications send` only marks a drafted communication as queued in the CRM timeline; it
+does not deliver email.
 
 ## Agent grants
 

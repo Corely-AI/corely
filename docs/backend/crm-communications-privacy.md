@@ -20,6 +20,15 @@ Changing credential/configuration/status invalidates mailbox approval through a 
 The fingerprint is opaque and contains no secret. Configuration checking is local validation,
 not a provider authentication or sender-ownership check.
 
+Each tenant sends with its own mail connections. The one exception is the Corely operator
+tenant, named by `CORELY_TENANT_ID`: its Resend connection may set
+`config.credentials = "corely_platform"` to send with the API's own `RESEND_API_KEY` (sender
+defaults to `RESEND_FROM`, reply-to to `RESEND_REPLY_TO`) instead of a stored key. Integrations
+rejects that setting for any other tenant when a connection is created or updated, and again on
+every send and connection check, so a connection left behind after `CORELY_TENANT_ID` changes
+cannot reach Corely's key. Such connections store no secret. Inbound reply routing
+(`findResendRecipientTenants`) still considers only connections with a stored key.
+
 Missing approval and paused/revoked access deny provider paths. Blocked recipients apply to
 To/Cc/Bcc. The stored date threshold filters retrieved messages before persistence; it does not
 delete historical stored messages or claim to prevent upstream retrieval outside that period.

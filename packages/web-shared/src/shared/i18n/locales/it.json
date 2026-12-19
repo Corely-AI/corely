@@ -3423,6 +3423,8 @@
       "replyToAddress": "Indirizzo per le risposte",
       "apiKeyLabel": "Chiave API",
       "apiKeyLeaveBlank": "lasciare vuoto per mantenere la chiave corrente",
+      "usePlatformMail": "Use Corely's email configuration",
+      "usePlatformMailHelp": "Send with Corely's own email settings. No API key is needed; only the Corely workspace has this option.",
       "apiKeyPlaceholder": "ri_...",
       "testConnection": "Testare la connessione",
       "noWorkspace": "Nessuna area di lavoro attiva selezionata.",

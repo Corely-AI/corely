@@ -5,12 +5,15 @@ import { MicrosoftGraphMailClient } from "@corely/integrations-microsoft-graph-m
 import { ResendMailClient } from "@corely/integrations-resend";
 import { IntegrationConnectionResolverService } from "../../application/services/integration-connection-resolver.service";
 import { IntegrationProviderRegistryService } from "../../application/services/integration-provider-registry.service";
+import { usesPlatformMailCredentials } from "@corely/contracts";
+import { PlatformMailCredentialsService } from "./platform-mail-credentials.service";
 
 @Injectable()
 export class IntegrationsEmailProviderService {
   constructor(
     private readonly resolver: IntegrationConnectionResolverService,
-    private readonly providers: IntegrationProviderRegistryService
+    private readonly providers: IntegrationProviderRegistryService,
+    private readonly platformMail: PlatformMailCredentialsService
   ) {}
 
   async send(input: {
@@ -45,10 +48,16 @@ export class IntegrationsEmailProviderService {
     if (kind === "resend") {
       const client = this.providers.getMailClient(resolved.connection) as ResendMailClient;
       const config = resolved.connection.toObject().config;
+      // The Corely tenant may send with Corely's own Resend key; re-checked on every send.
+      const platform = usesPlatformMailCredentials(config);
+      const apiKey = platform
+        ? this.platformMail.apiKey(input.tenantId)
+        : this.providers.getApiKey(resolved.secret ?? "");
       const fromAddress =
         input.from ??
         this.readOptionalString(config, "fromAddress") ??
-        this.readOptionalString(config, "from");
+        this.readOptionalString(config, "from") ??
+        (platform ? this.platformMail.defaultFromAddress() : undefined);
 
       if (!fromAddress) {
         throw new ValidationError("Resend requires a from email address");
@@ -57,10 +66,11 @@ export class IntegrationsEmailProviderService {
       const replyTo =
         input.replyTo ??
         this.readOptionalString(config, "replyTo") ??
-        this.readOptionalString(config, "reply_to");
+        this.readOptionalString(config, "reply_to") ??
+        (platform ? this.platformMail.defaultReplyTo() : undefined);
 
       return client.sendMail({
-        apiKey: this.providers.getApiKey(resolved.secret ?? ""),
+        apiKey,
         from: fromAddress,
         to: input.to,
         cc: input.cc,

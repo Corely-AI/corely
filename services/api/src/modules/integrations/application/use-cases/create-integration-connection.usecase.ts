@@ -21,6 +21,7 @@ import {
   type IntegrationConnectionRepositoryPort,
 } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
+import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
 
 /**
  * Kinds written only through their owning module's use case (with that module's permissions and
@@ -37,7 +38,8 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
   constructor(
     @Inject(INTEGRATION_CONNECTION_REPOSITORY_PORT)
     private readonly repository: IntegrationConnectionRepositoryPort,
-    private readonly secrets: IntegrationSecretsService
+    private readonly secrets: IntegrationSecretsService,
+    private readonly platformMail: PlatformMailCredentialsService
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -59,6 +61,12 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
     if (!ctx.workspaceId || input.workspaceId !== ctx.workspaceId) {
       throw new ForbiddenError("Select the current workspace before configuring a connection");
     }
+    this.platformMail.assertConnection({
+      tenantId: ctx.tenantId!,
+      kind: input.kind,
+      config: input.config,
+      secret: input.secret,
+    });
     const connection = new IntegrationConnectionEntity({
       id: randomUUID(),
       tenantId: ctx.tenantId!,
