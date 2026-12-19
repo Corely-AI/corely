@@ -1,0 +1,228 @@
+/**
+ * Privacy disclosure for Gmail and Microsoft 365 mailboxes connected to Corely CRM by OAuth.
+ * Every statement follows the implementation in `services/api/src/modules/integrations`
+ * (mail OAuth scopes, encrypted tokens, Disconnect) and `services/api/src/modules/crm-mail`
+ * (metadata and preview sync, sharing into CRM records). Update both together.
+ */
+export const connectedMailboxesNoticeId = "connected-mailboxes";
+
+export const googleUserDataPolicyUrl =
+  "https://developers.google.com/terms/api-services-user-data-policy";
+
+/**
+ * Google's required Limited Use sentence, verbatim and in English, split around the policy link:
+ * "Corely's use and transfer of information received from Google APIs to any other app will
+ * adhere to the Google API Services User Data Policy, including the Limited Use requirements."
+ */
+export const googleLimitedUseStatement = {
+  before:
+    "Corely's use and transfer of information received from Google APIs to any other app will adhere to the ",
+  policy: "Google API Services User Data Policy",
+  after: ", including the Limited Use requirements.",
+} as const;
+
+export type PolicyText = ReadonlyArray<string | { href: string; label: string }>;
+
+export interface ConnectedMailboxesCopy {
+  heading: string;
+  intro: string;
+  accessLead: string;
+  access: ReadonlyArray<{ label: string; scopes: string; text: string }>;
+  storage: string;
+  sharing: string;
+  ai: string;
+  commitmentsLead: string;
+  commitments: readonly string[];
+  /** Translation of the Limited Use sentence; English renders `googleLimitedUseStatement`. */
+  limitedUse: PolicyText | null;
+  revokeHeading: string;
+  revoke: PolicyText;
+  retention: PolicyText;
+}
+
+const googleConnections = {
+  href: "https://myaccount.google.com/connections",
+  label: "myaccount.google.com/connections",
+};
+const microsoftConsent = { href: "https://microsoft.com/consent", label: "microsoft.com/consent" };
+const contact = { href: "mailto:hi@corely.one", label: "hi@corely.one" };
+
+export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailboxesCopy> = {
+  en: {
+    heading: "Connected mailboxes: Gmail and Microsoft 365",
+    intro:
+      "In Corely CRM, a workspace member who may manage integrations can connect a Gmail or Microsoft 365 mailbox by signing in with Google or Microsoft. This section explains which Google and Microsoft account data Corely accesses through that connection and how Corely uses it. It applies only to mailboxes you connect.",
+    accessLead:
+      "When you connect a mailbox, Corely asks for these permissions and uses each one only as described:",
+    access: [
+      {
+        label: "Send email as you",
+        scopes: "Gmail gmail.send, Microsoft Mail.Send",
+        text: "Corely sends the CRM emails that authorized members of your workspace write and send in CRM, from the connected address. Corely does not send email on its own.",
+      },
+      {
+        label: "Read your email",
+        scopes: "Gmail gmail.readonly, Microsoft Mail.Read",
+        text: "Corely syncs your mail into CRM so that replies from your contacts appear next to your CRM work. A sync runs when an authorized member starts it. For each message, Corely stores the sender, recipients, subject, dates, message and conversation IDs, and the short preview text that Google or Microsoft provides. Corely does not download full message bodies or attachments. For Gmail, Corely reads messages across the mailbox except Spam and Trash. For Microsoft 365, it reads the Inbox.",
+      },
+      {
+        label: "Your account email address",
+        scopes: "openid and email; Microsoft also User.Read",
+        text: "Corely reads the address of the account you sign in with to label the connection and to check that a reconnection uses the same account.",
+      },
+      {
+        label: "Access and refresh tokens",
+        scopes: "Gmail offline access, Microsoft offline_access",
+        text: "Google and Microsoft give Corely tokens so it can send and sync within these permissions without you signing in each time. Corely stores the tokens, their expiry time and the permissions you granted.",
+      },
+    ],
+    storage:
+      "Corely stores the tokens encrypted (AES-256-GCM) in its database and uses them only on its servers to send and sync mail for that mailbox. Synced messages stay in your workspace. In CRM, only members that a mailbox manager approves for that mailbox can read it or send from it.",
+    sharing:
+      "A synced message is added to a CRM contact, deal or lead only when a member with access chooses to share it and confirms. Corely then copies its subject and preview into that record’s activity timeline.",
+    ai: "CRM AI features, such as deal insights, drafted follow-up messages and Copilot follow-up suggestions, can use a record’s activity timeline. If your workspace uses them on a record that holds a shared email, Corely sends that email’s subject and preview to its AI model provider to generate the feature’s result. Synced mail that has not been shared is not given to AI features.",
+    commitmentsLead: "For data received from Google or Microsoft through a connected mailbox:",
+    commitments: [
+      "Corely does not use it for advertising.",
+      "Corely does not sell it.",
+      "Corely does not use it to develop, improve or train generalized artificial intelligence or machine learning models.",
+      "Corely staff do not read it, except with your consent (for example, when you ask for support with a specific message), when needed for security purposes such as investigating abuse, or when the law requires it.",
+      "Corely shares it only with service providers that run the features described here, such as hosting and the AI model provider, or when the law requires it.",
+    ],
+    limitedUse: null,
+    revokeHeading: "Disconnecting and revoking access",
+    revoke: [
+      "To disconnect a mailbox, open Email Settings in Corely CRM and choose Disconnect. Corely deletes the stored tokens and stops sending and syncing for that mailbox. Disconnecting does not remove Corely from your Google or Microsoft account, so you can also revoke access there: for Google at ",
+      googleConnections,
+      " (Third-party apps with account access), and for Microsoft at ",
+      microsoftConsent,
+      ". For a work or school account, your organization’s administrator can also remove Corely. Once Google or Microsoft rejects Corely’s tokens, Corely stops using the connection and asks for a new sign-in.",
+    ],
+    retention: [
+      "Messages that were already synced, and emails shared into CRM records, stay in your workspace after you disconnect. To have them deleted, email ",
+      contact,
+      ".",
+    ],
+  },
+  de: {
+    heading: "Verbundene Postfächer: Gmail und Microsoft 365",
+    intro:
+      "In Corely CRM kann ein Workspace-Mitglied mit der Berechtigung zur Verwaltung von Integrationen ein Gmail- oder Microsoft-365-Postfach verbinden, indem es sich bei Google oder Microsoft anmeldet. Dieser Abschnitt erklärt, auf welche Daten Ihres Google- oder Microsoft-Kontos Corely über diese Verbindung zugreift und wie Corely sie verwendet. Er gilt nur für Postfächer, die Sie verbinden.",
+    accessLead:
+      "Beim Verbinden eines Postfachs fragt Corely nach diesen Berechtigungen und nutzt jede nur wie beschrieben:",
+    access: [
+      {
+        label: "E-Mails in Ihrem Namen senden",
+        scopes: "Gmail gmail.send, Microsoft Mail.Send",
+        text: "Corely sendet die CRM-E-Mails, die berechtigte Mitglieder Ihres Workspace im CRM verfassen und absenden, von der verbundenen Adresse. Corely sendet keine E-Mails von sich aus.",
+      },
+      {
+        label: "Ihre E-Mails lesen",
+        scopes: "Gmail gmail.readonly, Microsoft Mail.Read",
+        text: "Corely synchronisiert Ihre E-Mails ins CRM, damit Antworten Ihrer Kontakte neben Ihrer CRM-Arbeit erscheinen. Eine Synchronisierung läuft, wenn ein berechtigtes Mitglied sie startet. Für jede Nachricht speichert Corely Absender, Empfänger, Betreff, Zeitpunkte, Nachrichten- und Konversations-IDs sowie den kurzen Vorschautext, den Google oder Microsoft bereitstellt. Corely lädt keine vollständigen Nachrichtentexte oder Anhänge herunter. Bei Gmail liest Corely Nachrichten im gesamten Postfach außer Spam und Papierkorb, bei Microsoft 365 den Posteingang.",
+      },
+      {
+        label: "Die E-Mail-Adresse Ihres Kontos",
+        scopes: "openid und email; bei Microsoft zusätzlich User.Read",
+        text: "Corely liest die Adresse des angemeldeten Kontos, um die Verbindung zu benennen und zu prüfen, dass eine erneute Verbindung dasselbe Konto verwendet.",
+      },
+      {
+        label: "Zugriffs- und Aktualisierungstoken",
+        scopes: "Gmail Offline-Zugriff, Microsoft offline_access",
+        text: "Google und Microsoft stellen Corely Token aus, damit Corely im Rahmen dieser Berechtigungen senden und synchronisieren kann, ohne dass Sie sich jedes Mal anmelden. Corely speichert die Token, ihren Ablaufzeitpunkt und die erteilten Berechtigungen.",
+      },
+    ],
+    storage:
+      "Corely speichert die Token verschlüsselt (AES-256-GCM) in seiner Datenbank und verwendet sie nur auf seinen Servern, um für dieses Postfach zu senden und zu synchronisieren. Synchronisierte Nachrichten bleiben in Ihrem Workspace. Im CRM können nur Mitglieder, die eine Postfachverwaltung für dieses Postfach freigibt, es lesen oder daraus senden.",
+    sharing:
+      "Eine synchronisierte Nachricht wird einem CRM-Kontakt, -Deal oder -Lead nur hinzugefügt, wenn ein Mitglied mit Zugriff sie teilt und dies bestätigt. Corely kopiert dann Betreff und Vorschau in die Aktivitätenchronik dieses Datensatzes.",
+    ai: "CRM-KI-Funktionen wie Deal-Einblicke, entworfene Folgenachrichten und Folgevorschläge des Copilot können die Aktivitätenchronik eines Datensatzes verwenden. Nutzt Ihr Workspace sie für einen Datensatz mit einer geteilten E-Mail, sendet Corely Betreff und Vorschau dieser E-Mail an seinen KI-Modellanbieter, um das Ergebnis der Funktion zu erzeugen. Nicht geteilte synchronisierte E-Mails erhalten KI-Funktionen nicht.",
+    commitmentsLead:
+      "Für Daten, die Corely über ein verbundenes Postfach von Google oder Microsoft erhält, gilt:",
+    commitments: [
+      "Corely verwendet sie nicht für Werbung.",
+      "Corely verkauft sie nicht.",
+      "Corely verwendet sie nicht, um allgemeine Modelle für künstliche Intelligenz oder maschinelles Lernen zu entwickeln, zu verbessern oder zu trainieren.",
+      "Mitarbeitende von Corely lesen sie nicht, außer mit Ihrer Einwilligung (zum Beispiel, wenn Sie um Unterstützung zu einer bestimmten Nachricht bitten), wenn es aus Sicherheitsgründen nötig ist, etwa zur Untersuchung von Missbrauch, oder wenn das Gesetz es verlangt.",
+      "Corely gibt sie nur an Dienstleister weiter, die die hier beschriebenen Funktionen betreiben, etwa Hosting und den KI-Modellanbieter, oder wenn das Gesetz es verlangt.",
+    ],
+    limitedUse: [
+      "Die Nutzung und Übertragung von Informationen, die Corely über Google-APIs erhält, an andere Apps erfolgt gemäß der ",
+      { href: googleUserDataPolicyUrl, label: googleLimitedUseStatement.policy },
+      ", einschließlich der Anforderungen an die eingeschränkte Nutzung (Limited Use). Maßgeblich ist der englische Wortlaut:",
+    ],
+    revokeHeading: "Verbindung trennen und Zugriff widerrufen",
+    revoke: [
+      "Um ein Postfach zu trennen, öffnen Sie in Corely CRM die E-Mail-Einstellungen und wählen Sie „Trennen“. Corely löscht die gespeicherten Token und beendet Senden und Synchronisieren für dieses Postfach. Das Trennen entfernt Corely nicht aus Ihrem Google- oder Microsoft-Konto. Sie können den Zugriff dort zusätzlich widerrufen: bei Google unter ",
+      googleConnections,
+      " (Drittanbieter-Apps mit Kontozugriff), bei Microsoft unter ",
+      microsoftConsent,
+      ". Bei einem Arbeits- oder Schulkonto kann auch die Administration Ihrer Organisation Corely entfernen. Sobald Google oder Microsoft die Token von Corely ablehnt, verwendet Corely die Verbindung nicht mehr und bittet um eine neue Anmeldung.",
+    ],
+    retention: [
+      "Bereits synchronisierte Nachrichten und in CRM-Datensätze geteilte E-Mails bleiben nach dem Trennen in Ihrem Workspace. Wenn Sie sie löschen lassen möchten, schreiben Sie an ",
+      contact,
+      ".",
+    ],
+  },
+  vi: {
+    heading: "Hộp thư được kết nối: Gmail và Microsoft 365",
+    intro:
+      "Trong Corely CRM, thành viên workspace có quyền quản lý tích hợp có thể kết nối hộp thư Gmail hoặc Microsoft 365 bằng cách đăng nhập với Google hoặc Microsoft. Phần này giải thích Corely truy cập dữ liệu nào của tài khoản Google và Microsoft qua kết nối đó và sử dụng dữ liệu ra sao. Phần này chỉ áp dụng cho hộp thư bạn kết nối.",
+    accessLead:
+      "Khi bạn kết nối hộp thư, Corely yêu cầu các quyền sau và chỉ dùng mỗi quyền theo mô tả:",
+    access: [
+      {
+        label: "Gửi email thay bạn",
+        scopes: "Gmail gmail.send, Microsoft Mail.Send",
+        text: "Corely gửi các email CRM mà thành viên được cấp quyền trong workspace soạn và gửi trong CRM, từ địa chỉ đã kết nối. Corely không tự gửi email.",
+      },
+      {
+        label: "Đọc email của bạn",
+        scopes: "Gmail gmail.readonly, Microsoft Mail.Read",
+        text: "Corely đồng bộ email vào CRM để thư trả lời của khách hàng hiển thị cùng công việc CRM của bạn. Việc đồng bộ chạy khi một thành viên được cấp quyền bắt đầu. Với mỗi thư, Corely lưu người gửi, người nhận, tiêu đề, thời điểm, mã thư và mã cuộc hội thoại, cùng đoạn xem trước ngắn do Google hoặc Microsoft cung cấp. Corely không tải toàn bộ nội dung thư hoặc tệp đính kèm. Với Gmail, Corely đọc thư trong toàn bộ hộp thư, trừ Thư rác và Thùng rác. Với Microsoft 365, Corely đọc Hộp thư đến.",
+      },
+      {
+        label: "Địa chỉ email của tài khoản",
+        scopes: "openid và email; Microsoft thêm User.Read",
+        text: "Corely đọc địa chỉ của tài khoản bạn đăng nhập để đặt tên cho kết nối và kiểm tra rằng lần kết nối lại dùng cùng tài khoản.",
+      },
+      {
+        label: "Mã truy cập và mã làm mới",
+        scopes: "Gmail truy cập ngoại tuyến, Microsoft offline_access",
+        text: "Google và Microsoft cấp cho Corely các mã (token) để Corely gửi và đồng bộ trong phạm vi các quyền này mà bạn không phải đăng nhập lại mỗi lần. Corely lưu các mã, thời điểm hết hạn và các quyền bạn đã cấp.",
+      },
+    ],
+    storage:
+      "Corely lưu các mã ở dạng mã hóa (AES-256-GCM) trong cơ sở dữ liệu và chỉ dùng chúng trên máy chủ của Corely để gửi và đồng bộ thư cho hộp thư đó. Thư đã đồng bộ nằm trong workspace của bạn. Trong CRM, chỉ thành viên được người quản lý hộp thư phê duyệt mới có thể đọc hoặc gửi thư từ hộp thư đó.",
+    sharing:
+      "Một thư đã đồng bộ chỉ được thêm vào liên hệ, cơ hội bán hàng (deal) hoặc khách hàng tiềm năng (lead) trong CRM khi một thành viên có quyền chọn chia sẻ và xác nhận. Khi đó Corely sao chép tiêu đề và đoạn xem trước vào dòng thời gian hoạt động của bản ghi đó.",
+    ai: "Các tính năng AI của CRM, như phân tích deal, thư theo dõi được soạn sẵn và gợi ý theo dõi của Copilot, có thể dùng dòng thời gian hoạt động của bản ghi. Nếu workspace của bạn dùng các tính năng này trên một bản ghi có email đã chia sẻ, Corely gửi tiêu đề và đoạn xem trước của email đó đến nhà cung cấp mô hình AI mà Corely sử dụng để tạo kết quả của tính năng. Thư đã đồng bộ nhưng chưa chia sẻ không được đưa vào các tính năng AI.",
+    commitmentsLead: "Với dữ liệu Corely nhận từ Google hoặc Microsoft qua hộp thư được kết nối:",
+    commitments: [
+      "Corely không dùng dữ liệu này cho quảng cáo.",
+      "Corely không bán dữ liệu này.",
+      "Corely không dùng dữ liệu này để phát triển, cải thiện hoặc huấn luyện các mô hình trí tuệ nhân tạo hay học máy tổng quát.",
+      "Nhân viên Corely không đọc dữ liệu này, trừ khi bạn đồng ý (ví dụ khi bạn nhờ hỗ trợ về một thư cụ thể), khi cần cho mục đích bảo mật như điều tra hành vi lạm dụng, hoặc khi pháp luật yêu cầu.",
+      "Corely chỉ chia sẻ dữ liệu này với các nhà cung cấp dịch vụ vận hành những tính năng được mô tả ở đây, như dịch vụ lưu trữ và nhà cung cấp mô hình AI, hoặc khi pháp luật yêu cầu.",
+    ],
+    limitedUse: [
+      "Việc Corely sử dụng và chuyển thông tin nhận được từ Google API sang bất kỳ ứng dụng nào khác sẽ tuân thủ ",
+      { href: googleUserDataPolicyUrl, label: googleLimitedUseStatement.policy },
+      ", bao gồm các yêu cầu về Sử dụng giới hạn (Limited Use). Bản tiếng Anh là bản chính thức:",
+    ],
+    revokeHeading: "Ngắt kết nối và thu hồi quyền truy cập",
+    revoke: [
+      "Để ngắt kết nối hộp thư, mở Cài đặt Email trong Corely CRM và chọn Ngắt kết nối. Corely xóa các mã đã lưu và dừng gửi và đồng bộ cho hộp thư đó. Việc ngắt kết nối không gỡ Corely khỏi tài khoản Google hoặc Microsoft của bạn, vì vậy bạn cũng có thể thu hồi quyền tại đó: với Google tại ",
+      googleConnections,
+      " (Ứng dụng bên thứ ba có quyền truy cập tài khoản), với Microsoft tại ",
+      microsoftConsent,
+      ". Với tài khoản công việc hoặc trường học, quản trị viên của tổ chức bạn cũng có thể gỡ Corely. Khi Google hoặc Microsoft từ chối mã của Corely, Corely ngừng dùng kết nối và yêu cầu đăng nhập lại.",
+    ],
+    retention: [
+      "Thư đã đồng bộ và email đã chia sẻ vào bản ghi CRM vẫn ở trong workspace sau khi bạn ngắt kết nối. Để yêu cầu xóa, hãy gửi email đến ",
+      contact,
+      ".",
+    ],
+  },
+};
