@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { fetchCopilotHistory, useCopilotChatOptions } from "@corely/web-shared/lib/copilot-api";
+import {
+  fetchCopilotHistory,
+  shouldContinueCopilotTurn,
+  useCopilotChatOptions,
+} from "@corely/web-shared/lib/copilot-api";
 import { useRotatingStatusText } from "@corely/web-shared/shared/components/chat/useRotatingStatusText";
 import { type StatusPhase } from "@corely/web-shared/shared/components/chat/statusTexts";
 import i18n from "@corely/web-shared/shared/i18n";
@@ -106,7 +110,7 @@ export function Chat({
 
   const chat = useChat({
     ...chatOptions,
-    onFinish: ({ message, isAbort, isDisconnect, isError }) => {
+    onFinish: ({ message, messages, isAbort, isDisconnect, isError }) => {
       if (isAbort) {
         return;
       }
@@ -119,6 +123,9 @@ export function Chat({
       );
       if (isDisconnect || isError || !hasReply) {
         setReplyFailed(true);
+        return;
+      }
+      if (shouldContinueCopilotTurn(messages)) {
         return;
       }
       if (pendingRunId.current) {

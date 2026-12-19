@@ -1,6 +1,6 @@
 import React from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import type { ChatInit } from "ai";
+import { lastAssistantMessageIsCompleteWithToolCalls, type ChatInit } from "ai";
 import { afterEach, expect, it, vi } from "vitest";
 import type { CopilotChatMessage } from "@corely/web-shared/lib/copilot-api";
 import { Chat } from "./Chat";
@@ -19,6 +19,8 @@ vi.mock("@ai-sdk/react", () => ({
 }));
 vi.mock("@corely/web-shared/lib/copilot-api", () => ({
   fetchCopilotHistory: async () => [],
+  shouldContinueCopilotTurn: (messages: CopilotChatMessage[]) =>
+    lastAssistantMessageIsCompleteWithToolCalls({ messages }),
   useCopilotChatOptions: (options: { onData: (data: unknown) => void }) => {
     state.onData = options.onData;
     return { options: {}, runId: "draft", apiBase: "", workspaceId: "fixture", accessToken: "" };
@@ -48,6 +50,29 @@ it("keeps the first chat mounted until a successful response finishes", async ()
   finish([{ type: "text", text: "Synthetic answer" }]);
   expect(resolveRun).toHaveBeenCalledWith("thread-fixture");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the original chat mounted through an automatic tool follow-up", async () => {
+  const resolveRun = vi.fn();
+  await act(async () => {
+    render(<Chat activeModule="assistant" runIdMode="controlled" onRunIdResolved={resolveRun} />);
+  });
+  act(() => state.onData?.({ type: "data-run", data: { runId: "thread-fixture" } }));
+  finish([
+    { type: "step-start" },
+    {
+      type: "dynamic-tool",
+      toolName: "lookup",
+      toolCallId: "tool-1",
+      state: "output-available",
+      input: {},
+      output: "found",
+    },
+  ]);
+  expect(resolveRun).not.toHaveBeenCalled();
+  finish([{ type: "text", text: "I found a match." }]);
+  expect(resolveRun).toHaveBeenCalledTimes(1);
+  expect(resolveRun).toHaveBeenCalledWith("thread-fixture");
 });
 
 it.each([false, true])(

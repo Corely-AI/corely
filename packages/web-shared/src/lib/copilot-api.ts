@@ -33,6 +33,13 @@ import {
 } from "@corely/contracts";
 
 export type CopilotChatMessage = UIMessage & { content?: unknown };
+export const shouldContinueCopilotTurn = (messages: CopilotChatMessage[]) => {
+  const normalized = normalizeMessages(messages);
+  return (
+    lastAssistantMessageIsCompleteWithApprovalResponses({ messages: normalized }) ||
+    lastAssistantMessageIsCompleteWithToolCalls({ messages: normalized })
+  );
+};
 export type { CopilotThreadSearchResult };
 
 export const resolveCopilotBaseUrl = () => {
@@ -337,13 +344,7 @@ export const useCopilotChatOptions = (
       onError: (error: Error) => {
         console.error("[Copilot] Stream error:", error);
       },
-      sendAutomaticallyWhen: ({ messages }) =>
-        lastAssistantMessageIsCompleteWithApprovalResponses({
-          messages: normalizeMessages(messages),
-        }) ||
-        lastAssistantMessageIsCompleteWithToolCalls({
-          messages: normalizeMessages(messages),
-        }),
+      sendAutomaticallyWhen: ({ messages }) => shouldContinueCopilotTurn(messages),
     }),
     [input, isControlledRunId, runId, transport]
   );
