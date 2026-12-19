@@ -135,9 +135,6 @@ catalogs:
     globals:
       specifier: ^15.15.0
       version: 15.15.0
-    husky:
-      specifier: ^9.1.7
-      version: 9.1.7
     jsonwebtoken:
       specifier: ^9.0.2
       version: 9.0.3
@@ -292,9 +289,6 @@ importers:
       globals:
         specifier: 'catalog:'
         version: 15.15.0
-      husky:
-        specifier: 'catalog:'
-        version: 9.1.7
       lint-staged:
         specifier: 'catalog:'
         version: 15.5.2
@@ -9720,11 +9714,6 @@ packages:
   human-signals@8.0.1:
     resolution: {integrity: sha512-eKCa6bwnJhvxj14kZk5NCPc6Hb6BdsU9DZcOnmQKSnO1VKrfV0zCvtttPZUsBvjmNDn8rpcJfpwSYnHBjc95MQ==}
     engines: {node: '>=18.18.0'}
-
-  husky@9.1.7:
-    resolution: {integrity: sha512-5gs5ytaNjBrh5Ow3zrvdUUY+0VxIuWVL4i9irt6friV+BqdCfmV11CQTWMiBYWHbXhco+J1kHfTOUkePhCDvMA==}
-    engines: {node: '>=18'}
-    hasBin: true
 
   hyphenate-style-name@1.1.0:
     resolution: {integrity: sha512-WDC/ui2VVRrz3jOVi+XtjqkDjiVjTtFaAGiW37k6b+ohyQ5wYDOGkvCZa8+H0nx3gyvv0+BST9xuOgIyGQ00gw==}
@@ -23674,8 +23663,6 @@ snapshots:
   human-signals@5.0.0: {}
 
   human-signals@8.0.1: {}
-
-  husky@9.1.7: {}
 
   hyphenate-style-name@1.1.0: {}
 
