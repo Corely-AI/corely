@@ -70,7 +70,7 @@ const batch = {
   updatedAt: now,
 };
 const audience = { total: 10, emailable: 6, noEmail: 1, notPermitted: 2, suppressed: 1 };
-const preview = { batch, audience, sample: null };
+const preview = { batch, audience, audienceFingerprint: "a".repeat(64), sample: null };
 const sentBatch = {
   ...batch,
   status: "APPROVED",
@@ -331,9 +331,18 @@ test("batches send refuses without --yes before contacting Corely", () => {
   );
 });
 
-test("batches send approves the emailable count from preview and reports skipped contacts", async (t) => {
+test("batches send refuses approval without a reviewed fingerprint", () => {
+  assert.throws(
+    () => parseCrmAudienceCommand(["crm", "batches", "send", "batch-1"], { workspace, yes: true }),
+    (error: Error & { code?: string }) =>
+      error.code === "USAGE" && /--audience-fingerprint/.test(error.message)
+  );
+});
+
+test("batches send uses the fingerprint the operator reviewed and reports skipped contacts", async (t) => {
   const stderr = quiet(t);
-  const options = { workspace, yes: true };
+  const reviewed = "b".repeat(64);
+  const options = { workspace, yes: true, "audience-fingerprint": reviewed };
   const command = parseCrmAudienceCommand(["crm", "batches", "send", "batch-1"], options);
   const { calls, api } = recorder((path) => (path.endsWith("/preview") ? preview : sentBatch));
   const result = await runCrmAudienceCommand(command, options, api);
@@ -348,7 +357,7 @@ test("batches send approves the emailable count from preview and reports skipped
   assert.deepEqual(calls[1].options, {
     method: "POST",
     idempotencyKey: key,
-    body: { approved: true, expectedEmailable: 6, idempotencyKey: key },
+    body: { approved: true, audienceFingerprint: reviewed, idempotencyKey: key },
   });
   assert.equal(stderr(), `Retry key: --idempotency-key ${String(key)}\n`);
   assert.deepEqual(result.data.skipped, { suppressed: 1, notPermitted: 2, noEmail: 1 });
@@ -358,7 +367,7 @@ test("batches send approves the emailable count from preview and reports skipped
 });
 
 test("batches send stops when the batch is no longer a draft unless retrying with a key", async () => {
-  const options = { workspace, yes: true };
+  const options = { workspace, yes: true, "audience-fingerprint": preview.audienceFingerprint };
   const approved = { ...preview, batch: sentBatch };
   const first = recorder((path) => (path.endsWith("/preview") ? approved : sentBatch));
   await assert.rejects(

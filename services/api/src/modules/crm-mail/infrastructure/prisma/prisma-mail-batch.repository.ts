@@ -152,8 +152,14 @@ export class PrismaMailBatchRepository implements MailBatchRepositoryPort {
     }
   }
 
-  async claim(scope: MailBatchScope, batchId: string, limit: number, leaseUntil: Date) {
-    const rows = await this.prisma.$queryRaw<RecipientRow[]>`
+  async claim(
+    scope: MailBatchScope,
+    batchId: string,
+    limit: number,
+    leaseUntil: Date,
+    tx: TransactionContext
+  ) {
+    const rows = await getPrismaClient(this.prisma, tx).$queryRaw<RecipientRow[]>`
       UPDATE crm."CrmMailBatchRecipient" AS r
       SET status = 'SENDING', attempts = r.attempts + 1, "leaseUntil" = ${leaseUntil},
           "updatedAt" = now()
@@ -169,17 +175,25 @@ export class PrismaMailBatchRepository implements MailBatchRepositoryPort {
     return rows.map(toRecipient);
   }
 
-  async lastSentAt(scope: MailBatchScope, batchId: string) {
-    const row = await this.prisma.crmMailBatchRecipient.aggregate({
+  async lastSentAt(scope: MailBatchScope, batchId: string, tx: TransactionContext) {
+    const row = await getPrismaClient(this.prisma, tx).crmMailBatchRecipient.aggregate({
       where: { ...only(scope), batchId },
       _max: { sentAt: true },
     });
     return row._max.sentAt ?? null;
   }
 
-  async expiredLeases(scope: MailBatchScope, batchId: string, now: Date) {
-    const rows = await this.prisma.crmMailBatchRecipient.findMany({
-      where: { ...only(scope), batchId, status: "SENDING", leaseUntil: { lt: now } },
+  async hasInFlight(scope: MailBatchScope, batchId: string, tx: TransactionContext) {
+    const row = await getPrismaClient(this.prisma, tx).crmMailBatchRecipient.findFirst({
+      where: { ...only(scope), batchId, status: "SENDING" },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
+  async expiredLeases(scope: MailBatchScope, batchId: string, now: Date, tx: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).crmMailBatchRecipient.findMany({
+      where: { ...only(scope), batchId, status: "SENDING", leaseUntil: { lte: now } },
       take: 500,
     });
     return rows.map(toRecipient);

@@ -207,6 +207,7 @@ async function run() {
       query: { type: "string", multiple: true },
       output: { type: "string" },
       "idempotency-key": { type: "string" },
+      "audience-fingerprint": { type: "string" },
       kind: { type: "string" },
       q: { type: "string" },
       tag: { type: "string", multiple: true },

@@ -20,7 +20,7 @@ import { ImportError } from "./crm-import-ui";
 
 /**
  * Draft review: render one message for the current audience, then approve and send with the
- * emailable count the approver saw. Approval stays unavailable until a preview succeeds.
+ * fingerprint from the reviewed preview. Approval stays unavailable until a preview succeeds.
  */
 export function CrmMailBatchReview({ batch }: { batch: CrmMailBatch }) {
   const { t, i18n } = useTranslation();
@@ -40,11 +40,11 @@ export function CrmMailBatchReview({ batch }: { batch: CrmMailBatch }) {
     },
   });
   const send = useMutation({
-    mutationFn: (expectedEmailable: number) =>
+    mutationFn: (audienceFingerprint: string) =>
       crmMailBatchesApi.send(batch.id, {
         approved: true,
-        expectedEmailable,
-        idempotencyKey: sendKey.get(String(expectedEmailable)),
+        audienceFingerprint,
+        idempotencyKey: sendKey.get(audienceFingerprint),
       }),
     onSuccess: (sent) => {
       setConfirming(false);
@@ -170,7 +170,7 @@ export function CrmMailBatchReview({ batch }: { batch: CrmMailBatch }) {
             <AlertDialogCancel disabled={send.isPending}>{t("common.cancel")}</AlertDialogCancel>
             <Button
               disabled={!audience || send.isPending}
-              onClick={() => audience && send.mutate(audience.emailable)}
+              onClick={() => preview && send.mutate(preview.audienceFingerprint)}
             >
               {t(send.isPending ? "crm.mailBatches.sending" : "crm.mailBatches.approveSend", {
                 count: audience?.emailable ?? 0,

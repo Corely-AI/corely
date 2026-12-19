@@ -12,9 +12,14 @@ import {
   createImportTestContext,
   type ImportTestContext,
 } from "../../crm/__tests__/crm-import-test-context";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
 import { CustomizationService } from "../../customization/public";
 import { CrmMailModule } from "../crm-mail.module";
 import { CRM_EMAIL_SEND_PORT, type EmailSendPort } from "../application/ports/email-send.port";
+import {
+  MAIL_BATCH_REPOSITORY,
+  type MailBatchRepositoryPort,
+} from "../application/ports/mail-batch-repository.port";
 import { MailBatchService } from "../application/services/mail-batch.service";
 import { MailAudienceEventsService } from "../application/services/mail-audience-events.service";
 import { UnsubscribeLinkService } from "../application/services/unsubscribe-link.service";
@@ -211,10 +216,24 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
           .set(owner.auth)
           .send(body);
       await approve({ idempotencyKey: "a1" }).expect(400);
-      await approve({ approved: true, expectedEmailable: 2, idempotencyKey: "a2" }).expect(409);
+      // Ann and Ben exchange eligibility while the emailable count stays at one.
+      await setPermission(ids.ann, "NONE", "drift-ann").expect(200);
+      await setPermission(ids.ben, "OPT_IN", "drift-ben").expect(200);
+      await approve({
+        approved: true,
+        audienceFingerprint: preview.audienceFingerprint,
+        idempotencyKey: "a2",
+      }).expect(409);
+      await setPermission(ids.ann, "OPT_IN", "restore-ann").expect(200);
+      await setPermission(ids.ben, "NONE", "restore-ben").expect(200);
       const approved = CrmMailBatchSchema.parse(
-        (await approve({ approved: true, expectedEmailable: 1, idempotencyKey: "a3" }).expect(201))
-          .body
+        (
+          await approve({
+            approved: true,
+            audienceFingerprint: preview.audienceFingerprint,
+            idempotencyKey: "a3",
+          }).expect(201)
+        ).body
       );
       expect(approved.status).toBe("APPROVED");
       expect(approved.counts).toMatchObject({
@@ -327,6 +346,163 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
         .send(message("second"))
         .expect(403);
       expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  const approveBatchForTwoContacts = async (label: string, ratePerMinute: number) => {
+    const contacts = new Map<string, string>();
+    for (const name of ["first", "second"]) {
+      const email = label + "-" + name + "@example.test";
+      const result = await t.api
+        .post("/crm/identities")
+        .set(owner.auth)
+        .set("X-Idempotency-Key", email)
+        .send({ kind: "INDIVIDUAL", displayName: name, firstName: name, email, tags: [label] })
+        .expect(201);
+      const id = (result.body as { id: string }).id;
+      contacts.set(email, id);
+      await setPermission(id, "OPT_IN", email).expect(200);
+    }
+
+    const segment = CrmSegmentDetailSchema.parse(
+      (
+        await t.api
+          .post("/crm/segments")
+          .set(owner.auth)
+          .send({
+            name: label,
+            filter: { kind: "INDIVIDUAL", tags: [label] },
+            idempotencyKey: label,
+          })
+          .expect(201)
+      ).body
+    );
+    const batch = CrmMailBatchSchema.parse(
+      (
+        await t.api
+          .post("/crm/mail-batches")
+          .set(owner.auth)
+          .send({
+            mailboxId: owner.mailboxId,
+            segmentId: segment.id,
+            subject: "Hello",
+            text: "Hello",
+            ratePerMinute,
+            idempotencyKey: label,
+          })
+          .expect(201)
+      ).body
+    );
+    const path = "/crm/mail-batches/" + batch.id;
+    const preview = CrmMailBatchPreviewSchema.parse(
+      (
+        await t.api
+          .post(path + "/preview")
+          .set(owner.auth)
+          .send({})
+          .expect(201)
+      ).body
+    );
+    expect(preview.audience.emailable).toBe(2);
+    await t.api
+      .post(path + "/send")
+      .set(owner.auth)
+      .send({
+        approved: true,
+        audienceFingerprint: preview.audienceFingerprint,
+        idempotencyKey: label,
+      })
+      .expect(201);
+    return {
+      contacts,
+      getBatch: async () =>
+        CrmMailBatchSchema.parse((await t.api.get(path).set(owner.auth).expect(200)).body),
+      dispatch: () =>
+        t.module.get(MailBatchService).dispatch(owner.tenantId, {
+          workspaceId: owner.workspaceId,
+          batchId: batch.id,
+        }),
+      events: async () =>
+        (
+          await t.db.client.outboxEvent.findMany({
+            where: { tenantId: owner.tenantId, eventType: "crm.mail.batch.dispatch" },
+            orderBy: { availableAt: "asc" },
+          })
+        ).filter(
+          ({ payloadJson }) => (JSON.parse(payloadJson) as { batchId: string }).batchId === batch.id
+        ),
+    };
+  };
+
+  it("keeps the next dispatch after a worker failure following a successful send", async () => {
+    const batch = await approveBatchForTwoContacts("worker-recovery", 1);
+    const send = vi.fn<EmailSendPort["send"]>(async () => ({ providerMessageId: "pm-recovery" }));
+    const spies = senders().map((port) => vi.spyOn(port, "send").mockImplementation(send));
+    let now = new Date();
+    const clocks = [...new Set(t.module.get<ClockPort>(CLOCK_PORT_TOKEN, { each: true }))].map(
+      (clock) => vi.spyOn(clock, "now").mockImplementation(() => now)
+    );
+    const countOpen = vi
+      .spyOn(t.module.get<MailBatchRepositoryPort>(MAIL_BATCH_REPOSITORY), "openRecipients")
+      .mockRejectedValueOnce(new Error("worker interrupted"));
+    try {
+      expect(await batch.events()).toHaveLength(1);
+      await expect(batch.dispatch()).rejects.toThrow("worker interrupted");
+      expect(send).toHaveBeenCalledTimes(1);
+      const events = await batch.events();
+      expect(events).toHaveLength(2);
+      await expect(batch.dispatch()).resolves.toEqual({ sent: 0 });
+      expect(send).toHaveBeenCalledTimes(1);
+      now = new Date(events[1].availableAt.getTime() + 1);
+      await expect(batch.dispatch()).resolves.toEqual({ sent: 1 });
+      expect(new Set(send.mock.calls.map(([message]) => message.to[0])).size).toBe(2);
+      expect(await batch.getBatch()).toMatchObject({
+        status: "COMPLETED",
+        counts: { sent: 2, pending: 0 },
+      });
+    } finally {
+      countOpen.mockRestore();
+      clocks.forEach((spy) => spy.mockRestore());
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it.each([
+    ["suppression", "skippedSuppressed"],
+    ["permission", "skippedNotPermitted"],
+  ] as const)("rechecks %s after the previous send in the slice", async (change, skippedCount) => {
+    const batch = await approveBatchForTwoContacts("mid-slice-" + change, 2);
+    const send = vi.fn<EmailSendPort["send"]>(async ({ to }) => {
+      const other = [...batch.contacts].find(([email]) => email !== to[0]);
+      if (!other) {
+        throw new Error("Missing test contact");
+      }
+      const [email, id] = other;
+      if (change === "suppression") {
+        await t.api
+          .post("/crm/suppressions")
+          .set(owner.auth)
+          .send({
+            email,
+            note: "Opted out during dispatch",
+            idempotencyKey: email,
+          })
+          .expect(201);
+      } else {
+        await setPermission(id, "NONE", "revoked-" + id).expect(200);
+      }
+      return { providerMessageId: "pm-mid-slice-" + change };
+    });
+    const spies = senders().map((port) => vi.spyOn(port, "send").mockImplementation(send));
+    try {
+      await expect(batch.dispatch()).resolves.toEqual({ sent: 1 });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await batch.getBatch()).toMatchObject({
+        status: "COMPLETED",
+        counts: { sent: 1, [skippedCount]: 1 },
+      });
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }

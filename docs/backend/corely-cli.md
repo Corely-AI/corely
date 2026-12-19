@@ -265,7 +265,7 @@ corely crm suppressions add <email> [--note <text>] [--idempotency-key <key>]
 corely crm batches create --mailbox <id> --segment <id> --subject <text>
   [--text <text | @file>] [--html <html | @file>] [--rate <1-120>] [--idempotency-key <key>]
 corely crm batches preview <id> [--contact <id>]
-corely crm batches send <id> --yes [--idempotency-key <key>]
+corely crm batches send <id> --yes --audience-fingerprint <fingerprint> [--idempotency-key <key>]
 corely crm batches status <id>
 ```
 
@@ -286,7 +286,7 @@ corely crm segments create --workspace demo-crm --name "Opted-in customers" \
 corely crm batches create --workspace demo-crm --mailbox <mailbox-id> --segment <segment-id> \
   --subject "Our winter schedule" --text @message.txt
 corely crm batches preview <batch-id> --workspace demo-crm
-corely crm batches send <batch-id> --workspace demo-crm --yes
+corely crm batches send <batch-id> --workspace demo-crm --yes --audience-fingerprint <fingerprint>
 corely crm batches status <batch-id> --workspace demo-crm
 ```
 
@@ -298,11 +298,11 @@ HTML can use the merge fields `{{firstName}}`, `{{lastName}}`, `{{displayName}}`
 `{{companyName}}`, and `{{unsubscribeUrl}}`, optionally with a fallback such as
 `{{firstName|there}}`.
 
-`batches send` requires `--yes`. It first previews the batch, then approves it with the number
-of contacts the preview reported as emailable. Corely refuses the send if the segment changed in
-the meantime; preview again and rerun. The CLI then prints how many messages were queued and how
-many contacts were skipped as suppressed, not permitted, or without an email address. Delivery
-runs in the background at the batch's rate; follow it with `batches status`.
+Review the output of `batches preview` and pass its `audienceFingerprint` to
+`batches send --yes --audience-fingerprint`. If audience membership, addresses, or
+eligibility change, preview and review the batch again before sending. The CLI reports how
+many messages were queued and how many contacts were skipped. Use `batches status` to
+follow background delivery.
 
 Commands that change data (`permission set`, `segments create`, `suppressions add`,
 `batches create`, `batches send`) are deduplicated by Corely. They use `--idempotency-key` or a

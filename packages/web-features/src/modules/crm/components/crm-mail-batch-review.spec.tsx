@@ -58,6 +58,7 @@ const batch: CrmMailBatch = {
   updatedAt: "2026-12-19T10:00:00.000Z",
 };
 const preview: CrmMailBatchPreview = {
+  audienceFingerprint: "a".repeat(64),
   batch,
   audience: { total: 8, emailable: 5, noEmail: 1, notPermitted: 1, suppressed: 1 },
   sample: {
@@ -84,7 +85,7 @@ describe("CrmMailBatchReview", () => {
     sendMock.mockReset();
   });
 
-  it("requires a preview before approval and sends the previewed emailable count", async () => {
+  it("requires a preview before approval and sends the reviewed audience fingerprint", async () => {
     previewMock.mockResolvedValue(preview);
     sendMock.mockResolvedValue({ ...batch, status: "APPROVED" });
     renderReview();
@@ -104,7 +105,7 @@ describe("CrmMailBatchReview", () => {
     await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
     expect(sendMock).toHaveBeenCalledWith("batch-1", {
       approved: true,
-      expectedEmailable: 5,
+      audienceFingerprint: preview.audienceFingerprint,
       idempotencyKey: expect.any(String),
     });
   });
