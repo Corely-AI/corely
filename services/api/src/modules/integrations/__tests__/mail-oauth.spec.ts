@@ -44,9 +44,18 @@ class InMemoryConnections implements IntegrationConnectionRepositoryPort {
   async update(connection: IntegrationConnectionEntity) {
     await this.create(connection);
   }
-  async updateIfUnchanged(connection: IntegrationConnectionEntity, expectedUpdatedAt: Date) {
-    const current = this.rows.get(connection.toObject().id);
-    if (!current || current.toObject().updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+  async updateIfUnchanged(
+    connection: IntegrationConnectionEntity,
+    expected: ReturnType<IntegrationConnectionEntity["toObject"]>
+  ) {
+    const current = this.rows.get(connection.toObject().id)?.toObject();
+    if (
+      !current ||
+      current.updatedAt.getTime() !== expected.updatedAt.getTime() ||
+      current.status !== expected.status ||
+      (current.secretEncrypted ?? null) !== (expected.secretEncrypted ?? null) ||
+      JSON.stringify(current.config) !== JSON.stringify(expected.config)
+    ) {
       return false;
     }
     await this.create(connection);
@@ -398,6 +407,32 @@ describe("mail OAuth callback", () => {
     expect(t.repository.rows.get(first.connectionId!)!.toObject().config).not.toHaveProperty(
       "oauthDisconnectedAt"
     );
+  });
+
+  it("does not overwrite a disconnect committed in the same millisecond", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+    try {
+      const t = setup();
+      const first = await connect(t);
+      const repository = t.repository;
+      const original = repository.list.bind(repository);
+      repository.list = async (...args) => {
+        const rows = await original(...args);
+        // Frozen clock: the disconnect leaves `updatedAt` exactly as the sign-in read it.
+        repository.rows
+          .get(first.connectionId!)!
+          .update({ status: "disabled", secretEncrypted: null });
+        return rows;
+      };
+      expect((await connect(t)).result).toBe("failed");
+      expect(repository.rows.get(first.connectionId!)!.toObject()).toMatchObject({
+        status: "disabled",
+        secretEncrypted: null,
+        updatedAt: NOW,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not overwrite a connection changed while the sign-in was being stored", async () => {

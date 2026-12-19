@@ -95,8 +95,9 @@ own configuration); neither path changed.
 The sign-in keys (`accountAddress`, `oauthCredentialId`, `oauthConnectedAt`, `oauthScopes`,
 `oauthDisconnectedAt`) are written only by this flow: the generic connection create and update
 routes ignore them in requests and keep the stored values. The generic update also writes only
-over the row version it read and answers `409` otherwise, so it cannot bring back tokens that a
-refresh or disconnect replaced.
+over the row it read (same `updatedAt`, status, encrypted secret and config, since two writes can
+share a millisecond) and answers `409` otherwise, so it cannot bring back tokens that a refresh or
+disconnect replaced.
 
 **Refresh and mailbox approval.** A mailbox policy is bound to the connection fingerprint
 (`IntegrationConnectionResolverService.fingerprint`). For connections made by signing in (config

@@ -7,7 +7,10 @@ import type {
   IntegrationConnectionStatus,
   IntegrationKind,
 } from "@corely/contracts";
-import { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
+import {
+  IntegrationConnectionEntity,
+  type IntegrationConnectionProps,
+} from "../../domain/integration-connection.entity";
 import type { IntegrationConnectionRepositoryPort } from "../../application/ports/integration-connection-repository.port";
 
 @Injectable()
@@ -66,19 +69,24 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
 
   async updateIfUnchanged(
     connection: IntegrationConnectionEntity,
-    expectedUpdatedAt: Date,
+    expected: IntegrationConnectionProps,
     tx?: TransactionContext
   ): Promise<boolean> {
     const row = connection.toObject();
-    // Timestamps are read back at millisecond precision; match the whole millisecond.
     const result = await getPrismaClient(this.prisma, tx).integrationConnection.updateMany({
       where: {
         id: row.id,
         tenantId: row.tenantId,
+        // Timestamps are read back at millisecond precision; match the whole millisecond.
         updatedAt: {
-          gte: expectedUpdatedAt,
-          lt: new Date(expectedUpdatedAt.getTime() + 1),
+          gte: expected.updatedAt,
+          lt: new Date(expected.updatedAt.getTime() + 1),
         },
+        // Two writes can share a millisecond, so the credential state must match too: every
+        // refresh, sign-in and disconnect changes the secret, the status or the config.
+        status: this.toPrismaStatus(expected.status),
+        secretEncrypted: expected.secretEncrypted ?? null,
+        configJson: { equals: this.toNullableJsonInput(expected.config) },
       },
       data: {
         status: this.toPrismaStatus(row.status),

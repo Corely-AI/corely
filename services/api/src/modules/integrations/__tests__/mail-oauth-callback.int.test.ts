@@ -281,13 +281,53 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
     });
     expect(edited.secretEncrypted).toBe(stored.secretEncrypted);
     expect((await policy(owner.auth, mailbox.mailbox.id)).requiresReapproval).toBe(false);
+    const repository = t.module.get(PrismaIntegrationConnectionRepositoryAdapter);
     const staleEdit = new IntegrationConnectionEntity({ ...entity.toObject() });
     staleEdit.update({ displayName: "Stale" });
+    expect(await repository.updateIfUnchanged(staleEdit, entity.toObject())).toBe(false);
+
+    // Same millisecond: a refresh, then a disconnect, that leave `updatedAt` unchanged still
+    // defeat a write based on the earlier read.
+    const read = (await repository.findById(owner.tenantId, row.id))!.toObject();
+    const sameMillisecond = async (data: {
+      secretEncrypted?: string | null;
+      status?: "DISABLED";
+      configJson?: Record<string, unknown>;
+    }) => {
+      await t.db.client.integrationConnection.update({
+        where: { id: row.id },
+        data: { ...data, updatedAt: read.updatedAt },
+      });
+      const stale = new IntegrationConnectionEntity({ ...read });
+      stale.update({ status: "active", displayName: "Stale" });
+      return repository.updateIfUnchanged(stale, read);
+    };
+    expect(await sameMillisecond({ secretEncrypted: secrets.encrypt("rotated") })).toBe(false);
     expect(
-      await t.module
-        .get(PrismaIntegrationConnectionRepositoryAdapter)
-        .updateIfUnchanged(staleEdit, expired.updatedAt)
+      await sameMillisecond({
+        status: "DISABLED",
+        secretEncrypted: null,
+        configJson: { accountAddress: "owner.sales@example.test" },
+      })
     ).toBe(false);
+    const untouched = await t.db.client.integrationConnection.findUniqueOrThrow({
+      where: { id: row.id },
+    });
+    expect(untouched).toMatchObject({ status: "DISABLED", secretEncrypted: null });
+    expect(untouched.displayName).toBe("Sales inbox");
+    // Put the connection back as it was read, then check an unchanged row still accepts writes.
+    await t.db.client.integrationConnection.update({
+      where: { id: row.id },
+      data: {
+        status: "ACTIVE",
+        secretEncrypted: read.secretEncrypted,
+        configJson: read.config as object,
+        updatedAt: read.updatedAt,
+      },
+    });
+    const fresh = new IntegrationConnectionEntity({ ...read });
+    fresh.update({ displayName: "Sales inbox" });
+    expect(await repository.updateIfUnchanged(fresh, read)).toBe(true);
 
     // A connection disabled while a token refresh is in flight is not used afterwards.
     await t.db.client.integrationConnection.update({

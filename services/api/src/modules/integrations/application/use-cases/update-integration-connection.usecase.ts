@@ -87,7 +87,7 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
 
     // Writes only the version read above: never undoes a concurrent token refresh, disconnect or
     // sign-in with this older snapshot.
-    if (!(await this.repository.updateIfUnchanged(connection, current.updatedAt))) {
+    if (!(await this.repository.updateIfUnchanged(connection, current))) {
       throw new ConflictError("The connection changed meanwhile; reload it and try again", {
         id: input.id,
       });

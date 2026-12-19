@@ -177,7 +177,8 @@ export class CompleteMailOAuthUseCase {
       [MAIL_OAUTH_CONFIG.connectedAt]: now.toISOString(),
       [MAIL_OAUTH_CONFIG.scopes]: grant.scopes,
     };
-    const readVersion = target?.toObject().updatedAt;
+    // The row as read, before this sign-in changes it: the write applies only over it.
+    const read = target?.toObject();
     const connection =
       target ??
       new IntegrationConnectionEntity({
@@ -199,9 +200,9 @@ export class CompleteMailOAuthUseCase {
 
     try {
       await this.uow.withinTransaction(async (tx) => {
-        if (target && readVersion) {
-          // Only over the version read above: a disconnect or edit committed meanwhile wins.
-          if (!(await this.repository.updateIfUnchanged(connection, readVersion, tx))) {
+        if (target && read) {
+          // Only over the row read above: a disconnect or edit committed meanwhile wins.
+          if (!(await this.repository.updateIfUnchanged(connection, read, tx))) {
             throw new ConnectionChangedError();
           }
         } else {
