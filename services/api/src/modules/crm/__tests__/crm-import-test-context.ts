@@ -2,7 +2,7 @@ import { expect, vi } from "vitest";
 import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
 import { PrismaService } from "@corely/data";
 import { GcsObjectStorageAdapter } from "@corely/storage";
-import { Test, type TestingModule } from "@nestjs/testing";
+import { Test, type TestingModule, type TestingModuleBuilder } from "@nestjs/testing";
 import type { INestApplication, Type } from "@nestjs/common";
 import request from "supertest";
 import { json } from "express";
@@ -37,19 +37,24 @@ export class ImportStorage extends FakeObjectStoragePort {
     }
   }
 }
-export async function createImportTestContext(extraImports: Type<unknown>[] = []) {
+export async function createImportTestContext(
+  extraImports: Type<unknown>[] = [],
+  /** Extra provider overrides, for example a fake external provider. */
+  configure: (builder: TestingModuleBuilder) => TestingModuleBuilder = (builder) => builder
+) {
   const db: PostgresTestDb = await createTestDb(),
     storage = new ImportStorage();
-  const module: TestingModule = await Test.createTestingModule({
-    imports: [CrmModule, ...extraImports],
-  })
-    .overrideProvider(PrismaService)
-    .useValue(db.client)
-    .overrideProvider(AI_TEXT_PORT)
-    .useValue({ generateText: vi.fn() })
-    .overrideProvider(GcsObjectStorageAdapter)
-    .useValue(storage)
-    .compile();
+  const module: TestingModule = await configure(
+    Test.createTestingModule({
+      imports: [CrmModule, ...extraImports],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(db.client)
+      .overrideProvider(AI_TEXT_PORT)
+      .useValue({ generateText: vi.fn() })
+      .overrideProvider(GcsObjectStorageAdapter)
+      .useValue(storage)
+  ).compile();
   const app: INestApplication = module.createNestApplication({ bodyParser: false });
   app.use(json({ limit: "10mb" }));
   app.useGlobalFilters(new ProblemDetailsExceptionFilter());

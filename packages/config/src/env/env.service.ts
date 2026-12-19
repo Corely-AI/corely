@@ -307,6 +307,10 @@ export class EnvService {
     return this.config.RESEND_REPLY_TO;
   }
 
+  get CORELY_TENANT_ID(): string | undefined {
+    return this.config.CORELY_TENANT_ID;
+  }
+
   get INVOICE_EMAIL_DOMAIN(): string | undefined {
     return this.config.INVOICE_EMAIL_DOMAIN;
   }
@@ -325,6 +329,34 @@ export class EnvService {
 
   get INTEGRATIONS_SECRET_KEY(): string | undefined {
     return this.config.INTEGRATIONS_SECRET_KEY;
+  }
+
+  get GOOGLE_MAIL_OAUTH_CLIENT_ID(): string | undefined {
+    return this.config.GOOGLE_MAIL_OAUTH_CLIENT_ID;
+  }
+
+  get GOOGLE_MAIL_OAUTH_CLIENT_SECRET(): string | undefined {
+    return this.config.GOOGLE_MAIL_OAUTH_CLIENT_SECRET;
+  }
+
+  get GOOGLE_MAIL_OAUTH_REDIRECT_URI(): string | undefined {
+    return this.config.GOOGLE_MAIL_OAUTH_REDIRECT_URI;
+  }
+
+  get MICROSOFT_MAIL_OAUTH_CLIENT_ID(): string | undefined {
+    return this.config.MICROSOFT_MAIL_OAUTH_CLIENT_ID;
+  }
+
+  get MICROSOFT_MAIL_OAUTH_CLIENT_SECRET(): string | undefined {
+    return this.config.MICROSOFT_MAIL_OAUTH_CLIENT_SECRET;
+  }
+
+  get MICROSOFT_MAIL_OAUTH_REDIRECT_URI(): string | undefined {
+    return this.config.MICROSOFT_MAIL_OAUTH_REDIRECT_URI;
+  }
+
+  get MICROSOFT_MAIL_OAUTH_TENANT(): string {
+    return this.config.MICROSOFT_MAIL_OAUTH_TENANT;
   }
 
   get STRIPE_SECRET_KEY(): string | undefined {

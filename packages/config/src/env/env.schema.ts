@@ -185,6 +185,12 @@ export const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM: z.string().optional(),
   RESEND_REPLY_TO: z.string().optional(),
+  // The tenant that operates Corely. Only it may send CRM mail through the RESEND_* settings above;
+  // every other tenant sends through its own mail connections.
+  CORELY_TENANT_ID: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z.string().optional()
+  ),
   RESEND_WEBHOOK_SECRET: z.string().optional(),
   INVOICE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
   EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
@@ -212,6 +218,20 @@ export const envSchema = z.object({
     .optional(),
   MISA_EINVOICE_SANDBOX_CALLBACK_SECRET: z.string().min(32).optional(),
   INTEGRATIONS_SECRET_KEY: z.string().optional(),
+  // CRM mail OAuth clients. A provider is offered only when its client ID and secret are set.
+  // Redirect URIs default to `${API_BASE_URL}/integrations/oauth/<kind>/callback`.
+  GOOGLE_MAIL_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
+  GOOGLE_MAIL_OAUTH_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  GOOGLE_MAIL_OAUTH_REDIRECT_URI: z.string().url().optional(),
+  MICROSOFT_MAIL_OAUTH_CLIENT_ID: z.string().trim().min(1).optional(),
+  MICROSOFT_MAIL_OAUTH_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  MICROSOFT_MAIL_OAUTH_REDIRECT_URI: z.string().url().optional(),
+  // Microsoft Entra authority: "common", "organizations", "consumers" or a directory ID.
+  MICROSOFT_MAIL_OAUTH_TENANT: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9.-]+$/)
+    .default("common"),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   STRIPE_BILLING_PRICE_STARTER_MONTHLY: z.string().optional(),
@@ -366,6 +386,8 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "MISA_EINVOICE_SANDBOX_CALLBACK_SECRET",
   "MISA_EINVOICE_SANDBOX_TAX_CODE",
   "INTEGRATIONS_SECRET_KEY",
+  "GOOGLE_MAIL_OAUTH_CLIENT_SECRET",
+  "MICROSOFT_MAIL_OAUTH_CLIENT_SECRET",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
   "JWT_SECRET",

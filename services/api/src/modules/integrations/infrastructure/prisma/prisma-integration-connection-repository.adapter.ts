@@ -7,7 +7,10 @@ import type {
   IntegrationConnectionStatus,
   IntegrationKind,
 } from "@corely/contracts";
-import { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
+import {
+  IntegrationConnectionEntity,
+  type IntegrationConnectionProps,
+} from "../../domain/integration-connection.entity";
 import type { IntegrationConnectionRepositoryPort } from "../../application/ports/integration-connection-repository.port";
 
 @Injectable()
@@ -62,6 +65,60 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         updatedAt: row.updatedAt,
       },
     });
+  }
+
+  async updateIfUnchanged(
+    connection: IntegrationConnectionEntity,
+    expected: IntegrationConnectionProps,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const row = connection.toObject();
+    const result = await getPrismaClient(this.prisma, tx).integrationConnection.updateMany({
+      where: {
+        id: row.id,
+        tenantId: row.tenantId,
+        // Timestamps are read back at millisecond precision; match the whole millisecond.
+        updatedAt: {
+          gte: expected.updatedAt,
+          lt: new Date(expected.updatedAt.getTime() + 1),
+        },
+        // Two writes can share a millisecond, so the credential state must match too: every
+        // refresh, sign-in and disconnect changes the secret, the status or the config.
+        status: this.toPrismaStatus(expected.status),
+        secretEncrypted: expected.secretEncrypted ?? null,
+        configJson: { equals: this.toNullableJsonInput(expected.config) },
+      },
+      data: {
+        status: this.toPrismaStatus(row.status),
+        displayName: row.displayName,
+        configJson: this.toNullableJsonInput(row.config),
+        secretEncrypted: row.secretEncrypted,
+        updatedAt: row.updatedAt,
+      },
+    });
+    return result.count === 1;
+  }
+
+  async replaceCredentialsIfUnchanged(input: {
+    tenantId: string;
+    id: string;
+    expectedSecretEncrypted: string;
+    secretEncrypted?: string;
+    status?: IntegrationConnectionStatus;
+  }): Promise<boolean> {
+    const result = await this.prisma.integrationConnection.updateMany({
+      where: {
+        tenantId: input.tenantId,
+        id: input.id,
+        secretEncrypted: input.expectedSecretEncrypted,
+      },
+      data: {
+        ...(input.secretEncrypted !== undefined ? { secretEncrypted: input.secretEncrypted } : {}),
+        ...(input.status !== undefined ? { status: this.toPrismaStatus(input.status) } : {}),
+        updatedAt: new Date(),
+      },
+    });
+    return result.count === 1;
   }
 
   async updateWorkspaceStatus(
