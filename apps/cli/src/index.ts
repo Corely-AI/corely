@@ -83,7 +83,7 @@ function api(
     ...options,
     url: `${origin}/sso/cli/${path}`,
     redirect: "error",
-    signal: AbortSignal.timeout(15_000),
+    signal: options.signal ?? AbortSignal.timeout(15_000),
   });
 }
 
@@ -392,10 +392,15 @@ try {
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
           : args[0] === "crm" && [400, 404, 409, 422].includes(error.status ?? 0)
             ? apiProblem(error.status ?? 0, error.body)
-            : new CliError(
-                "REQUEST_FAILED",
-                "Corely could not complete this request. Check the sign-in origin and try again."
-              );
+            : args[0] === "crm" && [502, 503, 504].includes(error.status ?? 0)
+              ? new CliError(
+                  "UPSTREAM_UNAVAILABLE",
+                  "Corely did not answer in time. Try again in a moment."
+                )
+              : new CliError(
+                  "REQUEST_FAILED",
+                  "Corely could not complete this request. Check the sign-in origin and try again."
+                );
   } else if (
     error instanceof TypeError &&
     "code" in error &&

@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { HttpError } from "@corely/api-client";
 import { crmHelp, crmRoutes, parseCrmCommand, readCrmData, runCrmCommand } from "./crm-commands";
 
 const workspace = "test-workspace";
@@ -51,16 +52,10 @@ test("fills record identifiers and the selected workspace into the path", async 
     data: '{"name":"Welcome"}',
   });
   const { calls, api } = recorder();
-  await runCrmCommand(
-    command,
-    { data: '{"name":"Welcome"}', "idempotency-key": "k1" },
-    "ws-1",
-    api
-  );
+  await runCrmCommand(command, { data: '{"name":"Welcome"}' }, "ws-1", api);
   assert.equal(calls[0].path, "crm/workspaces/ws-1/channel-templates/tpl-1");
   assert.equal(calls[0].options?.method, "PATCH");
   assert.deepEqual(calls[0].options?.body, { name: "Welcome" });
-  assert.equal(calls[0].options?.idempotencyKey, "k1");
 });
 
 test("adds the retry key to bodies whose schema requires one, and reports a generated key first", async (t) => {
@@ -80,30 +75,117 @@ test("adds the retry key to bodies whose schema requires one, and reports a gene
   assert.match(stderr(), new RegExp(`--idempotency-key ${key}`));
 });
 
-test("keeps a caller-supplied body key and does not inject keys into other bodies", async () => {
+test("uses a key from --data for the header too, so header-first routes deduplicate on it", async (t) => {
+  const stderr = quiet(t);
+  const data = '{"title":"Acme","idempotencyKey":"acme-1"}';
+  const command = parseCrmCommand(["crm", "deals", "create"], { workspace, data });
   const { calls, api } = recorder();
+  await runCrmCommand(command, { data }, "ws-1", api);
+  assert.equal(calls[0].options?.idempotencyKey, "acme-1");
+  assert.deepEqual(calls[0].options?.body, { title: "Acme", idempotencyKey: "acme-1" });
+  assert.equal(stderr(), "");
+
   const favorites = parseCrmCommand(["crm", "favorites", "add"], {
     workspace,
     data: '{"idempotencyKey":"mine"}',
   });
-  await runCrmCommand(
-    favorites,
-    { data: '{"idempotencyKey":"mine"}', "idempotency-key": "header" },
-    "ws-1",
-    api
-  );
-  assert.deepEqual(calls[0].options?.body, { idempotencyKey: "mine" });
+  await runCrmCommand(favorites, { data: '{"idempotencyKey":"mine"}' }, "ws-1", api);
+  assert.equal(calls[1].options?.idempotencyKey, "mine");
+  assert.deepEqual(calls[1].options?.body, { idempotencyKey: "mine" });
+});
 
-  const lead = parseCrmCommand(["crm", "leads", "create"], { workspace, data: '{"name":"A"}' });
-  await runCrmCommand(lead, { data: '{"name":"A"}', "idempotency-key": "header" }, "ws-1", api);
-  assert.deepEqual(calls[1].options?.body, { name: "A" });
-  assert.equal(calls[1].options?.idempotencyKey, "header");
+test("does not inject a body key on header-first routes", async () => {
+  const command = parseCrmCommand(["crm", "deals", "create"], { workspace, data: "{}" });
+  const { calls, api } = recorder();
+  await runCrmCommand(command, { data: "{}", "idempotency-key": "k1" }, "ws-1", api);
+  assert.equal(calls[0].options?.idempotencyKey, "k1");
+  assert.deepEqual(calls[0].options?.body, {});
+});
+
+test("rejects a --idempotency-key that differs from the key in --data", async () => {
+  const data = '{"idempotencyKey":"body-key"}';
+  const command = parseCrmCommand(["crm", "favorites", "add"], {
+    workspace,
+    data,
+    "idempotency-key": "flag-key",
+  });
+  await assert.rejects(
+    runCrmCommand(command, { data, "idempotency-key": "flag-key" }, "ws-1", recorder().api),
+    /differs/
+  );
+});
+
+test("never retries or keys actions the API does not deduplicate", async (t) => {
+  const stderr = quiet(t);
+  const command = parseCrmCommand(["crm", "leads", "create"], { workspace, data: '{"name":"A"}' });
+  const { calls, api } = recorder();
+  await runCrmCommand(command, { data: '{"name":"A"}' }, "ws-1", api);
+  assert.deepEqual(calls[0].options?.body, { name: "A" });
+  assert.equal(calls[0].options?.idempotencyKey, undefined);
+  assert.deepEqual(calls[0].options?.retry, { maxAttempts: 1 });
+  assert.equal(stderr(), "");
+  assert.throws(
+    () =>
+      parseCrmCommand(["crm", "leads", "create"], {
+        workspace,
+        data: "{}",
+        "idempotency-key": "k",
+      }),
+    /does not deduplicate/
+  );
+});
+
+test("reports an unconfirmed outcome instead of a retryable failure for non-deduplicated actions", async () => {
+  const command = parseCrmCommand(["crm", "communications", "send", "msg-1"], {
+    workspace,
+    yes: true,
+  });
+  for (const status of [null, 502, 504]) {
+    await assert.rejects(
+      runCrmCommand(command, {}, "ws-1", async () => {
+        throw new HttpError("Bad Gateway", status);
+      }),
+      (error: Error & { code?: string }) => {
+        assert.equal(error.code, "OUTCOME_UNKNOWN");
+        assert.match(error.message, /check before running it again/);
+        return true;
+      }
+    );
+  }
+  // A definite rejection is passed through unchanged.
+  await assert.rejects(
+    runCrmCommand(command, {}, "ws-1", async () => {
+      throw new HttpError("Bad Request", 400, { detail: "Not a draft" });
+    }),
+    HttpError
+  );
+});
+
+test("gives AI routes a longer timeout and no automatic retry", async () => {
+  const { calls, api } = recorder();
+  const insights = parseCrmCommand(["crm", "ai", "deal-insights", "d1"], { workspace });
+  await runCrmCommand(insights, {}, "ws-1", api);
+  assert.deepEqual(calls[0].options?.retry, { maxAttempts: 1 });
+  assert.ok(calls[0].options?.signal instanceof AbortSignal);
+
+  const draft = parseCrmCommand(["crm", "ai", "draft-message", "d1"], { workspace, data: "{}" });
+  await runCrmCommand(draft, { data: "{}" }, "ws-1", api);
+  assert.deepEqual(calls[1].options?.retry, { maxAttempts: 1 });
+  assert.ok(calls[1].options?.signal instanceof AbortSignal);
+
+  // Every route that runs the model is slow; AI settings are ordinary reads and writes.
+  for (const [resource, actions] of Object.entries(crmRoutes)) {
+    for (const [action, route] of Object.entries(actions)) {
+      const runsModel = /(^|\/)ai\//.test(route.path) && !route.path.startsWith("ai/settings");
+      assert.equal(Boolean(route.slow), runsModel, `${resource} ${action}`);
+    }
+  }
 });
 
 test("sends no body to routes that take none", async () => {
   const command = parseCrmCommand(["crm", "identities", "restore", "party-1"], { workspace });
   const { calls, api } = recorder();
-  await runCrmCommand(command, { "idempotency-key": "k" }, "ws-1", api);
+  await runCrmCommand(command, {}, "ws-1", api);
   assert.equal(calls[0].path, "crm/identities/party-1/restore");
   assert.equal(calls[0].options?.method, "POST");
   assert.equal("body" in (calls[0].options ?? {}), false);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile, stat, writeFile } from "node:fs/promises";
-import type { RequestOptions } from "@corely/api-client";
+import { HttpError, type RequestOptions } from "@corely/api-client";
 import { CliError } from "./errors";
 
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -15,8 +15,14 @@ export type CrmRoute = {
   path: string;
   /** Whether the action accepts a JSON body through --data. */
   body?: "required" | "optional";
-  /** The route's body schema carries an idempotencyKey; the CLI adds one when absent. */
-  bodyKey?: true;
+  /**
+   * How the API deduplicates this action. "body": the body schema requires an idempotencyKey
+   * (the CLI adds one when absent). "header": the API prefers X-Idempotency-Key over the body key.
+   * Absent: the API does not deduplicate, so the CLI never retries it and takes no key.
+   */
+  idempotency?: "body" | "header";
+  /** Synchronous AI work: longer timeout and no automatic retry. */
+  slow?: true;
   /** Irreversible or outbound action: requires --yes. */
   confirm?: true;
   /** Binary response: requires --output. */
@@ -26,11 +32,17 @@ export type CrmRoute = {
   summary: string;
 };
 
-const get = (path: string, summary: string, query?: true): CrmRoute => ({
+const get = (
+  path: string,
+  summary: string,
+  query?: true,
+  extra: Partial<CrmRoute> = {}
+): CrmRoute => ({
   method: "GET",
   path,
   summary,
   ...(query ? { query } : {}),
+  ...extra,
 });
 const send = (
   method: Exclude<Method, "GET">,
@@ -38,6 +50,8 @@ const send = (
   summary: string,
   extra: Partial<CrmRoute> = {}
 ): CrmRoute => ({ method, path, summary, body: "required", ...extra });
+
+const ai: Partial<CrmRoute> = { slow: true };
 
 /** Every user-facing CRM route. Webhooks and service-token routes are excluded. */
 export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
@@ -55,7 +69,7 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
   },
   activities: {
     list: get("activities", "List activities", true),
-    create: send("POST", "activities", "Create an activity"),
+    create: send("POST", "activities", "Create an activity", { idempotency: "header" }),
     update: send("PATCH", "activities/:id", "Update an activity"),
     complete: send("POST", "activities/:id/complete", "Complete an activity", {
       body: "optional",
@@ -70,7 +84,8 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     generate: send(
       "POST",
       "workspaces/:workspaceId/channel-templates/ai/generate",
-      "Draft a channel template with AI"
+      "Draft a channel template with AI",
+      ai
     ),
     update: send(
       "PATCH",
@@ -96,45 +111,46 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     log: send("POST", "communications/log", "Log a message sent elsewhere"),
   },
   ai: {
-    "deal-insights": get("deals/:id/ai/insights", "Show AI insights for a deal", true),
+    "deal-insights": get("deals/:id/ai/insights", "Show AI insights for a deal", true, ai),
     "deal-recommendations": get(
       "deals/:id/ai/recommendations",
       "Show AI recommendations for a deal",
-      true
+      true,
+      ai
     ),
-    "draft-message": send("POST", "deals/:id/ai/draft-message", "Draft a deal message with AI"),
-    "parse-activity": send("POST", "activities/ai/parse", "Parse text into an activity"),
-    "extract-activity": send("POST", "activities/ai/extract", "Extract activities from text"),
-    summarize: send("POST", "comms/ai/summarize", "Summarize a conversation"),
+    "draft-message": send("POST", "deals/:id/ai/draft-message", "Draft a deal message with AI", ai),
+    "parse-activity": send("POST", "activities/ai/parse", "Parse text into an activity", ai),
+    "extract-activity": send("POST", "activities/ai/extract", "Extract activities from text", ai),
+    summarize: send("POST", "comms/ai/summarize", "Summarize a conversation", ai),
     settings: get("ai/settings", "Show CRM AI settings"),
     "update-settings": send("PATCH", "ai/settings", "Update CRM AI settings"),
   },
   calendar: {
     list: get("calendar", "List meetings (--query from=... --query to=...)", true),
-    create: send("POST", "calendar", "Schedule a meeting", { bodyKey: true }),
-    update: send("PUT", "calendar/:id", "Update a meeting", { bodyKey: true }),
+    create: send("POST", "calendar", "Schedule a meeting", { idempotency: "body" }),
+    update: send("PUT", "calendar/:id", "Update a meeting", { idempotency: "body" }),
     transition: send("POST", "calendar/:id/transition", "Complete or cancel a meeting", {
-      bodyKey: true,
+      idempotency: "body",
     }),
   },
   "custom-fields": {
     get: get("custom-fields/:type/:id", "Show custom field values for a record"),
     set: send("PUT", "custom-fields/:type/:id", "Set custom field values for a record", {
-      bodyKey: true,
+      idempotency: "body",
     }),
   },
   exports: {
     list: get("exports", "List exports"),
     metadata: get("exports/metadata/:object", "Show exportable fields for a record kind"),
-    create: send("POST", "exports", "Start an export", { bodyKey: true }),
+    create: send("POST", "exports", "Start an export", { idempotency: "body" }),
     status: get("exports/:id", "Show an export"),
     resume: send("POST", "exports/:id/resume", "Resume an export", {
       body: "optional",
-      bodyKey: true,
+      idempotency: "body",
     }),
     cancel: send("POST", "exports/:id/cancel", "Cancel an export", {
       body: "optional",
-      bodyKey: true,
+      idempotency: "body",
       confirm: true,
     }),
     download: get("exports/:id/download", "Download a finished export as CSV"),
@@ -146,7 +162,7 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
       true
     ),
     get: get("identities/:id", "Show a person or company"),
-    create: send("POST", "identities", "Create a person or company", { bodyKey: true }),
+    create: send("POST", "identities", "Create a person or company", { idempotency: "header" }),
     update: send("PATCH", "identities/:id", "Update a person or company"),
     archive: send("POST", "identities/:id/archive", "Archive a person or company", {
       body: undefined,
@@ -158,23 +174,23 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     duplicates: get("identities/:id/duplicates", "Find likely duplicates"),
     "merge-preview": get("identities/:id/merge-preview/:targetId", "Preview a merge"),
     merge: send("POST", "identities/:id/merge", "Merge two records", {
-      bodyKey: true,
+      idempotency: "body",
       confirm: true,
     }),
     company: get("identities/:id/company", "Show a person's company"),
     "set-company": send("PUT", "identities/:id/company", "Set a person's company", {
-      bodyKey: true,
+      idempotency: "body",
     }),
   },
   imports: {
     metadata: get("imports/metadata/:destination", "Show importable fields for a destination"),
     resume: send("POST", "imports/:id/resume", "Resume an import", {
       body: "optional",
-      bodyKey: true,
+      idempotency: "body",
     }),
     cancel: send("POST", "imports/:id/cancel", "Cancel an import", {
       body: "optional",
-      bodyKey: true,
+      idempotency: "body",
       confirm: true,
     }),
     errors: get("imports/:id/errors", "Download an import error report as CSV"),
@@ -182,11 +198,13 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
   notes: {
     get: get("notes/:id", "Show a note"),
     pinned: get("notes/pinned/:entityType/:entityId", "List pinned notes for a record", true),
-    pin: send("POST", "notes/:id/pin", "Pin or unpin a note", { bodyKey: true }),
-    attach: send("POST", "notes/:id/attachments", "Attach a file to a note", { bodyKey: true }),
+    pin: send("POST", "notes/:id/pin", "Pin or unpin a note", { idempotency: "body" }),
+    attach: send("POST", "notes/:id/attachments", "Attach a file to a note", {
+      idempotency: "body",
+    }),
     detach: send("DELETE", "notes/:id/attachments/:documentId", "Remove a note attachment", {
       body: "optional",
-      bodyKey: true,
+      idempotency: "body",
       confirm: true,
     }),
     download: get("notes/:id/attachments/:documentId", "Download a note attachment"),
@@ -195,7 +213,7 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     operational: get("reports/operational", "Show the operational report", true),
     "follow-up-rule": get("reports/follow-up-rule", "Show the follow-up rule"),
     "set-follow-up-rule": send("POST", "reports/follow-up-rule", "Set the follow-up rule", {
-      bodyKey: true,
+      idempotency: "body",
     }),
     "review-follow-ups": send("POST", "reports/follow-ups/review", "Propose follow-ups"),
     "apply-follow-ups": send("POST", "reports/follow-ups/apply", "Create proposed follow-ups", {
@@ -208,37 +226,39 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
   },
   favorites: {
     list: get("favorites", "List favorites"),
-    add: send("POST", "favorites/add", "Add a favorite", { bodyKey: true }),
-    remove: send("POST", "favorites/remove", "Remove a favorite", { bodyKey: true }),
-    reorder: send("POST", "favorites/reorder", "Reorder favorites", { bodyKey: true }),
+    add: send("POST", "favorites/add", "Add a favorite", { idempotency: "body" }),
+    remove: send("POST", "favorites/remove", "Remove a favorite", { idempotency: "body" }),
+    reorder: send("POST", "favorites/reorder", "Reorder favorites", { idempotency: "body" }),
   },
   pipelines: {
     list: get("pipelines", "List deal pipelines"),
     get: get("pipelines/:id", "Show a deal pipeline"),
-    create: send("POST", "pipelines", "Create a deal pipeline", { bodyKey: true }),
+    create: send("POST", "pipelines", "Create a deal pipeline", { idempotency: "body" }),
     update: send("PATCH", "pipelines/:id", "Update a deal pipeline"),
   },
   "deal-views": {
     list: get("deal-views", "List saved deal views"),
-    save: send("POST", "deal-views", "Create or update a saved deal view", { bodyKey: true }),
+    save: send("POST", "deal-views", "Create or update a saved deal view", { idempotency: "body" }),
     delete: send("DELETE", "deal-views/:id", "Delete a saved deal view", {
-      bodyKey: true,
+      idempotency: "body",
       confirm: true,
     }),
   },
   deals: {
     list: get("deals", "List deals", true),
     get: get("deals/:id", "Show a deal"),
-    create: send("POST", "deals", "Create a deal", { bodyKey: true }),
+    create: send("POST", "deals", "Create a deal", { idempotency: "header" }),
     update: send("PATCH", "deals/:id", "Update a deal"),
     "move-stage": send("POST", "deals/:id/move-stage", "Move a deal to another stage", {
-      bodyKey: true,
+      idempotency: "header",
     }),
     "mark-won": send("POST", "deals/:id/mark-won", "Mark a deal won", { body: "optional" }),
     "mark-lost": send("POST", "deals/:id/mark-lost", "Mark a deal lost", { body: "optional" }),
-    reorder: send("POST", "deals/:id/reorder", "Reorder a deal on the board", { bodyKey: true }),
+    reorder: send("POST", "deals/:id/reorder", "Reorder a deal on the board", {
+      idempotency: "body",
+    }),
     "edit-cell": send("POST", "deals/:id/edit-cell", "Edit one deal field from the table", {
-      bodyKey: true,
+      idempotency: "body",
     }),
     pipeline: get("deals/pipeline", "Show the deal board"),
     "board-totals": get("deals/board-totals", "Show board totals (--query pipelineId=...)", true),
@@ -372,8 +392,10 @@ export function parseCrmCommand(positionals: string[], options: CrmOptions): Par
     return usage(`crm ${resource} ${action} needs --output <file>.`);
   }
   if (options["idempotency-key"] !== undefined) {
-    if (route.method === "GET") {
-      return usage(`--idempotency-key is unavailable for crm ${resource} ${action}.`);
+    if (!route.idempotency) {
+      return usage(
+        `--idempotency-key is unavailable for crm ${resource} ${action}: Corely does not deduplicate it.`
+      );
     }
     if (!idempotencyKeyPattern.test(options["idempotency-key"])) {
       return usage("--idempotency-key must be 1-128 letters, digits, or _.:- characters.");
@@ -447,16 +469,31 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Timeout for synchronous AI routes; other routes keep the client default. */
+export const slowRouteTimeoutMs = 60_000;
+
+/** A failure after which the server may or may not have applied the request. */
+function outcomeUnknown(error: unknown) {
+  if (!(error instanceof HttpError)) {
+    return false;
+  }
+  return error.status === null || error.status === 408 || error.status >= 500;
+}
+
 export async function runCrmCommand(
   command: ParsedCrmCommand,
   options: CrmOptions,
   workspaceId: string,
   api: CrmApi
 ) {
-  const { route, params } = command;
+  const { route, params, resource, action } = command;
   const path = `crm/${route.path.replace(/:([A-Za-z]+)/g, (_, name: string) =>
     encodeURIComponent(name === "workspaceId" ? workspaceId : params[name])
   )}${buildQuery(options.query)}`;
+  // AI routes do slow, costly work: wait longer and never repeat it automatically.
+  const timing: Omit<RequestOptions, "url"> = route.slow
+    ? { signal: AbortSignal.timeout(slowRouteTimeoutMs), retry: { maxAttempts: 1 } }
+    : {};
 
   if (route.download) {
     const response = (await api(path, { parseJson: false })) as Response;
@@ -471,15 +508,47 @@ export async function runCrmCommand(
   }
 
   if (route.method === "GET") {
-    return { result: await api(path) };
+    return { result: await api(path, route.slow ? timing : undefined) };
   }
 
   let body: unknown = options.data === undefined ? {} : await readCrmData(options.data);
-  const key = options["idempotency-key"] ?? randomUUID();
-  if (options["idempotency-key"] === undefined) {
+
+  if (!route.idempotency) {
+    // The API does not deduplicate this action, so send no key: the client then never
+    // retries it, and a lost response is reported instead of repeated.
+    try {
+      const result = await api(path, {
+        method: route.method,
+        ...(route.body ? { body } : {}),
+        ...timing,
+        retry: { maxAttempts: 1 },
+      });
+      return { result: result ?? null };
+    } catch (error) {
+      if (outcomeUnknown(error)) {
+        throw new CliError(
+          "OUTCOME_UNKNOWN",
+          `Corely did not confirm crm ${resource} ${action}. It may have been applied: check before running it again.`
+        );
+      }
+      throw error;
+    }
+  }
+
+  const bodyKey =
+    isPlainObject(body) && typeof body.idempotencyKey === "string"
+      ? body.idempotencyKey
+      : undefined;
+  const flagKey = options["idempotency-key"];
+  if (flagKey !== undefined && bodyKey !== undefined && flagKey !== bodyKey) {
+    return usage("--idempotency-key differs from the idempotencyKey in --data. Use one key.");
+  }
+  // The header and the body must carry the same key: some routes read one, some the other.
+  const key = flagKey ?? bodyKey ?? randomUUID();
+  if (flagKey === undefined && bodyKey === undefined) {
     process.stderr.write(`Retry key: --idempotency-key ${key}\n`);
   }
-  if (route.bodyKey && isPlainObject(body) && body.idempotencyKey === undefined) {
+  if (route.idempotency === "body" && isPlainObject(body) && body.idempotencyKey === undefined) {
     body = { ...body, idempotencyKey: key };
   }
   const result = await api(path, {

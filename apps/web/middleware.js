@@ -21,6 +21,11 @@ const requestHeaders = ["accept", "authorization", "content-type", "cookie", "or
 // CLI CRM traffic: plain path segments only (no dots or escapes), so it cannot leave /crm.
 // The API still requires a CLI session, workspace selection, permissions and app entitlement.
 const cliCrmPath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6})$/;
+// CRM AI routes call the model synchronously, so they get a longer upstream timeout.
+const cliCrmAiPath =
+  /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
+const upstreamTimeoutMs = 10_000;
+const aiUpstreamTimeoutMs = 55_000;
 const responseHeaders = [
   "content-security-policy",
   "content-type",
@@ -88,7 +93,12 @@ export default async function middleware(request) {
     body: request.body,
     duplex: "half",
     redirect: "manual",
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]),
+    signal: AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(
+        crmRoute && cliCrmAiPath.test(crmRoute) ? aiUpstreamTimeoutMs : upstreamTimeoutMs
+      ),
+    ]),
   };
   try {
     const upstream = await fetch(target, options);

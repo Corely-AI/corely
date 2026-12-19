@@ -186,6 +186,31 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(response?.status).toBe(200);
   });
 
+  it("gives CRM AI routes a longer upstream timeout than other CRM routes", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({}))
+    );
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      for (const [path, expected] of [
+        ["/sso/cli/crm/deals/deal-1/ai/insights", 55_000],
+        ["/sso/cli/crm/activities/ai/extract", 55_000],
+        ["/sso/cli/crm/comms/ai/summarize", 55_000],
+        ["/sso/cli/crm/workspaces/ws-1/channel-templates/ai/generate", 55_000],
+        ["/sso/cli/crm/ai/settings", 10_000],
+        ["/sso/cli/crm/deals/deal-1", 10_000],
+      ] as const) {
+        timeout.mockClear();
+        await middleware(new Request(`${origin}${path}`));
+        expect(timeout, path).toHaveBeenCalledWith(expected);
+      }
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("never rewrites CLI paths that could leave the CRM routes", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const targets: string[] = [];

@@ -165,10 +165,23 @@ inline JSON, `@path` for a JSON file, or `-` for stdin, in the shape the route's
 workspace into workspace-scoped routes. When the API rejects a request, the CLI shows the
 API's reason.
 
-Every change sends an idempotency key. If you don't pass `--idempotency-key`, the CLI generates
-one and prints it to stderr before sending. Rerun with that key if a request fails or its
-response is lost. Routes whose body requires an `idempotencyKey` get the same key unless
-`--data` already includes one.
+Some actions are deduplicated by the API: creating deals, activities, and people or companies,
+moving a deal's stage, and every action whose body takes an `idempotencyKey` (meetings, custom
+fields, exports, merges, notes, favorites, pipelines, saved views, board edits, and import
+resume or cancel). For these, the CLI sends one key as both the `X-Idempotency-Key` header and
+the body's `idempotencyKey`. It uses `--idempotency-key`, otherwise the `idempotencyKey` in
+`--data`, otherwise a generated key that it prints to stderr before sending. Rerun with the same
+key if a request fails or its response is lost, and the API applies it once. Passing two
+different keys is an error.
+
+Other actions, such as creating leads, accounts, or sequences, logging or sending
+communications, and applying follow-ups, are not deduplicated. The CLI rejects
+`--idempotency-key` for them and never retries them. If one fails without a clear answer from
+Corely, the CLI reports `OUTCOME_UNKNOWN`: check whether it was applied before running it again.
+
+AI actions (`crm ai ...` and `crm channel-templates generate`) run the model while you wait.
+The CLI waits up to 60 seconds and the `app.corely.one` ingress up to 55 seconds, and neither
+retries them. The ingress host must allow requests that long.
 
 Actions that can't be undone or that reach people require `--yes`: sending a communication,
 enrolling in a sequence, logging a deal message, merging or archiving identities, applying
