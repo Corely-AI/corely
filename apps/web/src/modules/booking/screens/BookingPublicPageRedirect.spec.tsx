@@ -63,14 +63,24 @@ describe("Backoffice booking page link", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("exposes a retry when studio lookup fails", async () => {
+  it("preserves the published legacy page when no OpenBuk studio is configured", async () => {
+    vi.stubEnv("VITE_PUBLIC_WEB_BASE_URL", "https://legacy.example.test");
+    state.request.mockResolvedValue({ studio: null });
+    openPage();
+    expect(await screen.findByRole("link", { name: "open-booking-page" })).toHaveAttribute(
+      "href",
+      "https://legacy.example.test/w/workspace-alias/book/workspace-alias"
+    );
+  });
+
+  it("exposes a retry instead of falling back after a failed lookup", async () => {
     state.request.mockRejectedValueOnce(new Error("network unavailable")).mockResolvedValue({
       studio: null,
     });
     openPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("booking-page-load-failed");
-    fireEvent.click(screen.getByRole("button", { name: "retry" }));
-    await waitFor(() => expect(screen.getByText("booking-page-unpublished")).toBeInTheDocument());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.getByRole("link")).toBeInTheDocument());
   });
 });

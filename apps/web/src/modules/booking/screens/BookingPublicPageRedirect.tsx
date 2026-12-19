@@ -6,6 +6,7 @@ import { Button, Card, CardContent } from "@corely/ui";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { getPublicBookingUrl } from "@corely/web-shared/shared/lib/public-urls";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { backofficeBookingLink } from "../../openbuk/shared/brand";
 import { hasPublicBooking } from "../../openbuk/use-booking-workspace";
@@ -31,8 +32,13 @@ export default function BookingPublicPageRedirect() {
   });
   const loading = isLoading || (published && studio.isFetching);
   const failed = published && studio.isError;
-  const slug = published && !loading && !failed ? studio.data?.studio?.slug : undefined;
-  const publicBookingUrl = slug ? backofficeBookingLink(slug) : null;
+  const bookingDestination = published && !loading && !failed ? studio.data : undefined;
+  const workspaceSlug = activeWorkspace?.slug?.trim();
+  const publicBookingUrl = bookingDestination?.studio
+    ? backofficeBookingLink(bookingDestination.studio.slug)
+    : bookingDestination
+      ? getPublicBookingUrl(workspaceSlug || "booking", workspaceSlug)
+      : null;
 
   useEffect(() => {
     if (publicBookingUrl) {
