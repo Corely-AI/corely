@@ -7,25 +7,57 @@ import {
   officeAnalyticsNoticeLocale,
 } from "@/shared/lib/analytics-preferences";
 import { officeAnalyticsCopy } from "../office-analytics-copy";
+import {
+  connectedMailboxesCopy,
+  connectedMailboxesNoticeId,
+  googleLimitedUseStatement,
+  googleUserDataPolicyUrl,
+  type PolicyText,
+} from "../connected-mailboxes-copy";
+
+const paragraph = "text-body text-muted-foreground";
+const link = "font-medium text-foreground underline";
+
+function PolicyParagraph({ text }: { text: PolicyText }) {
+  return (
+    <p className={paragraph}>
+      {text.map((part) =>
+        typeof part === "string" ? (
+          part
+        ) : (
+          <a className={link} href={part.href} key={part.href}>
+            {part.label}
+          </a>
+        )
+      )}
+    </p>
+  );
+}
 
 export function PrivacyPage() {
   const { hash, search } = useLocation();
   const analyticsLocale = officeAnalyticsNoticeLocale(new URLSearchParams(search).get("lang"));
   const analytics = officeAnalyticsCopy[analyticsLocale];
+  const mail = connectedMailboxesCopy[analyticsLocale];
   const analyticsHeading = useRef<HTMLHeadingElement>(null);
+  const mailHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (hash === `#${officeAnalyticsNoticeId}`) {
-      analyticsHeading.current?.focus({ preventScroll: true });
-      analyticsHeading.current?.scrollIntoView({ block: "start" });
-    }
+    const heading =
+      hash === `#${officeAnalyticsNoticeId}`
+        ? analyticsHeading.current
+        : hash === `#${connectedMailboxesNoticeId}`
+          ? mailHeading.current
+          : null;
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
   }, [hash]);
 
   return (
     <>
       <Seo
         title="Corely Privacy Policy"
-        description="How the Corely website handles contact details, workflow briefs, and website usage data."
+        description="How Corely handles website contact details and usage data, and Gmail and Microsoft 365 data from mailboxes connected to Corely CRM."
         canonicalPath="/privacy"
         noIndex
       />
@@ -34,8 +66,9 @@ export function PrivacyPage() {
           <article className="max-w-3xl space-y-8">
             <h1 className="text-h1">Privacy Policy</h1>
             <p className="text-body text-muted-foreground">
-              This policy covers Corely’s public marketing website and messages you send to the
-              website’s contact address.
+              This policy covers Corely’s public marketing website, messages you send to the
+              website’s contact address, and Gmail and Microsoft 365 mailboxes connected to Corely
+              CRM.
             </p>
 
             <section className="space-y-2">
@@ -95,6 +128,51 @@ export function PrivacyPage() {
                   {paragraph}
                 </p>
               ))}
+            </section>
+
+            <section className="space-y-3" lang={analyticsLocale}>
+              <h2
+                className="scroll-mt-24 text-xl font-semibold"
+                id={connectedMailboxesNoticeId}
+                ref={mailHeading}
+                tabIndex={-1}
+              >
+                {mail.heading}
+              </h2>
+              <p className={paragraph}>{mail.intro}</p>
+              <p className={paragraph}>{mail.accessLead}</p>
+              <dl className="space-y-3">
+                {mail.access.map((item) => (
+                  <div key={item.label}>
+                    <dt className="text-body font-medium text-foreground">
+                      {item.label} <span className="font-normal">({item.scopes})</span>
+                    </dt>
+                    <dd className={paragraph}>{item.text}</dd>
+                  </div>
+                ))}
+              </dl>
+              {[mail.storage, mail.sharing, mail.ai].map((text) => (
+                <p className={paragraph} key={text}>
+                  {text}
+                </p>
+              ))}
+              <p className={paragraph}>{mail.commitmentsLead}</p>
+              <ul className={`${paragraph} list-disc space-y-1 pl-5`}>
+                {mail.commitments.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+              {mail.limitedUse ? <PolicyParagraph text={mail.limitedUse} /> : null}
+              <p className={`${paragraph} font-medium text-foreground`} lang="en">
+                {googleLimitedUseStatement.before}
+                <a className={link} href={googleUserDataPolicyUrl}>
+                  {googleLimitedUseStatement.policy}
+                </a>
+                {googleLimitedUseStatement.after}
+              </p>
+              <h3 className="pt-2 text-lg font-semibold">{mail.revokeHeading}</h3>
+              <PolicyParagraph text={mail.revoke} />
+              <PolicyParagraph text={mail.retention} />
             </section>
 
             <section className="space-y-2">
