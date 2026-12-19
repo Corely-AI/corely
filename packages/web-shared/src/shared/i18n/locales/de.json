@@ -2321,6 +2321,7 @@
     "hour": "Std."
   },
   "invoices": {
+    "sellerProfileMissing": "Ergänzen Sie den Verkäufernamen und die Anschrift in den Einstellungen dieses Arbeitsbereichs.",
     "vietnameseEInvoice": {
       "title": "Vietnamesische E-Rechnung",
       "environment": "MISA meInvoice-Sandbox",

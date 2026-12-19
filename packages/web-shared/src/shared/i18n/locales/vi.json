@@ -2322,6 +2322,7 @@
     "hour": "giờ"
   },
   "invoices": {
+    "sellerProfileMissing": "Hãy bổ sung tên và địa chỉ bên bán trong phần cài đặt của không gian làm việc này.",
     "vietnameseEInvoice": {
       "title": "Hóa đơn điện tử Việt Nam",
       "environment": "Môi trường thử nghiệm MISA meInvoice",

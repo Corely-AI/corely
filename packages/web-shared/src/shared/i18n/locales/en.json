@@ -2342,6 +2342,7 @@
     "hour": "h"
   },
   "invoices": {
+    "sellerProfileMissing": "Complete the seller name and address in this workspace's settings.",
     "vietnameseEInvoice": {
       "title": "Vietnamese e-invoice",
       "environment": "MISA meInvoice sandbox",

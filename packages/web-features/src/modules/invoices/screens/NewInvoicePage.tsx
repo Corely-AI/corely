@@ -1,5 +1,5 @@
 import { useInvoicesApi, useInvoiceKeys, useInvoiceNavigate } from "../invoice-runtime";
-import { useInvoiceRuntime, useInvoiceDraftGuard, useInvoiceWorkspace } from "../invoice-runtime";
+import { useInvoiceDraftGuard, useInvoiceWorkspace } from "../invoice-runtime";
 import { flushSync } from "react-dom";
 import React, { useState } from "react";
 
@@ -28,19 +28,10 @@ import { InvoiceLineItems } from "../components/invoice-form/InvoiceLineItems";
 import { InvoiceTotals } from "../components/invoice-form/InvoiceTotals";
 import { InvoiceNotes } from "../components/invoice-form/InvoiceNotes";
 import { InvoiceAppointmentDialog } from "../components/invoice-appointment-dialog";
-
-const FREELANCER_INFO = {
-  name: "Manh Ha Doan",
-  address: "Wolfsberger Str. 11",
-  postalCode: "12623",
-  city: "Berlin",
-  country: "Germany",
-};
-
+import { InvoiceSellerPreview } from "../components/invoice-seller-preview";
 import { generateInvoiceNumber } from "../utils/invoice-generators";
 
 export default function NewInvoicePage() {
-  const runtime = useInvoiceRuntime();
   const { activeWorkspace } = useInvoiceWorkspace();
   const invoicesApi = useInvoicesApi();
   const invoiceQueryKeys = useInvoiceKeys();
@@ -74,7 +65,9 @@ export default function NewInvoicePage() {
       const input = toCreateInvoiceInput({
         ...data,
         legalEntityId:
-          data.currency === "VND" ? activeWorkspace?.legalEntityId : data.legalEntityId,
+          data.currency === "VND"
+            ? activeWorkspace?.legalEntityId
+            : (data.legalEntityId ?? activeWorkspace?.legalEntityId),
       });
       return invoicesApi.createInvoice(input);
     },
@@ -192,17 +185,7 @@ export default function NewInvoicePage() {
             <CardContent className="p-4 sm:p-8 space-y-8">
               {/* Header with addresses */}
               <div className="space-y-6">
-                {/* Your address */}
-                <div className="text-sm text-muted-foreground border-b border-dashed border-border pb-4">
-                  {runtime ? (
-                    runtime.workspace.name
-                  ) : (
-                    <>
-                      {FREELANCER_INFO.name} | {FREELANCER_INFO.address} |{" "}
-                      {FREELANCER_INFO.postalCode} {FREELANCER_INFO.city}, {FREELANCER_INFO.country}
-                    </>
-                  )}
-                </div>
+                <InvoiceSellerPreview />
 
                 {/* Billed to & Invoice metadata */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

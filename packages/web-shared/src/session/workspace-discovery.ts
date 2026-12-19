@@ -1,4 +1,9 @@
-import { ListWorkspacesOutputSchema, type SsoAppKey, type SsoSessionUser } from "@corely/contracts";
+import {
+  ListWorkspacesOutputSchema,
+  type SsoAppKey,
+  type SsoSessionUser,
+  type WorkspaceAddress,
+} from "@corely/contracts";
 import { SessionClient } from "./session-client";
 
 export interface SessionWorkspaceChoice {
@@ -7,6 +12,8 @@ export interface SessionWorkspaceChoice {
   tenantId: string;
   tenantName: string;
   legalEntityId?: string;
+  legalName?: string;
+  address?: WorkspaceAddress;
 }
 /** Reuse the workspace owner's membership-filtered list. Tenant IDs come from server profile data. */
 export async function discoverSessionWorkspaces(
@@ -39,6 +46,8 @@ export async function discoverSessionWorkspaces(
           tenantId,
           tenantName,
           legalEntityId: workspace.legalEntityId,
+          legalName: workspace.legalName,
+          address: workspace.address,
         });
       }
     } finally {
