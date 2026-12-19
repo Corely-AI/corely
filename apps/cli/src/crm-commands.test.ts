@@ -259,6 +259,81 @@ test("requires --yes for irreversible or outbound actions", () => {
   );
 });
 
+test("sends email through a mailbox only with --yes, which approves the message", async (t) => {
+  quiet(t);
+  const message = '{"to":["buyer@example.test"],"subject":"Offer","text":"Hello"}';
+  assert.throws(
+    () => parseCrmCommand(["crm", "mailboxes", "send", "mb-1"], { workspace, data: message }),
+    /Pass --yes/
+  );
+  const command = parseCrmCommand(["crm", "mailboxes", "send", "mb-1"], {
+    workspace,
+    data: message,
+    yes: true,
+    "idempotency-key": "send-1",
+  });
+  const { calls, api } = recorder();
+  await runCrmCommand(
+    command,
+    { data: message, yes: true, "idempotency-key": "send-1" },
+    "ws-1",
+    api
+  );
+  assert.equal(calls[0].path, "crm/mailboxes/mb-1/send");
+  assert.equal(calls[0].options?.method, "POST");
+  assert.equal(calls[0].options?.idempotencyKey, "send-1");
+  assert.deepEqual(calls[0].options?.body, {
+    to: ["buyer@example.test"],
+    subject: "Offer",
+    text: "Hello",
+    approved: true,
+    idempotencyKey: "send-1",
+  });
+});
+
+test("reviews an email without approving or sending it", async (t) => {
+  quiet(t);
+  const message = '{"to":["buyer@example.test"],"subject":"Offer","text":"Hello"}';
+  const command = parseCrmCommand(["crm", "mailboxes", "review", "mb-1"], {
+    workspace,
+    data: message,
+  });
+  const { calls, api } = recorder();
+  await runCrmCommand(command, { data: message }, "ws-1", api);
+  assert.equal(calls[0].path, "crm/mailboxes/mb-1/review");
+  assert.equal((calls[0].options?.body as Record<string, unknown>).approved, undefined);
+  assert.equal(typeof (calls[0].options?.body as Record<string, unknown>).idempotencyKey, "string");
+});
+
+test("refuses an approval the user withheld in --data", async () => {
+  const data = '{"to":["buyer@example.test"],"subject":"Offer","approved":false}';
+  const command = parseCrmCommand(["crm", "mailboxes", "send", "mb-1"], {
+    workspace,
+    data,
+    yes: true,
+  });
+  const { calls, api } = recorder();
+  await assert.rejects(
+    runCrmCommand(command, { data, yes: true }, "ws-1", api),
+    /Remove approved from --data/
+  );
+  assert.equal(calls.length, 0);
+});
+
+test("shares a mailbox message to a record with --yes as the confirmation", async (t) => {
+  quiet(t);
+  const data = '{"target":{"type":"party","id":"p-1"}}';
+  const command = parseCrmCommand(["crm", "mailboxes", "share", "mb-1", "m-1"], {
+    workspace,
+    data,
+    yes: true,
+  });
+  const { calls, api } = recorder();
+  await runCrmCommand(command, { data, yes: true }, "ws-1", api);
+  assert.equal(calls[0].path, "crm/mailboxes/mb-1/messages/m-1/share");
+  assert.equal((calls[0].options?.body as Record<string, unknown>).confirmed, true);
+});
+
 test("requires confirmation only when the meeting transition cancels the meeting", async () => {
   const { calls, api } = recorder();
   const options = {

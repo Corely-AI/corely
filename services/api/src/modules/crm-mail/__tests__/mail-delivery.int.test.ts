@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ExternalServiceError } from "@corely/kernel";
 import { CrmMailDeliveryReceiptSchema } from "@corely/contracts";
 import {
   createImportTestContext,
@@ -117,7 +118,8 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
   });
   it("does not resend Gmail when the provider outcome is uncertain", async () => {
     const owner = await createMailboxFixture(t, "mail-gmail", "google_gmail");
-    const send = vi.fn(async () => {
+    const send = vi.fn(async (...[, options]: Parameters<EmailSendPort["send"]>) => {
+        options?.onSubmit?.();
         throw new Error("synthetic response lost");
       }),
       spies = sender(send);
@@ -135,11 +137,39 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       spies.forEach((spy) => spy.mockRestore());
     }
   });
+  it("keeps a Gmail send retryable under its key when it fails before reaching the provider", async () => {
+    const owner = await createMailboxFixture(t, "mail-gmail-refresh", "google_gmail");
+    let refreshFails = true;
+    const send = vi.fn(async (...[, options]: Parameters<EmailSendPort["send"]>) => {
+        if (refreshFails) {
+          // For example the access-token refresh failed: nothing was submitted.
+          throw new ExternalServiceError("Gmail could not refresh access. Try again shortly.");
+        }
+        options?.onSubmit?.();
+        return { providerMessageId: "provider-after-refresh" };
+      }),
+      spies = sender(send);
+    try {
+      const failed = await post(owner, "send", payload("gmail-refresh"));
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      const status = (
+        await post(owner, "delivery-status", { idempotencyKey: "gmail-refresh" }).expect(201)
+      ).body;
+      expect(status).toMatchObject({ state: "PREPARED", canRetry: true, attempts: 0 });
+      refreshFails = false;
+      const retried = await post(owner, "send", payload("gmail-refresh")).expect(201);
+      expect(retried.body.receipt).toMatchObject({ state: "RECORDED", attempts: 1 });
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
   it("retries an uncertain Resend attempt with the same provider key and one provider effect", async () => {
     const owner = await createMailboxFixture(t, "mail-resend");
     const effects = new Set<string>();
-    const send = vi.fn(async (input: Parameters<EmailSendPort["send"]>[0]) => {
-        effects.add(input.idempotencyKey);
+    const send = vi.fn(async (...[input, options]: Parameters<EmailSendPort["send"]>) => {
+        options?.onSubmit?.();
+        effects.add(input.idempotencyKey ?? "");
         if (effects.size === 1 && send.mock.calls.length === 1)
           throw new Error("synthetic response lost");
         return { providerMessageId: "provider-deduplicated" };

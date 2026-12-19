@@ -68,7 +68,10 @@ export class MailboxPolicyService {
     ) {
       throw new ForbiddenError("The connection does not belong to this mailbox");
     }
-    if (requireActive && (connection.status !== "active" || !connection.secretEncrypted)) {
+    if (
+      requireActive &&
+      (connection.status !== "active" || !this.connections.hasUsableCredentials(entity))
+    ) {
       throw new ForbiddenError("An active mail connection is required");
     }
     return {
