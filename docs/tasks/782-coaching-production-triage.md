@@ -35,6 +35,27 @@ delivery, paid checkout, signing, intake linkage and attribution paths out of de
 | Intake                      | The original standalone form submission reached Backoffice. [#703](https://github.com/Corely-AI/corely/issues/703) covers the booking-scoped preparation link, coach visibility and meeting URL for the configured coaching flow. Delivery and the association on the target appointment must still be verified with a controlled inbox.                                                                                                                                                             |
 | Signup attribution          | [#787](https://github.com/Corely-AI/corely/issues/787) tracks the product decision and verification via the approved recording path if attribution is required.                                                                                                                                                                                                                                                                                                                                      |
 
+## After the same-version Backoffice redeploy
+
+[Release #789](https://github.com/Corely-AI/corely/issues/789) moved `app.corely.one` to Vercel
+deployment `dpl_qA7nkqZbgZEkYPwG5JrehrZMEyTu` from source `55349a661`. The API stayed on
+`corely-api-r-b57c57aa`. The browser still had a valid session for the isolated coaching workspace
+and rendered its dashboard and invoice list. A fresh sign-in remains unverified.
+
+- **Booking Page.** Opening `/booking/public-page` in the signed-in workspace redirected to its
+  generated `my.corely.one` host, which showed Vercel 404 `DEPLOYMENT_NOT_FOUND`. OpenBuk staff
+  linked to the shared-host public route. That route rendered the OpenBuk shell and showed a load
+  error for this studio. The fixture was left with bookings disabled after the earlier walkthrough.
+- **Invoice picker and seller.** On the studio-local date of December 19, **Draft from appointment**
+  displayed “Could not load appointments.” The manual form again showed populated seller details.
+  Their source is unverified. No invoice was created or issued.
+- **Assistant.** A synthetic plain-text prompt left an Assistant entry with no visible reply text
+  after the request completed. The PDF path was not repeated.
+
+The renewed session allowed those browser checks. A successful guest booking, appointment
+eligibility, seller provenance, PDF response, delivery, checkout, signing and linked intake
+remain outside the verified demonstration path.
+
 ## Rerun conditions
 
 Use an isolated production workspace and an authenticated test owner. Record the active Backoffice
