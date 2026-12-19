@@ -1,0 +1,51 @@
+# #773 — Coaching use case on the landing site
+
+## Tracking and outcome
+
+- [Issue #773](https://github.com/Corely-AI/corely/issues/773). Branch `773-coaching-landing`, based on `development` at `c35bb5674`.
+- Introduce the coaching use case at `/coaching`, add a "Coaching" menu entry and a homepage hero card, and support all ten Corely locales.
+- No API, signup, availability or deployment change. The page uses an early-access mailto because the public paid-booking route is still disabled by default.
+
+## Reuse and implementation
+
+The owner is `apps/landing`. The page follows the CRM introduction (#656): React route, shared marketing shell, SEO helper, `coaching.html` metadata entry, Vite and Vercel routing, sitemap and SEO test.
+
+1. Copy describes only behavior in `coaching-engagements` (#698–#705, #716): Stripe checkout, invoice and Corely Sign agreement, confirmation only after signing with release and refund otherwise, preparation at a configurable lead time, meeting link after preparation, debrief after a configurable delay, a coach-scoped CRM record and the client PDF bundle.
+2. Requested but unbuilt capabilities are labelled "Not available yet": multi-session programmes, client-facing AI over their own documents and community translations.
+3. The coaching preview is illustrative markup, not a product screenshot. Existing coaching fixture screenshots were too sparse for marketing use.
+4. Copy lives in `src/modules/coaching/copy/{locale}.ts` behind one `CoachingCopy` type. English is bundled; other locales load on demand. The page uses `?lang=`, then the saved homepage language (`loadFocusedLocale`), then the browser language. Its picker saves the choice for the homepage too.
+5. The homepage gains a "Coaching" link in the desktop, mobile and footer navigation, plus a hero card. Its strings are in all nine existing homepage catalogs. The shared secondary-page navigation and footer also link to `/coaching`; that shell remains English.
+
+## Verification
+
+Fresh checks on 2026-12-19 in an isolated worktree containing only this change:
+
+| Check                                     | Result and limits                                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm --filter @corely/landing typecheck` | Passed after building `@corely/contracts`.                                                         |
+| `pnpm --filter @corely/landing lint`      | Passed, with the pre-existing non-null assertion warning in unchanged `src/main.tsx`.              |
+| `pnpm --filter @corely/landing build`     | Passed; `dist/coaching.html` emitted.                                                              |
+| `pnpm --filter @corely/landing check:seo` | 13 passed, including `/coaching` canonical metadata and sitemap entry.                             |
+| Prettier on changed files                 | Passed.                                                                                            |
+| Browser checks against `vite preview`     | Chromium at 375/390, 768, 1024 and 1440 px: no horizontal overflow on the homepage or `/coaching`. |
+| Language checks                           | German homepage → card → German page; picker switch to English; `?lang=ru`, `vi`, `fr` rendering.  |
+
+Not run: Playwright E2E specs, Firefox/WebKit, physical devices and hosted Vercel routing. The nine translations were machine-authored and need native review before release.
+
+## UI/UX evidence
+
+Anonymous visitor, Chromium, reduced motion:
+
+- [Homepage hero card, English, 1440 × 900](773-assets/home-hero-desktop-en.png)
+- [Homepage hero card, English, 768 × 1024](773-assets/home-hero-tablet-en.png)
+- [Homepage hero card, German, 390 × 844](773-assets/home-hero-phone-de.png)
+- [Coaching page, English, full page at 1440 px](773-assets/coaching-desktop-en.png)
+- [Coaching page, German, 1440 × 900](773-assets/coaching-desktop-de.png)
+- [Coaching page, Vietnamese, full page at 390 px](773-assets/coaching-phone-vi.png)
+- [Coaching FAQ expanded, French, 390 × 844](773-assets/coaching-phone-faq-fr.png)
+
+Static marketing content: no loading, empty, denied-access or provider-error states.
+
+## Impact and rollback
+
+No migration, credentials or dependency change. Roll back by reverting the ticket commit, or remove the `/coaching` Vercel rewrite and the homepage links to hide the page.

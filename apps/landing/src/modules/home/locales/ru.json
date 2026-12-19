@@ -322,5 +322,13 @@
   "Optional analytics": "Необязательная аналитика",
   "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime.": "С вашего согласия Corely использует PostHog EU для подсчёта просмотров Corely Office и переходов по его ссылкам. Сайт доступен при любом выборе, и вы можете изменить его в любое время.",
   "Decline analytics": "Отклонить аналитику",
-  "Allow analytics": "Разрешить аналитику"
+  "Allow analytics": "Разрешить аналитику",
+  "Coaching": "Коучинг",
+  "New · For coaches and consultants": "Новое · Для коучей и консультантов",
+  "Paid, signed and prepared before every session.": "Оплачено, подписано и подготовлено перед каждой сессией.",
+  "Book & pay": "Бронь и оплата",
+  "Sign": "Подпись",
+  "Prepare": "Подготовка",
+  "Debrief": "Итоги",
+  "See the coaching workflow": "Посмотреть процесс коучинга"
 }

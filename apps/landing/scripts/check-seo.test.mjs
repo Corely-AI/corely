@@ -16,6 +16,7 @@ const sitemapPaths = [
   "/freelancer",
   "/company",
   "/crm",
+  "/coaching",
   ...Object.values(officeRoutes),
   "/developers",
 ];
@@ -166,6 +167,8 @@ for (const page of staticPages) {
 test("initial React shells have no conflicting robots directives", () => {
   const crm = new JSDOM(readBuild("crm.html")).window.document;
   checkMetadataAndCanonical(crm, "/crm");
+  const coaching = new JSDOM(readBuild("coaching.html")).window.document;
+  checkMetadataAndCanonical(coaching, "/coaching");
   const secondary = new JSDOM(readBuild("secondary-pages.html")).window.document;
   checkNoIndexConflict(secondary, "/company, /developers, /freelancer shared shell");
 });

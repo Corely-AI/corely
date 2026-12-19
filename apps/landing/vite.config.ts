@@ -10,6 +10,7 @@ const pages = [
   "index.html",
   "secondary-pages.html",
   "crm.html",
+  "coaching.html",
   "vi/so-tay.html",
   ...officeLocales.map((locale) => officeEntries[locale]),
   "guides/from-spreadsheets-to-connected-workflows.html",
@@ -19,6 +20,7 @@ const pages = [
 const guidePages = new Set(pages.filter((page) => page.startsWith("guides/")));
 const staticRoutes = new Map<string, string>([
   ["/crm", "/crm.html"],
+  ["/coaching", "/coaching.html"],
   ["/vi/so-tay", "/vi/so-tay.html"],
   ...officeLocales.map((locale): [string, string] => [
     officeService.paths[locale],

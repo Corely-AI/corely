@@ -322,5 +322,13 @@
   "Optional analytics": "Phân tích tùy chọn",
   "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime.": "Nếu bạn đồng ý, Corely dùng PostHog EU để đo lượt xem và lượt nhấp vào liên kết của Corely Office. Bạn có thể sử dụng trang web dù chọn phương án nào và đổi lựa chọn bất cứ lúc nào.",
   "Decline analytics": "Từ chối phân tích",
-  "Allow analytics": "Cho phép phân tích"
+  "Allow analytics": "Cho phép phân tích",
+  "Coaching": "Coaching",
+  "New · For coaches and consultants": "Mới · Dành cho coach và nhà tư vấn",
+  "Paid, signed and prepared before every session.": "Đã thanh toán, đã ký và đã chuẩn bị trước mỗi buổi.",
+  "Book & pay": "Đặt lịch & thanh toán",
+  "Sign": "Ký",
+  "Prepare": "Chuẩn bị",
+  "Debrief": "Tổng kết",
+  "See the coaching workflow": "Xem quy trình coaching"
 }

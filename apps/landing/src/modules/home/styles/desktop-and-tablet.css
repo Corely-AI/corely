@@ -105,6 +105,9 @@
   .hero-size {
     justify-content: center;
   }
+  .coaching-card {
+    margin-inline: auto;
+  }
   .hero h1 {
     font-size: 62px;
   }
