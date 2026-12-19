@@ -11,9 +11,10 @@ import {
   type UseCaseError,
   ok,
 } from "@corely/kernel";
-import type {
-  CreateIntegrationConnectionInput,
-  CreateIntegrationConnectionOutput,
+import {
+  withServerMailOAuthConfig,
+  type CreateIntegrationConnectionInput,
+  type CreateIntegrationConnectionOutput,
 } from "@corely/contracts";
 import { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 import {
@@ -21,6 +22,7 @@ import {
   type IntegrationConnectionRepositoryPort,
 } from "../ports/integration-connection-repository.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
+import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
 
 /**
  * Kinds written only through their owning module's use case (with that module's permissions and
@@ -37,7 +39,8 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
   constructor(
     @Inject(INTEGRATION_CONNECTION_REPOSITORY_PORT)
     private readonly repository: IntegrationConnectionRepositoryPort,
-    private readonly secrets: IntegrationSecretsService
+    private readonly secrets: IntegrationSecretsService,
+    private readonly platformMail: PlatformMailCredentialsService
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -59,6 +62,14 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
     if (!ctx.workspaceId || input.workspaceId !== ctx.workspaceId) {
       throw new ForbiddenError("Select the current workspace before configuring a connection");
     }
+    // Sign-in keys (account address, credential ID) are written only by the sign-in flow.
+    const config = withServerMailOAuthConfig(input.config, {});
+    this.platformMail.assertConnection({
+      tenantId: ctx.tenantId!,
+      kind: input.kind,
+      config,
+      secret: input.secret,
+    });
     const connection = new IntegrationConnectionEntity({
       id: randomUUID(),
       tenantId: ctx.tenantId!,
@@ -67,7 +78,7 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
       authMethod: input.authMethod,
       status: "active",
       displayName: input.displayName ?? null,
-      config: input.config,
+      config,
       secretEncrypted: input.secret ? this.secrets.encrypt(input.secret) : null,
       createdAt: new Date(),
       updatedAt: new Date(),

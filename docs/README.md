@@ -9,7 +9,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
-- [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, durable send receipts, atomic sync and private meetings.
+- [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, Gmail and Microsoft 365 sign-in, durable send receipts, atomic sync and private meetings.
 - [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
 - [MISA meInvoice sandbox integration](./tasks/668-vietnam-einvoice-misa.md) — Vietnamese pilot configuration and reconciliation.
 

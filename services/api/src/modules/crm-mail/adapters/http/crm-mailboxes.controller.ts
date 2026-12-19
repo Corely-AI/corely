@@ -9,6 +9,7 @@ import {
   SyncCrmMailboxInputSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequirePermission,
@@ -25,7 +26,7 @@ import { CrmMailApplication } from "../../application/crm-mail.application";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/mailboxes")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 @RequirePermission("crm.mailboxes.manage")
 export class CrmMailboxesController {

@@ -37,7 +37,9 @@ export class IntegrationConnectionEntity {
       displayName: input.displayName ?? this.props.displayName,
       config: input.config ?? this.props.config,
       status: input.status ?? this.props.status,
-      secretEncrypted: input.secretEncrypted ?? this.props.secretEncrypted,
+      // null clears the stored secret; undefined keeps it.
+      secretEncrypted:
+        input.secretEncrypted === undefined ? this.props.secretEncrypted : input.secretEncrypted,
       updatedAt: new Date(),
     };
   }

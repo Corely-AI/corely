@@ -25,6 +25,8 @@ export type CrmRoute = {
   slow?: true;
   /** Irreversible or outbound action: requires --yes. */
   confirm?: true | ((body: Record<string, unknown>) => boolean);
+  /** Body field the API requires to be `true` as the user's approval; --yes sets it. */
+  approval?: string;
   /** Binary response: requires --output. */
   download?: true;
   /** Accepts --query key=value pairs. */
@@ -104,11 +106,47 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
   },
   communications: {
     draft: send("POST", "communications/draft", "Create a message draft"),
-    send: send("POST", "communications/:id/send", "Send a drafted message", {
-      body: "optional",
-      confirm: true,
-    }),
+    send: send(
+      "POST",
+      "communications/:id/send",
+      "Mark a drafted message as queued (delivers nothing; use crm mailboxes send)",
+      { body: "optional", confirm: true }
+    ),
     log: send("POST", "communications/log", "Log a message sent elsewhere"),
+  },
+  mailboxes: {
+    list: get("mailboxes", "List all CRM mailboxes (mailbox managers)"),
+    accessible: get("mailboxes/accessible", "List mailboxes you can read or send from"),
+    create: send("POST", "mailboxes", "Create a mailbox on a mail connection"),
+    policy: get("mailboxes/:id/policy", "Show a mailbox's access policy"),
+    "set-policy": send("PUT", "mailboxes/:id/policy", "Replace a mailbox's access policy", {
+      idempotency: "body",
+      confirm: true,
+      approval: "confirmed",
+    }),
+    messages: get("mailboxes/:id/messages", "List a mailbox's latest messages"),
+    sync: send("POST", "mailboxes/:id/sync", "Fetch new messages from the provider", {
+      body: "optional",
+    }),
+    share: send(
+      "POST",
+      "mailboxes/:id/messages/:messageId/share",
+      "Share a mailbox message to a customer, lead, or deal timeline",
+      { idempotency: "body", confirm: true, approval: "confirmed" }
+    ),
+    review: send("POST", "mailboxes/:id/review", "Check an email before sending it", {
+      idempotency: "body",
+    }),
+    send: send("POST", "mailboxes/:id/send", "Send an email from a mailbox", {
+      idempotency: "body",
+      confirm: true,
+      approval: "approved",
+    }),
+    "delivery-status": send(
+      "POST",
+      "mailboxes/:id/delivery-status",
+      'Show a send\'s delivery status (--data \'{"idempotencyKey":"..."}\')'
+    ),
   },
   ai: {
     "deal-insights": get("deals/:id/ai/insights", "Show AI insights for a deal", true, ai),
@@ -546,6 +584,15 @@ export async function runCrmCommand(
   let body = options.data === undefined ? {} : await readCrmData(options.data);
   if (typeof route.confirm === "function" && route.confirm(body) && !options.yes) {
     return confirmationRequired(resource, action);
+  }
+  if (route.approval) {
+    // --yes is the approval; never send one the user withheld in --data.
+    if (body[route.approval] !== undefined && body[route.approval] !== true) {
+      return usage(
+        `Remove ${route.approval} from --data; --yes approves crm ${resource} ${action}.`
+      );
+    }
+    body = { ...body, [route.approval]: true };
   }
 
   let key: string | undefined;

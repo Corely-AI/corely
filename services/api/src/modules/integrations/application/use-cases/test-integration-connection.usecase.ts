@@ -16,6 +16,8 @@ import type {
 } from "@corely/contracts";
 import { IntegrationConnectionResolverService } from "../services/integration-connection-resolver.service";
 import { IntegrationProviderRegistryService } from "../services/integration-provider-registry.service";
+import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
+import { usesPlatformMailCredentials } from "@corely/contracts";
 
 @RequireTenant()
 @Injectable()
@@ -25,7 +27,8 @@ export class TestIntegrationConnectionUseCase extends BaseUseCase<
 > {
   constructor(
     private readonly resolver: IntegrationConnectionResolverService,
-    private readonly providers: IntegrationProviderRegistryService
+    private readonly providers: IntegrationProviderRegistryService,
+    private readonly platformMail: PlatformMailCredentialsService
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -56,6 +59,12 @@ export class TestIntegrationConnectionUseCase extends BaseUseCase<
       }
       this.providers.getMailClient(connection);
       this.providers.getOauthAccessToken(secret);
+      return ok({ ok: true });
+    }
+
+    if (kind === "resend" && usesPlatformMailCredentials(connection.toObject().config)) {
+      this.providers.getMailClient(connection);
+      this.platformMail.apiKey(ctx.tenantId!);
       return ok({ ok: true });
     }
 

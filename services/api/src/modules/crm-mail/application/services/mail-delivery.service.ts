@@ -12,6 +12,7 @@ import {
   OUTBOX_PORT,
   UNIT_OF_WORK,
   ConflictError,
+  ExternalServiceError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -418,34 +419,49 @@ export class MailDeliveryService {
         }
         const only = [...input.to, ...input.cc, ...input.bcc];
         const scope = { tenantId: owner.tenantId, workspaceId: owner.workspaceId };
+        // `started` turns true only when the provider is about to receive the message. A failure
+        // before that (such as a Gmail / Microsoft 365 token refresh) leaves the delivery
+        // retryable under the same key instead of uncertain.
+        const result = await this.sender.send(
+          {
+            mailboxId: mailbox.id,
+            tenantId: owner.tenantId,
+            connectionId: mailbox.integrationConnectionId,
+            providerKind: mailbox.providerKind,
+            from: mailbox.address,
+            to: input.to,
+            cc: input.cc,
+            bcc: input.bcc,
+            subject: input.subject,
+            html: input.html,
+            text: input.text,
+            idempotencyKey: "crm-mail/" + receipt.id,
+            expectedConnectionFingerprint: fresh.connectionFingerprint,
+            // One-click unsubscribe needs a single addressee; group messages go without it.
+            ...(only.length === 1
+              ? { headers: this.links.headers({ ...scope, email: only[0] }) }
+              : {}),
+            tags: [
+              { name: "crm_tenant", value: scope.tenantId },
+              { name: "crm_workspace", value: scope.workspaceId },
+            ],
+          },
+          {
+            onSubmit: () => {
+              started = true;
+            },
+          }
+        );
+        // A returned send was submitted, whether or not the sender reported it beforehand.
         started = true;
-        const result = await this.sender.send({
-          mailboxId: mailbox.id,
-          tenantId: owner.tenantId,
-          connectionId: mailbox.integrationConnectionId,
-          providerKind: mailbox.providerKind,
-          from: mailbox.address,
-          to: input.to,
-          cc: input.cc,
-          bcc: input.bcc,
-          subject: input.subject,
-          html: input.html,
-          text: input.text,
-          idempotencyKey: "crm-mail/" + receipt.id,
-          expectedConnectionFingerprint: fresh.connectionFingerprint,
-          // One-click unsubscribe needs a single addressee; group messages go without it.
-          ...(only.length === 1
-            ? { headers: this.links.headers({ ...scope, email: only[0] }) }
-            : {}),
-          tags: [
-            { name: "crm_tenant", value: scope.tenantId },
-            { name: "crm_workspace", value: scope.workspaceId },
-          ],
-        });
         receipt = await this.accepted(owner, receipt, result.providerMessageId);
       } catch (error) {
         await this.failed(owner, receipt, started);
         if (error instanceof ForbiddenError) {
+          throw error;
+        }
+        if (!started && error instanceof ExternalServiceError) {
+          // Nothing reached the provider: report its error, which says the send can be retried.
           throw error;
         }
         throw new ConflictError(
