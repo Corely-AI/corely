@@ -5430,6 +5430,10 @@
       "cancel-reason-optional": "Lý do hủy (tùy chọn)"
     },
     "booking-bookingpublicpageredirect": {
+      "booking-page-unavailable": "Trang đặt lịch không khả dụng",
+      "booking-page-load-failed": "Không tải được trang đặt lịch. Vui lòng thử lại.",
+      "booking-page-unpublished": "Không gian làm việc này chưa có trang đặt lịch đã xuất bản.",
+      "retry": "Thử lại",
       "opening-booking-page": "Mở trang đặt chỗ",
       "redirecting-you-to-the": "Đang chuyển hướng bạn đến trang đăng ký công khai cho không gian làm việc này.",
       "open-booking-page": "Mở trang đặt chỗ"
