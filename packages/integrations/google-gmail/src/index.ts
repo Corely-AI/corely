@@ -6,6 +6,9 @@ import {
 } from "@corely/integrations-core";
 import { Buffer } from "node:buffer";
 
+/** Headers kept for synced messages. */
+export const GMAIL_METADATA_HEADERS = ["From", "To", "Cc", "Bcc", "Subject", "Date"] as const;
+
 interface GmailListResponse {
   messages?: Array<{ id: string; threadId: string }>;
   nextPageToken?: string;
@@ -102,7 +105,8 @@ export class GoogleGmailClient {
           },
           query: {
             format: "metadata",
-            metadataHeaders: "From,To,Cc,Bcc,Subject,Date",
+            // Gmail reads one header name per metadataHeaders parameter.
+            metadataHeaders: GMAIL_METADATA_HEADERS,
           },
         });
         return this.normalizeMessage(message);
