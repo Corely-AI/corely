@@ -240,8 +240,20 @@
 .hero-slider.is-playing .hero-slider-tab[aria-current="true"] .hero-slider-bar i {
   animation: hero-slide-progress 7s linear forwards;
 }
-.hero-slider.is-playing:hover .hero-slider-tab[aria-current="true"] .hero-slider-bar i,
-.hero-slider.is-playing:focus-within .hero-slider-tab[aria-current="true"] .hero-slider-bar i {
+/* Pause while the visitor reads or uses a slide, but not for the slider's own
+   buttons: a clicked Play button keeps focus and must not freeze the timer. */
+.hero-slider.is-playing
+  .hero-slides:hover
+  ~ .hero-slider-nav
+  .hero-slider-tab[aria-current="true"]
+  .hero-slider-bar
+  i,
+.hero-slider.is-playing
+  .hero-slides:focus-within
+  ~ .hero-slider-nav
+  .hero-slider-tab[aria-current="true"]
+  .hero-slider-bar
+  i {
   animation-play-state: paused;
 }
 @keyframes hero-slide-progress {

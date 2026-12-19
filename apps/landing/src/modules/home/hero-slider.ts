@@ -2,7 +2,7 @@ import { homeCopy } from "./home-language";
 
 /**
  * Rotates the homepage hero slides. The active tab's progress animation is the
- * timer: when it ends, the next slide shows. Hover and focus pause it in CSS,
+ * timer: when it ends, the next slide shows. Hover and focus on a slide pause it in CSS,
  * choosing a slide stops autoplay, and reduced motion never starts it.
  * Returns a callback that re-translates the play/pause label.
  */
