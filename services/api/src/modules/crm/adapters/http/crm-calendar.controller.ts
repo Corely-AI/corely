@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from "
 import type { Request } from "express";
 import { SaveCrmMeetingSchema } from "@corely/contracts";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { AllowSurfaces } from "../../../../shared/surface";
@@ -9,7 +10,7 @@ import { buildUseCaseContext } from "../../../../shared/http/usecase-mappers";
 import { CrmCalendarService } from "../../application/services/crm-calendar.service";
 @AllowSurfaces("platform", "crm")
 @Controller("crm/calendar")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 @RequirePermission("crm.calendar.read", "crm.activities.read", "crm.deals.read")
 export class CrmCalendarController {

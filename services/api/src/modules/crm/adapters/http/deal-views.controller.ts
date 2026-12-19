@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import { SaveDealViewSchema, DeleteDealViewSchema, EditDealCellSchema } from "@corely/contracts";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequirePermission,
@@ -16,7 +17,7 @@ import { DealCellEditService } from "../../application/services/deal-cell-edit.s
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class DealViewsController {
   constructor(

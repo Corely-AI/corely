@@ -17,6 +17,7 @@ import { GetLeadUseCase } from "../../application/use-cases/get-lead/get-lead.us
 import { CreateLeadInputSchema, ConvertLeadInputSchema } from "@corely/contracts";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequirePermission,
@@ -28,7 +29,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/leads")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class LeadsController {
   constructor(

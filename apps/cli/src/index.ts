@@ -10,6 +10,7 @@ import {
 import metadata from "../package.json";
 import { runAgentCommand } from "./agent-commands";
 import { authorizeInBrowser } from "./browser-login";
+import { crmHelp, parseCrmCommand, runCrmCommand } from "./crm-commands";
 import { parseCrmImportCommand, runCrmImportCommand } from "./crm-import-commands";
 import { CliError } from "./errors";
 
@@ -29,6 +30,12 @@ CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports rows <id> [--offset <n>]
   corely crm imports apply <id> --preview-version <n> --yes
 
+CRM records (each command requires --workspace <id-or-slug> and supports --json)
+  corely crm <resource> <action> [<id>...] [--data <json | @file | ->] [--query key=value]
+    [--output <file>] [--idempotency-key <key>] [--yes]
+  Run corely crm --help to list every resource and action.
+  CSV imports use the dedicated corely crm imports commands above.
+
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
   corely grants create --tenant <id> --workspace <id> --agent <id> --name <name>
@@ -43,6 +50,16 @@ Set CORELY_URL to the HTTPS origin of your Corely sign-in page.
 Use --help for usage and --version for the installed version.`;
 
 type Account = ReturnType<typeof CliSsoAccountSchema.parse>;
+
+const legacyImportActions = new Set(["upload", "list", "preview", "status", "rows", "apply"]);
+const legacyImportOptions = [
+  "destination",
+  "delimiter",
+  "mapping",
+  "offset",
+  "preview-version",
+  "upload-key",
+] as const;
 
 function getOrigin(): string {
   try {
@@ -173,11 +190,20 @@ async function run() {
       "preview-version": { type: "string" },
       "upload-key": { type: "string" },
       yes: { type: "boolean" },
+      data: { type: "string" },
+      query: { type: "string", multiple: true },
+      output: { type: "string" },
+      "idempotency-key": { type: "string" },
     },
   });
   const command = positionals.join(" ");
   if (values.version) {
     emit({ version: metadata.version }, metadata.version);
+    return;
+  }
+  if (positionals[0] === "crm" && (values.help || positionals.length === 1)) {
+    const text = `Corely CLI CRM commands\n\n${crmHelp()}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
+    emit({ help: text }, text);
     return;
   }
   if (values.help || !command) {
@@ -202,11 +228,35 @@ async function run() {
     emit(result, JSON.stringify(result, null, 2));
     return;
   }
-  const crm = positionals[0] === "crm" ? parseCrmImportCommand(positionals, values) : undefined;
-  if (!crm && !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)) {
+  const legacyImport =
+    positionals[0] === "crm" &&
+    positionals[1] === "imports" &&
+    legacyImportActions.has(positionals[2]);
+  if (legacyImport) {
+    for (const key of ["data", "query", "output", "idempotency-key"] as const) {
+      if (values[key] !== undefined) {
+        throw new CliError("USAGE", `--${key} is unavailable for crm imports ${positionals[2]}.`);
+      }
+    }
+  }
+  const crm = legacyImport ? parseCrmImportCommand(positionals, values) : undefined;
+  const crmRecord =
+    positionals[0] === "crm" && !legacyImport ? parseCrmCommand(positionals, values) : undefined;
+  if (crmRecord) {
+    for (const key of legacyImportOptions) {
+      if (values[key] !== undefined) {
+        throw new CliError("USAGE", `--${key} is only for corely crm imports commands.`);
+      }
+    }
+  }
+  if (
+    !crm &&
+    !crmRecord &&
+    !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
+  ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
   }
-  if (!crm && values.workspace !== undefined && command !== "whoami") {
+  if (!crm && !crmRecord && values.workspace !== undefined && command !== "whoami") {
     throw new CliError("USAGE", "--workspace is supported by whoami.");
   }
   if (command === "auth login" && (json || !process.stdin.isTTY || !process.stderr.isTTY)) {
@@ -276,6 +326,19 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
+  if (crmRecord) {
+    const result = await runCrmCommand(crmRecord, values, workspace.id, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
+    emit(scoped, JSON.stringify(scoped, null, 2));
+    return;
+  }
   emit(
     {
       user: { id: account.userId, email: account.email, name: account.name },
@@ -286,6 +349,30 @@ async function run() {
 Workspace ${terminalLabel(workspace.name)} (${workspace.id})
 Tenant ${workspace.tenantId}`
   );
+}
+
+/** Turns an API problem-details body into a short, terminal-safe error. */
+function apiProblem(status: number, body: unknown) {
+  const problem =
+    typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const text = [problem.detail, problem.message, problem.title].find(
+    (value): value is string => typeof value === "string" && value.trim() !== ""
+  );
+  const code =
+    typeof problem.code === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(problem.code)
+      ? problem.code
+      : status === 404
+        ? "NOT_FOUND"
+        : status === 409
+          ? "CONFLICT"
+          : "INVALID_REQUEST";
+  const fallback =
+    status === 404
+      ? "Corely could not find that record."
+      : status === 409
+        ? "The record changed or the request conflicts with its state. Fetch it and retry."
+        : "Corely rejected the request. Check the --data fields against the API schema.";
+  return new CliError(code, text ? terminalLabel(text).slice(0, 300) : fallback);
 }
 
 try {
@@ -303,10 +390,12 @@ try {
           : new CliError("AUTH_REQUIRED", "Sign-in expired. Run corely auth login again.")
         : error.status === 403
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
-          : new CliError(
-              "REQUEST_FAILED",
-              "Corely could not complete this request. Check the sign-in origin and try again."
-            );
+          : args[0] === "crm" && [400, 404, 409, 422].includes(error.status ?? 0)
+            ? apiProblem(error.status ?? 0, error.body)
+            : new CliError(
+                "REQUEST_FAILED",
+                "Corely could not complete this request. Check the sign-in origin and try again."
+              );
   } else if (
     error instanceof TypeError &&
     "code" in error &&

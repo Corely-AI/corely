@@ -18,8 +18,9 @@ export const config = {
 };
 
 const requestHeaders = ["accept", "authorization", "content-type", "cookie", "origin"];
-const cliImportPath =
-  /^\/sso\/cli(\/crm\/imports(?:\/(?:metadata\/(?:PEOPLE|COMPANIES|LEADS|DEALS)|crm-import-[a-f0-9]{32}(?:\/(?:preview|confirm|rows))?))?)$/;
+// CLI CRM traffic: plain path segments only (no dots or escapes), so it cannot leave /crm.
+// The API still requires a CLI session, workspace selection, permissions and app entitlement.
+const cliCrmPath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6})$/;
 const responseHeaders = [
   "content-security-policy",
   "content-type",
@@ -59,9 +60,16 @@ export default async function middleware(request) {
     "x-corely-sso-origin": CORELY_APP_ORIGIN,
     "x-corely-sso-proxy-key": proxyKey,
   });
-  const importRoute = cliImportPath.exec(url.pathname)?.[1];
-  const forwardedHeaders = importRoute
-    ? ["accept", "authorization", "content-type", "x-tenant-id", "x-workspace-id"]
+  const crmRoute = cliCrmPath.exec(url.pathname)?.[1];
+  const forwardedHeaders = crmRoute
+    ? [
+        "accept",
+        "authorization",
+        "content-type",
+        "x-idempotency-key",
+        "x-tenant-id",
+        "x-workspace-id",
+      ]
     : requestHeaders;
   for (const name of forwardedHeaders) {
     const value = request.headers.get(name);
@@ -71,7 +79,7 @@ export default async function middleware(request) {
   }
 
   const target = new URL(CORELY_API_ORIGIN);
-  target.pathname = importRoute ?? url.pathname;
+  target.pathname = crmRoute ?? url.pathname;
   target.search = url.search;
   /** @type {RequestInit & { duplex: "half" }} */
   const options = {

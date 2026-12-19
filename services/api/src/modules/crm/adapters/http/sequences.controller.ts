@@ -19,6 +19,7 @@ import { ListSequencesUseCase } from "../../application/use-cases/list-sequences
 import { UpdateSequenceUseCase } from "../../application/use-cases/update-sequence/update-sequence.usecase";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   hasAuthorizedPermission,
   RbacGuard,
@@ -30,7 +31,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm/sequences")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class SequencesHttpController {
   constructor(

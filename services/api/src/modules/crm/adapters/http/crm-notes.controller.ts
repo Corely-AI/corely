@@ -21,6 +21,7 @@ import {
   UploadCrmNoteAttachmentSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequirePermission,
@@ -37,7 +38,7 @@ const access = (req: Request) => ({
 });
 @AllowSurfaces("platform", "crm")
 @Controller("crm/notes")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class CrmNotesController {
   constructor(

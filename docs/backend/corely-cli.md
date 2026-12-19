@@ -96,7 +96,7 @@ for subsequent releases.
 
 CRM import commands require an explicit workspace ID or slug. They use the signed-in user's
 current CRM permissions and the same preview and background import as Backoffice. A production
-installation needs the CRM import CLI ingress and API support deployed for these commands.
+installation needs the CRM CLI ingress and API support deployed for these commands.
 
 ```sh
 corely crm imports upload ./people-001.csv --workspace demo-crm
@@ -135,6 +135,51 @@ a name in the second use this mapping.
 
 Each file can contain up to 1,000 data rows and 1 MiB. See [CRM CSV imports](crm-imports.md)
 for permissions, supported matching strategies, and retention.
+
+## CRM records
+
+Every user-facing CRM API route has a CLI action, so you can list, read, create, update, and
+act on accounts, people and companies (`identities`), leads, deals, pipelines, saved deal views,
+activities, notes, meetings (`calendar`), communications, sequences, custom fields, exports,
+favorites, search, reports, and CRM AI tools. Run `corely crm --help` for the full list.
+
+```sh
+corely crm <resource> <action> [<id>...] --workspace <id-or-slug>
+  [--data <json | @file | ->] [--query key=value] [--output <file>]
+  [--idempotency-key <key>] [--yes] [--json]
+```
+
+```sh
+corely crm deals list --workspace demo-crm --query status=OPEN
+corely crm deals get <deal-id> --workspace demo-crm
+corely crm deals move-stage <deal-id> --workspace demo-crm --data '{"newStageId":"<stage-id>"}'
+corely crm identities list --workspace demo-crm --query kind=ORGANIZATION --query q=Acme
+corely crm leads create --workspace demo-crm --data @lead.json
+corely crm exports download <export-id> --workspace demo-crm --output ./deals.csv
+```
+
+Each action calls the same API route as Backoffice and uses the signed-in user's current CRM
+permissions, app enablement, and workspace membership. `--data` takes the request body as
+inline JSON, `@path` for a JSON file, or `-` for stdin, in the shape the route's schema in
+`packages/contracts/src/crm` expects. The CLI fills record IDs into the path and the selected
+workspace into workspace-scoped routes. When the API rejects a request, the CLI shows the
+API's reason.
+
+Every change sends an idempotency key. If you don't pass `--idempotency-key`, the CLI generates
+one and prints it to stderr before sending. Rerun with that key if a request fails or its
+response is lost. Routes whose body requires an `idempotencyKey` get the same key unless
+`--data` already includes one.
+
+Actions that can't be undone or that reach people require `--yes`: sending a communication,
+enrolling in a sequence, logging a deal message, merging or archiving identities, applying
+follow-ups, deleting templates or saved views, removing note attachments, and cancelling
+imports or exports. Downloads (`exports download`, `imports errors`, `notes download`) need
+`--output` and never overwrite an existing file.
+
+The API accepts CLI sessions only on CRM controllers that opt in with `CliSessionGuard`. The
+`app.corely.one` ingress forwards `/sso/cli/crm/*` paths made of plain segments to the API's
+`/crm/*` routes. It forwards no cookies and no browser origin. Webhooks, internal sequence
+runners, and the separate CRM mail module are not available to the CLI.
 
 ## Agent grants
 

@@ -152,6 +152,64 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(response?.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("routes CLI CRM record traffic with the idempotency key and without browser credentials", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const fetchUpstream = vi.fn(async (url: URL, options: RequestInit) => {
+      expect(url.href).toBe("https://api.corely.one/crm/deals/deal-1/move-stage");
+      expect(options.method).toBe("POST");
+      const headers = new Headers(options.headers);
+      expect(headers.get("authorization")).toBe("Bearer cli-fixture");
+      expect(headers.get("x-idempotency-key")).toBe("retry-key-1");
+      expect(headers.get("x-workspace-id")).toBe("test-workspace");
+      expect(headers.get("cookie")).toBeNull();
+      expect(headers.get("origin")).toBeNull();
+      return Response.json({ id: "deal-1" });
+    });
+    vi.stubGlobal("fetch", fetchUpstream);
+
+    const response = await middleware(
+      new Request(`${origin}/sso/cli/crm/deals/deal-1/move-stage`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer cli-fixture",
+          "content-type": "application/json",
+          "x-idempotency-key": "retry-key-1",
+          "x-tenant-id": "test-tenant",
+          "x-workspace-id": "test-workspace",
+          origin: "https://attacker.example",
+          cookie: "test-cookie=browser-session",
+        },
+        body: JSON.stringify({ newStageId: "won" }),
+      })
+    );
+    expect(fetchUpstream).toHaveBeenCalledOnce();
+    expect(response?.status).toBe(200);
+  });
+
+  it("never rewrites CLI paths that could leave the CRM routes", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const targets: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL) => {
+        targets.push(url.pathname);
+        return new Response(null, { status: 404 });
+      })
+    );
+
+    for (const path of [
+      "/sso/cli/crm/deals%2F..%2F..%2Fapi",
+      "/sso/cli/crm/deals.json",
+      "/sso/cli/crm",
+      "/sso/cli/crmx/deals",
+      "/sso/cli/crm/a/b/c/d/e/f/g",
+    ]) {
+      await middleware(new Request(`${origin}${path}`));
+    }
+    // Unmatched CLI paths stay under /sso/cli, where only the SSO controllers live.
+    expect(targets.every((target) => target.startsWith("/sso/cli/"))).toBe(true);
+  });
+
   it("keeps unrelated routes and hosts outside the privileged ingress", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const fetchUpstream = vi.fn();
