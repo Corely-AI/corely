@@ -47,7 +47,8 @@
     letter-spacing: 0.12em;
     margin-bottom: 20px;
   }
-  .hero h1 {
+  .hero h1,
+  .hero .hero-title {
     font-size: 52px;
   }
   .hero-lead {

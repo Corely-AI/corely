@@ -13,6 +13,7 @@ export const primaryNav = [
   { label: "Freelancer", href: "/freelancer" },
   { label: "Company", href: "/company" },
   { label: "CRM", href: "/crm" },
+  { label: "Coaching", href: "/coaching" },
   { label: "Developers", href: "/developers" },
   { label: "Blog", href: "/blog" },
 ];
@@ -22,6 +23,7 @@ export const footerNav = {
     { label: "Freelancer", href: "/freelancer" },
     { label: "Company", href: "/company" },
     { label: "CRM", href: "/crm" },
+    { label: "Coaching", href: "/coaching" },
   ],
   platform: [
     { label: "Developers", href: "/developers" },

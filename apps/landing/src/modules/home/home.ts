@@ -5,6 +5,7 @@ import { accountUrl, trackAccountClick } from "./account-links";
 import { officeService } from "../office";
 import { appDetails, growth, workflows } from "./home-content";
 import { homeCopy, initializeHomeLanguage, localizeHomeCopy } from "./home-language";
+import { mountHeroSlider } from "./hero-slider";
 
 function requireElement<T extends HTMLElement>(id: string, type: { new (): T }) {
   const element = document.getElementById(id);
@@ -359,12 +360,14 @@ for (const link of officeLinks) {
 const updatePreferenceCopy = mountAnalyticsPreferences();
 const officePromo = document.querySelector<HTMLElement>('[data-office-link="hero"]');
 let watchingPromo = false;
+const updateHeroSlider = mountHeroSlider();
 initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () => {
   setMenuOpen(!mobileNav.hidden);
   updateFilterStatus();
   renderWorkflow();
   renderGrowth();
   updateOfficeLinks();
+  updateHeroSlider();
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-account]")) {
     const src = new URL(link.href).searchParams.get("src");
     if (src) {
