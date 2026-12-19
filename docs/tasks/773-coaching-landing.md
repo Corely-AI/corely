@@ -50,4 +50,6 @@ Static marketing content: no loading, empty, denied-access or provider-error sta
 
 ## Impact and rollback
 
-No migration, credentials or dependency change. Roll back by reverting the ticket commit, or remove the `/coaching` Vercel rewrite and the homepage links to hide the page.
+No migration, credentials or dependency change. Roll back by reverting the ticket commits.
+
+To hide only the coaching page, removing its Vercel rewrite is not enough: the catch-all rewrite serves the React shell, which still routes `/coaching`. Also remove the `/coaching` route from `src/app/router/index.tsx`, its Vite entry and static route, the sitemap and SEO-test entries, the coaching links in the homepage menu, mobile menu and footer, the shared `primaryNav` and `footerNav` entries, and the coaching hero slide with its slide button.

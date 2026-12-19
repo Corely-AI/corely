@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarCheck,
@@ -30,6 +30,8 @@ import { siteConfig } from "@/shared/lib/site";
 import { coachingEn, loadCoachingCopy, type CoachingCopy } from "../coaching-copy";
 
 const requestAccess = "mailto:hello@corely.one?subject=Corely%20for%20coaches";
+// Translated labels can be long: let call-to-action buttons wrap and fill narrow screens.
+const ctaFit = "h-auto min-h-12 w-full whitespace-normal py-3 text-center sm:w-auto";
 const stepIcons: LucideIcon[] = [
   CreditCard,
   FileSignature,
@@ -46,21 +48,38 @@ function initialLocale(): CorelyLocale {
   return normalizeCorelyLocale(hint) ?? loadFocusedLocale();
 }
 
-/** Follows the language chosen on the homepage, with a picker for direct visits. */
+/**
+ * Follows the language chosen on the homepage, with a picker for direct visits.
+ * A language is saved and marked on the document only once its copy has loaded;
+ * if loading fails, the picker returns to the language still on screen.
+ */
 function useCoachingCopy() {
   const [locale, setLocale] = useState<CorelyLocale>(initialLocale);
   const [copy, setCopy] = useState<CoachingCopy>(coachingEn);
+  const shownLocale = useRef<CorelyLocale>("en");
+  const pickedLocale = useRef<CorelyLocale | null>(null);
 
   useEffect(() => {
     let active = true;
     loadCoachingCopy(locale)
       .then((loaded) => {
-        if (active) {
-          setCopy(loaded);
-          document.documentElement.lang = locale;
+        if (!active) {
+          return;
+        }
+        setCopy(loaded);
+        shownLocale.current = locale;
+        document.documentElement.lang = locale;
+        if (pickedLocale.current === locale) {
+          persistFocusedLocale(locale);
+          pickedLocale.current = null;
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) {
+          pickedLocale.current = null;
+          setLocale(shownLocale.current);
+        }
+      });
     return () => {
       active = false;
     };
@@ -75,7 +94,7 @@ function useCoachingCopy() {
   );
 
   const changeLocale = (next: CorelyLocale) => {
-    persistFocusedLocale(next);
+    pickedLocale.current = next;
     setLocale(next);
   };
 
@@ -201,12 +220,15 @@ export function CoachingPage() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <a
-                  className={buttonVariants({ variant: "accent", size: "lg" })}
+                  className={buttonVariants({ variant: "accent", size: "lg", className: ctaFit })}
                   href={requestAccess}
                 >
                   {hero.primaryCta}
                 </a>
-                <a className={buttonVariants({ variant: "outline", size: "lg" })} href="#workflow">
+                <a
+                  className={buttonVariants({ variant: "outline", size: "lg", className: ctaFit })}
+                  href="#workflow"
+                >
                   {hero.secondaryCta}
                 </a>
               </div>
@@ -353,7 +375,10 @@ export function CoachingPage() {
                   {closing.body}
                 </p>
               </div>
-              <a className={buttonVariants({ variant: "accent", size: "lg" })} href={requestAccess}>
+              <a
+                className={buttonVariants({ variant: "accent", size: "lg", className: ctaFit })}
+                href={requestAccess}
+              >
                 {closing.cta}
               </a>
             </div>
