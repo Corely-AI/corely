@@ -18,7 +18,7 @@ through app redirects and changes to authentication remain outside this patch.
 Hold capability claims for verification, including booking, invoices, CRM
 connections, documents, AI, hosting location, DPA, payments, e-signatures,
 questionnaires, session notes, Czech, custom domains and agency mode.
-The homepage flags examples as pending verification.
+The homepage keeps examples illustrative; no verification notice is shown.
 
 ## Verification and UI evidence
 
