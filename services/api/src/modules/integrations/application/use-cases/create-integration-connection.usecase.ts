@@ -11,9 +11,10 @@ import {
   type UseCaseError,
   ok,
 } from "@corely/kernel";
-import type {
-  CreateIntegrationConnectionInput,
-  CreateIntegrationConnectionOutput,
+import {
+  withServerMailOAuthConfig,
+  type CreateIntegrationConnectionInput,
+  type CreateIntegrationConnectionOutput,
 } from "@corely/contracts";
 import { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 import {
@@ -61,10 +62,12 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
     if (!ctx.workspaceId || input.workspaceId !== ctx.workspaceId) {
       throw new ForbiddenError("Select the current workspace before configuring a connection");
     }
+    // Sign-in keys (account address, credential ID) are written only by the sign-in flow.
+    const config = withServerMailOAuthConfig(input.config, {});
     this.platformMail.assertConnection({
       tenantId: ctx.tenantId!,
       kind: input.kind,
-      config: input.config,
+      config,
       secret: input.secret,
     });
     const connection = new IntegrationConnectionEntity({
@@ -75,7 +78,7 @@ export class CreateIntegrationConnectionUseCase extends BaseUseCase<
       authMethod: input.authMethod,
       status: "active",
       displayName: input.displayName ?? null,
-      config: input.config,
+      config,
       secretEncrypted: input.secret ? this.secrets.encrypt(input.secret) : null,
       createdAt: new Date(),
       updatedAt: new Date(),

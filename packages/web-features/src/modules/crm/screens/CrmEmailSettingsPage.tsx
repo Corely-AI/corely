@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -20,6 +20,7 @@ import {
 import {
   MAIL_OAUTH_PROVIDER_PARAM,
   MAIL_OAUTH_RESULT_PARAM,
+  MAIL_OAUTH_TICKET_PARAM,
   MailOAuthProviderSchema,
   MailOAuthResultSchema,
   PLATFORM_MAIL_CREDENTIALS,
@@ -36,6 +37,13 @@ import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { CrmMailboxAccess } from "../components/crm-mailbox-access";
 import { ImportError } from "../components/crm-import-ui";
+import {
+  createMailOAuthBrowserBinding,
+  takeMailOAuthBrowserProof,
+} from "../lib/mail-oauth-browser";
+
+/** Tickets already handed to the complete route (guards against effects running twice). */
+const completedTickets = new Set<string>();
 
 type MailKind = "resend" | MailOAuthProvider;
 const MAIL_KINDS: readonly MailKind[] = ["resend", "google_gmail", "microsoft_graph_mail"];
@@ -79,23 +87,62 @@ function SettingsContent() {
     { activeWorkspaceId } = useWorkspace(),
     { key } = useCrmSearchScope();
   const [params, setParams] = useSearchParams();
-  // The OAuth callback returns here with a result code; keep it, then clean the address bar.
+  // The OAuth callback returns here with a result code, or with a sealed ticket that this tab
+  // completes. Keep them, then clean the address bar.
   const [oauthReturn] = useState(() => {
     const result = MailOAuthResultSchema.safeParse(params.get(MAIL_OAUTH_RESULT_PARAM));
     const provider = MailOAuthProviderSchema.safeParse(params.get(MAIL_OAUTH_PROVIDER_PARAM));
     return {
       result: result.success ? result.data : null,
       provider: provider.success ? provider.data : null,
+      ticket: params.get(MAIL_OAUTH_TICKET_PARAM),
     };
   });
   useEffect(() => {
-    if (params.has(MAIL_OAUTH_RESULT_PARAM) || params.has(MAIL_OAUTH_PROVIDER_PARAM)) {
+    if (
+      params.has(MAIL_OAUTH_RESULT_PARAM) ||
+      params.has(MAIL_OAUTH_PROVIDER_PARAM) ||
+      params.has(MAIL_OAUTH_TICKET_PARAM)
+    ) {
       const next = new URLSearchParams(params);
       next.delete(MAIL_OAUTH_RESULT_PARAM);
       next.delete(MAIL_OAUTH_PROVIDER_PARAM);
+      next.delete(MAIL_OAUTH_TICKET_PARAM);
       setParams(next, { replace: true });
     }
   }, [params, setParams]);
+  const client = useQueryClient();
+  const [completed, setCompleted] = useState<{
+    result: MailOAuthResult;
+    connectionId?: string;
+  } | null>(null);
+  const completing = useRef(false);
+  useEffect(() => {
+    const { ticket, provider } = oauthReturn;
+    if (!ticket || !provider || !activeWorkspaceId || completing.current) {
+      return;
+    }
+    completing.current = true;
+    if (completedTickets.has(ticket)) {
+      return;
+    }
+    completedTickets.add(ticket);
+    const browserProof = takeMailOAuthBrowserProof(provider);
+    if (!browserProof) {
+      // Opened in another tab or browser than the one that started the sign-in.
+      setCompleted({ result: "session_mismatch" });
+      return;
+    }
+    integrationsApi
+      .completeMailOAuth(provider, { workspaceId: activeWorkspaceId, ticket, browserProof })
+      .then(async (outcome) => {
+        setCompleted({ result: outcome.result, connectionId: outcome.connectionId });
+        await client.invalidateQueries({ queryKey: key("mail-connections") });
+      })
+      .catch(() => setCompleted({ result: "failed" }));
+  }, [oauthReturn, activeWorkspaceId, client, key]);
+  const oauthResult: MailOAuthResult | null =
+    oauthReturn.result ?? (oauthReturn.ticket ? (completed?.result ?? null) : null);
 
   const queryKey = key("mail-connections");
   const connections = useQuery({
@@ -116,7 +163,9 @@ function SettingsContent() {
     return active && isMailKind(active.kind) ? active.kind : "resend";
   }, [rows]);
   const kind = picked ?? defaultKind;
-  const connection = pickConnection(rows, kind);
+  // After a sign-in, show the connection that sign-in stored, not just the newest of its kind.
+  const signedIn = rows.find((row) => row.id === completed?.connectionId && row.kind === kind);
+  const connection = signedIn ?? pickConnection(rows, kind);
   const [resendAddress, setResendAddress] = useState("");
   const mailboxAddress =
     kind === "resend" ? resendAddress : (mailOAuthAccountAddress(connection?.config) ?? "");
@@ -129,9 +178,14 @@ function SettingsContent() {
   return (
     <CrudListPageLayout title={t("crm.emailSettings.title")} subtitle={t("crm.mail.settingsHelp")}>
       <div className="max-w-3xl space-y-6 p-4 sm:p-6">
-        {oauthReturn.result && oauthReturn.provider && (
-          <OAuthResultNotice result={oauthReturn.result} provider={labels[oauthReturn.provider]} />
-        )}
+        {oauthReturn.provider &&
+          (oauthResult ? (
+            <OAuthResultNotice result={oauthResult} provider={labels[oauthReturn.provider]} />
+          ) : oauthReturn.ticket ? (
+            <p role="status" className="rounded-md border border-border p-3 text-sm">
+              {t("crm.emailSettings.oauthCompleting", { provider: labels[oauthReturn.provider] })}
+            </p>
+          ) : null)}
         <Card>
           <CardHeader>
             <CardTitle>{t("crm.emailSettings.providerTitle")}</CardTitle>
@@ -257,10 +311,15 @@ function OAuthAccount({
   const address = mailOAuthAccountAddress(connection?.config);
   const connected = connection?.status === "active" && connection.hasSecret;
   const start = useMutation({
-    mutationFn: () =>
+    mutationFn: async () =>
       integrationsApi.startMailOAuth(kind, {
         workspaceId: activeWorkspaceId!,
-        ...(connection && address ? { connectionId: connection.id } : {}),
+        // Reconnect binds to the same account. After a disconnect, any account may sign in; the
+        // server still reuses the old connection when the same account comes back.
+        ...(connection && address && connection.status !== "disabled"
+          ? { connectionId: connection.id }
+          : {}),
+        browserBinding: await createMailOAuthBrowserBinding(kind),
       }),
     onSuccess: ({ authorizationUrl }) => {
       window.location.assign(authorizationUrl);
@@ -271,6 +330,8 @@ function OAuthAccount({
     onSuccess: async () => {
       setConfirming(false);
       await client.invalidateQueries({ queryKey });
+      // Mailboxes on this account stop sending: refresh their access status too.
+      await client.invalidateQueries({ queryKey: key("mail-policy") });
     },
   });
   useEffect(() => setConfirming(false), [connection?.id]);

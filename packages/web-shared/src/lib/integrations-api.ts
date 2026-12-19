@@ -1,4 +1,6 @@
 import type {
+  CompleteMailOAuthInput,
+  CompleteMailOAuthOutput,
   CreateIntegrationConnectionInput,
   DisconnectMailOAuthOutput,
   IntegrationConnectionDto,
@@ -75,6 +77,14 @@ export const integrationsApi = {
     input: StartMailOAuthInput
   ): Promise<StartMailOAuthOutput> {
     return apiClient.post<StartMailOAuthOutput>(`/integrations/oauth/${kind}/start`, input);
+  },
+
+  /** Finishes a sign-in with the callback's ticket and the value the starting browser kept. */
+  async completeMailOAuth(
+    kind: MailOAuthProvider,
+    input: CompleteMailOAuthInput
+  ): Promise<CompleteMailOAuthOutput> {
+    return apiClient.post<CompleteMailOAuthOutput>(`/integrations/oauth/${kind}/complete`, input);
   },
 
   async disconnectMailOAuth(id: string): Promise<IntegrationConnectionDto> {

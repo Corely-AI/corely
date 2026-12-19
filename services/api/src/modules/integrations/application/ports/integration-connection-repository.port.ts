@@ -6,6 +6,16 @@ export interface IntegrationConnectionRepositoryPort {
   findResendRecipientTenants(recipients: readonly string[]): Promise<string[]>;
   create(connection: IntegrationConnectionEntity, tx?: TransactionContext): Promise<void>;
   update(connection: IntegrationConnectionEntity, tx?: TransactionContext): Promise<void>;
+  /**
+   * Writes the connection only while the stored row is still the version that was read
+   * (`expectedUpdatedAt`). Returns false when another writer changed it meanwhile, such as a token
+   * refresh, a disconnect or a sign-in, so a stale snapshot never overwrites their result.
+   */
+  updateIfUnchanged(
+    connection: IntegrationConnectionEntity,
+    expectedUpdatedAt: Date,
+    tx?: TransactionContext
+  ): Promise<boolean>;
   updateWorkspaceStatus(
     tenantId: string,
     workspaceId: string,

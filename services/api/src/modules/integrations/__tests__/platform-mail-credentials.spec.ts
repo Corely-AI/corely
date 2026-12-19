@@ -15,6 +15,7 @@ import { IntegrationConnectionEntity } from "../domain/integration-connection.en
 import { IntegrationSecretsService } from "../infrastructure/secrets/integration-secrets.service";
 import { IntegrationsEmailProviderService } from "../infrastructure/providers/integrations-email-provider.service";
 import { PlatformMailCredentialsService } from "../infrastructure/providers/platform-mail-credentials.service";
+import type { MailOAuthTokenService } from "../application/services/mail-oauth-token.service";
 
 // Only the Corely operator tenant may send CRM mail with Corely's own Resend settings.
 const env = {
@@ -39,6 +40,7 @@ function repository(existing: IntegrationConnectionEntity | null = null) {
   return {
     create: vi.fn(async () => undefined),
     update: vi.fn(async () => undefined),
+    updateIfUnchanged: vi.fn(async () => true),
     findById: vi.fn(async () => existing),
   } as unknown as IntegrationConnectionRepositoryPort & {
     create: ReturnType<typeof vi.fn>;
@@ -163,7 +165,8 @@ describe("Corely's own email configuration", () => {
           fingerprint: vi.fn(),
         } as unknown as IntegrationConnectionResolverService,
         new IntegrationProviderRegistryService(),
-        platformMail
+        platformMail,
+        {} as MailOAuthTokenService
       );
     const message = {
       connectionId: "conn-1",

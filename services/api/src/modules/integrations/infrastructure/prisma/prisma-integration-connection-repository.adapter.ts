@@ -64,6 +64,33 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
     });
   }
 
+  async updateIfUnchanged(
+    connection: IntegrationConnectionEntity,
+    expectedUpdatedAt: Date,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const row = connection.toObject();
+    // Timestamps are read back at millisecond precision; match the whole millisecond.
+    const result = await getPrismaClient(this.prisma, tx).integrationConnection.updateMany({
+      where: {
+        id: row.id,
+        tenantId: row.tenantId,
+        updatedAt: {
+          gte: expectedUpdatedAt,
+          lt: new Date(expectedUpdatedAt.getTime() + 1),
+        },
+      },
+      data: {
+        status: this.toPrismaStatus(row.status),
+        displayName: row.displayName,
+        configJson: this.toNullableJsonInput(row.config),
+        secretEncrypted: row.secretEncrypted,
+        updatedAt: row.updatedAt,
+      },
+    });
+    return result.count === 1;
+  }
+
   async replaceCredentialsIfUnchanged(input: {
     tenantId: string;
     id: string;

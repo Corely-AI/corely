@@ -16,14 +16,16 @@ import {
 import type { Request, Response } from "express";
 import { EnvService } from "@corely/config";
 import {
+  CompleteMailOAuthInputSchema,
+  CompleteMailOAuthOutputSchema,
   ListMailOAuthProvidersOutputSchema,
   MAIL_OAUTH_PROVIDER_PARAM,
   MAIL_OAUTH_RESULT_PARAM,
   MAIL_OAUTH_RETURN_PATH,
+  MAIL_OAUTH_TICKET_PARAM,
   MailOAuthProviderSchema,
   StartMailOAuthInputSchema,
   type MailOAuthProvider,
-  type MailOAuthResult,
 } from "@corely/contracts";
 import {
   RbacGuard,
@@ -33,7 +35,10 @@ import {
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { StartMailOAuthUseCase } from "../../application/use-cases/start-mail-oauth.usecase";
-import { CompleteMailOAuthUseCase } from "../../application/use-cases/complete-mail-oauth.usecase";
+import {
+  CompleteMailOAuthUseCase,
+  type MailOAuthCallbackOutput,
+} from "../../application/use-cases/complete-mail-oauth.usecase";
 import { DisconnectMailOAuthUseCase } from "../../application/use-cases/disconnect-mail-oauth.usecase";
 import {
   MAIL_OAUTH_PROVIDER_PORT,
@@ -49,8 +54,10 @@ function single(value: unknown): string | undefined {
  *
  * The Backoffice authenticates with a bearer token, which a browser redirect cannot carry, so the
  * start route returns the consent URL and the page navigates to it. The provider then redirects to
- * the public callback, which trusts only the sealed state and returns the browser to CRM Email
- * Settings with a result code (never tokens or provider error text).
+ * the public callback, which checks the sealed state and returns the browser to CRM Email Settings
+ * with either a result code or a sealed ticket (never tokens, codes or provider error text). The
+ * page posts the ticket to the authenticated complete route together with the value only the
+ * starting browser holds; only then is the code exchanged and the account stored.
  */
 @Controller("integrations/oauth")
 export class IntegrationsOauthController {
@@ -96,41 +103,64 @@ export class IntegrationsOauthController {
     return mapResultToHttp(await this.start.execute({ ...input, kind }, buildUseCaseContext(req)));
   }
 
+  @Post(":provider/complete")
+  @HttpCode(200)
+  @UseGuards(AuthGuard, RbacGuard)
+  @RequirePermission("settings.integrations.manage")
+  async completeFlow(
+    @Param("provider") provider: string,
+    @Body() body: unknown,
+    @Req() req: Request
+  ) {
+    const kind = this.kind(provider);
+    const input = CompleteMailOAuthInputSchema.parse(body ?? {});
+    const ctx = buildUseCaseContext(req);
+    const outcome = await this.complete.complete(
+      { kind, ...input },
+      { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, userId: ctx.userId }
+    );
+    return CompleteMailOAuthOutputSchema.parse({ ...outcome, provider: kind });
+  }
+
   @Get(":provider/callback")
-  async callback(
+  callback(
     @Param("provider") provider: string,
     @Query() query: Record<string, unknown>,
     @Res() res: Response
   ) {
     const kind = this.kind(provider);
-    let result: MailOAuthResult;
+    let outcome: MailOAuthCallbackOutput;
     try {
-      ({ result } = await this.complete.execute({
+      outcome = this.complete.callback({
         kind,
         state: single(query.state),
         code: single(query.code),
         error: single(query.error),
-      }));
+      });
     } catch (error) {
       this.logger.error(
         `Mail OAuth callback failed for ${kind}: ${error instanceof Error ? error.name : "error"}`
       );
-      result = "failed";
+      outcome = { result: "failed" };
     }
-    this.finish(res, kind, result);
+    this.finish(res, kind, outcome);
   }
 
-  private finish(res: Response, kind: MailOAuthProvider, result: MailOAuthResult) {
+  private finish(res: Response, kind: MailOAuthProvider, outcome: MailOAuthCallbackOutput) {
     // The callback URL held an authorization code: keep it out of caches and referrers.
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     const base = this.env.WEB_BASE_URL?.replace(/\/+$/, "");
     if (!base) {
-      res.status(200).json({ result, provider: kind });
+      res.status(200).json({ ...outcome, provider: kind });
       return;
     }
     const target = new URL(base + MAIL_OAUTH_RETURN_PATH);
-    target.searchParams.set(MAIL_OAUTH_RESULT_PARAM, result);
+    if ("ticket" in outcome) {
+      target.searchParams.set(MAIL_OAUTH_TICKET_PARAM, outcome.ticket);
+    } else {
+      target.searchParams.set(MAIL_OAUTH_RESULT_PARAM, outcome.result);
+    }
     target.searchParams.set(MAIL_OAUTH_PROVIDER_PARAM, kind);
     res.redirect(303, target.toString());
   }

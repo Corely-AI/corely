@@ -3822,6 +3822,7 @@
       "disconnect": "Trennen",
       "disconnectConfirm": "Dieses Konto trennen? Corely löscht die gespeicherten Tokens. Postfächer darauf senden und synchronisieren nicht mehr, bis Sie es erneut verbinden und den Postfachzugriff prüfen.",
       "oauthPrivacy": "Corely speichert die {{provider}}-Tokens verschlüsselt und fragt nur nach Senden und Lesen von E-Mails. Sie können den Zugriff auch in Ihren {{provider}}-Kontoeinstellungen widerrufen.",
+      "oauthCompleting": "Die Anmeldung bei {{provider}} wird abgeschlossen…",
       "oauthResult": {
         "connected": "{{provider}}-Konto verbunden. Prüfen Sie den Postfachzugriff, bevor es jemand nutzt.",
         "denied": "Die {{provider}}-Anmeldung wurde abgebrochen. Es wurde nichts verbunden.",
@@ -3829,6 +3830,7 @@
         "forbidden": "Sie können in diesem Arbeitsbereich keine Verbindungen mehr verwalten, daher wurde das {{provider}}-Konto nicht verbunden.",
         "missing_scope": "Erlauben Sie Corely auf der {{provider}}-Zustimmungsseite, E-Mails zu senden und zu lesen, und verbinden Sie dann erneut.",
         "account_mismatch": "Sie haben sich mit einem anderen Konto angemeldet. Verbinden Sie das Konto, zu dem diese Verbindung gehört, oder trennen Sie sie zuerst.",
+        "session_mismatch": "Schließen Sie die Anmeldung im selben Browser-Tab, mit demselben Konto und im selben Workspace ab, in dem sie begonnen wurde. Starten Sie sie hier erneut.",
         "failed": "{{provider}} konnte nicht verbunden werden. Versuchen Sie es erneut."
       }
     },

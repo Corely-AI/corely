@@ -3476,6 +3476,7 @@
       "disconnect": "Rozłącz",
       "disconnectConfirm": "Rozłączyć to konto? Corely usunie zapisane tokeny. Skrzynki na nim przestaną wysyłać i synchronizować, dopóki nie połączysz go ponownie i nie sprawdzisz dostępu.",
       "oauthPrivacy": "Corely przechowuje tokeny {{provider}} w postaci zaszyfrowanej i prosi tylko o wysyłanie i czytanie poczty. Dostęp możesz też cofnąć w ustawieniach konta {{provider}}.",
+      "oauthCompleting": "Kończenie logowania do {{provider}}…",
       "oauthResult": {
         "connected": "Połączono konto {{provider}}. Sprawdź dostęp do skrzynki, zanim ktoś z niej skorzysta.",
         "denied": "Logowanie do {{provider}} zostało anulowane. Nic nie połączono.",
@@ -3483,6 +3484,7 @@
         "forbidden": "Nie możesz już zarządzać połączeniami w tym obszarze roboczym, więc konto {{provider}} nie zostało połączone.",
         "missing_scope": "Zezwól Corely na wysyłanie i czytanie poczty na ekranie zgody {{provider}}, a następnie połącz ponownie.",
         "account_mismatch": "Zalogowano się na inne konto. Połącz konto, do którego należy to połączenie, lub najpierw je rozłącz.",
+        "session_mismatch": "Dokończ logowanie w tej samej karcie przeglądarki, na tym samym koncie i w tym samym obszarze roboczym, w których zostało rozpoczęte. Zacznij ponownie stąd.",
         "failed": "Nie udało się połączyć {{provider}}. Spróbuj ponownie."
       }
     }

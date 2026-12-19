@@ -40,6 +40,8 @@ export class FakeMailOAuthServer {
   issueRefreshToken = true;
   rotateRefreshTokens = true;
   failNextTokenRequestWith: number | null = null;
+  /** Runs while a refresh request is "in flight", to simulate a concurrent writer. */
+  duringRefresh: (() => Promise<void>) | null = null;
   private readonly challenges = new Map<string, string>();
   private readonly usedCodes = new Set<string>();
   private counter = 0;
@@ -65,6 +67,11 @@ export class FakeMailOAuthServer {
         ? "google"
         : "microsoft";
     if (url.pathname.endsWith("/token")) {
+      if (form.grant_type === "refresh_token" && this.duringRefresh) {
+        const during = this.duringRefresh;
+        this.duringRefresh = null;
+        await during();
+      }
       return this.token(provider, form);
     }
     if (url.hostname === "openidconnect.googleapis.com") {

@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  CompleteMailOAuthOutputSchema,
   CrmMailboxPolicyViewSchema,
   StartMailOAuthOutputSchema,
   type CrmMailboxPolicyView,
@@ -16,6 +18,8 @@ import {
 } from "../domain/mail-oauth-credentials";
 import { MailOAuthTokenService } from "../application/services/mail-oauth-token.service";
 import { HttpMailOAuthProviderAdapter } from "../infrastructure/oauth/http-mail-oauth-provider.adapter";
+import { PrismaIntegrationConnectionRepositoryAdapter } from "../infrastructure/prisma/prisma-integration-connection-repository.adapter";
+import { IntegrationsEmailProviderService } from "../infrastructure/providers/integrations-email-provider.service";
 import { IntegrationSecretsService } from "../infrastructure/secrets/integration-secrets.service";
 import { FakeMailOAuthServer, fakeMailOAuthEnv } from "./mail-oauth-fakes";
 
@@ -35,13 +39,17 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
     await t?.close();
   });
 
+  /** The value the starting browser keeps; the start route only sees its hash. */
+  const PROOF = "synthetic-browser-proof-".padEnd(43, "x");
+  const BINDING = createHash("sha256").update(PROOF).digest("base64url");
+
   async function start(auth: Record<string, string>, workspaceId: string) {
     const body = StartMailOAuthOutputSchema.parse(
       (
         await t.api
           .post("/integrations/oauth/google_gmail/start")
           .set(auth)
-          .send({ workspaceId })
+          .send({ workspaceId, browserBinding: BINDING })
           .expect(200)
       ).body
     );
@@ -56,15 +64,40 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
   async function callback(query: Record<string, string>) {
     const response = await t.api.get("/integrations/oauth/google_gmail/callback").query(query);
     expect(response.headers["cache-control"]).toBe("no-store");
-    if (response.status === 303) {
-      const location = new URL(response.headers.location as string);
-      expect(location.pathname).toBe("/crm/settings/email");
-      expect(location.searchParams.get("mailProvider")).toBe("google_gmail");
-      expect(location.search).not.toContain("synthetic");
-      return location.searchParams.get("mailOauth");
+    if (response.status === 200) {
+      // Without WEB_BASE_URL the callback answers with JSON instead of redirecting.
+      const body = response.body as { result?: string; ticket?: string; provider: string };
+      expect(body.provider).toBe("google_gmail");
+      expect(JSON.stringify(body)).not.toContain("synthetic");
+      return { result: body.result ?? null, ticket: body.ticket ?? null };
     }
-    expect(response.status).toBe(200);
-    return (response.body as { result: string }).result;
+    expect(response.status).toBe(303);
+    const location = new URL(response.headers.location as string);
+    expect(location.pathname).toBe("/crm/settings/email");
+    expect(location.searchParams.get("mailProvider")).toBe("google_gmail");
+    expect(location.search).not.toContain("synthetic");
+    return {
+      result: location.searchParams.get("mailOauth"),
+      ticket: location.searchParams.get("mailOauthTicket"),
+    };
+  }
+
+  /** The Backoffice posts the ticket with the browser's kept value, signed in. */
+  async function complete(
+    auth: Record<string, string>,
+    workspaceId: string,
+    ticket: string,
+    browserProof = PROOF
+  ) {
+    return CompleteMailOAuthOutputSchema.parse(
+      (
+        await t.api
+          .post("/integrations/oauth/google_gmail/complete")
+          .set(auth)
+          .send({ workspaceId, ticket, browserProof })
+          .expect(200)
+      ).body
+    );
   }
 
   async function policy(auth: Record<string, string>, mailboxId: string) {
@@ -87,21 +120,43 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
     await t.api
       .post("/integrations/oauth/google_gmail/start")
       .set(owner.auth)
-      .send({ workspaceId: other.workspaceId })
+      .send({ workspaceId: other.workspaceId, browserBinding: BINDING })
       .expect(403);
     await t.api.post("/integrations/oauth/google_gmail/start").send({}).expect(401);
 
     const flow = await start(owner.auth, owner.workspaceId);
-    expect(await callback({ state: flow.state + "x", code: flow.code })).toBe("expired");
-    expect(await callback({ state: flow.state, code: flow.code })).toBe("connected");
-    // A replayed callback cannot reuse the code or create a second connection.
-    expect(await callback({ state: flow.state, code: flow.code })).toBe("failed");
+    expect(await callback({ state: flow.state + "x", code: flow.code })).toEqual({
+      result: "expired",
+      ticket: null,
+    });
+    const { ticket } = await callback({ state: flow.state, code: flow.code });
+    expect(ticket).toBeTruthy();
+    // Nothing is stored until the starting user completes it from the starting browser.
+    expect(
+      await t.db.client.integrationConnection.count({ where: { tenantId: owner.tenantId } })
+    ).toBe(0);
+    await t.api
+      .post("/integrations/oauth/google_gmail/complete")
+      .send({ workspaceId: owner.workspaceId, ticket, browserProof: PROOF })
+      .expect(401);
+    expect((await complete(other.auth, other.workspaceId, ticket!)).result).toBe(
+      "session_mismatch"
+    );
+    expect(
+      (await complete(owner.auth, owner.workspaceId, ticket!, "another-browser".padEnd(43, "y")))
+        .result
+    ).toBe("session_mismatch");
+    const connected = await complete(owner.auth, owner.workspaceId, ticket!);
+    expect(connected.result).toBe("connected");
+    // A replayed ticket cannot reuse the code or create a second connection.
+    expect((await complete(owner.auth, owner.workspaceId, ticket!)).result).toBe("failed");
 
     const rows = await t.db.client.integrationConnection.findMany({
       where: { tenantId: owner.tenantId },
     });
     expect(rows).toHaveLength(1);
     const [row] = rows;
+    expect(row.id).toBe(connected.connectionId);
     expect(row).toMatchObject({
       workspaceId: owner.workspaceId,
       kind: "GOOGLE_GMAIL",
@@ -206,6 +261,51 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
     expect(afterRefresh.requiresReapproval).toBe(false);
     expect(afterRefresh.connectionVersion).toBe(approved.connectionVersion);
 
+    // A generic edit cannot set or restore the sign-in's credential identity, and an edit based
+    // on a version read before the refresh cannot overwrite the refreshed tokens.
+    await t.api
+      .patch("/integrations/connections/" + row.id)
+      .set(owner.auth)
+      .send({
+        displayName: "Sales inbox",
+        config: { oauthCredentialId: "forged", accountAddress: "forged@example.test" },
+      })
+      .expect(200);
+    const edited = await t.db.client.integrationConnection.findUniqueOrThrow({
+      where: { id: row.id },
+    });
+    expect(edited.displayName).toBe("Sales inbox");
+    expect(edited.configJson).toMatchObject({
+      accountAddress: "owner.sales@example.test",
+      oauthCredentialId: (stored.configJson as Record<string, unknown>).oauthCredentialId,
+    });
+    expect(edited.secretEncrypted).toBe(stored.secretEncrypted);
+    expect((await policy(owner.auth, mailbox.mailbox.id)).requiresReapproval).toBe(false);
+    const staleEdit = new IntegrationConnectionEntity({ ...entity.toObject() });
+    staleEdit.update({ displayName: "Stale" });
+    expect(
+      await t.module
+        .get(PrismaIntegrationConnectionRepositoryAdapter)
+        .updateIfUnchanged(staleEdit, expired.updatedAt)
+    ).toBe(false);
+
+    // A connection disabled while a token refresh is in flight is not used afterwards.
+    await t.db.client.integrationConnection.update({
+      where: { id: row.id },
+      data: { secretEncrypted: expired.secretEncrypted },
+    });
+    server.duringRefresh = async () => {
+      await t.db.client.integrationConnection.update({
+        where: { id: row.id },
+        data: { status: "DISABLED" },
+      });
+    };
+    await expect(
+      t.module
+        .get(IntegrationsEmailProviderService)
+        .sync({ tenantId: owner.tenantId, connectionId: row.id })
+    ).rejects.toMatchObject({ message: "The mail connection is inactive" });
+
     // Another tenant cannot disconnect it; the owner can, which voids mailbox approval.
     await t.api
       .post("/integrations/oauth/connections/" + row.id + "/disconnect")
@@ -223,6 +323,7 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
     const afterDisconnect = await policy(owner.auth, mailbox.mailbox.id);
     expect(afterDisconnect.requiresReapproval).toBe(true);
     expect(afterDisconnect.connectionStatus).toBe("disabled");
+    expect(disconnected.configJson).toHaveProperty("oauthDisconnectedAt");
   });
 
   it("reports which providers are configured", async () => {

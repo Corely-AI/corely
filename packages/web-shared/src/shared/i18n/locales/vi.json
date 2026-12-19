@@ -3833,6 +3833,7 @@
       "disconnect": "Ngắt kết nối",
       "disconnectConfirm": "Ngắt kết nối tài khoản này? Corely sẽ xóa các token đã lưu. Các hộp thư dùng tài khoản này sẽ ngừng gửi và đồng bộ cho đến khi bạn kết nối lại và xem lại quyền truy cập.",
       "oauthPrivacy": "Corely lưu token {{provider}} ở dạng mã hóa và chỉ xin quyền gửi và đọc thư. Bạn cũng có thể thu hồi quyền trong cài đặt tài khoản {{provider}}.",
+      "oauthCompleting": "Đang hoàn tất đăng nhập {{provider}}…",
       "oauthResult": {
         "connected": "Đã kết nối tài khoản {{provider}}. Hãy xem lại quyền truy cập hộp thư trước khi sử dụng.",
         "denied": "Đã hủy đăng nhập {{provider}}. Không có gì được kết nối.",
@@ -3840,6 +3841,7 @@
         "forbidden": "Bạn không còn quyền quản lý kết nối trong không gian làm việc này nên tài khoản {{provider}} chưa được kết nối.",
         "missing_scope": "Hãy cho phép Corely gửi và đọc thư trên màn hình đồng ý của {{provider}}, rồi kết nối lại.",
         "account_mismatch": "Bạn đã đăng nhập bằng tài khoản khác. Hãy kết nối lại đúng tài khoản của kết nối này hoặc ngắt kết nối trước.",
+        "session_mismatch": "Hãy hoàn tất đăng nhập trên cùng thẻ trình duyệt, cùng tài khoản và cùng không gian làm việc đã bắt đầu. Bắt đầu lại từ đây.",
         "failed": "Không thể kết nối {{provider}}. Hãy thử lại."
       }
     },

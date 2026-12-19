@@ -64,21 +64,33 @@ export class MailOAuthTokenService {
         kind: value.kind,
       });
     }
-    const tokens = parseStoredMailOAuthTokens(secret);
-    if (!tokens || !value.secretEncrypted) {
+    const credentialId = mailOAuthCredentialId(value.config);
+    const parsed = parseStoredMailOAuthTokens(secret);
+    // Only tokens the sign-in flow stored for this connection's current credential are refreshed.
+    // Generic routes can neither set the credential ID nor keep it when a secret is entered by
+    // hand, so a hand-entered secret is never treated as a renewable grant, whatever its shape.
+    const tokens = parsed && credentialId && parsed.credentialId === credentialId ? parsed : null;
+    if (!tokens || !credentialId || !value.secretEncrypted) {
       // A token entered by hand: used as it is, never refreshed.
       return this.registry.getOauthAccessToken(secret ?? "");
     }
     if (accessTokenIsFresh(tokens, this.clock.now())) {
       return tokens.accessToken;
     }
-    return this.refresh(kind.data, connection, value.secretEncrypted, tokens.refreshToken);
+    return this.refresh(
+      kind.data,
+      connection,
+      value.secretEncrypted,
+      credentialId,
+      tokens.refreshToken
+    );
   }
 
   private async refresh(
     kind: MailOAuthProvider,
     connection: IntegrationConnectionEntity,
     expectedSecretEncrypted: string,
+    credentialId: string,
     refreshToken: string
   ): Promise<string> {
     const { id, tenantId } = connection.toObject();
@@ -107,7 +119,7 @@ export class MailOAuthTokenService {
       );
     }
     const now = this.clock.now();
-    const next = tokensFromGrant(grant, now, refreshToken);
+    const next = tokensFromGrant(grant, now, credentialId, refreshToken);
     const swapped = await this.repository.replaceCredentialsIfUnchanged({
       tenantId,
       id,
@@ -121,14 +133,16 @@ export class MailOAuthTokenService {
     // A reconnect issues a new credential ID, which the caller's mailbox approval does not cover.
     const current = await this.repository.findById(tenantId, id);
     const stored = current?.toObject();
-    const sameCredential =
-      !!stored &&
-      mailOAuthCredentialId(stored.config) === mailOAuthCredentialId(connection.toObject().config);
+    const sameCredential = !!stored && mailOAuthCredentialId(stored.config) === credentialId;
     const currentTokens =
       sameCredential && stored?.status === "active" && stored.secretEncrypted
         ? parseStoredMailOAuthTokens(this.secrets.decrypt(stored.secretEncrypted))
         : null;
-    if (currentTokens && accessTokenIsFresh(currentTokens, now)) {
+    if (
+      currentTokens &&
+      currentTokens.credentialId === credentialId &&
+      accessTokenIsFresh(currentTokens, now)
+    ) {
       return currentTokens.accessToken;
     }
     throw new ConflictError("The mail connection changed during the request; try again", {

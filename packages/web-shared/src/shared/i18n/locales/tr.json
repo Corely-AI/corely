@@ -3466,6 +3466,7 @@
       "disconnect": "Bağlantıyı kes",
       "disconnectConfirm": "Bu hesabın bağlantısı kesilsin mi? Corely kayıtlı belirteçleri siler. Bu hesaptaki posta kutuları, yeniden bağlayıp erişimi gözden geçirene kadar göndermeyi ve eşitlemeyi durdurur.",
       "oauthPrivacy": "Corely {{provider}} belirteçlerini şifreli saklar ve yalnızca e-posta gönderme ve okuma izni ister. Erişimi {{provider}} hesap ayarlarınızdan da iptal edebilirsiniz.",
+      "oauthCompleting": "{{provider}} oturum açma işlemi tamamlanıyor…",
       "oauthResult": {
         "connected": "{{provider}} hesabı bağlandı. Kimse kullanmadan önce posta kutusu erişimini gözden geçirin.",
         "denied": "{{provider}} oturum açma iptal edildi. Hiçbir şey bağlanmadı.",
@@ -3473,6 +3474,7 @@
         "forbidden": "Bu çalışma alanında artık bağlantıları yönetemiyorsunuz; {{provider}} hesabı bağlanmadı.",
         "missing_scope": "{{provider}} onay ekranında Corely'nin e-posta göndermesine ve okumasına izin verin, sonra yeniden bağlayın.",
         "account_mismatch": "Farklı bir hesapla oturum açtınız. Bu bağlantının ait olduğu hesabı yeniden bağlayın veya önce bağlantıyı kesin.",
+        "session_mismatch": "Oturum açmayı başlattığınız aynı tarayıcı sekmesinde, aynı hesapla ve aynı çalışma alanında tamamlayın. Buradan yeniden başlayın.",
         "failed": "{{provider}} bağlanamadı. Yeniden deneyin."
       }
     }

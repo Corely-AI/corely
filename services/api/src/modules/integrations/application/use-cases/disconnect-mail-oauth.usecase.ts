@@ -15,6 +15,7 @@ import {
   type UseCaseError,
 } from "@corely/kernel";
 import {
+  MAIL_OAUTH_CONFIG,
   MailOAuthProviderSchema,
   withoutMailOAuthCredential,
   type DisconnectMailOAuthOutput,
@@ -28,6 +29,8 @@ import {
  * Disconnects a Gmail / Microsoft 365 account: deletes the stored tokens, disables the connection
  * and drops its credential ID, so CRM mailboxes on it stop sending and syncing until the account
  * is connected again and their owners review access. The account address stays for display.
+ * The write is unconditional on purpose: erasure wins over any concurrent refresh or edit, and
+ * those writers compare versions, so they cannot bring the tokens back afterwards.
  */
 @RequireTenant()
 @Injectable()
@@ -66,7 +69,11 @@ export class DisconnectMailOAuthUseCase extends BaseUseCase<
     }
     connection.update({
       status: "disabled",
-      config: withoutMailOAuthCredential(value.config),
+      config: {
+        ...withoutMailOAuthCredential(value.config),
+        // Sign-ins started before now (for example a reconnect already in progress) are refused.
+        [MAIL_OAUTH_CONFIG.disconnectedAt]: new Date().toISOString(),
+      },
       secretEncrypted: null,
     });
     await this.unitOfWork.withinTransaction(async (tx) => {

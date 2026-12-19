@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuditPort, TransactionContext, UnitOfWorkPort } from "@corely/kernel";
 import type { IntegrationConnectionStatus, IntegrationKind } from "@corely/contracts";
 import type { ClockPort } from "../../../shared/ports/clock.port";
-import type { GetEffectivePermissionsUseCase } from "../../identity/public";
 import { IntegrationConnectionEntity } from "../domain/integration-connection.entity";
 import {
   missingMailScopes,
@@ -18,7 +17,10 @@ import {
   MAIL_OAUTH_RECONNECT_REQUIRED,
   MailOAuthTokenService,
 } from "../application/services/mail-oauth-token.service";
-import { CompleteMailOAuthUseCase } from "../application/use-cases/complete-mail-oauth.usecase";
+import {
+  CompleteMailOAuthUseCase,
+  type CompleteMailOAuthResult,
+} from "../application/use-cases/complete-mail-oauth.usecase";
 import { HttpMailOAuthProviderAdapter } from "../infrastructure/oauth/http-mail-oauth-provider.adapter";
 import {
   MAIL_OAUTH_STATE_TTL_MS,
@@ -41,6 +43,14 @@ class InMemoryConnections implements IntegrationConnectionRepositoryPort {
   }
   async update(connection: IntegrationConnectionEntity) {
     await this.create(connection);
+  }
+  async updateIfUnchanged(connection: IntegrationConnectionEntity, expectedUpdatedAt: Date) {
+    const current = this.rows.get(connection.toObject().id);
+    if (!current || current.toObject().updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+      return false;
+    }
+    await this.create(connection);
+    return true;
   }
   async updateWorkspaceStatus() {}
   async replaceCredentialsIfUnchanged(input: {
@@ -82,7 +92,7 @@ class InMemoryConnections implements IntegrationConnectionRepositoryPort {
   }
 }
 
-function setup(options: { now?: Date; mayManage?: boolean } = {}) {
+function setup(options: { now?: Date } = {}) {
   const env = fakeMailOAuthEnv();
   const server = new FakeMailOAuthServer();
   const repository = new InMemoryConnections();
@@ -93,21 +103,11 @@ function setup(options: { now?: Date; mayManage?: boolean } = {}) {
   const uow: UnitOfWorkPort = {
     withinTransaction: async (fn) => fn({} as TransactionContext),
   };
-  const permissions = {
-    execute: vi.fn(async () => ({
-      permissions: {
-        allowAll: false,
-        allowed: options.mayManage === false ? [] : ["settings.integrations.manage"],
-        denied: [],
-      },
-    })),
-  } as unknown as GetEffectivePermissionsUseCase;
   const complete = new CompleteMailOAuthUseCase(
     repository,
     provider,
     state,
     secrets,
-    permissions,
     audit,
     uow,
     clock(options.now)
@@ -127,23 +127,42 @@ function setup(options: { now?: Date; mayManage?: boolean } = {}) {
   return { env, server, repository, secrets, provider, state, audit, complete, tokens, resolver };
 }
 
+/** The value the starting browser keeps, and the binding the start route receives. */
+const PROOF = "synthetic-browser-proof-".padEnd(43, "x");
+const BINDING = createHash("sha256").update(PROOF).digest("base64url");
+
 const flow = {
   kind: "google_gmail" as const,
   tenantId: "tenant-a",
   workspaceId: "workspace-a",
   userId: "user-a",
   connectionId: null,
+  browserBinding: BINDING,
 };
+const caller = { tenantId: "tenant-a", workspaceId: "workspace-a", userId: "user-a" };
 
-/** Runs start → consent → callback against the fake provider. */
+/** Runs start → consent → callback → complete against the fake provider. */
 async function connect(
   t: ReturnType<typeof setup>,
   kind: "google_gmail" | "microsoft_graph_mail" = "google_gmail",
-  connectionId: string | null = null
-) {
-  const issued = t.state.issue({ ...flow, kind, connectionId }, NOW);
+  connectionId: string | null = null,
+  options: { issuedAt?: Date; caller?: typeof caller; proof?: string } = {}
+): Promise<CompleteMailOAuthResult> {
+  const issued = t.state.issue({ ...flow, kind, connectionId }, options.issuedAt ?? NOW);
   const code = t.server.issueCode(issued.codeChallenge);
-  return t.complete.execute({ kind, state: issued.state, code });
+  const callback = t.complete.callback({ kind, state: issued.state, code });
+  if (!("ticket" in callback)) {
+    return callback;
+  }
+  return t.complete.complete(
+    {
+      kind,
+      workspaceId: "workspace-a",
+      ticket: callback.ticket,
+      browserProof: options.proof ?? PROOF,
+    },
+    options.caller ?? caller
+  );
 }
 
 describe("mail OAuth state", () => {
@@ -152,6 +171,7 @@ describe("mail OAuth state", () => {
     const issued = state.issue(flow, NOW);
     const opened = state.open(issued.state, "google_gmail", NOW);
     expect(opened).toMatchObject(flow);
+    expect(opened.issuedAt).toBe(NOW.getTime());
     expect(opened.expiresAt).toBe(NOW.getTime() + MAIL_OAUTH_STATE_TTL_MS);
     expect(createHash("sha256").update(opened.codeVerifier).digest("base64url")).toBe(
       issued.codeChallenge
@@ -296,23 +316,18 @@ describe("mail OAuth callback", () => {
     );
   });
 
-  it("reports denial, forged state, lost permission, missing scopes and wrong accounts", async () => {
+  it("reports denial, forged state, missing scopes and wrong accounts", async () => {
     const t = setup();
     const issued = t.state.issue(flow, NOW);
     expect(
-      await t.complete.execute({
-        kind: "google_gmail",
-        state: issued.state,
-        error: "access_denied",
-      })
+      t.complete.callback({ kind: "google_gmail", state: issued.state, error: "access_denied" })
     ).toEqual({ result: "denied" });
-    expect(await t.complete.execute({ kind: "google_gmail", state: "forged", code: "x" })).toEqual({
+    expect(t.complete.callback({ kind: "google_gmail", state: "forged", code: "x" })).toEqual({
       result: "expired",
     });
     expect(
-      await t.complete.execute({ kind: "microsoft_graph_mail", state: issued.state, code: "x" })
+      t.complete.callback({ kind: "microsoft_graph_mail", state: issued.state, code: "x" })
     ).toEqual({ result: "expired" });
-    expect((await connect(setup({ mayManage: false }))).result).toBe("forbidden");
 
     const narrow = setup();
     narrow.server.grantedScopes = "openid https://www.googleapis.com/auth/gmail.send";
@@ -327,6 +342,83 @@ describe("mail OAuth callback", () => {
     t.server.address = "someone-else@example.test";
     expect((await connect(t, "google_gmail", first.connectionId!)).result).toBe("account_mismatch");
     expect(t.repository.rows.size).toBe(1);
+  });
+
+  it("hands the browser a sealed ticket, never the authorization code", () => {
+    const t = setup();
+    const issued = t.state.issue(flow, NOW);
+    const callback = t.complete.callback({
+      kind: "google_gmail",
+      state: issued.state,
+      code: "synthetic-code-visible",
+    });
+    expect("ticket" in callback && callback.ticket).toBeTruthy();
+    const ticket = "ticket" in callback ? callback.ticket : "";
+    expect(Buffer.from(ticket, "base64url").toString("latin1")).not.toContain("synthetic-code");
+    expect(t.state.openTicket(ticket, "google_gmail", NOW).code).toBe("synthetic-code-visible");
+    expect(() => t.state.openTicket(ticket, "microsoft_graph_mail", NOW)).toThrow(
+      MailOAuthStateError
+    );
+    expect(() => t.state.open(ticket, "google_gmail", NOW)).toThrow(MailOAuthStateError);
+  });
+
+  it("completes only for the user, workspace and browser that started the sign-in", async () => {
+    for (const options of [
+      { proof: "another-browser-proof".padEnd(43, "y") },
+      { caller: { ...caller, userId: "user-b" } },
+      { caller: { ...caller, workspaceId: "workspace-b" } },
+      { caller: { ...caller, tenantId: "tenant-b" } },
+    ]) {
+      const t = setup();
+      expect((await connect(t, "google_gmail", null, options)).result).toBe("session_mismatch");
+      // The code was never exchanged, so a forwarded consent link stores nothing.
+      expect(t.server.requests).toHaveLength(0);
+      expect(t.repository.rows.size).toBe(0);
+    }
+  });
+
+  it("refuses a sign-in started before the account was disconnected", async () => {
+    const t = setup();
+    const first = await connect(t);
+    const row = t.repository.rows.get(first.connectionId!)!;
+    row.update({
+      status: "disabled",
+      secretEncrypted: null,
+      config: { ...row.toObject().config, oauthDisconnectedAt: NOW.toISOString() },
+    });
+    const earlier = new Date(NOW.getTime() - 60_000);
+    expect(
+      (await connect(t, "google_gmail", first.connectionId!, { issuedAt: earlier })).result
+    ).toBe("expired");
+    expect(t.repository.rows.get(first.connectionId!)!.toObject().status).toBe("disabled");
+    // A sign-in started after the disconnect reconnects the same connection.
+    const later = new Date(NOW.getTime() + 1);
+    const again = await connect(t, "google_gmail", null, { issuedAt: later });
+    expect(again).toMatchObject({ result: "connected", connectionId: first.connectionId });
+    expect(t.repository.rows.get(first.connectionId!)!.toObject().config).not.toHaveProperty(
+      "oauthDisconnectedAt"
+    );
+  });
+
+  it("does not overwrite a connection changed while the sign-in was being stored", async () => {
+    const t = setup();
+    const first = await connect(t);
+    const repository = t.repository;
+    const original = repository.list.bind(repository);
+    // A disconnect commits between reading the target and writing it.
+    repository.list = async (...args) => {
+      const rows = await original(...args);
+      repository.rows
+        .get(first.connectionId!)!
+        .update({ status: "disabled", secretEncrypted: null });
+      return rows;
+    };
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    expect((await connect(t)).result).toBe("failed");
+    expect(repository.rows.get(first.connectionId!)!.toObject()).toMatchObject({
+      status: "disabled",
+      secretEncrypted: null,
+    });
   });
 
   it("reconnecting the same account updates its connection with a new credential", async () => {
@@ -451,6 +543,34 @@ describe("mail OAuth token refresh", () => {
     expect(loser).toBe(winner);
   });
 
+  it("never refreshes a hand-entered secret, even one shaped like stored tokens", async () => {
+    const t = setup();
+    const bundle = serializeMailOAuthTokens({
+      type: "oauth2",
+      credentialId: "credential-forged",
+      accessToken: "synthetic-manual-access",
+      refreshToken: "synthetic-manual-refresh",
+      expiresAt: "2020-01-01T00:00:00.000Z",
+      scopes: [],
+    });
+    for (const config of [{}, { oauthCredentialId: "credential-other" }]) {
+      const entity = new IntegrationConnectionEntity({
+        id: "manual-bundle",
+        tenantId: "tenant-a",
+        workspaceId: "workspace-a",
+        kind: "google_gmail",
+        authMethod: "oauth2",
+        status: "active",
+        config,
+        secretEncrypted: t.secrets.encrypt(bundle),
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      expect(await t.tokens.accessToken(entity, bundle)).toBe("synthetic-manual-access");
+    }
+    expect(t.server.requests).toHaveLength(0);
+  });
+
   it("uses a hand-entered token as it is", async () => {
     const t = setup();
     const entity = new IntegrationConnectionEntity({
@@ -496,6 +616,7 @@ describe("connection fingerprint", () => {
     const t = setup();
     const tokens = serializeMailOAuthTokens({
       type: "oauth2",
+      credentialId: "credential-1",
       accessToken: "a",
       refreshToken: "r",
       expiresAt: NOW.toISOString(),

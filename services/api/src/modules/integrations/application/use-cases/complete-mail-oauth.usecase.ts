@@ -1,17 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import {
   MAIL_OAUTH_CONFIG,
   mailOAuthAccountAddress,
+  type CompleteMailOAuthInput,
   type MailOAuthProvider,
   type MailOAuthResult,
 } from "@corely/contracts";
-import { GetEffectivePermissionsUseCase } from "../../../identity/public";
-import {
-  computeEffectivePermissionSet,
-  hasPermission,
-} from "../../../../shared/permissions/effective-permissions";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 import {
@@ -34,7 +30,7 @@ import {
 } from "../ports/mail-oauth.port";
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
 
-export interface CompleteMailOAuthInput {
+export interface MailOAuthCallbackInput {
   kind: MailOAuthProvider;
   state?: string;
   code?: string;
@@ -42,17 +38,36 @@ export interface CompleteMailOAuthInput {
   error?: string;
 }
 
-export interface CompleteMailOAuthOutput {
+/** Either a final result, or a sealed ticket the browser hands to the complete route. */
+export type MailOAuthCallbackOutput = { result: MailOAuthResult } | { ticket: string };
+
+export type CompleteMailOAuthCommand = CompleteMailOAuthInput & { kind: MailOAuthProvider };
+
+/** The signed-in caller of the complete route (authenticated, with permission to manage). */
+export interface CompleteMailOAuthCaller {
+  tenantId?: string;
+  workspaceId?: string | null;
+  userId?: string;
+}
+
+export interface CompleteMailOAuthResult {
   result: MailOAuthResult;
   connectionId?: string;
 }
 
-const MANAGE_PERMISSION = "settings.integrations.manage";
+class ConnectionChangedError extends Error {}
 
 /**
- * Handles the provider redirect. The request carries no session: tenant, workspace and user come
- * only from the sealed state, and the user's permission to manage connections is checked again
- * before anything is stored. Expected failures return a result code; nothing here throws them.
+ * Finishes connecting a Gmail / Microsoft 365 account in two steps:
+ *
+ * 1. `callback` handles the provider redirect. It carries no session, so it only checks the sealed
+ *    state and seals the authorization code into a short-lived ticket for the browser.
+ * 2. `complete` runs on the Backoffice's authenticated request. It exchanges the code only when the
+ *    caller is the user who started the flow, in the same tenant and workspace, from the same
+ *    browser (it presents the value whose hash the state carries). A consent link forwarded to
+ *    someone else therefore cannot store their mailbox in the starter's workspace.
+ *
+ * Expected failures return a result code; nothing here throws them.
  */
 @Injectable()
 export class CompleteMailOAuthUseCase {
@@ -64,16 +79,16 @@ export class CompleteMailOAuthUseCase {
     @Inject(MAIL_OAUTH_PROVIDER_PORT) private readonly provider: MailOAuthProviderPort,
     @Inject(MAIL_OAUTH_STATE_PORT) private readonly state: MailOAuthStatePort,
     private readonly secrets: IntegrationSecretsService,
-    private readonly permissions: GetEffectivePermissionsUseCase,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  async execute(input: CompleteMailOAuthInput): Promise<CompleteMailOAuthOutput> {
-    let flow: MailOAuthStatePayload;
+  callback(input: MailOAuthCallbackInput): MailOAuthCallbackOutput {
+    const now = this.clock.now();
+    const state = input.state ?? "";
     try {
-      flow = this.state.open(input.state ?? "", input.kind, this.clock.now());
+      this.state.open(state, input.kind, now);
     } catch (error) {
       if (error instanceof MailOAuthStateError) {
         return { result: "expired" };
@@ -86,15 +101,35 @@ export class CompleteMailOAuthUseCase {
     if (!input.code || input.code.length > 4096) {
       return { result: "failed" };
     }
-    if (!(await this.mayManage(flow))) {
-      return { result: "forbidden" };
+    return { ticket: this.state.sealTicket({ state, code: input.code }, input.kind, now) };
+  }
+
+  async complete(
+    input: CompleteMailOAuthCommand,
+    caller: CompleteMailOAuthCaller
+  ): Promise<CompleteMailOAuthResult> {
+    let flow: MailOAuthStatePayload;
+    let code: string;
+    try {
+      const now = this.clock.now();
+      const ticket = this.state.openTicket(input.ticket, input.kind, now);
+      flow = this.state.open(ticket.state, input.kind, now);
+      code = ticket.code;
+    } catch (error) {
+      if (error instanceof MailOAuthStateError) {
+        return { result: "expired" };
+      }
+      throw error;
+    }
+    if (!this.sameSession(flow, input, caller)) {
+      return { result: "session_mismatch" };
     }
 
     let grant: MailOAuthTokenGrant;
     let address: string;
     try {
       grant = await this.provider.exchangeCode(input.kind, {
-        code: input.code,
+        code,
         codeVerifier: flow.codeVerifier,
       });
       if (missingMailScopes(input.kind, grant.scopes).length > 0) {
@@ -119,19 +154,30 @@ export class CompleteMailOAuthUseCase {
     if (target === "mismatch") {
       return { result: "account_mismatch" };
     }
+    if (target && this.retiredBy(target, flow)) {
+      // The account was disconnected after this sign-in started: the disconnect stands.
+      return { result: "expired" };
+    }
 
     const now = this.clock.now();
+    // A new sign-in is a new credential: mailbox owners review access again.
+    const credentialId = randomUUID();
     const secretEncrypted = this.secrets.encrypt(
-      serializeMailOAuthTokens(tokensFromGrant(grant, now))
+      serializeMailOAuthTokens(tokensFromGrant(grant, now, credentialId))
+    );
+    const previous = Object.fromEntries(
+      Object.entries(target?.toObject().config ?? {}).filter(
+        ([key]) => key !== MAIL_OAUTH_CONFIG.disconnectedAt
+      )
     );
     const config: Record<string, unknown> = {
-      ...(target?.toObject().config ?? {}),
+      ...previous,
       [MAIL_OAUTH_CONFIG.accountAddress]: address,
-      // A new sign-in is a new credential: mailbox owners review access again.
-      [MAIL_OAUTH_CONFIG.credentialId]: randomUUID(),
+      [MAIL_OAUTH_CONFIG.credentialId]: credentialId,
       [MAIL_OAUTH_CONFIG.connectedAt]: now.toISOString(),
       [MAIL_OAUTH_CONFIG.scopes]: grant.scopes,
     };
+    const readVersion = target?.toObject().updatedAt;
     const connection =
       target ??
       new IntegrationConnectionEntity({
@@ -151,49 +197,64 @@ export class CompleteMailOAuthUseCase {
       connection.update({ status: "active", config, secretEncrypted });
     }
 
-    await this.uow.withinTransaction(async (tx) => {
-      if (target) {
-        await this.repository.update(connection, tx);
-      } else {
-        await this.repository.create(connection, tx);
-      }
-      await this.audit.log(
-        {
-          tenantId: flow.tenantId,
-          userId: flow.userId,
-          action: "integrations.mail_oauth.connected",
-          entityType: "integration.connection",
-          entityId: connection.toObject().id,
-          metadata: {
-            workspaceId: flow.workspaceId,
-            kind: input.kind,
-            accountAddress: address,
-            reconnected: !!target,
+    try {
+      await this.uow.withinTransaction(async (tx) => {
+        if (target && readVersion) {
+          // Only over the version read above: a disconnect or edit committed meanwhile wins.
+          if (!(await this.repository.updateIfUnchanged(connection, readVersion, tx))) {
+            throw new ConnectionChangedError();
+          }
+        } else {
+          await this.repository.create(connection, tx);
+        }
+        await this.audit.log(
+          {
+            tenantId: flow.tenantId,
+            userId: flow.userId,
+            action: "integrations.mail_oauth.connected",
+            entityType: "integration.connection",
+            entityId: connection.toObject().id,
+            metadata: {
+              workspaceId: flow.workspaceId,
+              kind: input.kind,
+              accountAddress: address,
+              reconnected: !!target,
+            },
           },
-        },
-        tx
-      );
-    });
+          tx
+        );
+      });
+    } catch (error) {
+      if (error instanceof ConnectionChangedError) {
+        return { result: "failed" };
+      }
+      throw error;
+    }
     return { result: "connected", connectionId: connection.toObject().id };
   }
 
-  private async mayManage(flow: MailOAuthStatePayload): Promise<boolean> {
-    try {
-      const { permissions } = await this.permissions.execute({
-        tenantId: flow.tenantId,
-        workspaceId: flow.workspaceId,
-        userId: flow.userId,
-      });
-      const effective = computeEffectivePermissionSet([
-        ...(permissions.allowAll ? [{ key: "*", effect: "ALLOW" as const }] : []),
-        ...permissions.allowed.map((key) => ({ key, effect: "ALLOW" as const })),
-        ...permissions.denied.map((key) => ({ key, effect: "DENY" as const })),
-      ]);
-      return hasPermission(effective, MANAGE_PERMISSION);
-    } catch {
-      // Workspace membership or account no longer current.
+  private sameSession(
+    flow: MailOAuthStatePayload,
+    input: CompleteMailOAuthCommand,
+    caller: CompleteMailOAuthCaller
+  ): boolean {
+    if (
+      caller.tenantId !== flow.tenantId ||
+      caller.userId !== flow.userId ||
+      caller.workspaceId !== flow.workspaceId ||
+      input.workspaceId !== flow.workspaceId
+    ) {
       return false;
     }
+    const presented = createHash("sha256").update(input.browserProof).digest();
+    const expected = Buffer.from(flow.browserBinding, "base64url");
+    return expected.length === presented.length && timingSafeEqual(presented, expected);
+  }
+
+  private retiredBy(target: IntegrationConnectionEntity, flow: MailOAuthStatePayload): boolean {
+    const value = target.toObject().config[MAIL_OAUTH_CONFIG.disconnectedAt];
+    const disconnectedAt = typeof value === "string" ? Date.parse(value) : Number.NaN;
+    return Number.isFinite(disconnectedAt) && disconnectedAt >= flow.issuedAt;
   }
 
   /** The connection to update: the one being reconnected, else one for the same account. */

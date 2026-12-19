@@ -3471,6 +3471,7 @@
       "disconnect": "Scollega",
       "disconnectConfirm": "Scollegare questo account? Corely elimina i token salvati. Le caselle che lo usano smettono di inviare e sincronizzare finché non lo ricolleghi e verifichi l'accesso.",
       "oauthPrivacy": "Corely conserva i token {{provider}} cifrati e chiede solo di inviare e leggere email. Puoi anche revocare l'accesso nelle impostazioni del tuo account {{provider}}.",
+      "oauthCompleting": "Completamento dell'accesso a {{provider}}…",
       "oauthResult": {
         "connected": "Account {{provider}} collegato. Verifica l'accesso alla casella prima che qualcuno la usi.",
         "denied": "L'accesso a {{provider}} è stato annullato. Non è stato collegato nulla.",
@@ -3478,6 +3479,7 @@
         "forbidden": "Non puoi più gestire le connessioni in questo spazio di lavoro, quindi l'account {{provider}} non è stato collegato.",
         "missing_scope": "Consenti a Corely di inviare e leggere email nella schermata di consenso di {{provider}}, poi ricollega.",
         "account_mismatch": "Hai effettuato l'accesso con un altro account. Ricollega l'account a cui appartiene questa connessione o scollegala prima.",
+        "session_mismatch": "Completa l'accesso nella stessa scheda del browser, con lo stesso account e nello stesso workspace in cui è iniziato. Ricomincia da qui.",
         "failed": "Impossibile collegare {{provider}}. Riprova."
       }
     }

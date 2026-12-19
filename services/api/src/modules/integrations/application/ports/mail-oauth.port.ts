@@ -25,19 +25,36 @@ export interface MailOAuthStatePayload {
   userId: string;
   /** Connection to reconnect, or null to match by account address / create. */
   connectionId: string | null;
+  /** SHA-256 (base64url) of the value the starting browser kept; completion must present it. */
+  browserBinding: string;
   codeVerifier: string;
+  /** Issue time, epoch milliseconds. A disconnect after it retires the flow. */
+  issuedAt: number;
   /** Expiry, epoch milliseconds. */
   expiresAt: number;
+}
+
+/** What the callback hands back to the browser: the provider's answer, sealed. */
+export interface MailOAuthTicket {
+  state: string;
+  code: string;
 }
 
 /** Issues and opens tamper-proof, confidential OAuth state that also carries the PKCE verifier. */
 export interface MailOAuthStatePort {
   issue(
-    input: Omit<MailOAuthStatePayload, "codeVerifier" | "expiresAt">,
+    input: Omit<MailOAuthStatePayload, "codeVerifier" | "issuedAt" | "expiresAt">,
     now: Date
   ): { state: string; codeChallenge: string };
   /** Throws MailOAuthStateError when the state is forged, for another provider or expired. */
   open(state: string, kind: MailOAuthProvider, now: Date): MailOAuthStatePayload;
+  /**
+   * Seals the callback's state and authorization code for the trip back through the browser, so
+   * the code is never readable there and only the complete route can use it.
+   */
+  sealTicket(ticket: MailOAuthTicket, kind: MailOAuthProvider, now: Date): string;
+  /** Throws MailOAuthStateError when the ticket is forged, for another provider or expired. */
+  openTicket(ticket: string, kind: MailOAuthProvider, now: Date): MailOAuthTicket;
 }
 
 export class MailOAuthStateError extends Error {

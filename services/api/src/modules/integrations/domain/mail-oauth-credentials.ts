@@ -6,6 +6,11 @@ import type { MailOAuthProvider } from "@corely/contracts";
  */
 export interface MailOAuthTokens {
   type: "oauth2";
+  /**
+   * The sign-in these tokens belong to; equals the connection's `oauthCredentialId`. Only tokens
+   * whose ID matches are ever refreshed, whatever a hand-entered secret looks like.
+   */
+  credentialId: string;
   accessToken: string;
   refreshToken: string;
   /** ISO time the access token expires. */
@@ -82,6 +87,7 @@ export function missingMailScopes(provider: MailOAuthProvider, granted: readonly
 export function tokensFromGrant(
   grant: MailOAuthTokenGrant,
   now: Date,
+  credentialId: string,
   previousRefreshToken?: string
 ): MailOAuthTokens {
   const refreshToken = grant.refreshToken ?? previousRefreshToken;
@@ -94,6 +100,7 @@ export function tokensFromGrant(
       : DEFAULT_ACCESS_TOKEN_SECONDS;
   return {
     type: "oauth2",
+    credentialId,
     accessToken: grant.accessToken,
     refreshToken,
     expiresAt: new Date(now.getTime() + seconds * 1000).toISOString(),
@@ -106,8 +113,9 @@ export function serializeMailOAuthTokens(tokens: MailOAuthTokens): string {
 }
 
 /**
- * Reads tokens written by the OAuth callback. Returns null for other secrets, such as an access
- * token entered by hand, which are used as they are and never refreshed.
+ * Reads tokens written by the sign-in flow. Returns null for other secrets, such as an access
+ * token entered by hand, which are used as they are and never refreshed. The caller must also
+ * check `credentialId` against the connection (see `MailOAuthTokenService`).
  */
 export function parseStoredMailOAuthTokens(secret: string | null): MailOAuthTokens | null {
   if (!secret) {
@@ -125,6 +133,8 @@ export function parseStoredMailOAuthTokens(secret: string | null): MailOAuthToke
   const value = parsed as Record<string, unknown>;
   if (
     value.type !== "oauth2" ||
+    typeof value.credentialId !== "string" ||
+    !value.credentialId ||
     typeof value.accessToken !== "string" ||
     typeof value.refreshToken !== "string" ||
     typeof value.expiresAt !== "string" ||
@@ -135,6 +145,7 @@ export function parseStoredMailOAuthTokens(secret: string | null): MailOAuthToke
   }
   return {
     type: "oauth2",
+    credentialId: value.credentialId,
     accessToken: value.accessToken,
     refreshToken: value.refreshToken,
     expiresAt: value.expiresAt,

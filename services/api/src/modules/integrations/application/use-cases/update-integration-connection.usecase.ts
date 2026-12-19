@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
+  ConflictError,
   NoopLogger,
   NotFoundError,
   RequireTenant,
@@ -24,6 +25,7 @@ import { PlatformMailCredentialsService } from "../../infrastructure/providers/p
 import {
   mailOAuthCredentialId,
   usesPlatformMailCredentials,
+  withServerMailOAuthConfig,
   withoutMailOAuthCredential,
 } from "@corely/contracts";
 
@@ -55,7 +57,10 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
     }
 
     const current = connection.toObject();
-    let config = input.config ?? current.config;
+    // The signed-in account and its credential ID belong to the sign-in flow, not to this route.
+    let config = input.config
+      ? withServerMailOAuthConfig(input.config, current.config)
+      : current.config;
     if (input.secret && mailOAuthCredentialId(config)) {
       // A secret entered by hand is no longer the signed-in credential: drop its ID so the
       // connection fingerprint changes and CRM mailbox owners review access again.
@@ -72,7 +77,7 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
     connection.update({
       displayName: input.displayName,
       status: input.status,
-      config: input.config || config !== current.config ? config : undefined,
+      config: config !== current.config ? config : undefined,
       secretEncrypted: platform
         ? null
         : input.secret
@@ -80,7 +85,13 @@ export class UpdateIntegrationConnectionUseCase extends BaseUseCase<
           : undefined,
     });
 
-    await this.repository.update(connection);
+    // Writes only the version read above: never undoes a concurrent token refresh, disconnect or
+    // sign-in with this older snapshot.
+    if (!(await this.repository.updateIfUnchanged(connection, current.updatedAt))) {
+      throw new ConflictError("The connection changed meanwhile; reload it and try again", {
+        id: input.id,
+      });
+    }
 
     return ok({
       connection: connection.toDto(),

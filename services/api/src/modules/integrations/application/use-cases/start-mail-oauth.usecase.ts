@@ -32,8 +32,9 @@ import {
 export type StartMailOAuthCommand = StartMailOAuthInput & { kind: MailOAuthProvider };
 
 /**
- * Builds the provider consent URL for connecting a Gmail / Microsoft 365 account. The signed
- * state binds the flow to the caller's tenant, workspace and user and carries the PKCE verifier.
+ * Builds the provider consent URL for connecting a Gmail / Microsoft 365 account. The sealed
+ * state binds the flow to the caller's tenant, workspace, user and browser and carries the PKCE
+ * verifier.
  */
 @RequireTenant()
 @Injectable()
@@ -84,6 +85,7 @@ export class StartMailOAuthUseCase extends BaseUseCase<
         workspaceId,
         userId,
         connectionId: input.connectionId ?? null,
+        browserBinding: input.browserBinding,
       },
       this.clock.now()
     );
