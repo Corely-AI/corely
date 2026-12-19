@@ -164,6 +164,9 @@
   font-size: 18px;
   margin-bottom: 10px;
 }
+.growth-content [data-account] {
+  margin-top: 18px;
+}
 .growth-list {
   list-style: none;
   padding: 0;

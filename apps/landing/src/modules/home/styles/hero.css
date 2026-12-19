@@ -87,6 +87,8 @@
   color: var(--ink);
 }
 .hero-actions {
+  flex-wrap: wrap;
+  align-items: center;
   display: flex;
   gap: 11px;
   margin-bottom: 25px;
