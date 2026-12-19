@@ -144,6 +144,7 @@ Backend specific documentation.
 Frontend guidelines and specific docs.
 
 - [CRM marketing page](./tasks/656-crm-website-introduction.md) — route, product screenshots, responsive checks and implementation evidence.
+- [Coaching marketing page](./tasks/773-coaching-landing.md) — `/coaching` route, homepage menu and hero slider, ten languages and evidence.
 - [Corely Office service pages](./tasks/723-corely-office-landing.md) — homepage announcement, Vietnamese/German/English pages, contact mode, SEO and evidence.
 - [Vietnamese shop owner's handbook](./tasks/750-so-tay-chu-tiem.md) — adviser tools, monthly checklist, CMS feed and review evidence.
 
@@ -252,7 +253,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, and CRM CSV imports.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM record commands, and CRM CSV imports.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

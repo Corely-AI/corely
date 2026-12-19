@@ -23,6 +23,7 @@ import { CrmApplication } from "../../application/crm.application";
 import { CrmRecordLinksService } from "../../application/services/crm-record-links.service";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import {
   RbacGuard,
   RequirePermission,
@@ -34,7 +35,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 
 @AllowSurfaces("platform", "crm")
 @Controller("crm")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 export class CrmAiHttpController {
   constructor(

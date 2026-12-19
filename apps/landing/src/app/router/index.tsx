@@ -4,6 +4,7 @@ import { AppShell } from "@/app/AppShell";
 import { FreelancerPage } from "@/modules/freelancer";
 import { CompanyPage } from "@/modules/company";
 import { CrmPage } from "@/modules/crm";
+import { CoachingPage } from "@/modules/coaching";
 import { DevelopersPage } from "@/modules/developers";
 import { PrivacyPage, TermsPage } from "@/modules/legal";
 import { BlogPage, BlogPostPage } from "@/modules/blog";
@@ -58,6 +59,7 @@ export const Router = ({ updatePreferenceCopy }: RouterProps) => (
         <Route path="/freelancer" element={<FreelancerPage />} />
         <Route path="/company" element={<CompanyPage />} />
         <Route path="/crm" element={<CrmPage />} />
+        <Route path="/coaching" element={<CoachingPage />} />
         <Route path="/developers" element={<DevelopersPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

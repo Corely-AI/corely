@@ -20,6 +20,7 @@
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/crm", "destination": "/crm.html" },
+    { "source": "/coaching", "destination": "/coaching.html" },
     { "source": "/office", "destination": "/office.html" },
     { "source": "/vi/corely-office", "destination": "/vi/corely-office.html" },
     { "source": "/vi/so-tay", "destination": "/vi/so-tay.html" },

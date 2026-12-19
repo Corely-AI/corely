@@ -6,6 +6,7 @@ import {
   CrmRecordKindSchema,
 } from "@corely/contracts";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { AllowSurfaces } from "../../../../shared/surface";
@@ -15,7 +16,7 @@ import { CrmExportAccessService } from "../../application/services/crm-export-ac
 import { CrmExportDownloadService } from "../../application/services/crm-export-download.service";
 @AllowSurfaces("platform", "crm")
 @Controller("crm/exports")
-@UseGuards(AuthGuard, RbacGuard, EntitlementGuard)
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
 @RequireApp("crm")
 @RequirePermission("crm.exports.manage", "crm.deals.read")
 export class CrmExportsController {

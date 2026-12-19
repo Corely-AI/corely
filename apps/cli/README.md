@@ -1,6 +1,6 @@
 # Corely CLI
 
-Sign in to a Corely instance, list your workspaces, run CRM CSV imports, and manage scoped agent access.
+Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, and manage scoped agent access.
 
 ## Install
 
@@ -31,6 +31,6 @@ corely workspaces list
 corely --help
 ```
 
-Your instance must have CLI sign-in enabled. See the [Corely CLI guide](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md) for server setup, CRM imports, and agent access.
+Your instance must have CLI sign-in enabled. See the [Corely CLI guide](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md) for server setup, CRM commands, CRM imports, and agent access.
 
 The [source code](https://github.com/Corely-AI/corely/tree/development/apps/cli) is available in the Corely repository. The CLI is licensed under AGPL-3.0-only. The license text ships in `dist/LICENSE`.

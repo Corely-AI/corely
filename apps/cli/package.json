@@ -1,7 +1,7 @@
 {
   "name": "corely-cli",
   "version": "0.1.0",
-  "description": "Command-line client for Corely workspaces and CRM imports",
+  "description": "Command-line client for Corely workspaces and CRM",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
