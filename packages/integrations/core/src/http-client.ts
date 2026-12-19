@@ -7,11 +7,14 @@ export interface HttpClientOptions {
   defaultHeaders?: Record<string, string>;
 }
 
+export type HttpQueryValue = string | number | readonly (string | number)[] | undefined | null;
+
 export interface HttpRequestOptions {
   path: string;
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   headers?: Record<string, string>;
-  query?: Record<string, string | number | undefined | null>;
+  /** An array value is sent as the same parameter repeated once per item. */
+  query?: Record<string, HttpQueryValue>;
   body?: unknown;
   responseType?: "json" | "none";
 }
@@ -93,16 +96,20 @@ export class IntegrationsHttpClient {
     }
   }
 
-  private buildUrl(
-    path: string,
-    query?: Record<string, string | number | undefined | null>
-  ): string {
+  private buildUrl(path: string, query?: Record<string, HttpQueryValue>): string {
     const normalizedPath = path.startsWith("/") ? path : `/${path}`;
     const url = new URL(`${this.baseUrl}${normalizedPath}`);
 
     if (query) {
       for (const [key, value] of Object.entries(query)) {
         if (value === undefined || value === null) {
+          continue;
+        }
+        if (Array.isArray(value)) {
+          url.searchParams.delete(key);
+          for (const item of value) {
+            url.searchParams.append(key, String(item));
+          }
           continue;
         }
         url.searchParams.set(key, String(value));
