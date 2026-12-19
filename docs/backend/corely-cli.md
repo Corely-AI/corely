@@ -159,8 +159,8 @@ corely crm exports download <export-id> --workspace demo-crm --output ./deals.cs
 ```
 
 Each action calls the same API route as Backoffice and uses the signed-in user's current CRM
-permissions, app enablement, and workspace membership. `--data` takes the request body as
-inline JSON, `@path` for a JSON file, or `-` for stdin, in the shape the route's schema in
+permissions, app enablement, and workspace membership. `--data` takes a request body as
+an inline JSON object, `@path` for a JSON file, or `-` for stdin, in the shape the route's schema in
 `packages/contracts/src/crm` expects. The CLI fills record IDs into the path and the selected
 workspace into workspace-scoped routes. When the API rejects a request, the CLI shows the
 API's reason.
@@ -168,11 +168,11 @@ API's reason.
 Some actions are deduplicated by the API: creating deals, activities, and people or companies,
 moving a deal's stage, and every action whose body takes an `idempotencyKey` (meetings, custom
 fields, exports, merges, notes, favorites, pipelines, saved views, board edits, and import
-resume or cancel). For these, the CLI sends one key as both the `X-Idempotency-Key` header and
-the body's `idempotencyKey`. It uses `--idempotency-key`, otherwise the `idempotencyKey` in
+resume or cancel). For these, the CLI sends the `X-Idempotency-Key` header and fills in the
+body's `idempotencyKey` where required. It uses `--idempotency-key`, otherwise the `idempotencyKey` in
 `--data`, otherwise a generated key that it prints to stderr before sending. Rerun with the same
-key if a request fails or its response is lost, and the API applies it once. Passing two
-different keys is an error.
+key and request body if the response is lost. Keys can contain 1–128 letters, digits, or
+`_.:-` characters. Passing two different keys is an error.
 
 Other actions, such as creating leads, accounts, or sequences, logging or sending
 communications, and applying follow-ups, are not deduplicated. The CLI rejects
@@ -185,8 +185,9 @@ retries them. The ingress host must allow requests that long.
 
 Actions that can't be undone or that reach people require `--yes`: sending a communication,
 enrolling in a sequence, logging a deal message, merging or archiving identities, applying
-follow-ups, deleting templates or saved views, removing note attachments, and cancelling
-imports or exports. Downloads (`exports download`, `imports errors`, `notes download`) need
+follow-ups, deleting templates or saved views, removing note attachments, converting leads,
+closing deals, and cancelling meetings, imports, or exports. Downloads
+(`exports download`, `imports errors`, `notes download`) need
 `--output` and never overwrite an existing file.
 
 The API accepts CLI sessions only on CRM controllers that opt in with `CliSessionGuard`. The

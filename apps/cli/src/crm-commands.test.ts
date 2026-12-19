@@ -3,8 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { HttpError } from "@corely/api-client";
+import { HttpError, request } from "@corely/api-client";
 import { crmHelp, crmRoutes, parseCrmCommand, readCrmData, runCrmCommand } from "./crm-commands";
+import { crmApiProblem } from "./errors";
 
 const workspace = "test-workspace";
 type Call = { path: string; options: Record<string, unknown> | undefined };
@@ -115,6 +116,16 @@ test("rejects a --idempotency-key that differs from the key in --data", async ()
   );
 });
 
+test("rejects body retry keys that cannot be sent and reused as header keys", async () => {
+  const { calls, api } = recorder();
+  for (const idempotencyKey of ["", "  ", "key with spaces", 1]) {
+    const options = { workspace, data: JSON.stringify({ idempotencyKey }) };
+    const command = parseCrmCommand(["crm", "deals", "create"], options);
+    await assert.rejects(runCrmCommand(command, options, "ws-1", api), /idempotencyKey in --data/);
+  }
+  assert.equal(calls.length, 0);
+});
+
 test("never retries or keys actions the API does not deduplicate", async (t) => {
   const stderr = quiet(t);
   const command = parseCrmCommand(["crm", "leads", "create"], { workspace, data: '{"name":"A"}' });
@@ -147,7 +158,7 @@ test("reports an unconfirmed outcome instead of a retryable failure for non-dedu
       }),
       (error: Error & { code?: string }) => {
         assert.equal(error.code, "OUTCOME_UNKNOWN");
-        assert.match(error.message, /check before running it again/);
+        assert.match(error.message, /Check whether it was applied before running it again/);
         return true;
       }
     );
@@ -159,6 +170,37 @@ test("reports an unconfirmed outcome instead of a retryable failure for non-dedu
     }),
     HttpError
   );
+});
+
+test("tells users to reuse the original key when a keyed write remains unconfirmed", async () => {
+  const options = { workspace, data: "{}", "idempotency-key": "original-key" };
+  const command = parseCrmCommand(["crm", "deals", "create"], options);
+  await assert.rejects(
+    runCrmCommand(command, options, "ws-1", async () => {
+      throw new HttpError("Bad Gateway", 502);
+    }),
+    {
+      code: "OUTCOME_UNKNOWN",
+      message: /same request and --idempotency-key original-key/,
+    }
+  );
+});
+
+test("reports an unconfirmed write when the HTTP client cannot decode a success response", async (t) => {
+  const fetchMock = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response('{"partial":', { status: 201 })
+  );
+  const options = { workspace, data: '{"name":"Example"}' };
+  const command = parseCrmCommand(["crm", "leads", "create"], options);
+  await assert.rejects(
+    runCrmCommand(command, options, "ws-1", (path, requestOptions) =>
+      request({ url: `https://corely.example/${path}`, ...requestOptions })
+    ),
+    { code: "OUTCOME_UNKNOWN" }
+  );
+  assert.equal(fetchMock.mock.callCount(), 1);
 });
 
 test("gives AI routes a longer timeout and no automatic retry", async () => {
@@ -204,8 +246,40 @@ test("requires --yes for irreversible or outbound actions", () => {
     parseCrmCommand(["crm", "identities", "merge", "a"], { workspace, yes: true, data: "{}" })
   );
   assert.throws(
+    () => parseCrmCommand(["crm", "deals", "mark-won", "d1"], { workspace }),
+    /Pass --yes/
+  );
+  assert.throws(
+    () => parseCrmCommand(["crm", "leads", "convert", "l1"], { workspace }),
+    /Pass --yes/
+  );
+  assert.throws(
     () => parseCrmCommand(["crm", "deals", "get", "d1"], { workspace, yes: true }),
     /--yes is unavailable/
+  );
+});
+
+test("requires confirmation only when the meeting transition cancels the meeting", async () => {
+  const { calls, api } = recorder();
+  const options = {
+    workspace,
+    data: '{"status":"CANCELED","expectedVersion":1}',
+    "idempotency-key": "meeting-transition-1",
+  };
+  const args = ["crm", "calendar", "transition", "meeting-1"];
+  const command = parseCrmCommand(args, options);
+  await assert.rejects(runCrmCommand(command, options, "ws-1", api), /Pass --yes/);
+  assert.equal(calls.length, 0);
+
+  await runCrmCommand(command, { ...options, yes: true }, "ws-1", api);
+  const completion = { ...options, data: '{"status":"COMPLETED","expectedVersion":1}' };
+  await runCrmCommand(parseCrmCommand(args, completion), completion, "ws-1", api);
+  assert.deepEqual(
+    calls.map((call) => call.options?.body),
+    [
+      { status: "CANCELED", expectedVersion: 1, idempotencyKey: "meeting-transition-1" },
+      { status: "COMPLETED", expectedVersion: 1, idempotencyKey: "meeting-transition-1" },
+    ]
   );
 });
 
@@ -257,7 +331,21 @@ test("reads --data inline, from a file, and rejects invalid JSON", async (t) => 
   assert.deepEqual(await readCrmData('{"title":"Inline"}'), { title: "Inline" });
   assert.deepEqual(await readCrmData(`@${file}`), { title: "From file" });
   await assert.rejects(readCrmData("{not json"), /valid JSON/);
+  await assert.rejects(readCrmData(JSON.stringify('{"status":"CANCELED"}')), /JSON object/);
   await assert.rejects(readCrmData(`@${join(directory, "missing.json")}`), /readable, nonempty/);
+});
+
+test("shows field-level API validation errors as terminal-safe text", () => {
+  const error = crmApiProblem(400, {
+    detail: "Validation failed",
+    code: "Common:ValidationFailed",
+    validationErrors: [
+      { members: ["attendees", "0"], message: "\u001b[31mInvalid email\u001b[0m\n" },
+      { members: ["subject"], message: "Required" },
+    ],
+  });
+  assert.equal(error.code, "Common:ValidationFailed");
+  assert.equal(error.message, "attendees.0: Invalid email | subject: Required");
 });
 
 test("downloads binary responses to a new file and never overwrites", async (t) => {

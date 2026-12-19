@@ -24,7 +24,7 @@ export type CrmRoute = {
   /** Synchronous AI work: longer timeout and no automatic retry. */
   slow?: true;
   /** Irreversible or outbound action: requires --yes. */
-  confirm?: true;
+  confirm?: true | ((body: Record<string, unknown>) => boolean);
   /** Binary response: requires --output. */
   download?: true;
   /** Accepts --query key=value pairs. */
@@ -96,7 +96,7 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
       "DELETE",
       "workspaces/:workspaceId/channel-templates/:id",
       "Delete a channel template",
-      { body: "optional", confirm: true }
+      { body: undefined, confirm: true }
     ),
   },
   channels: {
@@ -129,9 +129,15 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     list: get("calendar", "List meetings (--query from=... --query to=...)", true),
     create: send("POST", "calendar", "Schedule a meeting", { idempotency: "body" }),
     update: send("PUT", "calendar/:id", "Update a meeting", { idempotency: "body" }),
-    transition: send("POST", "calendar/:id/transition", "Complete or cancel a meeting", {
-      idempotency: "body",
-    }),
+    transition: send(
+      "POST",
+      "calendar/:id/transition",
+      "Complete a meeting or cancel it with --yes",
+      {
+        idempotency: "body",
+        confirm: (body) => body.status === "CANCELED",
+      }
+    ),
   },
   "custom-fields": {
     get: get("custom-fields/:type/:id", "Show custom field values for a record"),
@@ -252,8 +258,14 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     "move-stage": send("POST", "deals/:id/move-stage", "Move a deal to another stage", {
       idempotency: "header",
     }),
-    "mark-won": send("POST", "deals/:id/mark-won", "Mark a deal won", { body: "optional" }),
-    "mark-lost": send("POST", "deals/:id/mark-lost", "Mark a deal lost", { body: "optional" }),
+    "mark-won": send("POST", "deals/:id/mark-won", "Mark a deal won", {
+      body: "optional",
+      confirm: true,
+    }),
+    "mark-lost": send("POST", "deals/:id/mark-lost", "Mark a deal lost", {
+      body: "optional",
+      confirm: true,
+    }),
     reorder: send("POST", "deals/:id/reorder", "Reorder a deal on the board", {
       idempotency: "body",
     }),
@@ -270,12 +282,19 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     create: send("POST", "leads", "Create a lead"),
     convert: send("POST", "leads/:id/convert", "Convert a lead and create a deal", {
       body: "optional",
+      confirm: true,
     }),
+    "convert-with-deal": send(
+      "POST",
+      "leads/:id/convert-with-deal",
+      "Convert a lead and create a deal",
+      { body: "optional", confirm: true }
+    ),
     "convert-without-deal": send(
       "POST",
       "leads/:id/convert-without-deal",
       "Convert a lead without a deal",
-      { body: "optional" }
+      { body: "optional", confirm: true }
     ),
   },
   sequences: {
@@ -332,7 +351,8 @@ export function crmHelp() {
         route.body === "required" ? "--data <json>" : route.body ? "[--data <json>]" : "",
         route.query ? "[--query k=v]" : "",
         route.download ? "--output <file>" : "",
-        route.confirm ? "--yes" : "",
+        route.idempotency ? "[--idempotency-key <key>]" : "",
+        route.confirm === true ? "--yes" : route.confirm ? "[--yes]" : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -401,8 +421,8 @@ export function parseCrmCommand(positionals: string[], options: CrmOptions): Par
       return usage("--idempotency-key must be 1-128 letters, digits, or _.:- characters.");
     }
   }
-  if (route.confirm && !options.yes) {
-    return usage(`crm ${resource} ${action} cannot be undone or reaches people. Pass --yes.`);
+  if (route.confirm === true && !options.yes) {
+    return confirmationRequired(resource, action);
   }
   if (options.yes && !route.confirm) {
     return usage(`--yes is unavailable for crm ${resource} ${action}.`);
@@ -437,18 +457,23 @@ async function readDataFile(path: string) {
 }
 
 /** `--data -` reads stdin, `--data @file` reads a file, anything else is inline JSON. */
-export async function readCrmData(value: string): Promise<unknown> {
+export async function readCrmData(value: string): Promise<Record<string, unknown>> {
   const text =
     value === "-"
       ? await readStdin()
       : value.startsWith("@")
         ? await readDataFile(value.slice(1))
         : value;
+  let data: unknown;
   try {
-    return JSON.parse(text) as unknown;
+    data = JSON.parse(text);
   } catch {
     return usage("--data must be valid JSON.");
   }
+  if (!isPlainObject(data)) {
+    return usage("--data must be a JSON object.");
+  }
+  return data;
 }
 
 function buildQuery(pairs: string[] | undefined) {
@@ -474,10 +499,17 @@ export const slowRouteTimeoutMs = 60_000;
 
 /** A failure after which the server may or may not have applied the request. */
 function outcomeUnknown(error: unknown) {
-  if (!(error instanceof HttpError)) {
-    return false;
-  }
-  return error.status === null || error.status === 408 || error.status >= 500;
+  // The client can surface a response-body read or parse failure directly after a 2xx.
+  return (
+    !(error instanceof HttpError) ||
+    error.status === null ||
+    error.status === 408 ||
+    error.status >= 500
+  );
+}
+
+function confirmationRequired(resource: string, action: string): never {
+  return usage(`crm ${resource} ${action} requires confirmation. Pass --yes.`);
 }
 
 export async function runCrmCommand(
@@ -511,50 +543,51 @@ export async function runCrmCommand(
     return { result: await api(path, route.slow ? timing : undefined) };
   }
 
-  let body: unknown = options.data === undefined ? {} : await readCrmData(options.data);
+  let body = options.data === undefined ? {} : await readCrmData(options.data);
+  if (typeof route.confirm === "function" && route.confirm(body) && !options.yes) {
+    return confirmationRequired(resource, action);
+  }
 
-  if (!route.idempotency) {
-    // The API does not deduplicate this action, so send no key: the client then never
-    // retries it, and a lost response is reported instead of repeated.
-    try {
-      const result = await api(path, {
-        method: route.method,
-        ...(route.body ? { body } : {}),
-        ...timing,
-        retry: { maxAttempts: 1 },
-      });
-      return { result: result ?? null };
-    } catch (error) {
-      if (outcomeUnknown(error)) {
-        throw new CliError(
-          "OUTCOME_UNKNOWN",
-          `Corely did not confirm crm ${resource} ${action}. It may have been applied: check before running it again.`
-        );
-      }
-      throw error;
+  let key: string | undefined;
+  if (route.idempotency) {
+    const bodyKey = body.idempotencyKey;
+    if (
+      bodyKey !== undefined &&
+      (typeof bodyKey !== "string" || !idempotencyKeyPattern.test(bodyKey))
+    ) {
+      return usage("idempotencyKey in --data must be 1-128 letters, digits, or _.:- characters.");
+    }
+    const flagKey = options["idempotency-key"];
+    if (flagKey !== undefined && bodyKey !== undefined && flagKey !== bodyKey) {
+      return usage("--idempotency-key differs from the idempotencyKey in --data. Use one key.");
+    }
+    key = flagKey ?? bodyKey ?? randomUUID();
+    if (flagKey === undefined && bodyKey === undefined) {
+      process.stderr.write(`Retry key: --idempotency-key ${key}\n`);
+    }
+    if (route.idempotency === "body" && bodyKey === undefined) {
+      body = { ...body, idempotencyKey: key };
     }
   }
 
-  const bodyKey =
-    isPlainObject(body) && typeof body.idempotencyKey === "string"
-      ? body.idempotencyKey
-      : undefined;
-  const flagKey = options["idempotency-key"];
-  if (flagKey !== undefined && bodyKey !== undefined && flagKey !== bodyKey) {
-    return usage("--idempotency-key differs from the idempotencyKey in --data. Use one key.");
+  try {
+    const result = await api(path, {
+      method: route.method,
+      ...(route.body ? { body } : {}),
+      ...(key ? { idempotencyKey: key } : { retry: { maxAttempts: 1 } }),
+      ...timing,
+    });
+    return { result: result ?? null };
+  } catch (error) {
+    if (!outcomeUnknown(error)) {
+      throw error;
+    }
+    const recovery = key
+      ? `Retry with the same request and --idempotency-key ${key}.`
+      : "Check whether it was applied before running it again.";
+    throw new CliError(
+      "OUTCOME_UNKNOWN",
+      `Corely did not confirm crm ${resource} ${action}. ${recovery}`
+    );
   }
-  // The header and the body must carry the same key: some routes read one, some the other.
-  const key = flagKey ?? bodyKey ?? randomUUID();
-  if (flagKey === undefined && bodyKey === undefined) {
-    process.stderr.write(`Retry key: --idempotency-key ${key}\n`);
-  }
-  if (route.idempotency === "body" && isPlainObject(body) && body.idempotencyKey === undefined) {
-    body = { ...body, idempotencyKey: key };
-  }
-  const result = await api(path, {
-    method: route.method,
-    ...(route.body ? { body } : {}),
-    idempotencyKey: key,
-  });
-  return { result: result ?? null };
 }

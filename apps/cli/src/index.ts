@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { parseArgs, stripVTControlCharacters } from "node:util";
+import { parseArgs } from "node:util";
 import { HttpError, request } from "@corely/api-client";
 import {
   CliSsoAccountSchema,
@@ -12,7 +12,15 @@ import { runAgentCommand } from "./agent-commands";
 import { authorizeInBrowser } from "./browser-login";
 import { crmHelp, parseCrmCommand, runCrmCommand } from "./crm-commands";
 import { parseCrmImportCommand, runCrmImportCommand } from "./crm-import-commands";
-import { CliError } from "./errors";
+import { CliError, crmApiProblem, terminalLabel } from "./errors";
+
+const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
+  corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
+  corely crm imports list
+  corely crm imports preview <id> [--mapping <json-file>]
+  corely crm imports status <id>
+  corely crm imports rows <id> [--offset <n>]
+  corely crm imports apply <id> --preview-version <n> --yes`;
 
 const help = `Corely CLI
 
@@ -22,13 +30,7 @@ Commands
   corely workspaces list [--json]
   corely whoami [--workspace <id-or-slug>] [--json]
 
-CRM import (each command requires --workspace <id-or-slug> and supports --json)
-  corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
-  corely crm imports list
-  corely crm imports preview <id> [--mapping <json-file>]
-  corely crm imports status <id>
-  corely crm imports rows <id> [--offset <n>]
-  corely crm imports apply <id> --preview-version <n> --yes
+${crmImportHelp}
 
 CRM records (each command requires --workspace <id-or-slug> and supports --json)
   corely crm <resource> <action> [<id>...] [--data <json | @file | ->] [--query key=value]
@@ -132,10 +134,6 @@ async function credentialEntry(account: string, service = "Corely CLI") {
   }
 }
 
-function terminalLabel(value: string): string {
-  return stripVTControlCharacters(value).replace(/\s+/g, " ").trim();
-}
-
 function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
   if (target) {
     const matches = workspaces.filter(
@@ -163,6 +161,7 @@ function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
+let commandGroup: string | undefined;
 
 function emit(data: unknown, display: string) {
   process.stdout.write(`${json ? JSON.stringify({ ok: true, data }) : display}\n`);
@@ -196,13 +195,14 @@ async function run() {
       "idempotency-key": { type: "string" },
     },
   });
+  commandGroup = positionals[0];
   const command = positionals.join(" ");
   if (values.version) {
     emit({ version: metadata.version }, metadata.version);
     return;
   }
   if (positionals[0] === "crm" && (values.help || positionals.length === 1)) {
-    const text = `Corely CLI CRM commands\n\n${crmHelp()}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
+    const text = `Corely CLI CRM commands\n\n${crmHelp()}\n\n${crmImportHelp}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
     emit({ help: text }, text);
     return;
   }
@@ -351,30 +351,6 @@ Tenant ${workspace.tenantId}`
   );
 }
 
-/** Turns an API problem-details body into a short, terminal-safe error. */
-function apiProblem(status: number, body: unknown) {
-  const problem =
-    typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
-  const text = [problem.detail, problem.message, problem.title].find(
-    (value): value is string => typeof value === "string" && value.trim() !== ""
-  );
-  const code =
-    typeof problem.code === "string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(problem.code)
-      ? problem.code
-      : status === 404
-        ? "NOT_FOUND"
-        : status === 409
-          ? "CONFLICT"
-          : "INVALID_REQUEST";
-  const fallback =
-    status === 404
-      ? "Corely could not find that record."
-      : status === 409
-        ? "The record changed or the request conflicts with its state. Fetch it and retry."
-        : "Corely rejected the request. Check the --data fields against the API schema.";
-  return new CliError(code, text ? terminalLabel(text).slice(0, 300) : fallback);
-}
-
 try {
   await run();
 } catch (error) {
@@ -382,7 +358,7 @@ try {
   if (error instanceof HttpError) {
     failure =
       error.status === 401
-        ? ["capabilities", "operations"].includes(args.find((arg) => !arg.startsWith("-")) ?? "")
+        ? commandGroup === "capabilities" || commandGroup === "operations"
           ? new CliError(
               "AGENT_ACCESS_REQUIRED",
               "The agent grant is unavailable. Ask your workspace manager to verify access."
@@ -390,9 +366,9 @@ try {
           : new CliError("AUTH_REQUIRED", "Sign-in expired. Run corely auth login again.")
         : error.status === 403
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
-          : args[0] === "crm" && [400, 404, 409, 422].includes(error.status ?? 0)
-            ? apiProblem(error.status ?? 0, error.body)
-            : args[0] === "crm" && [502, 503, 504].includes(error.status ?? 0)
+          : commandGroup === "crm" && [400, 404, 409, 422].includes(error.status ?? 0)
+            ? crmApiProblem(error.status ?? 0, error.body)
+            : commandGroup === "crm" && [502, 503, 504].includes(error.status ?? 0)
               ? new CliError(
                   "UPSTREAM_UNAVAILABLE",
                   "Corely did not answer in time. Try again in a moment."
