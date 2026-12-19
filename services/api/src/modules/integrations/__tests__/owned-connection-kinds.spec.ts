@@ -10,6 +10,7 @@ import { UpdateIntegrationConnectionUseCase } from "../application/use-cases/upd
 import type { IntegrationConnectionRepositoryPort } from "../application/ports/integration-connection-repository.port";
 import { IntegrationConnectionEntity } from "../domain/integration-connection.entity";
 import { IntegrationSecretsService } from "../infrastructure/secrets/integration-secrets.service";
+import { PlatformMailCredentialsService } from "../infrastructure/providers/platform-mail-credentials.service";
 
 // Clockify connections are written only by Time sources (permission + audit); the generic
 // Integrations endpoints must not create or change them.
@@ -20,6 +21,9 @@ const ctx = {
 } as UseCaseContext;
 const secrets = new IntegrationSecretsService({
   INTEGRATIONS_SECRET_KEY: "synthetic-integration-key",
+} as unknown as EnvService);
+const platformMail = new PlatformMailCredentialsService({
+  EMAIL_PROVIDER: "resend",
 } as unknown as EnvService);
 
 function repository(existing: IntegrationConnectionEntity | null) {
@@ -51,7 +55,11 @@ const clockify = () =>
 describe("generic Integrations writes for owned kinds", () => {
   it("rejects creating a Clockify connection", async () => {
     const repo = repository(null);
-    const result = await new CreateIntegrationConnectionUseCase(repo, secrets).execute(
+    const result = await new CreateIntegrationConnectionUseCase(
+      repo,
+      secrets,
+      platformMail
+    ).execute(
       CreateIntegrationConnectionInputSchema.parse({
         workspaceId: "workspace-a",
         kind: "clockify",
@@ -71,7 +79,7 @@ describe("generic Integrations writes for owned kinds", () => {
   it("rejects updating a Clockify connection", async () => {
     const repo = repository(clockify());
     await expect(
-      new UpdateIntegrationConnectionUseCase(repo, secrets).execute(
+      new UpdateIntegrationConnectionUseCase(repo, secrets, platformMail).execute(
         UpdateIntegrationConnectionInputSchema.parse({ id: "conn-1", secret: "other-key-456" }),
         ctx
       )
