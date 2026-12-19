@@ -9,6 +9,7 @@ export default defineConfig({
     include: [
       "src/session/**/*.spec.ts",
       "src/session/**/*.spec.tsx",
+      "src/shared/components/Chat.spec.tsx",
       "src/layout/**/*.spec.ts",
       "src/layout/**/*.spec.tsx",
       "src/shared/custom-attributes/**/*.spec.tsx",

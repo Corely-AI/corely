@@ -6,8 +6,8 @@ packages:
   - packages/tooling/*
 
 catalog:
-  "@ai-sdk/anthropic": ^3.0.2
-  "@ai-sdk/openai": ^3.0.2
+  "@ai-sdk/anthropic": ^4.0.125
+  "@ai-sdk/openai": ^4.0.141
   "@ai-sdk/react": ^4.0.40
   "@ai-sdk/ui-utils": ^1.2.11
   "@eslint/js": ^9.32.0

@@ -1955,6 +1955,7 @@
     "quoteForParty": "Für {{party}}"
   },
   "assistant": {
+    "replyFailed": "Der Assistent konnte keine Antwort geben. Versuchen Sie es erneut oder wenden Sie sich bei anhaltenden Problemen an die Administration Ihres Arbeitsbereichs.",
     "title": "Assistent",
     "subtitle": "Fragen Sie alles, extrahieren Sie Belege, erstellen Sie Rechnungen oder fordern Sie Zusammenfassungen an.",
     "placeholder": "Alles fragen, Belege extrahieren, Rechnungen entwerfen oder schnelle Zusammenfassungen anfordern.",
