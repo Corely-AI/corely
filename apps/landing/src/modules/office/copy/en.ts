@@ -327,6 +327,7 @@ export const enMonthly: MonthlyOfficeCopy = {
     intro: "For one small shop with a small amount of paperwork. We agree on the volume upfront.",
     items: [
       "Check receipts and record the money in and out we agreed to cover.",
+      "Help with your cash book (Kassenbuch) for the cash receipts and expenses we agree to cover.",
       "Tell you in Vietnamese if paperwork is missing.",
       "Prepare a German summary each month for you to approve.",
     ],
@@ -373,9 +374,9 @@ export const enMonthly: MonthlyOfficeCopy = {
         ],
       },
       {
-        question: "What if my shop takes cash?",
+        question: "How does Corely help with the cash book (Kassenbuch)?",
         answer: [
-          "Keep a daily record of cash coming in and going out. This is your cash book (Kassenbuch). We’ll explain how to share it under the agreed plan.",
+          "Use the cash book to record cash in and out each day and keep the receipts with the entries. At closing, compare the recorded balance with the cash you count. We’ll agree which parts Corely will help you with.",
         ],
       },
       {

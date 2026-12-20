@@ -331,6 +331,7 @@ export const deMonthly: MonthlyOfficeCopy = {
     intro: "Für ein kleines Geschäft mit wenigen Belegen. Den Umfang vereinbaren wir vorher.",
     items: [
       "Wir prüfen die Belege und erfassen die vereinbarten Einnahmen und Ausgaben.",
+      "Wir helfen Ihnen beim Kassenbuch für die vereinbarten Bargeldeinnahmen und -ausgaben.",
       "Wir sagen Ihnen auf Vietnamesisch, welche Belege fehlen.",
       "Wir bereiten jeden Monat eine deutsche Übersicht vor, die Sie freigeben.",
     ],
@@ -378,9 +379,9 @@ export const deMonthly: MonthlyOfficeCopy = {
         ],
       },
       {
-        question: "Wie gehe ich mit Bargeld im Geschäft um?",
+        question: "Wie hilft Corely beim Kassenbuch?",
         answer: [
-          "Halten Sie jeden Tag fest, wie viel Bargeld Sie einnehmen und ausgeben. Das ist Ihr Kassenbuch. Wir erklären Ihnen, wie Sie diese Angaben im vereinbarten Paket einreichen.",
+          "Im Kassenbuch halten Sie Bargeldeinnahmen und -ausgaben täglich mit den zugehörigen Belegen fest. Beim Kassensturz vergleichen Sie den erfassten Kassenbestand mit dem tatsächlich gezählten Bargeld. Wir vereinbaren mit Ihnen, wobei Corely Sie unterstützt.",
         ],
       },
       {
