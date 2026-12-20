@@ -4,6 +4,7 @@ import type {
   InvoicePdfRendererPort,
   InvoicePdfModel,
 } from "../application/ports/invoice-pdf-renderer.port";
+import { INVOICE_RENDER_PAGE_OPTIONS } from "./chromium-launch-options";
 
 @Injectable()
 export class PlaywrightInvoicePdfRendererAdapter implements InvoicePdfRendererPort {
@@ -20,10 +21,10 @@ export class PlaywrightInvoicePdfRendererAdapter implements InvoicePdfRendererPo
     this.logger.log(`Generating PDF for invoice ${invoiceId} (tenant: ${tenantId})`);
 
     const html = this.generateHtml(model);
-    const page = await this.browser.newPage();
+    const page = await this.browser.newPage(INVOICE_RENDER_PAGE_OPTIONS);
 
     try {
-      await page.setContent(html, { waitUntil: "networkidle" });
+      await page.setContent(html, { waitUntil: "load" });
       const pdfBuffer = await page.pdf({
         format: "A4",
         margin: {

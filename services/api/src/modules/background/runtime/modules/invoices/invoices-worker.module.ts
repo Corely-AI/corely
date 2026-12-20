@@ -2,12 +2,13 @@ import { ActiveWorkspaceQuery } from "@/modules/workspaces/public";
 import { Module, Logger, InternalServerErrorException, Inject } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { DataModule } from "@corely/data";
-import { chromium, type Browser } from "playwright";
+import { chromium, type Browser, type BrowserContextOptions } from "playwright";
 import { InvoiceReminderRunnerService } from "./invoice-reminder-runner.service";
 import { InvoicePdfRenderRequestedHandler } from "./handlers/invoice-pdf-render-requested.handler";
 import { GenerateInvoicePdfWorker } from "./workers/generate-invoice-pdf.worker";
 import { PlaywrightInvoicePdfRendererAdapter } from "./pdf/playwright-invoice-pdf-renderer.adapter";
 import { PlaywrightBrowserLifecycle } from "./pdf/playwright-browser.lifecycle";
+import { buildChromiumLaunchOptions } from "./pdf/chromium-launch-options";
 import { PrismaInvoicePdfModelAdapter } from "./infrastructure/pdf/prisma-invoice-pdf-model.adapter";
 import { DocumentsModule } from "../../../../documents";
 import { OBJECT_STORAGE_PORT, type ObjectStoragePort } from "@corely/kernel";
@@ -32,10 +33,7 @@ async function launchBrowserWithTimeout(timeoutMs: number): Promise<Browser> {
     }, timeoutMs);
 
     chromium
-      .launch({
-        headless: true,
-        executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
-      })
+      .launch(buildChromiumLaunchOptions(process.env))
       .then((browser) => {
         clearTimeout(timer);
         resolve(browser);
@@ -87,9 +85,9 @@ async function launchBrowserWithTimeout(timeoutMs: number): Promise<Browser> {
         };
 
         const lazyBrowser = {
-          newPage: async () => {
+          newPage: async (options?: BrowserContextOptions) => {
             const browser = await getBrowser();
-            return browser.newPage();
+            return browser.newPage(options);
           },
           close: async () => {
             if (!browserPromise) {
