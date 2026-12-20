@@ -22,5 +22,6 @@ export type InvoiceEmailProps = {
     instructions?: string | undefined;
   };
   viewInvoiceUrl?: string | undefined;
+  hasPdfAttachment?: boolean | undefined;
   locale?: string | undefined;
 };
