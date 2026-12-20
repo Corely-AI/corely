@@ -131,6 +131,11 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
         )
       );
       const businessDate = now.toISOString().slice(0, 10);
+      const backdated = new Date(now);
+      backdated.setUTCDate(backdated.getUTCDate() - 2);
+      const saleDate = backdated.toISOString().slice(0, 10);
+      const currentYear = now.getUTCFullYear();
+      const startingYear = backdated.getUTCFullYear();
       const register = await prisma.cashRegister.create({
         data: {
           ...scope,
@@ -161,12 +166,23 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
           periodLockingEnabled: true,
           germanProfile: {
             legalEntityId: entity.id,
-            fiscalYear: now.getUTCFullYear(),
+            fiscalYear: startingYear,
             profileVersion: GERMAN_ACCOUNTING_PROFILE_VERSION,
             accountantConfirmed: true,
           },
         })
         .expect(201);
+      if (startingYear < currentYear) {
+        await prisma.accountingPeriod.create({
+          data: {
+            tenantId,
+            fiscalYearId: `FY${currentYear}`,
+            name: `Januar ${currentYear}`,
+            startDate: new Date(Date.UTC(currentYear, 0, 1)),
+            endDate: new Date(Date.UTC(currentYear, 0, 31)),
+          },
+        });
+      }
       const expense = await prisma.ledgerAccount.findFirstOrThrow({
         where: { tenantId, systemAccountKey: "OperatingExpense" },
       });
@@ -432,11 +448,19 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
         })
         .expect(403);
 
-      const prepareNext = async (subject: string, amountCents: number) => {
-        const next = await submit({ ...input, subject });
+      const prepareNext = async (
+        subject: string,
+        amountCents: number,
+        date = businessDate,
+        overrides: Partial<
+          Pick<DraftCashBookkeepingEntry, "movementType" | "counterAccountId">
+        > = {}
+      ) => {
+        const next = await submit({ ...input, subject, businessDate: date });
         const prepared = z.object({ draftId: z.string() }).parse(
           await run(cashBookkeepingOperations.draft, {
             ...proposal,
+            ...overrides,
             requestId: next.id,
             requestVersion: next.version,
             description: subject,
@@ -473,6 +497,202 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
       await app
         .get<BillingAccessPort>(BILLING_ACCESS_PORT)
         .setPlanForTenant(tenantId, CashManagementProductKey, "starter-monthly");
+
+      const saleTime = new Date(`${saleDate}T12:00:00.000Z`);
+      const taxChangedAt = new Date(`${businessDate}T00:00:00.000Z`);
+      await prisma.taxProfile.createMany({
+        data: [
+          { regime: "STANDARD_VAT", effectiveFrom: new Date(saleDate) },
+          { regime: "SMALL_BUSINESS", effectiveFrom: taxChangedAt, vatEnabled: false },
+        ].map((profile) => ({
+          tenantId: workspace.id,
+          country: "DE",
+          filingFrequency: "MONTHLY" as const,
+          ...profile,
+        })),
+      });
+      await prisma.taxCode.create({
+        data: {
+          tenantId: workspace.id,
+          code: "DE_STD_19",
+          kind: "STANDARD",
+          label: "Standard VAT",
+          rates: {
+            create: { tenantId: workspace.id, rateBps: 1900, effectiveFrom: new Date(saleDate) },
+          },
+        },
+      });
+      const revenue = await prisma.ledgerAccount.findFirstOrThrow({
+        where: { tenantId, systemAccountKey: "Revenue" },
+      });
+      const cashAccount = await prisma.ledgerAccount.findFirstOrThrow({
+        where: { tenantId, systemAccountKey: "Cash" },
+      });
+      const vat = await prisma.ledgerAccount.findFirstOrThrow({
+        where: { tenantId, systemAccountKey: "OutputVat" },
+      });
+      const sale = await prepareNext("Backdated cash sale", 11_900, saleDate, {
+        movementType: "SALE_CASH",
+        counterAccountId: revenue.id,
+      });
+      await prisma.ledgerAccount.update({ where: { id: vat.id }, data: { isActive: false } });
+      const noVatAccount = await sale.approve().expect(400);
+      expect(noVatAccount.body.detail).toContain("active output VAT ledger account");
+      expect(await prisma.cashEntry.count({ where: { ...scope, referenceId: sale.id } })).toBe(0);
+      expect(await prisma.journalEntry.count({ where: { tenantId, sourceRef: sale.id } })).toBe(0);
+      await prisma.ledgerAccount.update({ where: { id: vat.id }, data: { isActive: true } });
+      const approvedSale = await sale.approve().expect(201);
+      const saleEntry = await prisma.cashEntry.findFirstOrThrow({
+        where: { ...scope, referenceId: sale.id },
+      });
+      expect(saleEntry).toMatchObject({
+        dayKey: saleDate,
+        occurredAt: saleTime,
+        grossAmountCents: 11_900,
+        netAmountCents: 10_000,
+        taxAmountCents: 1900,
+        taxMode: "OUTPUT_VAT",
+      });
+      expect(saleEntry.createdAt.toISOString().slice(0, 10)).not.toBe(saleDate);
+      const saleJournalId = z.string().parse(approvedSale.body.cashBookkeeping.journalEntryId);
+      expect(await prisma.journalEntry.count({ where: { tenantId, sourceRef: sale.id } })).toBe(1);
+      const saleJournal = await prisma.journalEntry.findUniqueOrThrow({
+        where: { id: saleJournalId },
+        include: { lines: true },
+      });
+      const postedAmounts = [
+        {
+          ledgerAccountId: cashAccount.id,
+          direction: "Debit",
+          amountCents: 11_900,
+          currency: "EUR",
+        },
+        { ledgerAccountId: revenue.id, direction: "Credit", amountCents: 10_000, currency: "EUR" },
+        { ledgerAccountId: vat.id, direction: "Credit", amountCents: 1900, currency: "EUR" },
+      ];
+      expect(saleJournal).toMatchObject({
+        sourceType: "CashEntry",
+        sourceId: saleEntry.id,
+        sourceRef: sale.id,
+        postingDate: new Date(saleDate),
+        status: "Posted",
+      });
+      const journalAmounts = (
+        lines: {
+          ledgerAccountId: string;
+          direction: string;
+          amountCents: number;
+          currency: string;
+        }[]
+      ) =>
+        lines.map(({ ledgerAccountId, direction, amountCents, currency }) => ({
+          ledgerAccountId,
+          direction,
+          amountCents,
+          currency,
+        }));
+      expect(journalAmounts(saleJournal.lines)).toHaveLength(3);
+      expect(journalAmounts(saleJournal.lines)).toEqual(expect.arrayContaining(postedAmounts));
+      const salePosting = await http
+        .get(`/accounting/journal-entries/${saleJournalId}`)
+        .set(reviewerHeaders)
+        .expect(200);
+      expect(salePosting.body.entry.managedBySource).toBe(true);
+      const standaloneReversal = await http
+        .post(`/accounting/journal-entries/${saleJournalId}/reverse`)
+        .set(reviewerHeaders)
+        .set(key())
+        .send({ reversalDate: businessDate, reversalMemo: "Return cash sale" })
+        .expect(400);
+      expect(standaloneReversal.body.detail).toContain(
+        "Reverse this posting from its entry in Cash Management"
+      );
+
+      await http
+        .post(`/cash-registers/${register.id}/day-closes/${saleDate}/submit`)
+        .set(reviewerHeaders)
+        .set(key())
+        .send({ mode: "SKIPPED" })
+        .expect(201);
+      const closedDayCorrection = await http
+        .post(`/cash-registers/${register.id}/closed-days/${saleDate}/corrections`)
+        .set(reviewerHeaders)
+        .set(key())
+        .send({
+          correctionType: "REVERSE_ENTRY",
+          occurredAt: now.toISOString(),
+          reason: "Return cash sale",
+          originalEntryId: saleEntry.id,
+        })
+        .expect(409);
+      expect(closedDayCorrection.body.code).toBe("CashManagement:LinkedPostingRequiresReversal");
+
+      const reverse = (headers: Record<string, string>) =>
+        http
+          .post(`/cash-entries/${saleEntry.id}/reverse`)
+          .set(reviewerHeaders)
+          .set(headers)
+          .send({ reason: "Return cash sale" });
+      const balanceBeforeReversal = await prisma.cashRegister.findUniqueOrThrow({
+        where: { id: register.id },
+      });
+      await prisma.accountingPeriod.updateMany({ where: { tenantId }, data: { status: "Closed" } });
+      const failedReversal = await reverse(key()).expect(400);
+      expect(failedReversal.body.detail).toContain("The posting period is closed");
+      expect(
+        await prisma.cashEntry.count({ where: { ...scope, reversalOfEntryId: saleEntry.id } })
+      ).toBe(0);
+      expect(
+        await prisma.journalEntry.count({ where: { tenantId, reversesEntryId: saleJournalId } })
+      ).toBe(0);
+      expect(
+        await prisma.cashRegister.findUniqueOrThrow({ where: { id: register.id } })
+      ).toMatchObject({ currentBalanceCents: balanceBeforeReversal.currentBalanceCents });
+      await prisma.accountingPeriod.updateMany({ where: { tenantId }, data: { status: "Open" } });
+      const reversalKey = key();
+      const reversed = await reverse(reversalKey).expect(201);
+      expect((await reverse(reversalKey).expect(201)).body).toEqual(reversed.body);
+      expect(
+        await prisma.cashEntry.count({ where: { ...scope, reversalOfEntryId: saleEntry.id } })
+      ).toBe(1);
+      const reversalId = z.string().parse(reversed.body.entry.id);
+      expect(reversed.body.entry).toMatchObject({
+        dayKey: businessDate,
+        reversalOfEntryId: saleEntry.id,
+        direction: "OUT",
+        grossAmountCents: 11_900,
+        netAmountCents: 10_000,
+        taxAmountCents: 1900,
+        balanceAfterCents: balanceBeforeReversal.currentBalanceCents - 11_900,
+      });
+      expect(
+        await prisma.cashEntry.findUniqueOrThrow({ where: { id: saleEntry.id } })
+      ).toMatchObject({ reversedByEntryId: reversalId });
+      const reversals = await prisma.journalEntry.findMany({
+        where: { tenantId, reversesEntryId: saleJournalId },
+        include: { lines: true },
+      });
+      expect(reversals).toHaveLength(1);
+      expect(reversals[0]).toMatchObject({
+        sourceType: "CashEntry",
+        sourceId: reversalId,
+        sourceRef: sale.id,
+        postingDate: new Date(businessDate),
+        status: "Posted",
+      });
+      expect(journalAmounts(reversals[0].lines)).toHaveLength(3);
+      expect(journalAmounts(reversals[0].lines)).toEqual(
+        expect.arrayContaining(
+          postedAmounts.map((line) => ({
+            ...line,
+            direction: line.direction === "Debit" ? "Credit" : "Debit",
+          }))
+        )
+      );
+      expect(
+        await prisma.journalEntry.findUniqueOrThrow({ where: { id: saleJournalId } })
+      ).toMatchObject({ status: "Reversed", reversedByEntryId: reversals[0].id });
+
       const duringClose = await prepareNext("Expense awaiting approval during close", 375);
       const cashRepo = app.get(PrismaCashRepository);
       const findRegister = cashRepo.findRegisterById.bind(cashRepo);

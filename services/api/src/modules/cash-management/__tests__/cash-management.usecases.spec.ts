@@ -444,7 +444,8 @@ const makeClosedCorrectionHarness = (
     makeAudit(),
     makeOutbox(),
     makeUnitOfWork(),
-    new InMemoryIdempotencyStore()
+    new InMemoryIdempotencyStore(),
+    { findRequestPosting: async () => null }
   );
 
   return {
@@ -522,7 +523,8 @@ describe("cash-management use cases", () => {
       makeAudit(),
       makeOutbox(),
       makeUnitOfWork(),
-      new InMemoryIdempotencyStore()
+      new InMemoryIdempotencyStore(),
+      { reverse: async () => {} }
     );
 
     const result = await useCase.execute(

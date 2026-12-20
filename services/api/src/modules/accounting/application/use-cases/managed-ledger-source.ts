@@ -1,6 +1,11 @@
 import type { SourceType } from "@corely/contracts";
 import { ForbiddenError, type UseCaseContext } from "@corely/kernel";
 
+export function isRequestCashPosting(entry: { sourceType?: SourceType; sourceRef?: string }) {
+  // The legacy cash event creates postings without a request reference.
+  return entry.sourceType === "CashEntry" && Boolean(entry.sourceRef);
+}
+
 export function managedLedgerSource(sourceType: SourceType | undefined) {
   switch (sourceType) {
     case "Invoice":

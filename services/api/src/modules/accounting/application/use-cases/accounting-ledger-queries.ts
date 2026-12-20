@@ -17,7 +17,7 @@ import {
   type JournalEntryRepoPort,
   type LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
-import { managedLedgerSource } from "./managed-ledger-source";
+import { isRequestCashPosting, managedLedgerSource } from "./managed-ledger-source";
 
 @Injectable()
 export class AccountingLedgerQueries {
@@ -37,9 +37,11 @@ export class AccountingLedgerQueries {
     if (!entry) {
       throw new NotFoundError("Journal entry not found");
     }
-    const managedBySource = managedLedgerSource(entry.sourceType)
-      ? Boolean((await this.settings.findByTenant(tenantId))?.reportingProfile)
-      : undefined;
+    const managedBySource =
+      isRequestCashPosting(entry) ||
+      (managedLedgerSource(entry.sourceType)
+        ? Boolean((await this.settings.findByTenant(tenantId))?.reportingProfile)
+        : undefined);
     return { entry: { ...(await mapEntryToDto(entry, this.accounts, tenantId)), managedBySource } };
   }
 

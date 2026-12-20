@@ -167,7 +167,9 @@ export function RequestReview({
               </div>
               <div>
                 <dt className="text-muted-foreground">{copy.cashTax}</dt>
-                <dd>{copy.cashNoTaxSplit}</dd>
+                <dd>
+                  {cash.movementType === "SALE_CASH" ? copy.cashSaleTax : copy.cashNoTaxSplit}
+                </dd>
               </div>
             </dl>
             {cash.journalEntryId && (

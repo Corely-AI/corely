@@ -32,6 +32,7 @@ import {
 import { getIdempotentBody, storeIdempotentBody } from "./idempotency";
 import { assertCanManageCash } from "../../policies/assert-cash-policies";
 import { CashBalanceCalculator } from "../../domain/cash-balance-calculator";
+import { CashBookkeepingLedger } from "../../../accounting";
 
 const ACTION_KEY = "cash-management.entry.reverse";
 
@@ -59,7 +60,9 @@ export class ReverseCashEntryUseCase extends BaseUseCase<
     @Inject(UNIT_OF_WORK)
     private readonly unitOfWork: UnitOfWorkPort,
     @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN)
-    private readonly idempotencyStore: IdempotencyStoragePort
+    private readonly idempotencyStore: IdempotencyStoragePort,
+    @Inject(CashBookkeepingLedger)
+    private readonly ledger: Pick<CashBookkeepingLedger, "reverse">
   ) {
     super({ logger: undefined });
   }
@@ -111,57 +114,57 @@ export class ReverseCashEntryUseCase extends BaseUseCase<
       );
     }
 
-    const register = await this.registerRepo.findRegisterById(
-      tenantId,
-      workspaceId,
-      original.registerId
-    );
-    if (!register) {
-      throw new NotFoundError(
-        "Cash register not found",
-        undefined,
-        "CashManagement:RegisterNotFound"
-      );
-    }
-
-    // A reversal is a new, immutable correction. It must be recorded on the
-    // current business day rather than silently changing a historical cash day.
-    const occurredAt = new Date();
-    const dayKey = occurredAt.toISOString().slice(0, 10);
-    const dayClose = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
-      tenantId,
-      workspaceId,
-      original.registerId,
-      dayKey
-    );
-
-    if (dayClose?.status === "SUBMITTED" || dayClose?.status === "LOCKED") {
-      throw new ValidationError(
-        `Day ${dayKey} is already closed`,
-        { dayKey, dayCloseId: dayClose.id },
-        "CashManagement:DayAlreadyClosed"
-      );
-    }
-
-    const direction = reverseDirection(original.direction);
-    const nextBalance = CashBalanceCalculator.applyDelta(register.currentBalanceCents, {
-      direction,
-      amountCents: original.amountCents,
-    });
-
-    if (register.disallowNegativeBalance && nextBalance < 0) {
-      throw new ValidationError(
-        "Negative cash balance is not allowed",
-        {
-          registerId: register.id,
-          attemptedBalanceCents: nextBalance,
-          currentBalanceCents: register.currentBalanceCents,
-        },
-        "CashManagement:NegativeBalance"
-      );
-    }
-
     const reversal = await this.unitOfWork.withinTransaction(async (tx) => {
+      const register = await this.registerRepo.findRegisterById(
+        tenantId,
+        workspaceId,
+        original.registerId,
+        tx,
+        { lockForWrite: true }
+      );
+      if (!register) {
+        throw new NotFoundError(
+          "Cash register not found",
+          undefined,
+          "CashManagement:RegisterNotFound"
+        );
+      }
+
+      // Reversals are new corrections on the current open cash day.
+      const occurredAt = new Date();
+      const dayKey = occurredAt.toISOString().slice(0, 10);
+      const dayClose = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
+        tenantId,
+        workspaceId,
+        register.id,
+        dayKey,
+        tx
+      );
+      if (dayClose?.status === "SUBMITTED" || dayClose?.status === "LOCKED") {
+        throw new ValidationError(
+          `Day ${dayKey} is already closed`,
+          { dayKey, dayCloseId: dayClose.id },
+          "CashManagement:DayAlreadyClosed"
+        );
+      }
+
+      const direction = reverseDirection(original.direction);
+      const nextBalance = CashBalanceCalculator.applyDelta(register.currentBalanceCents, {
+        direction,
+        amountCents: original.amountCents,
+      });
+      if (register.disallowNegativeBalance && nextBalance < 0) {
+        throw new ValidationError(
+          "Negative cash balance is not allowed",
+          {
+            registerId: register.id,
+            attemptedBalanceCents: nextBalance,
+            currentBalanceCents: register.currentBalanceCents,
+          },
+          "CashManagement:NegativeBalance"
+        );
+      }
+
       const entryNo = await this.entryRepo.nextEntryNo(tenantId, workspaceId, register.id, tx);
       const created = await this.entryRepo.createEntry(
         {
@@ -218,6 +221,13 @@ export class ReverseCashEntryUseCase extends BaseUseCase<
         workspaceId,
         register.id,
         nextBalance,
+        tx
+      );
+
+      await this.ledger.reverse(
+        { tenantId, workspaceId, userId: ctx.userId ?? "system" },
+        original.id,
+        { id: created.id, dayKey, description: created.description },
         tx
       );
 

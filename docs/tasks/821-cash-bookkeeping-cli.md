@@ -10,7 +10,11 @@ one Accounting journal linked by the cash entry ID, and the request decision
 commit together. The Accounting posting retains the original request ID.
 
 The workflow uses the existing cash entry confirmation and cash journal source.
-It supports cash sales and expenses without a separate VAT posting. The
+For standard-VAT cash sales, the journal posts the gross receipt to Cash, the
+net sale to Income, and the tax to Output VAT. Cash Management selects the tax
+profile effective on the request's activity date. Reversing a request-backed
+cash entry from Cash Management creates its exact Accounting offset in the same
+transaction on the current open cash day. The
 [CLI setup and commands](../backend/corely-cli.md#cash-bookkeeping-through-an-agent)
 cover the required register, accounts and permissions.
 
@@ -24,6 +28,11 @@ approval and cash event leave one cash entry and one linked posting.
 It also verifies discovery beyond the first account page, actionable CLI
 conflict messages, explicit acknowledgement of a matching entry for a separate
 request, and rejection when a register day closes before approval can write.
+The backdated sale scenario uses a different tax profile on approval day and
+verifies a €119 cash debit, €100 income credit and €19 output VAT credit.
+It checks that a missing VAT account rolls back approval, a closed Accounting
+period rolls back the cash and journal reversals, and retrying an open-period
+reversal returns the same correction with exactly one linked journal.
 
 Use the `cash-bookkeeping-workflow.int.test.ts` suite with
 `SSO_TEST_DATABASE_URL` pointing to a migrated, disposable PostgreSQL
@@ -32,8 +41,11 @@ live messages or production requests.
 
 The Playwright Requests test uses Vite preview and fixture API responses to
 check the desktop and phone layouts, the disabled Approve action before drafting,
-the confirmation dialog, duplicate acknowledgement and the resulting Accounting link.
+the activity-date VAT explanation on a cash sale, the confirmation dialog,
+duplicate acknowledgement and the resulting Accounting link.
 
+- [Desktop cash sale VAT review](assets/821/desktop-cash-sale-tax-review.png)
+- [Phone cash sale VAT review](assets/821/mobile-cash-sale-tax-review.png)
 - [Desktop request form](assets/821/desktop-cash-bookkeeping-request.png)
 - [Phone request form](assets/821/mobile-cash-bookkeeping-request.png)
 - [Phone cash draft review](assets/821/mobile-cash-draft-review.png)

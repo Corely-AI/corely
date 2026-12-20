@@ -160,6 +160,7 @@ export class RequestCashEntry {
         amountCents: proposal.amountCents,
         description: proposal.description,
         dayKey: businessDate,
+        occurredAt: `${businessDate}T12:00:00.000Z`,
         tax: { mode: proposal.taxMode },
         referenceId: proposal.requestId,
         allowPossibleDuplicate,
@@ -169,8 +170,16 @@ export class RequestCashEntry {
     if (!isOk(result)) {
       throw result.error;
     }
-    const { id, dayKey, currency, grossAmountCents } = result.value.entry;
-    if (!id || !dayKey || !currency || typeof grossAmountCents !== "number") {
+    const { id, dayKey, currency, grossAmountCents, netAmountCents, taxAmountCents, taxCode } =
+      result.value.entry;
+    if (
+      !id ||
+      !dayKey ||
+      !currency ||
+      typeof grossAmountCents !== "number" ||
+      typeof netAmountCents !== "number" ||
+      typeof taxAmountCents !== "number"
+    ) {
       throw new ConflictException("The saved cash entry is incomplete.");
     }
     await this.confirmations.markEntryConfirmationConsumed(
@@ -180,7 +189,7 @@ export class RequestCashEntry {
       id,
       tx
     );
-    return { id, dayKey, currency, grossAmountCents };
+    return { id, dayKey, currency, grossAmountCents, netAmountCents, taxAmountCents, taxCode };
   }
 
   private async euroRegister(actor: Actor, id: string, tx: TransactionContext) {

@@ -373,8 +373,15 @@ corely operations run bookkeeping.cash-entry.draft --tenant <tenant-id> --worksp
 `requestVersion`, `registerId`, `movementType`, `amountCents`, `description`,
 `counterAccountId` and `taxMode`. This workflow supports `EXPENSE_CASH` using an
 Expense offset account and `SALE_CASH` using an Income offset account, both
-with `taxMode: "NONE"` for movements without a separate VAT posting. Amounts
-are integers in euro cents. Resending the same proposal returns the pending draft
+with `taxMode: "NONE"` to leave tax selection to Cash Management. Amounts are
+gross euro cents. Expenses in this workflow have no separate input VAT line.
+For cash sales, Cash Management uses the tax profile effective on the activity
+date. Configure a tax profile in the workspace before processing sales.
+If Cash Management applies the configured German standard VAT code `DE_STD_19`,
+Accounting debits Cash for the gross receipt, credits Income for the net amount,
+and credits the active `OutputVat` liability account for the tax.
+
+Resending the same proposal returns the pending draft
 while the request is still submitted at the same version and the draft is valid.
 Drafts expire after one hour. Return and resubmit the request to replace a valid
 draft. After the request changes, open it in Requests to see its current status.
@@ -383,9 +390,16 @@ Once approved, open **View the Accounting posting** on the request.
 Give the returned review path to the assigned reviewer. They sign in to the
 same workspace, check the cash draft in Requests, and approve it. Approval
 records the cash movement and posts one linked Accounting journal in the same
-transaction. The approved request links to that posting.
+transaction. The cash movement and journal use the request's activity date.
+The approved request links to the posting.
 When Cash Management flags a possible duplicate, the reviewer checks the
 register and acknowledges a separate cash movement before approving again.
+
+To reverse an approved movement, use **Reverse** on its entry in Cash Management.
+The operator needs Cash Management write access and Accounting read and post
+permissions. The cash correction and its linked journal reversal post together
+on the current open cash day. If the Accounting period is closed, neither is
+recorded. Submit a new request to record a replacement movement.
 
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI

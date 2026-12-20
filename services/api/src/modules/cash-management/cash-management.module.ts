@@ -7,6 +7,7 @@ import { IdentityModule } from "../identity";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { DocumentsModule } from "../documents/documents.module";
 import { BillingModule } from "../billing";
+import { AccountingModule } from "../accounting";
 import { TaxModule } from "../tax/tax.module";
 import { DocumentsApplication } from "../documents/application/documents.application";
 import { CashManagementController } from "./http/cash-management.controller";
@@ -71,6 +72,7 @@ import { PlatformModule } from "../platform/platform.module";
     IdentityModule,
     DocumentsModule,
     BillingModule,
+    AccountingModule,
     TaxModule,
     PlatformModule,
   ],

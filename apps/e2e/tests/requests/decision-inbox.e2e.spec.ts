@@ -12,11 +12,11 @@ const cashDraft: NonNullable<OperationalRequest["cashBookkeeping"]> = {
   draftId: "cash-confirmation",
   registerId: "linden-till",
   registerName: "Front till",
-  movementType: "EXPENSE_CASH",
-  amountCents: 1250,
-  description: "Synthetic cash expense draft",
-  counterAccountId: "supplies",
-  counterAccountLabel: "4900 Office supplies",
+  movementType: "SALE_CASH",
+  amountCents: 11900,
+  description: "Synthetic cash sale draft",
+  counterAccountId: "retail",
+  counterAccountLabel: "8400 Sales",
   taxMode: "NONE",
 };
 const time = "2026-11-28T09:30:00.000Z";
@@ -222,7 +222,7 @@ test("a signed-in requester submits cash bookkeeping and a human approves the ca
     await requester.getByRole("link", { name: "New request" }).click();
     await requester.getByLabel("Request type").selectOption("CASH_BOOKKEEPING");
     await requester.getByLabel("Cash activity date").fill("2026-12-01");
-    await requester.getByLabel("Subject").fill("Synthetic cash expense");
+    await requester.getByLabel("Subject").fill("Synthetic cash sale");
     await requester.getByLabel("Details").fill(privateText);
     await requester.screenshot({
       path: testInfo.outputPath("desktop-cash-bookkeeping-request.png"),
@@ -276,14 +276,22 @@ test("a signed-in requester submits cash bookkeeping and a human approves the ca
     const cashHeading = reviewer.getByRole("heading", { name: "Cash entry draft" });
     await expect(cashHeading).toBeVisible();
     await expect(reviewer.getByText("Front till")).toBeVisible();
-    await expect(reviewer.getByText("4900 Office supplies")).toBeVisible();
+    await expect(reviewer.getByText("8400 Sales")).toBeVisible();
+    await expect(
+      reviewer.getByText("Based on the tax settings on the transaction date")
+    ).toBeVisible();
+    await cashHeading.scrollIntoViewIfNeeded();
+    await reviewer.screenshot({
+      path: testInfo.outputPath("desktop-cash-sale-tax-review.png"),
+      animations: "disabled",
+    });
     await reviewer.setViewportSize({ width: 390, height: 844 });
     await cashHeading.evaluate((heading) => heading.scrollIntoView({ block: "center" }));
     expect(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true
     );
     await reviewer.screenshot({
-      path: testInfo.outputPath("mobile-cash-draft-review.png"),
+      path: testInfo.outputPath("mobile-cash-sale-tax-review.png"),
       animations: "disabled",
     });
     await reviewer.setViewportSize({ width: 1280, height: 900 });
