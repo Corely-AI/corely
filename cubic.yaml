@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://cubic.dev/schema/cubic-repository-config.schema.json
+version: 1
+reviews:
+  enabled: false
+  incremental_commits: false
+  check_drafts: false
+  auto_approve_behavior: disabled
+  ultrareview: manual
+pr_descriptions:
+  generate: false
+issues:
+  auto_fix: "off"
