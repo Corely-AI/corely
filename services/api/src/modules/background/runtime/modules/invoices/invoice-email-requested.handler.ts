@@ -10,6 +10,8 @@ import { EventHandler, OutboxEvent } from "../outbox/event-handler.interface";
 import { renderEmail } from "@corely/email-templates";
 import { InvoiceEmail, buildInvoiceEmailSubject } from "@corely/email-templates/invoices";
 import { mapToInvoiceEmailProps } from "./invoice-email-props.mapper";
+import type { CoachingBookingCheckoutStore } from "../../../../coaching-engagements/public";
+import type { EnvService } from "@corely/config";
 import {
   EMAIL_SENDER_PORT,
   INVOICE_DELIVERY_CALLBACK_TAG,
@@ -51,7 +53,9 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
     private readonly deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
     private readonly documentRepo: PrismaDocumentRepoAdapter,
     private readonly fileRepo: PrismaFileRepoAdapter,
-    @Inject(OBJECT_STORAGE_PORT) private readonly objectStorage: ObjectStoragePort
+    @Inject(OBJECT_STORAGE_PORT) private readonly objectStorage: ObjectStoragePort,
+    private readonly checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">,
+    private readonly env: Pick<EnvService, "WEB_BASE_URL">
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -94,15 +98,19 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
 
     // 3. Prepare email template props
     const companyName = this.resolveCompanyName(invoice);
-    const workspaceSlug = await this.repo.findWorkspaceSlug(event.tenantId);
-    const portalUrl = this.buildPortalUrl(workspaceSlug, payload.invoiceId);
+    const viewInvoiceUrl = await this.buildCoachingDocumentsUrl(
+      event.tenantId,
+      invoice,
+      payload.to
+    );
 
     const emailProps = mapToInvoiceEmailProps({
       invoice,
       companyName,
       customMessage: payload.message,
       locale: payload.locale,
-      viewInvoiceUrl: portalUrl,
+      viewInvoiceUrl,
+      hasPdfAttachment: Boolean(payload.attachPdf),
     });
 
     const subject = payload.subject?.trim() || buildInvoiceEmailSubject(emailProps);
@@ -274,22 +282,32 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
     return trimmed.length > 0 ? trimmed : undefined;
   }
 
-  private buildPortalUrl(workspaceSlug: string | null, invoiceId: string): string | undefined {
-    if (!workspaceSlug) {
+  private async buildCoachingDocumentsUrl(
+    workspaceId: string,
+    invoice: { sourceType: string | null; sourceId: string | null; customerPartyId: string },
+    recipient: string
+  ): Promise<string | undefined> {
+    const { WEB_BASE_URL: baseUrl } = this.env;
+    if (invoice.sourceType !== "coaching_engagement" || !invoice.sourceId || !baseUrl) {
       return undefined;
     }
-    const encodedInvoiceId = encodeURIComponent(invoiceId);
-    const invoicePath = `/invoices/${encodedInvoiceId}`;
-
-    const isProduction = process.env.NODE_ENV === "production";
-    if (isProduction) {
-      const portalDomain = process.env.PORTAL_DOMAIN || "portal.corely.one";
-      return `https://${workspaceSlug}.${portalDomain}${invoicePath}`;
+    const workspace = await this.repo.findPublicBookingWorkspace(workspaceId);
+    if (!workspace) {
+      return undefined;
     }
-
-    const portalBase =
-      process.env.PORTAL_URL || process.env.WEB_BASE_URL || "http://localhost:8080";
-    const normalizedBase = portalBase.replace(/\/+$/, "");
-    return `${normalizedBase}/w/${workspaceSlug}${invoicePath}`;
+    const checkout = await this.checkouts.getByEngagement({
+      tenantId: workspace.tenantId,
+      workspaceId,
+      engagementId: invoice.sourceId,
+    });
+    if (
+      !checkout ||
+      checkout.clientPartyId !== invoice.customerPartyId ||
+      checkout.clientEmail.toLowerCase() !== recipient.toLowerCase()
+    ) {
+      return undefined;
+    }
+    const path = `/w/${encodeURIComponent(workspace.slug)}/coaching-documents/${encodeURIComponent(invoice.sourceId)}`;
+    return new URL(path, baseUrl).href;
   }
 }

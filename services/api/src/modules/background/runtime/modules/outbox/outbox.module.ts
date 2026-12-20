@@ -94,6 +94,7 @@ import { DirectoryWorkerModule } from "../directory/directory-worker.module";
 import { DirectoryLeadCreatedHandler } from "../directory/handlers/directory-lead-created.handler";
 import { NotificationIntentHandler } from "../notifications/handlers/notification-intent.handler";
 import { CoachingEngagementsModule } from "../../../../coaching-engagements";
+import { CoachingBookingCheckoutStore } from "../../../../coaching-engagements/public";
 import { BookingModule } from "../../../../booking";
 import { PartyModule } from "../../../../party";
 import { DocumentsModule } from "../../../../documents";
@@ -202,7 +203,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        objectStorage: ObjectStoragePort
+        objectStorage: ObjectStoragePort,
+        checkouts: CoachingBookingCheckoutStore,
+        env: EnvService
       ) =>
         new InvoiceEmailRequestedHandler(
           sender,
@@ -210,7 +213,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           deliveryRepo,
           documentRepo,
           fileRepo,
-          objectStorage
+          objectStorage,
+          checkouts,
+          env
         ),
       inject: [
         EMAIL_SENDER_PORT,
@@ -219,6 +224,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
         OBJECT_STORAGE_PORT,
+        CoachingBookingCheckoutStore,
+        EnvService,
       ],
     },
     PrismaInvoiceEmailRepository,

@@ -29,12 +29,24 @@ export class PrismaInvoiceEmailRepository {
     };
   }
 
-  async findWorkspaceSlug(workspaceId: string): Promise<string | null> {
+  async findPublicBookingWorkspace(workspaceId: string) {
     const workspace = await this.prisma.workspace.findUnique({
       where: { id: workspaceId },
-      select: { slug: true },
+      select: { tenantId: true, slug: true, publicEnabled: true, publicModules: true },
     });
-    return workspace?.slug ?? null;
+    if (!workspace?.publicEnabled || !workspace.slug) {
+      return null;
+    }
+    const modules = workspace.publicModules;
+    if (
+      modules &&
+      typeof modules === "object" &&
+      !Array.isArray(modules) &&
+      modules.booking === false
+    ) {
+      return null;
+    }
+    return { tenantId: workspace.tenantId, slug: workspace.slug };
   }
 
   async markInvoiceAsSent(tenantId: string, invoiceId: string, sentAt: Date): Promise<void> {

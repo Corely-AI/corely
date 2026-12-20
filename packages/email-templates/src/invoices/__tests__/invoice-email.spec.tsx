@@ -105,14 +105,26 @@ describe("InvoiceEmail Template", () => {
     it("should include view invoice link when provided", async () => {
       const propsWithLink: InvoiceEmailProps = {
         ...mockProps,
-        viewInvoiceUrl: "https://example.com/invoices/123",
+        viewInvoiceUrl: "https://app.corely.one/w/coaching-qa/coaching-documents/booking",
       };
 
       const result = await renderEmail(<InvoiceEmail {...propsWithLink} />);
 
-      expect(result.html).toContain("https://example.com/invoices/123");
+      expect(result.html).toContain(propsWithLink.viewInvoiceUrl);
+      expect(result.text).toContain(propsWithLink.viewInvoiceUrl);
       expect(result.html).toContain("View Invoice");
-      expect(result.html).toContain("Portal link:");
+      expect(result.html).toContain("The invoice is attached to this email");
+    });
+
+    it("does not claim an attachment or show a link for summary-only delivery", async () => {
+      const { html, text } = await renderEmail(
+        <InvoiceEmail {...mockProps} hasPdfAttachment={false} />
+      );
+
+      expect(html).toContain("INV-001");
+      expect(html).not.toContain("attached");
+      expect(html).not.toContain("View Invoice");
+      expect(text).not.toContain("attached");
     });
 
     it("should include labeled pay to details when provided", async () => {

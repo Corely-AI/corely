@@ -48,11 +48,12 @@ type MapperInput = {
   companyName: string;
   customMessage?: string | undefined;
   viewInvoiceUrl?: string | undefined;
+  hasPdfAttachment?: boolean;
   locale?: string | undefined;
 };
 
 export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
-  const { invoice, companyName, customMessage, viewInvoiceUrl, locale } = input;
+  const { invoice, companyName, customMessage, viewInvoiceUrl, hasPdfAttachment, locale } = input;
 
   const lockedTotal = readSnapshotAmount(invoice.taxSnapshot, "totalAmountCents");
   const totalAmountCents =
@@ -109,6 +110,7 @@ export function mapToInvoiceEmailProps(input: MapperInput): InvoiceEmailProps {
         }
       : undefined,
     viewInvoiceUrl,
+    hasPdfAttachment,
     locale,
   };
 }

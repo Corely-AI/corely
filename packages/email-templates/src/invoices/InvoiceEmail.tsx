@@ -22,6 +22,7 @@ export function InvoiceEmail({
   customMessage,
   paymentDetails,
   viewInvoiceUrl,
+  hasPdfAttachment = true,
   locale,
 }: InvoiceEmailProps) {
   const { language, copy } = getInvoiceEmailCopy(locale);
@@ -71,32 +72,28 @@ export function InvoiceEmail({
               </Column>
             </Row>
 
-            <Row style={detailsRow}>
-              <Column style={detailsColumn}>
-                <Text style={label}>{copy.payTo}</Text>
-                {payToItems.length > 0 ? (
-                  payToItems.map((line) => (
-                    <Text key={line} style={value}>
-                      {line}
-                    </Text>
-                  ))
-                ) : (
-                  <Text style={value}>{viewInvoiceUrl ? copy.openBelow : copy.seePdf}</Text>
-                )}
-              </Column>
-              <Column style={detailsColumn}>
-                <Text style={label}>{copy.invoice}</Text>
-                <Text style={value}>{viewInvoiceUrl ? copy.portalPdf : copy.attached}</Text>
-                {viewInvoiceUrl ? (
-                  <Text style={value}>
-                    {`${copy.portalLink}: `}
-                    <Link href={viewInvoiceUrl} style={inlineLink}>
-                      {viewInvoiceUrl}
-                    </Link>
-                  </Text>
+            {payToItems.length > 0 || hasPdfAttachment ? (
+              <Row style={detailsRow}>
+                <Column style={detailsColumn}>
+                  <Text style={label}>{copy.payTo}</Text>
+                  {payToItems.length > 0 ? (
+                    payToItems.map((line) => (
+                      <Text key={line} style={value}>
+                        {line}
+                      </Text>
+                    ))
+                  ) : (
+                    <Text style={value}>{copy.seePdf}</Text>
+                  )}
+                </Column>
+                {hasPdfAttachment ? (
+                  <Column style={detailsColumn}>
+                    <Text style={label}>{copy.invoice}</Text>
+                    <Text style={value}>{copy.attached}</Text>
+                  </Column>
                 ) : null}
-              </Column>
-            </Row>
+              </Row>
+            ) : null}
 
             {viewInvoiceUrl ? (
               <Section style={buttonSection}>
@@ -194,12 +191,6 @@ const value: CSSProperties = {
   fontSize: "26px",
   lineHeight: "34px",
   color: "#616f7c",
-};
-
-const inlineLink: CSSProperties = {
-  color: "#143b66",
-  textDecoration: "underline",
-  wordBreak: "break-all",
 };
 
 const buttonSection: CSSProperties = {
