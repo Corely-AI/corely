@@ -1,4 +1,9 @@
-import type { OfficeCopy } from "../office-content";
+import {
+  officeAmount,
+  officeService,
+  type MonthlyOfficeCopy,
+  type OfficeCopy,
+} from "../office-content";
 
 // Needs native Vietnamese review before release.
 export const vi: OfficeCopy = {
@@ -243,4 +248,162 @@ export const vi: OfficeCopy = {
     terms: "Điều khoản",
     legalLanguageNote: "Chính sách quyền riêng tư và điều khoản bằng tiếng Anh.",
   },
+};
+
+const { cash, card, expense, checked, documents } = officeService.monthlyExample;
+const amount = (value: number) => officeAmount("vi", value);
+const rate = `${amount(officeService.monthlyStartingPrice)}/tháng`;
+const price = `từ ${rate}`;
+
+export const viMonthly: MonthlyOfficeCopy = {
+  meta: {
+    title: `Dịch vụ kế toán tại Đức ${price} | Corely Office`,
+    description: `Dịch vụ kế toán hàng tháng tại Đức ${price}. Anh chị gửi hóa đơn, xem lại bằng tiếng Việt rồi duyệt bản tiếng Đức. Dành cho các tiệm trên khắp nước Đức.`,
+    imageAlt: `Corely Office · Dịch vụ kế toán hàng tháng tại Đức ${price}`,
+  },
+  eyebrow: "Corely Office · Hỗ trợ bằng tiếng Việt",
+  heading: "Dịch vụ kế toán hàng tháng tại Đức –",
+  price,
+  lead: "Anh chị chụp ảnh hóa đơn hoặc gửi file. Corely ghi lại tiền vào, tiền ra. Thiếu tờ nào, Corely nhắc tờ đó. Anh chị xem lại bằng tiếng Việt.",
+  priceNote: `${amount(officeService.monthlyStartingPrice)} là mức khởi điểm.`,
+  terms:
+    "Corely báo phí theo tháng trước khi làm. Phí khai thuế và phí của người làm thuế (Steuerberater) tính riêng.",
+  exampleLink: "Xem ví dụ của chị Mai",
+  location: "Anh chị có thể hỏi dịch vụ ở bất kỳ đâu tại Đức.",
+  how: {
+    eyebrow: "Xem thử cách Corely sẽ hoạt động",
+    heading: "Corely giúp anh chị thế nào?",
+    steps: [
+      {
+        title: "Gửi giấy tờ",
+        text: "Sau khi đăng ký, anh chị mở Corely để gửi yêu cầu kèm ảnh hóa đơn hoặc file bán hàng. Cứ viết bằng tiếng Việt.",
+      },
+      {
+        title: "Corely kiểm tra",
+        text: "Corely đọc hóa đơn và ghi lại các khoản thu, chi. Có người kiểm tra lại. Nếu thiếu giấy tờ, Corely nói rõ cần bổ sung tờ nào.",
+      },
+      {
+        title: "Xem lại và gửi đi",
+        text: "Anh chị mở tài khoản Corely để xem số tiền và giấy tờ còn thiếu. Khi thấy đúng, anh chị duyệt bản tiếng Đức rồi gửi cho người làm thuế.",
+      },
+    ],
+    note: "Anh chị chưa đồng ý thì Corely chưa gửi.",
+  },
+  documentChannel: "Hiện tại, anh chị và Corely sẽ thống nhất riêng cách gửi giấy tờ khi bắt đầu.",
+  example: {
+    heading: `Bán được ${amount(cash + card)}, sao trong két chỉ thêm ${amount(cash - expense)}?`,
+    label: "Ví dụ minh họa · Tiệm của chị Mai",
+    owner: "Chị Mai gửi trong Corely",
+    reply: "Corely trả lời",
+    table: "Hôm nay",
+    amounts: [
+      "Khách trả tiền mặt",
+      "Tiền mặt mua đồ",
+      "Tiền trong két tăng thêm",
+      "Khách trả bằng thẻ",
+    ],
+    missing: `Còn thiếu 1 tờ · Chị gửi thêm ảnh hóa đơn mua đồ ${amount(expense)} trong Corely nhé.`,
+    handover: "Cuối tháng, anh chị nhìn thấy gì?",
+    snapshot: [
+      `Đã kiểm tra ${checked} trong ${documents} giấy tờ.`,
+      `Còn thiếu hóa đơn mua đồ ${amount(expense)}.`,
+      "Anh chị chưa duyệt. Chưa gửi cho người làm thuế.",
+    ],
+    german: "Xem mẫu tiếng Đức",
+    details: "Xem chi tiết",
+    statuses: [
+      { label: "Đã nhận", value: `${checked} trong ${documents} giấy tờ`, state: "open" },
+      { label: "Đã kiểm tra", value: `${checked} giấy tờ đã nhận`, state: "done" },
+      { label: "Anh chị duyệt", value: "Chưa duyệt", state: "open" },
+      { label: "Gửi cho người làm thuế", value: "Chưa gửi", state: "open" },
+      { label: "Người làm thuế xác nhận", value: "Chưa xác nhận", state: "open" },
+    ],
+  },
+  offer: {
+    heading: "Mỗi tháng hết bao nhiêu?",
+    intro: "Dành cho một cửa hàng nhỏ có ít giấy tờ, với số lượng đã thống nhất trước.",
+    items: [
+      "Kiểm tra hóa đơn và ghi lại các khoản thu, chi đã thỏa thuận.",
+      "Nhắc bằng tiếng Việt nếu thiếu giấy tờ.",
+      "Chuẩn bị một bản tổng hợp bằng tiếng Đức mỗi tháng để anh chị duyệt.",
+    ],
+    moreQuestion: "Nếu tháng này có nhiều hóa đơn hơn thì sao?",
+    moreAnswer:
+      "Corely sẽ hỏi trước. Chỉ khi anh chị đồng ý bằng văn bản thì mức phí mới thay đổi.",
+    quoteQuestion: "Tôi muốn biết chính xác giá của tiệm mình.",
+    quoteAnswer:
+      "Anh chị chỉ cần cho biết mình bán gì, mỗi tháng có khoảng bao nhiêu hóa đơn và khách thường trả bằng cách nào. Chưa biết con số chính xác cũng được. Anh chị đồng ý bằng văn bản rồi Corely mới bắt đầu.",
+    whatsapp: "Hỏi giá cho tiệm của tôi qua WhatsApp",
+    setup: "Hỗ trợ khi mới nhận lại tiệm",
+    setupQuote: "Hỏi giá riêng",
+  },
+  faq: {
+    eyebrow: "",
+    heading: "Anh chị có thể đang thắc mắc",
+    items: [
+      {
+        question: "Tôi không biết tiếng Đức, có dùng được không?",
+        answer: [
+          "Được. Anh chị cứ hỏi bằng tiếng Việt. Corely giải thích giấy tờ còn thiếu và chuẩn bị bản tiếng Đức để anh chị gửi đi.",
+        ],
+      },
+      {
+        question: "Tôi bán quần áo online, mỗi tháng có hàng trăm đơn nhỏ thì sao?",
+        answer: [
+          "Anh chị cho biết mình bán trên trang nào, khoảng bao nhiêu đơn và có nhiều đơn trả lại không. Corely xem có thể dùng file bán hàng của shop không rồi báo phí theo tháng. Anh chị chưa cần gửi từng hóa đơn khi hỏi giá.",
+        ],
+      },
+      {
+        question: "Tôi chưa có người làm thuế thì sao?",
+        answer: [
+          "Anh chị vẫn có thể hỏi giá. Corely sẽ nói rõ phần nào làm được trước. Nếu cần tìm người làm thuế, anh chị có thể xem ",
+          { text: "cách tìm và mẫu thư tiếng Đức", href: "/vi/so-tay" },
+          ".",
+        ],
+      },
+      {
+        question: `${amount(officeService.monthlyStartingPrice)} có bao gồm khai thuế không?`,
+        answer: [
+          "Không. Phí này dành cho phần việc đã thỏa thuận với Corely. Người làm thuế báo phí riêng cho việc khai thuế và tư vấn thuế.",
+        ],
+      },
+      {
+        question: "Tiệm tôi nhận tiền mặt thì làm thế nào?",
+        answer: [
+          "Mỗi ngày, anh chị ghi lại tiền mặt nhận vào và chi ra. Đó là sổ tiền mặt (Kassenbuch). Corely sẽ hướng dẫn cách gửi thông tin theo gói đã thống nhất.",
+        ],
+      },
+      {
+        question: "Ai kiểm tra số tiền?",
+        answer: [
+          "Phần mềm giúp đọc hóa đơn. Người phụ trách kiểm tra lại. Nếu thấy sai, anh chị có thể báo để kiểm tra trước khi gửi đi.",
+        ],
+      },
+      {
+        question: "Tôi gửi ảnh hóa đơn qua WhatsApp được không?",
+        answer: [
+          "WhatsApp và email ở đây chỉ để hỏi dịch vụ. Sau khi đăng ký, Corely sẽ chỉ anh chị nơi gửi giấy tờ của tiệm.",
+        ],
+      },
+    ],
+  },
+  contact: {
+    heading: "Anh chị cứ hỏi bằng tiếng Việt",
+    email: "Gửi email cho Ha",
+    whatsapp: "Nhắn WhatsApp cho Ha",
+    warning: "Hỏi giá không cần tài khoản. Đừng gửi hóa đơn hoặc sao kê qua WhatsApp hay email.",
+    call: "Hẹn gọi 15 phút",
+    inquiry: {
+      subject: "Hỏi giá dịch vụ kế toán hàng tháng tại Đức",
+      message: `Chào Ha, tôi muốn hỏi giá dịch vụ kế toán ${price}. Tôi cần cho biết những gì?`,
+    },
+    setupInquiry:
+      "Chào Ha, tôi muốn hỏi giá hỗ trợ khi mới nhận lại tiệm. Tôi cần cho biết những gì?",
+  },
+  footer: "Corely Office · Dịch vụ kế toán hàng tháng cho tiệm nhỏ tại Đức. Đây là bản xem thử.",
+};
+
+export const monthlyConversation = {
+  owner: `Hôm nay khách trả ${amount(cash)} tiền mặt và ${amount(card)} bằng thẻ. Chị lấy ${amount(expense)} trong két mua đồ cho tiệm.`,
+  reply: `Hôm nay chị bán được ${amount(cash + card)}. Trong két có thêm ${amount(cash - expense)} vì chị đã lấy ${amount(expense)} đi mua đồ. Còn ${amount(card)} khách trả bằng thẻ nên không nằm trong két.`,
 };

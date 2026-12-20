@@ -1,0 +1,174 @@
+.office-monthly-preview .office-hero {
+  padding-block: 36px;
+}
+.office-monthly-preview .office-hero h1 {
+  max-width: 1060px;
+  margin-bottom: 14px;
+}
+.office-hero-price {
+  display: block;
+  color: var(--cyan-dark);
+  white-space: nowrap;
+}
+.office-monthly-preview .office-lead {
+  line-height: 1.55;
+  margin-bottom: 0;
+}
+.office-monthly-preview .office-actions {
+  margin-block: 18px 4px;
+}
+.office-hero-addresses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.office-hero-addresses .office-address,
+.office-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--cyan-dark);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.office-hero-addresses .office-address {
+  white-space: nowrap;
+}
+.office-monthly-preview .office-note {
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+.office-terms {
+  color: var(--ink);
+}
+.office-monthly-preview .office-steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.office-monthly-preview .office-steps p,
+.office-monthly-preview .office-checks li,
+.office-monthly-preview .office-faq-item p {
+  font-size: 17px;
+  line-height: 1.6;
+}
+.office-reading-width {
+  max-width: 864px;
+}
+.office-consent:not(:empty) {
+  padding-block: 18px;
+}
+.office-consent .analytics-preferences {
+  position: static;
+  margin: 0;
+  max-inline-size: 100%;
+}
+.office-monthly-preview .office-example {
+  background: var(--wash);
+}
+.office-monthly-preview .office-excerpt blockquote {
+  background: #fff;
+}
+.office-conversation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.office-amounts {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 18px;
+}
+.office-amounts caption {
+  text-align: left;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.office-amounts th,
+.office-amounts td {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px;
+}
+.office-amounts th {
+  text-align: left;
+  font-weight: 500;
+}
+.office-amounts td {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.office-cash-increase {
+  background: var(--ice);
+}
+.office-cash-increase th,
+.office-cash-increase td {
+  font-weight: 700;
+}
+.office-handover {
+  margin-top: 24px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.office-handover ul {
+  padding-left: 20px;
+  margin-bottom: 14px;
+}
+.office-handover blockquote,
+.office-contact blockquote {
+  margin: 0;
+}
+.office-handover details {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.office-monthly-preview summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 650;
+}
+.office-monthly-preview .office-faq-item {
+  padding: 0 16px;
+}
+.office-monthly-preview .office-faq-item p {
+  padding-bottom: 14px;
+}
+.office-monthly-preview .office-price {
+  font-size: 28px;
+  color: var(--cyan-dark);
+}
+.office-monthly-preview .office-offer .btn {
+  margin-top: 0;
+}
+.office-setup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: 20px;
+}
+.office-setup h3 {
+  margin: 0;
+}
+.office-contact .office-text-link {
+  color: #fff;
+}
+.office-monthly-preview .office-copy-button {
+  min-height: 44px;
+}
+
+@media (max-width: 640px) {
+  .office-monthly-preview .office-hero {
+    padding-block: 24px;
+  }
+  .office-monthly-preview .office-hero h1 {
+    font-size: clamp(29px, 8.5vw, 36px);
+  }
+  .office-monthly-preview .office-steps,
+  .office-conversation {
+    grid-template-columns: 1fr;
+  }
+}

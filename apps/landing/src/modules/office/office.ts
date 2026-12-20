@@ -4,7 +4,10 @@ import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analyt
 // The page is complete without this script. It only adds copying and measurement.
 const locale = document.body.dataset.officeLocale ?? "en";
 
-const updatePreferenceCopy = mountAnalyticsPreferences();
+const consentContainer = document.querySelector<HTMLElement>(".office-consent");
+const updatePreferenceCopy = mountAnalyticsPreferences({
+  container: consentContainer ?? undefined,
+});
 if (updatePreferenceCopy && locale !== "en") {
   void import("../home/home-language")
     .then(({ loadHomeCopy }) => loadHomeCopy(locale))

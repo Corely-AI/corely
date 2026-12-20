@@ -14,7 +14,10 @@ export function officeAnalyticsNoticeLocale(locale: string | null) {
   return locale === "de" || locale === "vi" ? locale : "en";
 }
 
-export function mountAnalyticsPreferences({ promptBeforeChoice = true } = {}) {
+export function mountAnalyticsPreferences({
+  promptBeforeChoice = true,
+  container = document.body,
+} = {}) {
   if (!analyticsAvailable()) {
     return;
   }
@@ -43,7 +46,7 @@ export function mountAnalyticsPreferences({ promptBeforeChoice = true } = {}) {
   if (!settings || !panel || !title || !explanation || !privacy || !decline || !accept) {
     return;
   }
-  document.body.append(dock);
+  container.append(dock);
   let translate: Translator = (source) => source;
 
   function setOpen(open: boolean) {

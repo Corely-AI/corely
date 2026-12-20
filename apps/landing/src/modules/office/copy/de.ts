@@ -1,4 +1,9 @@
-import type { OfficeCopy } from "../office-content";
+import {
+  officeAmount,
+  officeService,
+  type MonthlyOfficeCopy,
+  type OfficeCopy,
+} from "../office-content";
 
 // Needs native German review before release.
 export const de: OfficeCopy = {
@@ -248,4 +253,163 @@ export const de: OfficeCopy = {
     terms: "Nutzungsbedingungen",
     legalLanguageNote: "Datenschutzerklärung und Nutzungsbedingungen sind auf Englisch.",
   },
+};
+
+const { cash, card, expense, checked, documents } = officeService.monthlyExample;
+const amount = (value: number) => officeAmount("de", value);
+const rate = `${amount(officeService.monthlyStartingPrice)} im Monat`;
+const price = `ab ${rate}`;
+
+export const deMonthly: MonthlyOfficeCopy = {
+  meta: {
+    title: `Monatliche Buchhaltung in Deutschland ${price} | Corely Office`,
+    description: `Monatliche Buchhaltung ${price}. Senden Sie uns Ihre Belege, prüfen Sie die Übersicht und geben Sie sie dann weiter. Für Betriebe in ganz Deutschland.`,
+    imageAlt: `Corely Office · Monatliche Buchhaltung in Deutschland ${price}`,
+  },
+  eyebrow: "Corely Office · Hilfe auf Vietnamesisch",
+  heading: "Monatliche Buchhaltung in Deutschland",
+  price,
+  lead: "Sie schicken uns Ihre Belege. Wir erfassen Einnahmen und Ausgaben und sagen Ihnen auf Vietnamesisch, was fehlt. Sie prüfen die Übersicht vor der Weitergabe an Ihre Steuerkanzlei.",
+  priceNote: `${amount(officeService.monthlyStartingPrice)} ist der Einstiegspreis.`,
+  terms:
+    "Sie erhalten vor Beginn ein Angebot für den Monat. Steuererklärungen und Leistungen Ihrer Steuerkanzlei kosten extra.",
+  exampleLink: "Mais Beispiel ansehen",
+  location: "Betriebe in ganz Deutschland können den Service anfragen.",
+  how: {
+    eyebrow: "Vorschau auf den Ablauf in Corely",
+    heading: "Wie hilft Ihnen Corely?",
+    steps: [
+      {
+        title: "Belege senden",
+        text: "Nach der Anmeldung öffnen Sie Corely und schicken eine Anfrage mit einem Belegfoto oder einer Verkaufsdatei. Schreiben Sie gerne auf Vietnamesisch.",
+      },
+      {
+        title: "Corely prüft",
+        text: "Corely liest die Belege und erfasst Einnahmen und Ausgaben. Eine zuständige Person prüft die Angaben und sagt Ihnen, welche Belege fehlen.",
+      },
+      {
+        title: "Prüfen und weitergeben",
+        text: "In Ihrem Corely-Konto sehen Sie die Beträge und fehlenden Belege. Wenn alles stimmt, geben Sie die deutsche Übersicht frei und schicken sie Ihrer Steuerkanzlei.",
+      },
+    ],
+    note: "Corely gibt Ihre Unterlagen erst mit Ihrer Zustimmung weiter.",
+  },
+  documentChannel:
+    "Im aktuellen Service vereinbaren Sie zu Beginn mit Corely, wie Sie Ihre Belege einreichen.",
+  example: {
+    heading: `${amount(cash + card)} Umsatz. Warum sind nur ${amount(cash - expense)} mehr in der Kasse?`,
+    label: "Beispiel · Mais Geschäft",
+    owner: "Mai schreibt in Corely",
+    reply: "Corely antwortet",
+    ownerExplanation: `Mai hat ${amount(cash)} bar und ${amount(card)} per Karte eingenommen. Sie hat ${amount(expense)} aus der Kasse für einen Einkauf genommen. Deshalb sind ${amount(cash - expense)} mehr in der Kasse.`,
+    table: "Heute",
+    amounts: [
+      "Bar bezahlt",
+      "Einkauf bar bezahlt",
+      "Zusätzliches Bargeld in der Kasse",
+      "Mit Karte bezahlt",
+    ],
+    missing: `Ein Beleg fehlt. Mai soll das Foto vom Einkauf über ${amount(expense)} in Corely nachreichen.`,
+    handover: "Was sehen Sie am Monatsende?",
+    snapshot: [
+      `${checked} von ${documents} Belegen wurden geprüft.`,
+      `Der Einkaufsbeleg über ${amount(expense)} fehlt noch.`,
+      "Sie haben die Übersicht noch nicht freigegeben. Ihre Steuerkanzlei hat sie noch nicht erhalten.",
+    ],
+    german: "Deutsches Muster ansehen",
+    details: "Details ansehen",
+    statuses: [
+      { label: "Eingegangen", value: `${checked} von ${documents} Belegen`, state: "open" },
+      { label: "Geprüft", value: `${checked} eingegangene Belege`, state: "done" },
+      { label: "Freigabe durch Sie", value: "Offen", state: "open" },
+      { label: "An die Steuerkanzlei gesendet", value: "Ausstehend", state: "open" },
+      { label: "Eingang bei der Kanzlei bestätigt", value: "Ausstehend", state: "open" },
+    ],
+  },
+  offer: {
+    heading: "Was kostet es im Monat?",
+    intro: "Für ein kleines Geschäft mit wenigen Belegen. Den Umfang vereinbaren wir vorher.",
+    items: [
+      "Wir prüfen die Belege und erfassen die vereinbarten Einnahmen und Ausgaben.",
+      "Wir sagen Ihnen auf Vietnamesisch, welche Belege fehlen.",
+      "Wir bereiten jeden Monat eine deutsche Übersicht vor, die Sie freigeben.",
+    ],
+    moreQuestion: "Was passiert, wenn diesen Monat mehr Belege anfallen?",
+    moreAnswer:
+      "Wir fragen zuerst nach. Der Preis ändert sich erst mit Ihrer schriftlichen Zustimmung.",
+    quoteQuestion: "Wie erfahre ich den Preis für mein Geschäft?",
+    quoteAnswer:
+      "Sagen Sie uns, was Sie verkaufen, ungefähr wie viele Belege pro Monat anfallen und wie Ihre Kundschaft bezahlt. Eine Schätzung reicht. Wir beginnen erst nach Ihrer schriftlichen Zustimmung.",
+    whatsapp: "Preis für mein Geschäft per WhatsApp anfragen",
+    setup: "Hilfe bei einer Geschäftsübernahme",
+    setupQuote: "Separates Angebot anfragen",
+  },
+  faq: {
+    eyebrow: "",
+    heading: "Häufige Fragen",
+    items: [
+      {
+        question: "Kann ich den Service ohne Deutschkenntnisse nutzen?",
+        answer: [
+          "Ja. Sie können auf Vietnamesisch fragen. Wir erklären, was fehlt, und bereiten eine deutsche Übersicht für Ihre Steuerkanzlei vor.",
+        ],
+      },
+      {
+        question: "Was ist bei mehreren hundert kleinen Online-Bestellungen im Monat?",
+        answer: [
+          "Nennen Sie uns die Plattform, die ungefähre Anzahl der Bestellungen und ob viele zurückgehen. Wir prüfen, ob sich Ihr Verkaufsexport nutzen lässt, und nennen den Monatspreis. Für die Anfrage brauchen Sie keine einzelnen Rechnungen zu schicken.",
+        ],
+      },
+      {
+        question: "Was, wenn ich noch keine Steuerkanzlei habe?",
+        answer: [
+          "Sie können trotzdem nach dem Preis fragen. Wir erklären, welche Arbeit vorab möglich ist. Im ",
+          {
+            text: "vietnamesischen Handbuch finden Sie Tipps zur Suche und deutsche Musterbriefe",
+            href: "/vi/so-tay",
+          },
+          ".",
+        ],
+      },
+      {
+        question: `Sind Steuererklärungen in den ${amount(officeService.monthlyStartingPrice)} enthalten?`,
+        answer: [
+          "Nein. Der Preis gilt für die vereinbarte Arbeit mit Corely. Ihre Steuerkanzlei berechnet Steuererklärungen und Steuerberatung separat.",
+        ],
+      },
+      {
+        question: "Wie gehe ich mit Bargeld im Geschäft um?",
+        answer: [
+          "Halten Sie jeden Tag fest, wie viel Bargeld Sie einnehmen und ausgeben. Das ist Ihr Kassenbuch. Wir erklären Ihnen, wie Sie diese Angaben im vereinbarten Paket einreichen.",
+        ],
+      },
+      {
+        question: "Wer prüft die Beträge?",
+        answer: [
+          "Software hilft, die Belege zu lesen. Eine zuständige Person prüft die Angaben. Wenn etwas falsch ist, lassen Sie es vor der Weitergabe prüfen.",
+        ],
+      },
+      {
+        question: "Kann ich Belegfotos per WhatsApp schicken?",
+        answer: [
+          "WhatsApp und E-Mail dienen hier nur Fragen zum Service. Nach der Anmeldung erklären wir Ihnen, wo Sie Ihre Belege einreichen.",
+        ],
+      },
+    ],
+  },
+  contact: {
+    heading: "Fragen Sie gerne auf Vietnamesisch",
+    email: "Ha eine E-Mail schreiben",
+    whatsapp: "Ha auf WhatsApp schreiben",
+    warning:
+      "Für eine Preisanfrage brauchen Sie kein Konto. Senden Sie bitte keine Belege oder Kontoauszüge per WhatsApp oder E-Mail.",
+    call: "15-minütiges Gespräch anfragen",
+    inquiry: {
+      subject: "Preisanfrage zur monatlichen Buchhaltung in Deutschland",
+      message: `Hallo Ha, ich interessiere mich für die Buchhaltung ${price}. Was brauchen Sie von mir?`,
+    },
+    setupInquiry:
+      "Hallo Ha, ich möchte ein Angebot für Hilfe bei einer Geschäftsübernahme. Welche Angaben brauchen Sie?",
+  },
+  footer: "Corely Office · Monatliche Buchhaltung für kleine Geschäfte in Deutschland. Vorschau.",
 };

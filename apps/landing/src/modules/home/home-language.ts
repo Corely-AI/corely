@@ -1,3 +1,4 @@
+import { officeService } from "../office";
 import {
   corelyLocaleDetails,
   corelyLocales,
@@ -47,8 +48,14 @@ function collectCopy(root: HTMLElement): CopyBinding[] {
   while (text.nextNode()) {
     const node = text.currentNode;
     const source = node.nodeValue ?? "";
+    const officeSource = node.parentElement?.dataset.officeSource;
     bindings.push((catalog) => {
-      node.nodeValue = translate(catalog, source);
+      node.nodeValue = officeSource
+        ? translate(catalog, officeSource).replace(
+            "{price}",
+            String(officeService.monthlyStartingPrice)
+          )
+        : translate(catalog, source);
     });
   }
   for (const element of root.querySelectorAll("[aria-label], [placeholder]")) {
