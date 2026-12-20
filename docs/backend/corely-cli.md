@@ -348,35 +348,38 @@ obsolete local entries under Corely CLI Agent using the OS credential store.
 
 ### Cash bookkeeping through an agent
 
-Enable the Requests, People and Accounting apps in the test tenant. Use a
-workspace with a configured German EUR ledger. The signed-in requester needs an
-active staff profile and permission to submit. Route the Cash bookkeeping
-template to a different person with Requests review permission. That reviewer
-must also be able to manage the workspace and read the Accounting ledger.
-Delegating draft creation requires Accounting manage permission.
+Enable Requests, People, Cash Management and Accounting in the test tenant.
+Use a workspace with a EUR cash register and a configured German EUR ledger.
+The signed-in requester needs an active staff profile and permission to submit.
+Route the Cash bookkeeping template to a different person with Requests review
+permission. The delegator needs workspace management, cash read and write, and
+Accounting read permissions. The human reviewer also needs Accounting post permission.
 
 Prepare a dedicated agent as above and grant only `bookkeeping.request.read`
-and `bookkeeping.journal.draft` for this workflow. The agent supplies the ID of
-the submitted request and gets its cash activity date, notes, version and active
-ledger accounts. Use the returned account IDs for the draft lines. Amounts are
-integers in euro cents. The operation takes the posting date from the request.
+and `bookkeeping.cash-entry.draft`. The agent supplies the submitted request ID
+and receives its cash activity date, notes, version, workspace registers and
+eligible offset accounts. The activity date comes from the signed-in request.
 
 ```sh
 corely operations run bookkeeping.request.read --tenant <tenant-id> --workspace <workspace-id> \
   --agent <agent-id> --data @request.json --json
-corely operations run bookkeeping.journal.draft --tenant <tenant-id> --workspace <workspace-id> \
+corely operations run bookkeeping.cash-entry.draft --tenant <tenant-id> --workspace <workspace-id> \
   --agent <agent-id> --data @proposal.json --json
 ```
 
 `request.json` contains `requestId`. `proposal.json` contains `requestId`,
-`requestVersion`, `memo` and `lines`. Each line contains a `ledgerAccountId`,
-`direction` (`Debit` or `Credit`), `amountCents` and `currency` (`EUR`).
-Resending the same proposal returns the existing journal. A different proposal
-for that request requires review of the existing draft.
+`requestVersion`, `registerId`, `movementType`, `amountCents`, `description`,
+`counterAccountId` and `taxMode`. This workflow supports `EXPENSE_CASH` using an
+Expense offset account and `SALE_CASH` using an Income offset account, both
+with `taxMode: "NONE"` for movements without a separate VAT posting. Amounts
+are integers in euro cents. Resending the same proposal returns the current
+draft. To replace it before it expires after one hour, return and resubmit the
+request so it has a new version.
 
-Give the returned review path to an authorized human. They open it in the same
-workspace and use the Accounting review screen to confirm posting of the current
-draft. These agent operations stop at draft creation.
+Give the returned review path to the assigned reviewer. They sign in to the
+same workspace, check the cash draft in Requests, and approve it. Approval
+records the cash movement and posts one linked Accounting journal in the same
+transaction. The approved request links to that posting.
 
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI

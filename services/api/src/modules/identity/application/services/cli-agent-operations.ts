@@ -1,10 +1,14 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import type { CliGrantScope } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { ZodType } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
-export type CliAgentActor = CliGrantScope & { userId: string; agentId: string };
+export type CliAgentActor = {
+  tenantId: string;
+  workspaceId: string;
+  userId: string;
+  agentId: string;
+};
 
 type Authorization = (actor: CliAgentActor, tx: TransactionContext) => Promise<void>;
 

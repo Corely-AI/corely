@@ -1,40 +1,37 @@
 # Cash-bookkeeping requests and CLI drafts
 
-[Issue #821](https://github.com/Corely-AI/corely/issues/821)
+[Issue #821](https://github.com/Corely-AI/corely/issues/821) · [Draft PR #822](https://github.com/Corely-AI/corely/pull/822)
 
 A signed-in staff member submits a Cash bookkeeping request with an activity date
-and details. A workspace manager assigned to review the request can delegate
-the two bookkeeping operations. The agent reads the submitted request by ID,
-then drafts a journal with the reviewed request version and balanced EUR lines.
-An authorized human follows the returned review path, opens the source request,
-and confirms the current journal draft in Accounting. Requests decisions remain
-separate from ledger posting.
+and details. An assigned reviewer can grant a CLI agent access to the request.
+The agent prepares a pending Cash Management entry linked to that request version.
+The reviewer reads the draft in Requests and approves it. The cash movement,
+one Accounting journal linked by the cash entry ID, and the request decision
+commit together. The Accounting posting retains the original request ID.
 
-See the [CLI setup and commands](../backend/corely-cli.md#cash-bookkeeping-through-an-agent)
-and [Requests routing notes](../backend/operational-requests.md).
+The workflow uses the existing cash entry confirmation and cash journal source.
+It supports cash sales and expenses without a separate VAT posting. The
+[CLI setup and commands](../backend/corely-cli.md#cash-bookkeeping-through-an-agent)
+cover the required register, accounts and permissions.
 
 ## Local verification
 
-The browser used a Vite preview of Backoffice with synthetic signed-in requester
-and reviewer sessions and fixture API responses. The request and journal flows
-were also exercised through the application with disposable Docker PostgreSQL.
-An independent HTTP integration test checked the agent credential, operation
-scope, workspace boundary and revocation. No production signup, journal posting
-or CLI package release was run.
+The isolated HTTP workflow test uses the real API, password sign-in, a CLI
+manager session and the CLI command handler with an in-memory credential store.
+It verifies that the pending cash draft leaves both ledgers untouched, a closed
+Accounting period rolls back approval, and retries of the CLI draft, human
+approval and cash event leave one cash entry and one linked posting.
 
-- CLI unit tests (42), build and typecheck passed.
-- Requests and Accounting integration and support tests (12) passed, including
-  transaction and replay checks and explicit human posting. CLI grant HTTP
-  integration (1) and API dependency-injection smoke tests (10) passed.
-- Web Requests unit tests (7), build and typecheck passed. Architecture checks passed.
-- The Playwright Requests test passed. It checked the source link and confirmed
-  posting with the revision shown in the journal.
-- The new journal source enum migration applied successfully to local PostgreSQL.
-- API typecheck is blocked by an existing excess `userId` property on
-  `InvoiceAppointmentScope` in the invoice appointment draft use case.
+Use the `cash-bookkeeping-workflow.int.test.ts` suite with
+`SSO_TEST_DATABASE_URL` pointing to a migrated, disposable PostgreSQL
+database named `corely_384_*` on `127.0.0.1`. The app and test send no
+live messages or production requests.
 
-## Browser evidence
+The Playwright Requests test uses Vite preview and fixture API responses to
+check the desktop and phone layouts, the disabled Approve action before drafting,
+the confirmation dialog and the resulting Accounting link.
 
-- [Desktop request form, 1280 × 900](assets/821/desktop-cash-bookkeeping-request.png)
-- [Mobile request form, 390 × 844 viewport](assets/821/mobile-cash-bookkeeping-request.png)
-- [Desktop journal posting confirmation](assets/821/desktop-cash-journal-review.png)
+- [Desktop request form](assets/821/desktop-cash-bookkeeping-request.png)
+- [Phone request form](assets/821/mobile-cash-bookkeeping-request.png)
+- [Phone cash draft review](assets/821/mobile-cash-draft-review.png)
+- [Desktop approval confirmation](assets/821/desktop-cash-draft-approval.png)

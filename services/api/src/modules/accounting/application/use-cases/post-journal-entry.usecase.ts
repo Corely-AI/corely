@@ -1,7 +1,6 @@
 import {
   BaseUseCase,
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   RequireTenant,
   ValidationError,
@@ -16,7 +15,6 @@ import { journalDraftRevision, mapEntryToDto } from "../mappers/accounting.mappe
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 import { assertOpenPostingPeriod, withReplayableAccountingCommand } from "./ledger-command";
 import { assertManagedLedgerSource } from "./managed-ledger-source";
-import { cashBookkeepingWorkspace } from "./cash-bookkeeping-source";
 
 @RequireTenant()
 export class PostJournalEntryUseCase extends BaseUseCase<
@@ -37,15 +35,6 @@ export class PostJournalEntryUseCase extends BaseUseCase<
       if (!entry) {
         throw new NotFoundError("Journal entry not found");
       }
-      const cashBookkeeping = entry.sourceType === "CashBookkeepingRequest";
-      if (cashBookkeeping) {
-        if (cashBookkeepingWorkspace(entry.toProps().sourceRef) !== ctx.workspaceId) {
-          throw new ForbiddenError("Review this journal in the workspace that submitted it.");
-        }
-        if (!ctx.metadata?.requireJournalPostApproval || ctx.metadata.cliAgentId) {
-          throw new ForbiddenError("Confirm this journal from the human review screen.");
-        }
-      }
       if (settings.reportingProfile) {
         assertManagedLedgerSource(entry.sourceType, ctx);
       }
@@ -62,8 +51,8 @@ export class PostJournalEntryUseCase extends BaseUseCase<
       }
 
       if (
-        (cashBookkeeping ||
-          (settings.reportingProfile && ctx.metadata?.requireJournalPostApproval)) &&
+        settings.reportingProfile &&
+        ctx.metadata?.requireJournalPostApproval &&
         !input.expectedDraftRevision
       ) {
         throw new ConflictError("Open the current draft before confirming its posting.");

@@ -1,10 +1,8 @@
-import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import type { DraftCashBookkeepingJournal } from "@corely/contracts";
+import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import type { DraftCashBookkeepingEntry } from "@corely/contracts";
 import { isOk, type TransactionContext } from "@corely/kernel";
 import { hasPermission } from "../../../../shared/permissions/effective-permissions";
-import { stableDigest } from "../../../../shared/utils/stable-digest";
 import { GetWorkspacePermissionsUseCase } from "../../../identity/public";
-import type { CliAgentActor } from "../../../identity/public";
 import { TenantEntitlementService } from "../../../platform/public";
 import {
   WORKSPACE_REPOSITORY_PORT,
@@ -15,9 +13,12 @@ import { accountingPermissions } from "../../accounting.permissions";
 import { AccountingApplication } from "../accounting.application";
 import {
   ACCOUNTING_SETTINGS_REPO_PORT,
+  LEDGER_ACCOUNT_REPO_PORT,
   type AccountingSettingsRepoPort,
+  type LedgerAccountRepoPort,
 } from "../ports/accounting-repository.port";
-import { cashBookkeepingSourceRef } from "../use-cases/cash-bookkeeping-source";
+
+type Actor = { tenantId: string; workspaceId: string; userId: string };
 
 @Injectable()
 export class CashBookkeepingLedger {
@@ -25,16 +26,17 @@ export class CashBookkeepingLedger {
     @Inject(AccountingApplication)
     private readonly accounting: Pick<
       AccountingApplication,
-      "listLedgerAccounts" | "createJournalEntry"
+      "listLedgerAccounts" | "createJournalEntry" | "postJournalEntry"
     >,
     private readonly permissions: GetWorkspacePermissionsUseCase,
     private readonly entitlements: TenantEntitlementService,
     @Inject(WORKSPACE_REPOSITORY_PORT)
     private readonly workspaces: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">,
-    @Inject(ACCOUNTING_SETTINGS_REPO_PORT) private readonly settings: AccountingSettingsRepoPort
+    @Inject(ACCOUNTING_SETTINGS_REPO_PORT) private readonly settings: AccountingSettingsRepoPort,
+    @Inject(LEDGER_ACCOUNT_REPO_PORT) private readonly accountsRepo: LedgerAccountRepoPort
   ) {}
 
-  async authorize(actor: CliAgentActor, tx: TransactionContext, write: boolean) {
+  async authorize(actor: Actor, tx: TransactionContext, post: boolean) {
     const { tenantId, workspaceId, userId } = actor;
     const { permissions } = await this.permissions.execute({ tenantId, workspaceId, userId }, tx);
     const grants = {
@@ -45,7 +47,7 @@ export class CashBookkeepingLedger {
     const entitlement = await this.entitlements.getTenantEntitlement(tenantId, tx);
     if (
       !hasPermission(grants, accountingPermissions.read) ||
-      (write && !hasPermission(grants, accountingPermissions.manage)) ||
+      (post && !hasPermission(grants, accountingPermissions.post)) ||
       !entitlement.isAppEnabled(ACCOUNTING_APP_ID)
     ) {
       throw new ForbiddenException("Accounting access denied");
@@ -79,11 +81,11 @@ export class CashBookkeepingLedger {
       workspaceId,
       userId,
       transaction: tx,
-      metadata: { accountingLegalEntityId: entity.id, cliAgentId: actor.agentId },
+      metadata: { accountingLegalEntityId: entity.id },
     };
   }
 
-  async accounts(actor: CliAgentActor, tx: TransactionContext) {
+  async accounts(actor: Actor, tx: TransactionContext) {
     const context = await this.authorize(actor, tx, false);
     const result = await this.accounting.listLedgerAccounts.execute(
       { isActive: true, limit: 500 },
@@ -92,38 +94,68 @@ export class CashBookkeepingLedger {
     if (!isOk(result)) {
       throw result.error;
     }
-    return result.value;
+    return result.value.accounts
+      .filter(({ type }) => type === "Income" || type === "Expense")
+      .map(({ id, code, name, type }) => ({ id, code, name, type }));
   }
 
-  async draft(
-    request: { id: string; version: number; businessDate: string },
-    proposal: DraftCashBookkeepingJournal,
-    actor: CliAgentActor,
+  async counterAccount(actor: Actor, proposal: DraftCashBookkeepingEntry, tx: TransactionContext) {
+    const account = await this.accountsRepo.findById(actor.tenantId, proposal.counterAccountId, tx);
+    const expectedType = proposal.movementType === "SALE_CASH" ? "Income" : "Expense";
+    if (!account?.isActive || account.type !== expectedType) {
+      throw new BadRequestException("Choose an active ledger account matching the cash movement");
+    }
+    return { id: account.id, label: `${account.code} ${account.name}` };
+  }
+
+  async post(
+    cashEntry: { id: string; dayKey: string; currency: string; grossAmountCents: number },
+    proposal: DraftCashBookkeepingEntry,
+    actor: Actor,
     tx: TransactionContext
   ) {
     const context = await this.authorize(actor, tx, true);
-    const sourceRef = cashBookkeepingSourceRef(
-      actor.workspaceId,
-      request.version,
-      stableDigest({ memo: proposal.memo, lines: proposal.lines })
-    );
+    const cash = await this.accountsRepo.findBySystemKey(actor.tenantId, "Cash", tx);
+    if (!cash?.isActive || cash.type !== "Asset" || cashEntry.currency !== "EUR") {
+      throw new BadRequestException("Set up the active EUR cash ledger account");
+    }
+    const counter = await this.counterAccount(actor, proposal, tx);
+    const cashIn = proposal.movementType === "SALE_CASH";
+    const { grossAmountCents: amountCents, currency } = cashEntry;
     const result = await this.accounting.createJournalEntry.execute(
       {
-        postingDate: request.businessDate,
-        memo: proposal.memo,
-        lines: proposal.lines,
-        sourceType: "CashBookkeepingRequest",
-        sourceId: request.id,
-        sourceRef,
+        postingDate: cashEntry.dayKey,
+        memo: proposal.description,
+        lines: [
+          {
+            ledgerAccountId: cash.id,
+            direction: cashIn ? "Debit" : "Credit",
+            amountCents,
+            currency,
+          },
+          {
+            ledgerAccountId: counter.id,
+            direction: cashIn ? "Credit" : "Debit",
+            amountCents,
+            currency,
+          },
+        ],
+        sourceType: "CashEntry",
+        sourceId: cashEntry.id,
+        sourceRef: proposal.requestId,
       },
-      {
-        ...context,
-        metadata: { ...context.metadata, cashBookkeepingRequestId: request.id },
-      }
+      { ...context, metadata: { ...context.metadata, approvedCashEntryId: cashEntry.id } }
     );
     if (!isOk(result)) {
       throw result.error;
     }
-    return result.value;
+    const posted = await this.accounting.postJournalEntry.execute(
+      { entryId: result.value.entry.id, expectedDraftRevision: result.value.entry.draftRevision },
+      context
+    );
+    if (!isOk(posted)) {
+      throw posted.error;
+    }
+    return posted.value.entry;
   }
 }

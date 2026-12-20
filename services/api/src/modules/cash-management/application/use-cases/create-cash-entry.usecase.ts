@@ -11,6 +11,7 @@ import {
   ValidationError,
   type AuditPort,
   type OutboxPort,
+  type TransactionContext,
   type Result,
   type UnitOfWorkPort,
   type UseCaseContext,
@@ -95,6 +96,9 @@ export class CreateCashEntryUseCase extends BaseUseCase<
     if (!tenantId || !workspaceId) {
       throw new ValidationError("Missing tenant/workspace context");
     }
+    if (ctx.transaction && input.idempotencyKey) {
+      throw new ValidationError("The enclosing transaction must handle cash entry retries.");
+    }
 
     const cached = await getIdempotentBody<{ entry: ReturnType<typeof toEntryDto> }>({
       idempotency: this.idempotencyStore,
@@ -120,7 +124,8 @@ export class CreateCashEntryUseCase extends BaseUseCase<
     const register = await this.registerRepo.findRegisterById(
       tenantId,
       workspaceId,
-      input.registerId
+      input.registerId,
+      ctx.transaction
     );
     if (!register) {
       throw new NotFoundError(
@@ -158,7 +163,8 @@ export class CreateCashEntryUseCase extends BaseUseCase<
       tenantId,
       workspaceId,
       register.id,
-      normalized.dayKey
+      normalized.dayKey,
+      ctx.transaction
     );
 
     if (dayClose && isClosedStatus(dayClose.status) && !canPostIntoClosedDay(normalized.type)) {
@@ -172,23 +178,6 @@ export class CreateCashEntryUseCase extends BaseUseCase<
           correctionEndpoint: `/cash-registers/${register.id}/closed-days/${normalized.dayKey}/corrections`,
         },
         "CashManagement:DayAlreadyClosed"
-      );
-    }
-
-    const nextBalance = CashBalanceCalculator.applyDelta(register.currentBalanceCents, {
-      direction: normalized.direction,
-      amountCents: normalized.amountCents,
-    });
-
-    if (register.disallowNegativeBalance && nextBalance < 0) {
-      throw new ValidationError(
-        "Negative cash balance is not allowed",
-        {
-          registerId: register.id,
-          attemptedBalanceCents: nextBalance,
-          currentBalanceCents: register.currentBalanceCents,
-        },
-        "CashManagement:NegativeBalance"
       );
     }
 
@@ -264,8 +253,32 @@ export class CreateCashEntryUseCase extends BaseUseCase<
 
     let entry;
     try {
-      entry = await this.unitOfWork.withinTransaction(async (tx) => {
+      const write = async (tx: TransactionContext) => {
         const entryNo = await this.entryRepo.nextEntryNo(tenantId, workspaceId, register.id, tx);
+        const current = await this.registerRepo.findRegisterById(
+          tenantId,
+          workspaceId,
+          register.id,
+          tx
+        );
+        if (!current) {
+          throw new NotFoundError("Cash register not found");
+        }
+        const nextBalance = CashBalanceCalculator.applyDelta(current.currentBalanceCents, {
+          direction: normalized.direction,
+          amountCents: normalized.amountCents,
+        });
+        if (current.disallowNegativeBalance && nextBalance < 0) {
+          throw new ValidationError(
+            "Negative cash balance is not allowed",
+            {
+              registerId: current.id,
+              attemptedBalanceCents: nextBalance,
+              currentBalanceCents: current.currentBalanceCents,
+            },
+            "CashManagement:NegativeBalance"
+          );
+        }
 
         const created = await this.entryRepo.createEntry(
           {
@@ -365,7 +378,10 @@ export class CreateCashEntryUseCase extends BaseUseCase<
         );
 
         return created;
-      });
+      };
+      entry = ctx.transaction
+        ? await write(ctx.transaction)
+        : await this.unitOfWork.withinTransaction(write);
     } catch (error) {
       if (input.idempotencyKey && isDatabaseUniqueConstraintError(error)) {
         const existing = await this.entryRepo.findEntryByIdempotencyKey(

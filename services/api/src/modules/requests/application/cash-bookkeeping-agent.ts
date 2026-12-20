@@ -1,62 +1,69 @@
-import { ConflictException, Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable, type OnModuleInit } from "@nestjs/common";
 import {
   cashBookkeepingOperations,
-  DraftCashBookkeepingJournalSchema,
+  DraftCashBookkeepingEntrySchema,
   ReadCashBookkeepingRequestSchema,
 } from "@corely/contracts";
-import { CashBookkeepingLedger } from "../../accounting";
 import { CliAgentOperations } from "../../identity/public";
 import { OperationalRequestsUseCase } from "./operational-requests.usecase";
+import { RequestCashBookkeeping } from "./request-cash-bookkeeping";
 
 @Injectable()
 export class CashBookkeepingAgent implements OnModuleInit {
   constructor(
     private readonly operations: CliAgentOperations,
     private readonly requests: OperationalRequestsUseCase,
-    private readonly ledger: CashBookkeepingLedger
+    private readonly bookkeeping: RequestCashBookkeeping
   ) {}
 
   onModuleInit() {
     this.operations.register({
       id: cashBookkeepingOperations.read,
       description:
-        "Read a submitted cash-bookkeeping request assigned to the delegator and its active ledger accounts.",
+        "Read an assigned cash-bookkeeping request and the available registers and ledger accounts.",
       input: ReadCashBookkeepingRequestSchema,
       authorize: async (actor, tx) => {
         await this.requests.requireCashBookkeepingReviewer(actor, tx);
-        await this.ledger.authorize(actor, tx, false);
+        await this.bookkeeping.authorize(actor, false, tx);
       },
       execute: ({ requestId }, actor, tx) =>
         this.requests.withCashBookkeepingRequest(requestId, actor, tx, async (request) => ({
           request,
-          ledger: await this.ledger.accounts(actor, tx),
+          ...(await this.bookkeeping.choices(actor, tx)),
         })),
     });
     this.operations.register({
       id: cashBookkeepingOperations.draft,
       description:
-        "Save a cash-bookkeeping journal draft for an authorized human to review and post.",
-      input: DraftCashBookkeepingJournalSchema,
+        "Prepare a Cash Management entry for an authorized human to approve in Requests.",
+      input: DraftCashBookkeepingEntrySchema,
       authorize: async (actor, tx) => {
         await this.requests.requireCashBookkeepingReviewer(actor, tx);
-        await this.ledger.authorize(actor, tx, true);
+        await this.bookkeeping.authorize(actor, true, tx);
       },
       execute: (proposal, actor, tx) =>
-        this.requests.withCashBookkeepingRequest(proposal.requestId, actor, tx, async (request) => {
-          if (request.version !== proposal.requestVersion) {
-            throw new ConflictException(
-              "The request has changed. Read the current request before drafting."
+        this.requests.withCashBookkeepingRequest(
+          proposal.requestId,
+          actor,
+          tx,
+          async (request, record, saveDraft) => {
+            const draftId = await this.bookkeeping.prepare(
+              proposal,
+              record,
+              request.businessDate,
+              actor,
+              tx
             );
+            await saveDraft(draftId);
+            return {
+              requestId: request.id,
+              workspaceId: actor.workspaceId,
+              draftId,
+              status: "PENDING_REVIEW",
+              reviewPath: `/requests/${encodeURIComponent(request.id)}`,
+            };
           }
-          const { entry } = await this.ledger.draft(request, proposal, actor, tx);
-          return {
-            requestId: request.id,
-            workspaceId: actor.workspaceId,
-            entryId: entry.id,
-            status: entry.status,
-            reviewPath: `/accounting/journal-entries/${encodeURIComponent(entry.id)}`,
-          };
-        }),
+        ),
     });
   }
 }

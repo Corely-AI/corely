@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import { CashBookkeepingReviewSchema } from "./cash-bookkeeping.schema";
 import {
   ShiftClaimDraftSchema,
   ShiftRequestContextSchema,
@@ -154,6 +155,7 @@ export const OperationalRequestStatusSchema = z.enum([
 export const OperationalRequestDecisionSchema = z.enum(["APPROVE", "REJECT", "RETURN"]);
 export const DecideOperationalRequestSchema = OperationalRequestVersionSchema.extend({
   decision: OperationalRequestDecisionSchema,
+  cashDraftId: z.string().min(1).optional(),
   note: z.string().trim().max(500).nullable().default(null),
 }).superRefine(({ decision, note }, ctx) => {
   if (decision !== "APPROVE" && !note) {
@@ -226,6 +228,7 @@ export const OperationalRequestSchema = OperationalRequestSummarySchema.extend({
     .default(null),
   /** SHIFT-04: affected published shifts and participants for `SHIFT_*` kinds. */
   shiftChange: ShiftRequestContextSchema.nullable().optional(),
+  cashBookkeeping: CashBookkeepingReviewSchema.nullable().optional(),
 });
 const OperationalRequestQueueItemSchema = OperationalRequestSummarySchema.extend({
   queueStatus: z

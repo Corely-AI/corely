@@ -67,9 +67,7 @@ export class CliAgentGrantsService {
     return this.withLock(input, input.agentId, async (tx) => {
       await this.authorizeManager(input, userId, tx);
       for (const id of new Set(input.operations)) {
-        await this.operations
-          .get(id)
-          ?.authorize({ ...inputScope(input), userId, agentId: input.agentId }, tx);
+        await this.operations.get(id)?.authorize(agentActor(input, userId, input.agentId), tx);
       }
       const key = this.key(input, input.agentId);
       if (await this.storage.get(key, tx)) {
@@ -131,7 +129,7 @@ export class CliAgentGrantsService {
           continue;
         }
         try {
-          await operation.authorize(agentActor(grant), tx);
+          await operation.authorize(agentActor(grant, grant.delegatorId, grant.agentId), tx);
           available.push(operation.capability);
         } catch (error) {
           if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) {
@@ -161,7 +159,7 @@ export class CliAgentGrantsService {
       if (!grant.operations.includes(operation)) {
         throw new ForbiddenException("Operation not granted");
       }
-      const actor = agentActor(grant);
+      const actor = agentActor(grant, grant.delegatorId, grant.agentId);
       await handler?.authorize(actor, tx);
       const result = handler
         ? await handler.execute(input, actor, tx)
@@ -262,6 +260,10 @@ function inputScope({ tenantId, workspaceId }: CliGrantScope) {
   return { tenantId, workspaceId };
 }
 
-function agentActor(grant: CliGrant) {
-  return { ...inputScope(grant), userId: grant.delegatorId, agentId: grant.agentId };
+function agentActor(scope: CliGrantScope, userId: string, agentId: string) {
+  const { tenantId, workspaceId } = scope;
+  if (!tenantId || !workspaceId) {
+    throw new BadRequestException("Agent operations require a tenant and workspace");
+  }
+  return { tenantId, workspaceId, userId, agentId };
 }

@@ -20,7 +20,6 @@ import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { withReplayableAccountingCommand } from "./ledger-command";
 import { hasStockCostTag } from "../../domain/stock-cost-tag";
 import { assertManagedLedgerSource, managedLedgerSource } from "./managed-ledger-source";
-import { cashBookkeepingWorkspace } from "./cash-bookkeeping-source";
 
 @RequireTenant()
 export class CreateJournalEntryUseCase extends BaseUseCase<
@@ -46,31 +45,12 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
       "draft-journal",
       input,
       async ({ tenantId, userId, settings, tx }) => {
-        if (input.sourceType === "CashBookkeepingRequest") {
-          if (
-            !input.sourceId ||
-            ctx.metadata?.cashBookkeepingRequestId !== input.sourceId ||
-            cashBookkeepingWorkspace(input.sourceRef) !== ctx.workspaceId
-          ) {
-            return err(
-              new ForbiddenError("Use the cash-bookkeeping request workflow to draft this entry.")
-            );
+        if (input.sourceType === "CashEntry") {
+          if (!input.sourceId || ctx.metadata?.approvedCashEntryId !== input.sourceId) {
+            return err(new ForbiddenError("Cash entry postings are created by the cash workflow."));
           }
-          const existing = await this.deps.entryRepo.findBySource(
-            tenantId,
-            input.sourceType,
-            input.sourceId,
-            tx
-          );
-          if (existing) {
-            if (existing.toProps().sourceRef !== input.sourceRef) {
-              return err(
-                new ConflictError("A different journal draft already exists for this request.")
-              );
-            }
-            return ok({
-              entry: await mapEntryToDto(existing, this.deps.accountRepo, tenantId, tx),
-            });
+          if (await this.deps.entryRepo.findBySource(tenantId, "CashEntry", input.sourceId, tx)) {
+            return err(new ConflictError("This cash entry already has a journal posting."));
           }
         }
         if (settings.reportingProfile) {
@@ -90,14 +70,7 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
               action: "accounting.journal.drafted",
               entityType: "JournalEntry",
               entityId: result.value.entry.id,
-              metadata: {
-                postingDate: input.postingDate,
-                ...(input.sourceType === "CashBookkeepingRequest" && {
-                  requestId: input.sourceId,
-                  workspaceId: ctx.workspaceId,
-                  agentId: ctx.metadata?.cliAgentId,
-                }),
-              },
+              metadata: { postingDate: input.postingDate },
             },
             tx
           );
@@ -112,10 +85,8 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
     ctx: UseCaseContext,
     tx?: TransactionContext
   ): Promise<Result<CreateJournalEntryOutput, UseCaseError>> {
-    if (input.sourceType === "CashBookkeepingRequest") {
-      return err(
-        new ForbiddenError("Use the cash-bookkeeping request workflow to draft this entry.")
-      );
+    if (input.sourceType === "CashEntry") {
+      return err(new ForbiddenError("Cash entry postings are created by the cash workflow."));
     }
     const tenantId = ctx.tenantId;
     if (!tenantId) {

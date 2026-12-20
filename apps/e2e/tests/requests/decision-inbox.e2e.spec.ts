@@ -1,6 +1,5 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 import type {
-  JournalEntryDto,
   OperationalRequest,
   OperationalRequestDraft,
   OperationalRequestQueueStatus,
@@ -9,15 +8,27 @@ import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture"
 
 const id = "5495a57a-37d0-43fe-95c4-de4808a9a806";
 const entryId = "9a4184e4-4248-4404-a710-e3970ed8f347";
+const cashDraft: NonNullable<OperationalRequest["cashBookkeeping"]> = {
+  draftId: "cash-confirmation",
+  registerId: "linden-till",
+  registerName: "Front till",
+  movementType: "EXPENSE_CASH",
+  amountCents: 1250,
+  description: "Synthetic cash expense draft",
+  counterAccountId: "supplies",
+  counterAccountLabel: "4900 Office supplies",
+  taxMode: "NONE",
+};
 const time = "2026-11-28T09:30:00.000Z";
 const evaluatedAt = "2026-11-28T11:30:00.000Z";
 const privateText = "Synthetic detail visible only on the request";
 
-test("a signed-in requester submits cash bookkeeping and a human can review and post its journal", async ({
+test("a signed-in requester submits cash bookkeeping and a human approves the cash draft", async ({
   browser,
   baseURL,
 }, testInfo) => {
   let request: OperationalRequest | null = null;
+  let cashDraftReady = false;
   let reviewerAccess: "available" | "partial" | "revoked" = "available";
   let releaseFirstInbox = () => {};
   const holdFirstInbox = new Promise<void>((release) => {
@@ -148,17 +159,32 @@ test("a signed-in requester submits cash bookkeeping and a human can review and 
         }
         if (url.pathname.endsWith("/decision") && method === "POST") {
           expect(role).toBe("reviewer");
-          expect(sent.postDataJSON()).toMatchObject({ version: 2, decision: "APPROVE" });
+          expect(sent.postDataJSON()).toMatchObject({
+            version: 2,
+            decision: "APPROVE",
+            cashDraftId: cashDraft.draftId,
+          });
           request = {
             ...request,
             version: 3,
             status: "APPROVED",
+            application: { status: "APPLIED", at: time },
             review: [...request.review, { action: "APPROVE", version: 3, at: time, note: null }],
           };
         }
         return route.fulfill({
           json: {
             ...request,
+            ...(isReviewer &&
+              cashDraftReady && {
+                cashBookkeeping: {
+                  ...cashDraft,
+                  ...(request.status === "APPROVED" && {
+                    cashEntryId: "cash-entry",
+                    journalEntryId: entryId,
+                  }),
+                },
+              }),
             actions: {
               canEdit: !isReviewer && request.status === "DRAFT",
               canWithdraw: !isReviewer && request.status !== "APPROVED",
@@ -174,55 +200,6 @@ test("a signed-in requester submits cash bookkeeping and a human can review and 
 
   const requesterContext = await createContext("requester");
   const reviewerContext = await createContext("reviewer");
-  const draftRevision = "a".repeat(64);
-  const journalPath = "/accounting/journal-entries/" + entryId;
-  let entry: JournalEntryDto = {
-    id: entryId,
-    tenantId: "tenant-a",
-    entryNumber: null,
-    status: "Draft",
-    postingDate: "2026-12-01",
-    memo: "Synthetic cash expense draft",
-    sourceType: "CashBookkeepingRequest",
-    sourceId: id,
-    sourceRef: '{"workspaceId":"workspace-a","version":2,"proposalFingerprint":"fixture"}',
-    draftRevision,
-    lines: (["Debit", "Credit"] as const).map((direction) => ({
-      id: direction,
-      ledgerAccountId: direction === "Debit" ? "expenses" : "cash",
-      ledgerAccountName: direction === "Debit" ? "Office supplies" : "Cash",
-      direction,
-      amountCents: 1250,
-      currency: "EUR",
-      lineMemo: null,
-      reference: null,
-      tags: null,
-    })),
-    reversesEntryId: null,
-    reversedByEntryId: null,
-    createdBy: "reviewer",
-    createdAt: time,
-    postedBy: null,
-    postedAt: null,
-    updatedAt: time,
-  };
-  await reviewerContext.route("**/api" + journalPath, (route) =>
-    route.fulfill({ json: { entry } })
-  );
-  await reviewerContext.route("**/api" + journalPath + "/post", (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({
-      entryId,
-      expectedDraftRevision: draftRevision,
-    });
-    entry = {
-      ...entry,
-      entryNumber: "JE-TEST-1",
-      status: "Posted",
-      postedBy: "reviewer",
-      postedAt: time,
-    };
-    return route.fulfill({ json: { entry } });
-  });
   try {
     const requester = await requesterContext.newPage();
     await requester.goto("/requests");
@@ -278,31 +255,38 @@ test("a signed-in requester submits cash bookkeeping and a human can review and 
     await expect(reviewer.getByLabel("Cash activity date")).toHaveValue("2026-12-01");
     await expect(reviewer.getByLabel("Details")).toHaveValue(privateText);
 
-    const journal = await reviewerContext.newPage();
-    await journal.goto(journalPath);
-    await expect(journal.getByText("Synthetic cash expense draft")).toBeVisible();
-    await expect(journal.getByText("Draft", { exact: true })).toBeVisible();
-    await journal.getByRole("link", { name: id, exact: true }).click();
-    await expect(journal).toHaveURL(`/requests/${id}`);
-    await journal.goBack();
-    await journal.getByRole("button", { name: /post/i }).click();
-    const confirmation = journal.getByRole("dialog");
-    await expect(confirmation).toBeVisible();
-    expect(entry.status).toBe("Draft");
-    await journal.screenshot({
-      path: testInfo.outputPath("desktop-cash-journal-review.png"),
+    const approveButton = reviewer.getByRole("button", { name: "Approve request", exact: true });
+    await expect(approveButton).toBeDisabled();
+    cashDraftReady = true;
+    await reviewer.reload();
+    const cashHeading = reviewer.getByRole("heading", { name: "Cash entry draft" });
+    await expect(cashHeading).toBeVisible();
+    await expect(reviewer.getByText("Front till")).toBeVisible();
+    await expect(reviewer.getByText("4900 Office supplies")).toBeVisible();
+    await reviewer.setViewportSize({ width: 390, height: 844 });
+    await cashHeading.evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+    expect(await reviewer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+    await reviewer.screenshot({
+      path: testInfo.outputPath("mobile-cash-draft-review.png"),
       animations: "disabled",
     });
-    await confirmation.getByRole("button", { name: /post/i }).click();
-    await expect(journal.getByText("Posted", { exact: true })).toBeVisible();
-    await journal.close();
-
-    await reviewer.getByRole("button", { name: "Approve request", exact: true }).click();
-    await reviewer
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Approve request" })
-      .click();
+    await reviewer.setViewportSize({ width: 1280, height: 900 });
+    await approveButton.click();
+    const confirmation = reviewer.getByRole("alertdialog");
+    await expect(confirmation).toContainText(
+      "records the cash movement and posts it to Accounting"
+    );
+    await reviewer.screenshot({
+      path: testInfo.outputPath("desktop-cash-draft-approval.png"),
+      animations: "disabled",
+    });
+    await confirmation.getByRole("button", { name: "Approve request" }).click();
     await expect(reviewer.getByText("Approved", { exact: true }).first()).toBeVisible();
+    await expect(
+      reviewer.getByRole("link", { name: "View the Accounting posting" })
+    ).toHaveAttribute("href", `/accounting/journal-entries/${entryId}`);
     await reviewer.getByRole("link", { name: "Back to decision inbox" }).click();
     await expect(reviewer.getByText("No requests need your attention.")).toBeVisible();
     await expect(reviewer.getByRole("option", { name: "All statuses (0)" })).toHaveCount(1);

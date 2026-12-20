@@ -182,7 +182,6 @@ enum SourceType {
   Migration
   Adjustment
   CashEntry
-  CashBookkeepingRequest
 
   @@schema("accounting")
 }

@@ -8,7 +8,7 @@ current workspace. Use an active workspace membership for every request operatio
 - **Absence:** Inclusive first and last dates and a reason.
 - **Equipment:** Item, quantity and justification. No Assets app setup is required.
 - **General:** Subject and details.
-- **Cash bookkeeping:** Cash activity date, subject and details. Route this template to the reviewer who can prepare or delegate a journal for the workspace's German EUR ledger.
+- **Cash bookkeeping:** Cash activity date, subject and details. Route this template to the reviewer who can delegate cash drafts and approve postings for a workspace with Cash Management and a German EUR ledger.
 
 Staff can save incomplete drafts. Submission validates all required fields, the
 linked staff profile and access to referenced policy documents. Once submitted,
@@ -43,10 +43,12 @@ The review inbox and reminders are covered by [#311](https://github.com/Corely-A
 
 The requester signs in, saves a Cash bookkeeping request and submits it to the
 named reviewer. The reviewer can delegate [cash-bookkeeping CLI operations](corely-cli.md#cash-bookkeeping-through-an-agent)
-when they also manage the workspace and hold the necessary Accounting permissions.
-The CLI returns a journal draft linked to the submitted request and its version.
-An authorized human opens that draft in the same workspace, reviews the entries
-and confirms posting. The Requests decision and journal posting remain separate records.
+when they also manage the workspace and hold the necessary Cash Management and
+Accounting permissions. The CLI returns a cash draft linked to the submitted
+request version. A signed-in reviewer checks the register, movement, amount and
+offset account before approving in Requests. Approval records the movement in
+Cash Management and posts one linked Accounting journal in the same transaction.
+A failed posting leaves the request submitted and the draft available for review.
 
 ## Supporting documents and state
 

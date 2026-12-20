@@ -61,11 +61,22 @@ import { AnswerCashMovementResolutionUseCase } from "./application/use-cases/cop
 import { CashAssistantWorkspaceController } from "./adapters/http/copilot/cash-assistant-workspace.controller";
 
 import { ConfirmHandoffUseCase } from "./application/use-cases/confirm-handoff.usecase";
+import { RequestCashEntry } from "./application/services/request-cash-entry";
+import { PlatformModule } from "../platform/platform.module";
 
 @Module({
-  imports: [DataModule, KernelModule, IdentityModule, DocumentsModule, BillingModule, TaxModule],
+  imports: [
+    DataModule,
+    KernelModule,
+    IdentityModule,
+    DocumentsModule,
+    BillingModule,
+    TaxModule,
+    PlatformModule,
+  ],
   controllers: [CashManagementController, CashAssistantWorkspaceController],
   providers: [
+    RequestCashEntry,
     { provide: CashMovementResolutionStore, useClass: PrismaCashMovementResolutionStore },
     { provide: CopilotConversationStore, useClass: PrismaCopilotConversationStore },
     PrismaCashRepository,
@@ -123,6 +134,7 @@ import { ConfirmHandoffUseCase } from "./application/use-cases/confirm-handoff.u
     AnswerCashMovementResolutionUseCase,
   ],
   exports: [
+    RequestCashEntry,
     ListCashRegistersQueryUseCase,
     GetCashRegisterQueryUseCase,
     ListCashEntriesQueryUseCase,

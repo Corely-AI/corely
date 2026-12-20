@@ -45,6 +45,7 @@ import { RequestCore } from "./request-core";
 import type { OperationalRequestRecord } from "./request-record";
 import { RequestReviewFlow } from "./request-review-flow";
 import { RequestRoutingFlow } from "./request-routing-flow";
+import { RequestCashBookkeeping } from "./request-cash-bookkeeping";
 import {
   appendReview,
   beginsWithMediaSignature,
@@ -83,7 +84,8 @@ export class OperationalRequestsUseCase {
     /** SHIFT-04: Shifts public port; without it shift requests are unavailable. */
     @Optional()
     @Inject(REQUEST_SHIFT_CHANGES)
-    private readonly shiftChanges?: RequestShiftChangesPort
+    private readonly shiftChanges?: RequestShiftChangesPort,
+    @Optional() cashBookkeeping?: RequestCashBookkeeping
   ) {
     this.core = new RequestCore({
       repo,
@@ -95,6 +97,7 @@ export class OperationalRequestsUseCase {
       outbox,
       procedures,
       shiftChanges,
+      cashBookkeeping,
     });
     this.review = new RequestReviewFlow(this.core, absences);
     this.routing = new RequestRoutingFlow(this.core);
@@ -155,13 +158,17 @@ export class OperationalRequestsUseCase {
     id: string,
     ctx: UseCaseContext,
     tx: TransactionContext,
-    work: (request: {
-      id: string;
-      version: number;
-      businessDate: string;
-      subject: string;
-      details: string;
-    }) => Promise<T>
+    work: (
+      request: {
+        id: string;
+        version: number;
+        businessDate: string;
+        subject: string;
+        details: string;
+      },
+      record: OperationalRequestRecord,
+      saveDraft: (draftId: string) => Promise<void>
+    ) => Promise<T>
   ): Promise<T> {
     const auth = await this.requireCashBookkeepingReviewer(ctx, tx);
     return this.repo.transaction(
@@ -177,13 +184,25 @@ export class OperationalRequestsUseCase {
         ) {
           throw new NotFoundException("Submitted cash-bookkeeping request not found");
         }
-        return work({
-          id: request.id,
-          version: request.version,
-          businessDate: draft.businessDate,
-          subject: draft.subject,
-          details: draft.details,
-        });
+        return work(
+          {
+            id: request.id,
+            version: request.version,
+            businessDate: draft.businessDate,
+            subject: draft.subject,
+            details: draft.details,
+          },
+          request,
+          async (id) => {
+            if (request.cashDraft?.id !== id) {
+              await this.repo.save(
+                current.scope,
+                { ...request, cashDraft: { id, requestVersion: request.version } },
+                transaction
+              );
+            }
+          }
+        );
       },
       tx
     );

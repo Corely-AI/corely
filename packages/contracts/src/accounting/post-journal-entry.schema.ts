@@ -8,7 +8,7 @@ export const PostJournalEntryInputSchema = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .optional()
     .describe(
-      "Required for cash-bookkeeping and Vietnamese pilot ledger drafts posted over HTTP. Fetch the journal entry, review it, and send its draftRevision."
+      "Required when posting a draft in a Vietnamese pilot ledger over HTTP. Fetch the journal entry, review it, and send its draftRevision. Legacy ledgers can omit this field."
     ),
   idempotencyKey: z.string().optional(),
 });

@@ -89,10 +89,11 @@ export function createRequestsClient(workspaceId: string) {
       version: number,
       decision: OperationalRequestDecision,
       note: string | null,
-      key: string
+      key: string,
+      cashDraftId?: string
     ) {
       return OperationalRequestSchema.parse(
-        await write(`${path(id)}/decision`, "POST", { version, decision, note }, key)
+        await write(`${path(id)}/decision`, "POST", { version, decision, note, cashDraftId }, key)
       );
     },
     /** `timezone` is required for absences; shift claims and swaps are applied without one. */

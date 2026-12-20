@@ -391,11 +391,12 @@ export function RequestForm({
           copy={copy}
           locale={locale}
           pending={pending || stale}
-          decide={(decision, note) =>
+          decide={(decision, note, cashDraftId) =>
             void run(async () => {
               const result = await withKey(
-                JSON.stringify(["decide", saved.id, saved.version, decision, note]),
-                (key) => requestsApi.decide(saved.id, saved.version, decision, note, key)
+                JSON.stringify(["decide", saved.id, saved.version, decision, note, cashDraftId]),
+                (key) =>
+                  requestsApi.decide(saved.id, saved.version, decision, note, key, cashDraftId)
               );
               accept(result);
             })

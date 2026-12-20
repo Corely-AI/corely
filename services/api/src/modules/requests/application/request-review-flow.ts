@@ -83,6 +83,17 @@ export class RequestReviewFlow {
       stale: "The request changed. Reload it before deciding.",
       succeed: async (record, tx, started) => {
         const next = decided(record);
+        if (input.decision === "APPROVE" && record.kind === "CASH_BOOKKEEPING") {
+          const cash = this.core.deps.cashBookkeeping;
+          if (!cash) {
+            throw new ServiceUnavailableException("Cash Management is unavailable");
+          }
+          const cashDraft = await cash.approve(initial.scope, record, input.cashDraftId, ctx, tx);
+          return {
+            record: { ...next, cashDraft, application: { status: "APPLIED", at: next.updatedAt } },
+            kinds: ["decide", "apply"],
+          };
+        }
         if (input.decision !== "APPROVE" || !isShiftRequestKind(record.kind)) {
           const application = input.decision === "APPROVE" && record.kind === "ABSENCE";
           return {
