@@ -1,4 +1,9 @@
-import type { OfficeCopy } from "../office-content";
+import {
+  officeAmount,
+  officeService,
+  type MonthlyOfficeCopy,
+  type OfficeCopy,
+} from "../office-content";
 
 export const en: OfficeCopy = {
   meta: {
@@ -244,4 +249,161 @@ export const en: OfficeCopy = {
     privacy: "Privacy",
     terms: "Terms",
   },
+};
+
+const { cash, card, expense, checked, documents } = officeService.monthlyExample;
+const amount = (value: number) => officeAmount("en", value);
+const rate = `${amount(officeService.monthlyStartingPrice)}/month`;
+const price = `from ${rate}`;
+
+export const enMonthly: MonthlyOfficeCopy = {
+  meta: {
+    title: `Monthly bookkeeping in Germany ${price} | Corely Office`,
+    description: `Monthly bookkeeping ${price}. Send your receipts, review the summary in Vietnamese and approve it before sharing. For shops across Germany.`,
+    imageAlt: `Corely Office · Monthly bookkeeping in Germany ${price}`,
+  },
+  eyebrow: "Corely Office · Help in Vietnamese",
+  heading: "Monthly bookkeeping in Germany",
+  price,
+  lead: "Send us your receipts. We record money in and money out and tell you in Vietnamese what’s missing. You check the summary before it goes to your tax adviser.",
+  priceNote: `${amount(officeService.monthlyStartingPrice)} is the starting price.`,
+  terms:
+    "Corely quotes a monthly fee before work begins. Tax returns and your tax adviser’s fees are separate.",
+  exampleLink: "See Mai’s example",
+  location: "Shops anywhere in Germany can ask about the service.",
+  how: {
+    eyebrow: "Preview how Corely will work",
+    heading: "How does Corely help?",
+    steps: [
+      {
+        title: "Send your paperwork",
+        text: "After signing up, open Corely and send a request with receipt photos or a sales file. You can write in Vietnamese.",
+      },
+      {
+        title: "Corely checks it",
+        text: "Corely reads the receipts and records money in and out. A person checks the amounts and tells you which documents are missing.",
+      },
+      {
+        title: "Review and send",
+        text: "Open your Corely account to see the amounts and missing paperwork. When everything looks right, approve the German summary and send it to your tax adviser.",
+      },
+    ],
+    note: "Corely waits for your approval before sharing anything.",
+  },
+  documentChannel:
+    "With the current service, you and Corely agree upfront on how to share your paperwork.",
+  example: {
+    heading: `Sales were ${amount(cash + card)}. Why is there only ${amount(cash - expense)} more in the till?`,
+    label: "Illustrative example · Mai’s shop",
+    owner: "Mai writes in Corely",
+    reply: "Corely replies",
+    ownerExplanation: `Mai took ${amount(cash)} in cash and ${amount(card)} by card. She spent ${amount(expense)} from the till on supplies, so the cash in the till went up by ${amount(cash - expense)}.`,
+    table: "Today",
+    amounts: [
+      "Customers paid in cash",
+      "Supplies paid for in cash",
+      "Increase in cash in the till",
+      "Customers paid by card",
+    ],
+    missing: `One document is missing. Mai needs to send a photo of the ${amount(expense)} receipt in Corely.`,
+    handover: "What do you see at the end of the month?",
+    snapshot: [
+      `${checked} of ${documents} documents checked.`,
+      `The ${amount(expense)} receipt for supplies is still missing.`,
+      "You haven’t approved the summary yet. It hasn’t gone to your tax adviser.",
+    ],
+    german: "See the German sample",
+    details: "See details",
+    statuses: [
+      { label: "Received", value: `${checked} of ${documents} documents`, state: "open" },
+      { label: "Checked", value: `All ${checked} received documents`, state: "done" },
+      { label: "Owner approval", value: "Pending", state: "open" },
+      { label: "Sent to tax adviser", value: "Pending", state: "open" },
+      { label: "Tax adviser acknowledged", value: "Pending", state: "open" },
+    ],
+  },
+  offer: {
+    heading: "How much does it cost each month?",
+    intro: "For one small shop with a small amount of paperwork. We agree on the volume upfront.",
+    items: [
+      "Check receipts and record the money in and out we agreed to cover.",
+      "Tell you in Vietnamese if paperwork is missing.",
+      "Prepare a German summary each month for you to approve.",
+    ],
+    moreQuestion: "What if I have more receipts this month?",
+    moreAnswer: "Corely asks first. The fee changes only once you agree in writing.",
+    quoteQuestion: "How can I get a price for my shop?",
+    quoteAnswer:
+      "Tell us what you sell, roughly how many receipts you have each month and how customers usually pay. An estimate is fine. Corely starts work once you agree in writing.",
+    whatsapp: "Ask for a price for my shop on WhatsApp",
+    setup: "Help taking over a shop",
+    setupQuote: "Ask for a separate quote",
+  },
+  faq: {
+    eyebrow: "",
+    heading: "Questions you may have",
+    items: [
+      {
+        question: "Can I use the service if I don’t speak German?",
+        answer: [
+          "Yes. Ask in Vietnamese. Corely explains what’s missing and prepares a German summary for you to send.",
+        ],
+      },
+      {
+        question: "What if I sell clothes online and get hundreds of small orders a month?",
+        answer: [
+          "Tell us where you sell, about how many orders you get and whether you get many returns. We’ll check if we can use your sales export and quote a monthly fee. You don’t need to send individual receipts to ask for a price.",
+        ],
+      },
+      {
+        question: "What if I don’t have a tax adviser yet?",
+        answer: [
+          "You can still ask for a price. We’ll explain what we can do first. Our ",
+          {
+            text: "Vietnamese handbook explains how to look for an adviser and includes sample letters in German",
+            href: "/vi/so-tay",
+          },
+          ".",
+        ],
+      },
+      {
+        question: `Does ${amount(officeService.monthlyStartingPrice)} include tax returns?`,
+        answer: [
+          "No. The price covers the work you agree on with Corely. Your tax adviser quotes separately for returns and tax advice.",
+        ],
+      },
+      {
+        question: "What if my shop takes cash?",
+        answer: [
+          "Keep a daily record of cash coming in and going out. This is your cash book (Kassenbuch). We’ll explain how to share it under the agreed plan.",
+        ],
+      },
+      {
+        question: "Who checks the amounts?",
+        answer: [
+          "Software helps read receipts. A person checks the amounts. If something looks wrong, ask for a check before you send the summary.",
+        ],
+      },
+      {
+        question: "Can I send receipt photos on WhatsApp?",
+        answer: [
+          "Use these WhatsApp and email links to ask about the service. After you sign up, we’ll show you where to share your paperwork.",
+        ],
+      },
+    ],
+  },
+  contact: {
+    heading: "Feel free to ask in Vietnamese",
+    email: "Email Ha",
+    whatsapp: "Message Ha on WhatsApp",
+    warning:
+      "You can ask for a price without an account. Please keep receipts and bank statements out of WhatsApp and email.",
+    call: "Request a 15-minute call",
+    inquiry: {
+      subject: "Price inquiry for monthly bookkeeping in Germany",
+      message: `Hi Ha, I’d like to ask about bookkeeping ${price}. What do you need to know about my shop?`,
+    },
+    setupInquiry: "Hi Ha, I’d like a quote for help taking over a shop. What do you need to know?",
+  },
+  footer: "Corely Office · Monthly bookkeeping for small shops in Germany. Preview.",
 };

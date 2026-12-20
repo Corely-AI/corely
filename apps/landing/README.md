@@ -18,7 +18,7 @@ The page is translated into all ten Corely locales. Edit copy in `src/modules/co
 
 ## Corely Office service pages
 
-Corely Office is a human-run paperwork service, not an installable app. The homepage links to it from a compact announcement at the top of the hero and from the footer column “Make it yours”. Both are ordinary links (`data-office-link`); `src/modules/home/home.ts` updates their `href` and `hreflang` when the homepage language changes: Vietnamese → `/vi/corely-office`, German → `/de/corely-office`, every other language → `/office` with an “in English” hint in the catalog copy.
+The default Corely Office build describes the human-run paperwork pilot in Berlin. The monthly bookkeeping offer has a separate local preview. The homepage links to it from a compact announcement at the top of the hero and from the footer column “Make it yours”. Both are ordinary links (`data-office-link`); `src/modules/home/home.ts` updates their `href` and `hreflang` when the homepage language changes: Vietnamese → `/vi/corely-office`, German → `/de/corely-office`, every other language → `/office` with an “in English” hint in the catalog copy.
 
 | Route               | Language | Built file              |
 | ------------------- | -------- | ----------------------- |
@@ -28,18 +28,52 @@ Corely Office is a human-run paperwork service, not an installable app. The home
 
 The URL decides the page language; a saved homepage language is ignored. All three pages are rendered at build time by the `corely-office-pages` Vite plugin from one template, so they are complete, indexable HTML before JavaScript runs. The HTML entry files are placeholders.
 
-- Shared facts — routes, contact mode and address, pricing gate, service area, share images and the illustrative example — live in `src/modules/office/office-content.ts`.
+- Shared facts — routes, contact mode and address, starting price, service area, share images and the illustrative example — live in `src/modules/office/office-content.ts`.
 - Localized copy lives in `src/modules/office/copy/{vi,de,en}.ts`. Keep the three versions equivalent; Vietnamese and German need native review before release.
 - `src/modules/office/render-office-page.ts` renders metadata, reciprocal `hreflang` alternates, JSON-LD (`Organization`, `Service`, `WebPage`) and the page body. `office.ts` only adds the copy-address button and analytics.
 - Share images are `assets/public/office/corely-office-{vi,de,en}.png` (1200 × 630), served at `/office/…`. Regenerate them after hero copy changes with `pnpm --filter @corely/landing exec tsx scripts/render-office-share-images.ts`.
 
-**Contact mode.** `contactMode: "direct"` is the launch variant without a form: a mail link with a non-sensitive subject per interest, a copyable address, and a WhatsApp link (`officeService.whatsapp`, +49 1512 1751791) that opens `wa.me` with a short localized, non-sensitive prefilled message. The page never shows a form or claims a request was received. Enable a form only after the destination, recipients, retention and abuse protection are approved and a synthetic submission has been verified; the homepage `#brief-form` stays a local download.
+**Contact mode.** `contactMode: "direct"` is the launch variant without a form: a mail link with a non-sensitive message per interest, a copyable address, and a WhatsApp link (`officeService.whatsapp`, +49 1512 1751791) that opens `wa.me` with a short localized, non-sensitive prefilled message. The default paperwork pilot uses `hi@corely.one`. The local monthly preview uses `ha@corely.one`. The page never shows a form or claims a request was received. Enable a form only after the destination, recipients, retention and abuse protection are approved and a synthetic submission has been verified; the homepage `#brief-form` stays a local download.
 
-**Pricing gate.** `pricingApproved: false` keeps numeric prices, document limits and `Offer` structured data out of the HTML, metadata and share images. The pages show “Request pilot pricing”. Publish prices only after the service owner approves price, VAT wording, scope and availability.
+**Monthly bookkeeping preview.** From the repository root, build and serve the Germany-wide offer in Vietnamese, German and English:
+
+```sh
+pnpm --filter @corely/landing exec tsx scripts/render-office-share-images.ts --preview
+pnpm --filter @corely/landing build --mode office-preview
+pnpm --filter @corely/landing preview --mode office-preview --host 127.0.0.1 --port 4181 --strictPort
+```
+
+Open [the Vietnamese preview](http://127.0.0.1:4181/vi/corely-office), [German](http://127.0.0.1:4181/de/corely-office), [English](http://127.0.0.1:4181/office), or [homepage discovery in Vietnamese](http://127.0.0.1:4181/?lang=vi). This mode writes to ignored `tmp/landing-office-preview` and marks the Office pages and homepage as `noindex`. The usual `dist` build serves the indexable, quote-only paperwork pilot.
+
+Before publishing the monthly offer, verify the responsible provider’s authority and the included bookkeeping scope, the starting package and volume, VAT basis, and availability across Germany. Confirm the customer document channel, human review and owner-controlled handover in practice. Confirm someone monitors the Office inbox and WhatsApp. The documented Requests workflow is for Backoffice staff.
 
 **Analytics.** Optional Office measurement requires visitor consent and an explicitly approved EU project. See the [PostHog owner checklist and review procedure](docs/office-posthog.md) for the event contract, local testing and dashboard setup.
 
-**Preview checks.** Build, serve with `vite preview` and run `tests/landing-corely-office.spec.ts` from `apps/e2e` with `BASE_URL` pointing at the preview. On the deployed preview also confirm direct loads and refreshes of the three clean URLs, one-hop redirects of the trailing-slash and `.html` variants, the share-image responses and the Vietnamese Facebook link preview.
+### Test both Office builds locally
+
+Leave the monthly preview running on port 4181. In a second terminal at the repository root, build and serve the default pilot on port 4182.
+
+```sh
+pnpm --filter @corely/landing build
+pnpm --filter @corely/landing preview --host 127.0.0.1 --port 4182 --strictPort
+```
+
+In a third terminal at the repository root, point `BASE_URL` at the default pilot and `OFFICE_PREVIEW_URL` at the monthly preview. The suite skips the monthly checks when `OFFICE_PREVIEW_URL` is unset.
+
+```sh
+BASE_URL=http://127.0.0.1:4182 OFFICE_PREVIEW_URL=http://127.0.0.1:4181 \
+  pnpm --filter @corely/e2e exec playwright test --config playwright.landing.config.ts tests/landing-corely-office.spec.ts
+```
+
+In PowerShell, set the two URLs before running the suite.
+
+```powershell
+$env:BASE_URL = 'http://127.0.0.1:4182'
+$env:OFFICE_PREVIEW_URL = 'http://127.0.0.1:4181'
+pnpm --filter @corely/e2e exec playwright test --config playwright.landing.config.ts tests/landing-corely-office.spec.ts
+```
+
+On a deployed preview, also confirm direct loads and refreshes of the three clean URLs, one-hop redirects of the trailing-slash and `.html` variants, share-image responses and the Vietnamese Facebook link preview.
 
 **Release and rollback.** Release with the landing release procedure after the copy, contact address, privacy/provider details and any prices are approved. Verify production separately; a merge is not a deployment. To roll back, revert the ticket commit, or remove the three Vercel rewrites and the homepage links to hide the pages.
 

@@ -10,6 +10,17 @@
 export const officeLocales = ["vi", "de", "en"] as const;
 export type OfficeLocale = (typeof officeLocales)[number];
 
+export const officePreviewMode = "office-preview";
+
+export function officeAmount(locale: OfficeLocale, amount: number) {
+  return locale === "en" ? `€${amount}` : locale === "de" ? `${amount} €` : `${amount}€`;
+}
+
+export function officeSocialImage(locale: OfficeLocale, preview: boolean) {
+  const pilot = officeService.socialImage[locale];
+  return preview ? pilot.replace(".png", "-preview.png") : pilot;
+}
+
 export type OfficeInterest = "monthly" | "setup" | "unsure";
 
 /** Text with optional inline links. Links are same-page anchors or site paths. */
@@ -32,17 +43,21 @@ export const officeService = {
    * with a synthetic request.
    */
   contactMode: "direct" as const,
-  /** Must be confirmed as monitored for Office inquiries before release. */
   contactEmail: "hi@corely.one",
+  /** Confirm this inbox is monitored before publishing the monthly offer. */
+  previewContactEmail: "ha@corely.one",
   /** WhatsApp chat for Office inquiries; `e164` without "+" builds the wa.me link. */
   whatsapp: { e164: "+4915121751791", display: "+49 1512 1751791" },
-  /**
-   * Pilot prices are not approved for publication. While false, the pages show
-   * "Request pilot pricing" and contain no numeric prices, limits or Offer data.
-   */
-  pricingApproved: false,
-  /** The pilot runs in Berlin; other businesses may ask about fit. */
-  areaServed: { type: "City", name: "Berlin", country: "DE" },
+  /** Proposed price only. The default build still renders the quote-only pilot. */
+  monthlyStartingPrice: 49,
+  monthlyExample: {
+    cash: 200,
+    card: 300,
+    expense: 30,
+    checked: 23,
+    documents: 24,
+  },
+  areaServed: { pilot: "Berlin", country: "DE" },
   organization: {
     id: "https://corely.one/#organization",
     name: "Corely",
@@ -162,6 +177,8 @@ export interface OfficeCopy {
     /** Prefilled, non-sensitive WhatsApp message. */
     whatsappText: string;
     whatsappNote: string;
+    monthlyInquiry?: { subject: string; message: string };
+    setupInquiry?: string;
     privacy: RichText;
     mail: {
       subject: Record<OfficeInterest, string>;
@@ -184,13 +201,71 @@ export interface OfferCopy {
   cta: string;
 }
 
-export function officeMailto(copy: OfficeCopy, interest: OfficeInterest) {
-  const subject = encodeURIComponent(copy.contact.mail.subject[interest]);
-  const body = encodeURIComponent(copy.contact.mail.body);
-  return `mailto:${officeService.contactEmail}?subject=${subject}&body=${body}`;
+export function officeMailto(copy: OfficeCopy, interest: OfficeInterest, email: string) {
+  const monthly = interest === "monthly" ? copy.contact.monthlyInquiry : undefined;
+  const subject = encodeURIComponent(monthly?.subject ?? copy.contact.mail.subject[interest]);
+  const body = encodeURIComponent(
+    monthly?.message ??
+      (interest === "setup" ? copy.contact.setupInquiry : undefined) ??
+      copy.contact.mail.body
+  );
+  return `mailto:${email}?subject=${subject}&body=${body}`;
 }
 
-export function officeWhatsapp(copy: OfficeCopy) {
+export function officeWhatsapp(copy: OfficeCopy, interest: OfficeInterest) {
   const number = officeService.whatsapp.e164.replace(/^\+/, "");
-  return `https://wa.me/${number}?text=${encodeURIComponent(copy.contact.whatsappText)}`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(interest === "monthly" ? (copy.contact.monthlyInquiry?.message ?? copy.contact.whatsappText) : copy.contact.whatsappText)}`;
+}
+
+/** Localized additions for the build-time bookkeeping preview. */
+export interface MonthlyOfficeCopy {
+  meta: OfficeCopy["meta"];
+  eyebrow: string;
+  heading: string;
+  price: string;
+  lead: string;
+  priceNote: string;
+  terms: string;
+  exampleLink: string;
+  location: string;
+  how: OfficeCopy["how"];
+  documentChannel: string;
+  example: {
+    heading: string;
+    label: string;
+    owner: string;
+    reply: string;
+    ownerExplanation?: string;
+    table: string;
+    amounts: readonly [string, string, string, string];
+    missing: string;
+    handover: string;
+    snapshot: readonly string[];
+    german: string;
+    details: string;
+    statuses: OfficeCopy["example"]["statuses"];
+  };
+  offer: {
+    heading: string;
+    intro: string;
+    items: readonly string[];
+    moreQuestion: string;
+    moreAnswer: string;
+    quoteQuestion: string;
+    quoteAnswer: string;
+    whatsapp: string;
+    setup: string;
+    setupQuote: string;
+  };
+  faq: OfficeCopy["faq"];
+  contact: {
+    heading: string;
+    email: string;
+    whatsapp: string;
+    warning: string;
+    call: string;
+    inquiry: NonNullable<OfficeCopy["contact"]["monthlyInquiry"]>;
+    setupInquiry: string;
+  };
+  footer: string;
 }
