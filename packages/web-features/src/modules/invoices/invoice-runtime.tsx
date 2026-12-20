@@ -1,4 +1,5 @@
 import { createContext, useContext, useCallback, useLayoutEffect } from "react";
+import type { WorkspaceAddress } from "@corely/contracts";
 import {
   useNavigate,
   type NavigateFunction,
@@ -26,7 +27,13 @@ export interface InvoiceRuntime {
   customers: typeof legacyCustomersApi;
   paymentMethods: PaymentMethodsApi;
   scope: SessionWorkspaceScope;
-  workspace: { id: string; name: string; legalEntityId?: string };
+  workspace: {
+    id: string;
+    name: string;
+    legalEntityId?: string;
+    legalName?: string;
+    address?: WorkspaceAddress;
+  };
   route: (path: string) => string;
   registerDraft: (key: string, dirty: boolean) => void;
 }
