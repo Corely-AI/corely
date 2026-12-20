@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
 import type {
+  JournalEntryDto,
   OperationalRequest,
   OperationalRequestDraft,
   OperationalRequestQueueStatus,
@@ -7,11 +8,12 @@ import type {
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 const id = "5495a57a-37d0-43fe-95c4-de4808a9a806";
+const entryId = "9a4184e4-4248-4404-a710-e3970ed8f347";
 const time = "2026-11-28T09:30:00.000Z";
 const evaluatedAt = "2026-11-28T11:30:00.000Z";
 const privateText = "Synthetic detail visible only on the request";
 
-test("a requester submits, the assigned reviewer opens and decides, and both lists reconcile", async ({
+test("a signed-in requester submits cash bookkeeping and a human can review and post its journal", async ({
   browser,
   baseURL,
 }, testInfo) => {
@@ -109,10 +111,14 @@ test("a requester submits, the assigned reviewer opens and decides, and both lis
         if (url.pathname.endsWith("/operational-requests") && method === "POST") {
           expect(role).toBe("requester");
           const input: OperationalRequestDraft = sent.postDataJSON();
-          expect(input).toMatchObject({ kind: "GENERAL", details: privateText });
+          expect(input).toMatchObject({
+            kind: "CASH_BOOKKEEPING",
+            businessDate: "2026-12-01",
+            details: privateText,
+          });
           request = {
             id,
-            kind: "GENERAL",
+            kind: "CASH_BOOKKEEPING",
             draft: input,
             version: 1,
             status: "DRAFT",
@@ -168,15 +174,78 @@ test("a requester submits, the assigned reviewer opens and decides, and both lis
 
   const requesterContext = await createContext("requester");
   const reviewerContext = await createContext("reviewer");
+  const draftRevision = "a".repeat(64);
+  const journalPath = "/accounting/journal-entries/" + entryId;
+  let entry: JournalEntryDto = {
+    id: entryId,
+    tenantId: "tenant-a",
+    entryNumber: null,
+    status: "Draft",
+    postingDate: "2026-12-01",
+    memo: "Synthetic cash expense draft",
+    sourceType: "CashBookkeepingRequest",
+    sourceId: id,
+    sourceRef: '{"workspaceId":"workspace-a","version":2,"proposalFingerprint":"fixture"}',
+    draftRevision,
+    lines: (["Debit", "Credit"] as const).map((direction) => ({
+      id: direction,
+      ledgerAccountId: direction === "Debit" ? "expenses" : "cash",
+      ledgerAccountName: direction === "Debit" ? "Office supplies" : "Cash",
+      direction,
+      amountCents: 1250,
+      currency: "EUR",
+      lineMemo: null,
+      reference: null,
+      tags: null,
+    })),
+    reversesEntryId: null,
+    reversedByEntryId: null,
+    createdBy: "reviewer",
+    createdAt: time,
+    postedBy: null,
+    postedAt: null,
+    updatedAt: time,
+  };
+  await reviewerContext.route("**/api" + journalPath, (route) =>
+    route.fulfill({ json: { entry } })
+  );
+  await reviewerContext.route("**/api" + journalPath + "/post", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      entryId,
+      expectedDraftRevision: draftRevision,
+    });
+    entry = {
+      ...entry,
+      entryNumber: "JE-TEST-1",
+      status: "Posted",
+      postedBy: "reviewer",
+      postedAt: time,
+    };
+    return route.fulfill({ json: { entry } });
+  });
   try {
     const requester = await requesterContext.newPage();
     await requester.goto("/requests");
     await expect(requester.getByRole("heading", { name: "My requests" })).toBeVisible();
     await expect(requester.getByRole("link", { name: "Decision inbox" })).toHaveCount(0);
     await requester.getByRole("link", { name: "New request" }).click();
-    await requester.getByLabel("Request type").selectOption("GENERAL");
-    await requester.getByLabel("Subject").fill("Synthetic training");
+    await requester.getByLabel("Request type").selectOption("CASH_BOOKKEEPING");
+    await requester.getByLabel("Cash activity date").fill("2026-12-01");
+    await requester.getByLabel("Subject").fill("Synthetic cash expense");
     await requester.getByLabel("Details").fill(privateText);
+    await requester.screenshot({
+      path: testInfo.outputPath("desktop-cash-bookkeeping-request.png"),
+      animations: "disabled",
+    });
+    await requester.setViewportSize({ width: 390, height: 844 });
+    expect(await requester.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true
+    );
+    await requester.screenshot({
+      path: testInfo.outputPath("mobile-cash-bookkeeping-request.png"),
+      fullPage: true,
+      animations: "disabled",
+    });
     await requester.getByRole("button", { name: "Save draft" }).click();
     await expect(requester).toHaveURL(`/requests/${id}`);
     await requester.getByRole("button", { name: "Submit for review" }).click();
@@ -205,8 +274,29 @@ test("a requester submits, the assigned reviewer opens and decides, and both lis
     await reviewer.getByLabel("Status", { exact: true }).selectOption("FAILED_APPLICATION");
     await expect(reviewer.getByText("No requests match this status.")).toBeVisible();
     await reviewer.getByLabel("Status", { exact: true }).selectOption("");
-    await reviewer.getByRole("link", { name: /General Submitted/ }).click();
+    await reviewer.getByRole("link", { name: /Cash bookkeeping Submitted/ }).click();
+    await expect(reviewer.getByLabel("Cash activity date")).toHaveValue("2026-12-01");
     await expect(reviewer.getByLabel("Details")).toHaveValue(privateText);
+
+    const journal = await reviewerContext.newPage();
+    await journal.goto(journalPath);
+    await expect(journal.getByText("Synthetic cash expense draft")).toBeVisible();
+    await expect(journal.getByText("Draft", { exact: true })).toBeVisible();
+    await journal.getByRole("link", { name: id, exact: true }).click();
+    await expect(journal).toHaveURL(`/requests/${id}`);
+    await journal.goBack();
+    await journal.getByRole("button", { name: /post/i }).click();
+    const confirmation = journal.getByRole("dialog");
+    await expect(confirmation).toBeVisible();
+    expect(entry.status).toBe("Draft");
+    await journal.screenshot({
+      path: testInfo.outputPath("desktop-cash-journal-review.png"),
+      animations: "disabled",
+    });
+    await confirmation.getByRole("button", { name: /post/i }).click();
+    await expect(journal.getByText("Posted", { exact: true })).toBeVisible();
+    await journal.close();
+
     await reviewer.getByRole("button", { name: "Approve request", exact: true }).click();
     await reviewer
       .getByRole("alertdialog")

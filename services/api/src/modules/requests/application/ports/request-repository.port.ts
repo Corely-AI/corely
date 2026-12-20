@@ -9,7 +9,8 @@ export type RouteReplay = { fingerprint: string; route: OperationalRequestRoute 
 export abstract class OperationalRequestRepository {
   abstract transaction<T>(
     scope: RequestScope,
-    work: (tx: TransactionContext) => Promise<T>
+    work: (tx: TransactionContext) => Promise<T>,
+    transaction?: TransactionContext
   ): Promise<T>;
   abstract list(scope: RequestScope, requesterUserId: string): Promise<OperationalRequestRecord[]>;
   abstract listAssigned(

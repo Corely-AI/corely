@@ -10,6 +10,7 @@ import {
   CliOperationIdSchema,
 } from "@corely/contracts/identity/sso";
 import { CliError } from "./errors";
+import { readCommandData } from "./command-data";
 
 type AgentOptions = {
   tenant?: string;
@@ -19,6 +20,7 @@ type AgentOptions = {
   fingerprint?: string;
   operation?: string[];
   minutes?: string;
+  data?: string;
 };
 type Api = (path: string, options: Omit<Parameters<typeof request>[0], "url">) => Promise<unknown>;
 type Keyring = (account: string) => Promise<{ get(): string | null; save(secret: string): void }>;
@@ -44,6 +46,9 @@ export async function runAgentCommand(
     JSON.stringify([scope.data.tenantId, scope.data.workspaceId, id]);
   const pathQuery = new URLSearchParams(scope.data).toString();
   const [group, command, operation] = commands;
+  if (options.data !== undefined && (group !== "operations" || command !== "run")) {
+    throw new CliError("USAGE", "--data is supported by corely operations run.");
+  }
   if (group === "agent" && command === "prepare" && commands.length === 2) {
     const agentId = randomUUID();
     const secret = randomBytes(32).toString("base64url");
@@ -119,7 +124,10 @@ export async function runAgentCommand(
     return api(`operations/${requested.data}`, {
       accessToken,
       method: "POST",
-      body: { ...scope.data, input: {} },
+      body: {
+        ...scope.data,
+        input: options.data === undefined ? {} : await readCommandData(options.data),
+      },
     });
   }
   const capabilities = CliCapabilitySchema.array().parse(

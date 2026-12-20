@@ -1,10 +1,11 @@
+import { readCommandData } from "./command-data";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { HttpError, request } from "@corely/api-client";
-import { crmHelp, crmRoutes, parseCrmCommand, readCrmData, runCrmCommand } from "./crm-commands";
+import { crmHelp, crmRoutes, parseCrmCommand, runCrmCommand } from "./crm-commands";
 import { crmApiProblem } from "./errors";
 
 const workspace = "test-workspace";
@@ -403,11 +404,14 @@ test("reads --data inline, from a file, and rejects invalid JSON", async (t) => 
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, "deal.json");
   await writeFile(file, '{"title":"From file"}');
-  assert.deepEqual(await readCrmData('{"title":"Inline"}'), { title: "Inline" });
-  assert.deepEqual(await readCrmData(`@${file}`), { title: "From file" });
-  await assert.rejects(readCrmData("{not json"), /valid JSON/);
-  await assert.rejects(readCrmData(JSON.stringify('{"status":"CANCELED"}')), /JSON object/);
-  await assert.rejects(readCrmData(`@${join(directory, "missing.json")}`), /readable, nonempty/);
+  assert.deepEqual(await readCommandData('{"title":"Inline"}'), { title: "Inline" });
+  assert.deepEqual(await readCommandData(`@${file}`), { title: "From file" });
+  await assert.rejects(readCommandData("{not json"), /valid JSON/);
+  await assert.rejects(readCommandData(JSON.stringify('{"status":"CANCELED"}')), /JSON object/);
+  await assert.rejects(
+    readCommandData(`@${join(directory, "missing.json")}`),
+    /readable, nonempty/
+  );
 });
 
 test("shows field-level API validation errors as terminal-safe text", () => {

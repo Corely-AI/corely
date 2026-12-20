@@ -346,6 +346,38 @@ in Identity's workspace-scoped extension storage. Revocation retains a record
 so an old credential cannot be reauthorized by replaying grant issuance. Remove
 obsolete local entries under Corely CLI Agent using the OS credential store.
 
+### Cash bookkeeping through an agent
+
+Enable the Requests, People and Accounting apps in the test tenant. Use a
+workspace with a configured German EUR ledger. The signed-in requester needs an
+active staff profile and permission to submit. Route the Cash bookkeeping
+template to a different person with Requests review permission. That reviewer
+must also be able to manage the workspace and read the Accounting ledger.
+Delegating draft creation requires Accounting manage permission.
+
+Prepare a dedicated agent as above and grant only `bookkeeping.request.read`
+and `bookkeeping.journal.draft` for this workflow. The agent supplies the ID of
+the submitted request and gets its cash activity date, notes, version and active
+ledger accounts. Use the returned account IDs for the draft lines. Amounts are
+integers in euro cents. The operation takes the posting date from the request.
+
+```sh
+corely operations run bookkeeping.request.read --tenant <tenant-id> --workspace <workspace-id> \
+  --agent <agent-id> --data @request.json --json
+corely operations run bookkeeping.journal.draft --tenant <tenant-id> --workspace <workspace-id> \
+  --agent <agent-id> --data @proposal.json --json
+```
+
+`request.json` contains `requestId`. `proposal.json` contains `requestId`,
+`requestVersion`, `memo` and `lines`. Each line contains a `ledgerAccountId`,
+`direction` (`Debit` or `Credit`), `amountCents` and `currency` (`EUR`).
+Resending the same proposal returns the existing journal. A different proposal
+for that request requires review of the existing draft.
+
+Give the returned review path to an authorized human. They open it in the same
+workspace and use the Accounting review screen to confirm posting of the current
+draft. These agent operations stop at draft creation.
+
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI
 sign-in is available. Revoke outstanding grants before enabling the flag again.

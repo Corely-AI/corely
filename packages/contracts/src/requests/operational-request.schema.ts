@@ -11,6 +11,7 @@ export const OperationalRequestKindSchema = z.enum([
   "ABSENCE",
   "EQUIPMENT",
   "GENERAL",
+  "CASH_BOOKKEEPING",
   // SHIFT-04: created from My shifts; applied through the Shifts public port on approval.
   "SHIFT_CLAIM",
   "SHIFT_SWAP",
@@ -40,6 +41,15 @@ const draft = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("GENERAL"),
+      subject: z.string().trim().max(120),
+      details: z.string().trim().max(1000),
+      policyDocumentId,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("CASH_BOOKKEEPING"),
+      businessDate: localDateSchema.nullable(),
       subject: z.string().trim().max(120),
       details: z.string().trim().max(1000),
       policyDocumentId,
@@ -85,6 +95,11 @@ export const SubmitOperationalRequestDraftSchema = draft.superRefine((input, ctx
       required("item", input.item);
       required("quantity", input.quantity);
       required("justification", input.justification);
+      break;
+    case "CASH_BOOKKEEPING":
+      required("businessDate", input.businessDate);
+      required("subject", input.subject);
+      required("details", input.details);
       break;
     case "GENERAL":
       required("subject", input.subject);

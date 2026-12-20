@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { cliAgentProof } from "@corely/contracts";
+import {
+  cashBookkeepingOperations,
+  cliAgentProof,
+  ReadCashBookkeepingRequestSchema,
+} from "@corely/contracts";
 import { PrismaExtKvAdapter, PrismaUnitOfWork } from "@corely/data";
 import { Test } from "@nestjs/testing";
+import { ForbiddenException } from "@nestjs/common";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { AuthorizeWorkspaceUseCase, ListWorkspacesUseCase } from "../../workspaces/public";
@@ -11,6 +16,7 @@ import { CliSsoController } from "../adapters/http/cli-sso.controller";
 import { SsoHttpSecurity } from "../adapters/http/sso-http-security";
 import { configureSsoHttpTransport } from "../adapters/http/sso-http-transport";
 import { CliAgentGrantsService } from "../application/services/cli-agent-grants.service";
+import { CliAgentOperations } from "../application/services/cli-agent-operations";
 import { SsoService } from "../application/services/sso.service";
 import { SsoSessionService } from "../application/services/sso-session.service";
 import { AuthorizeRequestContextUseCase } from "../application/use-cases/authorize-request-context.usecase";
@@ -44,6 +50,19 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI agent grants", () => {
       ),
       new PrismaUserRepository(fixture.prisma)
     );
+    const operations = new CliAgentOperations();
+    let bookkeepingAllowed = true;
+    operations.register({
+      id: cashBookkeepingOperations.read,
+      description: "Synthetic request read",
+      input: ReadCashBookkeepingRequestSchema,
+      authorize: async () => {
+        if (!bookkeepingAllowed) {
+          throw new ForbiddenException();
+        }
+      },
+      execute: async ({ requestId }, actor) => ({ requestId, ...actor }),
+    });
     const grants = new CliAgentGrantsService(
       fixture.registrations,
       fixture.service,
@@ -53,7 +72,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI agent grants", () => {
       new PrismaCliGrantLock(fixture.prisma),
       new PrismaUnitOfWork(fixture.prisma),
       fixture.audit,
-      fixture.clock
+      fixture.clock,
+      operations
     );
     const module = await Test.createTestingModule({
       controllers: [CliAgentController, CliSsoController],
@@ -130,7 +150,7 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI agent grants", () => {
             agentId,
             name: "Synthetic agent",
             durationMinutes: 1,
-            operations: ["workspace.describe"],
+            operations: ["workspace.describe", cashBookkeepingOperations.read],
             fingerprint: createHash("sha256")
               .update(cliAgentProof(scope, agentId, secret))
               .digest("hex"),
@@ -167,11 +187,32 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI agent grants", () => {
       expect(issued.text).not.toContain(agent.secret);
       expect((await discovery(agent.credential).expect(200)).body).toEqual([
         expect.objectContaining({ id: "workspace.describe", inputSchema: expect.any(Object) }),
+        expect.objectContaining({
+          id: cashBookkeepingOperations.read,
+          inputSchema: expect.any(Object),
+        }),
       ]);
       expect((await run("workspace.describe").expect(200)).body).toEqual({
         ...scope,
         name: "Berlin Mitte",
       });
+      const cashRequestId = randomUUID();
+      expect(
+        (await run(cashBookkeepingOperations.read, { requestId: cashRequestId }).expect(200)).body
+      ).toEqual({
+        ...scope,
+        requestId: cashRequestId,
+        userId: fixture.userId,
+        agentId: agent.grant.agentId,
+      });
+      await run(cashBookkeepingOperations.read, {
+        requestId: cashRequestId,
+        workspaceId: neighbor.id,
+      }).expect(400);
+      bookkeepingAllowed = false;
+      expect((await discovery(agent.credential).expect(200)).body).toHaveLength(1);
+      await run(cashBookkeepingOperations.read, { requestId: cashRequestId }).expect(403);
+      bookkeepingAllowed = true;
       await discovery(agent.credential, { ...scope, workspaceId: neighbor.id }).expect(401);
       await discovery(agent.credential, { ...scope, tenantId: "different-tenant" }).expect(401);
       await discovery(`Bearer ${manager.accessToken}`).expect(401);

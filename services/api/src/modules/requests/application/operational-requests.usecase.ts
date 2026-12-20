@@ -143,6 +143,52 @@ export class OperationalRequestsUseCase {
     return this.core.project(await this.core.requireVisibleRecord(auth, id), ctx, auth);
   }
 
+  async requireCashBookkeepingReviewer(ctx: UseCaseContext, tx: TransactionContext) {
+    const auth = await this.core.authorize(ctx, tx);
+    if (!auth.can("requests.review")) {
+      throw new ForbiddenException("Request review permission required");
+    }
+    return auth;
+  }
+
+  async withCashBookkeepingRequest<T>(
+    id: string,
+    ctx: UseCaseContext,
+    tx: TransactionContext,
+    work: (request: {
+      id: string;
+      version: number;
+      businessDate: string;
+      subject: string;
+      details: string;
+    }) => Promise<T>
+  ): Promise<T> {
+    const auth = await this.requireCashBookkeepingReviewer(ctx, tx);
+    return this.repo.transaction(
+      auth.scope,
+      async (transaction) => {
+        const current = await this.requireCashBookkeepingReviewer(ctx, transaction);
+        const request = await this.core.requireReviewer(current, id, transaction);
+        const { draft } = request;
+        if (
+          request.status !== "SUBMITTED" ||
+          draft.kind !== "CASH_BOOKKEEPING" ||
+          !draft.businessDate
+        ) {
+          throw new NotFoundException("Submitted cash-bookkeeping request not found");
+        }
+        return work({
+          id: request.id,
+          version: request.version,
+          businessDate: draft.businessDate,
+          subject: draft.subject,
+          details: draft.details,
+        });
+      },
+      tx
+    );
+  }
+
   async canRead(id: string, ctx: UseCaseContext): Promise<boolean> {
     try {
       const auth = await this.core.authorize(ctx);

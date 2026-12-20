@@ -2,14 +2,21 @@ import { randomUUID } from "node:crypto";
 import {
   PrismaAuditAdapter,
   PrismaExtKvAdapter,
+  PrismaIdempotencyAdapter,
   PrismaOutboxAdapter,
   PrismaService,
+  PrismaUnitOfWork,
   WorkflowDefinitionRepository,
 } from "@corely/data";
 import type { EnvService } from "@corely/config";
 import type { OutboxPort, UseCaseContext } from "@corely/kernel";
-import { OperationalRequestReminderEvent, StaffProfileSchema } from "@corely/contracts";
-import { NotFoundError, err } from "@corely/kernel";
+import {
+  cashBookkeepingOperations,
+  GERMAN_ACCOUNTING_PROFILE_VERSION,
+  OperationalRequestReminderEvent,
+  StaffProfileSchema,
+} from "@corely/contracts";
+import { FixedClock, NoopLogger, NotFoundError, err, unwrap } from "@corely/kernel";
 import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
 import { OperationalRequestReminderHandler } from "../../background/runtime/modules/outbox/operational-request-reminder.handler";
 import { PublishNotificationUseCase } from "../../notifications/public";
@@ -29,6 +36,7 @@ import { FakeObjectStoragePort } from "../../documents/testkit/fakes/fake-object
 import {
   GetEffectivePermissionsUseCase,
   GetWorkspacePermissionsUseCase,
+  CliAgentOperations,
 } from "../../identity/public";
 import { StaffAbsenceUseCase, StaffOperationsLookup } from "../../people/public";
 import { ExtStaffRepositoryAdapter } from "../../people/infrastructure/ext-staff-repository.adapter";
@@ -40,6 +48,20 @@ import { TenantEntitlementService } from "../../platform/public";
 import { ExtOperationalRequestRepository } from "../infrastructure/ext-operational-request-repository";
 import { OperationalRequestsUseCase } from "../application/operational-requests.usecase";
 import { OperationalRequestsController } from "../adapters/http/operational-requests.controller";
+import { CashBookkeepingAgent } from "../application/cash-bookkeeping-agent";
+import { CashBookkeepingLedger } from "../../accounting";
+import { SetupAccountingUseCase } from "../../accounting/application/use-cases/setup-accounting.usecase";
+import { ListLedgerAccountsUseCase } from "../../accounting/application/use-cases/list-ledger-accounts.usecase";
+import { CreateJournalEntryUseCase } from "../../accounting/application/use-cases/create-journal-entry.usecase";
+import { PostJournalEntryUseCase } from "../../accounting/application/use-cases/post-journal-entry.usecase";
+import { PrismaAccountingLedgerTransaction } from "../../accounting/infrastructure/adapters/prisma-accounting-ledger-transaction";
+import { PrismaAccountingSetupRepository } from "../../accounting/infrastructure/adapters/prisma-accounting-setup-repository.adapter";
+import {
+  PrismaAccountingPeriodRepository,
+  PrismaAccountingSettingsRepository,
+  PrismaJournalEntryRepository,
+  PrismaLedgerAccountRepository,
+} from "../../accounting/infrastructure/adapters/prisma-accounting-repository.adapter";
 
 const database = process.env.OPERATIONAL_REQUEST_TEST_DATABASE_URL;
 const ctx = (
@@ -79,6 +101,7 @@ describe.skipIf(!database)(
     let absenceRepo: ExtStaffAbsenceAdapter;
     let allowPeopleApply = false;
     let rejectApplicationCommit = false;
+    const cashTenants: string[] = [];
     let procedures: ProceduresUseCase;
     const revokedKnowledge = new Set<string>();
     const reviewers = new Set(["reviewer"]);
@@ -226,6 +249,15 @@ describe.skipIf(!database)(
       if (!prisma) {
         return;
       }
+      const cashScope = { tenantId: { in: cashTenants } };
+      await prisma.journalEntry.deleteMany({ where: cashScope });
+      await prisma.ledgerAccount.deleteMany({ where: cashScope });
+      await prisma.accountingPeriod.deleteMany({ where: cashScope });
+      await prisma.accountingSettings.deleteMany({ where: cashScope });
+      await prisma.extKv.deleteMany({ where: cashScope });
+      await prisma.workflowDefinition.deleteMany({ where: cashScope });
+      await prisma.auditLog.deleteMany({ where: cashScope });
+      await prisma.outboxEvent.deleteMany({ where: cashScope });
       await prisma.file.deleteMany({
         where: { tenantId: "tenant-a", documentId: { startsWith: "req-file-" } },
       });
@@ -408,6 +440,194 @@ describe.skipIf(!database)(
       } finally {
         await api.close();
       }
+    });
+
+    it("hands a signed-in cash request to an agent and posts its draft only after human review", async () => {
+      const tenantId = randomUUID();
+      cashTenants.push(tenantId);
+      const workspaceId = "workspace-a";
+      const requester = ctx("staff", workspaceId, tenantId);
+      const reviewer = { tenantId, workspaceId, userId: "reviewer", agentId: randomUUID() };
+      const draftData = {
+        kind: "CASH_BOOKKEEPING",
+        businessDate: "2026-12-01",
+        subject: "Synthetic cash expense",
+        details: "Paid EUR 25.00 in cash for shop supplies.",
+      };
+      await expect(
+        command("create", "", draftData, { ...requester, userId: undefined })
+      ).rejects.toMatchObject({
+        status: 403,
+      });
+      await usecase.configureRoute(
+        "CASH_BOOKKEEPING",
+        { reviewerUserId: reviewer.userId },
+        randomUUID(),
+        ctx("routing-admin", workspaceId, tenantId)
+      );
+      const saved = await command("create", "", draftData, requester);
+      const request = await command("submit", saved.id, { version: saved.version }, requester);
+
+      const now = new Date("2026-12-01T10:00:00Z");
+      const legalEntityId = randomUUID();
+      const uow = new PrismaUnitOfWork(prisma);
+      const settingsRepo = new PrismaAccountingSettingsRepository(prisma);
+      const entryRepo = new PrismaJournalEntryRepository(prisma);
+      const deps = {
+        logger: new NoopLogger(),
+        clock: new FixedClock(now),
+        idGenerator: { newId: randomUUID },
+        setupRepo: new PrismaAccountingSetupRepository(prisma),
+        audit: new PrismaAuditAdapter(prisma),
+        ledgerTransaction: new PrismaAccountingLedgerTransaction(prisma, uow),
+        commands: new PrismaIdempotencyAdapter(prisma),
+        settingsRepo,
+        entryRepo,
+        uow,
+        accountRepo: new PrismaLedgerAccountRepository(prisma),
+        periodRepo: new PrismaAccountingPeriodRepository(prisma),
+      };
+      const accountingContext = {
+        tenantId,
+        workspaceId,
+        userId: reviewer.userId,
+        metadata: { accountingLegalEntityId: legalEntityId },
+      };
+      const { accounts } = unwrap(
+        await new SetupAccountingUseCase(deps).execute(
+          {
+            baseCurrency: "EUR",
+            fiscalYearStartMonthDay: "01-01",
+            periodLockingEnabled: true,
+            germanProfile: {
+              legalEntityId,
+              fiscalYear: 2026,
+              profileVersion: GERMAN_ACCOUNTING_PROFILE_VERSION,
+              accountantConfirmed: true,
+            },
+          },
+          accountingContext
+        )
+      );
+      const ledger = new CashBookkeepingLedger(
+        {
+          listLedgerAccounts: new ListLedgerAccountsUseCase(deps),
+          createJournalEntry: new CreateJournalEntryUseCase(deps),
+        },
+        {
+          execute: async () => ({
+            permissions: {
+              allowAll: false,
+              allowed: ["accounting.ledger.read", "accounting.ledger.manage"],
+              denied: [],
+            },
+          }),
+        } as GetWorkspacePermissionsUseCase,
+        {
+          getTenantEntitlement: async () => ({ isAppEnabled: () => true }),
+        } as unknown as TenantEntitlementService,
+        {
+          getWorkspaceByIdWithLegalEntity: async () => ({
+            id: workspaceId,
+            tenantId,
+            legalEntityId,
+            name: "Synthetic shop",
+            onboardingStatus: "DONE",
+            createdAt: now,
+            updatedAt: now,
+            legalEntity: {
+              id: legalEntityId,
+              tenantId,
+              kind: "COMPANY",
+              legalName: "Synthetic shop",
+              countryCode: "DE",
+              currency: "EUR",
+              createdAt: now,
+              updatedAt: now,
+            },
+          }),
+        },
+        settingsRepo
+      );
+      const operations = new CliAgentOperations();
+      new CashBookkeepingAgent(operations, usecase, ledger).onModuleInit();
+      const read = operations.get(cashBookkeepingOperations.read);
+      const draft = operations.get(cashBookkeepingOperations.draft);
+      const cash = accounts.find(({ systemAccountKey }) => systemAccountKey === "Cash");
+      const expense = accounts.find(
+        ({ systemAccountKey }) => systemAccountKey === "OperatingExpense"
+      );
+      if (!read || !draft || !cash || !expense) {
+        throw new Error("Missing bookkeeping operations or ledger accounts");
+      }
+      const proposal = {
+        requestId: request.id,
+        requestVersion: request.version,
+        memo: draftData.subject,
+        lines: [
+          { ledgerAccountId: expense.id, direction: "Debit", amountCents: 2500, currency: "EUR" },
+          { ledgerAccountId: cash.id, direction: "Credit", amountCents: 2500, currency: "EUR" },
+        ],
+      };
+      const runDraft = (input: unknown) =>
+        uow.withinTransaction(async (tx) => {
+          await draft.authorize(reviewer, tx);
+          return draft.execute(input, reviewer, tx);
+        });
+      await expect(
+        uow.withinTransaction((tx) =>
+          read.execute({ requestId: request.id }, { ...reviewer, userId: "staff" }, tx)
+        )
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        uow.withinTransaction((tx) => read.execute({ requestId: request.id }, reviewer, tx))
+      ).resolves.toMatchObject({
+        request: {
+          id: request.id,
+          businessDate: draftData.businessDate,
+          details: draftData.details,
+          version: request.version,
+        },
+      });
+      await expect(
+        runDraft({ ...proposal, requestVersion: request.version + 1 })
+      ).rejects.toMatchObject({ status: 409 });
+      const [first, retry] = await Promise.all([runDraft(proposal), runDraft(proposal)]);
+      expect(retry).toEqual(first);
+      await expect(runDraft({ ...proposal, memo: "Changed proposal" })).rejects.toMatchObject({
+        message: "A different journal draft already exists for this request.",
+      });
+      const entry = await entryRepo.findBySource(tenantId, "CashBookkeepingRequest", request.id);
+      if (!entry) {
+        throw new Error("Missing source-linked journal entry");
+      }
+      expect(first).toMatchObject({ entryId: entry.id, status: "Draft" });
+      expect(await prisma.journalEntry.count({ where: { tenantId, sourceId: request.id } })).toBe(
+        1
+      );
+      const post = new PostJournalEntryUseCase(deps);
+      const { journalDraftRevision } =
+        await import("../../accounting/application/mappers/accounting.mapper");
+      const human = {
+        ...accountingContext,
+        userId: "human-accountant",
+        metadata: { ...accountingContext.metadata, requireJournalPostApproval: true },
+      };
+      expect(await post.execute({ entryId: entry.id }, human)).toMatchObject({ ok: false });
+      const reviewed = { entryId: entry.id, expectedDraftRevision: journalDraftRevision(entry) };
+      expect(
+        await post.execute(reviewed, {
+          ...human,
+          metadata: { ...human.metadata, cliAgentId: reviewer.agentId },
+        })
+      ).toMatchObject({ ok: false });
+      expect(await post.execute(reviewed, { ...human, workspaceId: "workspace-b" })).toMatchObject({
+        ok: false,
+      });
+      expect(unwrap(await post.execute(reviewed, human)).entry).toMatchObject({
+        status: "Posted",
+        postedBy: human.userId,
+      });
     });
 
     it("preserves drafts through missing routing, selects a configured active reviewer and rejects invalid or self routing", async () => {

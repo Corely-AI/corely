@@ -61,6 +61,7 @@ Agent access
   corely capabilities list --tenant <id> --workspace <id> --agent <id>
   corely capabilities describe <operation-id> --tenant <id> --workspace <id> --agent <id>
   corely operations run <operation-id> --tenant <id> --workspace <id> --agent <id>
+    [--data <json | @file | ->] [--json]
 
 Set CORELY_URL to the HTTPS origin of your Corely sign-in page.
 Use --help for usage and --version for the installed version.`;

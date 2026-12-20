@@ -26,6 +26,7 @@ export const SourceTypeSchema = z.enum([
   "BillPayment",
   "Migration",
   "Adjustment",
+  "CashBookkeepingRequest",
 ]);
 export type SourceType = z.infer<typeof SourceTypeSchema>;
 

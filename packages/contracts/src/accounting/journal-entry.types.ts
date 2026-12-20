@@ -34,7 +34,7 @@ export const JournalEntryDtoSchema = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .optional()
     .describe(
-      "Revision of this draft's current contents. On a Vietnamese pilot ledger, send the reviewed value as expectedDraftRevision when posting over HTTP."
+      "Revision of the current draft. Send the reviewed value as expectedDraftRevision when posting a cash-bookkeeping draft or a draft on a Vietnamese pilot ledger over HTTP."
     ),
   lines: z.array(JournalLineDtoSchema),
   reversesEntryId: z.string().nullable(),

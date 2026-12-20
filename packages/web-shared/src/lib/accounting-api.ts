@@ -257,9 +257,9 @@ export class AccountingApi {
   }
 
   /**
-   * Vietnamese pilot drafts require the draftRevision from the entry the caller reviewed.
+   * Cash-bookkeeping and Vietnamese pilot drafts require the draftRevision the caller reviewed.
    * Read it with getJournalEntry and pass it as expectedDraftRevision. A conflict calls for
-   * fetching and reviewing the current draft. Legacy ledgers can omit the revision.
+   * fetching and reviewing the current draft.
    */
   async postJournalEntry(
     entryId: string,

@@ -39,6 +39,7 @@ const sourcePaths = {
   Invoice: "/invoices",
   VendorBill: "/purchasing/vendor-bills",
   Expense: "/expenses",
+  CashBookkeepingRequest: "/requests",
 } as const;
 
 export function NewJournalEntryPage() {
@@ -158,7 +159,10 @@ function JournalEntryDetail({ entry }: { entry: JournalEntryDto }) {
       ? sourcePaths[entry.sourceType as keyof typeof sourcePaths]
       : undefined;
   const sourceDocumentId = paymentInvoiceId || entry.sourceId;
-  const sourceLabel = entry.sourceRef ?? entry.sourceId;
+  const sourceLabel =
+    entry.sourceType === "CashBookkeepingRequest"
+      ? entry.sourceId
+      : (entry.sourceRef ?? entry.sourceId);
 
   return (
     <div className="container space-y-5 py-6">

@@ -8,6 +8,7 @@ current workspace. Use an active workspace membership for every request operatio
 - **Absence:** Inclusive first and last dates and a reason.
 - **Equipment:** Item, quantity and justification. No Assets app setup is required.
 - **General:** Subject and details.
+- **Cash bookkeeping:** Cash activity date, subject and details. Route this template to the reviewer who can prepare or delegate a journal for the workspace's German EUR ledger.
 
 Staff can save incomplete drafts. Submission validates all required fields, the
 linked staff profile and access to referenced policy documents. Once submitted,
@@ -37,6 +38,15 @@ The approved absence and Requests application result are committed together.
 A failed application is visible and retryable. Approval of equipment or a
 general request records the decision without creating an asset or payment.
 The review inbox and reminders are covered by [#311](https://github.com/Corely-AI/corely/issues/311).
+
+## Cash bookkeeping handover
+
+The requester signs in, saves a Cash bookkeeping request and submits it to the
+named reviewer. The reviewer can delegate [cash-bookkeeping CLI operations](corely-cli.md#cash-bookkeeping-through-an-agent)
+when they also manage the workspace and hold the necessary Accounting permissions.
+The CLI returns a journal draft linked to the submitted request and its version.
+An authorized human opens that draft in the same workspace, reviews the entries
+and confirms posting. The Requests decision and journal posting remain separate records.
 
 ## Supporting documents and state
 
