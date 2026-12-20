@@ -59,8 +59,16 @@ const BATCH_PERMISSIONS = [
 ] as const;
 const LEASE_MS = 5 * 60_000;
 const DISPATCH_INTERVAL_MS = 60_000;
-const DUPLICATE_CHAIN_WINDOW_MS = DISPATCH_INTERVAL_MS - 10_000;
 const MAX_RESEND_ATTEMPTS = 3;
+
+const audienceFingerprint = (
+  batchId: string,
+  members: ReadonlyArray<{ id: string; email: string | null; outcome: string }>
+) =>
+  stableDigest({
+    batchId,
+    members: members.map(({ id, email, outcome }) => JSON.stringify([id, email, outcome])).sort(),
+  });
 
 const outcomeStatus = {
   EMAILABLE: "PENDING",
@@ -301,7 +309,12 @@ export class MailBatchService {
             }),
           }
         : null;
-    return { batch: await this.view(batch), audience: summary, sample };
+    return {
+      batch: await this.view(batch),
+      audience: summary,
+      audienceFingerprint: audienceFingerprint(id, members),
+      sample,
+    };
   }
 
   /** The approval step: fixes the recipients and starts sending. */
@@ -328,12 +341,9 @@ export class MailBatchService {
         await this.access.assert(ctx, BATCH_PERMISSIONS, tx);
         await this.policies.assert(ctx, batch.mailboxId, "send", tx);
         const { members, summary } = await this.audience.segmentAudience(actor, batch.segmentId);
-        if (
-          input.expectedEmailable !== undefined &&
-          input.expectedEmailable !== summary.emailable
-        ) {
+        if (input.audienceFingerprint !== audienceFingerprint(id, members)) {
           throw new ConflictError(
-            `The segment changed since the preview: ${summary.emailable} contacts may be emailed now. Preview again before sending.`
+            "The segment changed since the preview. Preview again before sending."
           );
         }
         await this.batches.addRecipients(
@@ -383,7 +393,7 @@ export class MailBatchService {
         }
         return id;
       },
-      stableDigest({ id, expectedEmailable: input.expectedEmailable ?? null })
+      stableDigest({ id, audienceFingerprint: input.audienceFingerprint })
     );
     return this.view(await this.find(actor, approved));
   }
@@ -422,6 +432,10 @@ export class MailBatchService {
   private async halt(scope: MailBatchScope, batch: StoredMailBatch, reason: string) {
     await this.uow.withinTransaction(async (tx) => {
       await this.batches.lock(scope, batch.id, tx);
+      const current = await this.find(scope, batch.id, tx);
+      if (current.status !== "APPROVED" && current.status !== "SENDING") {
+        return;
+      }
       const canceled = await this.batches.cancelPending(scope, batch.id, tx);
       await this.batches.update(
         scope,
@@ -455,8 +469,7 @@ export class MailBatchService {
   }
 
   /**
-   * Background step: sends the next slice of an approved batch, then schedules the next slice a
-   * minute later. The approver's access and the mailbox policy are checked again every slice.
+   * Reserve each slice and its recovery event in the same transaction before sending.
    */
   async dispatch(tenantId: string, payload: { workspaceId: string; batchId: string }) {
     const scope = { tenantId, workspaceId: payload.workspaceId };
@@ -481,61 +494,73 @@ export class MailBatchService {
       throw error;
     }
     const mailbox = await this.mailbox(scope, batch.mailboxId);
-    const now = this.clock.now();
-
-    // The outbox delivers at least once, so a redelivered dispatch can start a second chain.
-    // Each chain waits a full interval after its last send, so a run that finds a send inside
-    // that window is a duplicate: it stops and the other chain keeps the rate.
-    const lastSentAt = await this.batches.lastSentAt(scope, batch.id);
-    if (lastSentAt && now.getTime() - lastSentAt.getTime() < DUPLICATE_CHAIN_WINDOW_MS) {
-      return { sent: 0 };
-    }
-
-    // A crashed dispatch leaves recipients in SENDING. Resend deduplicates by idempotency key,
-    // so those may be retried; other providers may already have sent, so they are not.
-    for (const stale of await this.batches.expiredLeases(scope, batch.id, now)) {
-      const retry = mailbox.providerKind === "resend" && stale.attempts < MAX_RESEND_ATTEMPTS;
-      await this.batches.updateRecipient(
-        scope,
-        stale.id,
-        retry ? { status: "PENDING", leaseUntil: null } : { status: "FAILED", leaseUntil: null },
-        ["SENDING"]
-      );
-    }
-    if (batch.status === "APPROVED") {
-      await this.batches.update(scope, batch.id, { status: "SENDING" });
-    }
-
-    const claimed = await this.batches.claim(
-      scope,
-      batch.id,
-      batch.ratePerMinute,
-      new Date(now.getTime() + LEASE_MS)
-    );
-    const emails = claimed.flatMap((recipient) => (recipient.email ? [recipient.email] : []));
-    const suppressed = await this.audience.suppressedAmong(scope, emails);
-    const bases = await this.audience.basesFor(
-      tenantId,
-      claimed.map((recipient) => recipient.partyId)
-    );
+    const claimed = await this.claimSlice(scope, batch.id, mailbox.providerKind === "resend");
     let sent = 0;
     for (const recipient of claimed) {
-      const outcome = await this.sendOne(scope, batch, mailbox, policy, recipient, {
-        suppressed: Boolean(recipient.email && suppressed.has(recipient.email.toLowerCase())),
-        permitted: (bases.get(recipient.partyId) ?? "NONE") !== "NONE",
-      });
+      const outcome = await this.sendOne(scope, batch, mailbox, policy, recipient);
       sent += outcome === "SENT" ? 1 : 0;
     }
-
-    if (!(await this.finishIfDone(scope, batch.id))) {
-      await this.outbox.enqueue({
-        tenantId,
-        eventType: "crm.mail.batch.dispatch",
-        payload: { workspaceId: scope.workspaceId, batchId: batch.id },
-        availableAt: new Date(this.clock.now().getTime() + DISPATCH_INTERVAL_MS),
-      });
-    }
+    await this.finishIfDone(scope, batch.id);
     return { sent };
+  }
+
+  private async claimSlice(scope: MailBatchScope, batchId: string, canRetry: boolean) {
+    return this.uow.withinTransaction(async (tx) => {
+      await this.batches.lock(scope, batchId, tx);
+      const batch = await this.find(scope, batchId, tx);
+      const now = this.clock.now();
+      if (
+        (batch.status !== "APPROVED" && batch.status !== "SENDING") ||
+        (batch.nextDispatchAt && batch.nextDispatchAt > now)
+      ) {
+        return [];
+      }
+
+      // An expired lease can be retried only when the provider deduplicates that recipient.
+      for (const stale of await this.batches.expiredLeases(scope, batch.id, now, tx)) {
+        const retry = canRetry && stale.attempts < MAX_RESEND_ATTEMPTS;
+        await this.batches.updateRecipient(
+          scope,
+          stale.id,
+          { status: retry ? "PENDING" : "FAILED", leaseUntil: null },
+          ["SENDING"],
+          tx
+        );
+      }
+
+      const lastSentAt = await this.batches.lastSentAt(scope, batch.id, tx);
+      const nextAllowedAt = lastSentAt ? lastSentAt.getTime() + DISPATCH_INTERVAL_MS : 0;
+      const inFlight = await this.batches.hasInFlight(scope, batch.id, tx);
+      const claimed =
+        !inFlight && nextAllowedAt <= now.getTime()
+          ? await this.batches.claim(
+              scope,
+              batch.id,
+              batch.ratePerMinute,
+              new Date(now.getTime() + LEASE_MS),
+              tx
+            )
+          : [];
+
+      // Persist the recovery event before any provider call. An early redelivery can safely
+      // return because the next dispatch and the recipient leases commit together.
+      const nextDispatchAt = new Date(
+        !inFlight && nextAllowedAt > now.getTime()
+          ? nextAllowedAt
+          : now.getTime() + DISPATCH_INTERVAL_MS
+      );
+      await this.batches.update(scope, batch.id, { status: "SENDING", nextDispatchAt }, tx);
+      await this.outbox.enqueue(
+        {
+          tenantId: scope.tenantId,
+          eventType: "crm.mail.batch.dispatch",
+          payload: { workspaceId: scope.workspaceId, batchId: batch.id },
+          availableAt: nextDispatchAt,
+        },
+        tx
+      );
+      return claimed;
+    });
   }
 
   private async sendOne(
@@ -543,31 +568,38 @@ export class MailBatchService {
     batch: StoredMailBatch,
     mailbox: Awaited<ReturnType<MailBatchService["mailbox"]>>,
     policy: Awaited<ReturnType<MailboxPolicyService["assert"]>>,
-    recipient: StoredMailBatchRecipient,
-    checks: { suppressed: boolean; permitted: boolean }
-  ): Promise<CrmMailBatchRecipientStatus> {
+    recipient: StoredMailBatchRecipient
+  ): Promise<CrmMailBatchRecipientStatus | null> {
     const settle = async (status: CrmMailBatchRecipientStatus, extra: object = {}) => {
-      await this.batches.updateRecipient(
-        scope,
-        recipient.id,
-        { status, leaseUntil: null, ...extra },
-        ["SENDING"]
-      );
-      return status;
+      return this.uow.withinTransaction(async (tx) => {
+        await this.batches.lock(scope, batch.id, tx);
+        const current = await this.batches.findRecipient(scope, recipient.id, tx);
+        if (current?.status !== "SENDING" || current.attempts !== recipient.attempts) {
+          return null;
+        }
+        const currentBatch = await this.find(scope, batch.id, tx);
+        const finalStatus =
+          status === "PENDING" && currentBatch.status === "CANCELED" ? "CANCELED" : status;
+        await this.batches.updateRecipient(
+          scope,
+          recipient.id,
+          { status: finalStatus, leaseUntil: null, ...extra },
+          ["SENDING"],
+          tx
+        );
+        return finalStatus;
+      });
     };
-    // Checked again at send time: an opt-out or permission change after approval still wins.
     if (!recipient.email) {
       return settle("SKIPPED_NO_EMAIL");
-    }
-    if (checks.suppressed || policy.blockedRecipients.includes(recipient.email.toLowerCase())) {
-      return settle("SKIPPED_SUPPRESSED");
-    }
-    if (!checks.permitted) {
-      return settle("SKIPPED_NOT_PERMITTED");
     }
     const contact = await this.audience.contactMergeData(scope.tenantId, recipient.partyId);
     if (!contact) {
       return settle("FAILED");
+    }
+    const address = recipient.email.toLowerCase();
+    if (contact.email?.toLowerCase() !== address) {
+      return settle(contact.email ? "SKIPPED_NOT_PERMITTED" : "SKIPPED_NO_EMAIL");
     }
     const target = { ...scope, email: recipient.email, recipientId: recipient.id };
     const unsubscribeUrl = this.links.url(target);
@@ -579,6 +611,34 @@ export class MailBatchService {
       email: recipient.email,
       unsubscribeUrl,
     });
+    // Resolve eligibility immediately before this recipient's provider call. Earlier
+    // sends in the same slice may have allowed time for a permission change or an opt-out.
+    const [suppressed, bases] = await Promise.all([
+      this.audience.suppressedAmong(scope, [recipient.email]),
+      this.audience.basesFor(scope.tenantId, [recipient.partyId]),
+    ]);
+    if (suppressed.has(address) || policy.blockedRecipients.includes(address)) {
+      return settle("SKIPPED_SUPPRESSED");
+    }
+    if ((bases.get(recipient.partyId) ?? "NONE") === "NONE") {
+      return settle("SKIPPED_NOT_PERMITTED");
+    }
+    // A previous provider call in this slice may have outlasted the lease or a cancellation.
+    const [currentBatch, currentRecipient] = await Promise.all([
+      this.find(scope, batch.id),
+      this.batches.findRecipient(scope, recipient.id),
+    ]);
+    if (currentBatch.status === "CANCELED") {
+      return settle("CANCELED");
+    }
+    if (
+      currentRecipient?.status !== "SENDING" ||
+      currentRecipient.attempts !== recipient.attempts ||
+      !currentRecipient.leaseUntil ||
+      currentRecipient.leaseUntil <= this.clock.now()
+    ) {
+      return null;
+    }
     try {
       const result = await this.sender.send({
         mailboxId: mailbox.id,

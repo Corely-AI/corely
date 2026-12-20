@@ -73,18 +73,17 @@ Routes under `/crm/mail-batches` need `crm.mail.batch`, `crm.mail.send`, `crm.de
    optional fallback (`{{firstName|there}}`). Unknown fields are refused. Values are
    HTML-escaped in HTML bodies and kept on one line in subjects.
 2. `POST /:id/preview` renders one message (the first contact who may be emailed, or
-   `partyId`) and returns the audience summary. Nothing is sent.
-3. `POST /:id/send` with `approved: true` is the approval step. It fixes the recipient list,
-   records skipped contacts with their reason, writes `crm.mail.batch.approved` to the audit
-   log and queues the first dispatch. With `expectedEmailable` it refuses (409) if the
-   audience changed since the preview.
-4. A background outbox step (`crm.mail.batch.dispatch`) sends up to `ratePerMinute`
-   messages, then schedules itself a minute later until no recipient is pending. Each slice
-   rechecks the approver's permissions, the mailbox policy, the suppression list and the
-   permission basis. Each message has exactly one `to` address and no cc or bcc. The outbox
-   delivers at least once, so a step that finds a send from the same batch less than 50
-   seconds ago treats itself as a duplicate and stops, which keeps a single chain and the
-   configured rate.
+   `partyId`) and returns the audience summary and an `audienceFingerprint`.
+3. `POST /:id/send` requires `approved: true` and the fingerprint from the reviewed preview.
+   It returns 409 if any audience member, address, or eligibility changed. On success it fixes
+   the recipient list, records skipped contacts with their reason, writes
+   `crm.mail.batch.approved` to the audit log and queues the first dispatch.
+4. A background outbox step (`crm.mail.batch.dispatch`) claims up to `ratePerMinute`
+   recipients and queues its next dispatch in the same transaction. The saved schedule
+   prevents an early duplicate dispatch from claiming another slice. Each slice rechecks
+   the approver's permissions and mailbox policy. Dispatch checks suppression and
+   permission again immediately before each provider send. Each message has one `to`
+   address.
 5. `GET /:id` reports counts for sent, delivered, failed, bounced, complained, unsubscribed
    and skipped (suppressed, not permitted, no email). There is no open or click tracking.
 6. `POST /:id/cancel` stops pending recipients.
@@ -120,11 +119,11 @@ The Backoffice adds a filter bar and total count to the people list (with "Save 
 segment"), an email permission card on a person, and pages for segments
 (`/crm/segments`), batch email (`/crm/mail-batches`, composer, preview, approve and report)
 and the suppression list (`/crm/suppressions`). Approval stays disabled until a preview has
-run, and the send carries the previewed `expectedEmailable`.
+run, and the send carries the reviewed `audienceFingerprint`.
 
 The CLI commands are in the [Corely CLI guide](corely-cli.md#crm-contacts-segments-and-batch-email).
-`batches send` requires `--yes`. Web and CLI send the same filter query, so their counts
-match.
+`batches send` requires `--yes` and `--audience-fingerprint` from the reviewed preview.
+Web and CLI use the same filter query.
 
 Known limits: CSV export from the people list ignores the new filters, drafts cannot be
 edited (cancel and create a new one), and a segment page does not link to a filtered

@@ -24,6 +24,7 @@ export interface StoredMailBatch {
   approvedByUserId: string | null;
   approvedAt: Date | null;
   completedAt: Date | null;
+  nextDispatchAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +57,7 @@ export interface MailBatchRepositoryPort {
       | "approvedByUserId"
       | "approvedAt"
       | "completedAt"
+      | "nextDispatchAt"
       | "createdAt"
       | "updatedAt"
     >,
@@ -73,7 +75,10 @@ export interface MailBatchRepositoryPort {
     scope: MailBatchScope,
     id: string,
     patch: Partial<
-      Pick<StoredMailBatch, "status" | "approvedByUserId" | "approvedAt" | "completedAt">
+      Pick<
+        StoredMailBatch,
+        "status" | "approvedByUserId" | "approvedAt" | "completedAt" | "nextDispatchAt"
+      >
     >,
     tx?: TransactionContext
   ): Promise<void>;
@@ -92,15 +97,18 @@ export interface MailBatchRepositoryPort {
     scope: MailBatchScope,
     batchId: string,
     limit: number,
-    leaseUntil: Date
+    leaseUntil: Date,
+    tx: TransactionContext
   ): Promise<StoredMailBatchRecipient[]>;
   /** When the batch last handed a message to the provider; null before the first send. */
-  lastSentAt(scope: MailBatchScope, batchId: string): Promise<Date | null>;
+  lastSentAt(scope: MailBatchScope, batchId: string, tx: TransactionContext): Promise<Date | null>;
+  hasInFlight(scope: MailBatchScope, batchId: string, tx: TransactionContext): Promise<boolean>;
   /** Recipients left in SENDING after their lease expired (a crashed dispatch). */
   expiredLeases(
     scope: MailBatchScope,
     batchId: string,
-    now: Date
+    now: Date,
+    tx: TransactionContext
   ): Promise<StoredMailBatchRecipient[]>;
   updateRecipient(
     scope: MailBatchScope,

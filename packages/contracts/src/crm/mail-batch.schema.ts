@@ -113,6 +113,7 @@ export type PreviewCrmMailBatch = z.infer<typeof PreviewCrmMailBatchSchema>;
 export const CrmMailBatchPreviewSchema = z.object({
   batch: CrmMailBatchSchema,
   audience: CrmAudienceSummarySchema,
+  audienceFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   /** One rendered message, or null when nobody in the segment may be emailed. */
   sample: z
     .object({
@@ -129,8 +130,8 @@ export type CrmMailBatchPreview = z.infer<typeof CrmMailBatchPreviewSchema>;
 export const SendCrmMailBatchSchema = z
   .object({
     approved: z.literal(true),
-    /** The emailable count the approver saw; the send is refused if the audience changed. */
-    expectedEmailable: z.number().int().nonnegative().optional(),
+    /** Identifies the contacts, addresses, and eligibility reviewed in the preview. */
+    audienceFingerprint: CrmMailBatchPreviewSchema.shape.audienceFingerprint,
     idempotencyKey: z.string().min(1).max(200),
   })
   .strict();

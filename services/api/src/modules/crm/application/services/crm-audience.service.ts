@@ -388,7 +388,7 @@ export class CrmAudienceService {
     return this.permissions.basesFor(tenantId, partyIds);
   }
 
-  /** Current name fields of a contact for merge fields, or null when it no longer exists. */
+  /** Current mail address and merge fields, or null when the contact no longer exists. */
   async contactMergeData(tenantId: string, partyId: string) {
     const identity = await this.parties.getSalesIdentity(tenantId, partyId);
     return identity
@@ -397,6 +397,7 @@ export class CrmAudienceService {
           firstName: identity.firstName ?? null,
           lastName: identity.lastName ?? null,
           companyName: identity.organizationName ?? null,
+          email: identity.email?.trim() || null,
         }
       : null;
   }

@@ -57,6 +57,7 @@ export type CrmAudienceOptions = {
   rate?: string;
   contact?: string;
   yes?: boolean;
+  "audience-fingerprint"?: string;
   "idempotency-key"?: string;
 };
 
@@ -85,7 +86,7 @@ const commands = {
     flags: ["mailbox", "segment", "subject", "text", "html", "rate", "idempotency-key"],
   },
   "batches preview": { args: ["id"], flags: ["contact"] },
-  "batches send": { args: ["id"], flags: ["yes", "idempotency-key"] },
+  "batches send": { args: ["id"], flags: ["yes", "audience-fingerprint", "idempotency-key"] },
   "batches status": { args: ["id"], flags: [] },
 } as const satisfies Record<string, { args: readonly string[]; flags: readonly Flag[] }>;
 
@@ -136,7 +137,7 @@ export const crmAudienceHelp = `CRM contacts, segments and batch email (each com
       Draft a batch email to a segment (nothing is sent)
   corely crm batches preview <id> [--contact <id>]
       Show the audience and one rendered message
-  corely crm batches send <id> --yes [--idempotency-key <key>]
+  corely crm batches send <id> --yes --audience-fingerprint <fingerprint> [--idempotency-key <key>]
       Approve and start sending to the audience shown by preview
   corely crm batches status <id>
       Show a batch and its delivery counts`;
@@ -318,6 +319,15 @@ export function parseCrmAudienceCommand(
       if (!options.yes) {
         return usage(
           "crm batches send emails every contact in the audience. Run batches preview, then pass --yes."
+        );
+      }
+      if (
+        !CrmMailBatchPreviewSchema.shape.audienceFingerprint.safeParse(
+          options["audience-fingerprint"]
+        ).success
+      ) {
+        return usage(
+          "Run batches preview, then pass its audienceFingerprint as --audience-fingerprint."
         );
       }
       return { name: command, arg };
@@ -576,7 +586,7 @@ export async function runCrmAudienceCommand(
       return { data: { preview: expect(CrmMailBatchPreviewSchema, result) } };
     }
     case "batches send": {
-      // Approve exactly the audience the preview reports; Corely refuses if it changed since.
+      // Inspect current status without replacing the fingerprint the operator reviewed.
       const preview = expect(
         CrmMailBatchPreviewSchema,
         await api(`crm/mail-batches/${id}/preview`, {
@@ -591,14 +601,14 @@ export async function runCrmAudienceCommand(
           `Batch ${command.arg} is ${preview.batch.status}, so nothing was sent. Run corely crm batches status ${command.arg}.`
         );
       }
-      const expectedEmailable = preview.audience.emailable;
+      const audienceFingerprint = options["audience-fingerprint"];
       const key = idempotencyKey(options);
       const result = await write(
         api,
         "batches send",
         `crm/mail-batches/${id}/send`,
         "POST",
-        { approved: true, expectedEmailable, idempotencyKey: key.key },
+        { approved: true, audienceFingerprint, idempotencyKey: key.key },
         key
       );
       const batch = expect(CrmMailBatchSchema, result);
