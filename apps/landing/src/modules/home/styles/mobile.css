@@ -1,4 +1,4 @@
-@media (max-width: 800px) {
+@media (max-width: 1060px) {
   html {
     scroll-padding-top: 120px;
   }
@@ -36,11 +36,10 @@
     width: calc(100% - 40px);
   }
   .hero {
-    padding-top: 0;
+    padding-top: 28px;
   }
-  .office-promo-row {
-    padding-top: 14px;
-    margin-bottom: 26px;
+  #hero-slide-office .hero-title {
+    font-size: clamp(34px, 8.5vw, 46px);
   }
   .hero .eyebrow {
     font-size: 9px;
@@ -366,17 +365,5 @@
     align-items: flex-start;
     font-size: 8px;
     gap: 15px;
-  }
-}
-/* Shorten the Office announcement instead of truncating it. */
-@media (max-width: 600px) {
-  .office-promo {
-    padding: 9px 12px;
-  }
-  .office-promo-long {
-    display: none;
-  }
-  .office-promo-short {
-    display: inline;
   }
 }

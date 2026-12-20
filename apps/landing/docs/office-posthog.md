@@ -17,7 +17,7 @@ Actions taken before the SDK is ready and requests blocked by the browser are di
 | Event                   | When it is sent                                                                                                         |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `office_promo_view`     | Homepage hero promotion is at least 60% visible in the foreground after consent, once per page visit.                   |
-| `office_promo_click`    | A consented homepage Office link is clicked. Filter `placement` to distinguish `hero` and `footer`.                     |
+| `office_promo_click`    | A consented homepage Office link is clicked. Filter `placement` to distinguish `hero`, `nav` and `footer`.              |
 | `office_detail_view`    | A localized Office page is visible in the foreground after consent, once per page visit. This includes direct arrivals. |
 | `office_contact_start`  | A tagged contact entry point is used after consent.                                                                     |
 | `office_email_click`    | A tagged email link is clicked after consent.                                                                           |
@@ -25,7 +25,7 @@ Actions taken before the SDK is ready and requests blocked by the browser are di
 
 The only custom properties are allowlisted `locale`, `placement` and `offer`. The client rebuilds the final payload, so URL, referrer, destination and input fields supplied by the page or SDK are excluded. The protocol payload also carries an event UUID, timestamp, public token, random tab identifier and flags that disable person profiles and GeoIP enrichment. `office_inquiry_accepted` is reserved for a future server-confirmed submission.
 
-- **Homepage hero funnel** — Step 1 `office_promo_view` with `placement=hero`; step 2 `office_promo_click` with `placement=hero`. Report `placement=footer` clicks in a separate count because there is no corresponding footer impression.
+- **Homepage hero funnel** — Step 1 `office_promo_view` with `placement=hero`; step 2 `office_promo_click` with `placement=hero`. Report `placement=nav` and `placement=footer` separately. The hero impression requires an active Office slide and a visible link.
 - **Office contact funnel** — Step 1 `office_detail_view`; step 2 either `office_email_click` or `office_whatsapp_click`. Use a PostHog action with either event as its match rule for that step. Keep the two event counts visible alongside it. Do not require a homepage event so direct Office arrivals are included. Segment by `locale` when volume supports comparison. The random identifier relates steps in the same tab, so links opened in a different tab may not join to the previous step. Email and WhatsApp clicks measure intent. Confirm inquiries and paid pilots from business records.
 
 Future guide proposals only — `guide_calculator_used`, `guide_template_copied`, and `guide_office_click`, with an allowlisted guide ID and locale. Keep calculator inputs, copied text and contact destinations out of those events.

@@ -358,8 +358,8 @@ for (const link of officeLinks) {
 }
 
 const updatePreferenceCopy = mountAnalyticsPreferences();
-const officePromo = document.querySelector<HTMLElement>('[data-office-link="hero"]');
-let watchingPromo = false;
+const officeSlideLink = document.querySelector<HTMLElement>('[data-office-link="hero"]');
+let watchingOfficeSlide = false;
 const updateHeroSlider = mountHeroSlider();
 initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () => {
   setMenuOpen(!mobileNav.hidden);
@@ -375,11 +375,13 @@ initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () =>
     }
   }
   updatePreferenceCopy?.(homeCopy);
-  if (officePromo && !watchingPromo) {
-    watchingPromo = true;
-    observeOfficeView(officePromo, "office_promo_view", () => ({
-      locale: document.documentElement.lang,
-      placement: "hero",
-    }));
+  if (officeSlideLink && !watchingOfficeSlide) {
+    watchingOfficeSlide = true;
+    observeOfficeView(
+      officeSlideLink,
+      "office_promo_view",
+      () => ({ locale: document.documentElement.lang, placement: "hero" }),
+      officeSlideLink.closest<HTMLElement>(".hero-slide") ?? undefined
+    );
   }
 });

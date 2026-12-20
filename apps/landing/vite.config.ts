@@ -84,8 +84,8 @@ function officePages(preview: boolean): Plugin {
 }
 
 const officeHomeCopy = {
-  long: "Monthly bookkeeping in Germany from €{price}/month",
-  short: "Bookkeeping from €{price}/month",
+  title: "Monthly bookkeeping in Germany from €{price}/month",
+  lead: "Send receipts and sales files. Review your income and expenses in Vietnamese.",
   cta: "See how bookkeeping works",
   footer: "Corely Office · Bookkeeping in Germany",
 } as const;
@@ -124,14 +124,14 @@ function landingSections(preview: boolean): Plugin {
             'name="robots" content="noindex, follow"'
           )
           .replace(
-            /data-office-preview="(long|short|cta|footer)"([^>]*)>[^<]+/g,
+            /data-office-preview="(title|lead|cta|footer)"([^>]*)>[^<]+/g,
             (_, key: keyof typeof officeHomeCopy, attributes: string) => {
               const template = officeHomeCopy[key];
               const rendered = template.replace(
                 "{price}",
                 String(officeService.monthlyStartingPrice)
               );
-              return `data-office-source="${escapeHtml(template)}"${attributes}>${escapeHtml(rendered)}${key === "cta" ? " " : ""}`;
+              return `data-office-source="${escapeHtml(template)}"${attributes}>${escapeHtml(rendered)}`;
             }
           );
       },
