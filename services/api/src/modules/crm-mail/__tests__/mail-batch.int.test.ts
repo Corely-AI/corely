@@ -171,7 +171,8 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
         mailboxId: owner.mailboxId,
         segmentId,
         subject: "Hello {{firstName}}",
-        text: "Hi {{firstName|there}}, see you soon.",
+        text: "Hi {{firstName|there}}, see you soon. Opt out here: {{unsubscribeUrl}}",
+        html: "<p>Hi {{firstName|there}}, see you soon.</p>",
       };
       await t.api
         .post("/crm/mail-batches")
@@ -202,6 +203,10 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
       expect(preview.sample?.text).toContain("Hi Ann, see you soon.");
       expect(preview.sample?.text).toContain(
         "https://api.example.test/crm-mail/unsubscribe?token="
+      );
+      expect(preview.sample?.text).not.toContain("Unsubscribe:");
+      expect(preview.sample?.html).toContain(
+        'href="https://api.example.test/crm-mail/unsubscribe?token='
       );
       expect(send).not.toHaveBeenCalled();
 
@@ -235,6 +240,9 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
         expect(message.cc ?? []).toEqual([]);
         expect(message.bcc ?? []).toEqual([]);
         expect(message.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+        expect(message.html).toContain(
+          'href="https://api.example.test/crm-mail/unsubscribe?token='
+        );
         expect(message.idempotencyKey).toMatch(/^crm-batch\//);
       }
       const done = CrmMailBatchSchema.parse(

@@ -174,15 +174,21 @@ export class MailBatchService {
 
   /** Renders one message for one contact. */
   private render(batch: Pick<StoredMailBatch, "subject" | "text" | "html">, values: MergeValues) {
-    const placeholder =
-      usesUnsubscribeUrl(batch.text ?? "") || usesUnsubscribeUrl(batch.html ?? "");
     return {
       subject: renderMergeFields(batch.subject, values, "subject"),
       text: batch.text?.trim()
-        ? renderMergeFields(withUnsubscribeFooter(batch.text, "text", placeholder), values, "text")
+        ? renderMergeFields(
+            withUnsubscribeFooter(batch.text, "text", usesUnsubscribeUrl(batch.text)),
+            values,
+            "text"
+          )
         : null,
       html: batch.html?.trim()
-        ? renderMergeFields(withUnsubscribeFooter(batch.html, "html", placeholder), values, "html")
+        ? renderMergeFields(
+            withUnsubscribeFooter(batch.html, "html", usesUnsubscribeUrl(batch.html)),
+            values,
+            "html"
+          )
         : null,
     };
   }
