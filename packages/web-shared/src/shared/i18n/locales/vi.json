@@ -1955,6 +1955,7 @@
     "quoteForParty": "Dành cho {{party}}"
   },
   "assistant": {
+    "replyFailed": "Trợ lý không thể trả lời. Hãy thử lại hoặc liên hệ quản trị viên không gian làm việc nếu sự cố tiếp diễn.",
     "title": "Trợ lý",
     "subtitle": "Hỏi bất cứ điều gì, trích xuất biên lai, tạo hóa đơn hoặc yêu cầu tóm tắt nhanh.",
     "placeholder": "Hỏi bất cứ điều gì, trích xuất biên lai, tạo hóa đơn hoặc yêu cầu tóm tắt nhanh.",

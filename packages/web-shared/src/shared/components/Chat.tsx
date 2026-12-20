@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
-import { fetchCopilotHistory, useCopilotChatOptions } from "@corely/web-shared/lib/copilot-api";
+import {
+  fetchCopilotHistory,
+  shouldContinueCopilotTurn,
+  useCopilotChatOptions,
+} from "@corely/web-shared/lib/copilot-api";
 import { useRotatingStatusText } from "@corely/web-shared/shared/components/chat/useRotatingStatusText";
 import { type StatusPhase } from "@corely/web-shared/shared/components/chat/statusTexts";
 import i18n from "@corely/web-shared/shared/i18n";
@@ -72,24 +76,23 @@ export function Chat({
   const [streamEventStarted, setStreamEventStarted] = useState(false);
   const [toolRequestPending, setToolRequestPending] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+  const [replyFailed, setReplyFailed] = useState(false);
   const previousStatusRef = useRef<string | undefined>(undefined);
+  const pendingRunId = useRef<string>();
 
-  const handleStreamData = useCallback(
-    (data: unknown) => {
-      if (!data || typeof data !== "object") {
-        return;
-      }
-      const payload = data as { type?: string; data?: { runId?: string } };
-      const type = payload.type;
-      if (type === "text-start" || type === "text-delta") {
-        setStreamEventStarted(true);
-      }
-      if (type === "data-run" && payload.data?.runId) {
-        onRunIdResolved?.(payload.data.runId);
-      }
-    },
-    [onRunIdResolved]
-  );
+  const handleStreamData = useCallback((data: unknown) => {
+    if (!data || typeof data !== "object") {
+      return;
+    }
+    const payload = data as { type?: string; data?: { runId?: string } };
+    const type = payload.type;
+    if (type === "text-start" || type === "text-delta") {
+      setStreamEventStarted(true);
+    }
+    if (type === "data-run" && payload.data?.runId) {
+      pendingRunId.current = payload.data.runId;
+    }
+  }, []);
 
   const {
     options: chatOptions,
@@ -105,7 +108,31 @@ export function Chat({
     onData: handleStreamData,
   });
 
-  const chat = useChat(chatOptions);
+  const chat = useChat({
+    ...chatOptions,
+    onFinish: ({ message, messages, isAbort, isDisconnect, isError }) => {
+      if (isAbort) {
+        return;
+      }
+      const hasReply = message.parts.some(
+        (part) =>
+          (part.type === "text" && hasVisibleText(part.text)) ||
+          part.type === "file" ||
+          part.type === "dynamic-tool" ||
+          part.type.startsWith("tool-")
+      );
+      if (isDisconnect || isError || !hasReply) {
+        setReplyFailed(true);
+        return;
+      }
+      if (shouldContinueCopilotTurn(messages)) {
+        return;
+      }
+      if (pendingRunId.current) {
+        onRunIdResolved?.(pendingRunId.current);
+      }
+    },
+  });
   const [submittingToolIds, setSubmittingToolIds] = useState<Set<string>>(new Set());
   const [hydratedRunId, setHydratedRunId] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -288,6 +315,7 @@ export function Chat({
   useEffect(() => {
     if (status === "submitted") {
       setStreamEventStarted(false);
+      setReplyFailed(false);
     }
   }, [status]);
 
@@ -471,6 +499,14 @@ export function Chat({
             sendPrompt={handleSendPrompt}
             isChatLoading={isLoading}
           />
+          {replyFailed && !isLoading && (
+            <p className="text-sm text-destructive" role="alert">
+              {t(
+                "assistant.replyFailed",
+                "The Assistant could not return a reply. Try again or contact your workspace administrator if the problem continues."
+              )}
+            </p>
+          )}
         </div>
       </div>
 

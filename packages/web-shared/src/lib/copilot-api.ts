@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UseChatOptions } from "@ai-sdk/react";
 import {
   type UIMessage,
@@ -33,6 +33,13 @@ import {
 } from "@corely/contracts";
 
 export type CopilotChatMessage = UIMessage & { content?: unknown };
+export const shouldContinueCopilotTurn = (messages: CopilotChatMessage[]) => {
+  const normalized = normalizeMessages(messages);
+  return (
+    lastAssistantMessageIsCompleteWithApprovalResponses({ messages: normalized }) ||
+    lastAssistantMessageIsCompleteWithToolCalls({ messages: normalized })
+  );
+};
 export type { CopilotThreadSearchResult };
 
 export const resolveCopilotBaseUrl = () => {
@@ -227,6 +234,12 @@ export const useCopilotChatOptions = (
         : createIdempotencyKey())
     );
   });
+  const resolvedRunId = useRef<string | undefined>(input.runId);
+  useEffect(() => {
+    if (isControlledRunId) {
+      resolvedRunId.current = input.runId;
+    }
+  }, [input.runId, isControlledRunId]);
 
   useEffect(() => {
     if (isControlledRunId) {
@@ -282,6 +295,7 @@ export const useCopilotChatOptions = (
           const idempotencyKey = createIdempotencyKey();
           const safeMessages = normalizeMessages(messages);
           const latestMessage = safeMessages[safeMessages.length - 1];
+          const requestRunId = isControlledRunId ? resolvedRunId.current : runId || undefined;
 
           return {
             api: `${apiBase}/copilot/chat`,
@@ -290,8 +304,8 @@ export const useCopilotChatOptions = (
               "X-Idempotency-Key": idempotencyKey,
             },
             body: {
-              id: runId || undefined,
-              threadId: runId || undefined,
+              id: requestRunId,
+              threadId: requestRunId,
               trigger,
               messageId,
               requestData: {
@@ -304,7 +318,7 @@ export const useCopilotChatOptions = (
           };
         },
       }),
-    [apiBase, getAuthHeaders, input.activeModule, input.locale, runId, tenantId]
+    [apiBase, getAuthHeaders, input.activeModule, input.locale, isControlledRunId, runId, tenantId]
   );
 
   const options: UseChatOptions<CopilotChatMessage> = useMemo(
@@ -318,22 +332,21 @@ export const useCopilotChatOptions = (
         }
         const runData = data as { type?: string; data?: { runId?: string; threadId?: string } };
         if (runData.type === "data-run" && runData.data?.runId) {
-          setRunId(runData.data.runId);
+          if (isControlledRunId) {
+            // The route owns the chat ID. Changing it during streaming replaces the AI SDK chat.
+            resolvedRunId.current = runData.data.runId;
+          } else {
+            setRunId(runData.data.runId);
+          }
         }
         input.onData?.(data);
       },
       onError: (error: Error) => {
         console.error("[Copilot] Stream error:", error);
       },
-      sendAutomaticallyWhen: ({ messages }) =>
-        lastAssistantMessageIsCompleteWithApprovalResponses({
-          messages: normalizeMessages(messages),
-        }) ||
-        lastAssistantMessageIsCompleteWithToolCalls({
-          messages: normalizeMessages(messages),
-        }),
+      sendAutomaticallyWhen: ({ messages }) => shouldContinueCopilotTurn(messages),
     }),
-    [input, runId, transport]
+    [input, isControlledRunId, runId, transport]
   );
 
   return { options, runId, apiBase, tenantId, workspaceId, accessToken };

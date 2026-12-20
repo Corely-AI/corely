@@ -51,6 +51,7 @@ export type ToolInvocationPart = {
 };
 
 export type MessagePart =
+  | { type: "step-start" }
   | { type: "text"; text: string; state?: string }
   | { type: "reasoning"; text: string; state?: string }
   | { type: "file"; mediaType: string; filename?: string; url: string }
@@ -63,7 +64,7 @@ export const isToolPart = (part: MessagePart): part is ToolInvocationPart =>
 export const hasVisibleText = (text?: string) => Boolean(text && text.trim().length > 0);
 
 export const hasVisiblePart = (part: MessagePart) => {
-  if (part.type.startsWith("data-")) {
+  if (part.type === "step-start" || part.type.startsWith("data-")) {
     return false;
   }
   if (part.type === "text" || part.type === "reasoning") {

@@ -1973,6 +1973,7 @@
     "quoteForParty": "For {{party}}"
   },
   "assistant": {
+    "replyFailed": "The Assistant could not return a reply. Try again or contact your workspace administrator if the problem continues.",
     "title": "Assistant",
     "subtitle": "Ask anything, extract receipts, generate invoices, or request quick summaries.",
     "placeholder": "Ask anything, extract receipts, draft invoices, or request quick summaries.",
