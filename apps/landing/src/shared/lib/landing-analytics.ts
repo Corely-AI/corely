@@ -21,6 +21,7 @@ type OfficeEventName = (typeof officeEvents)[number];
 const eventNames = new Set<string>(officeEvents);
 const placements = new Set([
   "hero",
+  "nav",
   "footer",
   "page",
   "contact",
@@ -113,7 +114,8 @@ function heroIsVisible(target: HTMLElement) {
 export function observeOfficeView(
   target: HTMLElement,
   name: "office_promo_view" | "office_detail_view",
-  getDetails: () => { locale: string; placement: "hero" | "page" }
+  getDetails: () => { locale: string; placement: "hero" | "page" },
+  visibilityBoundary?: HTMLElement
 ) {
   if (!analyticsAvailable()) {
     return;
@@ -127,11 +129,13 @@ export function observeOfficeView(
       document.visibilityState === "visible" &&
       intersects &&
       target.isConnected &&
+      visibilityBoundary?.getAttribute("aria-hidden") !== "true" &&
       (name !== "office_promo_view" || heroIsVisible(target))
     ) {
       recorded = trackOfficeEvent(name, getDetails());
       if (recorded) {
         observer?.disconnect();
+        visibilityObserver?.disconnect();
         document.removeEventListener("visibilitychange", reportView);
         readyListeners.delete(reportView);
       }
@@ -149,6 +153,17 @@ export function observeOfficeView(
           { threshold: 0.6 }
         )
       : undefined;
+  // Carousel slides share the same geometry even while inactive.
+  const visibilityObserver =
+    visibilityBoundary && "MutationObserver" in window
+      ? new MutationObserver(reportView)
+      : undefined;
+  if (visibilityBoundary) {
+    visibilityObserver?.observe(visibilityBoundary, {
+      attributes: true,
+      attributeFilter: ["aria-hidden"],
+    });
+  }
   observer?.observe(target);
   document.addEventListener("visibilitychange", reportView);
   readyListeners.add(reportView);

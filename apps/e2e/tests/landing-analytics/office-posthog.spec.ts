@@ -83,6 +83,10 @@ const test = base.extend<{ traffic: AnalyticsTraffic }>({
   },
 });
 
+test.use({ reducedMotion: "reduce" });
+
+const officeTab = (page: Page) => page.locator('[aria-controls="hero-slide-office"]');
+
 // Simulate the external app handoff while leaving the production event listener active.
 async function clickContact(page: Page, selector: string, value?: string) {
   const link = page.locator(selector).first();
@@ -103,6 +107,7 @@ test("before consent and after decline the SDK stays unloaded across visits", as
   traffic,
 }) => {
   await page.goto("/");
+  await officeTab(page).click();
   await page.locator('[data-office-link="hero"]').click();
   await expect(page).toHaveURL(/\/office$/);
   await clickContact(page, '[data-office-track="office_email_click"]');
@@ -134,13 +139,21 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
     });
   expect(traffic.requests).toEqual([]);
   await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeTruthy();
+  expect(names(traffic)).toEqual([]);
+  await officeTab(page).click();
   await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
 
   await page.locator('[data-office-link="hero"]').click();
   await expect
     .poll(() => names(traffic))
     .toEqual(["office_promo_view", "office_promo_click", "office_detail_view"]);
-  await page.locator('[data-office-track="office_contact_start"]').click();
+  const isMonthlyPreview = (await page.locator(".office-monthly-preview").count()) > 0;
+  if (!isMonthlyPreview) {
+    await page.locator('[data-office-track="office_contact_start"]').click();
+  }
   await clickContact(
     page,
     '[data-office-track="office_email_click"]',
@@ -157,7 +170,7 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
       "office_promo_view",
       "office_promo_click",
       "office_detail_view",
-      "office_contact_start",
+      ...(isMonthlyPreview ? [] : ["office_contact_start"]),
       "office_email_click",
       "office_whatsapp_click",
     ]);
@@ -188,6 +201,11 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
       $process_person_profile: false,
     });
   }
+  if (isMonthlyPreview) {
+    for (const { properties } of traffic.events.slice(-2)) {
+      expect(properties).toMatchObject({ placement: "hero", offer: "monthly" });
+    }
+  }
   expect(traffic.events[0].properties.placement).toBe("hero");
   expect(traffic.events[2].properties.placement).toBe("page");
   expect(
@@ -202,6 +220,7 @@ test("a hero view waits until the consented visitor can actually see the promoti
 }) => {
   await page.goto("/");
   const hero = page.locator('[data-office-link="hero"]');
+  await officeTab(page).click();
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
   );
@@ -298,6 +317,7 @@ test("withdrawing across tabs clears analytics state across navigation and reloa
   await clickContact(page, '[data-office-track="office_email_click"]');
   await page.reload();
   await page.goto("/?lang=en");
+  await officeTab(page).click();
   await page.locator('[data-office-link="hero"]').click();
   await clickContact(page, '[data-office-track="office_whatsapp_click"]');
   expect(names(traffic)).toEqual(["office_detail_view", "office_detail_view"]);
@@ -348,13 +368,18 @@ test("blocked ingestion does not retry and Office contact options remain usable"
   await page.getByRole("button", { name: "Allow analytics" }).click();
   await expect.poll(() => names(traffic)).toEqual(["office_detail_view"]);
   const contact = page.locator('[data-office-track="office_contact_start"]');
-  await contact.click();
-  await expect(page).toHaveURL(/#contact$/);
-  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", "office_contact_start"]);
+  const contactEvent = (await contact.count()) ? "office_contact_start" : "office_email_click";
+  if (contactEvent === "office_contact_start") {
+    await contact.click();
+    await expect(page).toHaveURL(/#contact$/);
+  } else {
+    await clickContact(page, '[data-office-track="office_email_click"]');
+  }
+  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", contactEvent]);
   await page.getByRole("button", { name: settings }).click();
   await page.getByRole("button", { name: "Decline analytics" }).click();
   await page.clock.fastForward(30_000);
-  expect(names(traffic)).toEqual(["office_detail_view", "office_contact_start"]);
+  expect(names(traffic)).toEqual(["office_detail_view", contactEvent]);
   await expect(page.getByRole("link", { name: /WhatsApp/ }).first()).toBeVisible();
 });
 
@@ -459,8 +484,15 @@ test("analytics preferences follow client-side privacy navigation and browser ba
 test("localized preference controls work with keyboard and fit a narrow viewport", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/vi/corely-office");
+  if (await page.locator(".office-monthly-preview").count()) {
+    for (const button of await page.locator(".office-hero .btn").all()) {
+      await expect(button).toBeInViewport();
+      await button.click({ trial: true });
+    }
+    await expect(page.locator(".office-consent .analytics-choices")).toBeVisible();
+  }
   const decline = page.getByRole("button", { name: "Từ chối phân tích" });
   const allow = page.getByRole("button", { name: "Cho phép phân tích" });
   await expect(decline).toBeVisible();

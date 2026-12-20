@@ -1,16 +1,4 @@
 <section class="hero" id="top" aria-labelledby="hero-heading">
-  <div class="wrap office-promo-row">
-    <a class="office-promo" href="/office" hreflang="en" data-office-link="hero"
-      ><span class="office-promo-name">Corely Office</span
-      ><span class="office-promo-dot" aria-hidden="true">·</span
-      ><span class="office-promo-long"
-        >Monthly paperwork help in Vietnamese for business owners in Germany.</span
-      ><span class="office-promo-short">Paperwork help in Vietnamese.</span
-      ><span class="office-promo-cta"
-        >See how it works
-        <svg class="icon small" aria-hidden="true"><use href="#i-arrow"></use></svg></span
-    ></a>
-  </div>
   <div class="hero-slider" id="hero-slider" role="region" aria-label="Highlights">
     <div class="hero-slides">
       <div
@@ -182,6 +170,45 @@
       </div>
       <div
         class="wrap hero-grid hero-slide"
+        id="hero-slide-office"
+        role="group"
+        aria-label="Corely Office"
+        aria-hidden="true"
+        inert
+      >
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Corely Office</p>
+          <h2 class="hero-title" data-office-preview="title">Paperwork help for your shop</h2>
+          <p class="hero-lead" data-office-preview="lead">
+            Monthly paperwork help in Vietnamese for business owners in Germany.
+          </p>
+          <div class="hero-actions">
+            <a
+              class="btn btn-primary"
+              href="/office"
+              hreflang="en"
+              data-office-link="hero"
+              data-office-preview="cta"
+              >See how it works</a
+            >
+          </div>
+        </div>
+        <div class="hero-art hero-office-art">
+          <div class="art-orbit" aria-hidden="true"></div>
+          <figure class="shot-window">
+            <img
+              src="/office/corely-office-mai.jpg"
+              width="576"
+              height="1024"
+              alt=""
+              decoding="async"
+              fetchpriority="low"
+            />
+          </figure>
+        </div>
+      </div>
+      <div
+        class="wrap hero-grid hero-slide"
         id="hero-slide-coaching"
         role="group"
         aria-label="Coaching"
@@ -310,11 +337,19 @@
           type="button"
           class="hero-slider-tab"
           data-slide="1"
+          aria-controls="hero-slide-office"
+        >
+          <span class="hero-slider-bar" aria-hidden="true"><i></i></span><span>Corely Office</span>
+        </button>
+        <button
+          type="button"
+          class="hero-slider-tab"
+          data-slide="2"
           aria-controls="hero-slide-coaching"
         >
           <span class="hero-slider-bar" aria-hidden="true"><i></i></span><span>Coaching</span>
         </button>
-        <button type="button" class="hero-slider-tab" data-slide="2" aria-controls="hero-slide-crm">
+        <button type="button" class="hero-slider-tab" data-slide="3" aria-controls="hero-slide-crm">
           <span class="hero-slider-bar" aria-hidden="true"><i></i></span><span>CRM</span>
         </button>
       </div>

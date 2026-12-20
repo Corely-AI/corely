@@ -3,8 +3,17 @@ import { defineConfig, type Connect, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { createBaseViteConfig } from "@corely/vite-config";
-import { officeLocales, officeService } from "./src/modules/office/office-content";
-import { officeEntries, renderOfficePage } from "./src/modules/office/render-office-page";
+import {
+  officeLocales,
+  officePreviewMode,
+  officeService,
+  officeSocialImage,
+} from "./src/modules/office/office-content";
+import {
+  escapeHtml,
+  officeEntries,
+  renderOfficePage,
+} from "./src/modules/office/render-office-page";
 
 const pages = [
   "index.html",
@@ -29,24 +38,59 @@ const staticRoutes = new Map<string, string>([
 ]);
 
 /** Renders the Corely Office pages from one shared template and copy source. */
-function officePages(): Plugin {
+function officePages(preview: boolean): Plugin {
   const entries = new Map(
     officeLocales.map((locale) => [path.resolve(__dirname, officeEntries[locale]), locale])
   );
 
+  const previewImages = new Map(
+    officeLocales.map((locale) => {
+      const url = officeSocialImage(locale, true);
+      return [url, path.resolve(__dirname, "assets/office-preview", path.basename(url))];
+    })
+  );
+
   return {
     name: "corely-office-pages",
+    configureServer(server) {
+      if (!preview) {
+        return;
+      }
+      server.middlewares.use((request, response, next) => {
+        const image = previewImages.get(request.url?.split("?")[0] ?? "");
+        if (!image) {
+          return next();
+        }
+        response.setHeader("Content-Type", "image/png");
+        response.end(readFileSync(image));
+      });
+    },
+    generateBundle() {
+      if (!preview) {
+        return;
+      }
+      for (const [url, file] of previewImages) {
+        this.emitFile({ type: "asset", fileName: url.slice(1), source: readFileSync(file) });
+      }
+    },
     transformIndexHtml: {
       order: "pre",
       handler(html, context) {
         const locale = entries.get(path.resolve(context.filename));
-        return locale ? renderOfficePage(locale) : html;
+        return locale ? renderOfficePage(locale, preview) : html;
       },
     },
   };
 }
 
-function landingSections(): Plugin {
+const officeHomeCopy = {
+  title: "Monthly bookkeeping in Germany from €{price}/month",
+  lead: "Send receipts and sales files. Review your income and expenses in Vietnamese.",
+  cta: "See how bookkeeping works",
+  footer: "Corely Office · Bookkeeping in Germany",
+} as const;
+
+function landingSections(preview: boolean): Plugin {
   const directories = new Map(
     [
       ["index.html", "src/modules/home/sections"],
@@ -66,10 +110,30 @@ function landingSections(): Plugin {
         if (!directory) {
           return html;
         }
-        return html.replace(/^( *)<!-- landing:([a-z-]+) -->$/gm, (_, indent, name) => {
+        const composed = html.replace(/^( *)<!-- landing:([a-z-]+) -->$/gm, (_, indent, name) => {
           const section = readFileSync(path.join(directory, `${name}.html`), "utf8").trimEnd();
           return section.replace(/^/gm, indent);
         });
+        if (!preview || path.basename(context.filename) !== "index.html") {
+          return composed;
+        }
+
+        return composed
+          .replace(
+            'name="robots" content="max-image-preview:large"',
+            'name="robots" content="noindex, follow"'
+          )
+          .replace(
+            /data-office-preview="(title|lead|cta|footer)"([^>]*)>[^<]+/g,
+            (_, key: keyof typeof officeHomeCopy, attributes: string) => {
+              const template = officeHomeCopy[key];
+              const rendered = template.replace(
+                "{price}",
+                String(officeService.monthlyStartingPrice)
+              );
+              return `data-office-source="${escapeHtml(template)}"${attributes}>${escapeHtml(rendered)}`;
+            }
+          );
       },
     },
     handleHotUpdate({ file, server }) {
@@ -110,10 +174,11 @@ function secondaryPagesFallback(): Plugin {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const preview = mode === officePreviewMode;
   const baseConfig = createBaseViteConfig({
     port: 8081,
-    plugins: [react(), landingSections(), officePages(), secondaryPagesFallback()],
+    plugins: [react(), landingSections(preview), officePages(preview), secondaryPagesFallback()],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
       "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),
@@ -127,6 +192,7 @@ export default defineConfig(() => {
     build: {
       ...baseConfig.build,
       assetsDir: "landing-assets",
+      ...(preview ? { outDir: "../../tmp/landing-office-preview", emptyOutDir: true } : {}),
       rollupOptions: {
         ...baseConfig.build?.rollupOptions,
         input: pages.map((page) => path.resolve(__dirname, page)),

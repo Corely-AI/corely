@@ -1,4 +1,8 @@
 {
+  "Monthly bookkeeping in Germany from €{price}/month": "Contabilidade mensal na Alemanha a partir de {price} €/mês",
+  "Send receipts and sales files. Review your income and expenses in Vietnamese.": "Envie recibos e ficheiros de vendas. Consulte as receitas e despesas em vietnamita.",
+  "See how bookkeeping works": "Veja como funciona (em inglês)",
+  "Corely Office · Bookkeeping in Germany": "Corely Office · Contabilidade na Alemanha",
   "Create account": "Criar conta",
   "Sign in": "Iniciar sessão",
   "See the apps": "Ver aplicações",
@@ -316,7 +320,7 @@
   "Discuss this workflow": "Discuta este fluxo de trabalho",
   "Explore CRM": "Explorar CRM",
   "Monthly paperwork help in Vietnamese for business owners in Germany.": "Ajuda mensal com a papelada, em vietnamita, para empresários na Alemanha.",
-  "Paperwork help in Vietnamese.": "Ajuda com a papelada em vietnamita.",
+  "Paperwork help for your shop": "Ajuda com os documentos do seu negócio",
   "See how it works": "Ver como funciona (em inglês)",
   "Analytics preferences": "Preferências de análise",
   "Optional analytics": "Análise opcional",

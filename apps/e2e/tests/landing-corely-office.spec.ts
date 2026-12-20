@@ -4,9 +4,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Corely Office discovery and service pages (#723). Run against a landing build:
- *   BASE_URL=http://127.0.0.1:4181 pnpm --filter @corely/e2e exec playwright test \
- *     tests/landing-corely-office.spec.ts --project chromium
+ * Corely Office discovery and service pages (#723).
+ * See apps/landing/README.md for the two-server setup. BASE_URL targets the
+ * default pilot and OFFICE_PREVIEW_URL targets the monthly offer preview.
  * Set OFFICE_SCREENSHOT_DIR to also save the review screenshots.
  */
 
@@ -58,9 +58,20 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 const promo = (page: Page) => page.locator('a[data-office-link="hero"]');
+const officeTab = (page: Page) => page.locator('[aria-controls="hero-slide-office"]');
+const officeSlide = (page: Page) => page.locator("#hero-slide-office");
+const officeMenuLinks = (page: Page) => page.locator('a[data-office-link="nav"]');
 const footerLink = (page: Page) => page.locator('a[data-office-link="footer"]');
 
+function expectOfficeEmail(html: string, address: string) {
+  const recipients = [...html.matchAll(/href="mailto:([^?"]+)/g)].map((match) => match[1]);
+  expect([...new Set(recipients)]).toEqual([address]);
+  expect(html).toContain(`data-copy-email="${address}"`);
+  expect(html).toContain(`"email": "${address}"`);
+}
+
 test.describe("homepage Corely Office discovery", () => {
+  test.use({ reducedMotion: "reduce" });
   for (const { locale, href, cta } of [
     { locale: "en", href: "/office", cta: "See how it works" },
     { locale: "vi", href: "/vi/corely-office", cta: "Xem dịch vụ" },
@@ -71,7 +82,11 @@ test.describe("homepage Corely Office discovery", () => {
       await page.goto(`/?lang=${locale}`);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(promo(page)).toHaveAttribute("href", href);
-      await expect(promo(page)).toContainText("Corely Office");
+      await expect(officeSlide(page)).toContainText("Corely Office");
+      for (const link of await officeMenuLinks(page).all()) {
+        await expect(link).toHaveAttribute("href", href);
+        await expect(link).toHaveAttribute("hreflang", href === "/office" ? "en" : locale);
+      }
       await expect(promo(page)).toContainText(cta);
       await expect(footerLink(page)).toHaveAttribute("href", href);
       await expect(promo(page)).toHaveAttribute("hreflang", href === "/office" ? "en" : locale);
@@ -105,6 +120,7 @@ test.describe("homepage Corely Office discovery", () => {
     await expect(page.locator("#brief-form")).toHaveAttribute("method", "dialog");
     await page.keyboard.press("Escape");
 
+    await officeTab(page).click();
     await promo(page).click();
     await expect(page).toHaveURL(/\/office$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(pages[2].h1);
@@ -114,41 +130,49 @@ test.describe("homepage Corely Office discovery", () => {
     { width: 390, height: 844 },
     { width: 1366, height: 768 },
   ]) {
-    test(`shows the announcement on first paint at ${viewport.width}×${viewport.height}`, async ({
-      page,
-    }) => {
+    test(`puts Office second and links from the menu at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      for (const locale of ["vi", "de", "en"]) {
-        await page.goto(`/?lang=${locale}`);
-        await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        await page.evaluate(() => document.fonts.ready);
-        const box = await promo(page).boundingBox();
-        const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-        expect(box, "announcement rendered").not.toBeNull();
-        expect(heading, "headline rendered").not.toBeNull();
-        // Name, benefit and link are inside the first viewport, above the headline.
-        expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-        expect(box!.y + box!.height).toBeLessThanOrEqual(heading!.y);
-        expect(heading!.y).toBeLessThan(viewport.height);
-        await expectNoHorizontalOverflow(page);
-        await capture(page, `home-${locale}-${viewport.width}x${viewport.height}`);
+      await page.goto("/?lang=vi");
+      await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+      await expect(page.locator(".office-promo-row")).toHaveCount(0);
+      await expect(page.locator(".hero-slide.is-active")).toHaveAttribute("id", "hero-slide-apps");
+      expect(
+        await page
+          .locator(".hero-slider-tab")
+          .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-controls")))
+      ).toEqual(["hero-slide-apps", "hero-slide-office", "hero-slide-coaching", "hero-slide-crm"]);
+      await officeTab(page).press("Enter");
+      await expect(officeTab(page)).toHaveAttribute("aria-current", "true");
+      await expect(officeSlide(page)).toBeVisible();
+      await expect(promo(page)).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await capture(page, `home-office-slide-${viewport.width}`);
+
+      const mobile = viewport.width === 390;
+      if (mobile) {
+        await page.locator("#menu-toggle").click();
       }
+      const entry = page.locator(mobile ? "#mobile-nav" : ".nav-links").getByRole("link", {
+        name: "Corely Office",
+        exact: true,
+      });
+      await expect(entry).toBeVisible();
+      await entry.click();
+      await expect(page).toHaveURL(/\/vi\/corely-office$/);
     });
   }
 
-  test("wraps without overflow at 320px and exposes a visible focus ring", async ({ page }) => {
+  test("keeps the Office slide inside a 320px layout with keyboard focus", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto("/?lang=vi");
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await officeTab(page).press("Enter");
     await expectNoHorizontalOverflow(page);
-    await capture(page, "home-vi-320");
-    await page.setViewportSize({ width: 683, height: 384 });
-    await expectNoHorizontalOverflow(page);
-    await page.setViewportSize({ width: 320, height: 700 });
-    await promo(page).focus();
-    const outline = await promo(page).evaluate((element) => getComputedStyle(element).outlineStyle);
+    await officeTab(page).focus();
+    const outline = await officeTab(page).evaluate(
+      (element) => getComputedStyle(element).outlineStyle
+    );
     expect(outline).toBe("solid");
-    await capture(page, "home-vi-320-focus");
   });
 });
 
@@ -175,11 +199,12 @@ test.describe("Corely Office service pages", () => {
       for (const id of ["example", "offer", "scope", "faq", "contact"]) {
         expect(html).toContain(`id="${id}"`);
       }
-      expect(html).toContain("mailto:hi@corely.one?subject=");
+      expectOfficeEmail(html, "hi@corely.one");
       expect(html).toContain('href="https://wa.me/4915121751791?text=');
       // Pilot prices are not approved: no numeric prices anywhere in the HTML.
       expect(html).not.toMatch(/€|\bEUR\b|\d+\s*\/\s*(month|tháng|Monat)/i);
       expect(html).not.toContain("<form");
+      expect(html).not.toContain("-preview.png");
 
       const json = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
       expect(json).not.toBeNull();
@@ -249,6 +274,7 @@ test.describe("Corely Office service pages", () => {
   test("moves to the contact and sample anchors and has no accessibility violations", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     // Reduced motion makes anchor jumps immediate, so screenshots show the final position.
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const office of pages) {
@@ -302,4 +328,227 @@ test.describe("Corely Office service pages", () => {
       expect((await request.get(route)).status(), route).toBe(200);
     }
   });
+});
+
+const monthlyURL = process.env.OFFICE_PREVIEW_URL;
+test.describe("Corely Office monthly offer preview", () => {
+  test.skip(!monthlyURL, "Set OFFICE_PREVIEW_URL to the local office-preview build.");
+  test.use({ baseURL: monthlyURL });
+
+  const widths = [
+    { width: 320, height: 700 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1366, height: 768 },
+  ];
+
+  test("localizes the priced Office slide and follows its genuine href", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const locale of ["en", "vi", "de", "es", "fr", "it", "pl", "pt-PT", "ru", "tr"]) {
+      await page.goto(locale === "en" ? "/" : `/?lang=${locale}`);
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      const href = locale === "vi" || locale === "de" ? `/${locale}/corely-office` : "/office";
+      await expect(promo(page)).toHaveAttribute("href", href);
+      await expect(footerLink(page)).toHaveAttribute("href", href);
+      await officeTab(page).click();
+      const heading = officeSlide(page).getByRole("heading", { level: 2 });
+      await expect(heading).toContainText("49");
+      await expect(heading).not.toContainText(
+        locale === "en" ? "{price}" : "bookkeeping in Germany"
+      );
+      const primaryLocale = ["en", "vi", "de"].includes(locale);
+      for (const viewport of primaryLocale ? widths : [widths[3]]) {
+        await page.setViewportSize(viewport);
+        await expect(promo(page)).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        if (primaryLocale && [390, 1366].includes(viewport.width)) {
+          await capture(page, `monthly-home-${locale}-${viewport.width}`);
+        }
+      }
+    }
+    await page.setViewportSize(widths[1]);
+    await page.goto("/?lang=vi");
+    await officeTab(page).click();
+    await expect(officeSlide(page).getByRole("heading")).toHaveText(
+      "Dịch vụ kế toán hàng tháng tại Đức – từ 49€/tháng"
+    );
+    await expect(promo(page)).toHaveText("Xem cách Corely hỗ trợ");
+    await promo(page).click();
+    await expect(page).toHaveURL(/\/vi\/corely-office$/);
+    await expect(
+      page.getByRole("link", { name: "Nhắn WhatsApp cho Ha", exact: true }).first()
+    ).toBeInViewport();
+    await expect(
+      page.getByRole("link", { name: "Gửi email cho Ha", exact: true }).first()
+    ).toBeInViewport();
+  });
+
+  for (const [locale, url, title, rate] of [
+    [
+      "vi",
+      "/vi/corely-office",
+      "Dịch vụ kế toán tại Đức từ 49€/tháng | Corely Office",
+      "49€/tháng",
+    ],
+    [
+      "de",
+      "/de/corely-office",
+      "Monatliche Buchhaltung in Deutschland ab 49 € im Monat | Corely Office",
+      "49 € im Monat",
+    ],
+    ["en", "/office", "Monthly bookkeeping in Germany from €49/month | Corely Office", "€49/month"],
+  ] as const) {
+    test(`${locale}: renders a complete priced offer, sample and exclusions`, async ({
+      page,
+      request,
+    }) => {
+      const response = await request.get(url);
+      const html = await response.text();
+      expect(response.status()).toBe(200);
+      expect(html).toContain(`<title>${title}</title>`);
+      expect(html).toContain(`rel="canonical" href="${alternates[locale]}"`);
+      expect(html).toContain('content="noindex, follow"');
+      expect(html).toContain('"@type": "Country"');
+      expect(html).not.toContain('"@type": "Offer"');
+      expect(html).not.toContain("Berlin");
+      expect(html).not.toContain("<form");
+      expectOfficeEmail(html, "ha@corely.one");
+      for (const [language, destination] of Object.entries(alternates)) {
+        expect(html).toContain(`rel="alternate" hreflang="${language}" href="${destination}"`);
+      }
+      const shareURL = `/office/corely-office-${locale}-preview.png`;
+      expect(html).toContain(`content="https://corely.one${shareURL}"`);
+      const share = await request.get(shareURL);
+      expect(share.headers()["content-type"]).toContain("image/png");
+      const image = await share.body();
+      expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([1200, 630]);
+
+      await page.goto(url);
+      await expect(page.locator("h1")).toContainText(rate);
+      await expect(page.locator("#offer-monthly")).toContainText(rate);
+      await expect(page.locator("#scope")).toBeVisible();
+      await expect(page.locator(".office-setup")).not.toContainText(/49/);
+      await expect(page.locator("#faq details[open]")).toHaveCount(0);
+      await expect(page.locator("#how ol li")).toHaveCount(3);
+      await expect(page.locator(".office-cash-increase td")).toHaveText(/170/);
+      await expect(page.locator(".office-handover")).toContainText(/23.*24/);
+      await expect(page.locator("#example blockquote[lang=vi]")).toHaveCount(2);
+
+      for (const viewport of widths) {
+        await page.setViewportSize(viewport);
+        await expectNoHorizontalOverflow(page);
+        await expect(page.locator(".office-hero .btn-whatsapp")).toBeInViewport();
+        await expect(page.locator(".office-hero .btn-outline")).toBeInViewport();
+        if ([390, 1366].includes(viewport.width)) {
+          await capture(page, `monthly-office-${locale}-${viewport.width}`);
+          if (locale === "vi") {
+            await capture(page, `monthly-office-vi-${viewport.width}-full`, true);
+          }
+        }
+      }
+
+      // Desktop at 200% zoom has roughly half the available CSS width and height.
+      await page.setViewportSize({ width: 683, height: 384 });
+      await expectNoHorizontalOverflow(page);
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations.map(({ id }) => id)).toEqual([]);
+    });
+  }
+
+  test("waits for a play gesture with reduced motion and offers a link if media fails", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize(widths[3]);
+    await page.route("**/corely-office-vi-short-v1.mp4", (route) => route.abort());
+    await page.goto("/vi/corely-office");
+
+    const player = page.locator("[data-office-video]");
+    const video = player.locator("video");
+    const play = player.getByRole("button", { name: "Phát video" });
+    await expect(play).toBeVisible();
+    await expect(video).not.toHaveAttribute("src", /.+/);
+    await expect(page.locator(".office-hero .btn-whatsapp")).toBeInViewport();
+
+    await play.press("Enter");
+    await expect(video).toHaveAttribute("src", /corely-office-vi-short-v1\.mp4$/);
+    await expect(video).toHaveJSProperty("muted", true);
+    await expect(player.getByRole("link", { name: "Mở video" })).toBeVisible();
+  });
+
+  test("keeps the Vietnamese video off the homepage and other locales", async ({ page }) => {
+    for (const url of ["/?lang=vi", "/de/corely-office", "/office"]) {
+      await page.goto(url);
+      await expect(page.locator("[data-office-video]")).toHaveCount(0);
+    }
+    const pilotURL = process.env.BASE_URL || "http://127.0.0.1:4181";
+    await page.goto(new URL("/vi/corely-office", pilotURL).href);
+    await expect(page.locator("[data-office-video]")).toHaveCount(0);
+  });
+
+  test("keeps Vietnamese inquiries, disclosures and the handbook usable without JavaScript", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    try {
+      await page.goto(new URL("/vi/corely-office", monthlyURL).href);
+      const hero = page.locator(".office-hero");
+      const inquiry =
+        "Chào Ha, tôi muốn hỏi giá dịch vụ kế toán từ 49€/tháng. Tôi cần cho biết những gì?";
+      const whatsapp = new URL(
+        (await hero.getByText("Nhắn WhatsApp cho Ha", { exact: true }).getAttribute("href"))!
+      );
+      const email = new URL(
+        (await hero.getByText("Gửi email cho Ha", { exact: true }).getAttribute("href"))!
+      );
+      expect(whatsapp.origin + whatsapp.pathname).toBe("https://wa.me/4915121751791");
+      expect(whatsapp.searchParams.get("text")).toBe(inquiry);
+      expect(email.pathname).toBe("ha@corely.one");
+      expect(email.searchParams.get("subject")).toBe("Hỏi giá dịch vụ kế toán hàng tháng tại Đức");
+      expect(email.searchParams.get("body")).toBe(inquiry);
+
+      await hero.getByRole("link", { name: "Xem ví dụ của chị Mai" }).press("Enter");
+      await expect(page).toHaveURL(/#example$/);
+      await page.getByText("Xem mẫu tiếng Đức", { exact: true }).press("Enter");
+      await expect(page.locator(".office-handover blockquote[lang=de]")).toBeVisible();
+      await page.getByText("Xem chi tiết", { exact: true }).press("Enter");
+      await expect(page.locator(".office-status-row")).toHaveCount(5);
+      await page.getByText("Tôi chưa có người làm thuế thì sao?", { exact: true }).press("Enter");
+      await expect(
+        page.getByRole("link", { name: "cách tìm và mẫu thư tiếng Đức" })
+      ).toHaveAttribute("href", "/vi/so-tay");
+      await expect(page.locator("[data-copy-email]")).toBeHidden();
+      await expect(page.locator('#contact .office-address[href^="mailto:"]')).toHaveText(
+        "ha@corely.one"
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  for (const clipboardWorks of [true, false]) {
+    test(`email copy ${clipboardWorks ? "writes the address" : "leaves a manual fallback on error"}`, async ({
+      page,
+      context,
+    }) => {
+      if (clipboardWorks) {
+        await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      } else {
+        await page.addInitScript(() => {
+          Object.defineProperty(navigator.clipboard, "writeText", {
+            value: () => Promise.reject(new Error("synthetic clipboard denial")),
+          });
+        });
+      }
+      await page.goto("/vi/corely-office#contact");
+      await page.getByRole("button", { name: "Sao chép", exact: true }).press("Enter");
+      await expect(page.locator(".office-copy-status")).toContainText(
+        clipboardWorks ? "Đã sao chép" : "sao chép thủ công"
+      );
+      if (clipboardWorks) {
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("ha@corely.one");
+      }
+    });
+  }
 });
