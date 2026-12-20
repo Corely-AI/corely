@@ -38,11 +38,14 @@ describe("Backoffice booking page link", () => {
     state.published = true;
     state.request.mockReset();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("uses the active workspace’s published studio slug on the shared host", async () => {
     vi.stubEnv("VITE_OPENBUK_BOOKING_URL", "");
     state.request.mockResolvedValue({ studio: { slug: "public-studio" } });
+    const fetchStudio = vi.fn().mockResolvedValue(Response.json({ studio: {} }));
+    vi.stubGlobal("fetch", fetchStudio);
     openPage();
     expect(await screen.findByRole("link", { name: "open-booking-page" })).toHaveAttribute(
       "href",
@@ -53,6 +56,18 @@ describe("Backoffice booking page link", () => {
       { headers: { "X-Workspace-Id": "workspace-a" } },
       expect.objectContaining({ workspaceScope: "none" })
     );
+    expect(fetchStudio).toHaveBeenCalledWith(
+      expect.stringMatching(/\/w\/public-studio\/public\/openbuk\/studio$/),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it("does not redirect a configured studio whose public catalog is unavailable", async () => {
+    state.request.mockResolvedValue({ studio: { slug: "public-studio" } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
+    openPage();
+    expect(await screen.findByText("booking-page-unpublished")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("never links to a studio while workspace publishing is disabled", () => {

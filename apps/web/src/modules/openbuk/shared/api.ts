@@ -31,13 +31,22 @@ export const api = new ApiClient({
   onAuthError: () => window.location.assign(`${openBukBase}/login`),
 });
 export class BookingPolicyError extends Error {}
+export class PublicStudioUnavailableError extends Error {}
 
-export async function publicApi<T>(slug: string, path: string, options?: RequestInit): Promise<T> {
+export async function publicApi<T>(
+  slug: string,
+  path: string,
+  options?: RequestInit,
+  apiUrl = brand.apiUrl
+): Promise<T> {
   const response = await fetch(
-    `${brand.apiUrl}/w/${encodeURIComponent(slug)}/public/openbuk/${path}`,
+    `${apiUrl}/w/${encodeURIComponent(slug)}/public/openbuk/${path}`,
     options
   );
   if (!response.ok) {
+    if (response.status === 404 && path === "studio") {
+      throw new PublicStudioUnavailableError("requestFailed");
+    }
     if (response.status === 400 && path === "bookings") {
       const problem: { code?: unknown; detail?: unknown } | null = await response
         .json()
