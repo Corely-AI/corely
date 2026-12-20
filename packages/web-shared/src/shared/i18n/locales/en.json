@@ -5688,6 +5688,10 @@
       "cancel-reason-optional": "Cancel reason (optional)"
     },
     "booking-bookingpublicpageredirect": {
+      "booking-page-unavailable": "Booking page unavailable",
+      "booking-page-load-failed": "Could not load the booking page. Try again.",
+      "booking-page-unpublished": "This workspace has no published booking page.",
+      "retry": "Try again",
       "opening-booking-page": "Opening Booking Page",
       "redirecting-you-to-the": "Redirecting you to the public booking page for this workspace.",
       "open-booking-page": "Open Booking Page"

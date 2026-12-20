@@ -7,8 +7,11 @@ export const brand = {
   bookingUrl:
     import.meta.env.VITE_OPENBUK_BOOKING_URL || `${window.location.origin}${openBukBase}/book`,
 };
-export const bookingLink = (slug: string) =>
-  `${brand.bookingUrl.replace(/\/$/, "")}/${encodeURIComponent(slug)}`;
+export const bookingLink = (slug: string, baseUrl = brand.bookingUrl) =>
+  `${baseUrl.replace(/\/$/, "")}/${encodeURIComponent(slug)}`;
+
+export const backofficeBookingLink = (slug: string) =>
+  bookingLink(slug, import.meta.env.VITE_OPENBUK_BOOKING_URL || "/openbuk/book");
 export function normalizeHostRoute() {
   if (openBukBase) {
     return;

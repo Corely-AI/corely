@@ -5635,6 +5635,10 @@
       "cancel-reason-optional": "Grund für den Abbruch (optional)"
     },
     "booking-bookingpublicpageredirect": {
+      "booking-page-unavailable": "Buchungsseite nicht verfügbar",
+      "booking-page-load-failed": "Die Buchungsseite konnte nicht geladen werden. Versuchen Sie es erneut.",
+      "booking-page-unpublished": "Dieser Arbeitsbereich hat keine veröffentlichte Buchungsseite.",
+      "retry": "Erneut versuchen",
       "opening-booking-page": "Buchungsseite öffnen",
       "redirecting-you-to-the": "Sie werden zur öffentlichen Buchungsseite für diesen Arbeitsbereich weitergeleitet.",
       "open-booking-page": "Buchungsseite öffnen"
