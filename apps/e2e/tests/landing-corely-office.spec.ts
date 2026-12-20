@@ -439,6 +439,37 @@ test.describe("Corely Office monthly offer preview", () => {
     });
   }
 
+  test("waits for a play gesture with reduced motion and offers a link if media fails", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize(widths[3]);
+    await page.route("**/corely-office-vi-short-v1.mp4", (route) => route.abort());
+    await page.goto("/vi/corely-office");
+
+    const player = page.locator("[data-office-video]");
+    const video = player.locator("video");
+    const play = player.getByRole("button", { name: "Phát video" });
+    await expect(play).toBeVisible();
+    await expect(video).not.toHaveAttribute("src", /.+/);
+    await expect(page.locator(".office-hero .btn-whatsapp")).toBeInViewport();
+
+    await play.press("Enter");
+    await expect(video).toHaveAttribute("src", /corely-office-vi-short-v1\.mp4$/);
+    await expect(video).toHaveJSProperty("muted", true);
+    await expect(player.getByRole("link", { name: "Mở video" })).toBeVisible();
+  });
+
+  test("keeps the Vietnamese video off the homepage and other locales", async ({ page }) => {
+    for (const url of ["/?lang=vi", "/de/corely-office", "/office"]) {
+      await page.goto(url);
+      await expect(page.locator("[data-office-video]")).toHaveCount(0);
+    }
+    const pilotURL = process.env.BASE_URL || "http://127.0.0.1:4181";
+    await page.goto(new URL("/vi/corely-office", pilotURL).href);
+    await expect(page.locator("[data-office-video]")).toHaveCount(0);
+  });
+
   test("keeps Vietnamese inquiries, disclosures and the handbook usable without JavaScript", async ({
     browser,
   }) => {

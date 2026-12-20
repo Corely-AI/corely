@@ -1,7 +1,12 @@
 import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
 import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { mountOfficeVideo } from "./office-video";
 
-// The page is complete without this script. It only adds copying and measurement.
+// Enhance the static page with video playback, copying and measurement.
+const officeVideo = document.querySelector<HTMLElement>("[data-office-video]");
+if (officeVideo) {
+  mountOfficeVideo(officeVideo);
+}
 const locale = document.body.dataset.officeLocale ?? "en";
 
 const consentContainer = document.querySelector<HTMLElement>(".office-consent");

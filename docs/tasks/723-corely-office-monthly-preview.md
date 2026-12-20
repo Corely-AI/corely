@@ -30,3 +30,11 @@ Anonymous visit to `/vi/corely-office` in the local Docker preview.
 ## Release status
 
 Local preview only. Publication depends on provider authority, the package and VAT terms, nationwide availability in practice, the document and handover workflow, and monitoring of both inquiry channels.
+
+## Vietnamese video follow-up
+
+The monthly preview at `/vi/corely-office` plays the 1:34 Corely Office clip from Vercel Blob. Muted playback starts when most of the picture and the caption area are in view. Viewers can pause, turn on sound, or play with reduced motion enabled. The standard build retains the Berlin pilot, so the nationwide film is scoped to the Vietnamese monthly preview.
+
+Chromium played the public MP4 at 320, 390, 768 and 1366 px. The Office suite passed 24 checks across both builds, including manual playback with reduced motion, media failure fallback and locale isolation. Landing typecheck and lint passed, with one pre-existing lint warning, and all 13 SEO checks passed. iPhone Safari and the Facebook in-app browser were outside this verification run.
+
+[Desktop playback](723-monthly-preview-assets/office-video-desktop.jpg) · [Mobile playback](723-monthly-preview-assets/office-video-mobile.jpg)

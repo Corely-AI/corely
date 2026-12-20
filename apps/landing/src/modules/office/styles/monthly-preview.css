@@ -172,3 +172,91 @@
     grid-template-columns: 1fr;
   }
 }
+
+.office-hero-content,
+.office-hero-terms {
+  min-width: 0;
+  max-width: 860px;
+}
+
+.office-hero-content > .office-lead {
+  max-width: 720px;
+}
+
+.office-hero-with-video {
+  display: grid;
+  align-items: start;
+  row-gap: 12px;
+}
+
+.office-video {
+  width: min(100%, 256px);
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 16px;
+  color: #fff;
+  background: var(--ink);
+  text-align: center;
+}
+
+.office-video-caption {
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.office-video-actions:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 0 8px 8px;
+}
+
+.office-video-actions .btn {
+  min-height: 44px;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: #fff;
+}
+
+.office-video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+}
+
+.office-video [data-video-fallback]:not([hidden]) {
+  color: #fff;
+}
+
+.office-video [hidden] {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .office-hero-with-video {
+    grid-template-columns: minmax(0, 1fr) 272px;
+    grid-template-areas:
+      "intro video"
+      "terms video";
+    row-gap: 0;
+    column-gap: clamp(24px, 5vw, 72px);
+  }
+
+  .office-hero-with-video > .office-hero-content {
+    grid-area: intro;
+    align-self: end;
+  }
+
+  .office-hero-with-video > .office-hero-terms {
+    grid-area: terms;
+  }
+
+  .office-hero-with-video > .office-video {
+    grid-area: video;
+    align-self: center;
+    width: 272px;
+  }
+}

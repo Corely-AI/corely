@@ -387,6 +387,23 @@ function pilotSections(locale: OfficeLocale, copy: OfficePageCopy) {
 `;
 }
 
+// The film describes nationwide service and uses the preview inquiry address.
+const monthlyOfficeVideoUrl =
+  "https://jmxgoeb1bbebchsc.public.blob.vercel-storage.com/corely-office/corely-office-vi-short-v1.mp4";
+
+function monthlyOfficeVideo() {
+  return `<figure class="office-video" data-office-video>
+    <figcaption class="office-video-caption" id="office-video-caption">Câu chuyện của chị Mai · 1:34</figcaption>
+    <div class="office-video-actions" hidden>
+      <button type="button" class="btn" data-video-play>Phát video</button>
+      <button type="button" class="btn" data-video-sound hidden>Bật tiếng</button>
+    </div>
+    <video aria-labelledby="office-video-caption" width="1080" height="1920" muted playsinline
+      preload="none" poster="/office/corely-office-mai.jpg" data-src="${monthlyOfficeVideoUrl}"></video>
+    <a class="office-text-link" data-video-fallback href="${monthlyOfficeVideoUrl}">Mở video</a>
+  </figure>`;
+}
+
 function monthlySections(locale: OfficeLocale, copy: OfficePageCopy, monthly: MonthlyOfficeCopy) {
   const { example, how, offer, faq, contact } = monthly;
   const { cash, card, expense, checked, documents } = officeService.monthlyExample;
@@ -395,7 +412,8 @@ function monthlySections(locale: OfficeLocale, copy: OfficePageCopy, monthly: Mo
   const germanSummary = `${checked} von ${documents} Belegen wurden geprüft. Der Beleg für den Einkauf über ${officeAmount("de", expense)} fehlt noch. Entwurf, noch nicht freigegeben oder versandt.`;
 
   return `<section class="office-hero" aria-labelledby="office-heading">
-    <div class="wrap office-hero-inner">
+    <div class="wrap office-hero-inner${locale === "vi" ? " office-hero-with-video" : ""}">
+      ${locale === "vi" ? '<div class="office-hero-content">' : ""}
       <p class="eyebrow"><span class="dot" aria-hidden="true"></span>${escapeHtml(monthly.eyebrow)}</p>
       <h1 id="office-heading">${escapeHtml(monthly.heading)} <span class="office-hero-price">${escapeHtml(monthly.price)}</span></h1>
       <p class="office-lead">${escapeHtml(monthly.lead)}</p>
@@ -408,9 +426,17 @@ function monthlySections(locale: OfficeLocale, copy: OfficePageCopy, monthly: Mo
         ${mailLink(copy, locale, "monthly", "office-address", copy.contactEmail, "hero")}
       </div>
       <p class="office-note">${escapeHtml(contact.warning)}</p>
+      ${
+        locale === "vi"
+          ? `</div>
+      ${monthlyOfficeVideo()}
+      <div class="office-hero-terms">`
+          : ""
+      }
       <p class="office-terms"><strong>${escapeHtml(monthly.priceNote)}</strong> ${escapeHtml(monthly.terms)}</p>
       <p class="office-note" id="who">${escapeHtml(monthly.location)}</p>
       <a class="office-text-link" href="#example">${escapeHtml(monthly.exampleLink)} ${icon("arrow")}</a>
+      ${locale === "vi" ? "</div>" : ""}
     </div>
   </section>
 
