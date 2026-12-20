@@ -1,3 +1,4 @@
+import { WorkspaceAddressSchema } from "@corely/contracts";
 import { useTranslation } from "react-i18next";
 import { useInvoiceWorkspace } from "../invoice-runtime";
 
@@ -5,7 +6,8 @@ export function InvoiceSellerPreview() {
   const { t } = useTranslation();
   const { activeWorkspace } = useInvoiceWorkspace();
   const legalName = activeWorkspace?.legalName?.trim();
-  const address = activeWorkspace?.address;
+  const parsedAddress = WorkspaceAddressSchema.safeParse(activeWorkspace?.address);
+  const address = parsedAddress.data;
   const addressLine = [
     address?.line1,
     address?.line2,
