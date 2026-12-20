@@ -1,15 +1,21 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
-import { ArrowLeft, CalendarClock, Pencil } from "lucide-react";
+import { CalendarClock, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { bookingApi } from "@/lib/booking-api";
 import { bookingKeys } from "../queries";
-import { ConfirmDeleteDialog, invalidateResourceQueries } from "@/shared/crud";
+import {
+  ConfirmDeleteDialog,
+  invalidateResourceQueries,
+  PageHeader,
+  PageLayout,
+} from "@/shared/crud";
 import { LoadingSkeleton, Badge, Button, Card, CardContent, Label } from "@corely/ui";
+import { BookingMeetingPanel } from "./booking-meeting-panel";
 
 const getStatusVariant = (status: string) => {
   if (status === "CONFIRMED") {
@@ -23,7 +29,7 @@ const getStatusVariant = (status: string) => {
 
 export default function BookingDetailPage() {
   const uiCopy = useUiCopy("ui.booking-bookingdetailpage");
-  const navigate = useNavigate();
+  const meetingCopy = useUiCopy("ui.appointment-meeting");
   const queryClient = useQueryClient();
   const { id } = useParams<{ id: string }>();
 
@@ -69,46 +75,39 @@ export default function BookingDetailPage() {
   }
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/booking/bookings")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-h1 text-foreground">{uiCopy("booking-details")}</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {uiCopy("view-schedule-customer-details")}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline">
-            <Link to={`/booking/bookings/${id}/edit`}>
-              <Pencil className="h-4 w-4" />
-              {uiCopy("edit")}
-            </Link>
-          </Button>
-          <ConfirmDeleteDialog
-            trigger={
-              <Button
-                variant="destructive"
-                disabled={cancelMutation.isPending || bookingQuery.data?.status === "CANCELLED"}
-              >
-                {uiCopy("cancel-booking")}
-              </Button>
-            }
-            title={uiCopy("cancel-booking")}
-            description={uiCopy("this-action-will-mark")}
-            confirmLabel="Cancel booking"
-            isLoading={cancelMutation.isPending}
-            onConfirm={async () => {
-              await cancelMutation.mutateAsync();
-            }}
-          />
-        </div>
-      </div>
+    <PageLayout>
+      <PageHeader
+        title={uiCopy("booking-details")}
+        subtitle={uiCopy("view-schedule-customer-details")}
+        back={{ to: "/booking/bookings", label: meetingCopy("back-to-bookings") }}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link to={`/booking/bookings/${id}/edit`}>
+                <Pencil className="h-4 w-4" />
+                {uiCopy("edit")}
+              </Link>
+            </Button>
+            <ConfirmDeleteDialog
+              trigger={
+                <Button
+                  variant="destructive"
+                  disabled={cancelMutation.isPending || bookingQuery.data?.status === "CANCELLED"}
+                >
+                  {uiCopy("cancel-booking")}
+                </Button>
+              }
+              title={uiCopy("cancel-booking")}
+              description={uiCopy("this-action-will-mark")}
+              confirmLabel="Cancel booking"
+              isLoading={cancelMutation.isPending}
+              onConfirm={async () => {
+                await cancelMutation.mutateAsync();
+              }}
+            />
+          </>
+        }
+      />
 
       {bookingQuery.isLoading ? (
         <LoadingSkeleton variant="detail" label={uiCopy("loading-booking")} />
@@ -125,6 +124,7 @@ export default function BookingDetailPage() {
         </Card>
       ) : null}
 
+      {bookingQuery.data?.status === "CONFIRMED" && <BookingMeetingPanel key={id} bookingId={id} />}
       {bookingQuery.data ? (
         <Card>
           <CardContent className="p-6 space-y-5">
@@ -204,6 +204,6 @@ export default function BookingDetailPage() {
           </CardContent>
         </Card>
       ) : null}
-    </div>
+    </PageLayout>
   );
 }

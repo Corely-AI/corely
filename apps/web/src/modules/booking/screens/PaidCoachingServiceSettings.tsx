@@ -240,7 +240,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
       hoursBeforeSession,
       emailSubject,
       emailBody,
-      meetingUrl,
+      ...(meetingUrl ? { meetingUrl } : {}),
       template:
         savedTemplate &&
         templateTitle.trim() === savedTitle?.trim() &&

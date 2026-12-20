@@ -38,10 +38,13 @@ describe("confirmed coaching preparation delivery", () => {
     repo.findSessionById.mockResolvedValue(session);
     access.resolve.mockResolvedValue({
       kind: "confirmed",
+      appointment: mock({ booking: mock({ id: "booking" }) }),
       config,
       clientEmail: "client@example.test",
       coachUserId: "coach",
     });
+    const meetings = mock<Deps[10]>();
+    meetings.linkForGuest.mockResolvedValue({ link: null, allowsServiceLink: true });
     const handler = new CoachingPrepFormSubmittedHandler(
       repo,
       mock<Deps[1]>(),
@@ -52,7 +55,9 @@ describe("confirmed coaching preparation delivery", () => {
       mock<Deps[6]>(),
       access,
       mock<Deps[8]>(),
-      { withinTransaction: (run) => run(tx) }
+      { withinTransaction: (run) => run(tx) },
+      meetings,
+      mock()
     );
 
     const event = {

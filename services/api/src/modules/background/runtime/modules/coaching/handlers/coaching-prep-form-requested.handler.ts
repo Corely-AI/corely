@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CoachingBookingCheckoutStore } from "../../../../../coaching-engagements/public";
+import { BookingMeetings } from "../../../../../booking/public";
 import { Injectable } from "@nestjs/common";
 import { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
 import { COACHING_EVENTS, type CoachingPrepFormRequestedEvent } from "@corely/contracts";
@@ -52,7 +53,8 @@ export class PaidCoachingPreparationRescheduledHandler implements EventHandler {
 
   constructor(
     private readonly checkouts: CoachingBookingCheckoutStore,
-    private readonly prepDispatch: PrepFormDispatchService
+    private readonly prepDispatch: PrepFormDispatchService,
+    private readonly meetings: BookingMeetings
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -70,5 +72,6 @@ export class PaidCoachingPreparationRescheduledHandler implements EventHandler {
     if (preparation) {
       await this.prepDispatch.dispatchScheduled({ ...scope, sessionId: preparation.sessionId });
     }
+    await this.meetings.synchronize({ ...scope, bookingId: payload.bookingId }, true);
   }
 }

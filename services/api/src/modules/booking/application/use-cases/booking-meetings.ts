@@ -1,0 +1,345 @@
+import { randomUUID } from "node:crypto";
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import type {
+  AppointmentMeeting,
+  BookingMeetingOutput,
+  SaveBookingMeetingInput,
+} from "@corely/contracts";
+import {
+  CLOCK_PORT_TOKEN,
+  OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type ClockPort,
+  type OutboxPort,
+  type TransactionContext,
+  type UnitOfWorkPort,
+  type UseCaseContext,
+} from "@corely/kernel";
+import { AUDIT_PORT, type AuditPort } from "../../../../shared/ports/audit.port";
+import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
+import { TenantEntitlementService } from "../../../platform/public";
+import { GoogleCalendarConnection, GoogleCalendarMeetings } from "../../../integrations/public";
+import type { BookingEntity } from "../../domain/booking.entities";
+import {
+  BOOKING_MEETING_STORE,
+  type BookingMeetingStorePort,
+  type BookingMeetingRecord,
+  type BookingMeetingScope,
+} from "../ports/booking-meeting-store.port";
+import { CoachingBookingHolds } from "../../infrastructure/adapters/coaching-booking-holds";
+import { BOOKING_REPOSITORY, type BookingRepositoryPort } from "../ports/booking-repo.ports";
+
+export const BOOKING_MEETING_CHANGED = "booking.meeting.changed.v1";
+export const BOOKING_MEETING_RECONCILE = "booking.meeting.reconcile.v1";
+
+@Injectable()
+export class BookingMeetings {
+  constructor(
+    @Inject(BOOKING_REPOSITORY) private readonly bookings: BookingRepositoryPort,
+    private readonly holds: CoachingBookingHolds,
+    @Inject(BOOKING_MEETING_STORE) private readonly store: BookingMeetingStorePort,
+    private readonly workspaces: AuthorizeWorkspaceUseCase,
+    private readonly entitlements: TenantEntitlementService,
+    private readonly connection: GoogleCalendarConnection,
+    private readonly calendar: GoogleCalendarMeetings,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+  ) {}
+
+  async assignHost(scope: BookingMeetingScope, userId: string, tx: TransactionContext) {
+    await this.store.set(scope, { ...(await this.store.get(scope, tx)), hostUserId: userId }, tx);
+  }
+
+  async get(bookingId: string, ctx: UseCaseContext): Promise<BookingMeetingOutput> {
+    const { booking, record, scope, isHost } = await this.authorize(bookingId, ctx);
+    const canEdit = this.isOpen(booking);
+    const googleAvailable = canEdit && isHost && this.connection.isConfigured();
+    const account = googleAvailable ? await this.connection.account(scope) : null;
+    return {
+      meeting:
+        canEdit && record.link
+          ? { provider: record.link.provider, joinUrl: record.link.joinUrl }
+          : null,
+      canEdit,
+      google: googleAvailable ? (account ? "connected" : "connect") : "unavailable",
+      googleEmail: account?.email ?? null,
+      googlePending: Boolean(record.google?.pending),
+      scheduleNeedsUpdate: this.isStale(booking, record),
+    };
+  }
+
+  async startGoogle(bookingId: string, ctx: UseCaseContext) {
+    const access = await this.authorize(bookingId, ctx);
+    this.requireGoogleHost(access);
+    return this.connection.start(access.scope, this.returnPath(bookingId));
+  }
+
+  async completeGoogle(
+    bookingId: string,
+    ctx: UseCaseContext,
+    ticket: string,
+    browserProof: string
+  ) {
+    const access = await this.authorize(bookingId, ctx);
+    this.requireGoogleHost(access);
+    await this.connection.complete(access.scope, this.returnPath(bookingId), ticket, browserProof);
+    return this.get(bookingId, ctx);
+  }
+
+  async save(bookingId: string, input: SaveBookingMeetingInput, ctx: UseCaseContext) {
+    if (input.provider === "manual") {
+      await this.uow.withinTransaction(async (tx) => {
+        const access = await this.authorize(bookingId, ctx, tx);
+        this.requireOpen(access.booking);
+        const { record, scope } = access;
+        if (record.google?.pending) {
+          record.google.pending = false;
+          await this.store.set(scope, record, tx);
+        }
+        await this.publish(scope, record, input, scope.userId, tx);
+      });
+      return this.get(bookingId, ctx);
+    }
+
+    const access = await this.authorize(bookingId, ctx);
+    this.requireGoogleHost(access);
+    const account = await this.connection.account(access.scope);
+    if (!account) {
+      throw new ConflictException("Connect Google before creating a meeting.");
+    }
+    const provision = await this.uow.withinTransaction(async (tx) => {
+      const current = await this.authorize(bookingId, ctx, tx);
+      this.requireGoogleHost(current);
+      const { record, scope, booking } = current;
+      if (
+        record.google &&
+        (record.google.accountId !== account.sub || record.google.userId !== scope.userId)
+      ) {
+        throw new ConflictException(
+          "Reconnect the Google account that owns this meeting, or paste a link."
+        );
+      }
+      const google = {
+        ...record.google,
+        eventId: record.google?.eventId ?? randomUUID().replace(/-/g, ""),
+        accountId: account.sub,
+        userId: scope.userId,
+        pending: true,
+      };
+      await this.store.set(scope, { ...record, google }, tx);
+      return { scope, booking, google };
+    });
+    await this.provisionGoogle(provision.scope, provision.booking, provision.google, true);
+    return this.get(bookingId, ctx);
+  }
+
+  /** Called by the owning guest flow after participant identity and prerequisites are checked. */
+  async linkForGuest(scope: BookingMeetingScope, tx?: TransactionContext) {
+    const [booking, record] = await Promise.all([
+      this.bookings.findById(scope.bookingId, scope.tenantId, tx),
+      this.store.get(scope, tx),
+    ]);
+    if (!booking || booking.workspaceId !== scope.workspaceId || !this.isOpen(booking)) {
+      return { link: null, allowsServiceLink: false };
+    }
+    return {
+      link: this.isStale(booking, record) ? null : (record.link ?? null),
+      allowsServiceLink: !record.link && !record.google?.pending,
+    };
+  }
+
+  async synchronize(scope: BookingMeetingScope, retryWhilePending: boolean) {
+    const record = await this.store.get(scope);
+    if (!record.google) {
+      return;
+    }
+    const booking = await this.bookings.findById(scope.bookingId, scope.tenantId);
+    if (!booking || booking.workspaceId !== scope.workspaceId) {
+      return;
+    }
+    const accountScope = { ...scope, userId: record.google.userId };
+    await this.workspaces.execute(accountScope);
+    if (booking.status === "CANCELLED") {
+      await this.calendar.cancel(accountScope, record.google);
+    } else if (
+      this.isOpen(booking) &&
+      (record.google.pending || record.link?.provider === "google_meet")
+    ) {
+      const ready = await this.provisionGoogle(accountScope, booking, record.google);
+      if (!ready && retryWhilePending) {
+        throw new ServiceUnavailableException("Google Meet is still preparing the link.");
+      }
+    }
+  }
+
+  private async provisionGoogle(
+    scope: BookingMeetingScope & { userId: string },
+    booking: BookingEntity,
+    google: NonNullable<BookingMeetingRecord["google"]>,
+    scheduleCheck = false
+  ) {
+    const joinUrl = await this.calendar.ensure(scope, {
+      ...google,
+      startAt: booking.startAt,
+      endAt: booking.endAt,
+    });
+    await this.uow.withinTransaction(async (tx) => {
+      await this.bookings.lockMutation(scope.tenantId, scope.bookingId, tx);
+      const current = await this.bookings.findById(scope.bookingId, scope.tenantId, tx);
+      if (!current || current.workspaceId !== scope.workspaceId) {
+        return;
+      }
+      if (
+        current.status === "CANCELLED" ||
+        current.startAt.getTime() !== booking.startAt.getTime() ||
+        current.endAt.getTime() !== booking.endAt.getTime()
+      ) {
+        await this.outbox.enqueue(
+          {
+            tenantId: scope.tenantId,
+            eventType: BOOKING_MEETING_RECONCILE,
+            payload: { bookingId: scope.bookingId, workspaceId: scope.workspaceId },
+          },
+          tx
+        );
+        return;
+      }
+      if (!this.isOpen(current)) {
+        return;
+      }
+      await this.workspaces.execute(scope, tx);
+      const record = await this.store.get(scope, tx);
+      if (
+        record.google?.eventId !== google.eventId ||
+        (!record.google.pending && record.link?.provider !== "google_meet")
+      ) {
+        return;
+      }
+      if (!joinUrl) {
+        if (scheduleCheck) {
+          await this.outbox.enqueue(
+            {
+              tenantId: scope.tenantId,
+              eventType: BOOKING_MEETING_RECONCILE,
+              availableAt: new Date(this.clock.now().getTime() + 5000),
+              dispatch: "outbox-only",
+              payload: { bookingId: scope.bookingId, workspaceId: scope.workspaceId },
+            },
+            tx
+          );
+        }
+        return;
+      }
+      record.google = {
+        ...record.google,
+        pending: false,
+        startAt: current.startAt.toISOString(),
+        endAt: current.endAt.toISOString(),
+      };
+      await this.store.set(scope, record, tx);
+      await this.publish(scope, record, { provider: "google_meet", joinUrl }, scope.userId, tx);
+    });
+    return Boolean(joinUrl);
+  }
+
+  private async publish(
+    scope: BookingMeetingScope,
+    record: BookingMeetingRecord,
+    link: AppointmentMeeting,
+    userId: string,
+    tx: TransactionContext
+  ) {
+    if (record.link?.provider === link.provider && record.link.joinUrl === link.joinUrl) {
+      return;
+    }
+    const version = randomUUID();
+    await this.store.set(scope, { ...record, link: { ...link, version } }, tx);
+    await this.audit.log(
+      {
+        tenantId: scope.tenantId,
+        userId,
+        action: "booking.meeting.changed",
+        entityType: "Booking",
+        entityId: scope.bookingId,
+        metadata: { workspaceId: scope.workspaceId, provider: link.provider },
+      },
+      tx
+    );
+    await this.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: BOOKING_MEETING_CHANGED,
+        payload: { bookingId: scope.bookingId, workspaceId: scope.workspaceId, version },
+      },
+      tx
+    );
+  }
+
+  private async authorize(bookingId: string, ctx: UseCaseContext, tx?: TransactionContext) {
+    const { tenantId, workspaceId, userId } = ctx;
+    if (!tenantId || !workspaceId || !userId) {
+      throw new ForbiddenException("Select a workspace.");
+    }
+    const scope = { tenantId, workspaceId, userId, bookingId };
+    const membership = await this.workspaces.execute(scope, tx);
+    if (!(await this.entitlements.isAppEnabled(tenantId, "booking", tx))) {
+      throw new NotFoundException("Booking not found.");
+    }
+    if (tx) {
+      await this.bookings.lockMutation(tenantId, bookingId, tx);
+    }
+    const booking = await this.bookings.findById(bookingId, tenantId, tx);
+    // The first guest delivery surface is paid coaching. Other session owners can use the same provider.
+    const hold =
+      booking?.workspaceId === workspaceId && booking.holdId
+        ? await this.holds.get({ ...scope, holdId: booking.holdId }, tx)
+        : null;
+    if (!booking || hold?.status !== "CONFIRMED" || hold.confirmedBookingId !== bookingId) {
+      throw new NotFoundException("Online appointment not found.");
+    }
+    const record = await this.store.get(scope, tx);
+    const isHost = (record.hostUserId ?? booking.createdByUserId) === userId;
+    if (!isHost && !membership.canManage) {
+      throw new ForbiddenException("You cannot manage this meeting.");
+    }
+    return { scope, booking, record, isHost };
+  }
+
+  private requireGoogleHost({ booking, isHost }: { booking: BookingEntity; isHost: boolean }) {
+    this.requireOpen(booking);
+    if (!isHost) {
+      throw new ForbiddenException("The assigned host can create a Google Meet.");
+    }
+  }
+
+  private requireOpen(booking: BookingEntity) {
+    if (!this.isOpen(booking)) {
+      throw new ConflictException("Only active, confirmed appointments can have a meeting link.");
+    }
+  }
+
+  private isOpen(booking: BookingEntity) {
+    return booking.status === "CONFIRMED" && booking.endAt > this.clock.now();
+  }
+
+  private isStale(booking: BookingEntity, record: BookingMeetingRecord) {
+    return (
+      record.link?.provider === "google_meet" &&
+      (record.google?.startAt !== booking.startAt.toISOString() ||
+        record.google?.endAt !== booking.endAt.toISOString())
+    );
+  }
+
+  private returnPath(bookingId: string) {
+    return `/booking/bookings/${encodeURIComponent(bookingId)}`;
+  }
+}

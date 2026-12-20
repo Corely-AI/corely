@@ -11,3 +11,8 @@ export { CoachingBookingHolds } from "../infrastructure/adapters/coaching-bookin
 export { LegacyPublicBookingAvailabilityUseCase } from "../application/use-cases/legacy-public-booking-availability.usecase";
 export { LegacyPublicBookingRateLimit } from "../http/openbuk-rate-limit.guard";
 export { CreateBookingUseCase } from "../application/use-cases/create-booking.usecase";
+export {
+  BOOKING_MEETING_CHANGED,
+  BOOKING_MEETING_RECONCILE,
+  BookingMeetings,
+} from "../application/use-cases/booking-meetings";

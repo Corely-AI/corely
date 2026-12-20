@@ -15,6 +15,8 @@
     "./modules/shifts": "./src/modules/shifts/index.ts",
     "./modules/assets": "./src/modules/assets/index.ts",
     "./modules/helpdesk": "./src/modules/helpdesk/index.ts",
+    "./modules/meetings/appointment-meeting-card": "./src/modules/meetings/appointment-meeting-card.tsx",
+    "./modules/meetings/guest-meeting-card": "./src/modules/meetings/guest-meeting-card.tsx",
     "./modules/sign/overview-page": "./src/modules/sign/overview-page.tsx",
     "./modules/sign/template-page": "./src/modules/sign/template-page.tsx",
     "./modules/sign/request-page": "./src/modules/sign/request-page.tsx",

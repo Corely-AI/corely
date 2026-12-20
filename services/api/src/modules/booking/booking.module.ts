@@ -110,6 +110,11 @@ import { GetAvailabilityUseCase } from "./application/use-cases/get-availability
 import { BOOKING_POLICIES } from "./application/booking-policy";
 import { bookingPolicies } from "./booking-extensions";
 import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking-holds";
+import { IntegrationsModule } from "../integrations";
+import { BookingMeetingController } from "./http/booking-meeting.controller";
+import { BookingMeetings } from "./application/use-cases/booking-meetings";
+import { BookingMeetingStore } from "./infrastructure/adapters/booking-meeting.store";
+import { BOOKING_MEETING_STORE } from "./application/ports/booking-meeting-store.port";
 
 @Module({
   imports: [
@@ -123,6 +128,7 @@ import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking
     CrmModule,
     PlatformModule,
     SignModule,
+    IntegrationsModule,
   ],
   controllers: [
     OpenBukAdminController,
@@ -133,11 +139,14 @@ import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking
     BookingServiceController,
     PaidCoachingServiceController,
     BookingController,
+    BookingMeetingController,
     BookingAvailabilityController,
     PublicBookingController,
   ],
   providers: [
     CoachingBookingHolds,
+    BookingMeetings,
+    { provide: BOOKING_MEETING_STORE, useClass: BookingMeetingStore },
     BookingSourceAccess,
     GetPaidCoachingServiceUseCase,
     ManagePaidCoachingServiceUseCase,
@@ -386,6 +395,7 @@ import { CoachingBookingHolds } from "./infrastructure/adapters/coaching-booking
     },
   ],
   exports: [
+    BookingMeetings,
     GetPaidCoachingServiceUseCase,
     CoachingBookingHolds,
     LegacyPublicBookingAvailabilityUseCase,

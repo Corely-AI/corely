@@ -88,17 +88,6 @@ export function PaidCoachingPreparationFields({
               onChange={(event) => setPrepDraft({ ...prepDraft, emailBody: event.target.value })}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="coaching-prep-meeting">{uiCopy("prep-meeting")}</Label>
-            <Input
-              id="coaching-prep-meeting"
-              required
-              type="url"
-              maxLength={2048}
-              value={prepDraft.meetingUrl}
-              onChange={(event) => setPrepDraft({ ...prepDraft, meetingUrl: event.target.value })}
-            />
-          </div>
         </>
       ) : null}
     </fieldset>

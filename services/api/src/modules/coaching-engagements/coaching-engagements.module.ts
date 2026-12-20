@@ -1,6 +1,7 @@
 import { CoachingBookingHolds } from "../booking/public";
 import { CoachingPrepQueueQuery } from "./infrastructure/prisma-coaching-prep-queue.query";
 import { PaidCoachingPrepAccess } from "./application/paid-coaching-prep-access";
+import { PaidCoachingMeetings } from "./application/paid-coaching-meetings";
 import { CoachingBookingPaymentStore } from "./infrastructure/persist/coaching-booking-payment.store";
 import { paymentProviders } from "./coaching-payment.providers";
 import { sessionProviders } from "./coaching-session.providers";
@@ -112,6 +113,7 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
   ],
   providers: [
     CoachingPrepQueueQuery,
+    PaidCoachingMeetings,
     CoachingBookingPaymentStore,
     CoachingClientVerification,
     StartPaidBookingCheckoutUseCase,
@@ -475,6 +477,7 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
     PaidCoachingBookingResolution,
     CoachingBookingCheckoutStore,
     PaidCoachingPrepAccess,
+    PaidCoachingMeetings,
     CoachingEngagementsApplication,
     PrismaCoachingEngagementRepositoryAdapter,
     CoachingArtifactService,

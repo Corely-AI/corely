@@ -11,6 +11,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, Gmail and Microsoft 365 sign-in, durable send receipts, atomic sync and private meetings.
 - [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
+- [Appointment meeting links](./backend/appointment-meetings.md) — post-booking setup, guest access and Google Meet configuration.
 - [MISA meInvoice sandbox integration](./tasks/668-vietnam-einvoice-misa.md) — Vietnamese pilot configuration and reconciliation.
 
 ## Public documentation

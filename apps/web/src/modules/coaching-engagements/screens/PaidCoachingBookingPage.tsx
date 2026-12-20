@@ -10,6 +10,8 @@ import {
   PaidCoachingVerificationOutputSchema,
 } from "@corely/contracts";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+import { GuestMeetingCard } from "@corely/web-features/modules/meetings/guest-meeting-card";
+import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 
 const tomorrow = () => new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
 const formatTime = (instant: Date) =>
@@ -17,6 +19,23 @@ const formatTime = (instant: Date) =>
     dateStyle: "medium",
     timeStyle: "short",
   }).format(instant);
+const appointmentTime = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+}) as Intl.DateTimeFormat & { formatRange?(start: Date, end: Date): string };
+
+const formatAppointment = (startAt: string, endAt: string) => {
+  const start = new Date(startAt);
+  const end = new Date(endAt);
+  return (
+    appointmentTime.formatRange?.(start, end) ??
+    `${appointmentTime.format(start)} – ${appointmentTime.format(end)}`
+  );
+};
 
 class CoachingRequestError extends Error {
   constructor(readonly status: number) {
@@ -46,6 +65,7 @@ async function request<T>(
 }
 
 export default function PaidCoachingBookingPage() {
+  const meetingCopy = useUiCopy("ui.appointment-meeting");
   const { workspaceSlug = "", serviceId = "" } = useParams();
   const [params] = useSearchParams();
   const receipt = params.get("receipt");
@@ -129,7 +149,9 @@ export default function PaidCoachingBookingPage() {
         result.paymentStatus === "pending" ||
         result.refundStatus === "requested"
         ? 5000
-        : false;
+        : result.meeting && result.meeting.status !== "unavailable"
+          ? 15000
+          : false;
     },
   });
   return (
@@ -186,7 +208,9 @@ export default function PaidCoachingBookingPage() {
               {current.data.bookingStatus === "CONFIRMED"
                 ? current.data.refundStatus === "completed"
                   ? "Your booking is confirmed. Your payment has been refunded."
-                  : "Your booking is confirmed."
+                  : current.data.appointment?.status === "CANCELLED"
+                    ? meetingCopy("booking-cancelled")
+                    : "Your booking is confirmed."
                 : current.data.paymentStatus === "captured"
                   ? current.data.bookingStatus === "ACTIVE"
                     ? Date.parse(current.data.signatureDeadline) <= Date.now()
@@ -208,12 +232,23 @@ export default function PaidCoachingBookingPage() {
                       : "Payment status: " + current.data.paymentStatus + "."}
             </p>
           )}
+          {token && current.isSuccess && current.data.appointment && (
+            <p className="text-sm text-muted-foreground">
+              {formatAppointment(current.data.appointment.startAt, current.data.appointment.endAt)}
+            </p>
+          )}
+          {token && current.isSuccess && current.data.meeting && (
+            <GuestMeetingCard meeting={current.data.meeting} />
+          )}
         </section>
       ) : (
         <>
           <h1 className="text-3xl font-semibold">
             {service.data?.name ?? "Book a coaching session"}
           </h1>
+          {service.data && (
+            <p className="text-sm text-muted-foreground">{meetingCopy("booking-online")}</p>
+          )}
           {service.isLoading && <p role="status">Loading the coaching service…</p>}
           {service.isError && <p role="alert">This coaching service is unavailable.</p>}
           {service.data && (

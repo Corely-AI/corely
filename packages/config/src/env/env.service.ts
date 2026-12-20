@@ -347,6 +347,18 @@ export class EnvService {
     return this.config.GOOGLE_MAIL_OAUTH_REDIRECT_URI;
   }
 
+  get GOOGLE_CALENDAR_OAUTH_CLIENT_ID(): string | undefined {
+    return this.config.GOOGLE_CALENDAR_OAUTH_CLIENT_ID;
+  }
+
+  get GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET(): string | undefined {
+    return this.config.GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET;
+  }
+
+  get GOOGLE_CALENDAR_OAUTH_REDIRECT_URI(): string | undefined {
+    return this.config.GOOGLE_CALENDAR_OAUTH_REDIRECT_URI;
+  }
+
   get MICROSOFT_MAIL_OAUTH_CLIENT_ID(): string | undefined {
     return this.config.MICROSOFT_MAIL_OAUTH_CLIENT_ID;
   }

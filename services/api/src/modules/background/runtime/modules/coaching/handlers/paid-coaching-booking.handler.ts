@@ -9,12 +9,14 @@ import {
 import {
   CoachingBookingCheckoutStore,
   CoachingSignedAgreement,
+  coachingBookingReceiptUrl,
   PAID_BOOKING_CONFIRMATION_EMAIL,
   PAID_BOOKING_RELEASED,
   PAID_BOOKING_RECHECK,
   paidBookingRecheckSchema,
   PaidCoachingBookingResolution,
 } from "../../../../../coaching-engagements/public";
+import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../../../../../identity/public";
 import type { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
 
 const scopeSchema = z.object({ workspaceId: z.string().min(1), engagementId: z.string().min(1) });
@@ -87,7 +89,8 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
     private readonly agreements: CoachingSignedAgreement,
     private readonly env: EnvService,
     @Inject(WORKSPACE_REPOSITORY_PORT) private readonly workspaces: WorkspaceRepositoryPort,
-    @Inject(EMAIL_SENDER_PORT) private readonly sender: EmailSenderPort
+    @Inject(EMAIL_SENDER_PORT) private readonly sender: EmailSenderPort,
+    @Inject(USER_REPOSITORY_TOKEN) private readonly users: UserRepositoryPort
   ) {}
 
   async handle(event: OutboxEvent) {
@@ -115,12 +118,22 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
             this.env.WEB_BASE_URL
           )
         : null;
+    const receiptUrl =
+      workspace?.slug && this.env.WEB_BASE_URL
+        ? coachingBookingReceiptUrl(
+            this.env.WEB_BASE_URL,
+            workspace.slug,
+            checkout.serviceOfferingId,
+            engagementId
+          )
+        : null;
     await this.sender.sendEmail({
       tenantId: event.tenantId,
       to: [checkout.clientEmail],
       subject: "Your coaching booking is confirmed",
       text:
         "Your booking is confirmed. Your signed coaching agreement is attached." +
+        (receiptUrl ? "\n\nView your appointment: " + receiptUrl : "") +
         (documentsUrl ? "\n\nDownload your session documents: " + documentsUrl : ""),
       attachments: [
         {
@@ -131,5 +144,21 @@ export class PaidCoachingConfirmedHandler implements EventHandler {
       ],
       idempotencyKey: "coaching-booking-confirmed:" + bookingId,
     });
+    if (this.env.WEB_BASE_URL) {
+      const coach = await this.users.findById(checkout.coachUserId);
+      if (coach?.isActive()) {
+        const url = new URL(
+          `/booking/bookings/${encodeURIComponent(bookingId)}`,
+          this.env.WEB_BASE_URL
+        );
+        await this.sender.sendEmail({
+          tenantId: event.tenantId,
+          to: [coach.getEmail().getValue()],
+          subject: "Set up the meeting for a confirmed booking",
+          text: `Open the confirmed appointment to set up its meeting link.\n\n${url}`,
+          idempotencyKey: "coaching-booking-host:" + bookingId,
+        });
+      }
+    }
   }
 }

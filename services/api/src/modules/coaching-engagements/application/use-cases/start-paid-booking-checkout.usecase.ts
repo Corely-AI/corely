@@ -37,6 +37,7 @@ import { BookCoachingEngagementUseCase } from "./book-coaching-engagement.usecas
 import { CoachingClientVerification } from "../coaching-client-verification";
 import { enqueuePaidBookingRecheck } from "../paid-coaching-deadline";
 import { resolvePaidCoachingWindow } from "../paid-coaching-window";
+import { PaidCoachingMeetings } from "../paid-coaching-meetings";
 
 type Scope = { tenantId: string; workspaceId: string };
 type PaidService = NonNullable<Awaited<ReturnType<GetPaidCoachingServiceUseCase["execute"]>>>;
@@ -58,7 +59,8 @@ export class StartPaidBookingCheckoutUseCase {
     @Inject(ID_GENERATOR_TOKEN) private readonly ids: IdGeneratorPort,
     @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    private readonly meetings: PaidCoachingMeetings
   ) {}
 
   async execute(params: {
@@ -196,7 +198,7 @@ export class StartPaidBookingCheckoutUseCase {
           signConsent: service.signConsent,
           checkoutExpiresAt: expiry.toISOString(),
           signatureDeadline: signatureDeadline.toISOString(),
-          prep: service.prep,
+          prep: service.prep && { ...service.prep, meetingUrl: undefined },
           debrief: service.debrief,
         };
         await this.store.save({ ...scope, engagementId }, snapshot, tx);
@@ -409,6 +411,9 @@ export class StartPaidBookingCheckoutUseCase {
           : null;
     return {
       refundStatus,
+      ...(hold?.status === "CONFIRMED" && !fullyRefunded
+        ? await this.meetings.forReceipt(scope, checkout, engagement)
+        : {}),
       paymentStatus: fullyRefunded ? "refunded" : engagement.paymentStatus,
       engagementStatus: engagement.status,
       bookingStatus:
