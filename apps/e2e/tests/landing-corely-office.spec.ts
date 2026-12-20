@@ -4,9 +4,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Corely Office discovery and service pages (#723). Run against a landing build:
- *   BASE_URL=http://127.0.0.1:4181 pnpm --filter @corely/e2e exec playwright test \
- *     tests/landing-corely-office.spec.ts --project chromium
+ * Corely Office discovery and service pages (#723).
+ * See apps/landing/README.md for the two-server setup. BASE_URL targets the
+ * default pilot and OFFICE_PREVIEW_URL targets the monthly offer preview.
  * Set OFFICE_SCREENSHOT_DIR to also save the review screenshots.
  */
 
@@ -59,6 +59,13 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 const promo = (page: Page) => page.locator('a[data-office-link="hero"]');
 const footerLink = (page: Page) => page.locator('a[data-office-link="footer"]');
+
+function expectOfficeEmail(html: string, address: string) {
+  const recipients = [...html.matchAll(/href="mailto:([^?"]+)/g)].map((match) => match[1]);
+  expect([...new Set(recipients)]).toEqual([address]);
+  expect(html).toContain(`data-copy-email="${address}"`);
+  expect(html).toContain(`"email": "${address}"`);
+}
 
 test.describe("homepage Corely Office discovery", () => {
   for (const { locale, href, cta } of [
@@ -175,7 +182,7 @@ test.describe("Corely Office service pages", () => {
       for (const id of ["example", "offer", "scope", "faq", "contact"]) {
         expect(html).toContain(`id="${id}"`);
       }
-      expect(html).toContain("mailto:ha@corely.one?subject=");
+      expectOfficeEmail(html, "hi@corely.one");
       expect(html).toContain('href="https://wa.me/4915121751791?text=');
       // Pilot prices are not approved: no numeric prices anywhere in the HTML.
       expect(html).not.toMatch(/€|\bEUR\b|\d+\s*\/\s*(month|tháng|Monat)/i);
@@ -206,9 +213,9 @@ test.describe("Corely Office service pages", () => {
     await expect(page.locator("#example")).toBeInViewport();
     await expect(page.getByRole("link", { name: "E-Mail an Corely Office" })).toHaveAttribute(
       "href",
-      /^mailto:ha@corely\.one\?subject=Corely%20Office%20%E2%80%93%20Gespr%C3%A4chsanfrage/
+      /^mailto:hi@corely\.one\?subject=Corely%20Office%20%E2%80%93%20Gespr%C3%A4chsanfrage/
     );
-    await expect(page.locator('.office-address[href^="mailto:"]')).toHaveText("ha@corely.one");
+    await expect(page.locator('.office-address[href^="mailto:"]')).toHaveText("hi@corely.one");
     const whatsapp = page.getByRole("link", { name: "Nachricht per WhatsApp" });
     await expect(whatsapp).toHaveAttribute(
       "href",
@@ -389,7 +396,7 @@ test.describe("Corely Office monthly offer preview", () => {
       expect(html).not.toContain('"@type": "Offer"');
       expect(html).not.toContain("Berlin");
       expect(html).not.toContain("<form");
-      expect(html).not.toContain("mailto:hi@corely.one");
+      expectOfficeEmail(html, "ha@corely.one");
       for (const [language, destination] of Object.entries(alternates)) {
         expect(html).toContain(`rel="alternate" hreflang="${language}" href="${destination}"`);
       }

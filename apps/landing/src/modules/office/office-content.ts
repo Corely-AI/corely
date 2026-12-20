@@ -43,8 +43,9 @@ export const officeService = {
    * with a synthetic request.
    */
   contactMode: "direct" as const,
-  /** Must be confirmed as monitored for Office inquiries before release. */
-  contactEmail: "ha@corely.one",
+  contactEmail: "hi@corely.one",
+  /** Confirm this inbox is monitored before publishing the monthly offer. */
+  previewContactEmail: "ha@corely.one",
   /** WhatsApp chat for Office inquiries; `e164` without "+" builds the wa.me link. */
   whatsapp: { e164: "+4915121751791", display: "+49 1512 1751791" },
   /** Proposed price only. The default build still renders the quote-only pilot. */
@@ -200,7 +201,7 @@ export interface OfferCopy {
   cta: string;
 }
 
-export function officeMailto(copy: OfficeCopy, interest: OfficeInterest) {
+export function officeMailto(copy: OfficeCopy, interest: OfficeInterest, email: string) {
   const monthly = interest === "monthly" ? copy.contact.monthlyInquiry : undefined;
   const subject = encodeURIComponent(monthly?.subject ?? copy.contact.mail.subject[interest]);
   const body = encodeURIComponent(
@@ -208,7 +209,7 @@ export function officeMailto(copy: OfficeCopy, interest: OfficeInterest) {
       (interest === "setup" ? copy.contact.setupInquiry : undefined) ??
       copy.contact.mail.body
   );
-  return `mailto:${officeService.contactEmail}?subject=${subject}&body=${body}`;
+  return `mailto:${email}?subject=${subject}&body=${body}`;
 }
 
 export function officeWhatsapp(copy: OfficeCopy, interest: OfficeInterest) {

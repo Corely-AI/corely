@@ -5,9 +5,11 @@
 - Follow-up to [issue #723](https://github.com/Corely-AI/corely/issues/723) and its [landing implementation](723-corely-office-landing.md).
 - Branch `723-corely-office-monthly-preview` targets `development` at `7c335f501`.
 - The local `office-preview` build shows monthly bookkeeping from €49 throughout Germany in Vietnamese, German and English. It puts direct inquiry links and the price on the first screen, illustrates the bookkeeping and handover, and quotes shop takeovers separately.
-- The default build still presents the quote-only Berlin paperwork pilot. The [landing runbook](../../apps/landing/README.md#corely-office-service-pages) describes the preview command and release prerequisites.
+- The default build presents the quote-only Berlin paperwork pilot with `hi@corely.one`. The local monthly preview uses `ha@corely.one`. The [landing runbook](../../apps/landing/README.md#corely-office-service-pages) covers the preview and release prerequisites and the [two-server test setup](../../apps/landing/README.md#test-both-office-builds-locally).
 
 ## Verification
+
+The pilot inbox regression check failed in all three languages before the fix. Each variant now checks the email links, copyable address and structured data in all three locales.
 
 | Check                                                              | Result                                                                                                                                                                                                      |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

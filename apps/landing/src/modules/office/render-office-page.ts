@@ -26,6 +26,8 @@ export const officeMonthlyCopy: Record<OfficeLocale, MonthlyOfficeCopy> = {
   en: enMonthly,
 };
 
+type OfficePageCopy = OfficeCopy & { contactEmail: string };
+
 /** Built HTML entry for each locale, relative to the landing app root. */
 export const officeEntries: Record<OfficeLocale, string> = {
   vi: "vi/corely-office.html",
@@ -65,7 +67,7 @@ function icon(name: keyof typeof icons) {
 }
 
 function mailLink(
-  copy: OfficeCopy,
+  copy: OfficePageCopy,
   locale: OfficeLocale,
   interest: OfficeInterest,
   className: string,
@@ -73,7 +75,7 @@ function mailLink(
   placement: string
 ) {
   const suffix = className.includes("btn") ? ` ${icon("mail")}` : "";
-  return `<a class="${className}" href="${escapeHtml(officeMailto(copy, interest))}" data-office-track="office_email_click" data-office-placement="${placement}" data-office-offer="${interest}" data-office-locale="${locale}">${escapeHtml(label)}${suffix}</a>`;
+  return `<a class="${className}" href="${escapeHtml(officeMailto(copy, interest, copy.contactEmail))}" data-office-track="office_email_click" data-office-placement="${placement}" data-office-offer="${interest}" data-office-locale="${locale}">${escapeHtml(label)}${suffix}</a>`;
 }
 
 function whatsappLink(
@@ -90,7 +92,7 @@ function whatsappLink(
   return `<a${classAttribute} href="${escapeHtml(officeWhatsapp(copy, interest))}" target="_blank" rel="noopener noreferrer" data-office-track="office_whatsapp_click" data-office-placement="${placement}" data-office-offer="${interest}" data-office-locale="${locale}">${escapeHtml(label)}${suffix}</a>`;
 }
 
-function structuredData(locale: OfficeLocale, copy: OfficeCopy, preview: boolean) {
+function structuredData(locale: OfficeLocale, copy: OfficePageCopy, preview: boolean) {
   const url = officeUrl(locale);
   const serviceId = `${officeUrl(officeService.defaultLocale)}#service`;
   const graph: Record<string, unknown>[] = [
@@ -99,7 +101,7 @@ function structuredData(locale: OfficeLocale, copy: OfficeCopy, preview: boolean
       "@id": officeService.organization.id,
       name: officeService.organization.name,
       url: officeService.organization.url,
-      email: officeService.contactEmail,
+      email: copy.contactEmail,
     },
     {
       "@type": "Service",
@@ -143,7 +145,7 @@ function structuredData(locale: OfficeLocale, copy: OfficeCopy, preview: boolean
   );
 }
 
-function head(locale: OfficeLocale, copy: OfficeCopy, preview: boolean) {
+function head(locale: OfficeLocale, copy: OfficePageCopy, preview: boolean) {
   const url = officeUrl(locale);
   const image = `${officeService.origin}${officeSocialImage(locale, preview)}`;
   const title = escapeHtml(copy.meta.title);
@@ -216,7 +218,7 @@ function languageLinks(locale: OfficeLocale) {
 }
 
 function offerCard(
-  copy: OfficeCopy,
+  copy: OfficePageCopy,
   locale: OfficeLocale,
   offer: OfferCopy,
   interest: Exclude<OfficeInterest, "unsure">,
@@ -257,7 +259,7 @@ function stepsList(steps: OfficeCopy["how"]["steps"]) {
           </ol>`;
 }
 
-function pilotSections(locale: OfficeLocale, copy: OfficeCopy) {
+function pilotSections(locale: OfficeLocale, copy: OfficePageCopy) {
   const { hero, who, how, example, offer, scope, faq } = copy;
   const excerpts = [
     { label: example.ownerLabel, ...officeService.example.vi },
@@ -385,7 +387,7 @@ function pilotSections(locale: OfficeLocale, copy: OfficeCopy) {
 `;
 }
 
-function monthlySections(locale: OfficeLocale, copy: OfficeCopy, monthly: MonthlyOfficeCopy) {
+function monthlySections(locale: OfficeLocale, copy: OfficePageCopy, monthly: MonthlyOfficeCopy) {
   const { example, how, offer, faq, contact } = monthly;
   const { cash, card, expense, checked, documents } = officeService.monthlyExample;
   const amount = (value: number) => officeAmount(locale, value);
@@ -403,7 +405,7 @@ function monthlySections(locale: OfficeLocale, copy: OfficeCopy, monthly: Monthl
       </div>
       <div class="office-hero-addresses">
         ${whatsappLink(copy, locale, officeService.whatsapp.display, "hero", "office-address", "monthly")}
-        ${mailLink(copy, locale, "monthly", "office-address", officeService.contactEmail, "hero")}
+        ${mailLink(copy, locale, "monthly", "office-address", copy.contactEmail, "hero")}
       </div>
       <p class="office-note">${escapeHtml(contact.warning)}</p>
       <p class="office-terms"><strong>${escapeHtml(monthly.priceNote)}</strong> ${escapeHtml(monthly.terms)}</p>
@@ -509,9 +511,10 @@ function monthlySections(locale: OfficeLocale, copy: OfficeCopy, monthly: Monthl
   </section>`;
 }
 
-function body(locale: OfficeLocale, copy: OfficeCopy, monthly?: MonthlyOfficeCopy) {
+function body(locale: OfficeLocale, copy: OfficePageCopy, monthly?: MonthlyOfficeCopy) {
   const { contact, footer } = copy;
   const interest = monthly ? "monthly" : "unsure";
+  const email = escapeHtml(copy.contactEmail);
   return `<a class="skip-link" href="#main">${escapeHtml(copy.chrome.skipLink)}</a>
     <header class="office-header">
       <div class="wrap office-header-inner">
@@ -545,8 +548,8 @@ function body(locale: OfficeLocale, copy: OfficeCopy, monthly?: MonthlyOfficeCop
             </p>
             <p class="office-copy">
               <span>${escapeHtml(contact.copyLabel)}</span>
-              ${monthly ? mailLink(copy, locale, interest, "office-address", officeService.contactEmail, "contact-address") : `<a class="office-address" href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="contact-address" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>`}
-              <button class="office-copy-button" type="button" data-copy-email="${officeService.contactEmail}" data-copied="${escapeHtml(contact.copied)}" data-copy-failed="${escapeHtml(contact.copyFailed)}" hidden>${icon("copy")}${escapeHtml(contact.copyButton)}</button>
+              ${monthly ? mailLink(copy, locale, interest, "office-address", copy.contactEmail, "contact-address") : `<a class="office-address" href="mailto:${email}" data-office-track="office_email_click" data-office-placement="contact-address" data-office-offer="unsure" data-office-locale="${locale}">${email}</a>`}
+              <button class="office-copy-button" type="button" data-copy-email="${email}" data-copied="${escapeHtml(contact.copied)}" data-copy-failed="${escapeHtml(contact.copyFailed)}" hidden>${icon("copy")}${escapeHtml(contact.copyButton)}</button>
             </p>
             <p class="office-copy-status" role="status" aria-live="polite"></p>
             ${
@@ -582,7 +585,7 @@ function body(locale: OfficeLocale, copy: OfficeCopy, monthly?: MonthlyOfficeCop
           ${locale === "vi" ? '<a href="/vi/so-tay">Sổ tay chủ tiệm tại Đức</a>' : ""}
           <a href="/privacy">${escapeHtml(footer.privacy)}</a>
           <a href="/terms">${escapeHtml(footer.terms)}</a>
-          ${monthly ? mailLink(copy, locale, interest, "office-footer-email", officeService.contactEmail, "footer") : `<a href="mailto:${officeService.contactEmail}" data-office-track="office_email_click" data-office-placement="footer" data-office-offer="unsure" data-office-locale="${locale}">${officeService.contactEmail}</a>`}
+          ${monthly ? mailLink(copy, locale, interest, "office-footer-email", copy.contactEmail, "footer") : `<a href="mailto:${email}" data-office-track="office_email_click" data-office-placement="footer" data-office-offer="unsure" data-office-locale="${locale}">${email}</a>`}
           ${whatsappLink(copy, locale, `WhatsApp ${officeService.whatsapp.display}`, "footer", undefined, interest)}
           <p class="office-languages office-footer-languages">${languageLinks(locale)}</p>
           ${footer.legalLanguageNote ? `<p class="office-small">${escapeHtml(footer.legalLanguageNote)}</p>` : ""}
@@ -596,9 +599,10 @@ function body(locale: OfficeLocale, copy: OfficeCopy, monthly?: MonthlyOfficeCop
 export function renderOfficePage(locale: OfficeLocale, preview = false) {
   const pilot = officeCopy[locale];
   const monthly = preview ? officeMonthlyCopy[locale] : undefined;
-  const copy: OfficeCopy = monthly
+  const copy: OfficePageCopy = monthly
     ? {
         ...pilot,
+        contactEmail: officeService.previewContactEmail,
         meta: monthly.meta,
         hero: { ...pilot.hero, lead: monthly.lead },
         contact: {
@@ -612,7 +616,7 @@ export function renderOfficePage(locale: OfficeLocale, preview = false) {
         },
         footer: { ...pilot.footer, about: monthly.footer },
       }
-    : pilot;
+    : { ...pilot, contactEmail: officeService.contactEmail };
   return `<!doctype html>
 <html lang="${locale}">
   <head>

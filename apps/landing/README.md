@@ -33,7 +33,7 @@ The URL decides the page language; a saved homepage language is ignored. All thr
 - `src/modules/office/render-office-page.ts` renders metadata, reciprocal `hreflang` alternates, JSON-LD (`Organization`, `Service`, `WebPage`) and the page body. `office.ts` only adds the copy-address button and analytics.
 - Share images are `assets/public/office/corely-office-{vi,de,en}.png` (1200 × 630), served at `/office/…`. Regenerate them after hero copy changes with `pnpm --filter @corely/landing exec tsx scripts/render-office-share-images.ts`.
 
-**Contact mode.** `contactMode: "direct"` is the launch variant without a form: a mail link with a non-sensitive message per interest, a copyable address, and a WhatsApp link (`officeService.whatsapp`, +49 1512 1751791) that opens `wa.me` with a short localized, non-sensitive prefilled message. The page never shows a form or claims a request was received. Enable a form only after the destination, recipients, retention and abuse protection are approved and a synthetic submission has been verified; the homepage `#brief-form` stays a local download.
+**Contact mode.** `contactMode: "direct"` is the launch variant without a form: a mail link with a non-sensitive message per interest, a copyable address, and a WhatsApp link (`officeService.whatsapp`, +49 1512 1751791) that opens `wa.me` with a short localized, non-sensitive prefilled message. The default paperwork pilot uses `hi@corely.one`. The local monthly preview uses `ha@corely.one`. The page never shows a form or claims a request was received. Enable a form only after the destination, recipients, retention and abuse protection are approved and a synthetic submission has been verified; the homepage `#brief-form` stays a local download.
 
 **Monthly bookkeeping preview.** From the repository root, build and serve the Germany-wide offer in Vietnamese, German and English:
 
@@ -49,7 +49,31 @@ Before publishing the monthly offer, verify the responsible provider’s authori
 
 **Analytics.** Optional Office measurement requires visitor consent and an explicitly approved EU project. See the [PostHog owner checklist and review procedure](docs/office-posthog.md) for the event contract, local testing and dashboard setup.
 
-**Preview checks.** Build, serve with `vite preview` and run `tests/landing-corely-office.spec.ts` from `apps/e2e` with `BASE_URL` pointing at the preview. On the deployed preview also confirm direct loads and refreshes of the three clean URLs, one-hop redirects of the trailing-slash and `.html` variants, the share-image responses and the Vietnamese Facebook link preview.
+### Test both Office builds locally
+
+Leave the monthly preview running on port 4181. In a second terminal at the repository root, build and serve the default pilot on port 4182.
+
+```sh
+pnpm --filter @corely/landing build
+pnpm --filter @corely/landing preview --host 127.0.0.1 --port 4182 --strictPort
+```
+
+In a third terminal at the repository root, point `BASE_URL` at the default pilot and `OFFICE_PREVIEW_URL` at the monthly preview. The suite skips the monthly checks when `OFFICE_PREVIEW_URL` is unset.
+
+```sh
+BASE_URL=http://127.0.0.1:4182 OFFICE_PREVIEW_URL=http://127.0.0.1:4181 \
+  pnpm --filter @corely/e2e exec playwright test --config playwright.landing.config.ts tests/landing-corely-office.spec.ts
+```
+
+In PowerShell, set the two URLs before running the suite.
+
+```powershell
+$env:BASE_URL = 'http://127.0.0.1:4182'
+$env:OFFICE_PREVIEW_URL = 'http://127.0.0.1:4181'
+pnpm --filter @corely/e2e exec playwright test --config playwright.landing.config.ts tests/landing-corely-office.spec.ts
+```
+
+On a deployed preview, also confirm direct loads and refreshes of the three clean URLs, one-hop redirects of the trailing-slash and `.html` variants, share-image responses and the Vietnamese Facebook link preview.
 
 **Release and rollback.** Release with the landing release procedure after the copy, contact address, privacy/provider details and any prices are approved. Verify production separately; a merge is not a deployment. To roll back, revert the ticket commit, or remove the three Vercel rewrites and the homepage links to hide the pages.
 
