@@ -425,6 +425,12 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
       .expect(201);
     return {
       contacts,
+      cancel: () =>
+        t.api
+          .post(path + "/cancel")
+          .set(owner.auth)
+          .send({ idempotencyKey: label })
+          .expect(201),
       getBatch: async () =>
         CrmMailBatchSchema.parse((await t.api.get(path).set(owner.auth).expect(200)).body),
       dispatch: () =>
@@ -510,6 +516,49 @@ describe("CRM segments, email permission and batch email (PostgreSQL)", () => {
       expect(await batch.getBatch()).toMatchObject({
         status: "COMPLETED",
         counts: { sent: 1, [skippedCount]: 1 },
+      });
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("stops a claimed slice when the batch is canceled during the first provider call", async () => {
+    const batch = await approveBatchForTwoContacts("mid-slice-cancel", 2);
+    const send = vi.fn<EmailSendPort["send"]>(async () => {
+      await batch.cancel();
+      return { providerMessageId: "pm-before-cancel" };
+    });
+    const spies = senders().map((port) => vi.spyOn(port, "send").mockImplementation(send));
+    try {
+      await expect(batch.dispatch()).resolves.toEqual({ sent: 1 });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await batch.getBatch()).toMatchObject({
+        status: "CANCELED",
+        counts: { sent: 1, canceled: 1, pending: 0 },
+      });
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("skips a previously approved address after the contact's primary email changes", async () => {
+    const batch = await approveBatchForTwoContacts("changed-address", 2);
+    const [oldAddress, partyId] = [...batch.contacts][0];
+    await t.api
+      .patch("/crm/identities/" + partyId)
+      .set(owner.auth)
+      .send({ email: "replacement@example.test" })
+      .expect(200);
+    const send = vi.fn<EmailSendPort["send"]>(async () => ({ providerMessageId: "pm-current" }));
+    const spies = senders().map((port) => vi.spyOn(port, "send").mockImplementation(send));
+    try {
+      await expect(batch.dispatch()).resolves.toEqual({ sent: 1 });
+      expect(send.mock.calls.map(([message]) => message.to[0])).toEqual(
+        [...batch.contacts.keys()].filter((email) => email !== oldAddress)
+      );
+      expect(await batch.getBatch()).toMatchObject({
+        status: "COMPLETED",
+        counts: { sent: 1, skippedNotPermitted: 1 },
       });
     } finally {
       spies.forEach((spy) => spy.mockRestore());

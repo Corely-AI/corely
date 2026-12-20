@@ -432,6 +432,10 @@ export class MailBatchService {
   private async halt(scope: MailBatchScope, batch: StoredMailBatch, reason: string) {
     await this.uow.withinTransaction(async (tx) => {
       await this.batches.lock(scope, batch.id, tx);
+      const current = await this.find(scope, batch.id, tx);
+      if (current.status !== "APPROVED" && current.status !== "SENDING") {
+        return;
+      }
       const canceled = await this.batches.cancelPending(scope, batch.id, tx);
       await this.batches.update(
         scope,
@@ -565,15 +569,26 @@ export class MailBatchService {
     mailbox: Awaited<ReturnType<MailBatchService["mailbox"]>>,
     policy: Awaited<ReturnType<MailboxPolicyService["assert"]>>,
     recipient: StoredMailBatchRecipient
-  ): Promise<CrmMailBatchRecipientStatus> {
+  ): Promise<CrmMailBatchRecipientStatus | null> {
     const settle = async (status: CrmMailBatchRecipientStatus, extra: object = {}) => {
-      await this.batches.updateRecipient(
-        scope,
-        recipient.id,
-        { status, leaseUntil: null, ...extra },
-        ["SENDING"]
-      );
-      return status;
+      return this.uow.withinTransaction(async (tx) => {
+        await this.batches.lock(scope, batch.id, tx);
+        const current = await this.batches.findRecipient(scope, recipient.id, tx);
+        if (current?.status !== "SENDING" || current.attempts !== recipient.attempts) {
+          return null;
+        }
+        const currentBatch = await this.find(scope, batch.id, tx);
+        const finalStatus =
+          status === "PENDING" && currentBatch.status === "CANCELED" ? "CANCELED" : status;
+        await this.batches.updateRecipient(
+          scope,
+          recipient.id,
+          { status: finalStatus, leaseUntil: null, ...extra },
+          ["SENDING"],
+          tx
+        );
+        return finalStatus;
+      });
     };
     if (!recipient.email) {
       return settle("SKIPPED_NO_EMAIL");
@@ -581,6 +596,10 @@ export class MailBatchService {
     const contact = await this.audience.contactMergeData(scope.tenantId, recipient.partyId);
     if (!contact) {
       return settle("FAILED");
+    }
+    const address = recipient.email.toLowerCase();
+    if (contact.email?.toLowerCase() !== address) {
+      return settle(contact.email ? "SKIPPED_NOT_PERMITTED" : "SKIPPED_NO_EMAIL");
     }
     const target = { ...scope, email: recipient.email, recipientId: recipient.id };
     const unsubscribeUrl = this.links.url(target);
@@ -598,12 +617,27 @@ export class MailBatchService {
       this.audience.suppressedAmong(scope, [recipient.email]),
       this.audience.basesFor(scope.tenantId, [recipient.partyId]),
     ]);
-    const address = recipient.email.toLowerCase();
     if (suppressed.has(address) || policy.blockedRecipients.includes(address)) {
       return settle("SKIPPED_SUPPRESSED");
     }
     if ((bases.get(recipient.partyId) ?? "NONE") === "NONE") {
       return settle("SKIPPED_NOT_PERMITTED");
+    }
+    // A previous provider call in this slice may have outlasted the lease or a cancellation.
+    const [currentBatch, currentRecipient] = await Promise.all([
+      this.find(scope, batch.id),
+      this.batches.findRecipient(scope, recipient.id),
+    ]);
+    if (currentBatch.status === "CANCELED") {
+      return settle("CANCELED");
+    }
+    if (
+      currentRecipient?.status !== "SENDING" ||
+      currentRecipient.attempts !== recipient.attempts ||
+      !currentRecipient.leaseUntil ||
+      currentRecipient.leaseUntil <= this.clock.now()
+    ) {
+      return null;
     }
     try {
       const result = await this.sender.send({
