@@ -1,5 +1,6 @@
 import { Catch, HttpException, type ExceptionFilter, type ArgumentsHost } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { CliAgentOperationError } from "../../application/services/cli-agent-operations";
 
 @Catch()
 export class SsoExceptionFilter implements ExceptionFilter {
@@ -27,7 +28,9 @@ export class SsoExceptionFilter implements ExceptionFilter {
       res.set("Retry-After", "300");
     }
     if (req.accepts(["html", "json"]) === "json") {
-      res.status(status).json({ message });
+      res.status(status).json({
+        message: exception instanceof CliAgentOperationError ? exception.message : message,
+      });
     } else {
       res.set(
         "Content-Security-Policy",

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import type { DraftCashBookkeepingEntry } from "@corely/contracts";
+import type { DraftCashBookkeepingEntry, ListLedgerAccountsOutput } from "@corely/contracts";
 import { isOk, type TransactionContext } from "@corely/kernel";
 import { hasPermission } from "../../../../shared/permissions/effective-permissions";
 import { GetWorkspacePermissionsUseCase } from "../../../identity/public";
@@ -87,14 +87,20 @@ export class CashBookkeepingLedger {
 
   async accounts(actor: Actor, tx: TransactionContext) {
     const context = await this.authorize(actor, tx, false);
-    const result = await this.accounting.listLedgerAccounts.execute(
-      { isActive: true, limit: 500 },
-      context
-    );
-    if (!isOk(result)) {
-      throw result.error;
-    }
-    return result.value.accounts
+    const accounts: ListLedgerAccountsOutput["accounts"] = [];
+    let cursor: string | undefined;
+    do {
+      const result = await this.accounting.listLedgerAccounts.execute(
+        { isActive: true, limit: 500, cursor },
+        context
+      );
+      if (!isOk(result)) {
+        throw result.error;
+      }
+      accounts.push(...result.value.accounts);
+      cursor = result.value.nextCursor ?? undefined;
+    } while (cursor);
+    return accounts
       .filter(({ type }) => type === "Income" || type === "Expense")
       .map(({ id, code, name, type }) => ({ id, code, name, type }));
   }

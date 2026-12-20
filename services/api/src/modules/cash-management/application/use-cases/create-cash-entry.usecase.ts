@@ -159,28 +159,6 @@ export class CreateCashEntryUseCase extends BaseUseCase<
       );
     }
 
-    const dayClose = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      normalized.dayKey,
-      ctx.transaction
-    );
-
-    if (dayClose && isClosedStatus(dayClose.status) && !canPostIntoClosedDay(normalized.type)) {
-      throw new ConflictError(
-        `Day ${normalized.dayKey} is already closed`,
-        {
-          dayKey: normalized.dayKey,
-          dayCloseId: dayClose.id,
-          closedAt: dayClose.lockedAt?.toISOString() ?? dayClose.submittedAt?.toISOString() ?? null,
-          currentBalanceCents: register.currentBalanceCents,
-          correctionEndpoint: `/cash-registers/${register.id}/closed-days/${normalized.dayKey}/corrections`,
-        },
-        "CashManagement:DayAlreadyClosed"
-      );
-    }
-
     let taxSnapshot: CashEntryTaxSnapshot;
     try {
       taxSnapshot = await resolveCashEntryTax({
@@ -215,54 +193,86 @@ export class CreateCashEntryUseCase extends BaseUseCase<
       );
     }
 
-    if (input.dailyZReport) {
-      const existingDailyZReport = await this.entryRepo.findActiveDailyZReport(
-        tenantId,
-        workspaceId,
-        register.id,
-        normalized.dayKey
-      );
-      if (existingDailyZReport) {
-        throw new ConflictError(
-          `A daily Z report has already been recorded for ${normalized.dayKey}`,
-          { existingEntry: toEntryDto(existingDailyZReport) },
-          "CashManagement:DailyZReportAlreadyExists"
-        );
-      }
-    }
-
-    const existingDuplicate = await this.entryRepo.findActivePossibleDuplicate(
-      tenantId,
-      workspaceId,
-      {
-        registerId: register.id,
-        dayKey: normalized.dayKey,
-        type: normalized.type,
-        direction: normalized.direction,
-        amountCents: normalized.amountCents,
-        source: normalized.source,
-      }
-    );
-    if (existingDuplicate && !input.allowPossibleDuplicate) {
-      throw new ConflictError(
-        "A possible duplicate cash entry already exists",
-        { existingEntry: toEntryDto(existingDuplicate) },
-        "CashManagement:PossibleDuplicate"
-      );
-    }
-
     let entry;
     try {
       const write = async (tx: TransactionContext) => {
-        const entryNo = await this.entryRepo.nextEntryNo(tenantId, workspaceId, register.id, tx);
         const current = await this.registerRepo.findRegisterById(
           tenantId,
           workspaceId,
           register.id,
-          tx
+          tx,
+          { lockForWrite: true }
         );
         if (!current) {
           throw new NotFoundError("Cash register not found");
+        }
+        if (input.idempotencyKey) {
+          const previous = await this.entryRepo.findEntryByIdempotencyKey(
+            tenantId,
+            workspaceId,
+            input.idempotencyKey,
+            tx
+          );
+          if (previous) {
+            return previous;
+          }
+        }
+        const dayClose = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
+          tenantId,
+          workspaceId,
+          register.id,
+          normalized.dayKey,
+          tx
+        );
+        if (dayClose && isClosedStatus(dayClose.status) && !canPostIntoClosedDay(normalized.type)) {
+          throw new ConflictError(
+            `Day ${normalized.dayKey} is already closed`,
+            {
+              dayKey: normalized.dayKey,
+              dayCloseId: dayClose.id,
+              closedAt:
+                dayClose.lockedAt?.toISOString() ?? dayClose.submittedAt?.toISOString() ?? null,
+              currentBalanceCents: current.currentBalanceCents,
+              correctionEndpoint: `/cash-registers/${register.id}/closed-days/${normalized.dayKey}/corrections`,
+            },
+            "CashManagement:DayAlreadyClosed"
+          );
+        }
+        if (input.dailyZReport) {
+          const existing = await this.entryRepo.findActiveDailyZReport(
+            tenantId,
+            workspaceId,
+            register.id,
+            normalized.dayKey,
+            tx
+          );
+          if (existing) {
+            throw new ConflictError(
+              `A daily Z report has already been recorded for ${normalized.dayKey}`,
+              { existingEntry: toEntryDto(existing) },
+              "CashManagement:DailyZReportAlreadyExists"
+            );
+          }
+        }
+        const existingDuplicate = await this.entryRepo.findActivePossibleDuplicate(
+          tenantId,
+          workspaceId,
+          {
+            registerId: register.id,
+            dayKey: normalized.dayKey,
+            type: normalized.type,
+            direction: normalized.direction,
+            amountCents: normalized.amountCents,
+            source: normalized.source,
+          },
+          tx
+        );
+        if (existingDuplicate && !input.allowPossibleDuplicate) {
+          throw new ConflictError(
+            "A possible duplicate cash entry already exists",
+            { existingEntry: toEntryDto(existingDuplicate) },
+            "CashManagement:PossibleDuplicate"
+          );
         }
         const nextBalance = CashBalanceCalculator.applyDelta(current.currentBalanceCents, {
           direction: normalized.direction,
@@ -280,6 +290,7 @@ export class CreateCashEntryUseCase extends BaseUseCase<
           );
         }
 
+        const entryNo = await this.entryRepo.nextEntryNo(tenantId, workspaceId, register.id, tx);
         const created = await this.entryRepo.createEntry(
           {
             tenantId,
@@ -342,6 +353,7 @@ export class CreateCashEntryUseCase extends BaseUseCase<
               entryType: created.type,
               source: created.source,
               entryNo: created.entryNo,
+              ...(existingDuplicate && { acknowledgedDuplicateEntryId: existingDuplicate.id }),
             },
           },
           tx

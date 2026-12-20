@@ -90,7 +90,15 @@ test("a signed-in requester submits cash bookkeeping and a human approves the ca
               ? null
               : request;
           const filter = url.searchParams.get("status");
-          const queueStatus: OperationalRequestQueueStatus | undefined = current?.status;
+          const applicationStatus = current?.application?.status;
+          const queueStatus: OperationalRequestQueueStatus | undefined =
+            applicationStatus === "APPLIED"
+              ? "APPLIED"
+              : applicationStatus === "PENDING"
+                ? "PENDING_APPLICATION"
+                : applicationStatus === "FAILED"
+                  ? "FAILED_APPLICATION"
+                  : current?.status;
           const item =
             current && (!filter || filter === queueStatus)
               ? [
@@ -164,6 +172,12 @@ test("a signed-in requester submits cash bookkeeping and a human approves the ca
             decision: "APPROVE",
             cashDraftId: cashDraft.draftId,
           });
+          if (sent.postDataJSON().allowPossibleDuplicate !== true) {
+            return route.fulfill({
+              status: 409,
+              json: { code: "CashManagement:PossibleDuplicate" },
+            });
+          }
           request = {
             ...request,
             version: 3,
@@ -283,6 +297,15 @@ test("a signed-in requester submits cash bookkeeping and a human approves the ca
       animations: "disabled",
     });
     await confirmation.getByRole("button", { name: "Approve request" }).click();
+    await expect(reviewer.getByRole("alert")).toContainText("A similar cash entry already exists");
+    await approveButton.click();
+    await expect(confirmation.getByRole("button", { name: "Approve request" })).toBeDisabled();
+    await confirmation.getByRole("checkbox", { name: /separate cash movement/ }).check();
+    await reviewer.screenshot({
+      path: testInfo.outputPath("desktop-cash-duplicate-approval.png"),
+      animations: "disabled",
+    });
+    await confirmation.getByRole("button", { name: "Approve request" }).click();
     await expect(reviewer.getByText("Approved", { exact: true }).first()).toBeVisible();
     await expect(
       reviewer.getByRole("link", { name: "View the Accounting posting" })
@@ -292,8 +315,8 @@ test("a signed-in requester submits cash bookkeeping and a human approves the ca
     await expect(reviewer.getByRole("option", { name: "All statuses (0)" })).toHaveCount(1);
 
     await requester.getByRole("link", { name: "Back to requests" }).click();
-    await expect(requester.getByRole("option", { name: "Approved (1)" })).toHaveCount(1);
-    await expect(requester.getByRole("list", { name: "My requests" })).toContainText("Approved");
+    await expect(requester.getByRole("option", { name: "Applied (1)" })).toHaveCount(1);
+    await expect(requester.getByRole("list", { name: "My requests" })).toContainText("Applied");
     await expect(requester.getByText(privateText)).toHaveCount(0);
 
     await reviewer.setViewportSize({ width: 390, height: 844 });

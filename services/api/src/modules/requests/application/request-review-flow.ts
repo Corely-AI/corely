@@ -88,7 +88,14 @@ export class RequestReviewFlow {
           if (!cash) {
             throw new ServiceUnavailableException("Cash Management is unavailable");
           }
-          const cashDraft = await cash.approve(initial.scope, record, input.cashDraftId, ctx, tx);
+          const cashDraft = await cash.approve(
+            initial.scope,
+            record,
+            input.cashDraftId,
+            input.allowPossibleDuplicate === true,
+            ctx,
+            tx
+          );
           return {
             record: { ...next, cashDraft, application: { status: "APPLIED", at: next.updatedAt } },
             kinds: ["decide", "apply"],

@@ -1,6 +1,7 @@
 import {
   OperationalRequestDraftSchema,
   OperationalRequestKindSchema,
+  OperationalRequestRoutingMissingCode,
   SubmitOperationalRequestDraftSchema,
   type OperationalRequest,
 } from "@corely/contracts";
@@ -37,7 +38,7 @@ import {
 import {
   fileToBase64,
   isAcceptedAttachment,
-  isRoutingError,
+  hasRequestErrorCode,
   publishedProcedureId,
 } from "./request-form-support";
 import { formatDate, statusLabel, statusOf, type RequestsCopy } from "./requests-copy";
@@ -66,6 +67,7 @@ export function RequestForm({
   const [notice, setNotice] = useState("");
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
   const [stale, setStale] = useState(false);
+  const [cashDuplicate, setCashDuplicate] = useState(false);
   const [procedureLink, setProcedureLink] = useState("");
   const keys = useRef(new Map<string, string>());
   const mounted = useRef(false);
@@ -121,6 +123,7 @@ export function RequestForm({
     }
     setSaved(next);
     setStale(false);
+    setCashDuplicate(false);
     void client.invalidateQueries({ queryKey: ["operational-requests", ...scope, "list"] });
   }
 
@@ -138,7 +141,9 @@ export function RequestForm({
       if (!mounted.current) {
         return;
       }
-      if (isRoutingError(failure)) {
+      if (hasRequestErrorCode(failure, "CashManagement:PossibleDuplicate")) {
+        setCashDuplicate(true);
+      } else if (hasRequestErrorCode(failure, OperationalRequestRoutingMissingCode)) {
         setError(copy.routingMissing);
       } else if (statusOf(failure) === 409) {
         setStale(true);
@@ -391,12 +396,29 @@ export function RequestForm({
           copy={copy}
           locale={locale}
           pending={pending || stale}
-          decide={(decision, note, cashDraftId) =>
+          cashDuplicate={cashDuplicate}
+          decide={(decision, note, cashDraftId, allowPossibleDuplicate) =>
             void run(async () => {
               const result = await withKey(
-                JSON.stringify(["decide", saved.id, saved.version, decision, note, cashDraftId]),
+                JSON.stringify([
+                  "decide",
+                  saved.id,
+                  saved.version,
+                  decision,
+                  note,
+                  cashDraftId,
+                  allowPossibleDuplicate,
+                ]),
                 (key) =>
-                  requestsApi.decide(saved.id, saved.version, decision, note, key, cashDraftId)
+                  requestsApi.decide(
+                    saved.id,
+                    saved.version,
+                    decision,
+                    note,
+                    key,
+                    cashDraftId,
+                    allowPossibleDuplicate
+                  )
               );
               accept(result);
             })

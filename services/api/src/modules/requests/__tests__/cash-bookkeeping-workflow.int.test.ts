@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   cashBookkeepingOperations,
+  CashManagementProductKey,
   GERMAN_ACCOUNTING_PROFILE_VERSION,
   OperationalRequestSchema,
   type DraftCashBookkeepingEntry,
@@ -9,11 +10,13 @@ import { PrismaExtKvAdapter } from "@corely/data";
 import { Test } from "@nestjs/testing";
 import { json } from "express";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { runAgentCommand } from "../../../../../../apps/cli/src/agent-commands";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { CashEntryCreatedHandler } from "../../accounting/public";
+import { BILLING_ACCESS_PORT, type BillingAccessPort } from "../../billing/public";
+import { PrismaCashRepository } from "../../cash-management/infrastructure/adapters/prisma-cash-repository.adapter";
 import { SSO_CRYPTO } from "../../identity/application/ports/sso-crypto.port";
 import { SsoRegistrationService } from "../../identity/application/services/sso-registration.service";
 import { SsoService } from "../../identity/application/services/sso.service";
@@ -93,6 +96,7 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
             "requests.routing.manage",
             "cash.read",
             "cash.write",
+            "cash.close",
             "accounting.ledger.read",
             "accounting.ledger.manage",
             "accounting.ledger.post",
@@ -166,6 +170,14 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
       const expense = await prisma.ledgerAccount.findFirstOrThrow({
         where: { tenantId, systemAccountKey: "OperatingExpense" },
       });
+      await prisma.ledgerAccount.createMany({
+        data: Array.from({ length: 501 }, (_, index) => ({
+          tenantId,
+          code: `TEST-${String(index).padStart(3, "0")}`,
+          name: "Synthetic expense",
+          type: "Expense",
+        })),
+      });
       await http
         .post("/operational-requests/routing/CASH_BOOKKEEPING")
         .set(reviewerHeaders)
@@ -179,27 +191,30 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
         details: "Paid EUR 25.00 in cash for shop supplies.",
       };
       await http.post("/operational-requests").set(key()).send(input).expect(401);
-      const saved = OperationalRequestSchema.parse(
-        (
-          await http
-            .post("/operational-requests")
-            .set(requesterHeaders)
-            .set(key())
-            .send(input)
-            .expect(201)
-        ).body
-      );
-      const path = `/operational-requests/${saved.id}`;
-      const submitted = OperationalRequestSchema.parse(
-        (
-          await http
-            .post(`${path}/submit`)
-            .set(requesterHeaders)
-            .set(key())
-            .send({ version: saved.version })
-            .expect(201)
-        ).body
-      );
+      const submit = async (draft: typeof input) => {
+        const saved = OperationalRequestSchema.parse(
+          (
+            await http
+              .post("/operational-requests")
+              .set(requesterHeaders)
+              .set(key())
+              .send(draft)
+              .expect(201)
+          ).body
+        );
+        return OperationalRequestSchema.parse(
+          (
+            await http
+              .post(`/operational-requests/${saved.id}/submit`)
+              .set(requesterHeaders)
+              .set(key())
+              .send({ version: saved.version })
+              .expect(201)
+          ).body
+        );
+      };
+      const submitted = await submit(input);
+      const path = `/operational-requests/${submitted.id}`;
       expect(submitted.status).toBe("SUBMITTED");
       await http
         .post(`${path}/decision`)
@@ -239,13 +254,17 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
               "x-corely-sso-origin": ssoTestOrigins.login,
               "x-corely-sso-proxy-key": ssoTestProxyKey,
               Authorization: `Bearer ${call.accessToken}`,
+              Accept: "application/json",
             });
             if (call.body) req.send(call.body);
             const response = await req;
             if (response.status >= 400) {
-              throw Object.assign(new Error(`CLI API returned ${response.status}`), {
-                status: response.status,
-              });
+              throw Object.assign(
+                new Error(response.body.message ?? `CLI API returned ${response.status}`),
+                {
+                  status: response.status,
+                }
+              );
             }
             return response.body;
           },
@@ -288,10 +307,14 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
           version: submitted.version,
         },
         registers: [{ id: register.id, name: register.name }],
+        counterAccounts: expect.arrayContaining([expect.objectContaining({ code: "TEST-500" })]),
       });
       await expect(
         run(cashBookkeepingOperations.draft, { ...proposal, requestVersion: submitted.version + 1 })
-      ).rejects.toMatchObject({ status: 409 });
+      ).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining("request has changed"),
+      });
       const [first, retry] = await Promise.all([
         run(cashBookkeepingOperations.draft, proposal),
         run(cashBookkeepingOperations.draft, proposal),
@@ -300,7 +323,10 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
       const { draftId } = z.object({ draftId: z.string() }).parse(first);
       await expect(
         run(cashBookkeepingOperations.draft, { ...proposal, amountCents: 2600 })
-      ).rejects.toMatchObject({ status: 409 });
+      ).rejects.toMatchObject({
+        status: 409,
+        message: "A different cash draft already exists for this request.",
+      });
       expect(await prisma.cashEntryConfirmation.count({ where: scope })).toBe(1);
       expect(await prisma.cashEntry.count({ where: scope })).toBe(0);
       expect(await prisma.journalEntry.count({ where: { tenantId } })).toBe(0);
@@ -379,8 +405,9 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
             ledgerAccountId: expense.id,
             direction: "Debit",
             amountCents: 2500,
+            currency: "EUR",
           }),
-          expect.objectContaining({ direction: "Credit", amountCents: 2500 }),
+          expect.objectContaining({ direction: "Credit", amountCents: 2500, currency: "EUR" }),
         ]),
       });
       await http
@@ -404,6 +431,90 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("request to Kassenbuch", () 
           })),
         })
         .expect(403);
+
+      const prepareNext = async (subject: string, amountCents: number) => {
+        const next = await submit({ ...input, subject });
+        const prepared = z.object({ draftId: z.string() }).parse(
+          await run(cashBookkeepingOperations.draft, {
+            ...proposal,
+            requestId: next.id,
+            requestVersion: next.version,
+            description: subject,
+            amountCents,
+          })
+        );
+        return {
+          id: next.id,
+          approve: (allowPossibleDuplicate = false) =>
+            http
+              .post(`/operational-requests/${next.id}/decision`)
+              .set(reviewerHeaders)
+              .set(key())
+              .send({
+                version: next.version,
+                decision: "APPROVE",
+                cashDraftId: prepared.draftId,
+                allowPossibleDuplicate,
+              }),
+        };
+      };
+      const matching = await prepareNext("Separate cash expense", 2500);
+      const duplicate = await matching.approve().expect(409);
+      expect(duplicate.body.code).toBe("CashManagement:PossibleDuplicate");
+      await matching.approve(true).expect(201);
+      await matching.approve(true).expect(409);
+      expect(await prisma.cashEntry.count({ where: { ...scope, referenceId: matching.id } })).toBe(
+        1
+      );
+      expect(await prisma.journalEntry.count({ where: { tenantId, sourceRef: matching.id } })).toBe(
+        1
+      );
+
+      await app
+        .get<BillingAccessPort>(BILLING_ACCESS_PORT)
+        .setPlanForTenant(tenantId, CashManagementProductKey, "starter-monthly");
+      const duringClose = await prepareNext("Expense awaiting approval during close", 375);
+      const cashRepo = app.get(PrismaCashRepository);
+      const findRegister = cashRepo.findRegisterById.bind(cashRepo);
+      const beforeApprovalLock = Promise.withResolvers<void>();
+      const resumeApproval = Promise.withResolvers<void>();
+      let paused = false;
+      // Pause approval just before its write lock so the actual close can commit first.
+      const gate = vi.spyOn(cashRepo, "findRegisterById").mockImplementation(async (...args) => {
+        if (args[4]?.lockForWrite && !paused) {
+          paused = true;
+          beforeApprovalLock.resolve();
+          await resumeApproval.promise;
+        }
+        return findRegister(...args);
+      });
+      const racingApproval = duringClose.approve().then((response) => response);
+      try {
+        await Promise.race([
+          beforeApprovalLock.promise,
+          racingApproval.then(() => {
+            throw new Error("Approval completed before acquiring its register lock");
+          }),
+        ]);
+        await http
+          .post(`/cash-registers/${register.id}/day-closes/${businessDate}/submit`)
+          .set(reviewerHeaders)
+          .set(key())
+          .send({ mode: "SKIPPED" })
+          .expect(201);
+      } finally {
+        resumeApproval.resolve();
+        gate.mockRestore();
+      }
+      const afterClose = await racingApproval;
+      expect(afterClose.status).toBe(409);
+      expect(afterClose.body.code).toBe("CashManagement:DayAlreadyClosed");
+      expect(
+        await prisma.cashEntry.count({ where: { ...scope, referenceId: duringClose.id } })
+      ).toBe(0);
+      expect(
+        await prisma.journalEntry.count({ where: { tenantId, sourceRef: duringClose.id } })
+      ).toBe(0);
     } finally {
       await app.close();
       await prisma.onModuleDestroy();

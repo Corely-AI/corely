@@ -350,10 +350,12 @@ obsolete local entries under Corely CLI Agent using the OS credential store.
 
 Enable Requests, People, Cash Management and Accounting in the test tenant.
 Use a workspace with a EUR cash register and a configured German EUR ledger.
-The signed-in requester needs an active staff profile and permission to submit.
-Route the Cash bookkeeping template to a different person with Requests review
-permission. The delegator needs workspace management, cash read and write, and
-Accounting read permissions. The human reviewer also needs Accounting post permission.
+The signed-in requester needs an active staff profile, `requests.read` and
+`requests.own.submit`. Route the Cash bookkeeping template to a different person
+with `requests.read` and `requests.review`. To delegate, that reviewer needs
+workspace management, `cash.read`, `cash.write` and `accounting.ledger.read`.
+To approve, the reviewer needs those Requests, Cash Management and Accounting
+permissions plus `accounting.ledger.post`.
 
 Prepare a dedicated agent as above and grant only `bookkeeping.request.read`
 and `bookkeeping.cash-entry.draft`. The agent supplies the submitted request ID
@@ -372,14 +374,18 @@ corely operations run bookkeeping.cash-entry.draft --tenant <tenant-id> --worksp
 `counterAccountId` and `taxMode`. This workflow supports `EXPENSE_CASH` using an
 Expense offset account and `SALE_CASH` using an Income offset account, both
 with `taxMode: "NONE"` for movements without a separate VAT posting. Amounts
-are integers in euro cents. Resending the same proposal returns the current
-draft. To replace it before it expires after one hour, return and resubmit the
-request so it has a new version.
+are integers in euro cents. Resending the same proposal returns the pending draft
+while the request is still submitted at the same version and the draft is valid.
+Drafts expire after one hour. Return and resubmit the request to replace a valid
+draft. After the request changes, open it in Requests to see its current status.
+Once approved, open **View the Accounting posting** on the request.
 
 Give the returned review path to the assigned reviewer. They sign in to the
 same workspace, check the cash draft in Requests, and approve it. Approval
 records the cash movement and posts one linked Accounting journal in the same
 transaction. The approved request links to that posting.
+When Cash Management flags a possible duplicate, the reviewer checks the
+register and acknowledges a separate cash movement before approving again.
 
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI

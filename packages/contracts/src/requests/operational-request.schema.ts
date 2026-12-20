@@ -156,6 +156,7 @@ export const OperationalRequestDecisionSchema = z.enum(["APPROVE", "REJECT", "RE
 export const DecideOperationalRequestSchema = OperationalRequestVersionSchema.extend({
   decision: OperationalRequestDecisionSchema,
   cashDraftId: z.string().min(1).optional(),
+  allowPossibleDuplicate: z.boolean().optional(),
   note: z.string().trim().max(500).nullable().default(null),
 }).superRefine(({ decision, note }, ctx) => {
   if (decision !== "APPROVE" && !note) {

@@ -36,6 +36,7 @@ export function RequestReview({
   copy,
   locale,
   pending,
+  cashDuplicate = false,
   decide,
   apply,
 }: {
@@ -43,7 +44,13 @@ export function RequestReview({
   copy: RequestsCopy;
   locale: string;
   pending: boolean;
-  decide: (decision: OperationalRequestDecision, note: string | null, cashDraftId?: string) => void;
+  cashDuplicate?: boolean;
+  decide: (
+    decision: OperationalRequestDecision,
+    note: string | null,
+    cashDraftId?: string,
+    allowPossibleDuplicate?: boolean
+  ) => void;
   /** `null` for shift claims and swaps, which Shifts applies without a time zone. */
   apply: (timezone: string | null) => void;
 }) {
@@ -51,12 +58,15 @@ export function RequestReview({
   const [timezone, setTimezone] = useState("");
   const [invalid, setInvalid] = useState("");
   const [confirm, setConfirm] = useState<ReviewConfirmation | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
   const application = request.application;
   const opener = useRef<HTMLButtonElement | null>(null);
   const reviewSection = useRef<HTMLDivElement>(null);
   const shiftKind = isShiftRequestKind(request.kind);
   const cashKind = request.kind === "CASH_BOOKKEEPING";
   const cash = request.cashBookkeeping;
+  const confirmDuplicate =
+    cashDuplicate && confirm?.kind === "decision" && Boolean(confirm.cashDraftId);
 
   function review(decision: OperationalRequestDecision, trigger: HTMLButtonElement) {
     const input = DecideOperationalRequestSchema.safeParse({
@@ -69,6 +79,7 @@ export function RequestReview({
       return;
     }
     setInvalid("");
+    setAcknowledged(false);
     opener.current = trigger;
     setConfirm({
       kind: "decision",
@@ -225,6 +236,7 @@ export function RequestReview({
             {request.actions.canDecide ? (
               <>
                 <h2 className="text-lg font-semibold">{copy.decisionTitle}</h2>
+                {cashDuplicate && <p role="alert">{copy.cashDuplicateWarning}</p>}
                 {cashKind && !cash && <p role="status">{copy.cashDraftMissing}</p>}
                 <div className="space-y-2">
                   <Label htmlFor="reviewer-note">{copy.reviewerNote}</Label>
@@ -319,9 +331,20 @@ export function RequestReview({
             <AlertDialogTitle>{confirmLabel}</AlertDialogTitle>
             <AlertDialogDescription>{confirmText}</AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmDuplicate && (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(event) => setAcknowledged(event.target.checked)}
+              />
+              {copy.cashDuplicateAcknowledge}
+            </label>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{copy.cancel}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={confirmDuplicate && !acknowledged}
               onClick={() => {
                 if (!confirm) {
                   return;
@@ -329,7 +352,12 @@ export function RequestReview({
                 if (confirm.kind === "apply") {
                   apply(shiftKind ? null : timezone.trim());
                 } else if (confirm.cashDraftId) {
-                  decide(confirm.decision, note.trim() || null, confirm.cashDraftId);
+                  decide(
+                    confirm.decision,
+                    note.trim() || null,
+                    confirm.cashDraftId,
+                    confirmDuplicate && acknowledged ? true : undefined
+                  );
                 } else {
                   decide(confirm.decision, note.trim() || null);
                 }

@@ -143,7 +143,8 @@ export class RequestCashEntry {
     draftId: string,
     proposal: DraftCashBookkeepingEntry,
     businessDate: string,
-    tx: TransactionContext
+    tx: TransactionContext,
+    allowPossibleDuplicate: boolean
   ) {
     await this.authorize(actor, true, tx);
     await this.euroRegister(actor, proposal.registerId, tx);
@@ -161,6 +162,7 @@ export class RequestCashEntry {
         dayKey: businessDate,
         tax: { mode: proposal.taxMode },
         referenceId: proposal.requestId,
+        allowPossibleDuplicate,
       }),
       { ...actor, transaction: tx }
     );

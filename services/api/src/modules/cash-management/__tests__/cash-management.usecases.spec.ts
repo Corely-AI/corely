@@ -924,6 +924,7 @@ describe("cash-management use cases", () => {
       countEntriesForPeriod: async () => 0,
       listEntries: async () => [],
       findEntryById: async () => null,
+      findEntryByIdempotencyKey: async () => null,
       setReversedByEntryId: async () => {},
       listEntriesForMonth: async () => [],
       getExpectedBalanceAtDay: async () => 10000,

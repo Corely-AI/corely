@@ -82,6 +82,7 @@ export class RequestCashBookkeeping {
     scope: RequestScope,
     record: OperationalRequestRecord,
     draftId: string | undefined,
+    allowPossibleDuplicate: boolean,
     ctx: UseCaseContext,
     tx: TransactionContext
   ) {
@@ -116,7 +117,8 @@ export class RequestCashBookkeeping {
       draft.id,
       prepared.proposal,
       record.draft.businessDate,
-      tx
+      tx,
+      allowPossibleDuplicate
     );
     const journal = await this.ledger.post(entry, prepared.proposal, actor, tx);
     return { ...draft, cashEntryId: entry.id, journalEntryId: journal.id };
