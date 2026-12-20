@@ -11,6 +11,8 @@ export interface ResendMailSendInput {
   text?: string;
   replyTo?: string;
   idempotencyKey?: string;
+  headers?: Record<string, string>;
+  tags?: Array<{ name: string; value: string }>;
 }
 
 export class ResendMailClient {
@@ -41,6 +43,8 @@ export class ResendMailClient {
         html: input.html,
         text: input.text,
         ...(input.replyTo ? { reply_to: input.replyTo } : {}),
+        ...(input.headers && Object.keys(input.headers).length ? { headers: input.headers } : {}),
+        ...(input.tags?.length ? { tags: input.tags } : {}),
       },
     });
 

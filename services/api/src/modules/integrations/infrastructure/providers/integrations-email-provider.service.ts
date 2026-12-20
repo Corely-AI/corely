@@ -41,6 +41,8 @@ export class IntegrationsEmailProviderService {
       replyTo?: string;
       idempotencyKey?: string;
       expectedConnectionFingerprint?: string;
+      headers?: Record<string, string>;
+      tags?: Array<{ name: string; value: string }>;
     },
     hooks: MailSendHooks = {}
   ): Promise<{ providerMessageId?: string }> {
@@ -87,6 +89,8 @@ export class IntegrationsEmailProviderService {
         text: input.text,
         replyTo,
         idempotencyKey: input.idempotencyKey,
+        headers: input.headers,
+        tags: input.tags,
       });
     }
 
@@ -122,6 +126,7 @@ export class IntegrationsEmailProviderService {
       subject: input.subject,
       html: input.html,
       text: input.text,
+      headers: input.headers,
     });
   }
 

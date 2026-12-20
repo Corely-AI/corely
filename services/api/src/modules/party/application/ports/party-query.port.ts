@@ -17,6 +17,24 @@ export interface PartyLifecycleTransitionDTO {
   changedAt: Date;
 }
 
+/** IDs another module resolved for a contact filter (custom fields, email permission). */
+export interface SalesIdentityScope {
+  /** Only these parties may match. An empty array matches nothing. */
+  restrictIds?: string[];
+  /** These parties never match. */
+  excludeIds?: string[];
+}
+
+/** One contact of a filtered audience, with the fields merge fields need. */
+export interface SalesAudienceMember {
+  id: string;
+  displayName: string;
+  firstName: string | null;
+  lastName: string | null;
+  organizationName: string | null;
+  email: string | null;
+}
+
 export interface PartyQueryPort {
   searchSalesIdentityIds(
     tenantId: string,
@@ -25,7 +43,18 @@ export interface PartyQueryPort {
     limit: number
   ): Promise<string[]>;
   identityGroupIds(tenantId: string, id: string, tx?: TransactionContext): Promise<string[]>;
-  listSalesIdentities(tenantId: string, input: ListCrmIdentities): Promise<CrmIdentityPage>;
+  listSalesIdentities(
+    tenantId: string,
+    input: ListCrmIdentities,
+    scope?: SalesIdentityScope
+  ): Promise<CrmIdentityPage>;
+  /** Every matching contact, in list order. Returns at most `limit + 1` so callers detect excess. */
+  listSalesAudience(
+    tenantId: string,
+    input: Omit<ListCrmIdentities, "cursor" | "pageSize" | "includeCount">,
+    scope: SalesIdentityScope,
+    limit: number
+  ): Promise<SalesAudienceMember[]>;
   identityExists(tenantId: string, partyId: string, tx?: TransactionContext): Promise<boolean>;
   hasRoles(
     tenantId: string,

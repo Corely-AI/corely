@@ -14,6 +14,7 @@ import {
 import { CrmIdentityMerge } from "./crm-identity-merge";
 import { CrmPartyTimeline } from "./crm-party-timeline";
 import { CrmCoachingHistory } from "./crm-coaching-history";
+import { CrmEmailPermissionCard } from "./crm-email-permission";
 import {
   Button,
   Input,
@@ -179,6 +180,13 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
       {archive.isError && <p role="alert">{normalizeError(archive.error).detail}</p>}
       {!identity.archivedAt && !identity.mergedIntoPartyId && (
         <CrmCustomFields target={{ type: kind === "INDIVIDUAL" ? "PEOPLE" : "COMPANIES", id }} />
+      )}
+      {kind === "INDIVIDUAL" && (
+        <CrmEmailPermissionCard
+          key={id}
+          partyId={id}
+          disabled={!!identity.archivedAt || !!identity.mergedIntoPartyId}
+        />
       )}
       {kind === "INDIVIDUAL" && <CrmCoachingHistory key={id} clientPartyId={id} />}
       <CrmPartyTimeline partyId={id} />

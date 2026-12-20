@@ -1,0 +1,156 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { z } from "zod";
+import type { CrmMailBatchRecipientStatus } from "@corely/contracts";
+import { UNIT_OF_WORK, type UnitOfWorkPort } from "@corely/kernel";
+import { CrmAudienceService } from "../../../crm";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import {
+  MAIL_BATCH_REPOSITORY,
+  type MailBatchRepositoryPort,
+} from "../ports/mail-batch-repository.port";
+import { UnsubscribeLinkService } from "./unsubscribe-link.service";
+
+const tagValue = z.string().regex(/^[A-Za-z0-9_-]{1,256}$/);
+const ResendEventSchema = z.object({
+  type: z.string(),
+  data: z.object({
+    email_id: z.string().min(1).max(255),
+    to: z.array(z.string()).max(100).catch([]),
+    bounce: z.object({ type: z.string().optional() }).passthrough().optional().catch(undefined),
+    tags: z
+      .object({
+        crm_tenant: tagValue.optional(),
+        crm_workspace: tagValue.optional(),
+        crm_batch_recipient: tagValue.optional(),
+      })
+      .passthrough()
+      .nullish()
+      .catch(undefined),
+  }),
+});
+
+const transitions: Record<
+  string,
+  { status: CrmMailBatchRecipientStatus; from: CrmMailBatchRecipientStatus[] }
+> = {
+  "email.delivered": { status: "DELIVERED", from: ["SENT"] },
+  "email.bounced": { status: "BOUNCED", from: ["SENT", "DELIVERED"] },
+  "email.complained": { status: "COMPLAINED", from: ["SENT", "DELIVERED"] },
+};
+
+/** A temporary bounce is not a reason to stop mailing an address. */
+const isHardBounce = (bounceType: string | undefined) =>
+  !bounceType || !/transient|temporary|soft|undetermined/i.test(bounceType);
+
+/**
+ * Opt-outs and provider delivery events for CRM mail. Hard bounces, complaints and
+ * unsubscribes go on the workspace suppression list, so every later CRM send refuses them.
+ */
+@Injectable()
+export class MailAudienceEventsService {
+  constructor(
+    private readonly audience: CrmAudienceService,
+    private readonly links: UnsubscribeLinkService,
+    @Inject(MAIL_BATCH_REPOSITORY) private readonly batches: MailBatchRepositoryPort,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+  ) {}
+
+  /** Whether the token is a valid unsubscribe link, without acting on it. */
+  canUnsubscribe(token: string) {
+    return this.links.read(token) !== null;
+  }
+
+  async unsubscribe(token: string): Promise<"unsubscribed" | "invalid"> {
+    const target = this.links.read(token);
+    if (!target) {
+      return "invalid";
+    }
+    const scope = { tenantId: target.tenantId, workspaceId: target.workspaceId };
+    await this.uow.withinTransaction(async (tx) => {
+      await this.audience.suppressFromEvent(
+        scope,
+        target.email,
+        "UNSUBSCRIBED",
+        "unsubscribe-link",
+        tx
+      );
+      if (target.recipientId) {
+        await this.batches.updateRecipient(
+          scope,
+          target.recipientId,
+          { status: "UNSUBSCRIBED", lastEventAt: this.clock.now() },
+          ["SENT", "DELIVERED"],
+          tx
+        );
+      }
+    });
+    return "unsubscribed";
+  }
+
+  /** Handles a signature-verified Resend event. Events for other mail are ignored. */
+  async recordResendEvent(verified: unknown): Promise<"recorded" | "ignored"> {
+    const parsed = ResendEventSchema.safeParse(verified);
+    if (!parsed.success || !Object.hasOwn(transitions, parsed.data.type)) {
+      return "ignored";
+    }
+    const { type, data } = parsed.data;
+    const transition = transitions[type];
+    const suppression =
+      type === "email.complained"
+        ? ("COMPLAINT" as const)
+        : type === "email.bounced" && isHardBounce(data.bounce?.type)
+          ? ("HARD_BOUNCE" as const)
+          : null;
+
+    const recipient = await this.batches.findRecipientByProviderMessageId(data.email_id);
+    if (recipient) {
+      const tagged = data.tags?.crm_batch_recipient;
+      if (tagged && tagged !== recipient.id) {
+        return "ignored";
+      }
+      const scope = { tenantId: recipient.tenantId, workspaceId: recipient.workspaceId };
+      await this.uow.withinTransaction(async (tx) => {
+        await this.batches.updateRecipient(
+          scope,
+          recipient.id,
+          { status: transition.status, lastEventAt: this.clock.now() },
+          transition.from,
+          tx
+        );
+        if (suppression && recipient.email) {
+          await this.audience.suppressFromEvent(
+            scope,
+            recipient.email,
+            suppression,
+            "resend:" + type,
+            tx
+          );
+        }
+      });
+      return "recorded";
+    }
+
+    // A single CRM message: its tags name the workspace. Only a message with one recipient
+    // tells us which address bounced.
+    const tenantId = data.tags?.crm_tenant,
+      workspaceId = data.tags?.crm_workspace;
+    if (!suppression || !tenantId || !workspaceId || data.to.length !== 1) {
+      return "ignored";
+    }
+    const email = z.string().email().safeParse(data.to[0].trim());
+    if (!email.success) {
+      return "ignored";
+    }
+    await this.uow.withinTransaction((tx) =>
+      this.audience.suppressFromEvent(
+        { tenantId, workspaceId },
+        email.data,
+        suppression,
+        "resend:" + type,
+        tx
+      )
+    );
+    return "recorded";
+  }
+}

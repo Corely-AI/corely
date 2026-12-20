@@ -12,6 +12,11 @@ import {
   createCrmExportRecordedHandlers,
 } from "../crm/crm-export.handlers";
 import { CrmModule } from "../../../../crm/crm.module";
+import { CrmMailModule, MailBatchService } from "../../../../crm-mail";
+import {
+  CrmMailBatchDispatchHandler,
+  createCrmAudienceRecordedHandlers,
+} from "../crm/crm-mail-batch.handlers";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
 import { SupplierInvoiceRequestModule } from "../../../../purchasing";
@@ -121,6 +126,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
 @Module({
   imports: [
     CrmModule,
+    CrmMailModule,
     IdentityModule,
     KernelModule,
     AccountingWorkerModule,
@@ -264,7 +270,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmFollowUps: CrmFollowUpTriggerService,
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
-        supportAttachmentCleanup: SupportAttachmentCleanupHandler
+        supportAttachmentCleanup: SupportAttachmentCleanupHandler,
+        crmMailBatches: MailBatchService
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -327,6 +334,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           shiftsRosterPublished,
           supportResponseDue,
           supportAttachmentCleanup,
+          new CrmMailBatchDispatchHandler(crmMailBatches),
+          ...createCrmAudienceRecordedHandlers(),
         ]);
       },
       inject: [
@@ -376,6 +385,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
         SupportAttachmentCleanupHandler,
+        MailBatchService,
       ],
     },
   ],

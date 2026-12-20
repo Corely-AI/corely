@@ -22,24 +22,51 @@ import { CrudListPageLayout, CrudRowActions } from "@corely/web-shared/shared/cr
 import type { PartyKind } from "@corely/contracts";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
+import { useCrmAudience } from "../hooks/use-crm-audience";
+import {
+  contactFilterIsNarrowed,
+  emptyContactFilterDraft,
+  toContactFilter,
+  type ContactFilterDraft,
+} from "../lib/crm-contact-filter";
+import { CrmContactFilterBar } from "./crm-contact-filter-bar";
+import { CrmSaveSegmentDialog } from "./crm-save-segment-dialog";
 
 export function CrmIdentityList({ kind }: { kind: PartyKind }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { key, canManage } = useCrmIdentityContext();
+  const { canCreateSegment } = useCrmAudience();
   const [q, setQ] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [draft, setDraft] = useState<ContactFilterDraft>(emptyContactFilterDraft);
+  const people = kind === "INDIVIDUAL";
+  // Tag, field and permission filters apply to people only.
+  const filter = toContactFilter(people ? draft : emptyContactFilterDraft(), {
+    kind,
+    q,
+    includeArchived,
+  });
   const base = kind === "INDIVIDUAL" ? "/crm/contacts" : "/crm/companies";
   const label = kind === "INDIVIDUAL" ? "people" : "companies";
   const Icon = kind === "INDIVIDUAL" ? Users : Building2;
   const query = useInfiniteQuery({
-    queryKey: key("list", kind, q, includeArchived),
+    queryKey: key("list", kind, filter),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      crmIdentitiesApi.list({ kind, q, includeArchived, cursor: pageParam, pageSize: 30 }),
+      crmIdentitiesApi.list({
+        ...filter,
+        kind,
+        includeArchived,
+        cursor: pageParam,
+        pageSize: 30,
+        includeCount: people && !pageParam,
+      }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     meta: { persist: false },
   });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const total = query.data?.pages[0]?.total;
+  const narrowed = !!q || includeArchived || (people && contactFilterIsNarrowed(draft));
   const action = canManage ? (
     <Button asChild variant="accent">
       <Link to={base + "/new"}>
@@ -52,6 +79,7 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
     <CrudListPageLayout
       title={t("crm.directory." + label)}
       primaryAction={action}
+      filters={people ? <CrmContactFilterBar value={draft} onChange={setDraft} /> : undefined}
       toolbar={
         <>
           <CrmExportDialog
@@ -74,6 +102,15 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
             />
             {t("crm.directory.includeArchived")}
           </label>
+          {people && total !== undefined && (
+            <p role="status" className="text-sm text-muted-foreground sm:ml-auto">
+              {t("crm.audience.matching", {
+                count: total,
+                formatted: new Intl.NumberFormat(i18n.language).format(total),
+              })}
+            </p>
+          )}
+          {people && canCreateSegment && <CrmSaveSegmentDialog filter={filter} total={total} />}
         </>
       }
     >
@@ -88,7 +125,7 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
         <EmptyState
           icon={Icon}
           title={t("crm.directory.empty")}
-          action={q || includeArchived ? undefined : action}
+          action={narrowed ? undefined : action}
         />
       ) : (
         <Table>

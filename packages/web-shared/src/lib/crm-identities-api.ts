@@ -4,6 +4,7 @@ import {
   IdentityMergeResultSchema,
   type MergeIdentities,
   CrmIdentityPageSchema,
+  crmContactFilterToQuery,
   PartyDtoSchema,
   PartyEmployerSchema,
   type CreateCustomerInput,
@@ -32,16 +33,14 @@ export const crmIdentitiesApi = {
     );
   },
   async list(input: ListCrmIdentities) {
-    const query = new URLSearchParams({
-      kind: input.kind,
-      pageSize: String(input.pageSize),
-      includeArchived: String(input.includeArchived ?? false),
-    });
-    if (input.q) {
-      query.set("q", input.q);
-    }
+    // Same query writer as the CLI, so both select the same contacts.
+    const query = crmContactFilterToQuery(input);
+    query.set("pageSize", String(input.pageSize));
     if (input.cursor) {
       query.set("cursor", input.cursor);
+    }
+    if (input.includeCount) {
+      query.set("count", "true");
     }
     return CrmIdentityPageSchema.parse(await apiClient.get<unknown>(`/crm/identities?${query}`));
   },

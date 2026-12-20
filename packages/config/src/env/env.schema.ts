@@ -350,6 +350,11 @@ export const envSchema = z.object({
     .regex(/^[a-f0-9]{64}$/i)
     .optional(),
   CORELY_SSO_PROXY_KEY: z.string().min(32).optional(),
+  /** Encrypts CRM mail unsubscribe links; 64 hex characters. Batch email needs it. */
+  CRM_MAIL_UNSUBSCRIBE_SECRET: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/i)
+    .optional(),
   PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(60),
   CORELY_PROXY_KEY_APP: z.string().min(1).optional(),
   CORELY_PROXY_KEY_POS: z.string().min(1).optional(),
@@ -394,6 +399,7 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "CORELY_SSO_SECRET",
   "CORELY_REMOTE_MCP_SECRET",
   "CORELY_SSO_PROXY_KEY",
+  "CRM_MAIL_UNSUBSCRIBE_SECRET",
   "GOOGLE_APPLICATION_CREDENTIALS",
   "SUPABASE_STORAGE_S3_ACCESS_KEY_ID",
   "SUPABASE_STORAGE_S3_SECRET_ACCESS_KEY",

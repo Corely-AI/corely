@@ -9,6 +9,8 @@ import type { ListCrmIdentities, PartyDto } from "@corely/contracts";
 import {
   PartyQueryPort,
   PartyLifecycleTransitionDTO,
+  type SalesAudienceMember,
+  type SalesIdentityScope,
 } from "../../application/ports/party-query.port";
 
 @Injectable()
@@ -98,14 +100,35 @@ export class PrismaPartyQueryAdapter implements PartyQueryPort {
     return toSalesIdentity(party);
   }
 
-  async listSalesIdentities(tenantId: string, input: ListCrmIdentities) {
-    const where: Prisma.PartyWhereInput = {
+  private salesWhere(
+    tenantId: string,
+    input: Omit<ListCrmIdentities, "cursor" | "pageSize" | "includeCount">,
+    scope: SalesIdentityScope = {}
+  ): Prisma.PartyWhereInput {
+    const tags = [...new Set(input.tags ?? [])];
+    const ids: Prisma.StringFilter = {
+      ...(scope.restrictIds ? { in: scope.restrictIds } : {}),
+      ...(scope.excludeIds?.length ? { notIn: scope.excludeIds } : {}),
+    };
+    return {
       tenantId,
       kind: input.kind,
       roles: { some: { role: { in: ["CUSTOMER", "CONTACT"] } } },
       ...(input.includeArchived ? {} : { archivedAt: null }),
       ...(input.q ? { displayName: { contains: input.q, mode: "insensitive" } } : {}),
+      ...(tags.length
+        ? { tags: input.tagMatch === "all" ? { hasEvery: tags } : { hasSome: tags } }
+        : {}),
+      ...(Object.keys(ids).length ? { id: ids } : {}),
     };
+  }
+
+  async listSalesIdentities(
+    tenantId: string,
+    input: ListCrmIdentities,
+    scope?: SalesIdentityScope
+  ) {
+    const where = this.salesWhere(tenantId, input, scope);
     if (
       input.cursor &&
       !(await this.prisma.party.findFirst({
@@ -127,7 +150,37 @@ export class PrismaPartyQueryAdapter implements PartyQueryPort {
     return {
       items: identities,
       nextCursor: rows.length > input.pageSize ? (page.at(-1)?.id ?? null) : null,
+      ...(input.includeCount ? { total: await this.prisma.party.count({ where }) } : {}),
     };
+  }
+
+  async listSalesAudience(
+    tenantId: string,
+    input: Omit<ListCrmIdentities, "cursor" | "pageSize" | "includeCount">,
+    scope: SalesIdentityScope,
+    limit: number
+  ): Promise<SalesAudienceMember[]> {
+    const rows = await this.prisma.party.findMany({
+      where: this.salesWhere(tenantId, input, scope),
+      select: {
+        id: true,
+        displayName: true,
+        firstName: true,
+        lastName: true,
+        organizationName: true,
+        contactPoints: {
+          where: { type: "EMAIL", isPrimary: true },
+          select: { value: true },
+          take: 1,
+        },
+      },
+      orderBy: [{ displayName: "asc" }, { id: "asc" }],
+      take: limit + 1,
+    });
+    return rows.map(({ contactPoints, ...row }) => ({
+      ...row,
+      email: contactPoints[0]?.value?.trim() || null,
+    }));
   }
 
   async getLifecycleHistory(
