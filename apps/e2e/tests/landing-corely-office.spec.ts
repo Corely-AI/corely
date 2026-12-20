@@ -58,6 +58,9 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 const promo = (page: Page) => page.locator('a[data-office-link="hero"]');
+const officeTab = (page: Page) => page.locator('[aria-controls="hero-slide-office"]');
+const officeSlide = (page: Page) => page.locator("#hero-slide-office");
+const officeMenuLinks = (page: Page) => page.locator('a[data-office-link="nav"]');
 const footerLink = (page: Page) => page.locator('a[data-office-link="footer"]');
 
 function expectOfficeEmail(html: string, address: string) {
@@ -68,6 +71,7 @@ function expectOfficeEmail(html: string, address: string) {
 }
 
 test.describe("homepage Corely Office discovery", () => {
+  test.use({ reducedMotion: "reduce" });
   for (const { locale, href, cta } of [
     { locale: "en", href: "/office", cta: "See how it works" },
     { locale: "vi", href: "/vi/corely-office", cta: "Xem dịch vụ" },
@@ -78,7 +82,11 @@ test.describe("homepage Corely Office discovery", () => {
       await page.goto(`/?lang=${locale}`);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(promo(page)).toHaveAttribute("href", href);
-      await expect(promo(page)).toContainText("Corely Office");
+      await expect(officeSlide(page)).toContainText("Corely Office");
+      for (const link of await officeMenuLinks(page).all()) {
+        await expect(link).toHaveAttribute("href", href);
+        await expect(link).toHaveAttribute("hreflang", href === "/office" ? "en" : locale);
+      }
       await expect(promo(page)).toContainText(cta);
       await expect(footerLink(page)).toHaveAttribute("href", href);
       await expect(promo(page)).toHaveAttribute("hreflang", href === "/office" ? "en" : locale);
@@ -112,6 +120,7 @@ test.describe("homepage Corely Office discovery", () => {
     await expect(page.locator("#brief-form")).toHaveAttribute("method", "dialog");
     await page.keyboard.press("Escape");
 
+    await officeTab(page).click();
     await promo(page).click();
     await expect(page).toHaveURL(/\/office$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(pages[2].h1);
@@ -121,41 +130,49 @@ test.describe("homepage Corely Office discovery", () => {
     { width: 390, height: 844 },
     { width: 1366, height: 768 },
   ]) {
-    test(`shows the announcement on first paint at ${viewport.width}×${viewport.height}`, async ({
-      page,
-    }) => {
+    test(`puts Office second and links from the menu at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      for (const locale of ["vi", "de", "en"]) {
-        await page.goto(`/?lang=${locale}`);
-        await expect(page.locator("html")).toHaveAttribute("lang", locale);
-        await page.evaluate(() => document.fonts.ready);
-        const box = await promo(page).boundingBox();
-        const heading = await page.getByRole("heading", { level: 1 }).boundingBox();
-        expect(box, "announcement rendered").not.toBeNull();
-        expect(heading, "headline rendered").not.toBeNull();
-        // Name, benefit and link are inside the first viewport, above the headline.
-        expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
-        expect(box!.y + box!.height).toBeLessThanOrEqual(heading!.y);
-        expect(heading!.y).toBeLessThan(viewport.height);
-        await expectNoHorizontalOverflow(page);
-        await capture(page, `home-${locale}-${viewport.width}x${viewport.height}`);
+      await page.goto("/?lang=vi");
+      await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+      await expect(page.locator(".office-promo-row")).toHaveCount(0);
+      await expect(page.locator(".hero-slide.is-active")).toHaveAttribute("id", "hero-slide-apps");
+      expect(
+        await page
+          .locator(".hero-slider-tab")
+          .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-controls")))
+      ).toEqual(["hero-slide-apps", "hero-slide-office", "hero-slide-coaching", "hero-slide-crm"]);
+      await officeTab(page).press("Enter");
+      await expect(officeTab(page)).toHaveAttribute("aria-current", "true");
+      await expect(officeSlide(page)).toBeVisible();
+      await expect(promo(page)).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await capture(page, `home-office-slide-${viewport.width}`);
+
+      const mobile = viewport.width === 390;
+      if (mobile) {
+        await page.locator("#menu-toggle").click();
       }
+      const entry = page.locator(mobile ? "#mobile-nav" : ".nav-links").getByRole("link", {
+        name: "Corely Office",
+        exact: true,
+      });
+      await expect(entry).toBeVisible();
+      await entry.click();
+      await expect(page).toHaveURL(/\/vi\/corely-office$/);
     });
   }
 
-  test("wraps without overflow at 320px and exposes a visible focus ring", async ({ page }) => {
+  test("keeps the Office slide inside a 320px layout with keyboard focus", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto("/?lang=vi");
     await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await officeTab(page).press("Enter");
     await expectNoHorizontalOverflow(page);
-    await capture(page, "home-vi-320");
-    await page.setViewportSize({ width: 683, height: 384 });
-    await expectNoHorizontalOverflow(page);
-    await page.setViewportSize({ width: 320, height: 700 });
-    await promo(page).focus();
-    const outline = await promo(page).evaluate((element) => getComputedStyle(element).outlineStyle);
+    await officeTab(page).focus();
+    const outline = await officeTab(page).evaluate(
+      (element) => getComputedStyle(element).outlineStyle
+    );
     expect(outline).toBe("solid");
-    await capture(page, "home-vi-320-focus");
   });
 });
 
@@ -325,26 +342,24 @@ test.describe("Corely Office monthly offer preview", () => {
     { width: 1366, height: 768 },
   ];
 
-  test("localizes a single priced announcement and follows its genuine href", async ({ page }) => {
+  test("localizes the priced Office slide and follows its genuine href", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     for (const locale of ["en", "vi", "de", "es", "fr", "it", "pl", "pt-PT", "ru", "tr"]) {
       await page.goto(locale === "en" ? "/" : `/?lang=${locale}`);
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       const href = locale === "vi" || locale === "de" ? `/${locale}/corely-office` : "/office";
       await expect(promo(page)).toHaveAttribute("href", href);
       await expect(footerLink(page)).toHaveAttribute("href", href);
-      await expect(promo(page).locator(".office-promo-cta")).not.toContainText(
-        locale !== "en" ? "See how bookkeeping works" : "{price}"
+      await officeTab(page).click();
+      const heading = officeSlide(page).getByRole("heading", { level: 2 });
+      await expect(heading).toContainText("49");
+      await expect(heading).not.toContainText(
+        locale === "en" ? "{price}" : "bookkeeping in Germany"
       );
       const primaryLocale = ["en", "vi", "de"].includes(locale);
       for (const viewport of primaryLocale ? widths : [widths[3]]) {
         await page.setViewportSize(viewport);
-        await expect(promo(page)).toHaveCount(1);
-        await expect(promo(page)).toContainText(/49/);
-        const price = promo(page).locator(
-          ".office-promo-long:visible, .office-promo-short:visible"
-        );
-        await expect(price).toContainText(/49/);
-        await expect(promo(page)).toBeInViewport();
+        await expect(promo(page)).toBeVisible();
         await expectNoHorizontalOverflow(page);
         if (primaryLocale && [390, 1366].includes(viewport.width)) {
           await capture(page, `monthly-home-${locale}-${viewport.width}`);
@@ -353,10 +368,11 @@ test.describe("Corely Office monthly offer preview", () => {
     }
     await page.setViewportSize(widths[1]);
     await page.goto("/?lang=vi");
-    await expect(promo(page).locator(".office-promo-short")).toHaveText(
-      "Kế toán tại Đức từ 49€/tháng"
+    await officeTab(page).click();
+    await expect(officeSlide(page).getByRole("heading")).toHaveText(
+      "Dịch vụ kế toán hàng tháng tại Đức – từ 49€/tháng"
     );
-    await expect(promo(page)).toContainText("Xem cách làm");
+    await expect(promo(page)).toHaveText("Xem cách Corely hỗ trợ");
     await promo(page).click();
     await expect(page).toHaveURL(/\/vi\/corely-office$/);
     await expect(

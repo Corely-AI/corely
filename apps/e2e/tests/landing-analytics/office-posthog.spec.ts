@@ -83,6 +83,10 @@ const test = base.extend<{ traffic: AnalyticsTraffic }>({
   },
 });
 
+test.use({ reducedMotion: "reduce" });
+
+const officeTab = (page: Page) => page.locator('[aria-controls="hero-slide-office"]');
+
 // Simulate the external app handoff while leaving the production event listener active.
 async function clickContact(page: Page, selector: string, value?: string) {
   const link = page.locator(selector).first();
@@ -103,6 +107,7 @@ test("before consent and after decline the SDK stays unloaded across visits", as
   traffic,
 }) => {
   await page.goto("/");
+  await officeTab(page).click();
   await page.locator('[data-office-link="hero"]').click();
   await expect(page).toHaveURL(/\/office$/);
   await clickContact(page, '[data-office-track="office_email_click"]');
@@ -134,6 +139,11 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
     });
   expect(traffic.requests).toEqual([]);
   await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeTruthy();
+  expect(names(traffic)).toEqual([]);
+  await officeTab(page).click();
   await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
 
   await page.locator('[data-office-link="hero"]').click();
@@ -210,6 +220,7 @@ test("a hero view waits until the consented visitor can actually see the promoti
 }) => {
   await page.goto("/");
   const hero = page.locator('[data-office-link="hero"]');
+  await officeTab(page).click();
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
   );
@@ -306,6 +317,7 @@ test("withdrawing across tabs clears analytics state across navigation and reloa
   await clickContact(page, '[data-office-track="office_email_click"]');
   await page.reload();
   await page.goto("/?lang=en");
+  await officeTab(page).click();
   await page.locator('[data-office-link="hero"]').click();
   await clickContact(page, '[data-office-track="office_whatsapp_click"]');
   expect(names(traffic)).toEqual(["office_detail_view", "office_detail_view"]);

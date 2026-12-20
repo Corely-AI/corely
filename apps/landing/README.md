@@ -18,7 +18,7 @@ The page is translated into all ten Corely locales. Edit copy in `src/modules/co
 
 ## Corely Office service pages
 
-The default Corely Office build describes the human-run paperwork pilot in Berlin. The monthly bookkeeping offer has a separate local preview. The homepage links to it from a compact announcement at the top of the hero and from the footer column “Make it yours”. Both are ordinary links (`data-office-link`); `src/modules/home/home.ts` updates their `href` and `hreflang` when the homepage language changes: Vietnamese → `/vi/corely-office`, German → `/de/corely-office`, every other language → `/office` with an “in English” hint in the catalog copy.
+The default Corely Office build describes the human-run paperwork pilot in Berlin. The monthly bookkeeping offer has a separate local preview. The homepage links to it from the second hero slide, the desktop and mobile menus, and the footer column “Make it yours”. These are ordinary links (`data-office-link`); `src/modules/home/home.ts` updates their `href` and `hreflang` when the homepage language changes: Vietnamese → `/vi/corely-office`, German → `/de/corely-office`, every other language → `/office` with an “in English” hint in the catalog copy.
 
 | Route               | Language | Built file              |
 | ------------------- | -------- | ----------------------- |

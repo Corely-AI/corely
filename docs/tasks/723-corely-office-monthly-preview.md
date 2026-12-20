@@ -38,3 +38,11 @@ The monthly preview at `/vi/corely-office` plays the 1:34 Corely Office clip fro
 Chromium played the public MP4 at 320, 390, 768 and 1366 px. The Office suite passed 24 checks across both builds, including manual playback with reduced motion, media failure fallback and locale isolation. Landing typecheck and lint passed, with one pre-existing lint warning, and all 13 SEO checks passed. iPhone Safari and the Facebook in-app browser were outside this verification run.
 
 [Desktop playback](723-monthly-preview-assets/office-video-desktop.jpg) · [Mobile playback](723-monthly-preview-assets/office-video-mobile.jpg)
+
+## Homepage slide and menu follow-up
+
+Corely Office is the second homepage slide, between Connected apps and Coaching. The slide uses a still of chị Mai and links to the localized service detail page. Both homepage menus and the footer also link to Corely Office. The standalone announcement was removed. The standard build describes paperwork support while the monthly preview uses the existing starting price and bookkeeping copy. The consented hero impression now requires the Office slide to be active.
+
+The standard and monthly builds passed. Landing typecheck passed and lint retained the existing warning in `src/main.tsx`. All 13 SEO checks, 28 Office and CRM browser tests, and 14 synthetic Office analytics tests passed. In Chromium, the second slide auto-advanced, followed its Vietnamese link, and played the public MP4 muted on the detail page. The homepage made no video request. The header and slide were checked at 320, 390, 1061, 1151 and 1366 px.
+
+[Desktop slide](723-monthly-preview-assets/office-home-slide-1366.jpg) · [Mobile slide](723-monthly-preview-assets/office-home-slide-390.jpg) · [Mobile menu](723-monthly-preview-assets/office-home-menu-mobile.jpg)
