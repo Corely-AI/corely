@@ -3,7 +3,9 @@
 FROM node:22-alpine
 
 RUN corepack enable pnpm
-RUN apk add --no-cache python3 make g++ openssl curl
+RUN apk add --no-cache python3 make g++ openssl curl chromium font-noto
+
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
 
 WORKDIR /app
 
