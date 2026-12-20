@@ -32,7 +32,10 @@ async function launchBrowserWithTimeout(timeoutMs: number): Promise<Browser> {
     }, timeoutMs);
 
     chromium
-      .launch({ headless: true })
+      .launch({
+        headless: true,
+        executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+      })
       .then((browser) => {
         clearTimeout(timer);
         resolve(browser);
