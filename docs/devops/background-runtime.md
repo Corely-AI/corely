@@ -105,6 +105,18 @@ Singleton recurring runners such as `invoiceReminders` and `classesBilling` stil
 | `INTERNAL_API_URL`         | Optional internal API base URL override |
 | `WORKER_API_SERVICE_TOKEN` | Internal auth token (`x-service-token`) |
 
+### Invoice PDF browser
+
+Invoice PDFs render in a headless Chromium that the API process launches. The API passes the browser only `PATH`, `HOME`, `TMPDIR`, `TZ`, locale and font/XDG variables, never its credentials. Invoice pages render with JavaScript disabled and without network access.
+
+| Variable                              | Default                     | Purpose                                                                            |
+| ------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------- |
+| `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Playwright-managed Chromium | Browser binary; the API image sets `/usr/bin/chromium`                             |
+| `PLAYWRIGHT_LAUNCH_TIMEOUT_MS`        | `10000`                     | Browser launch timeout; falls back to `WORKER_PLAYWRIGHT_LAUNCH_TIMEOUT_MS`        |
+| `PLAYWRIGHT_CHROMIUM_SANDBOX`         | off                         | `true` enables Chromium's sandbox; see the requirements below before turning it on |
+
+Enable the sandbox only when the API runs as a non-root user and the container runtime lets Chromium create its namespaces. The API image runs as root, and a default Docker runtime blocks those namespaces even for a non-root user. In either case the browser fails to launch and invoice PDFs are unavailable. The browser still shares the API container, so this setup narrows what a compromised renderer can read but is not an isolation boundary from the API.
+
 ## Operational notes
 
 - Prefer Cloud Tasks for near-real-time PDF/email/background handling.
