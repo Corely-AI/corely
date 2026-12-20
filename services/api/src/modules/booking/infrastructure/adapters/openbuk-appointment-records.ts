@@ -38,7 +38,8 @@ export async function listStudioAppointments(
   const midnight = Date.parse(`${day}T00:00:00Z`);
   const rows = await prisma.booking.findMany({
     where: {
-      ...scope,
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
       startAt: {
         gte: new Date(midnight - 14 * 3_600_000),
         lt: new Date(midnight + 38 * 3_600_000),

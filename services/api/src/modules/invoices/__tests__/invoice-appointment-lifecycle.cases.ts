@@ -9,7 +9,11 @@ import {
 } from "@corely/contracts";
 import { unwrap, type UseCaseContext } from "@corely/kernel";
 import { AppointmentBillingSource } from "../../booking/public";
-import { snapshotKey } from "../../booking/infrastructure/adapters/openbuk-appointment-records";
+import {
+  settingsKey,
+  snapshotKey,
+} from "../../booking/infrastructure/adapters/openbuk-appointment-records";
+import { studioFixture } from "../../booking/__tests__/openbuk-fixtures";
 import { PrismaBookingRepoAdapter } from "../../booking/infrastructure/adapters/prisma-booking-repo.adapter";
 import { PrismaOpenBukRepositoryAdapter } from "../../booking/infrastructure/adapters/prisma-openbuk-repository.adapter";
 import type { InvoiceAppointmentDraftUseCase } from "../application/use-cases/invoice-appointment-draft.usecase";
@@ -84,6 +88,35 @@ async function seedAppointment(
 
 export function registerInvoiceAppointmentLifecycleTests(fixture: () => AppointmentFixture) {
   describe("reviewed appointment billing", () => {
+    it("lists eligible appointments without forwarding the invoice actor to Booking filters", async () => {
+      const target = fixture();
+      const { drafts, ctx, prisma, tenantId, workspaceId, otherWorkspaceId } = target;
+      await new PrismaExtKvAdapter(prisma).set({
+        ...settingsKey({ tenantId, workspaceId }),
+        value: studioFixture(),
+      });
+      const confirmed = await seedAppointment(target);
+      const completed = await seedAppointment(target);
+      await prisma.booking.update({ where: { id: completed.id }, data: { status: "COMPLETED" } });
+      await seedAppointment(target, { canceled: true });
+      await seedAppointment({ ...target, workspaceId: otherWorkspaceId });
+      const future = await seedAppointment(target);
+      await prisma.booking.update({
+        where: { id: future.id },
+        data: { startAt: "2026-11-28T15:00:00Z", endAt: "2026-11-28T16:00:00Z" },
+      });
+
+      const eligible = await drafts.list("2026-11-27", ctx);
+      expect(eligible.available).toBe(true);
+      expect(eligible.sources.map(({ id }) => id).sort()).toEqual(
+        [confirmed.id, completed.id].sort()
+      );
+      await expect(drafts.list("2026-11-28", ctx)).resolves.toEqual({
+        available: true,
+        sources: [],
+      });
+    });
+
     it("reserves once across managers, replays the same intent, and releases only an unissued cancellation", async () => {
       const target = fixture();
       const { drafts, ctx, cancel, finalize, repo, update, workspaceId, prisma, tenantId } = target;
