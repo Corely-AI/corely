@@ -37,6 +37,8 @@ import {
   type MailDeliveryOwner,
 } from "../ports/mail-delivery-receipt.port";
 import { MailboxPolicyService } from "./mailbox-policy.service";
+import { UnsubscribeLinkService } from "./unsubscribe-link.service";
+import { CrmAudienceService } from "../../../crm";
 const RETENTION_MS = 23 * 60 * 60 * 1000;
 type Input = SendCrmMailboxMessageInput;
 @Injectable()
@@ -49,7 +51,9 @@ export class MailDeliveryService {
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly audience: CrmAudienceService,
+    private readonly links: UnsubscribeLinkService
   ) {}
   private owner(ctx: UseCaseContext, mailboxId: string): MailDeliveryOwner {
     if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId) {
@@ -85,14 +89,22 @@ export class MailDeliveryService {
     } = input;
     return stableDigest(payload);
   }
-  private recipients(input: Input, policy: CrmMailboxPolicy) {
-    if (
-      [...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])].some((address) =>
-        policy.blockedRecipients.includes(address.toLowerCase())
-      )
-    ) {
+  private async recipients(
+    input: Input,
+    policy: CrmMailboxPolicy,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ) {
+    const addresses = [...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])];
+    if (addresses.some((address) => policy.blockedRecipients.includes(address.toLowerCase()))) {
       throw new ForbiddenError("A recipient is blocked for this mailbox");
     }
+    // The workspace suppression list applies to every CRM mailbox.
+    await this.audience.assertSendable(
+      { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId as string },
+      addresses,
+      tx
+    );
   }
   private view(receipt: StoredMailDeliveryReceipt, policyVersion: number) {
     const {
@@ -175,7 +187,7 @@ export class MailDeliveryService {
         }
         return current;
       }
-      this.recipients(input, policy);
+      await this.recipients(input, policy, ctx, tx);
       const fresh = await this.policies.assert(ctx, input.mailboxId, "send", tx);
       if (fresh.version !== policy.version) {
         throw new ConflictError("Mailbox access changed; review the message again");
@@ -213,7 +225,7 @@ export class MailDeliveryService {
     const input = this.input(raw, false),
       policy = await this.policies.assert(ctx, input.mailboxId, "send");
     const receipt = await this.ensure(input, ctx, policy, await this.mailbox(ctx, input.mailboxId));
-    this.recipients(input, policy);
+    await this.recipients(input, policy, ctx);
     return this.view(receipt, policy.version);
   }
   async status(ctx: UseCaseContext, mailboxId: string, key: string) {
@@ -277,7 +289,7 @@ export class MailDeliveryService {
       if (policy.version !== current.policyVersion) {
         throw new ConflictError("Mailbox access changed; create a new message review");
       }
-      this.recipients(input, policy);
+      await this.recipients(input, policy, ctx, tx);
       const claimed: StoredMailDeliveryReceipt = {
         ...current,
         state: "SENDING",
@@ -405,6 +417,8 @@ export class MailDeliveryService {
         if (fresh.version !== receipt.policyVersion || !fresh.connectionFingerprint) {
           throw new ConflictError("Mailbox access changed; review the message again");
         }
+        const only = [...input.to, ...input.cc, ...input.bcc];
+        const scope = { tenantId: owner.tenantId, workspaceId: owner.workspaceId };
         // `started` turns true only when the provider is about to receive the message. A failure
         // before that (such as a Gmail / Microsoft 365 token refresh) leaves the delivery
         // retryable under the same key instead of uncertain.
@@ -423,6 +437,14 @@ export class MailDeliveryService {
             text: input.text,
             idempotencyKey: "crm-mail/" + receipt.id,
             expectedConnectionFingerprint: fresh.connectionFingerprint,
+            // One-click unsubscribe needs a single addressee; group messages go without it.
+            ...(only.length === 1
+              ? { headers: this.links.headers({ ...scope, email: only[0] }) }
+              : {}),
+            tags: [
+              { name: "crm_tenant", value: scope.tenantId },
+              { name: "crm_workspace", value: scope.workspaceId },
+            ],
           },
           {
             onSubmit: () => {

@@ -24,6 +24,8 @@ export class IntegrationsEmailAdapter implements EmailSendPort, EmailInboxPort {
       replyTo?: string;
       idempotencyKey?: string;
       expectedConnectionFingerprint?: string;
+      headers?: Record<string, string>;
+      tags?: Array<{ name: string; value: string }>;
     },
     options: EmailSendOptions = {}
   ): Promise<{ providerMessageId?: string }> {
@@ -41,6 +43,8 @@ export class IntegrationsEmailAdapter implements EmailSendPort, EmailInboxPort {
         replyTo: input.replyTo,
         idempotencyKey: input.idempotencyKey,
         expectedConnectionFingerprint: input.expectedConnectionFingerprint,
+        headers: input.headers,
+        tags: input.tags,
       },
       { onSubmit: options.onSubmit }
     );

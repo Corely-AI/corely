@@ -364,9 +364,9 @@ export type CrmOptions = {
 
 export type CrmApi = (path: string, options?: Omit<RequestOptions, "url">) => Promise<unknown>;
 
-const paramPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+export const paramPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const queryKeyPattern = /^[A-Za-z][A-Za-z0-9_.[\]]{0,63}$/;
-const idempotencyKeyPattern = /^[A-Za-z0-9_.:-]{1,128}$/;
+export const idempotencyKeyPattern = /^[A-Za-z0-9_.:-]{1,128}$/;
 const dataMaxBytes = 8 * 1024 * 1024;
 
 function usage(message: string): never {
@@ -536,7 +536,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 export const slowRouteTimeoutMs = 60_000;
 
 /** A failure after which the server may or may not have applied the request. */
-function outcomeUnknown(error: unknown) {
+export function outcomeUnknown(error: unknown) {
   // The client can surface a response-body read or parse failure directly after a 2xx.
   return (
     !(error instanceof HttpError) ||

@@ -5,3 +5,4 @@ export { CrmOperationalReportService } from "./application/services/crm-operatio
 export { CrmReviewedFollowUpService } from "./application/services/crm-reviewed-follow-up.service";
 export { CrmSharedCommunicationService } from "./application/services/crm-shared-communication.service";
 export { CrmJobAccessService } from "./application/services/crm-job-access.service";
+export { CrmAudienceService } from "./application/services/crm-audience.service";

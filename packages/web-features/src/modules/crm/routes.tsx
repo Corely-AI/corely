@@ -24,6 +24,12 @@ const CrmExportDetailPage = React.lazy(() => import("./screens/crm-export-detail
 const CrmImportsPage = React.lazy(() => import("./screens/crm-imports-page"));
 const CrmImportUploadPage = React.lazy(() => import("./screens/crm-import-upload-page"));
 const CrmImportDetailPage = React.lazy(() => import("./screens/crm-import-detail-page"));
+const CrmSegmentsPage = React.lazy(() => import("./screens/crm-segments-page"));
+const CrmSegmentDetailPage = React.lazy(() => import("./screens/crm-segment-detail-page"));
+const CrmMailBatchesPage = React.lazy(() => import("./screens/crm-mail-batches-page"));
+const CrmMailBatchNewPage = React.lazy(() => import("./screens/crm-mail-batch-new-page"));
+const CrmMailBatchDetailPage = React.lazy(() => import("./screens/crm-mail-batch-detail-page"));
+const CrmSuppressionsPage = React.lazy(() => import("./screens/crm-suppressions-page"));
 const CompaniesPage = React.lazy(() => import("./screens/companies-page"));
 const CompanyFormPage = React.lazy(() => import("./screens/company-form-page"));
 const CompanyDetailPage = React.lazy(() => import("./screens/company-detail-page"));
@@ -46,6 +52,42 @@ export const crmRoutes = [
   { path: "/crm/imports", permission: "crm.imports.manage", element: <CrmImportsPage /> },
   { path: "/crm/imports/new", permission: "crm.imports.manage", element: <CrmImportUploadPage /> },
   { path: "/crm/imports/:id", permission: "crm.imports.manage", element: <CrmImportDetailPage /> },
+  {
+    path: "/crm/segments",
+    permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
+    element: <CrmSegmentsPage />,
+  },
+  {
+    path: "/crm/segments/:id",
+    permission: "crm.deals.read",
+    partyPermission: "party.customers.read",
+    element: <CrmSegmentDetailPage />,
+  },
+  // Batch pages also check crm.mail.send and crm.deals.read in the page.
+  {
+    path: "/crm/mail-batches",
+    permission: "crm.mail.batch",
+    partyPermission: "party.customers.read",
+    element: <CrmMailBatchesPage />,
+  },
+  {
+    path: "/crm/mail-batches/new",
+    permission: "crm.mail.batch",
+    partyPermission: "party.customers.read",
+    element: <CrmMailBatchNewPage />,
+  },
+  {
+    path: "/crm/mail-batches/:id",
+    permission: "crm.mail.batch",
+    partyPermission: "party.customers.read",
+    element: <CrmMailBatchDetailPage />,
+  },
+  {
+    path: "/crm/suppressions",
+    permission: "crm.audience.manage",
+    element: <CrmSuppressionsPage />,
+  },
   {
     path: "/crm",
     permission: "crm.deals.read",

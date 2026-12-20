@@ -16,10 +16,12 @@ import {
   CreateCustomerInputSchema,
   ListCrmIdentitiesSchema,
   PartyEmploymentSchema,
+  parseCrmContactFilterQuery,
   UpdateCustomerInputSchema,
 } from "@corely/contracts";
 import { PartyApplication, PartyCompanyService, IdentityMergeService } from "../../../party/public";
 import { CrmIdentityQueryService } from "../../application/services/crm-identity-query.service";
+import { CrmAudienceService } from "../../application/services/crm-audience.service";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { CliSessionGuard } from "../../../identity";
 import { RbacGuard, RequirePermission } from "../../../identity/adapters/http/rbac.guard";
@@ -40,17 +42,25 @@ export class CrmIdentitiesController {
     private readonly identities: CrmIdentityQueryService,
     private readonly app: PartyApplication,
     private readonly merging: IdentityMergeService,
-    private readonly employment: PartyCompanyService
+    private readonly employment: PartyCompanyService,
+    private readonly audience: CrmAudienceService
   ) {}
+  /**
+   * Filters: kind, q, tag (repeat), tagMatch=any|all, field=key=value (repeat),
+   * permission=OPT_IN|EXISTING_CUSTOMER|NONE (repeat) and count=true for the total.
+   */
   @Get()
   @RequirePermission("crm.deals.read", "party.customers.read")
   list(@Query() query: Record<string, unknown>, @Req() req: Request) {
-    return this.identities.list(
+    const filter = parseCrmContactFilterQuery(query);
+    return this.audience.listContacts(
       buildUseCaseContext(req).tenantId,
       ListCrmIdentitiesSchema.parse({
-        ...query,
+        ...filter,
+        kind: query.kind,
+        cursor: query.cursor,
         pageSize: query.pageSize ? Number(query.pageSize) : undefined,
-        includeArchived: query.includeArchived === "true",
+        includeCount: query.count === "true" || query.includeCount === "true",
       })
     );
   }
@@ -135,6 +145,16 @@ export class CrmIdentitiesController {
   )
   merge(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     return this.merging.merge(id, MergeIdentitiesSchema.parse(body), buildUseCaseContext(req));
+  }
+  @Get(":id/email-permission")
+  @RequirePermission("crm.deals.read", "party.customers.read")
+  emailPermission(@Param("id") id: string, @Req() req: Request) {
+    return this.audience.getPermission(buildUseCaseContext(req), id);
+  }
+  @Put(":id/email-permission")
+  @RequirePermission("crm.audience.manage", "party.customers.read")
+  setEmailPermission(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    return this.audience.setPermission(buildUseCaseContext(req), id, body);
   }
   @Get(":id/company")
   @RequirePermission("crm.deals.read", "party.customers.read")

@@ -74,6 +74,16 @@ export interface CustomFieldsReadPort {
     filters: CustomFieldFilter[]
   ): Promise<string[]>;
   listIndexedFields(tenantId: string, entityType: string): Promise<IndexedCustomFieldMetadata[]>;
+  /**
+   * Entity IDs whose stored value equals each given value (or, for multi-value fields, contains
+   * it). Works for every field, indexed or not. Throws when a filter matches more than `limit`.
+   */
+  resolveEntityIdsByStoredValues(
+    tenantId: string,
+    entityType: string,
+    filters: Array<{ fieldId: string; value: string | number | boolean }>,
+    limit: number
+  ): Promise<string[]>;
 }
 
 export interface CustomFieldsWritePort {

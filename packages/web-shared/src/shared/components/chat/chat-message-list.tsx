@@ -1,7 +1,13 @@
 import { Badge } from "@corely/ui";
 import { cn } from "@corely/web-shared/shared/lib/utils";
 
-import { type MessagePart, type ToolRenderer, isToolPart, renderPart } from "./ChatParts";
+import {
+  type MessagePart,
+  type ToolRenderer,
+  hasVisiblePart,
+  isToolPart,
+  renderPart,
+} from "./ChatParts";
 
 export interface ChatMessage {
   id?: string;
@@ -62,7 +68,7 @@ export function ChatMessageList({
               ? [{ type: "text", text: String(message.content) } as MessagePart]
               : []
         ).filter(Boolean);
-        const visibleParts = normalizedParts.filter((part) => !part.type.startsWith("data-"));
+        const visibleParts = normalizedParts.filter(hasVisiblePart);
 
         if (visibleParts.length === 0) {
           return null;

@@ -15,6 +15,20 @@ export const crmPermissions: PermissionGroup[] = [
       { key: "crm.mailboxes.manage", group: "crm", label: "Manage mailbox access", danger: true },
       { key: "crm.mail.read", group: "crm", label: "Read approved mailboxes", danger: true },
       { key: "crm.mail.send", group: "crm", label: "Send approved mailbox messages", danger: true },
+      {
+        key: "crm.mail.batch",
+        group: "crm",
+        label: "Send approved batch email to segments",
+        description: "Approve and send one message per contact in a saved segment.",
+        danger: true,
+      },
+      {
+        key: "crm.audience.manage",
+        group: "crm",
+        label: "Manage email permission and suppressions",
+        description: "Record why contacts may be emailed and manage the suppression list.",
+        danger: true,
+      },
       { key: "crm.calendar.read", group: "crm", label: "Read CRM calendar" },
       { key: "crm.calendar.manage", group: "crm", label: "Manage CRM meetings" },
       {
