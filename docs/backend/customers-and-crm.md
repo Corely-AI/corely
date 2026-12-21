@@ -61,8 +61,8 @@ Creating a person inline saves the shared contact immediately, even if the inqui
 Unlinked intake and older records without a title remain supported.
 
 - `POST /crm/leads` accepts optional `title`, `personId`, `companyId` and a UUID `idempotencyKey`.
-- `POST /crm/leads/:id/links` replaces those three fields on an open lead. Send null to clear a
-  field, the current `linkVersion` and a UUID `idempotencyKey`. Refresh after a conflict.
+- `POST /crm/leads/:id/links` updates the title and any supplied links on an open lead.
+  Omitted links remain unchanged. Send null to clear a field, the current `linkVersion` and a UUID `idempotencyKey`. Refresh after a conflict.
   Linking requires deal management and Party read access. Inline creation also requires Party management.
 - Conversion reuses saved links. Save changes before converting. An optional deal defaults
   to the inquiry title. Converting without a deal still marks the lead converted.

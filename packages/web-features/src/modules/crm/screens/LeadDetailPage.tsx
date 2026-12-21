@@ -1,4 +1,4 @@
-import { LeadEditor } from "../components/lead-links";
+import { LeadEditor, useLeadAccess } from "../components/lead-links";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { CrmCustomFields } from "../components/crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
@@ -22,16 +22,17 @@ import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 export default function LeadDetailPage() {
   const [dirty, setDirty] = React.useState(false);
   const uiCopy = useUiCopy("ui.crm-leaddetailpage");
+  const { read, edit, loading } = useLeadAccess();
   const { key } = useCrmIdentityContext();
   const { id } = useParams<{ id: string }>();
   const { data: lead, isLoading } = useQuery({
-    queryKey: key("lead", id),
+    queryKey: key("lead", id, read, edit),
     meta: { persist: false },
     queryFn: () => crmApi.getLead(id ?? ""),
-    enabled: !!id,
+    enabled: !!id && !loading,
   });
 
-  if (isLoading) {
+  if (loading || isLoading) {
     return (
       <LoadingSkeleton
         variant="detail"
@@ -66,7 +67,7 @@ export default function LeadDetailPage() {
         <LeadConversionDialog disabled={dirty} key={lead.id + ":" + lead.linkVersion} lead={lead} />
       </div>
 
-      <LeadEditor onDirty={setDirty} key={lead.id + ":" + lead.linkVersion} lead={lead} />
+      <LeadEditor onDirty={setDirty} key={JSON.stringify([lead.id, read, edit])} lead={lead} />
       <ConvertedLeadLinks lead={lead} />
       <CrmCustomFields target={{ type: "LEADS", id: lead.id }} />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -142,103 +142,105 @@ function LeadForm({ initial }: { initial?: PartyDto }) {
             className="space-y-4"
             data-testid="crm-lead-form"
           >
-            <LeadFields
-              snapshot={formData}
-              fields={formData}
-              onBusy={setBusy}
-              onChange={(patch) => setFormData((old) => ({ ...old, ...patch }))}
-              prefill={(p) =>
-                setFormData((old) => ({
-                  ...old,
-                  ...(p.kind === "INDIVIDUAL"
-                    ? {
-                        firstName: edited.current.has("firstName")
-                          ? old.firstName
-                          : p.firstName || p.displayName,
-                        lastName: edited.current.has("lastName")
-                          ? old.lastName
-                          : (p.lastName ?? ""),
-                        email: edited.current.has("email") ? old.email : (p.email ?? ""),
-                        phone: edited.current.has("phone") ? old.phone : (p.phone ?? ""),
-                      }
-                    : {
-                        companyName: edited.current.has("companyName")
-                          ? old.companyName
-                          : p.displayName,
-                      }),
-                }))
-              }
-            />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="firstName">{uiCopy("first-name")}</Label>
-                <Input
-                  id="firstName"
-                  name="firstName"
-                  value={formData.firstName}
-                  onChange={handleChange}
-                  required={!formData.personId && !formData.companyId && !formData.title.trim()}
-                  data-testid="crm-lead-first-name"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="lastName">{uiCopy("last-name")}</Label>
-                <Input
-                  id="lastName"
-                  name="lastName"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                  data-testid="crm-lead-last-name"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="companyName">{uiCopy("company-name-optional")}</Label>
-              <Input
-                id="companyName"
-                name="companyName"
-                value={formData.companyName}
-                onChange={handleChange}
-                data-testid="crm-lead-company-name"
+            <fieldset disabled={createMutation.isPending} className="space-y-4 min-w-0">
+              <LeadFields
+                snapshot={formData}
+                fields={formData}
+                onBusy={setBusy}
+                onChange={(patch) => setFormData((old) => ({ ...old, ...patch }))}
+                prefill={(p) =>
+                  setFormData((old) => ({
+                    ...old,
+                    ...(p.kind === "INDIVIDUAL"
+                      ? {
+                          firstName: edited.current.has("firstName")
+                            ? old.firstName
+                            : p.firstName || p.displayName,
+                          lastName: edited.current.has("lastName")
+                            ? old.lastName
+                            : (p.lastName ?? ""),
+                          email: edited.current.has("email") ? old.email : (p.email ?? ""),
+                          phone: edited.current.has("phone") ? old.phone : (p.phone ?? ""),
+                        }
+                      : {
+                          companyName: edited.current.has("companyName")
+                            ? old.companyName
+                            : p.displayName,
+                        }),
+                  }))
+                }
               />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="firstName">{uiCopy("first-name")}</Label>
+                  <Input
+                    id="firstName"
+                    name="firstName"
+                    value={formData.firstName}
+                    onChange={handleChange}
+                    required={!formData.personId && !formData.companyId && !formData.title.trim()}
+                    data-testid="crm-lead-first-name"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="lastName">{uiCopy("last-name")}</Label>
+                  <Input
+                    id="lastName"
+                    name="lastName"
+                    value={formData.lastName}
+                    onChange={handleChange}
+                    data-testid="crm-lead-last-name"
+                  />
+                </div>
+              </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="email">{uiCopy("email")}</Label>
+                <Label htmlFor="companyName">{uiCopy("company-name-optional")}</Label>
                 <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  value={formData.email}
+                  id="companyName"
+                  name="companyName"
+                  value={formData.companyName}
                   onChange={handleChange}
-                  data-testid="crm-lead-email"
+                  data-testid="crm-lead-company-name"
                 />
               </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="email">{uiCopy("email")}</Label>
+                  <Input
+                    id="email"
+                    name="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={handleChange}
+                    data-testid="crm-lead-email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">{uiCopy("phone")}</Label>
+                  <Input
+                    id="phone"
+                    name="phone"
+                    value={formData.phone}
+                    onChange={handleChange}
+                    data-testid="crm-lead-phone"
+                  />
+                </div>
+              </div>
+
               <div className="space-y-2">
-                <Label htmlFor="phone">{uiCopy("phone")}</Label>
-                <Input
-                  id="phone"
-                  name="phone"
-                  value={formData.phone}
+                <Label htmlFor="notes">{uiCopy("notes")}</Label>
+                <Textarea
+                  id="notes"
+                  name="notes"
+                  value={formData.notes}
                   onChange={handleChange}
-                  data-testid="crm-lead-phone"
+                  rows={4}
+                  data-testid="crm-lead-notes"
                 />
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="notes">{uiCopy("notes")}</Label>
-              <Textarea
-                id="notes"
-                name="notes"
-                value={formData.notes}
-                onChange={handleChange}
-                rows={4}
-                data-testid="crm-lead-notes"
-              />
-            </div>
+            </fieldset>
           </form>
         </CardContent>
       </Card>

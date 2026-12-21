@@ -8,7 +8,7 @@ const fields = {
 };
 export const UpdateLeadLinksSchema = z
   .object(fields)
-  .required()
+  .required({ title: true })
   .extend({ linkVersion: z.number().int().nonnegative(), idempotencyKey: z.string().uuid() });
 export type UpdateLeadLinks = z.infer<typeof UpdateLeadLinksSchema>;
 export const CreateLeadInputSchema = z.object({

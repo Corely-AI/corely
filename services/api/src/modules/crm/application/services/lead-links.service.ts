@@ -80,7 +80,7 @@ export class LeadLinksService {
         throw new ConflictError("Lead changed. Reload before editing.");
       }
       await this.validate(tenantId, input, tx);
-      const { personId, companyId, title } = input;
+      const { personId = lead.personId, companyId = lead.companyId, title } = input;
       Object.assign(lead, { personId, companyId, title, updatedAt: new Date() });
       await this.repo.update(tenantId, lead, tx);
       await this.audit.log(

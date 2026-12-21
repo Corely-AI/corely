@@ -280,28 +280,30 @@ export function LeadEditor({
   const { invalidate } = useCrmIdentityContext();
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
-  const [fields, set] = useState({
+  const [draft, setDraft] = useState<{ base: LeadDto; fields: Fields } | null>(null);
+  const base = draft?.base ?? lead;
+  const fields = draft?.fields ?? {
     title: lead.title ?? "",
     personId: lead.personId ?? "",
     companyId: lead.companyId ?? "",
-  });
+  };
   const requestKey = useSubmissionKey();
   const save = useMutation({
     mutationFn: () => {
       const payload = {
         title: fields.title.trim() || null,
-        personId: fields.personId || null,
-        companyId: fields.companyId || null,
-        linkVersion: lead.linkVersion ?? 0,
+        ...(fields.personId !== (base.personId ?? "") && { personId: fields.personId || null }),
+        ...(fields.companyId !== (base.companyId ?? "") && { companyId: fields.companyId || null }),
+        linkVersion: base.linkVersion ?? 0,
       };
       return crmApi.updateLeadLinks(lead.id, { ...payload, idempotencyKey: requestKey(payload) });
     },
-    onSuccess: () => invalidate(),
+    onSuccess: async () => {
+      await invalidate();
+      setDraft(null);
+    },
   });
-  const dirty =
-    fields.title !== (lead.title ?? "") ||
-    fields.personId !== (lead.personId ?? "") ||
-    fields.companyId !== (lead.companyId ?? "");
+  const dirty = draft !== null;
   useEffect(() => {
     onDirty?.(dirty || busy || save.isPending);
     return () => onDirty?.(false);
@@ -329,8 +331,15 @@ export function LeadEditor({
     <fieldset disabled={save.isPending} className="rounded-lg border bg-card p-5 space-y-4 min-w-0">
       <LeadFields
         fields={fields}
-        snapshot={lead}
-        onChange={(patch) => set((old) => ({ ...old, ...patch }))}
+        snapshot={base}
+        onChange={(patch) => {
+          const next = { ...fields, ...patch };
+          const clean =
+            next.title === (base.title ?? "") &&
+            next.personId === (base.personId ?? "") &&
+            next.companyId === (base.companyId ?? "");
+          setDraft(clean ? null : { base, fields: next });
+        }}
         onBusy={setBusy}
       />
       <Button disabled={busy || save.isPending || !dirty} onClick={() => save.mutate()}>

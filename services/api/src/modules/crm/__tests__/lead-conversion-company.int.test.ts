@@ -177,7 +177,6 @@ describe("Lead conversion company association", () => {
     const update = (body: object) =>
       api.post(`/crm/leads/${linked.id}/links`).set(headers).send(body);
     const patch = {
-      ...fields,
       title: "Training II",
       linkVersion: 0,
       idempotencyKey: crypto.randomUUID(),
