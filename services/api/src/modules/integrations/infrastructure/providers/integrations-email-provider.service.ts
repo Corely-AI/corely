@@ -39,13 +39,15 @@ export class IntegrationsEmailProviderService {
       text?: string;
       from?: string;
       replyTo?: string;
+      replyMessageId?: string;
+      replyThreadId?: string;
       idempotencyKey?: string;
       expectedConnectionFingerprint?: string;
       headers?: Record<string, string>;
       tags?: Array<{ name: string; value: string }>;
     },
     hooks: MailSendHooks = {}
-  ): Promise<{ providerMessageId?: string }> {
+  ): Promise<{ providerMessageId?: string; providerThreadId?: string }> {
     const resolved = await this.resolver.resolveById(input.tenantId, input.connectionId);
     const kind = resolved.connection.toObject().kind;
     if (!["resend", "google_gmail", "microsoft_graph_mail"].includes(kind)) {
@@ -114,6 +116,8 @@ export class IntegrationsEmailProviderService {
         subject: input.subject,
         html: input.html,
         text: input.text,
+        headers: input.headers,
+        replyToId: input.replyMessageId,
       });
     }
 
@@ -127,6 +131,25 @@ export class IntegrationsEmailProviderService {
       html: input.html,
       text: input.text,
       headers: input.headers,
+      threadId: input.replyThreadId,
+    });
+  }
+
+  async readResendReply(input: {
+    tenantId: string;
+    connectionId: string;
+    expectedConnectionFingerprint?: string;
+    messageId: string;
+  }) {
+    const resolved = await this.resolver.resolveById(input.tenantId, input.connectionId);
+    if (resolved.connection.toObject().kind !== "resend") {
+      throw new ValidationError("A Resend connection is required");
+    }
+    this.assertUsable(resolved.connection, input.expectedConnectionFingerprint);
+    const client = this.providers.getMailClient(resolved.connection) as ResendMailClient;
+    return client.getReceived({
+      apiKey: this.providers.getApiKey(resolved.secret ?? ""),
+      id: input.messageId,
     });
   }
 

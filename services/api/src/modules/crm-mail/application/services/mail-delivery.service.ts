@@ -36,9 +36,11 @@ import {
   type StoredMailDeliveryReceipt,
   type MailDeliveryOwner,
 } from "../ports/mail-delivery-receipt.port";
+import { CrmMailboxReplyService } from "./crm-mailbox-reply.service";
+import { OutreachDeliveryEventsService } from "./outreach-delivery-events.service";
 import { MailboxPolicyService } from "./mailbox-policy.service";
 import { UnsubscribeLinkService } from "./unsubscribe-link.service";
-import { CrmAudienceService } from "../../../crm";
+import { CrmAudienceService, CrmMailboxOutreachService } from "../../../crm";
 const RETENTION_MS = 23 * 60 * 60 * 1000;
 type Input = SendCrmMailboxMessageInput;
 @Injectable()
@@ -53,7 +55,10 @@ export class MailDeliveryService {
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     private readonly audience: CrmAudienceService,
-    private readonly links: UnsubscribeLinkService
+    private readonly links: UnsubscribeLinkService,
+    private readonly outreach: CrmMailboxOutreachService,
+    private readonly events: OutreachDeliveryEventsService,
+    private readonly replies: CrmMailboxReplyService
   ) {}
   private owner(ctx: UseCaseContext, mailboxId: string): MailDeliveryOwner {
     if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId) {
@@ -108,11 +113,13 @@ export class MailDeliveryService {
   }
   private view(receipt: StoredMailDeliveryReceipt, policyVersion: number) {
     const {
+      outreach: _outreach,
       fingerprint: _fingerprint,
       policyVersion: _policyVersion,
       leaseId: _leaseId,
       leaseUntil: _leaseUntil,
       providerMessageId: _providerMessageId,
+      providerThreadId: _providerThreadId,
       ...result
     } = receipt;
     const available =
@@ -192,10 +199,15 @@ export class MailDeliveryService {
       if (fresh.version !== policy.version) {
         throw new ConflictError("Mailbox access changed; review the message again");
       }
+      await this.replies.resolve(ctx, input, mailbox.providerKind, tx);
+      const outreach = input.target
+        ? await this.outreach.resolve(ctx, input.target, input.to, input.recipientPartyId, tx)
+        : undefined;
       const now = this.clock.now();
       const receipt: StoredMailDeliveryReceipt = {
         id,
         state: "PREPARED",
+        outreach,
         version: 1,
         providerKind: CrmMailProviderKindSchema.parse(mailbox.providerKind),
         createdAt: now.toISOString(),
@@ -290,6 +302,18 @@ export class MailDeliveryService {
         throw new ConflictError("Mailbox access changed; create a new message review");
       }
       await this.recipients(input, policy, ctx, tx);
+      if (input.target) {
+        const links = await this.outreach.resolve(
+          ctx,
+          input.target,
+          input.to,
+          input.recipientPartyId,
+          tx
+        );
+        if (stableDigest(links) !== stableDigest(current.outreach)) {
+          throw new ConflictError("CRM recipient or record changed; review the message again");
+        }
+      }
       const claimed: StoredMailDeliveryReceipt = {
         ...current,
         state: "SENDING",
@@ -306,7 +330,8 @@ export class MailDeliveryService {
   private async accepted(
     owner: MailDeliveryOwner,
     claimed: StoredMailDeliveryReceipt,
-    providerMessageId?: string
+    providerMessageId?: string,
+    providerThreadId?: string
   ) {
     return this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, claimed.id, tx);
@@ -323,6 +348,7 @@ export class MailDeliveryService {
         version: current.version + 1,
         acceptedAt: this.clock.now().toISOString(),
         providerMessageId: providerMessageId || "accepted:" + current.id,
+        providerThreadId,
         leaseUntil: null,
       };
       await this.write(owner, receipt, tx);
@@ -358,7 +384,9 @@ export class MailDeliveryService {
   private async complete(
     owner: MailDeliveryOwner,
     receipt: StoredMailDeliveryReceipt,
-    input: Input
+    input: Input,
+    ctx: UseCaseContext,
+    mailbox: CrmMailboxRecord
   ) {
     return this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, receipt.id, tx);
@@ -378,20 +406,42 @@ export class MailDeliveryService {
           return { message, receipt: current };
         }
       }
+      if (!current.providerMessageId || !current.acceptedAt) {
+        throw new ConflictError("Delivery confirmation is incomplete");
+      }
       const message = await this.mailboxes.createOutgoingMessage(
         {
           tenantId: owner.tenantId,
           workspaceId: owner.workspaceId,
           mailboxId: owner.mailboxId,
           externalMessageId: current.providerMessageId,
+          externalThreadId: current.providerThreadId,
           acceptedAt: current.acceptedAt,
           subject: input.subject,
+          from: mailbox.address,
+          bodyPreview: current.outreach ? input.text?.slice(0, 2000) : undefined,
           to: input.to.map((email) => ({ email })),
           cc: (input.cc ?? []).map((email) => ({ email })),
           bcc: (input.bcc ?? []).map((email) => ({ email })),
         },
         tx
       );
+      if (current.outreach) {
+        const resendId = mailbox.providerKind === "resend" ? current.providerMessageId : undefined;
+        const deliveryStatus = resendId ? await this.events.read(owner, resendId, tx) : "SENT";
+        await this.outreach.record(
+          ctx,
+          tx,
+          current.outreach,
+          {
+            id: message.id,
+            mailboxId: owner.mailboxId,
+            sentAt: current.acceptedAt,
+            resendId,
+          },
+          deliveryStatus
+        );
+      }
       const recorded: StoredMailDeliveryReceipt = {
         ...current,
         state: "RECORDED",
@@ -417,6 +467,7 @@ export class MailDeliveryService {
         if (fresh.version !== receipt.policyVersion || !fresh.connectionFingerprint) {
           throw new ConflictError("Mailbox access changed; review the message again");
         }
+        const reply = await this.replies.resolve(ctx, input, mailbox.providerKind);
         const only = [...input.to, ...input.cc, ...input.bcc];
         const scope = { tenantId: owner.tenantId, workspaceId: owner.workspaceId };
         // `started` turns true only when the provider is about to receive the message. A failure
@@ -429,6 +480,8 @@ export class MailDeliveryService {
             connectionId: mailbox.integrationConnectionId,
             providerKind: mailbox.providerKind,
             from: mailbox.address,
+            replyMessageId: reply?.externalMessageId,
+            replyThreadId: reply?.externalThreadId,
             to: input.to,
             cc: input.cc,
             bcc: input.bcc,
@@ -438,12 +491,19 @@ export class MailDeliveryService {
             idempotencyKey: "crm-mail/" + receipt.id,
             expectedConnectionFingerprint: fresh.connectionFingerprint,
             // One-click unsubscribe needs a single addressee; group messages go without it.
-            ...(only.length === 1
-              ? { headers: this.links.headers({ ...scope, email: only[0] }) }
-              : {}),
+            headers: {
+              ...(reply?.internetMessageId
+                ? { "In-Reply-To": reply.internetMessageId, References: reply.internetMessageId }
+                : {}),
+              ...(only.length === 1 ? this.links.headers({ ...scope, email: only[0] }) : {}),
+              ...(mailbox.providerKind === "microsoft_graph_mail" && receipt.outreach
+                ? { "x-corely-outreach": receipt.id }
+                : {}),
+            },
             tags: [
               { name: "crm_tenant", value: scope.tenantId },
               { name: "crm_workspace", value: scope.workspaceId },
+              ...(receipt.outreach ? [{ name: "crm_outreach", value: "true" }] : []),
             ],
           },
           {
@@ -454,10 +514,15 @@ export class MailDeliveryService {
         );
         // A returned send was submitted, whether or not the sender reported it beforehand.
         started = true;
-        receipt = await this.accepted(owner, receipt, result.providerMessageId);
+        receipt = await this.accepted(
+          owner,
+          receipt,
+          result.providerMessageId,
+          result.providerThreadId ?? reply?.externalThreadId
+        );
       } catch (error) {
         await this.failed(owner, receipt, started);
-        if (error instanceof ForbiddenError) {
+        if (error instanceof ForbiddenError || error instanceof ValidationError) {
           throw error;
         }
         if (!started && error instanceof ExternalServiceError) {
@@ -474,10 +539,10 @@ export class MailDeliveryService {
         "Delivery could not be confirmed. Check the mailbox before creating another message"
       );
     }
-    const result = await this.complete(owner, receipt, input);
+    const result = await this.complete(owner, receipt, input, ctx, mailbox);
     const current = await this.policies.assert(ctx, input.mailboxId, "send");
     return {
-      message: { ...result.message, bcc: [] },
+      message: { ...result.message, bcc: [], bodyPreview: null, snippet: null },
       receipt: this.view(result.receipt, current.version),
     };
   }

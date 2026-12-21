@@ -30,7 +30,28 @@ export interface CrmMailboxRepositoryPort {
     workspaceId: string,
     mailboxId: string
   ): Promise<CrmMailMessageDto[]>;
+  findResendRecipients(tenantId: string, address: string): Promise<CrmMailboxRecord[]>;
   findMailboxById(tenantId: string, mailboxId: string): Promise<CrmMailboxRecord | null>;
+
+  replyContext(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string,
+    messageId: string,
+    tx?: TransactionContext
+  ): Promise<{
+    externalMessageId: string;
+    externalThreadId: string;
+    internetMessageId?: string;
+    graphReplySafe: boolean;
+  } | null>;
+
+  findSentMessage(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string,
+    externalId: string
+  ): Promise<CrmMailMessageDto | null>;
 
   findMessageById(
     tenantId: string,
@@ -40,14 +61,24 @@ export interface CrmMailboxRepositoryPort {
     tx?: TransactionContext
   ): Promise<CrmMailMessageDto | null>;
 
+  lockDeliveryEvent(
+    tenantId: string,
+    workspaceId: string,
+    providerMessageId: string,
+    tx: TransactionContext
+  ): Promise<void>;
+
   createOutgoingMessage(
     input: {
       tenantId: string;
       workspaceId: string;
       mailboxId: string;
       externalMessageId: string;
+      externalThreadId?: string;
       acceptedAt?: string;
       subject: string;
+      from?: string;
+      bodyPreview?: string;
       to: Array<{ name?: string | null; email: string }>;
       cc: Array<{ name?: string | null; email: string }>;
       bcc: Array<{ name?: string | null; email: string }>;
@@ -63,6 +94,12 @@ export interface CrmMailboxRepositoryPort {
     expectedCursor?: string | null;
     expectedSyncVersion?: number;
     cursor?: string | null;
+    preserveCheckpoint?: boolean;
+    onReply?: (
+      originalId: string,
+      reply: { id: string; mailboxId: string; receivedAt: string },
+      tx: TransactionContext
+    ) => Promise<void>;
   }): Promise<{
     mailbox: CrmMailboxDto;
     threads: CrmMailThreadDto[];

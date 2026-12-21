@@ -47,6 +47,11 @@ export class CrmMailboxesController {
   accessible(@Req() req: Request) {
     return this.queries.list(buildUseCaseContext(req));
   }
+  @Get("outreach/:activityId")
+  @RequirePermission("crm.mail.read", "crm.activities.read")
+  outreachMessage(@Param("activityId") activityId: string, @Req() req: Request) {
+    return this.queries.outreachMessage(buildUseCaseContext(req), activityId);
+  }
   @Get(":id/messages")
   @RequirePermission("crm.mail.read")
   messages(@Param("id") id: string, @Req() req: Request) {

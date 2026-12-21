@@ -12,10 +12,12 @@ export function CrmRecordPicker({
   value,
   onChange,
   disabled = false,
+  peopleOnly = false,
 }: {
   value?: Target;
   onChange: (value: Target) => void;
   disabled?: boolean;
+  peopleOnly?: boolean;
 }) {
   const { t } = useTranslation(),
     { key } = useCrmSearchScope(),
@@ -55,6 +57,9 @@ export function CrmRecordPicker({
   const targets =
     results.data?.items.flatMap<{ target: Target; title: string }>((hit) => {
       const target = hit.target;
+      if (peopleOnly && target.type !== "PEOPLE") {
+        return [];
+      }
       if (target.type === "PEOPLE" || target.type === "COMPANIES") {
         return [{ target: { type: "party" as const, id: target.id }, title: hit.title }];
       }

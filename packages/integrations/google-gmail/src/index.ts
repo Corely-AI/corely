@@ -1,13 +1,28 @@
 import {
   type EmailSyncResult,
   IntegrationsHttpClient,
+  humanReplyReference,
   type NormalizedEmailAddress,
   type NormalizedEmailMessage,
 } from "@corely/integrations-core";
 import { Buffer } from "node:buffer";
 
 /** Headers kept for synced messages. */
-export const GMAIL_METADATA_HEADERS = ["From", "To", "Cc", "Bcc", "Subject", "Date"] as const;
+export const GMAIL_METADATA_HEADERS = [
+  "From",
+  "To",
+  "Cc",
+  "Bcc",
+  "Subject",
+  "Date",
+  "In-Reply-To",
+  "Message-ID",
+  "Auto-Submitted",
+  "Precedence",
+  "List-Id",
+  "Return-Path",
+  "Content-Type",
+] as const;
 
 interface GmailListResponse {
   messages?: Array<{ id: string; threadId: string }>;
@@ -47,6 +62,7 @@ export interface GmailSendInput {
   text?: string;
   /** Extra headers such as List-Unsubscribe. Names and values must be single-line. */
   headers?: Record<string, string>;
+  threadId?: string;
 }
 
 export interface GmailSyncInput {
@@ -67,9 +83,11 @@ export class GoogleGmailClient {
     });
   }
 
-  async sendMail(input: GmailSendInput): Promise<{ providerMessageId: string }> {
+  async sendMail(
+    input: GmailSendInput
+  ): Promise<{ providerMessageId: string; providerThreadId?: string }> {
     const raw = this.encodeRawMessage(input);
-    const response = await this.client.request<{ id: string }>({
+    const response = await this.client.request<{ id: string; threadId?: string }>({
       path: "/gmail/v1/users/me/messages/send",
       method: "POST",
       headers: {
@@ -77,10 +95,11 @@ export class GoogleGmailClient {
       },
       body: {
         raw,
+        ...(input.threadId ? { threadId: input.threadId } : {}),
       },
     });
 
-    return { providerMessageId: response.id };
+    return { providerMessageId: response.id, providerThreadId: response.threadId };
   }
 
   async syncMailbox(input: GmailSyncInput): Promise<EmailSyncResult> {
@@ -157,20 +176,22 @@ export class GoogleGmailClient {
 
   private normalizeMessage(message: GmailMessageResponse): NormalizedEmailMessage {
     const headers = new Map(
-      (message.payload?.headers ?? []).map((header) => [header.name, header.value])
+      (message.payload?.headers ?? []).map((header) => [header.name.toLowerCase(), header.value])
     );
 
     return {
       externalId: message.id,
+      internetMessageId: headers.get("message-id"),
+      replyKind: humanReplyReference(headers) ? "human" : "automated",
       threadId: message.threadId ?? null,
-      from: this.parseSingleAddress(headers.get("From")),
-      to: this.parseAddressList(headers.get("To")),
-      cc: this.parseAddressList(headers.get("Cc")),
-      bcc: this.parseAddressList(headers.get("Bcc")),
-      subject: headers.get("Subject") ?? "",
+      from: this.parseSingleAddress(headers.get("from")),
+      to: this.parseAddressList(headers.get("to")),
+      cc: this.parseAddressList(headers.get("cc")),
+      bcc: this.parseAddressList(headers.get("bcc")),
+      subject: headers.get("subject") ?? "",
       snippet: message.snippet ?? null,
       bodyPreview: message.snippet ?? null,
-      sentAt: headers.get("Date") ?? null,
+      sentAt: headers.get("date") ?? null,
       receivedAt: message.internalDate
         ? new Date(Number(message.internalDate)).toISOString()
         : null,

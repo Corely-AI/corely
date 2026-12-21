@@ -1,3 +1,5 @@
+import { CrmMailboxOutreachService } from "./application/services/crm-mailbox-outreach.service";
+import { LeadStatusService } from "./application/services/lead-status.service";
 import { CrmFollowUpTriggerService } from "./application/services/crm-follow-up-trigger.service";
 import { CRM_FOLLOW_UP_RULE_PORT } from "./application/ports/crm-follow-up-rule.port";
 import { ExtKvCrmFollowUpRuleAdapter } from "./infrastructure/prisma/ext-kv-crm-follow-up-rule.adapter";
@@ -61,6 +63,8 @@ import {
   ],
   controllers: CRM_HTTP_CONTROLLERS,
   providers: [
+    CrmMailboxOutreachService,
+    LeadStatusService,
     CrmJobAccessService,
     CrmCustomFieldsService,
     CrmOperationalReportService,
@@ -89,6 +93,7 @@ import {
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [
+    CrmMailboxOutreachService,
     CrmAudienceService,
     CrmFollowUpTriggerService,
     CrmOperationalReportService,

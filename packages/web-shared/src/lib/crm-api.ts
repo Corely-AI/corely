@@ -46,6 +46,7 @@ import type {
   SendCommunicationInput,
   ListChannelsOutput,
 } from "@corely/contracts";
+import type { UpdateLeadStatus } from "@corely/contracts";
 import { PipelineConfigSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { unwrapActivityResponse } from "./crm-api.utils";
@@ -231,6 +232,12 @@ export const crmApi = {
   },
   async updateLeadLinks(id: string, input: UpdateLeadLinks) {
     return apiClient.post<{ id: string }>(`/crm/leads/${encodeURIComponent(id)}/links`, input);
+  },
+  async updateLeadStatus(id: string, input: UpdateLeadStatus) {
+    return apiClient.post<{ status: UpdateLeadStatus["status"] }>(
+      "/crm/leads/" + encodeURIComponent(id) + "/status",
+      input
+    );
   },
   async getLead(id: string): Promise<LeadDto> {
     return await apiClient.get<LeadDto>(`/crm/leads/${id}`);

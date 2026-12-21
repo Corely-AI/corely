@@ -34,6 +34,12 @@ export class LogCommunicationUseCase extends BaseUseCase<
   }
 
   protected validate(input: LogCommunicationInput): LogCommunicationInput {
+    if (
+      input.providerKey?.startsWith("crm-mail-") ||
+      Object.keys(input.metadata ?? {}).some((key) => key.startsWith("crmOutreach"))
+    ) {
+      throw new ValidationError("Use the mailbox send command");
+    }
     if (!input.channelKey) {
       throw new ValidationError("channelKey is required");
     }

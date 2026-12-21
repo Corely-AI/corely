@@ -1,3 +1,4 @@
+import { CrmMailboxOutreachService } from "../../../crm";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   BaseUseCase,
@@ -29,7 +30,9 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     @Inject(CRM_MAILBOX_REPOSITORY_PORT)
     private readonly repository: CrmMailboxRepositoryPort,
     @Inject(CRM_EMAIL_INBOX_PORT) private readonly inbox: EmailInboxPort,
-    @Inject(MailboxPolicyService) private readonly policy: Pick<MailboxPolicyService, "assert">
+    @Inject(MailboxPolicyService) private readonly policy: Pick<MailboxPolicyService, "assert">,
+    @Inject(CrmMailboxOutreachService)
+    private readonly outreach: Pick<CrmMailboxOutreachService, "recordReply">
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -82,6 +85,9 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
       expectedCursor,
       expectedSyncVersion,
       cursor: sync.cursor ?? null,
+      onReply: ["google_gmail", "microsoft_graph_mail"].includes(mailbox.providerKind)
+        ? (originalId, reply, tx) => this.outreach.recordReply(ctx, originalId, reply, tx)
+        : undefined,
     });
 
     await this.policy.assert(ctx, input.mailboxId, "read");

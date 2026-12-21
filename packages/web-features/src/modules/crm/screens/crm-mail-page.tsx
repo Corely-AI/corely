@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Mail } from "lucide-react";
@@ -20,6 +20,7 @@ import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
 import { useCrmSearchScope, useCrmScopeSignal } from "../hooks/use-crm-favorites";
 import { ImportError, ImportSelect } from "../components/crm-import-ui";
 import { CrmMailShare } from "../components/crm-mail-share";
+import { CrmMailRecordTargetSchema } from "@corely/contracts";
 import { CrmMailComposer } from "../components/crm-mail-composer";
 export default function CrmMailPage() {
   const { key, permissions } = useCrmSearchScope(),
@@ -47,13 +48,31 @@ function MailContent() {
   const { key, permissions } = useCrmSearchScope(),
     signal = useCrmScopeSignal(),
     { t, i18n } = useTranslation();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const target = CrmMailRecordTargetSchema.safeParse({
+    type: params.get("record"),
+    id: params.get("recordId"),
+  }).data;
+  const recipient = location.state?.recipient;
+  const replyId = params.get("reply");
+  const reply = useQuery({
+    queryKey: key("outreach-message", replyId),
+    queryFn: ({ signal }) => crmMailApi.outreach(replyId ?? "", signal),
+    enabled: !!replyId && !!target,
+    meta: { persist: false },
+    retry: false,
+  });
   const [selected, setSelected] = useState("");
+
   const boxes = useQuery({
     queryKey: key("mailboxes", "accessible"),
     queryFn: ({ signal }) => crmMailApi.list(false, signal),
     meta: { persist: false },
   });
-  const mailbox = boxes.data?.items.find((row) => row.id === selected) || boxes.data?.items[0];
+  const mailbox = replyId
+    ? boxes.data?.items.find((row) => row.id === reply.data?.mailboxId)
+    : boxes.data?.items.find((row) => row.id === selected) || boxes.data?.items[0];
   const messages = useQuery({
     queryKey: key("mail-messages", mailbox?.id),
     queryFn: ({ signal }) => crmMailApi.messages(mailbox!.id, signal),
@@ -76,10 +95,12 @@ function MailContent() {
       primaryAction={settings}
     >
       <div className="space-y-6 p-4 sm:p-6">
-        {boxes.isPending ? (
+        {boxes.isPending || (replyId && target && reply.isPending) ? (
           <LoadingSkeleton variant="list" label={t("common.loading")} />
         ) : boxes.isError ? (
           <ImportError error={boxes.error} retry={() => void boxes.refetch()} />
+        ) : replyId && (!reply.data?.replySubject || !mailbox?.canSend) ? (
+          <p role="alert">{t("crm.outreach.replyUnavailable")}</p>
         ) : !mailbox ? (
           <EmptyState
             icon={Mail}
@@ -96,6 +117,7 @@ function MailContent() {
                   label={t("crm.mail.mailbox")}
                   value={mailbox.id}
                   onChange={setSelected}
+                  disabled={!!replyId}
                   options={boxes.data!.items.map((row) => ({ value: row.id, label: row.address }))}
                 />
               </div>
@@ -178,9 +200,31 @@ function MailContent() {
                   )}
                 </div>
               ))}
+            {target && (
+              <div className="space-y-1 text-sm text-muted-foreground">
+                <p>{t("crm.outreach.recordHelp")}</p>
+                <p>
+                  {t(
+                    mailbox.providerKind === "resend"
+                      ? "crm.outreach.resendInbound"
+                      : "crm.outreach.syncReplies"
+                  )}
+                </p>
+              </div>
+            )}
             {mailbox.canSend && (
               <CrmMailComposer
-                key={mailbox.id}
+                key={JSON.stringify([mailbox.id, target, replyId])}
+                target={target}
+                recipient={
+                  replyId
+                    ? reply.data?.from?.email
+                    : typeof recipient === "string"
+                      ? recipient
+                      : undefined
+                }
+                replyActivityId={replyId ?? undefined}
+                replySubject={reply.data?.replySubject}
                 mailboxId={mailbox.id}
                 onRecorded={() => {
                   void messages.refetch();

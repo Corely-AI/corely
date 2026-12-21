@@ -50,9 +50,14 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
     }
     if (
       input.metadata &&
-      Object.keys(input.metadata).some((key) => key.startsWith("crmCalendar"))
+      Object.keys(input.metadata).some(
+        (key) => key.startsWith("crmCalendar") || key.startsWith("crmOutreach")
+      )
     ) {
-      throw new ValidationError("Use the calendar meeting command");
+      throw new ValidationError("Use the owning CRM command for this activity");
+    }
+    if (input.providerKey?.startsWith("crm-mail-")) {
+      throw new ValidationError("Use the mailbox send command");
     }
     if (input.metadata?.crmPinned !== undefined) {
       throw new ValidationError("Use the note pin command");
@@ -102,9 +107,19 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
     );
   }
 
+  recordMailboxOutreach(
+    input: CreateActivityInput,
+    ctx: UseCaseContext & {
+      transaction: NonNullable<UseCaseContext["transaction"]>;
+    }
+  ) {
+    return this.create(input, ctx, true);
+  }
+
   private async create(
     input: CreateActivityInput,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    mailboxOutreach = false
   ): Promise<Result<CreateActivityOutput, UseCaseError>> {
     if (
       input.partyId &&
@@ -120,6 +135,7 @@ export class CreateActivityUseCase extends BaseUseCase<CreateActivityInput, Crea
         return err(new NotFoundError("Deal not found"));
       }
       if (
+        !mailboxOutreach &&
         input.partyId &&
         !(
           await this.parties.identityGroupIds(ctx.tenantId, input.partyId, ctx.transaction)

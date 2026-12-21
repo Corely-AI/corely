@@ -3384,6 +3384,38 @@
     }
   },
   "crm": {
+    "outreach": {
+      "sentBy": "Gesendet von {{name}}",
+      "reply": "Antworten",
+      "replyUnavailable": "Diese Antwort ist nicht verfügbar. Prüfen Sie Ihren Zugriff auf das ursprüngliche Postfach.",
+      "followUp": "Wiedervorlage planen",
+      "followUpHelp": "Legen Sie einen Termin für die CRM-Aufgabe fest.",
+      "dueAt": "Fällig am",
+      "leadStatus": "Lead-Status",
+      "status": {
+        "NEW": "Neu",
+        "CONTACTED": "Kontaktiert",
+        "CONNECTED": "In Kontakt",
+        "QUALIFIED": "Qualifiziert",
+        "DISQUALIFIED": "Disqualifiziert",
+        "CONVERTED": "Konvertiert"
+      },
+      "recipientContact": "Empfängerkontakt",
+      "recordHelp": "Beim Senden aus einem CRM-Datensatz wird die E-Mail in dessen Verlauf erfasst.",
+      "email": "Ausgehende E-Mail",
+      "accepted": "Vom Anbieter angenommen",
+      "private": "E-Mail-Details sind durch den Postfachzugriff geschützt.",
+      "from": "Von",
+      "view": "E-Mail anzeigen",
+      "preview": "E-Mail-Vorschau",
+      "noPreview": "Keine Vorschau verfügbar.",
+      "inbound": "E-Mail-Antwort",
+      "delivered": "Zugestellt",
+      "failed": "Zustellung fehlgeschlagen",
+      "logged": "Empfangen",
+      "syncReplies": "Antworten werden bei der Postfachsynchronisierung erfasst.",
+      "resendInbound": "Dieses Resend-Postfach versendet E-Mails. Für Antworten ist eine Empfangsintegration erforderlich."
+    },
     "audience": {
       "filters": "Kontaktfilter",
       "tags": "Tags",

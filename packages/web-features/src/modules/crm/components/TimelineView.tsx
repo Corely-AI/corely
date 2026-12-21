@@ -1,6 +1,7 @@
+import { CrmOutreachMessage } from "./crm-outreach-message";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
-import type { ActivityType, TimelineItem } from "@corely/contracts";
+import type { ActivityType, CrmMailRecordTarget, TimelineItem } from "@corely/contracts";
 import { ActivityTypeIcon } from "./ActivityTypeIcon";
 import { CrmNoteControls } from "./crm-note-controls";
 import { CrmNoteBody } from "./crm-note-body";
@@ -11,11 +12,12 @@ import { Markdown } from "@corely/web-shared/shared/components/Markdown";
 
 interface TimelineViewProps {
   items: TimelineItem[];
+  target?: CrmMailRecordTarget;
 }
 
 const looksLikeHtml = (value: string) => /<([a-z][a-z0-9]*)\b[^>]*>[\s\S]*<\/\1>/i.test(value);
 
-export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
+export const TimelineView: FC<TimelineViewProps> = ({ items, target }) => {
   const uiCopy = useUiCopy("ui.crm-timelineview");
   const { t, i18n } = useTranslation();
   if (items.length === 0) {
@@ -86,21 +88,40 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                       <span className="text-xs">•</span>
                     )}
                   </div>
-                  <div className="flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <h4 className="font-medium text-sm">
-                          {isCommunication && item.channelKey
-                            ? t("crm.timeline.channelMessage", { channel: item.channelKey })
-                            : item.subject || t("crm.activity.types.communication")}
+                          {item.metadata?.mailboxOutreach
+                            ? t(isOutbound ? "crm.outreach.email" : "crm.outreach.inbound")
+                            : isCommunication && item.channelKey
+                              ? t("crm.timeline.channelMessage", { channel: item.channelKey })
+                              : item.subject || t("crm.activity.types.communication")}
                         </h4>
                         {communicationStatus ? (
                           <span className="inline-flex mt-1 text-[11px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                            {t(
-                              `crm.activity.communication${communicationStatus.charAt(0).toUpperCase() + communicationStatus.slice(1).toLowerCase()}`
-                            )}
+                            {item.metadata?.mailboxOutreach
+                              ? t(
+                                  "crm.outreach." +
+                                    (communicationStatus === "SENT"
+                                      ? "accepted"
+                                      : communicationStatus.toLowerCase())
+                                )
+                              : t(
+                                  `crm.activity.communication${communicationStatus.charAt(0).toUpperCase() + communicationStatus.slice(1).toLowerCase()}`
+                                )}
                           </span>
                         ) : null}
+                        {typeof item.metadata?.mailboxOutreachSender === "string" && (
+                          <p className="text-sm break-words text-muted-foreground">
+                            {t("crm.outreach.sentBy", {
+                              name: item.metadata.mailboxOutreachSender,
+                            })}
+                          </p>
+                        )}
+                        {item.metadata?.mailboxOutreach === true && (
+                          <CrmOutreachMessage activityId={item.id} target={target} />
+                        )}
                         {item.body &&
                           (isCommunication ? (
                             <div
@@ -176,7 +197,10 @@ export const TimelineView: FC<TimelineViewProps> = ({ items }) => {
                           </p>
                         )}
                       </div>
-                      <time dateTime={item.timestamp} className="text-xs text-muted-foreground">
+                      <time
+                        dateTime={item.timestamp}
+                        className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
+                      >
                         {new Date(item.timestamp).toLocaleTimeString(i18n.language, {
                           hour: "2-digit",
                           minute: "2-digit",

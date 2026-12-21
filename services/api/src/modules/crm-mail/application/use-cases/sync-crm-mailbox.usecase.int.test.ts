@@ -216,20 +216,25 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
       handEnteredTokens
     );
     const inboxPort = new IntegrationsEmailAdapter(providerService);
-    const useCase = new SyncCrmMailboxUseCase(repository, inboxPort, {
-      assert: async () => ({
-        mailboxId: "mailbox-1",
-        version: 1,
-        ownerUserId: "user-1",
-        consentedAt: "2026-01-01T00:00:00.000Z",
-        enabled: true,
-        readerUserIds: ["user-1"],
-        senderUserIds: ["user-1"],
-        blockedRecipients: [],
-        allowRecordSharing: false,
-        syncSince: null,
-      }),
-    });
+    const useCase = new SyncCrmMailboxUseCase(
+      repository,
+      inboxPort,
+      {
+        assert: async () => ({
+          mailboxId: "mailbox-1",
+          version: 1,
+          ownerUserId: "user-1",
+          consentedAt: "2026-01-01T00:00:00.000Z",
+          enabled: true,
+          readerUserIds: ["user-1"],
+          senderUserIds: ["user-1"],
+          blockedRecipients: [],
+          allowRecordSharing: false,
+          syncSince: null,
+        }),
+      },
+      { recordReply: async () => {} }
+    );
 
     const result = await useCase.execute(
       {

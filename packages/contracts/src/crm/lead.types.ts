@@ -1,8 +1,23 @@
 import { z } from "zod";
 import { utcInstantSchema } from "../shared/local-date.schema";
 
-export const LeadStatusSchema = z.enum(["NEW", "QUALIFIED", "DISQUALIFIED", "CONVERTED"]);
+export const LeadStatusSchema = z.enum([
+  "NEW",
+  "CONTACTED",
+  "CONNECTED",
+  "QUALIFIED",
+  "DISQUALIFIED",
+  "CONVERTED",
+]);
 export type LeadStatus = z.infer<typeof LeadStatusSchema>;
+
+export const UpdateLeadStatusSchema = z
+  .object({
+    expectedStatus: LeadStatusSchema.exclude(["CONVERTED"]),
+    status: LeadStatusSchema.exclude(["CONVERTED"]),
+  })
+  .strict();
+export type UpdateLeadStatus = z.infer<typeof UpdateLeadStatusSchema>;
 
 export const LeadSourceSchema = z.enum(["WEB_FORM", "MANUAL", "IMPORT", "REFERRAL", "OTHER"]);
 export type LeadSource = z.infer<typeof LeadSourceSchema>;

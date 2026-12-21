@@ -47,6 +47,12 @@ export class SendCommunicationUseCase extends BaseUseCase<
     if (!activity) {
       return err(new NotFoundError(`Communication ${input.communicationId} not found`));
     }
+    if (activity.metadata?.crmOutreachWorkspaceId) {
+      return err(new NotFoundError("Communication is managed by the mailbox"));
+    }
+    if (input.providerKey?.startsWith("crm-mail-")) {
+      throw new ValidationError("Use the mailbox send command");
+    }
     if (activity.type !== "COMMUNICATION") {
       throw new ValidationError("Only COMMUNICATION activities can be sent");
     }

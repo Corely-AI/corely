@@ -121,6 +121,47 @@ Missing approval and paused/revoked access deny provider paths. Blocked recipien
 To/Cc/Bcc. The stored date threshold filters retrieved messages before persistence; it does not
 delete historical stored messages or claim to prevent upstream retrieval outside that period.
 
+## CRM record outreach
+
+Start an email from a lead, person, or deal to record accepted outreach on its timeline.
+When the recipient matches a CRM contact, both timelines show the same activity. If contact
+matching is ambiguous, select the recipient contact before approving the send. The record
+selected by the sender supplies the lead or deal context. Mailbox-only sends and unrelated
+synced messages remain under the existing mailbox and opt-in sharing policy.
+
+The first accepted message to a New lead moves it to Contacted. Lead status changes are audited
+with their actor, timestamp, reason and, for automation, source message. The Leads status filter
+and CSV export include Contacted and Connected. A rep can also change the status directly.
+Conversion still uses the dedicated conversion action.
+
+Only mailbox readers can load the subject, sender, recipients or preview of a timeline email.
+This also requires access to the linked CRM records in the originating workspace. A record
+viewer without mailbox access sees the outreach activity and its confirmed state. Use Reply
+on a received timeline message when the mailbox permits sending and the provider supplied a
+reply identifier. Replies go through the existing review and send receipt. Schedule follow-up
+creates a CRM task with a due date.
+
+- **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
+  `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,
+  enable Resend Receiving for the mailbox address, use a tenant key with receiving access,
+  give the mailbox policy owner read access, and subscribe to `email.received` at this same
+  endpoint. The address must match one active connection and one mailbox. The webhook needs
+  the outgoing Internet Message-ID from a sent or delivery event to match replies.
+  Send-only connections continue to record acceptance and configured delivery events.
+  See [Resend webhook message IDs](https://resend.com/changelog/message-id-for-sent-emails)
+  and [receiving requirements](https://resend.com/docs/api-reference/emails/retrieve-received-email).
+- **Gmail:** An approved Gmail read connection and mailbox sync are needed for reply detection.
+  A reply needs the original Gmail thread, a reply header, and the original recipient as sender.
+  Ambiguous threads and messages marked as automated are skipped. A qualifying reply advances
+  a Contacted lead to Connected. Delivery remains at Accepted unless the provider supplies a
+  delivery signal used by Corely.
+- **Microsoft 365:** An approved Graph read connection and mailbox sync are needed for reply
+  detection. Corely checks the reply header against the last 100 Sent Items, using the
+  correlation header added to Corely-originated outreach. Existing sync checkpoints that
+  predate reply tracking may need a fresh synchronization. Delivery remains at Accepted.
+  See [Graph message headers](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
+  and [the Graph reply endpoint](https://learn.microsoft.com/en-us/graph/api/message-reply?view=graph-rest-1.0).
+
 ## Review and durable send
 
 `POST /crm/mailboxes/:id/review` creates a status-only receipt, scoped to tenant/workspace/

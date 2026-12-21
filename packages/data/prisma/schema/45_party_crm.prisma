@@ -26,6 +26,8 @@ enum PartyRelationshipType {
 
 enum LeadStatus {
   NEW
+  CONTACTED
+  CONNECTED
   QUALIFIED
   DISQUALIFIED
   CONVERTED
@@ -341,6 +343,7 @@ model Activity {
   channelKey          String?
   direction           CommunicationDirection?
   communicationStatus CommunicationLifecycleStatus?
+  outreachWorkspaceId String?
   activityDate        DateTime?                     @db.Timestamptz(6)
   ownerId             String?
   recordSource        ActivityRecordSource?
@@ -607,6 +610,7 @@ model Lead {
   tenantId         String
   source           LeadSource @default(MANUAL)
   status           LeadStatus @default(NEW)
+  firstOutreachAt  DateTime?  @db.Timestamptz(6)
   firstName        String?
   lastName         String?
   companyName      String?

@@ -1,3 +1,4 @@
+import { CrmOutreachLink } from "./crm-outreach-link";
 import { CrmSalesHistory } from "./crm-sales-history";
 import { CrmCustomFields } from "./crm-custom-fields";
 import { CrmSelect, CrmSelectItem } from "./crm-select";
@@ -130,28 +131,34 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
           label: t(kind === "INDIVIDUAL" ? "crm.directory.people" : "crm.directory.companies"),
         }}
         actions={
-          canManage &&
           !identity.mergedIntoPartyId && (
             <>
-              {!identity.archivedAt && (
-                <Button asChild variant="outline">
-                  <Link to={`${base}/${id}/edit`}>{t("crm.directory.edit")}</Link>
-                </Button>
+              {kind === "INDIVIDUAL" && !identity.archivedAt && (
+                <CrmOutreachLink target={{ type: "party", id }} email={identity.email} />
               )}
-              <Button
-                variant="outline"
-                disabled={archive.isPending}
-                ref={archiveTrigger}
-                onClick={() => {
-                  if (identity.archivedAt) {
-                    archive.mutate();
-                  } else {
-                    setArchiveOpen(true);
-                  }
-                }}
-              >
-                {t(identity.archivedAt ? "crm.directory.restore" : "crm.directory.archive")}
-              </Button>
+              {canManage && (
+                <>
+                  {!identity.archivedAt && (
+                    <Button asChild variant="outline">
+                      <Link to={`${base}/${id}/edit`}>{t("crm.directory.edit")}</Link>
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={archive.isPending}
+                    ref={archiveTrigger}
+                    onClick={() => {
+                      if (identity.archivedAt) {
+                        archive.mutate();
+                      } else {
+                        setArchiveOpen(true);
+                      }
+                    }}
+                  >
+                    {t(identity.archivedAt ? "crm.directory.restore" : "crm.directory.archive")}
+                  </Button>
+                </>
+              )}
             </>
           )
         }
