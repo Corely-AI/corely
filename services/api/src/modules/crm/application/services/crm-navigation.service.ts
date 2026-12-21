@@ -65,14 +65,12 @@ export class CrmNavigationService {
       if (!row) {
         throw new NotFoundError("Record not found");
       }
-      title =
-        [row.firstName, row.lastName].filter(Boolean).join(" ") ||
-        row.companyName ||
-        row.email ||
-        "";
+      const name = [row.firstName, row.lastName].filter(Boolean).join(" ");
+      title = row.title || name || row.companyName || row.email || "";
       subtitle =
-        row.companyName && row.companyName !== title ? row.companyName : row.email || row.phone;
-      terms = [title, row.companyName, row.email, row.phone].filter((v): v is string => !!v);
+        [name, row.companyName, row.email, row.phone].find((value) => value && value !== title) ??
+        null;
+      terms = [title, name, row.companyName, row.email, row.phone].filter((v): v is string => !!v);
       href = route("leads", row.id);
     } else if (target.type === "DEALS") {
       const row = await this.deals.findById(ctx.tenantId, target.id, tx);

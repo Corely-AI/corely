@@ -1,3 +1,4 @@
+import { formatHistoryAmount } from "./format-history-amount";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -69,10 +70,7 @@ export function CrmSalesHistory({ id, active }: { id: string; active: boolean })
               </Link>
               {row.kind === "deal" && row.amountCents != null && (
                 <span className="col-start-2 row-start-2">
-                  {new Intl.NumberFormat(i18n.language, {
-                    style: "currency",
-                    currency: row.currency,
-                  }).format(row.amountCents / 100)}
+                  {formatHistoryAmount(row.amountCents, row.currency, i18n.language)}
                 </span>
               )}
               <span>{t("crm.inquiry." + row.status, { defaultValue: row.status })}</span>

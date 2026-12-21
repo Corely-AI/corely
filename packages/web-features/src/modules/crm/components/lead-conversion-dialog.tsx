@@ -250,17 +250,26 @@ export function LeadConversionDialog({ lead, disabled }: { lead: LeadDto; disabl
           </p>
         )}
         <DialogFooter className="gap-2 sm:space-x-0">
-          {canCreate && !lead.personId && (
-            <Button
-              variant="outline"
-              disabled={convert.isPending || !!partyId}
-              onClick={() => convert.mutate(true)}
-            >
-              {t("crm.conversion.newContact")}
-            </Button>
-          )}
-          <Button disabled={convert.isPending || !partyId} onClick={() => convert.mutate(false)}>
-            {convert.isPending ? t("common.saving") : t("crm.conversion.useSelected")}
+          {canCreate &&
+            !lead.personId &&
+            (!companyId || lead.firstName?.trim() || lead.lastName?.trim()) && (
+              <Button
+                variant="outline"
+                disabled={convert.isPending || !!partyId}
+                onClick={() => convert.mutate(true)}
+              >
+                {t("crm.conversion.newContact")}
+              </Button>
+            )}
+          <Button
+            disabled={convert.isPending || (!partyId && !companyId)}
+            onClick={() => convert.mutate(false)}
+          >
+            {convert.isPending
+              ? t("common.saving")
+              : !partyId && companyId
+                ? t("crm.conversion.useCompany")
+                : t("crm.conversion.useSelected")}
           </Button>
         </DialogFooter>
       </DialogContent>

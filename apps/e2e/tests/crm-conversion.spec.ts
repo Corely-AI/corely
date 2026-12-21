@@ -170,9 +170,32 @@ test("converts without a deal and links a repeat inquiry without converting it",
   await expect(page.getByRole("button", { name: /Mira Chen.*mira@example.test/ })).toBeVisible({
     timeout: 10000,
   });
-  await page.getByTestId("crm-lead-phone").clear();
+  await page.getByTestId("crm-lead-email").fill("intake@example.test");
+  await page.getByRole("button", { name: /Mira Chen.*mira@example.test/ }).click();
+  await expect(page.getByTestId("crm-lead-first-name")).toHaveValue("Mira");
+  await expect(page.getByTestId("crm-lead-email")).toHaveValue("intake@example.test");
+  await page.goto("/crm/leads/new");
   await page.getByTestId("crm-lead-first-name").fill("Ari");
   await page.getByTestId("crm-lead-last-name").fill("Chen");
   await page.getByRole("button", { name: /Create person.*Ari Chen/ }).click();
   await expect(page.getByRole("link", { name: "Ari Chen", exact: true })).toBeVisible();
+  const companyLead = await request.post(apiUrl + "/crm/leads", {
+    headers,
+    data: { companyId: company.id, companyName: "Canal Books" },
+  });
+  expect(companyLead.ok()).toBeTruthy();
+  const companyLeadId = (await companyLead.json()).lead.id;
+  await page.goto("/crm/leads/" + companyLeadId);
+  await page.getByTestId("crm-lead-convert").click();
+  await expect(dialog.getByRole("button", { name: "Create person and convert" })).toHaveCount(0);
+  const conversion = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/" + companyLeadId + "/convert-with-deal") &&
+      r.request().method() === "POST"
+  );
+  await dialog.getByRole("button", { name: "Use company" }).click();
+  expect(await (await conversion).json()).toMatchObject({
+    contact: { id: company.id },
+    deal: { partyId: company.id },
+  });
 });

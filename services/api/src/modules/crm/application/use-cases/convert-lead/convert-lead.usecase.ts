@@ -91,6 +91,14 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
         if (input.existingPartyId && input.createNewContact) {
           throw new ValidationError("Choose an existing Party or create a new contact");
         }
+        if (
+          companyId &&
+          input.createNewContact &&
+          !lead.firstName?.trim() &&
+          !lead.lastName?.trim()
+        ) {
+          throw new ValidationError("Use the selected company or provide a person name");
+        }
         const linkedId =
           lead.convertedPartyId ??
           lead.personId ??

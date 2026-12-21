@@ -100,7 +100,9 @@ function LeadForm({ initial }: { initial?: PartyDto }) {
     });
   };
 
+  const edited = React.useRef(new Set<string>());
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    edited.current.add(e.target.name);
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
@@ -150,12 +152,20 @@ function LeadForm({ initial }: { initial?: PartyDto }) {
                   ...old,
                   ...(p.kind === "INDIVIDUAL"
                     ? {
-                        firstName: p.firstName || p.displayName,
-                        lastName: p.lastName ?? "",
-                        email: p.email ?? "",
-                        phone: p.phone ?? "",
+                        firstName: edited.current.has("firstName")
+                          ? old.firstName
+                          : p.firstName || p.displayName,
+                        lastName: edited.current.has("lastName")
+                          ? old.lastName
+                          : (p.lastName ?? ""),
+                        email: edited.current.has("email") ? old.email : (p.email ?? ""),
+                        phone: edited.current.has("phone") ? old.phone : (p.phone ?? ""),
                       }
-                    : { companyName: p.displayName }),
+                    : {
+                        companyName: edited.current.has("companyName")
+                          ? old.companyName
+                          : p.displayName,
+                      }),
                 }))
               }
             />

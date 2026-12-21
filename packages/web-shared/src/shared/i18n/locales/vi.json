@@ -4338,11 +4338,12 @@
       "createDeal": "Tạo giao dịch",
       "dealTitle": "Tiêu đề giao dịch",
       "newContact": "Tạo cá nhân và chuyển đổi",
+      "useCompany": "Dùng công ty",
       "useSelected": "Dùng bản ghi đã chọn",
       "converted": "Đã chuyển đổi khách hàng tiềm năng",
       "openCompany": "Mở công ty",
       "openDeal": "Mở giao dịch",
-      "help": "Chọn cá nhân và công ty nếu cần. Xem lại việc tạo cơ hội."
+      "help": "Chọn cá nhân, công ty hoặc cả hai. Xem lại việc tạo cơ hội."
     },
     "exports": {
       "title": "Xuất dữ liệu",

@@ -4363,11 +4363,12 @@
       "createDeal": "Create a deal",
       "dealTitle": "Deal title",
       "newContact": "Create person and convert",
+      "useCompany": "Use company",
       "useSelected": "Use selected record",
       "converted": "Lead converted",
       "openCompany": "Open company",
       "openDeal": "Open deal",
-      "help": "Choose a person and an optional company. Review whether to create a deal."
+      "help": "Choose a person, a company, or both. Review whether to create a deal."
     },
     "exports": {
       "title": "Exports",

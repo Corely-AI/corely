@@ -4327,11 +4327,12 @@
       "createDeal": "Deal erstellen",
       "dealTitle": "Titel des Deals",
       "newContact": "Person erstellen und umwandeln",
+      "useCompany": "Unternehmen verwenden",
       "useSelected": "Ausgewählten Eintrag verwenden",
       "converted": "Lead umgewandelt",
       "openCompany": "Unternehmen öffnen",
       "openDeal": "Deal öffnen",
-      "help": "Person und optional ein Unternehmen auswählen. Entscheiden Sie, ob ein Deal erstellt werden soll."
+      "help": "Wählen Sie eine Person, ein Unternehmen oder beides aus. Entscheiden Sie, ob ein Deal erstellt werden soll."
     },
     "exports": {
       "title": "Exporte",

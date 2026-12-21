@@ -292,6 +292,7 @@ export default function CrmDashboardPage() {
       const email = (lead.email ?? "").toLowerCase();
       const matchesSearch =
         normalizedSearch.length === 0 ||
+        lead.title?.toLowerCase().includes(normalizedSearch) ||
         name.includes(normalizedSearch) ||
         company.includes(normalizedSearch) ||
         email.includes(normalizedSearch);

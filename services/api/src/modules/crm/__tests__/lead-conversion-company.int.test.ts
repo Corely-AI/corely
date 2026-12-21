@@ -149,6 +149,27 @@ describe("Lead conversion company association", () => {
     const add = (body: object) => api.post("/crm/leads").set(headers).send(body);
     await add({ ...fields, personId: company.id }).expect(400);
     await add({ ...fields, companyId: foreignCompany.id }).expect(400);
+    for (const createDeal of [true, false]) {
+      const companyLead = (
+        await add({ companyId: company.id, companyName: "Canal Books" }).expect(201)
+      ).body.lead;
+      const path =
+        "/crm/leads/" +
+        companyLead.id +
+        (createDeal ? "/convert-with-deal" : "/convert-without-deal");
+      await api.post(path).set(headers).send({ createNewContact: true }).expect(400);
+      const result = (
+        await api
+          .post(path)
+          .set(headers)
+          .send({ existingCompanyId: company.id, createNewContact: false })
+          .expect(201)
+      ).body;
+      expect(result.contact.id).toBe(company.id);
+      expect(result.company.id).toBe(company.id);
+      if (createDeal) expect(result.deal.partyId).toBe(company.id);
+      else expect(result.deal).toBeNull();
+    }
     const input = { ...fields, idempotencyKey: crypto.randomUUID() };
     const linked = (await add(input).expect(201)).body.lead;
     expect(linked).toMatchObject({ ...fields, status: "NEW", linkVersion: 0 });
