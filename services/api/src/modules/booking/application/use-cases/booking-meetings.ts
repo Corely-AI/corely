@@ -34,6 +34,7 @@ import {
 import type { BookingEntity } from "../../domain/booking.entities";
 import {
   BOOKING_MEETING_STORE,
+  type BookingCalendarEvent,
   type BookingMeetingStorePort,
   type BookingMeetingRecord,
   type BookingMeetingScope,
@@ -43,6 +44,22 @@ import { BOOKING_REPOSITORY, type BookingRepositoryPort } from "../ports/booking
 
 export const BOOKING_MEETING_CHANGED = "booking.meeting.changed.v1";
 export const BOOKING_MEETING_RECONCILE = "booking.meeting.reconcile.v1";
+export const BOOKING_MEETING_CALENDAR_CLEANUP = "booking.meeting.calendar-cleanup.v1";
+
+const calendarRecoveryDelayMs = 45_000;
+
+function isSameMeetingLink(current: string, replacement: string) {
+  if (current === replacement) {
+    return true;
+  }
+  const existing = new URL(current);
+  const next = new URL(replacement);
+  return (
+    existing.origin === "https://meet.google.com" &&
+    next.origin === existing.origin &&
+    existing.pathname.replace(/\/$/, "") === next.pathname.replace(/\/$/, "")
+  );
+}
 
 @Injectable()
 export class BookingMeetings {
@@ -116,9 +133,21 @@ export class BookingMeetings {
         const access = await this.authorize(bookingId, ctx, tx);
         this.requireOpen(access.booking);
         const { record, scope } = access;
-        if (record.google?.pending) {
-          record.google.pending = false;
-          await this.store.set(scope, record, tx);
+        const { google, link } = record;
+        if (google) {
+          const keepsGoogleRoom =
+            link &&
+            (link.provider === "google_meet" || google.startAt) &&
+            isSameMeetingLink(link.joinUrl, input.joinUrl);
+          if (!keepsGoogleRoom) {
+            // A timed-out create can still reach Calendar after the replacement is saved.
+            await this.enqueueCalendarCleanup(scope, google, tx, google.pending);
+            delete record.google;
+            await this.store.set(scope, record, tx);
+          } else if (google.pending) {
+            google.pending = false;
+            await this.store.set(scope, record, tx);
+          }
         }
         await this.publish(scope, record, input, scope.userId, tx);
       });
@@ -157,7 +186,7 @@ export class BookingMeetings {
           tenantId: scope.tenantId,
           eventType: BOOKING_MEETING_RECONCILE,
           payload: { bookingId: scope.bookingId, workspaceId: scope.workspaceId },
-          availableAt: new Date(this.clock.now().getTime() + 45_000),
+          availableAt: new Date(this.clock.now().getTime() + calendarRecoveryDelayMs),
           dispatch: "outbox-only",
         },
         tx
@@ -222,6 +251,19 @@ export class BookingMeetings {
     }
   }
 
+  async cleanupCalendarEvent(scope: BookingMeetingScope, calendarEvent: BookingCalendarEvent) {
+    const [booking, record] = await Promise.all([
+      this.bookings.findById(scope.bookingId, scope.tenantId),
+      this.store.get(scope),
+    ]);
+    if (
+      booking?.workspaceId === scope.workspaceId &&
+      record.google?.eventId !== calendarEvent.eventId
+    ) {
+      await this.calendar.cancel({ ...scope, userId: calendarEvent.userId }, calendarEvent);
+    }
+  }
+
   private async provisionGoogle(
     scope: BookingMeetingScope & { userId: string },
     booking: BookingEntity,
@@ -237,6 +279,12 @@ export class BookingMeetings {
       await this.bookings.lockMutation(scope.tenantId, scope.bookingId, tx);
       const current = await this.bookings.findById(scope.bookingId, scope.tenantId, tx);
       if (!current || current.workspaceId !== scope.workspaceId) {
+        return;
+      }
+      const record = await this.store.get(scope, tx);
+      if (record.google?.eventId !== google.eventId) {
+        // A superseded request can finish after the first cleanup attempt.
+        await this.enqueueCalendarCleanup(scope, google, tx);
         return;
       }
       if (
@@ -258,11 +306,7 @@ export class BookingMeetings {
         return;
       }
       await this.workspaces.execute(scope, tx);
-      const record = await this.store.get(scope, tx);
-      if (
-        record.google?.eventId !== google.eventId ||
-        (!record.google.pending && record.link?.provider !== "google_meet")
-      ) {
+      if (!record.google.pending && record.link?.provider !== "google_meet") {
         return;
       }
       if (!joinUrl) {
@@ -337,6 +381,30 @@ export class BookingMeetings {
         tenantId: scope.tenantId,
         eventType: BOOKING_MEETING_CHANGED,
         payload: { bookingId: scope.bookingId, workspaceId: scope.workspaceId, version },
+      },
+      tx
+    );
+  }
+
+  private async enqueueCalendarCleanup(
+    scope: BookingMeetingScope,
+    { eventId, accountId, userId }: BookingCalendarEvent,
+    tx: TransactionContext,
+    waitForProvider = false
+  ) {
+    await this.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: BOOKING_MEETING_CALENDAR_CLEANUP,
+        payload: {
+          bookingId: scope.bookingId,
+          workspaceId: scope.workspaceId,
+          calendarEvent: { eventId, accountId, userId },
+        },
+        ...(waitForProvider && {
+          availableAt: new Date(this.clock.now().getTime() + calendarRecoveryDelayMs),
+          dispatch: "outbox-only",
+        }),
       },
       tx
     );

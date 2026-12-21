@@ -4,6 +4,7 @@ import { mock } from "vitest-mock-extended";
 import type { BookingEntity } from "../../domain/booking.entities";
 import type { BookingMeetingRecord } from "../ports/booking-meeting-store.port";
 import {
+  BOOKING_MEETING_CALENDAR_CLEANUP,
   BOOKING_MEETING_CHANGED,
   BOOKING_MEETING_RECONCILE,
   BookingMeetings,
@@ -18,6 +19,7 @@ const scope = {
 };
 const manual = { provider: "manual", joinUrl: "https://video.example.test/session" } as const;
 const google = { provider: "google_meet" } as const;
+const googleJoinUrl = "https://meet.google.com/abc-defg-hij";
 
 function fixture({ enabled = true, legacy = false } = {}) {
   const bookings = mock<Deps[0]>();
@@ -60,7 +62,7 @@ function fixture({ enabled = true, legacy = false } = {}) {
   entitlements.isAppEnabled.mockResolvedValue(true);
   connection.isConfigured.mockReturnValue(true);
   connection.account.mockResolvedValue({ sub: "provider-account", email: "coach@example.test" });
-  calendar.ensure.mockResolvedValue("https://meet.google.com/abc-defg-hij");
+  calendar.ensure.mockResolvedValue(googleJoinUrl);
   uow.withinTransaction.mockImplementation((run) => run(tx));
   const service = new BookingMeetings(
     bookings,
@@ -81,6 +83,92 @@ function fixture({ enabled = true, legacy = false } = {}) {
 }
 
 describe("appointment meeting setup", () => {
+  it("queues cleanup for the original Calendar event when a different manual link replaces it", async () => {
+    const { service, calendar, outbox, booking } = fixture();
+    await service.save(scope.bookingId, google, scope);
+    const [, { accountId, eventId }] = calendar.ensure.mock.calls[0];
+    const calendarEvent = { eventId, accountId, userId: scope.userId };
+    await expect(service.save(scope.bookingId, manual, scope)).resolves.toMatchObject({
+      meeting: manual,
+    });
+
+    booking.endAt = new Date("2030-01-03T11:00:00Z");
+    await service.synchronize(scope, false);
+    expect(calendar.ensure).toHaveBeenCalledTimes(1);
+    await expect(service.linkForGuest(scope)).resolves.toMatchObject({ link: manual });
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: BOOKING_MEETING_CALENDAR_CLEANUP,
+        payload: {
+          bookingId: scope.bookingId,
+          workspaceId: scope.workspaceId,
+          calendarEvent,
+        },
+      }),
+      expect.anything()
+    );
+    expect(calendar.cancel).not.toHaveBeenCalled();
+
+    await service.cleanupCalendarEvent({ ...scope, workspaceId: "other-workspace" }, calendarEvent);
+    expect(calendar.cancel).not.toHaveBeenCalled();
+
+    await service.save(scope.bookingId, google, scope);
+    const [, next] = calendar.ensure.mock.calls[1];
+    expect(next.eventId).not.toBe(eventId);
+    await service.cleanupCalendarEvent(scope, { ...calendarEvent, eventId: next.eventId });
+    expect(calendar.cancel).not.toHaveBeenCalled();
+    await service.cleanupCalendarEvent(scope, calendarEvent);
+    expect(calendar.cancel).toHaveBeenCalledOnce();
+    expect(calendar.cancel).toHaveBeenCalledWith(scope, calendarEvent);
+  });
+
+  it("keeps Calendar access when the manual link points to the same Meet room", async () => {
+    const { service, calendar, outbox, booking } = fixture();
+    await service.save(scope.bookingId, google, scope);
+    const sameRoom = { provider: "manual", joinUrl: `${googleJoinUrl}/?authuser=0` } as const;
+    await expect(service.save(scope.bookingId, sameRoom, scope)).resolves.toMatchObject({
+      meeting: sameRoom,
+    });
+    expect(outbox.enqueue).not.toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: BOOKING_MEETING_CALENDAR_CLEANUP }),
+      expect.anything()
+    );
+
+    booking.status = "CANCELLED";
+    await service.synchronize(scope, false);
+    expect(calendar.cancel).toHaveBeenCalledOnce();
+    expect(calendar.cancel).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ eventId: calendar.ensure.mock.calls[0]?.[1].eventId })
+    );
+  });
+
+  it("cleans up an in-flight Google request that completes after a manual replacement", async () => {
+    const { service, calendar, outbox } = fixture();
+    calendar.ensure.mockImplementationOnce(async () => {
+      await service.save(scope.bookingId, manual, scope);
+      return googleJoinUrl;
+    });
+
+    await expect(service.save(scope.bookingId, google, scope)).resolves.toMatchObject({
+      meeting: manual,
+      googlePending: false,
+    });
+    const cleanupEvents = outbox.enqueue.mock.calls
+      .map(([event]) => event)
+      .filter(({ eventType }) => eventType === BOOKING_MEETING_CALENDAR_CLEANUP);
+    const eventId = calendar.ensure.mock.calls[0]?.[1].eventId;
+    expect(cleanupEvents).toMatchObject([
+      {
+        payload: { calendarEvent: { eventId } },
+        availableAt: new Date("2030-01-01T10:00:45Z"),
+        dispatch: "outbox-only",
+      },
+      { payload: { calendarEvent: { eventId } } },
+    ]);
+    expect(cleanupEvents[1]?.availableAt).toBeUndefined();
+  });
+
   it("keeps appointment meeting writes disabled during a mixed-version rollout", async () => {
     const { service, outbox, calendar, connection } = fixture({ enabled: false });
     await expect(service.save(scope.bookingId, manual, scope)).rejects.toMatchObject({
@@ -237,7 +325,7 @@ describe("appointment meeting setup", () => {
   });
 
   it("keeps a working manual link when Google fails", async () => {
-    const { service, calendar } = fixture();
+    const { service, calendar, outbox } = fixture();
     await service.save(scope.bookingId, manual, scope);
     calendar.ensure.mockRejectedValueOnce(new Error("unavailable"));
     await expect(service.save(scope.bookingId, google, scope)).rejects.toThrow("unavailable");
@@ -245,5 +333,9 @@ describe("appointment meeting setup", () => {
     await expect(service.save(scope.bookingId, manual, scope)).resolves.toMatchObject({
       googlePending: false,
     });
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: BOOKING_MEETING_CALENDAR_CLEANUP }),
+      expect.anything()
+    );
   });
 });

@@ -5,13 +5,12 @@ export const BOOKING_MEETING_STORE = Symbol("booking/meeting-store");
 
 export type BookingMeetingScope = { tenantId: string; workspaceId: string; bookingId: string };
 
+export type BookingCalendarEvent = { userId: string; accountId: string; eventId: string };
+
 export type BookingMeetingRecord = {
   hostUserId?: string;
   link?: AppointmentMeeting & { version: string };
-  google?: {
-    userId: string;
-    accountId: string;
-    eventId: string;
+  google?: BookingCalendarEvent & {
     pending: boolean;
     startAt?: string;
     endAt?: string;

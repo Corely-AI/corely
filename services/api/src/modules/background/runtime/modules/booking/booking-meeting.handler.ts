@@ -3,6 +3,7 @@ import { EnvService } from "@corely/config";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "@corely/kernel";
 import { z } from "zod";
 import {
+  BOOKING_MEETING_CALENDAR_CLEANUP,
   BOOKING_MEETING_CHANGED,
   BOOKING_MEETING_RECONCILE,
   BookingMeetings,
@@ -20,6 +21,14 @@ import type { EventHandler, OutboxEvent } from "../outbox/event-handler.interfac
 const bookingScopeSchema = z.object({
   workspaceId: z.string().min(1),
   bookingId: z.string().min(1),
+});
+
+const calendarCleanupSchema = bookingScopeSchema.extend({
+  calendarEvent: z.object({
+    userId: z.string().min(1),
+    accountId: z.string().min(1),
+    eventId: z.string().min(1),
+  }),
 });
 
 @Injectable()
@@ -64,20 +73,39 @@ export class CoachingMeetingReadyHandler implements EventHandler {
 }
 
 export function createBookingMeetingScheduleHandlers(meetings: BookingMeetings): EventHandler[] {
-  return ["booking.cancelled", BOOKING_MEETING_RECONCILE].map((eventType) => ({
-    eventType,
-    async handle(event) {
-      const scope = bookingScopeSchema.safeParse(event.payload);
-      if (scope.success) {
-        await meetings.synchronize(
-          {
-            workspaceId: scope.data.workspaceId,
-            bookingId: scope.data.bookingId,
-            tenantId: event.tenantId,
-          },
-          eventType === BOOKING_MEETING_RECONCILE
+  const scheduleHandlers = ["booking.cancelled", BOOKING_MEETING_RECONCILE].map<EventHandler>(
+    (eventType) => ({
+      eventType,
+      async handle(event) {
+        const scope = bookingScopeSchema.safeParse(event.payload);
+        if (scope.success) {
+          await meetings.synchronize(
+            {
+              workspaceId: scope.data.workspaceId,
+              bookingId: scope.data.bookingId,
+              tenantId: event.tenantId,
+            },
+            eventType === BOOKING_MEETING_RECONCILE
+          );
+        }
+      },
+    })
+  );
+  return [
+    ...scheduleHandlers,
+    {
+      eventType: BOOKING_MEETING_CALENDAR_CLEANUP,
+      async handle(event) {
+        const {
+          bookingId,
+          workspaceId,
+          calendarEvent: { eventId, accountId, userId },
+        } = calendarCleanupSchema.parse(event.payload);
+        await meetings.cleanupCalendarEvent(
+          { bookingId, workspaceId, tenantId: event.tenantId },
+          { eventId, accountId, userId }
         );
-      }
+      },
     },
-  }));
+  ];
 }

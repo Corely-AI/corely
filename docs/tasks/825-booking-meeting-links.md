@@ -20,6 +20,7 @@
 - The local mail inbox and object storage emulator handled test deliveries and agreements. The fixture used a synthetic tax profile. Invoice PDF email reported a separate delivery error in the sandbox.
 - The assigned coach connected a Google account through the localhost-only Calendar client and created a real Meet on that same booking. The verified customer opened the Meet lobby from **Join online**. Rescheduling briefly hid the link during synchronization, then showed the new appointment time with the same Meet URL. The ready notice reached the test inbox. Cancellation completed Calendar cleanup through the background handler and removed the guest join action.
 - The legacy-link follow-up passed 12 focused tests. Docker-backed Chromium verified that both Coaching host views show the snapshot URL beside **Booking details** while Google Meet is pending and hide the legacy URL once Booking stores a replacement.
+- The Calendar cleanup follow-up passed 50 focused tests, including replacement during an in-flight Google request and preservation of the same Meet room. In the isolated Docker workspace, a fresh customer booking completed sandbox payment, signing, and preparation. From Booking details, the coach created a real Meet, saved a different manual link, and rescheduled. The verified customer receipt showed the manual link and new time. The cleanup job completed, and Google Calendar returned `cancelled` for the original event. This follow-up changed the backend behavior and used the existing host and guest screens.
 
 ## UI evidence
 

@@ -12,6 +12,7 @@ export { LegacyPublicBookingAvailabilityUseCase } from "../application/use-cases
 export { LegacyPublicBookingRateLimit } from "../http/openbuk-rate-limit.guard";
 export { CreateBookingUseCase } from "../application/use-cases/create-booking.usecase";
 export {
+  BOOKING_MEETING_CALENDAR_CLEANUP,
   BOOKING_MEETING_CHANGED,
   BOOKING_MEETING_RECONCILE,
   BookingMeetings,
