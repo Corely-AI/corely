@@ -90,17 +90,17 @@ export const CoachingSessionsPage = () => {
                   <TableCell>
                     <Badge>{session.status}</Badge>
                   </TableCell>
-                  <TableCell>
-                    {session.bookingId ? (
+                  <TableCell className="space-y-1">
+                    {session.bookingId && (
                       <Link
-                        className="underline"
+                        className="block underline"
                         to={`/booking/bookings/${encodeURIComponent(session.bookingId)}`}
                       >
                         {bookingCopy("booking-details")}
                       </Link>
-                    ) : (
-                      (session.meetingLink ?? t("coaching.sessions.pendingMeeting"))
                     )}
+                    {session.meetingLink ??
+                      (!session.bookingId && t("coaching.sessions.pendingMeeting"))}
                   </TableCell>
                 </TableRow>
               ))}

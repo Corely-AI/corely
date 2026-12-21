@@ -45,6 +45,7 @@ export function BookingMeetingPanel({ bookingId }: { bookingId: string }) {
       queryClient.setQueryData(key, details);
       if (!details.googlePending) {
         setEditing(false);
+        setReturnedFromGoogle(false);
       }
     },
     onError: (_failure, input) =>
@@ -140,6 +141,9 @@ export function BookingMeetingPanel({ bookingId }: { bookingId: string }) {
       editing={editing}
       setEditing={(open) => {
         setEditing(open);
+        if (!open) {
+          setReturnedFromGoogle(false);
+        }
         setError(undefined);
       }}
       initialMethod={returnedFromGoogle ? "google_meet" : undefined}

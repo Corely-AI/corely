@@ -8,9 +8,9 @@ Existing checkout snapshots with a configured preparation link can still use it 
 
 ## Roll out preparation settings
 
-Leave `COACHING_APPOINTMENT_PREP_ENABLED=false` while upgrading API instances and background runners. During this window, prep-enabled services and new checkout snapshots retain their service-level fallback link. Hosts can still set up a meeting per booking.
+Leave `COACHING_APPOINTMENT_PREP_ENABLED=false` while upgrading API instances and background runners. Prep-enabled services and checkout snapshots retain their service-level fallback link during this window. New per-booking meeting setup starts after activation.
 
-After all readers can handle preparation without a service-level meeting URL, set `COACHING_APPOINTMENT_PREP_ENABLED=true` to remove that field from service setup and stop including the fallback in new checkouts. Releases that require the old field can no longer read all persisted records after this point. Use a release that supports the optional field for rollback.
+After all API instances and background runners support appointment meetings, set `COACHING_APPOINTMENT_PREP_ENABLED=true`. This opens per-booking meeting setup, removes the service-level link field, and omits the fallback from new checkouts. For rollback, use a release that supports the optional field and appointment meeting events.
 
 ## Configure Google Meet
 

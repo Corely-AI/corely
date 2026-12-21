@@ -77,6 +77,7 @@ import { NativeCoachingAgreements } from "./application/native-agreements";
 import { NativeAgreementsController } from "./http/native-agreements.controller";
 import { CoachingOffersController } from "./http/coaching-offers.controller";
 import { CoachingBookingCheckoutStore } from "./infrastructure/persist/coaching-booking-checkout.store";
+import { CoachingBookingCheckoutModule } from "./public/booking-checkouts";
 import { BookingModule } from "../booking";
 import { PaidCoachingBookingController } from "./http/paid-coaching-booking.controller";
 import { CoachingClientVerification } from "./application/coaching-client-verification";
@@ -91,6 +92,7 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
 @Module({
   imports: [
     BookingModule,
+    CoachingBookingCheckoutModule,
     SignModule,
     DataModule,
     KernelModule,
@@ -130,7 +132,6 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
     NativeCoachingAgreements,
     CoachingSignedAgreement,
     PaidCoachingBookingResolution,
-    CoachingBookingCheckoutStore,
     {
       provide: PaidCoachingPrepAccess,
       useFactory: (
@@ -480,7 +481,7 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
     NativeCoachingAgreements,
     CoachingSignedAgreement,
     PaidCoachingBookingResolution,
-    CoachingBookingCheckoutStore,
+    CoachingBookingCheckoutModule,
     PaidCoachingPrepAccess,
     PaidCoachingMeetings,
     CoachingEngagementsApplication,

@@ -19,7 +19,7 @@ const scope = {
 const manual = { provider: "manual", joinUrl: "https://video.example.test/session" } as const;
 const google = { provider: "google_meet" } as const;
 
-function fixture() {
+function fixture({ enabled = true, legacy = false } = {}) {
   const bookings = mock<Deps[0]>();
   const holds = mock<Deps[1]>();
   const storage = mock<Deps[2]>();
@@ -30,6 +30,7 @@ function fixture() {
   const audit = mock<Deps[8]>();
   const outbox = mock<Deps[9]>();
   const uow = mock<Deps[10]>();
+  const coachingHosts = mock<Deps[11]>();
   const tx = mock<TransactionContext>();
   const booking = mock<BookingEntity>({
     id: scope.bookingId,
@@ -38,14 +39,23 @@ function fixture() {
     startAt: new Date("2030-01-03T09:00:00Z"),
     endAt: new Date("2030-01-03T10:00:00Z"),
     holdId: "hold",
+    createdByUserId: "service-approver",
   });
-  let record: BookingMeetingRecord = { hostUserId: scope.userId };
+  let record: BookingMeetingRecord = legacy ? {} : { hostUserId: scope.userId };
   storage.get.mockImplementation(async () => structuredClone(record));
   storage.set.mockImplementation(async (_scope, value) => {
     record = structuredClone(value);
   });
   bookings.findById.mockResolvedValue(booking);
-  holds.get.mockResolvedValue(mock({ status: "CONFIRMED", confirmedBookingId: scope.bookingId }));
+  holds.get.mockResolvedValue(
+    mock({
+      id: "hold",
+      status: "CONFIRMED",
+      confirmedBookingId: scope.bookingId,
+      bookedByPartyId: "client",
+    })
+  );
+  coachingHosts.hostForHold.mockResolvedValue(scope.userId);
   workspaces.execute.mockResolvedValue({ name: "Test", canManage: false });
   entitlements.isAppEnabled.mockResolvedValue(true);
   connection.isConfigured.mockReturnValue(true);
@@ -63,12 +73,50 @@ function fixture() {
     { now: () => new Date("2030-01-01T10:00:00Z") },
     audit,
     outbox,
-    uow
+    uow,
+    coachingHosts,
+    mock<Deps[12]>({ COACHING_APPOINTMENT_PREP_ENABLED: enabled })
   );
-  return { service, booking, audit, outbox, connection, calendar };
+  return { service, booking, audit, outbox, connection, calendar, coachingHosts, workspaces };
 }
 
 describe("appointment meeting setup", () => {
+  it("keeps appointment meeting writes disabled during a mixed-version rollout", async () => {
+    const { service, outbox, calendar, connection } = fixture({ enabled: false });
+    await expect(service.save(scope.bookingId, manual, scope)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(service.save(scope.bookingId, google, scope)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(service.startGoogle(scope.bookingId, scope)).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+    expect(calendar.ensure).not.toHaveBeenCalled();
+    expect(connection.start).not.toHaveBeenCalled();
+  });
+
+  it("uses the immutable checkout coach for an appointment confirmed before host assignments", async () => {
+    const { service, coachingHosts, calendar, workspaces } = fixture({ legacy: true });
+    workspaces.execute.mockResolvedValue({ name: "Test", canManage: true });
+    await expect(
+      service.save(scope.bookingId, google, { ...scope, userId: "service-approver" })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(calendar.ensure).not.toHaveBeenCalled();
+    await expect(service.save(scope.bookingId, google, scope)).resolves.toMatchObject({
+      meeting: { provider: "google_meet" },
+    });
+    expect(coachingHosts.hostForHold).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: scope.workspaceId,
+        holdId: "hold",
+        clientPartyId: "client",
+      }),
+      undefined
+    );
+  });
+
   it("publishes a manual link once without putting the URL in the audit or event", async () => {
     const { service, audit, outbox, booking } = fixture();
     await expect(service.save(scope.bookingId, manual, scope)).resolves.toMatchObject({
@@ -123,6 +171,7 @@ describe("appointment meeting setup", () => {
       googlePending: false,
       meeting: { provider: "google_meet" },
     });
+    const originalLink = await service.linkForGuest(scope);
     booking.endAt = new Date("2030-01-03T11:00:00Z");
     await expect(service.linkForGuest(scope)).resolves.toEqual({
       link: null,
@@ -136,6 +185,13 @@ describe("appointment meeting setup", () => {
     await expect(service.linkForGuest(scope)).resolves.toMatchObject({
       link: { provider: "google_meet" },
     });
+    expect(outbox.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        eventType: BOOKING_MEETING_CHANGED,
+        payload: expect.objectContaining({ version: originalLink.link?.version }),
+      }),
+      expect.anything()
+    );
     booking.status = "CANCELLED";
     await service.synchronize(scope, false);
     expect(calendar.cancel).toHaveBeenCalledWith(
@@ -163,6 +219,15 @@ describe("appointment meeting setup", () => {
       expect.objectContaining({ userId: scope.userId }),
       expect.objectContaining({ eventId: calendar.ensure.mock.calls[0]?.[1].eventId })
     );
+  });
+
+  it("cleans up a cancelled appointment after the Calendar host leaves the workspace", async () => {
+    const { service, calendar, booking, workspaces } = fixture();
+    await service.save(scope.bookingId, google, scope);
+    booking.status = "CANCELLED";
+    workspaces.execute.mockRejectedValue(new Error("Workspace membership ended"));
+    await service.synchronize(scope, false);
+    expect(calendar.cancel).toHaveBeenCalledOnce();
   });
 
   it("keeps a working manual link when Google fails", async () => {

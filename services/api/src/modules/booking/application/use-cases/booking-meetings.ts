@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { EnvService } from "@corely/config";
 import type {
   AppointmentMeeting,
   BookingMeetingOutput,
@@ -26,6 +27,10 @@ import { AUDIT_PORT, type AuditPort } from "../../../../shared/ports/audit.port"
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
 import { TenantEntitlementService } from "../../../platform/public";
 import { GoogleCalendarConnection, GoogleCalendarMeetings } from "../../../integrations/public";
+import {
+  COACHING_BOOKING_HOST_QUERY,
+  type CoachingBookingHostQuery,
+} from "../../../coaching-engagements/public/booking-checkouts";
 import type { BookingEntity } from "../../domain/booking.entities";
 import {
   BOOKING_MEETING_STORE,
@@ -52,7 +57,9 @@ export class BookingMeetings {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(COACHING_BOOKING_HOST_QUERY) private readonly coachingHosts: CoachingBookingHostQuery,
+    private readonly env: EnvService
   ) {}
 
   async assignHost(scope: BookingMeetingScope, userId: string, tx: TransactionContext) {
@@ -186,13 +193,14 @@ export class BookingMeetings {
       return;
     }
     const accountScope = { ...scope, userId: record.google.userId };
-    await this.workspaces.execute(accountScope);
     if (booking.status === "CANCELLED") {
+      // Cancellation cleans up only the stored event even if the original host has left Corely.
       await this.calendar.cancel(accountScope, record.google);
     } else if (
       this.isOpen(booking) &&
       (record.google.pending || record.link?.provider === "google_meet")
     ) {
+      await this.workspaces.execute(accountScope);
       const ready = await this.provisionGoogle(accountScope, booking, record.google);
       if (!ready && retryWhilePending) {
         throw new ServiceUnavailableException("Google Meet is still preparing the link.");
@@ -258,6 +266,11 @@ export class BookingMeetings {
         }
         return;
       }
+      const currentLink = record.link;
+      const rescheduled =
+        currentLink?.provider === "google_meet" &&
+        currentLink.joinUrl === joinUrl &&
+        this.isStale(current, record);
       record.google = {
         ...record.google,
         pending: false,
@@ -265,6 +278,10 @@ export class BookingMeetings {
         endAt: current.endAt.toISOString(),
       };
       await this.store.set(scope, record, tx);
+      if (rescheduled) {
+        await this.enqueueChanged(scope, currentLink.version, tx);
+        return;
+      }
       await this.publish(scope, record, { provider: "google_meet", joinUrl }, scope.userId, tx);
     });
     return Boolean(joinUrl);
@@ -293,6 +310,14 @@ export class BookingMeetings {
       },
       tx
     );
+    await this.enqueueChanged(scope, version, tx);
+  }
+
+  private async enqueueChanged(
+    scope: BookingMeetingScope,
+    version: string,
+    tx: TransactionContext
+  ) {
     await this.outbox.enqueue(
       {
         tenantId: scope.tenantId,
@@ -304,6 +329,9 @@ export class BookingMeetings {
   }
 
   private async authorize(bookingId: string, ctx: UseCaseContext, tx?: TransactionContext) {
+    if (!this.env.COACHING_APPOINTMENT_PREP_ENABLED) {
+      throw new NotFoundException("Appointment meetings are unavailable.");
+    }
     const { tenantId, workspaceId, userId } = ctx;
     if (!tenantId || !workspaceId || !userId) {
       throw new ForbiddenException("Select a workspace.");
@@ -326,7 +354,15 @@ export class BookingMeetings {
       throw new NotFoundException("Online appointment not found.");
     }
     const record = await this.store.get(scope, tx);
-    const isHost = (record.hostUserId ?? booking.createdByUserId) === userId;
+    const hostUserId =
+      record.hostUserId ??
+      (hold.bookedByPartyId
+        ? await this.coachingHosts.hostForHold(
+            { ...scope, holdId: hold.id, clientPartyId: hold.bookedByPartyId },
+            tx
+          )
+        : null);
+    const isHost = hostUserId === userId;
     if (!isHost && !membership.canManage) {
       throw new ForbiddenException("You cannot manage this meeting.");
     }

@@ -172,17 +172,17 @@ export const CoachingEngagementDetailPage = () => {
               <div key={session.id} className="rounded border p-3">
                 <div>{new Date(session.startAt).toLocaleString()}</div>
                 <div>{session.status}</div>
-                <div>
-                  {session.bookingId ? (
+                <div className="space-y-1">
+                  {session.bookingId && (
                     <Link
-                      className="underline"
+                      className="block underline"
                       to={`/booking/bookings/${encodeURIComponent(session.bookingId)}`}
                     >
                       {bookingCopy("booking-details")}
                     </Link>
-                  ) : (
-                    (session.meetingLink ?? t("coaching.sessions.pendingMeeting"))
                   )}
+                  {session.meetingLink ??
+                    (!session.bookingId && t("coaching.sessions.pendingMeeting"))}
                 </div>
                 <div>
                   {uiCopy("prep") + " "}

@@ -115,6 +115,7 @@ import { BookingMeetingController } from "./http/booking-meeting.controller";
 import { BookingMeetings } from "./application/use-cases/booking-meetings";
 import { BookingMeetingStore } from "./infrastructure/adapters/booking-meeting.store";
 import { BOOKING_MEETING_STORE } from "./application/ports/booking-meeting-store.port";
+import { CoachingBookingCheckoutModule } from "../coaching-engagements/public/booking-checkouts";
 
 @Module({
   imports: [
@@ -129,6 +130,7 @@ import { BOOKING_MEETING_STORE } from "./application/ports/booking-meeting-store
     PlatformModule,
     SignModule,
     IntegrationsModule,
+    CoachingBookingCheckoutModule,
   ],
   controllers: [
     OpenBukAdminController,

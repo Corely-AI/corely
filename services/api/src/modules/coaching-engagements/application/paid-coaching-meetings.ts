@@ -55,11 +55,20 @@ export class PaidCoachingMeetings {
     });
     const bookingIds = new Map(holds.map(({ id, booking }) => [id, booking?.id]));
 
-    return sessions.map((session) => {
-      const checkout = session.sequenceNo === 1 ? checkouts.get(session.engagementId) : undefined;
-      const bookingId = checkout && bookingIds.get(checkout.bookingHoldId);
-      return { ...toCoachingSessionDto(session), bookingId };
-    });
+    return Promise.all(
+      sessions.map(async (session) => {
+        const checkout = session.sequenceNo === 1 ? checkouts.get(session.engagementId) : undefined;
+        const bookingId = checkout && bookingIds.get(checkout.bookingHoldId);
+        const summary = toCoachingSessionDto(session);
+        if (bookingId && summary.meetingLink) {
+          const { allowsServiceLink } = await this.meetings.linkForGuest({ ...scope, bookingId });
+          if (!allowsServiceLink) {
+            summary.meetingLink = null;
+          }
+        }
+        return { ...summary, bookingId };
+      })
+    );
   }
 
   async forReceipt(
@@ -72,16 +81,16 @@ export class PaidCoachingMeetings {
   }
 
   async readyNotice(scope: Scope, bookingId: string) {
-    const binding = await this.checkouts.preparationForBooking(scope, bookingId);
-    if (!binding) {
+    const associatedCheckout = await this.checkoutForBooking(scope, bookingId);
+    if (!associatedCheckout) {
       return null;
     }
-    const [checkout, engagement, payment] = await Promise.all([
-      this.checkouts.getByEngagement({ ...scope, engagementId: binding.engagementId }),
-      this.repository.findEngagementById(scope.tenantId, scope.workspaceId, binding.engagementId),
-      this.repository.findLatestPaymentByEngagement(scope.tenantId, binding.engagementId),
+    const { checkout, engagementId } = associatedCheckout;
+    const [engagement, payment] = await Promise.all([
+      this.repository.findEngagementById(scope.tenantId, scope.workspaceId, engagementId),
+      this.repository.findLatestPaymentByEngagement(scope.tenantId, engagementId),
     ]);
-    if (!checkout || !engagement) {
+    if (!engagement) {
       return null;
     }
     if (
@@ -98,9 +107,26 @@ export class PaidCoachingMeetings {
     return {
       clientEmail: checkout.clientEmail,
       serviceId: checkout.serviceOfferingId,
-      engagementId: binding.engagementId,
+      engagementId,
       version: result.version,
     };
+  }
+
+  private async checkoutForBooking(scope: Scope, bookingId: string) {
+    const binding = await this.checkouts.preparationForBooking(scope, bookingId);
+    if (binding) {
+      const checkout = await this.checkouts.getByEngagement({
+        ...scope,
+        engagementId: binding.engagementId,
+      });
+      return checkout ? { engagementId: binding.engagementId, checkout } : null;
+    }
+
+    // Older confirmed checkouts without preparation have no reverse booking binding.
+    const hold = await this.holds.getConfirmedHoldForBooking({ ...scope, bookingId });
+    return hold?.bookedByPartyId
+      ? this.checkouts.getByHold({ ...scope, holdId: hold.id, clientPartyId: hold.bookedByPartyId })
+      : null;
   }
 
   private async resolve(
