@@ -4,6 +4,8 @@ import type {
   CreateLeadInput,
   ConvertLeadInput,
   LeadDto,
+  UpdateLeadLinks,
+  CrmSalesHistory,
   CreateLeadOutput,
   ConvertLeadOutput,
   SequenceDto,
@@ -224,6 +226,12 @@ export const crmApi = {
     return response.items;
   },
 
+  async salesHistory(id: string) {
+    return apiClient.get<CrmSalesHistory>(`/crm/leads/history/${encodeURIComponent(id)}`);
+  },
+  async updateLeadLinks(id: string, input: UpdateLeadLinks) {
+    return apiClient.post<{ id: string }>(`/crm/leads/${encodeURIComponent(id)}/links`, input);
+  },
   async getLead(id: string): Promise<LeadDto> {
     return await apiClient.get<LeadDto>(`/crm/leads/${id}`);
   },

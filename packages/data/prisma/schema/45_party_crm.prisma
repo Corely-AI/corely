@@ -595,6 +595,14 @@ model PartyRelationship {
 }
 
 model Lead {
+  title String?
+  personId String?
+  companyId String?
+  linkVersion Int @default(0)
+  @@index([tenantId, personId])
+  @@index([tenantId, companyId])
+  @@index([tenantId, convertedPartyId])
+  @@index([tenantId, convertedCompanyId])
   id               String     @id @default(cuid())
   tenantId         String
   source           LeadSource @default(MANUAL)

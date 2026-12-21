@@ -110,6 +110,14 @@ describe("CRM access surface (PostgreSQL)", () => {
       .updateAppEnablement(owner.tenantId, "crm", false, owner.userId);
     for (const path of reads) await t.api.get(path).set(owner.auth).expect(403);
   });
+  it("requires identity access for linking and sales history but preserves standalone intake", async () => {
+    const owner = await fixture("lead-link-access");
+    await grants(owner, ["crm.deals.manage", "crm.deals.read"]);
+    await t.api.post("/crm/leads").set(owner.auth).send({ title: "Standalone" }).expect(201);
+    await t.api.post("/crm/leads").set(owner.auth).send({ personId: "hidden" }).expect(403);
+    await t.api.post("/crm/leads/unknown/links").set(owner.auth).send({}).expect(403);
+    await t.api.get("/crm/leads/history/hidden").set(owner.auth).expect(403);
+  });
   it("requires canonical identity read access for account identity data", async () => {
     const owner = await fixture("account-identity-access"),
       foreign = await fixture("account-identity-foreign");

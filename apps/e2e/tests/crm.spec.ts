@@ -390,7 +390,7 @@ test.describe("CRM Leads -> Deals", () => {
         response.url().includes("/convert") &&
         response.request().method() === "POST"
     );
-    await convert.getByRole("button", { name: "Create contact and convert" }).click();
+    await convert.getByRole("button", { name: "Create person and convert" }).click();
     const convertLeadResponse = await convertLeadResponsePromise;
     if (!convertLeadResponse.ok()) {
       throw new Error(

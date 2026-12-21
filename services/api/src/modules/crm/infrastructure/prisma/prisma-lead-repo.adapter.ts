@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
-import { ValidationError, type TransactionContext } from "@corely/kernel";
+import { ConflictError, ValidationError, type TransactionContext } from "@corely/kernel";
 import { LeadStatusSchema } from "@corely/contracts";
 import type { Lead, Prisma } from "@prisma/client";
 import { LeadAggregate, LeadStatus, LeadSource } from "../../domain/lead.aggregate";
@@ -14,6 +14,9 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     await getPrismaClient(this.prisma, tx).lead.create({
       data: {
         id: lead.id,
+        title: lead.title,
+        personId: lead.personId,
+        companyId: lead.companyId,
         tenantId,
         source: lead.source,
         status: lead.status,
@@ -35,20 +38,72 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
   }
 
   async update(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void> {
-    await getPrismaClient(this.prisma, tx).lead.update({
-      where: { id: lead.id, tenantId },
+    const result = await getPrismaClient(this.prisma, tx).lead.updateMany({
+      where: {
+        id: lead.id,
+        tenantId,
+        linkVersion: lead.linkVersion ?? 0,
+        status: lead.status === "CONVERTED" ? { not: "CONVERTED" } : lead.status,
+      },
       data: {
+        title: lead.title,
+        personId: lead.personId,
+        companyId: lead.companyId,
+        linkVersion: { increment: 1 },
         status: lead.status,
-        ownerUserId: lead.ownerUserId,
-        lastRepliedAt: lead.lastRepliedAt,
         updatedAt: lead.updatedAt,
         convertedDealId: lead.convertedDealId,
         convertedPartyId: lead.convertedPartyId,
         convertedCompanyId: lead.convertedCompanyId ?? null,
       },
     });
+    if (!result.count) {
+      throw new ConflictError("Lead changed. Reload before saving.");
+    }
   }
-
+  async history(tenantId: string, ids: string[]) {
+    const id = { in: ids };
+    const [leads, deals] = await Promise.all([
+      this.prisma.lead.findMany({
+        where: {
+          tenantId,
+          OR: [
+            { personId: id },
+            { companyId: id },
+            { convertedPartyId: id },
+            { convertedCompanyId: id },
+          ],
+        },
+        select: {
+          id: true,
+          title: true,
+          firstName: true,
+          lastName: true,
+          companyName: true,
+          status: true,
+          createdAt: true,
+          convertedDealId: true,
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      this.prisma.deal.findMany({
+        where: { tenantId, OR: [{ partyId: id }, { companyId: id }] },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          createdAt: true,
+          amountCents: true,
+          currency: true,
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+    return {
+      leads: leads.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })),
+      deals: deals.map((d) => ({ ...d, createdAt: d.createdAt.toISOString() })),
+    };
+  }
   async findById(
     tenantId: string,
     id: string,
@@ -158,6 +213,10 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
   private toAggregate(row: Lead): LeadAggregate {
     return new LeadAggregate({
       id: row.id,
+      title: row.title,
+      personId: row.personId,
+      companyId: row.companyId,
+      linkVersion: row.linkVersion,
       tenantId: row.tenantId,
       source: row.source as LeadSource,
       status: row.status as LeadStatus,

@@ -1371,7 +1371,8 @@ export default function CrmDashboardPage() {
                   {newUnworkedLeads.map((lead) => (
                     <div key={lead.id} className={cn(dashboardInsetInteractiveClass, "space-y-1")}>
                       <p className="text-sm font-medium">
-                        {`${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim() ||
+                        {lead.title ||
+                          `${lead.firstName ?? ""} ${lead.lastName ?? ""}`.trim() ||
                           lead.companyName ||
                           uiCopy("unnamed-lead")}
                       </p>

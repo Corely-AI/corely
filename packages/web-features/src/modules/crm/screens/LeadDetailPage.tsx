@@ -1,30 +1,33 @@
+import { LeadEditor } from "../components/lead-links";
+import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { CrmCustomFields } from "../components/crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { User, Building, Mail, Phone, Calendar } from "lucide-react";
+import { User, Building, Mail, Phone } from "lucide-react";
 import {
   LoadingSkeleton,
-  Button,
   Card,
   CardHeader,
   CardContent,
   CardTitle,
   CardDescription,
   Badge,
-  Separator,
 } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { LeadConversionDialog, ConvertedLeadLinks } from "../components/lead-conversion-dialog";
 import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 
 export default function LeadDetailPage() {
+  const [dirty, setDirty] = React.useState(false);
   const uiCopy = useUiCopy("ui.crm-leaddetailpage");
+  const { key } = useCrmIdentityContext();
   const { id } = useParams<{ id: string }>();
   const { data: lead, isLoading } = useQuery({
-    queryKey: ["lead", id],
-    queryFn: () => crmApi.getLead(id!),
+    queryKey: key("lead", id),
+    meta: { persist: false },
+    queryFn: () => crmApi.getLead(id ?? ""),
     enabled: !!id,
   });
 
@@ -44,10 +47,10 @@ export default function LeadDetailPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-lead-detail-page">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-3 items-center justify-between">
         <div>
-          <h1 className="text-h2 font-bold mb-1">
-            {lead.companyName || `${lead.firstName || ""} ${lead.lastName || ""}`}
+          <h1 className="break-words min-w-0 text-h2 font-bold mb-1">
+            {lead.title || lead.companyName || `${lead.firstName || ""} ${lead.lastName || ""}`}
           </h1>
           <div className="flex items-center gap-2">
             <Badge
@@ -60,9 +63,10 @@ export default function LeadDetailPage() {
           </div>
         </div>
 
-        <LeadConversionDialog key={lead.id} lead={lead} />
+        <LeadConversionDialog disabled={dirty} key={lead.id + ":" + lead.linkVersion} lead={lead} />
       </div>
 
+      <LeadEditor onDirty={setDirty} key={lead.id + ":" + lead.linkVersion} lead={lead} />
       <ConvertedLeadLinks lead={lead} />
       <CrmCustomFields target={{ type: "LEADS", id: lead.id }} />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

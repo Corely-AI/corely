@@ -2,7 +2,6 @@ import { CrmFieldsDialog } from "./crm-fields-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { type LeadDto } from "@corely/contracts";
 import { Card, CardContent } from "@corely/ui";
-import { User, RefreshCcw, CheckCircle, XCircle } from "lucide-react";
 
 interface LeadCardProps {
   lead: LeadDto;
@@ -30,11 +29,12 @@ export function LeadCard({ lead, onClick }: LeadCardProps) {
         <div className="flex justify-between items-start">
           <div>
             <h3 className="font-semibold text-lg text-foreground">
-              {lead.companyName ||
+              {lead.title ||
+                lead.companyName ||
                 `${lead.firstName || ""} ${lead.lastName || ""}` ||
                 uiCopy("unnamed-lead")}
             </h3>
-            {lead.companyName && (lead.firstName || lead.lastName) && (
+            {(lead.title || lead.companyName) && (lead.firstName || lead.lastName) && (
               <p className="text-sm text-muted-foreground">
                 {lead.firstName} {lead.lastName}
               </p>
@@ -60,7 +60,11 @@ export function LeadCard({ lead, onClick }: LeadCardProps) {
 
         <CrmFieldsDialog
           target={{ type: "LEADS", id: lead.id }}
-          title={lead.companyName || [lead.firstName, lead.lastName].filter(Boolean).join(" ")}
+          title={
+            lead.title ||
+            lead.companyName ||
+            [lead.firstName, lead.lastName].filter(Boolean).join(" ")
+          }
         />
         <div className="text-xs text-muted-foreground pt-2 border-t">
           {uiCopy("source") + " "}

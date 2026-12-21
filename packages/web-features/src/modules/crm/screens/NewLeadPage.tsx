@@ -1,4 +1,11 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { LeadFields, useLeadAccess, useSubmissionKey } from "../components/lead-links";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
+import { useCrmIdentityContext } from "../hooks/use-crm-identities";
+import { LoadingSkeleton } from "@corely/ui";
+import type { PartyDto, CreateLeadInput } from "@corely/contracts";
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -19,25 +26,56 @@ import {
 import { toast } from "sonner"; // Use sonner consistently
 
 export default function NewLeadPage() {
+  const [params] = useSearchParams();
+  const id = params.get("partyId");
+  const { key } = useCrmIdentityContext();
+  const { read, loading } = useLeadAccess();
+  const { t } = useTranslation();
+  const initial = useQuery({
+    queryKey: key("detail", id),
+    queryFn: () => crmIdentitiesApi.get(id ?? ""),
+    enabled: !!id && read,
+    meta: { persist: false },
+  });
+  if (id && !loading && !read) {
+    return <p role="alert">{t("customerWorkspace.readRequired")}</p>;
+  }
+  if (id && initial.isPending) {
+    return <LoadingSkeleton variant="detail" label={t("common.loading")} />;
+  }
+  if (id && (initial.isError || initial.data?.archivedAt)) {
+    return <p role="alert">{t("crm.directory.notFound")}</p>;
+  }
+  return <LeadForm key={id} initial={initial.data} />;
+}
+function LeadForm({ initial }: { initial?: PartyDto }) {
+  const requestKey = useSubmissionKey();
+  const [busy, setBusy] = useState(false);
+  const person = initial?.kind === "INDIVIDUAL" ? initial : undefined;
+  const company = initial?.kind === "ORGANIZATION" ? initial : undefined;
   const uiCopy = useUiCopy("ui.crm-newleadpage");
   const navigate = useNavigate();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [formData, setFormData] = useState({
-    firstName: "",
-    lastName: "",
-    companyName: "",
-    email: "",
-    phone: "",
+    title: "",
+    personId: person?.id ?? "",
+    companyId: company?.id ?? "",
+    firstName: person?.firstName || person?.displayName || "",
+    lastName: person?.lastName ?? "",
+    companyName: company?.displayName ?? "",
+    email: person?.email ?? "",
+    phone: person?.phone ?? "",
     source: "MANUAL",
     notes: "",
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: any) => crmApi.createLead(data),
+    mutationFn: (data: CreateLeadInput) =>
+      crmApi.createLead({ ...data, idempotencyKey: requestKey(data) }),
     onSuccess: () => {
       toast.success(uiCopy("lead-created-successfully"));
-      void queryClient.invalidateQueries({ queryKey: ["leads"] });
+      void queryClient.invalidateQueries();
       navigate("/crm/leads");
     },
     onError: (error) => {
@@ -48,7 +86,18 @@ export default function NewLeadPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    createMutation.mutate(formData);
+    if (busy || createMutation.isPending) {
+      return;
+    }
+    createMutation.mutate({
+      ...formData,
+      status: "NEW",
+      source: "MANUAL",
+      email: formData.email.trim() || undefined,
+      title: formData.title.trim() || null,
+      personId: formData.personId || null,
+      companyId: formData.companyId || null,
+    });
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -70,7 +119,7 @@ export default function NewLeadPage() {
               type="submit"
               form="crm-lead-form"
               variant="accent"
-              disabled={createMutation.isPending}
+              disabled={busy || createMutation.isPending}
               data-testid="crm-lead-save"
             >
               {createMutation.isPending ? uiCopy("creating") : uiCopy("create-lead")}
@@ -91,6 +140,25 @@ export default function NewLeadPage() {
             className="space-y-4"
             data-testid="crm-lead-form"
           >
+            <LeadFields
+              snapshot={formData}
+              fields={formData}
+              onBusy={setBusy}
+              onChange={(patch) => setFormData((old) => ({ ...old, ...patch }))}
+              prefill={(p) =>
+                setFormData((old) => ({
+                  ...old,
+                  ...(p.kind === "INDIVIDUAL"
+                    ? {
+                        firstName: p.firstName || p.displayName,
+                        lastName: p.lastName ?? "",
+                        email: p.email ?? "",
+                        phone: p.phone ?? "",
+                      }
+                    : { companyName: p.displayName }),
+                }))
+              }
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="firstName">{uiCopy("first-name")}</Label>
@@ -99,7 +167,7 @@ export default function NewLeadPage() {
                   name="firstName"
                   value={formData.firstName}
                   onChange={handleChange}
-                  required
+                  required={!formData.personId && !formData.companyId && !formData.title.trim()}
                   data-testid="crm-lead-first-name"
                 />
               </div>
@@ -110,7 +178,6 @@ export default function NewLeadPage() {
                   name="lastName"
                   value={formData.lastName}
                   onChange={handleChange}
-                  required
                   data-testid="crm-lead-last-name"
                 />
               </div>

@@ -57,6 +57,7 @@ export class PrismaCrmSearchRecordsAdapter implements CrmSearchRecordsPort {
             tenantId,
             id: { notIn: [...excluded] },
             OR: [
+              { title: field },
               { firstName: field },
               { lastName: field },
               { companyName: field },

@@ -10,20 +10,21 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   RequireTenant,
-  type IdempotencyPort,
   type AuditPort,
   type OutboxPort,
 } from "@corely/kernel";
 import { CreateLeadInput, CreateLeadOutput } from "@corely/contracts";
 import { LeadAggregate, LeadSource } from "../../../domain/lead.aggregate";
-import { LEAD_REPO_PORT, LeadRepoPort } from "../../ports/lead-repository.port";
+import type { LeadRepoPort } from "../../ports/lead-repository.port";
 
+import type { LeadLinksService } from "../../services/lead-links.service";
 type Deps = {
+  links: LeadLinksService;
   clock: ClockPort;
   idGenerator: IdGeneratorPort;
   logger: LoggerPort;
-  leadRepo: LeadRepoPort; // injected manually or via DI logic later
-  idempotency: IdempotencyPort;
+  leadRepo: LeadRepoPort;
+
   audit: AuditPort;
   outbox: OutboxPort;
 };
@@ -31,7 +32,7 @@ type Deps = {
 @RequireTenant()
 export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOutput> {
   constructor(private readonly deps: Deps) {
-    super({ logger: deps.logger, idempotency: deps.idempotency });
+    super({ logger: deps.logger });
   }
 
   protected validate(input: CreateLeadInput): CreateLeadInput {
@@ -47,11 +48,24 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
       return err(new ValidationError("Tenant ID required"));
     }
 
-    const txArgs = ctx.transaction ? ([ctx.transaction] as const) : ([] as const);
+    if (!ctx.transaction) {
+      return this.deps.links.run(
+        ctx,
+        "crm.lead.create",
+        input.idempotencyKey ?? this.deps.idGenerator.newId(),
+        input,
+        (tx) => this.handle(input, { ...ctx, transaction: tx })
+      );
+    }
+    await this.deps.links.validate(ctx.tenantId, input, ctx.transaction);
+    const txArgs = [ctx.transaction] as const;
     const now = this.deps.clock.now();
     const lead = LeadAggregate.create({
       id: this.deps.idGenerator.newId(),
       tenantId: ctx.tenantId,
+      title: input.title,
+      personId: input.personId,
+      companyId: input.companyId,
       source: input.source as LeadSource,
       firstName: input.firstName,
       lastName: input.lastName,
@@ -88,6 +102,10 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
     return ok({
       lead: {
         id: lead.id,
+        title: lead.title,
+        personId: lead.personId,
+        companyId: lead.companyId,
+        linkVersion: lead.linkVersion,
         tenantId: lead.tenantId,
         source: lead.source,
         status: lead.status,

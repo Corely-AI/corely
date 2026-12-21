@@ -10,6 +10,10 @@ export type LeadSource = z.infer<typeof LeadSourceSchema>;
 export const LeadDtoSchema = z.object({
   id: z.string(),
   tenantId: z.string(),
+  title: z.string().nullable().optional(),
+  personId: z.string().nullable().optional(),
+  companyId: z.string().nullable().optional(),
+  linkVersion: z.number().optional(),
   source: LeadSourceSchema,
   status: LeadStatusSchema,
   firstName: z.string().nullable(),
@@ -28,4 +32,29 @@ export const LeadDtoSchema = z.object({
 });
 
 export type LeadDto = z.infer<typeof LeadDtoSchema>;
+export const CrmSalesHistorySchema = z.object({
+  leads: z.array(
+    LeadDtoSchema.pick({
+      id: true,
+      title: true,
+      status: true,
+      createdAt: true,
+      firstName: true,
+      lastName: true,
+      companyName: true,
+      convertedDealId: true,
+    })
+  ),
+  deals: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      status: z.string(),
+      createdAt: utcInstantSchema,
+      amountCents: z.number().nullable(),
+      currency: z.string(),
+    })
+  ),
+});
+export type CrmSalesHistory = z.infer<typeof CrmSalesHistorySchema>;
 export type LeadDTO = LeadDto;

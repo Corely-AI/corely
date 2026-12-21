@@ -1,3 +1,4 @@
+import { CrmSalesHistory } from "./crm-sales-history";
 import { CrmCustomFields } from "./crm-custom-fields";
 import { CrmSelect, CrmSelectItem } from "./crm-select";
 import { useRef, useState } from "react";
@@ -189,6 +190,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
         />
       )}
       {kind === "INDIVIDUAL" && <CrmCoachingHistory key={id} clientPartyId={id} />}
+      <CrmSalesHistory id={id} active={!identity.archivedAt && !identity.mergedIntoPartyId} />
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (
         <CompanyEditor
