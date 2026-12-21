@@ -163,19 +163,6 @@ export class ConfirmCashDayDraftUseCase extends BaseUseCase<
       );
     }
 
-    const register = await this.registerRepo.findRegisterById(
-      tenantId,
-      workspaceId,
-      input.registerId
-    );
-    if (!register) {
-      throw new NotFoundError(
-        "Cash register not found",
-        undefined,
-        "CashManagement:RegisterNotFound"
-      );
-    }
-
     const payload = confirmation.candidatePayload as any;
     const movements = payload.movements || [];
     const dayKey = payload.businessDate;
@@ -193,21 +180,35 @@ export class ConfirmCashDayDraftUseCase extends BaseUseCase<
       });
     }
 
-    const existing = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      dayKey
-    );
-    if (existing && existing.status === CashDayCloseStatus.SUBMITTED) {
-      throw new ValidationError(
-        "Day is already closed",
-        { dayCloseId: existing.id, dayKey },
-        "CashManagement:DayAlreadyClosed"
-      );
-    }
-
     const dayClose = await this.unitOfWork.withinTransaction(async (tx) => {
+      const register = await this.registerRepo.findRegisterById(
+        tenantId,
+        workspaceId,
+        input.registerId,
+        tx,
+        { lockForWrite: true }
+      );
+      if (!register) {
+        throw new NotFoundError(
+          "Cash register not found",
+          undefined,
+          "CashManagement:RegisterNotFound"
+        );
+      }
+      const existing = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
+        tenantId,
+        workspaceId,
+        register.id,
+        dayKey,
+        tx
+      );
+      if (existing?.status === CashDayCloseStatus.SUBMITTED || existing?.status === "LOCKED") {
+        throw new ValidationError(
+          "Day is already closed",
+          { dayCloseId: existing.id, dayKey },
+          "CashManagement:DayAlreadyClosed"
+        );
+      }
       let currentBalance = register.currentBalanceCents;
       let entriesCreated = 0;
 
@@ -453,7 +454,7 @@ export class ConfirmCashDayDraftUseCase extends BaseUseCase<
     const refreshed = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
       tenantId,
       workspaceId,
-      register.id,
+      dayClose.registerId,
       dayKey
     );
     const response = { dayClose: toDayCloseDto(refreshed ?? dayClose) };

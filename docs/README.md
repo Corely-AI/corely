@@ -11,6 +11,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, Gmail and Microsoft 365 sign-in, durable send receipts, atomic sync and private meetings.
 - [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
+- [Appointment meeting links](./backend/appointment-meetings.md) — post-booking setup, guest access and Google Meet configuration.
 - [MISA meInvoice sandbox integration](./tasks/668-vietnam-einvoice-misa.md) — Vietnamese pilot configuration and reconciliation.
 
 ## Public documentation
@@ -120,7 +121,7 @@ Backend specific documentation.
 - [Employee tasks](./backend/employee-tasks.md) — Daily Work lifecycle, access, replay/version guarantees and read-only tool lookup
 - [Remote Daily Work MCP pilot](./backend/remote-daily-work-mcp.md) — endpoint setup, verification and disablement
 - [Backoffice MCP finance drafts](./backend/finance-mcp-drafts.md) — preview, confirmation, invoice scopes and rollback
-- [Operational requests](./backend/operational-requests.md) — private drafts, reviewer routing and supporting documents
+- [Operational requests](./backend/operational-requests.md) — private drafts, reviewer routing, supporting documents, and cash-bookkeeping handoff
 - [Private Knowledge procedures](./backend/knowledge-procedures.md) — owner and review metadata, publication history and authorized file access
 - [Published procedure discovery verification](./tasks/324-published-procedure-search.md)
 - [Operations Today](platform/operations-today.md) — local-day summaries and source availability.
@@ -254,7 +255,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM record commands, CRM CSV imports, and CRM segments and batch email.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM commands, and cash-bookkeeping agent grants.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

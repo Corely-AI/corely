@@ -63,49 +63,53 @@ export class SaveCashDayCountUseCase extends BaseUseCase<
       throw new ValidationError("dayKey is required", undefined, "CashManagement:InvalidInput");
     }
 
-    const register = await this.registerRepo.findRegisterById(
-      tenantId,
-      workspaceId,
-      input.registerId
-    );
-    if (!register) {
-      throw new NotFoundError(
-        "Cash register not found",
-        undefined,
-        "CashManagement:RegisterNotFound"
-      );
-    }
-
-    const existing = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      dayKey
-    );
-    if (existing?.status === CashDayCloseStatus.SUBMITTED) {
-      throw new ValidationError(
-        "Day is already closed",
-        { dayCloseId: existing.id, dayKey },
-        "CashManagement:DayAlreadyClosed"
-      );
-    }
-
-    const expectedBalance = await this.entryRepo.getExpectedBalanceAtDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      dayKey
-    );
-
-    const countedFromLines = input.denominationCounts.reduce(
-      (total, line) => total + line.subtotal,
-      0
-    );
-    const countedBalance = input.countedBalance ?? input.countedBalanceCents ?? countedFromLines;
-    const note = input.note ?? input.notes ?? null;
-    const difference = countedBalance - expectedBalance;
-
     const dayClose = await this.unitOfWork.withinTransaction(async (tx) => {
+      const register = await this.registerRepo.findRegisterById(
+        tenantId,
+        workspaceId,
+        input.registerId,
+        tx,
+        { lockForWrite: true }
+      );
+      if (!register) {
+        throw new NotFoundError(
+          "Cash register not found",
+          undefined,
+          "CashManagement:RegisterNotFound"
+        );
+      }
+
+      const existing = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
+        tenantId,
+        workspaceId,
+        register.id,
+        dayKey,
+        tx
+      );
+      if (existing?.status === CashDayCloseStatus.SUBMITTED || existing?.status === "LOCKED") {
+        throw new ValidationError(
+          "Day is already closed",
+          { dayCloseId: existing.id, dayKey },
+          "CashManagement:DayAlreadyClosed"
+        );
+      }
+
+      const expectedBalance = await this.entryRepo.getExpectedBalanceAtDay(
+        tenantId,
+        workspaceId,
+        register.id,
+        dayKey,
+        tx
+      );
+
+      const countedFromLines = input.denominationCounts.reduce(
+        (total, line) => total + line.subtotal,
+        0
+      );
+      const countedBalance = input.countedBalance ?? input.countedBalanceCents ?? countedFromLines;
+      const note = input.note ?? input.notes ?? null;
+      const difference = countedBalance - expectedBalance;
+
       const close = await this.dayCloseRepo.upsertDayClose(
         {
           id: existing?.id,
@@ -162,7 +166,7 @@ export class SaveCashDayCountUseCase extends BaseUseCase<
     const refreshed = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
       tenantId,
       workspaceId,
-      register.id,
+      dayClose.registerId,
       dayKey
     );
 

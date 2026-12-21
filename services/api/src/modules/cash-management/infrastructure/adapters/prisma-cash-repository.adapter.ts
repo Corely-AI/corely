@@ -136,9 +136,18 @@ export class PrismaCashRepository
     tenantId: string,
     workspaceId: string,
     registerId: string,
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    options?: { lockForWrite: true }
   ): Promise<CashRegisterEntity | null> {
-    const row = await this.client(tx).cashRegister.findFirst({
+    const client = this.client(tx);
+    if (options?.lockForWrite) {
+      if (!tx) {
+        throw new Error("Cash register write locks require a transaction");
+      }
+      const key = JSON.stringify(["cash.register.write", tenantId, workspaceId, registerId]);
+      await client.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    }
+    const row = await client.cashRegister.findFirst({
       where: { id: registerId, tenantId, workspaceId },
     });
     return row ? this.mapRegister(row) : null;

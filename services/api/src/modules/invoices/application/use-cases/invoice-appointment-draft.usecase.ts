@@ -48,7 +48,7 @@ export class InvoiceAppointmentDraftUseCase {
   constructor(private readonly deps: Deps) {}
 
   async list(day: string, ctx: UseCaseContext): Promise<InvoiceAppointmentSources> {
-    const { tenantId, workspaceId, userId } = this.scope(ctx);
+    const { tenantId, workspaceId } = this.scope(ctx);
     if (!(await this.deps.booking.canRead(ctx))) {
       return { available: false, sources: [] };
     }
@@ -56,7 +56,7 @@ export class InvoiceAppointmentDraftUseCase {
     const reviewed = await Promise.all(
       sources.map(async (source) => ({
         ...source,
-        alreadyBilled: await this.hasReservation({ tenantId, workspaceId, userId }, source.id),
+        alreadyBilled: await this.hasReservation({ tenantId, workspaceId }, source.id),
       }))
     );
     return { available: true, sources: reviewed };

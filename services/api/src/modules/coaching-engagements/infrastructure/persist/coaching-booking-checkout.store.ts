@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
+import { EXT_KV_PORT, PrismaService, getPrismaClient, type ExtKvPort } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
 import { PaidCoachingDebriefSchema, PaidCoachingPreparationSchema } from "@corely/contracts";
@@ -38,10 +38,17 @@ interface CheckoutScope {
   workspaceId: string;
   engagementId: string;
 }
+type CheckoutHoldScope = Omit<CheckoutScope, "engagementId"> & {
+  holdId: string;
+  clientPartyId: string;
+};
 
 @Injectable()
 export class CoachingBookingCheckoutStore {
-  constructor(@Inject(EXT_KV_PORT) private readonly storage: ExtKvPort) {}
+  constructor(
+    @Inject(EXT_KV_PORT) private readonly storage: ExtKvPort,
+    private readonly prisma: PrismaService
+  ) {}
 
   async getByEngagement(
     scope: CheckoutScope,
@@ -65,6 +72,31 @@ export class CoachingBookingCheckoutStore {
     return new Map(
       entries.map(({ key, value }) => [key, checkoutSchema.parse(value) as CoachingBookingCheckout])
     );
+  }
+
+  async getByHold(scope: CheckoutHoldScope, tx?: TransactionContext) {
+    const { tenantId, moduleId, scope: namespace } = this.key({ ...scope, engagementId: "" });
+    const [row, duplicate] = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: namespace,
+        value: { path: ["bookingHoldId"], equals: scope.holdId },
+      },
+      select: { key: true, value: true },
+      take: 2,
+    });
+    if (!row || duplicate) {
+      return null;
+    }
+    const checkout = checkoutSchema.parse(row.value) as CoachingBookingCheckout;
+    return checkout.clientPartyId === scope.clientPartyId
+      ? { engagementId: row.key, checkout }
+      : null;
+  }
+
+  async hostForHold(scope: CheckoutHoldScope, tx?: TransactionContext) {
+    return (await this.getByHold(scope, tx))?.checkout.coachUserId ?? null;
   }
 
   async save(

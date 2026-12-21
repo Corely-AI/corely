@@ -15,3 +15,7 @@ export {
 export { ActiveTenantQuery } from "../infrastructure/prisma-active-tenant.query";
 export { PortalIdentityQuery } from "../infrastructure/portal-identity-query";
 export { RbacGuard, RequirePermission } from "../adapters/http/rbac.guard";
+export {
+  CliAgentOperations,
+  type CliAgentActor,
+} from "../application/services/cli-agent-operations";

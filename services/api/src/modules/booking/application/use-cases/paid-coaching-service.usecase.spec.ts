@@ -111,7 +111,8 @@ function setup() {
     uow,
     audit,
     holds,
-    { now: () => now }
+    { now: () => now },
+    mock({ COACHING_APPOINTMENT_PREP_ENABLED: false })
   );
   const read = new GetPaidCoachingServiceUseCase(services, resources, policies, bookings);
   const update = new UpdateServiceOfferingUseCase(services, audit, bookings, policies, uow, access);

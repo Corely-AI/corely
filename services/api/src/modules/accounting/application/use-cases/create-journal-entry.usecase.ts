@@ -45,6 +45,14 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
       "draft-journal",
       input,
       async ({ tenantId, userId, settings, tx }) => {
+        if (input.sourceType === "CashEntry") {
+          if (!input.sourceId || ctx.metadata?.approvedCashEntryId !== input.sourceId) {
+            return err(new ForbiddenError("Cash entry postings are created by the cash workflow."));
+          }
+          if (await this.deps.entryRepo.findBySource(tenantId, "CashEntry", input.sourceId, tx)) {
+            return err(new ConflictError("This cash entry already has a journal posting."));
+          }
+        }
         if (settings.reportingProfile) {
           await this.assertNewManagedSource(input, ctx, tenantId, tx);
         }
@@ -77,6 +85,9 @@ export class CreateJournalEntryUseCase extends BaseUseCase<
     ctx: UseCaseContext,
     tx?: TransactionContext
   ): Promise<Result<CreateJournalEntryOutput, UseCaseError>> {
+    if (input.sourceType === "CashEntry") {
+      return err(new ForbiddenError("Cash entry postings are created by the cash workflow."));
+    }
     const tenantId = ctx.tenantId;
     if (!tenantId) {
       return err(new ValidationError("tenantId is required"));

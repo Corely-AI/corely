@@ -24,6 +24,7 @@ export const SourceTypeSchema = z.enum([
   "Expense",
   "VendorBill",
   "BillPayment",
+  "CashEntry",
   "Migration",
   "Adjustment",
 ]);

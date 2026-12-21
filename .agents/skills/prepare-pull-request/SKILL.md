@@ -42,6 +42,41 @@ issue, full diff, validation evidence and [PR template](../../../.github/pull_re
    required checks available on the draft have passed, and applicable UI/UX evidence is attached.
    Then mark it **Ready for review** (`gh pr ready <number>`) and verify that GitHub shows it as
    ready. End the implementation handoff there so CodeRabbit can review it. Maintainers merge
-   after human review and required checks pass. Track only verified progress.
+   after human review and required checks pass. When following up on review status, use the
+   [CodeRabbit quota fallback](#coderabbit-quota-fallback). Track only verified progress.
 
 Return PR link, test outcome, UI/UX evidence/N/A, current review state and remaining limits.
+
+## CodeRabbit quota fallback
+
+Use this procedure when checking existing PR reviews during a handoff or a follow-up. CodeRabbit
+is primary. Continue only for an open, ready-for-review PR that is eligible under the repository's
+review settings. Honor intentional exclusions.
+
+1. Read the PR's current head SHA and the latest CodeRabbit check title, summary and review status
+   for that SHA. Verify the check belongs to the CodeRabbit app. Use its findings if it completed
+   the review. If it's running, wait for the next check. Report unexplained missing, failed or
+   cancelled reviews separately.
+2. Consider Cubic only when CodeRabbit explicitly reports `Review rate limited` or exhausted
+   review quota for that head. This applies even when GitHub treats the check as passing. Confirm
+   Cubic has access and the repository is configured for manual requests.
+3. Use one review session per PR to send requests. Immediately before posting, re-read the PR
+   head, draft state, CodeRabbit check and Cubic activity. If the head or eligibility changed,
+   re-evaluate. Skip a head already requested, queued, running or reviewed. Check the existing
+   review log and the PR's comments, checks and reviews. Verify Cubic results come from the Cubic
+   app. If an earlier request may apply to this head and you can't verify its scope, flag it for
+   human review.
+4. With authorization to comment, post one top-level PR comment using
+   `@cubic-dev-ai review this PR`. Use `@cubic-dev-ai incremental review` if Cubic has a completed
+   review on this PR and its reviewed commit is a verified ancestor of the current head. Add a
+   hidden marker on a separate line using `<!-- cubic-fallback-head: FULL_HEAD_SHA -->` with the
+   verified SHA. The PR comment and its permalink make the request discoverable across sessions.
+   Record the PR, SHA and permalink in the existing review log if one is in use. If posting times
+   out, check for the marker before considering another attempt.
+5. Verify the actual Cubic result for that head on follow-up. If Cubic hits a limit or cannot
+   establish the incremental range, flag the gap for human review and stop retrying. Summarize
+   actionable findings once with file and line references where available. Preserve required
+   checks and human approvals. Never auto-approve, auto-merge or bypass a required check.
+
+[CodeRabbit check states](https://docs.coderabbit.ai/pr-reviews/status-check) ·
+[Cubic review commands](https://docs.cubic.dev/ai-review/interactive-comments)

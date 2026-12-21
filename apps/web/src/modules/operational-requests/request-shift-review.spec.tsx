@@ -191,6 +191,7 @@ describe("Shift request details", () => {
       "ABSENCE",
       "EQUIPMENT",
       "GENERAL",
+      "CASH_BOOKKEEPING",
     ]);
   });
 });

@@ -31,6 +31,9 @@ import {
 } from "./application/ports/mail-oauth.port";
 import { HttpMailOAuthProviderAdapter } from "./infrastructure/oauth/http-mail-oauth-provider.adapter";
 import { MailOAuthStateCodec } from "./infrastructure/oauth/mail-oauth-state.codec";
+import { GoogleCalendarConnection } from "./infrastructure/oauth/google-calendar-connection";
+import { GoogleCalendarMeetings } from "./infrastructure/providers/google-calendar-meetings";
+import { GoogleCalendarCallbackController } from "./adapters/http/google-calendar-callback.controller";
 
 @Module({
   imports: [DataModule, KernelModule, IdentityModule, forwardRef(() => PosModule)],
@@ -39,6 +42,7 @@ import { MailOAuthStateCodec } from "./infrastructure/oauth/mail-oauth-state.cod
     IntegrationsOauthController,
     IntegrationsWebhooksController,
     IntegrationsPlatformMailController,
+    GoogleCalendarCallbackController,
   ],
   providers: [
     PrismaIntegrationConnectionRepositoryAdapter,
@@ -47,6 +51,8 @@ import { MailOAuthStateCodec } from "./infrastructure/oauth/mail-oauth-state.cod
       useExisting: PrismaIntegrationConnectionRepositoryAdapter,
     },
     IntegrationSecretsService,
+    GoogleCalendarConnection,
+    GoogleCalendarMeetings,
     IntegrationConnectionResolverService,
     IntegrationProviderRegistryService,
     IntegrationsCashlessGatewayService,
@@ -88,6 +94,8 @@ import { MailOAuthStateCodec } from "./infrastructure/oauth/mail-oauth-state.cod
     },
   ],
   exports: [
+    GoogleCalendarConnection,
+    GoogleCalendarMeetings,
     IntegrationsCashlessGatewayService,
     IntegrationsEmailProviderService,
     IntegrationConnectionResolverService,

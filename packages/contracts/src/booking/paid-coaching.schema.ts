@@ -4,7 +4,8 @@ import {
   CoachingQuestionnaireTemplateSchema,
   type CoachingQuestionnaireTemplate,
 } from "../coaching/coaching.types";
-import { BookingHoldStatusSchema } from "./booking.types";
+import { BookingHoldStatusSchema, BookingStatusSchema } from "./booking.types";
+import { GuestMeetingSchema, MeetingLinkSchema } from "./appointment-meeting.schema";
 import {
   PublicBookingAvailabilityOutputSchema,
   PublicBookingTimeSlotSchema,
@@ -21,19 +22,7 @@ export const PaidCoachingPreparationSchema = z
     hoursBeforeSession: z.number().int().min(1).max(720),
     emailSubject: z.string().trim().min(1).max(140),
     emailBody: z.string().trim().min(1).max(3000),
-    meetingUrl: z
-      .string()
-      .trim()
-      .max(2048)
-      .url()
-      .refine((value) => {
-        try {
-          const url = new URL(value);
-          return url.protocol === "https:" && !url.username && !url.password;
-        } catch {
-          return false;
-        }
-      }, "Enter an HTTPS meeting URL."),
+    meetingUrl: MeetingLinkSchema.optional(),
   })
   .strict();
 
@@ -84,6 +73,11 @@ export const ApprovedPaidCoachingPolicySchema = PaidCoachingPolicySchema.extend(
 });
 
 export type ApprovedPaidCoachingPolicy = z.infer<typeof ApprovedPaidCoachingPolicySchema>;
+
+export const PaidCoachingPolicyOutputSchema = z.object({
+  policy: ApprovedPaidCoachingPolicySchema.nullable(),
+  appointmentPreparationEnabled: z.boolean().default(false),
+});
 
 export const PaidCoachingServiceSnapshotSchema = ApprovedPaidCoachingPolicySchema.extend({
   serviceId: z.string().min(1),
@@ -152,6 +146,14 @@ export const PaidCoachingReceiptOutputSchema = z.object({
   bookingStatus: BookingHoldStatusSchema,
   signatureDeadline: z.string().datetime(),
   refundStatus: z.enum(["requested", "completed", "needs_attention"]).nullish(),
+  meeting: GuestMeetingSchema.optional(),
+  appointment: z
+    .object({
+      status: BookingStatusSchema,
+      startAt: z.string().datetime(),
+      endAt: z.string().datetime(),
+    })
+    .optional(),
 });
 
 export const PaidCoachingVerificationOutputSchema = z.object({ sent: z.boolean() });

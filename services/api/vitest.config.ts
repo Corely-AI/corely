@@ -104,6 +104,10 @@ export default defineConfig({
       ),
       "@corely/invoices": path.resolve(__dirname, "../../packages/invoices/src/index.ts"),
       "@corely/config": path.resolve(__dirname, "../..", "packages/config/src"),
+      "@corely/contracts/identity/sso": path.resolve(
+        __dirname,
+        "../../packages/contracts/src/identity/sso.schema.ts"
+      ),
       "@corely/contracts": path.resolve(__dirname, "../..", "packages/contracts/src"),
       "@corely/core": path.resolve(__dirname, "../..", "packages/core/src"),
       "@corely/domain": path.resolve(__dirname, "../..", "packages/domain/src"),

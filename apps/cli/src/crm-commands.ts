@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { readCommandData } from "./command-data";
+import { writeFile } from "node:fs/promises";
 import { HttpError, type RequestOptions } from "@corely/api-client";
 import { CliError } from "./errors";
 
@@ -367,7 +368,6 @@ export type CrmApi = (path: string, options?: Omit<RequestOptions, "url">) => Pr
 export const paramPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const queryKeyPattern = /^[A-Za-z][A-Za-z0-9_.[\]]{0,63}$/;
 export const idempotencyKeyPattern = /^[A-Za-z0-9_.:-]{1,128}$/;
-const dataMaxBytes = 8 * 1024 * 1024;
 
 function usage(message: string): never {
   throw new CliError("USAGE", message);
@@ -468,52 +468,6 @@ export function parseCrmCommand(positionals: string[], options: CrmOptions): Par
   return { resource, action, route, params };
 }
 
-async function readStdin() {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of process.stdin) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
-    size += buffer.length;
-    if (size > dataMaxBytes) {
-      return usage(`--data must be at most ${dataMaxBytes} bytes.`);
-    }
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-async function readDataFile(path: string) {
-  try {
-    const info = await stat(path);
-    if (info.isFile() && info.size > 0 && info.size <= dataMaxBytes) {
-      return (await readFile(path)).toString("utf8");
-    }
-  } catch {
-    // Report unreadable files and non-files the same way.
-  }
-  return usage(`Use a readable, nonempty JSON file of at most ${dataMaxBytes} bytes.`);
-}
-
-/** `--data -` reads stdin, `--data @file` reads a file, anything else is inline JSON. */
-export async function readCrmData(value: string): Promise<Record<string, unknown>> {
-  const text =
-    value === "-"
-      ? await readStdin()
-      : value.startsWith("@")
-        ? await readDataFile(value.slice(1))
-        : value;
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return usage("--data must be valid JSON.");
-  }
-  if (!isPlainObject(data)) {
-    return usage("--data must be a JSON object.");
-  }
-  return data;
-}
-
 function buildQuery(pairs: string[] | undefined) {
   const query = new URLSearchParams();
   for (const pair of pairs ?? []) {
@@ -526,10 +480,6 @@ function buildQuery(pairs: string[] | undefined) {
   }
   const text = query.toString();
   return text ? `?${text}` : "";
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Timeout for synchronous AI routes; other routes keep the client default. */
@@ -581,7 +531,7 @@ export async function runCrmCommand(
     return { result: await api(path, route.slow ? timing : undefined) };
   }
 
-  let body = options.data === undefined ? {} : await readCrmData(options.data);
+  let body = options.data === undefined ? {} : await readCommandData(options.data);
   if (typeof route.confirm === "function" && route.confirm(body) && !options.yes) {
     return confirmationRequired(resource, action);
   }

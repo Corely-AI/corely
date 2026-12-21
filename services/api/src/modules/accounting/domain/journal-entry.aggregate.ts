@@ -44,6 +44,7 @@ export class JournalEntryAggregate {
     originalEntry: JournalEntryAggregate;
     reversalDate: string;
     reversalMemo?: string;
+    cashCorrectionId?: string;
     createdBy: string;
     now: Date;
   }): JournalEntryAggregate {
@@ -61,7 +62,9 @@ export class JournalEntryAggregate {
       postingDate: params.reversalDate,
       memo: params.reversalMemo || `Reversal of ${params.originalEntry.props.memo}`,
       lines: reversingLines,
-      sourceType: "Adjustment",
+      sourceType: params.cashCorrectionId ? "CashEntry" : "Adjustment",
+      sourceId: params.cashCorrectionId,
+      sourceRef: params.cashCorrectionId ? params.originalEntry.sourceRef : undefined,
       reversesEntryId: params.originalEntry.id,
       createdBy: params.createdBy,
       createdAt: params.now,
@@ -100,6 +103,10 @@ export class JournalEntryAggregate {
 
   get sourceType(): SourceType | undefined {
     return this.props.sourceType;
+  }
+
+  get sourceRef(): string | undefined {
+    return this.props.sourceRef;
   }
 
   get sourceId(): string | undefined {

@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { ConfirmCashEntryInput } from "@corely/contracts";
 import {
   BaseUseCase,
+  ForbiddenError,
   NotFoundError,
   RequireTenant,
   ValidationError,
@@ -56,6 +57,9 @@ export class ConfirmCashEntryUseCase extends BaseUseCase<
         undefined,
         "CashManagement:ConfirmationNotFound"
       );
+    }
+    if (confirmation.candidatePayload?.origin === "operational-request") {
+      throw new ForbiddenError("Approve this cash draft from its request.");
     }
 
     if (confirmation.status === "CONSUMED") {

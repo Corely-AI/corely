@@ -9,7 +9,7 @@ import {
   ok,
 } from "@corely/kernel";
 import { type ListCoachingSessionsInput, type ListCoachingSessionsOutput } from "@corely/contracts";
-import { toCoachingSessionDto } from "../mappers/coaching-dto.mapper";
+import { type PaidCoachingMeetings } from "../paid-coaching-meetings";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 
 export class ListCoachingSessionsUseCase extends BaseUseCase<
@@ -20,6 +20,7 @@ export class ListCoachingSessionsUseCase extends BaseUseCase<
     private readonly deps: {
       logger: LoggerPort;
       repo: CoachingEngagementRepositoryPort;
+      meetings: PaidCoachingMeetings;
     }
   ) {
     super({ logger: deps.logger });
@@ -44,7 +45,10 @@ export class ListCoachingSessionsUseCase extends BaseUseCase<
     );
 
     return ok({
-      items: result.items.map(toCoachingSessionDto),
+      items: await this.deps.meetings.sessionSummaries(
+        { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+        result.items
+      ),
       pageInfo: {
         page: input.page,
         pageSize: input.pageSize,

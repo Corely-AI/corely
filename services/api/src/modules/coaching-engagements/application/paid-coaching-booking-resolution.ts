@@ -11,7 +11,7 @@ import {
   type TransactionContext,
   type UnitOfWorkPort,
 } from "@corely/kernel";
-import { CoachingBookingHolds, CreateBookingUseCase } from "../../booking/public";
+import { BookingMeetings, CoachingBookingHolds, CreateBookingUseCase } from "../../booking/public";
 import { templateDocumentId } from "../../documents/public";
 import {
   ExpireSignRequestsUseCase,
@@ -60,7 +60,8 @@ export class PaidCoachingBookingResolution {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(COACHING_PAYMENT_PROVIDER_REGISTRY)
-    private readonly providers: CoachingPaymentProviderRegistryPort
+    private readonly providers: CoachingPaymentProviderRegistryPort,
+    private readonly meetings: BookingMeetings
   ) {}
 
   async onSignCompleted(tenantId: string, workspaceId: string, requestId: string) {
@@ -225,6 +226,11 @@ export class PaidCoachingBookingResolution {
           { tenantId, workspaceId, userId: checkout.authorizedByUserId },
           tx
         );
+        await this.meetings.assignHost(
+          { tenantId, workspaceId, bookingId: booking.id },
+          checkout.coachUserId,
+          tx
+        );
         const owner = signedArtifactOwner(
           { tenantId, workspaceId, requestId },
           agreement.artifactSha256
@@ -255,7 +261,7 @@ export class PaidCoachingBookingResolution {
           sessionId: payment.sessionId,
         };
         let prepScheduled = false;
-        if (checkout.prep && payment.sessionId) {
+        if (payment.sessionId) {
           const session = await this.repo.findSessionById(
             tenantId,
             workspaceId,
@@ -264,6 +270,12 @@ export class PaidCoachingBookingResolution {
           );
           if (session?.engagementId === engagementId && session.status === "scheduled") {
             await this.checkouts.bindPreparationBooking(scope, booking.id, session.id, tx);
+          }
+          if (
+            checkout.prep &&
+            session?.engagementId === engagementId &&
+            session.status === "scheduled"
+          ) {
             await enqueuePaidCoachingPrep(
               this.outbox,
               { ...scope, sessionId: session.id },

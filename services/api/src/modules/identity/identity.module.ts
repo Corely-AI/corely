@@ -111,6 +111,7 @@ import { TenantRoleSeederService } from "./application/services/tenant-role-seed
 
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { GetWorkspacePermissionsUseCase } from "./public";
+import { CliAgentOperations } from "./application/services/cli-agent-operations";
 @Module({
   imports: [
     EnvModule.forRoot(),
@@ -188,6 +189,7 @@ import { GetWorkspacePermissionsUseCase } from "./public";
     PrismaOutboxAdapter,
     AuthGuard,
     CliSessionGuard,
+    CliAgentOperations,
     RbacGuard,
 
     TenantAdminSessions,
@@ -325,6 +327,7 @@ import { GetWorkspacePermissionsUseCase } from "./public";
     RbacGuard,
     TenantRoleSeederService,
     SsoSessionService,
+    CliAgentOperations,
     SsoHttpSecurity,
     PrismaUserRepository,
     PrismaRoleRepository,

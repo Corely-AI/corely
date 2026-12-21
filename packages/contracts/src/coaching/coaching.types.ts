@@ -259,6 +259,7 @@ export const CoachingSessionDtoSchema = z.object({
   tenantId: z.string(),
   workspaceId: z.string().nullable().optional(),
   engagementId: z.string(),
+  bookingId: z.string().optional(),
   status: CoachingSessionStatusSchema,
   startAt: utcInstantSchema,
   endAt: utcInstantSchema,
