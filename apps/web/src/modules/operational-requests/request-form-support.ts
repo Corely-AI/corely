@@ -1,7 +1,4 @@
-import {
-  LinkOperationalRequestProcedureSchema,
-  OperationalRequestRoutingMissingCode,
-} from "@corely/contracts";
+import { LinkOperationalRequestProcedureSchema } from "@corely/contracts";
 
 /** Procedure id from a same-origin published Knowledge link, or null. */
 export function publishedProcedureId(raw: string) {
@@ -20,17 +17,12 @@ export function publishedProcedureId(raw: string) {
   }
 }
 
-export function isRoutingError(error: unknown) {
+export function hasRequestErrorCode(error: unknown, code: string) {
   if (typeof error !== "object" || error === null || !("body" in error)) {
     return false;
   }
   const { body } = error;
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    "code" in body &&
-    body.code === OperationalRequestRoutingMissingCode
-  );
+  return typeof body === "object" && body !== null && "code" in body && body.code === code;
 }
 
 /** PDF, PNG or JPEG up to 2 MB. */

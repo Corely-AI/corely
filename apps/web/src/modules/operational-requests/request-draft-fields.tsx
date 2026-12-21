@@ -23,6 +23,8 @@ export function emptyDraft(kind: FormRequestKind): OperationalRequestDraft {
       return { kind, item: "", quantity: null, justification: "", policyDocumentId };
     case "GENERAL":
       return { kind, subject: "", details: "", policyDocumentId };
+    case "CASH_BOOKKEEPING":
+      return { kind, businessDate: null, subject: "", details: "", policyDocumentId };
   }
 }
 export function kindLabel(kind: OperationalRequestKind, copy: RequestsCopy) {
@@ -30,6 +32,7 @@ export function kindLabel(kind: OperationalRequestKind, copy: RequestsCopy) {
     ABSENCE: copy.absence,
     EQUIPMENT: copy.equipment,
     GENERAL: copy.general,
+    CASH_BOOKKEEPING: copy.cashBookkeeping,
     SHIFT_CLAIM: copy.shiftClaim,
     SHIFT_SWAP: copy.shiftSwap,
   }[kind];
@@ -118,7 +121,15 @@ export function RequestDraftFields({
           )}
         </>
       )}
-      {draft.kind === "GENERAL" && (
+      {draft.kind === "CASH_BOOKKEEPING" &&
+        input(
+          "businessDate",
+          copy.cashBookkeepingDate,
+          draft.businessDate,
+          (value) => change({ ...draft, businessDate: value || null }),
+          "date"
+        )}
+      {(draft.kind === "GENERAL" || draft.kind === "CASH_BOOKKEEPING") && (
         <>
           {input("subject", copy.subject, draft.subject, (subject) =>
             change({ ...draft, subject })

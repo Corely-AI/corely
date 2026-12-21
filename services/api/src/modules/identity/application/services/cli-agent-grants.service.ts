@@ -26,6 +26,7 @@ import { CLI_GRANT_LOCK, type CliGrantLock } from "../ports/cli-grant-lock.port"
 import { SsoRegistrationService } from "./sso-registration.service";
 import { SsoSessionService } from "./sso-session.service";
 import { SsoService } from "./sso.service";
+import { CliAgentOperations } from "./cli-agent-operations";
 
 const recordSchema = CliGrantSchema.extend({ fingerprint: CliAgentFingerprintSchema });
 type GrantRecord = z.infer<typeof recordSchema>;
@@ -50,16 +51,24 @@ export class CliAgentGrantsService {
     @Inject(CLI_GRANT_LOCK) private readonly lock: CliGrantLock,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT_TOKEN) private readonly audit: AuditPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly operations: CliAgentOperations
   ) {}
 
   async create(userId: string, input: CliGrantInput) {
     this.assertEnabled();
-    if (input.operations.some((operation) => operation !== workspaceDescribe.id)) {
+    if (
+      input.operations.some(
+        (operation) => operation !== workspaceDescribe.id && !this.operations.get(operation)
+      )
+    ) {
       throw new BadRequestException("Operation is not available for delegation");
     }
     return this.withLock(input, input.agentId, async (tx) => {
       await this.authorizeManager(input, userId, tx);
+      for (const id of new Set(input.operations)) {
+        await this.operations.get(id)?.authorize(agentActor(input, userId, input.agentId), tx);
+      }
       const key = this.key(input, input.agentId);
       if (await this.storage.get(key, tx)) {
         throw new ConflictException("Prepare a new agent identity before creating another grant");
@@ -109,8 +118,27 @@ export class CliAgentGrantsService {
 
   async capabilities(scope: CliGrantScope, credential: { agentId: string; secret: string }) {
     return this.withAuthorizedGrant(scope, credential, async (grant, _workspace, tx) => {
+      const available = [];
+      for (const id of grant.operations) {
+        if (id === workspaceDescribe.id) {
+          available.push(workspaceDescribe);
+          continue;
+        }
+        const operation = this.operations.get(id);
+        if (!operation) {
+          continue;
+        }
+        try {
+          await operation.authorize(agentActor(grant, grant.delegatorId, grant.agentId), tx);
+          available.push(operation.capability);
+        } catch (error) {
+          if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) {
+            throw error;
+          }
+        }
+      }
       await this.record(grant, grant.delegatorId, "discovered", tx);
-      return grant.operations.includes(workspaceDescribe.id) ? [workspaceDescribe] : [];
+      return available;
     });
   }
 
@@ -120,18 +148,24 @@ export class CliAgentGrantsService {
     operation: string,
     input: unknown
   ) {
-    if (operation !== workspaceDescribe.id) {
+    const handler = this.operations.get(operation);
+    if (operation !== workspaceDescribe.id && !handler) {
       throw new ForbiddenException("Operation not available to this agent");
     }
-    if (!z.object({}).strict().safeParse(input).success) {
+    if (!handler && !z.object({}).strict().safeParse(input).success) {
       throw new BadRequestException("Invalid workspace.describe input");
     }
     return this.withAuthorizedGrant(scope, credential, async (grant, workspace, tx) => {
       if (!grant.operations.includes(operation)) {
         throw new ForbiddenException("Operation not granted");
       }
+      const actor = agentActor(grant, grant.delegatorId, grant.agentId);
+      await handler?.authorize(actor, tx);
+      const result = handler
+        ? await handler.execute(input, actor, tx)
+        : { ...inputScope(grant), name: workspace.name };
       await this.record(grant, grant.delegatorId, "executed", tx, operation);
-      return { ...inputScope(grant), name: workspace.name };
+      return result;
     });
   }
 
@@ -224,4 +258,12 @@ export class CliAgentGrantsService {
 
 function inputScope({ tenantId, workspaceId }: CliGrantScope) {
   return { tenantId, workspaceId };
+}
+
+function agentActor(scope: CliGrantScope, userId: string, agentId: string) {
+  const { tenantId, workspaceId } = scope;
+  if (!tenantId || !workspaceId) {
+    throw new BadRequestException("Agent operations require a tenant and workspace");
+  }
+  return { tenantId, workspaceId, userId, agentId };
 }

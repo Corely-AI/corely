@@ -86,7 +86,8 @@ export interface CashRegisterRepoPort {
     tenantId: string,
     workspaceId: string,
     registerId: string,
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    options?: { lockForWrite: true }
   ): Promise<CashRegisterEntity | null>;
   updateRegister(
     tenantId: string,

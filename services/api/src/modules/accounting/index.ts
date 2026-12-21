@@ -1,6 +1,7 @@
 // Accounting Core Module Exports
 export { AccountingModule } from "./accounting.module";
 export { AccountingApplication } from "./application/accounting.application";
+export { CashBookkeepingLedger } from "./application/services/cash-bookkeeping-ledger";
 export { ACCOUNTING_APP_ID } from "./accounting.manifest";
 
 // Aggregates (for testing/external use)

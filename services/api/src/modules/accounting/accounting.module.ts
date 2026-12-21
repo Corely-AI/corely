@@ -54,6 +54,7 @@ import { GetBalanceSheetUseCase } from "./application/use-cases/get-balance-shee
 
 // Application Service
 import { AccountingApplication } from "./application/accounting.application";
+import { CashBookkeepingLedger } from "./application/services/cash-bookkeeping-ledger";
 import { CogsPostingService } from "./application/services/cogs-posting.service";
 import { OpeningBalancesService } from "./application/services/opening-balances.service";
 
@@ -107,6 +108,7 @@ const ledgerConfigurationProviders: Provider[] = [
   ],
   controllers: [AccountingController, VietnamesePeriodReportController],
   providers: [
+    CashBookkeepingLedger,
     VietnamesePeriodReportService,
     { provide: VIETNAMESE_PERIOD_REPORT_SOURCE, useClass: PrismaVietnamesePeriodReportSource },
     AccountingAccessGuard,
@@ -302,6 +304,11 @@ const ledgerConfigurationProviders: Provider[] = [
     // COGS Posting Service
     CogsPostingService,
   ],
-  exports: [AccountingApplication, AccountingLedgerQueries, CogsPostingService],
+  exports: [
+    AccountingApplication,
+    AccountingLedgerQueries,
+    CashBookkeepingLedger,
+    CogsPostingService,
+  ],
 })
 export class AccountingModule {}

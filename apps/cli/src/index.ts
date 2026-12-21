@@ -61,6 +61,7 @@ Agent access
   corely capabilities list --tenant <id> --workspace <id> --agent <id>
   corely capabilities describe <operation-id> --tenant <id> --workspace <id> --agent <id>
   corely operations run <operation-id> --tenant <id> --workspace <id> --agent <id>
+    [--data <json | @file | ->] [--json]
 
 Set CORELY_URL to the HTTPS origin of your Corely sign-in page.
 Use --help for usage and --version for the installed version.`;
@@ -432,7 +433,8 @@ try {
           : new CliError("AUTH_REQUIRED", "Sign-in expired. Run corely auth login again.")
         : error.status === 403
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
-          : commandGroup === "crm" && [400, 404, 409, 422].includes(error.status ?? 0)
+          : (commandGroup === "crm" || commandGroup === "operations") &&
+              [400, 404, 409, 422].includes(error.status ?? 0)
             ? crmApiProblem(error.status ?? 0, error.body)
             : commandGroup === "crm" && [502, 503, 504].includes(error.status ?? 0)
               ? new CliError(

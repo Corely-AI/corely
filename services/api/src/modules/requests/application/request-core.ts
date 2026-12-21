@@ -25,6 +25,7 @@ import type { TenantEntitlementService } from "../../platform/public";
 import type { OperationalRequestRepository, RequestScope } from "./ports/request-repository.port";
 import type { RequestShiftChangesPort } from "./ports/request-shift-changes.port";
 import type { OperationalRequestRecord } from "./request-record";
+import type { RequestCashBookkeeping } from "./request-cash-bookkeeping";
 import {
   canApplyRecord,
   grants,
@@ -55,6 +56,7 @@ export interface RequestCoreDeps {
   outbox: OutboxPort;
   procedures: Pick<PublishedProcedureReader, "canRead">;
   shiftChanges: RequestShiftChangesPort | undefined;
+  cashBookkeeping?: RequestCashBookkeeping;
 }
 
 /**
@@ -270,6 +272,11 @@ export class RequestCore {
         canApply: reviewer && canApplyRecord(record),
       },
       procedure,
+      ...(reviewer &&
+        kind === "CASH_BOOKKEEPING" &&
+        this.deps.cashBookkeeping && {
+          cashBookkeeping: await this.deps.cashBookkeeping.review(auth.scope, record, tx),
+        }),
       shiftChange:
         record.application?.status === "APPLIED" && shiftChange?.state === "available"
           ? { ...shiftChange, currentVersion: null }

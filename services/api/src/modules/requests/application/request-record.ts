@@ -6,7 +6,16 @@ export const OperationalRequestRecordSchema = OperationalRequestSchema.omit({
   actions: true,
   procedure: true,
   shiftChange: true,
+  cashBookkeeping: true,
 }).extend({
+  cashDraft: z
+    .object({
+      id: z.string(),
+      requestVersion: z.number().int().positive(),
+      cashEntryId: z.string().optional(),
+      journalEntryId: z.string().optional(),
+    })
+    .optional(),
   procedureId: z.string().uuid().nullable().default(null),
   requesterUserId: z.string(),
   requesterStaffId: z.string(),
@@ -20,8 +29,9 @@ export const OperationalRequestRecordSchema = OperationalRequestSchema.omit({
 });
 export type OperationalRequestRecord = Omit<
   OperationalRequest,
-  "canReadPolicy" | "actions" | "procedure" | "shiftChange"
+  "canReadPolicy" | "actions" | "procedure" | "shiftChange" | "cashBookkeeping"
 > & {
+  cashDraft?: z.infer<typeof OperationalRequestRecordSchema>["cashDraft"];
   procedureId?: string | null;
   requesterUserId: string;
   requesterStaffId: string;

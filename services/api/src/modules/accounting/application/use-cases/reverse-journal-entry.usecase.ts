@@ -1,5 +1,6 @@
 import {
   BaseUseCase,
+  ForbiddenError,
   NotFoundError,
   RequireTenant,
   ValidationError,
@@ -14,7 +15,11 @@ import { JournalEntryAggregate } from "../../domain/journal-entry.aggregate";
 import { mapEntryToDto } from "../mappers/accounting.mapper";
 import type { LedgerCommandDeps } from "./accounting-use-case.deps";
 import { assertOpenPostingPeriod, withAccountingLedger } from "./ledger-command";
-import { assertManagedLedgerSource, managedLedgerSource } from "./managed-ledger-source";
+import {
+  assertManagedLedgerSource,
+  isRequestCashPosting,
+  managedLedgerSource,
+} from "./managed-ledger-source";
 
 @RequireTenant()
 export class ReverseJournalEntryUseCase extends BaseUseCase<
@@ -39,6 +44,14 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
       const originalEntry = await this.deps.entryRepo.findById(tenantId, input.entryId, tx);
       if (!originalEntry) {
         throw new NotFoundError("Journal entry not found");
+      }
+      const requestCashPosting = isRequestCashPosting(originalEntry);
+      const cashCorrectionId = ctx.metadata?.cashBookkeepingReversalId;
+      if (
+        requestCashPosting &&
+        (!ctx.transaction || typeof cashCorrectionId !== "string" || originalEntry.reversesEntryId)
+      ) {
+        throw new ForbiddenError("Reverse this posting from its entry in Cash Management.");
       }
       if (settings.reportingProfile) {
         assertManagedLedgerSource(originalEntry.sourceType, ctx);
@@ -67,7 +80,12 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
           originalEntry.reversedByEntryId,
           tx
         );
-        if (!previous || previous.postingDate !== input.reversalDate || previous.memo !== memo) {
+        if (
+          !previous ||
+          previous.postingDate !== input.reversalDate ||
+          previous.memo !== memo ||
+          (requestCashPosting && previous.sourceId !== cashCorrectionId)
+        ) {
           throw new ValidationError("This journal entry already has a different reversal.");
         }
         return toOutput(previous);
@@ -88,6 +106,8 @@ export class ReverseJournalEntryUseCase extends BaseUseCase<
         originalEntry,
         reversalDate: input.reversalDate,
         reversalMemo: memo,
+        cashCorrectionId:
+          requestCashPosting && typeof cashCorrectionId === "string" ? cashCorrectionId : undefined,
         createdBy: userId,
         now,
       });

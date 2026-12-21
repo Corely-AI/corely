@@ -1,4 +1,4 @@
-import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
@@ -36,15 +36,22 @@ export class ExtOperationalRequestRepository extends OperationalRequestRepositor
     super();
   }
 
-  transaction<T>(scope: RequestScope, work: (tx: TransactionContext) => Promise<T>) {
-    return this.prisma.$transaction(
-      async (client) => {
-        const lock = JSON.stringify(["requests", scope.tenantId, scope.workspaceId]);
-        await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
-        return work(client as unknown as TransactionContext);
-      },
-      { timeout: 15000 }
-    );
+  transaction<T>(
+    scope: RequestScope,
+    work: (tx: TransactionContext) => Promise<T>,
+    transaction?: TransactionContext
+  ) {
+    const run = async (tx: TransactionContext) => {
+      const client = getPrismaClient(this.prisma, tx);
+      const lock = JSON.stringify(["requests", scope.tenantId, scope.workspaceId]);
+      await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
+      return work(tx);
+    };
+    return transaction
+      ? run(transaction)
+      : this.prisma.$transaction((client) => run(client as unknown as TransactionContext), {
+          timeout: 15000,
+        });
   }
 
   async list(scope: RequestScope, requesterUserId: string) {

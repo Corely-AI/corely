@@ -11,6 +11,7 @@ import {
   ValidationError,
   type AuditPort,
   type OutboxPort,
+  type TransactionContext,
   type Result,
   type UnitOfWorkPort,
   type UseCaseContext,
@@ -95,6 +96,9 @@ export class CreateCashEntryUseCase extends BaseUseCase<
     if (!tenantId || !workspaceId) {
       throw new ValidationError("Missing tenant/workspace context");
     }
+    if (ctx.transaction && input.idempotencyKey) {
+      throw new ValidationError("The enclosing transaction must handle cash entry retries.");
+    }
 
     const cached = await getIdempotentBody<{ entry: ReturnType<typeof toEntryDto> }>({
       idempotency: this.idempotencyStore,
@@ -120,7 +124,8 @@ export class CreateCashEntryUseCase extends BaseUseCase<
     const register = await this.registerRepo.findRegisterById(
       tenantId,
       workspaceId,
-      input.registerId
+      input.registerId,
+      ctx.transaction
     );
     if (!register) {
       throw new NotFoundError(
@@ -151,44 +156,6 @@ export class CreateCashEntryUseCase extends BaseUseCase<
           periodEnd: billingState.periodEnd.toISOString(),
         },
         "CashManagement:EntryLimitReached"
-      );
-    }
-
-    const dayClose = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      normalized.dayKey
-    );
-
-    if (dayClose && isClosedStatus(dayClose.status) && !canPostIntoClosedDay(normalized.type)) {
-      throw new ConflictError(
-        `Day ${normalized.dayKey} is already closed`,
-        {
-          dayKey: normalized.dayKey,
-          dayCloseId: dayClose.id,
-          closedAt: dayClose.lockedAt?.toISOString() ?? dayClose.submittedAt?.toISOString() ?? null,
-          currentBalanceCents: register.currentBalanceCents,
-          correctionEndpoint: `/cash-registers/${register.id}/closed-days/${normalized.dayKey}/corrections`,
-        },
-        "CashManagement:DayAlreadyClosed"
-      );
-    }
-
-    const nextBalance = CashBalanceCalculator.applyDelta(register.currentBalanceCents, {
-      direction: normalized.direction,
-      amountCents: normalized.amountCents,
-    });
-
-    if (register.disallowNegativeBalance && nextBalance < 0) {
-      throw new ValidationError(
-        "Negative cash balance is not allowed",
-        {
-          registerId: register.id,
-          attemptedBalanceCents: nextBalance,
-          currentBalanceCents: register.currentBalanceCents,
-        },
-        "CashManagement:NegativeBalance"
       );
     }
 
@@ -226,47 +193,104 @@ export class CreateCashEntryUseCase extends BaseUseCase<
       );
     }
 
-    if (input.dailyZReport) {
-      const existingDailyZReport = await this.entryRepo.findActiveDailyZReport(
-        tenantId,
-        workspaceId,
-        register.id,
-        normalized.dayKey
-      );
-      if (existingDailyZReport) {
-        throw new ConflictError(
-          `A daily Z report has already been recorded for ${normalized.dayKey}`,
-          { existingEntry: toEntryDto(existingDailyZReport) },
-          "CashManagement:DailyZReportAlreadyExists"
-        );
-      }
-    }
-
-    const existingDuplicate = await this.entryRepo.findActivePossibleDuplicate(
-      tenantId,
-      workspaceId,
-      {
-        registerId: register.id,
-        dayKey: normalized.dayKey,
-        type: normalized.type,
-        direction: normalized.direction,
-        amountCents: normalized.amountCents,
-        source: normalized.source,
-      }
-    );
-    if (existingDuplicate && !input.allowPossibleDuplicate) {
-      throw new ConflictError(
-        "A possible duplicate cash entry already exists",
-        { existingEntry: toEntryDto(existingDuplicate) },
-        "CashManagement:PossibleDuplicate"
-      );
-    }
-
     let entry;
     try {
-      entry = await this.unitOfWork.withinTransaction(async (tx) => {
-        const entryNo = await this.entryRepo.nextEntryNo(tenantId, workspaceId, register.id, tx);
+      const write = async (tx: TransactionContext) => {
+        const current = await this.registerRepo.findRegisterById(
+          tenantId,
+          workspaceId,
+          register.id,
+          tx,
+          { lockForWrite: true }
+        );
+        if (!current) {
+          throw new NotFoundError("Cash register not found");
+        }
+        if (input.idempotencyKey) {
+          const previous = await this.entryRepo.findEntryByIdempotencyKey(
+            tenantId,
+            workspaceId,
+            input.idempotencyKey,
+            tx
+          );
+          if (previous) {
+            return previous;
+          }
+        }
+        const dayClose = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
+          tenantId,
+          workspaceId,
+          register.id,
+          normalized.dayKey,
+          tx
+        );
+        if (dayClose && isClosedStatus(dayClose.status) && !canPostIntoClosedDay(normalized.type)) {
+          throw new ConflictError(
+            `Day ${normalized.dayKey} is already closed`,
+            {
+              dayKey: normalized.dayKey,
+              dayCloseId: dayClose.id,
+              closedAt:
+                dayClose.lockedAt?.toISOString() ?? dayClose.submittedAt?.toISOString() ?? null,
+              currentBalanceCents: current.currentBalanceCents,
+              correctionEndpoint: `/cash-registers/${register.id}/closed-days/${normalized.dayKey}/corrections`,
+            },
+            "CashManagement:DayAlreadyClosed"
+          );
+        }
+        if (input.dailyZReport) {
+          const existing = await this.entryRepo.findActiveDailyZReport(
+            tenantId,
+            workspaceId,
+            register.id,
+            normalized.dayKey,
+            tx
+          );
+          if (existing) {
+            throw new ConflictError(
+              `A daily Z report has already been recorded for ${normalized.dayKey}`,
+              { existingEntry: toEntryDto(existing) },
+              "CashManagement:DailyZReportAlreadyExists"
+            );
+          }
+        }
+        const existingDuplicate = await this.entryRepo.findActivePossibleDuplicate(
+          tenantId,
+          workspaceId,
+          {
+            registerId: register.id,
+            dayKey: normalized.dayKey,
+            type: normalized.type,
+            direction: normalized.direction,
+            amountCents: normalized.amountCents,
+            source: normalized.source,
+          },
+          tx
+        );
+        if (existingDuplicate && !input.allowPossibleDuplicate) {
+          throw new ConflictError(
+            "A possible duplicate cash entry already exists",
+            { existingEntry: toEntryDto(existingDuplicate) },
+            "CashManagement:PossibleDuplicate"
+          );
+        }
+        const nextBalance = CashBalanceCalculator.applyDelta(current.currentBalanceCents, {
+          direction: normalized.direction,
+          amountCents: normalized.amountCents,
+        });
+        if (current.disallowNegativeBalance && nextBalance < 0) {
+          throw new ValidationError(
+            "Negative cash balance is not allowed",
+            {
+              registerId: current.id,
+              attemptedBalanceCents: nextBalance,
+              currentBalanceCents: current.currentBalanceCents,
+            },
+            "CashManagement:NegativeBalance"
+          );
+        }
 
+        const entryNo = await this.entryRepo.nextEntryNo(tenantId, workspaceId, register.id, tx);
         const created = await this.entryRepo.createEntry(
           {
             tenantId,
@@ -329,6 +353,7 @@ export class CreateCashEntryUseCase extends BaseUseCase<
               entryType: created.type,
               source: created.source,
               entryNo: created.entryNo,
+              ...(existingDuplicate && { acknowledgedDuplicateEntryId: existingDuplicate.id }),
             },
           },
           tx
@@ -365,7 +390,10 @@ export class CreateCashEntryUseCase extends BaseUseCase<
         );
 
         return created;
-      });
+      };
+      entry = ctx.transaction
+        ? await write(ctx.transaction)
+        : await this.unitOfWork.withinTransaction(write);
     } catch (error) {
       if (input.idempotencyKey && isDatabaseUniqueConstraintError(error)) {
         const existing = await this.entryRepo.findEntryByIdempotencyKey(

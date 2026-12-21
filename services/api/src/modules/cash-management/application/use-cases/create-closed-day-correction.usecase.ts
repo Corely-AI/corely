@@ -25,6 +25,7 @@ import {
   ok,
 } from "@corely/kernel";
 import { BILLING_ACCESS_PORT, type BillingAccessPort } from "../../../billing";
+import { CashBookkeepingLedger } from "../../../accounting";
 import { TaxCodeRepoPort } from "../../../tax/domain/ports/tax-code-repo.port";
 import { TaxProfileRepoPort } from "../../../tax/domain/ports/tax-profile-repo.port";
 import { TaxRateRepoPort } from "../../../tax/domain/ports/tax-rate-repo.port";
@@ -105,7 +106,9 @@ export class CreateClosedDayCorrectionUseCase extends BaseUseCase<
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWorkPort,
     @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN)
-    private readonly idempotencyStore: IdempotencyStoragePort
+    private readonly idempotencyStore: IdempotencyStoragePort,
+    @Inject(CashBookkeepingLedger)
+    private readonly ledger: Pick<CashBookkeepingLedger, "findRequestPosting">
   ) {
     super({ logger: undefined });
   }
@@ -210,6 +213,13 @@ export class CreateClosedDayCorrectionUseCase extends BaseUseCase<
           "Entry has already been reversed",
           { originalEntryId: original.id, reversedByEntryId: original.reversedByEntryId },
           "CashManagement:EntryAlreadyReversed"
+        );
+      }
+      if (await this.ledger.findRequestPosting(tenantId, original.id)) {
+        throw new ConflictError(
+          "Reverse this linked entry on the current open cash day, then submit a new request if needed.",
+          { originalEntryId: original.id },
+          "CashManagement:LinkedPostingRequiresReversal"
         );
       }
     }

@@ -107,82 +107,86 @@ export class SubmitCashDayCloseUseCase extends BaseUseCase<
       );
     }
 
-    const register = await this.registerRepo.findRegisterById(
-      tenantId,
-      workspaceId,
-      input.registerId
-    );
-    if (!register) {
-      throw new NotFoundError(
-        "Cash register not found",
-        undefined,
-        "CashManagement:RegisterNotFound"
+    const dayClose = await this.unitOfWork.withinTransaction(async (tx) => {
+      const register = await this.registerRepo.findRegisterById(
+        tenantId,
+        workspaceId,
+        input.registerId,
+        tx,
+        { lockForWrite: true }
       );
-    }
-
-    const expectedBalance = await this.entryRepo.getExpectedBalanceAtDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      dayKey
-    );
-
-    let countedBalance: number | null = null;
-    let difference: number | null = null;
-    let verificationStatus = "NOT_COUNTED";
-
-    const note = input.note ?? input.notes ?? null;
-
-    const hasCounted =
-      input.countedClosingCashCents !== undefined ||
-      input.countedBalance !== undefined ||
-      input.countedBalanceCents !== undefined ||
-      input.denominationCounts.length > 0;
-    const effectiveMode = input.mode ?? (hasCounted ? "COUNTED" : "SKIPPED");
-
-    if (effectiveMode === "COUNTED") {
-      const countedFromLines = input.denominationCounts.reduce(
-        (total, line) => total + line.subtotal,
-        0
-      );
-      countedBalance =
-        input.countedClosingCashCents ??
-        input.countedBalance ??
-        input.countedBalanceCents ??
-        countedFromLines;
-
-      if (countedBalance < 0) {
-        throw new ValidationError("Counted closing cash cannot be negative.", { countedBalance });
-      }
-
-      difference = countedBalance - expectedBalance;
-      verificationStatus = difference === 0 ? "COUNTED_MATCH" : "COUNTED_DIFFERENCE";
-
-      if (difference !== 0 && !note) {
-        throw new ValidationError(
-          "A note is required when counted and expected balances differ",
-          { differenceCents: difference },
-          "CashManagement:DifferenceNoteRequired"
+      if (!register) {
+        throw new NotFoundError(
+          "Cash register not found",
+          undefined,
+          "CashManagement:RegisterNotFound"
         );
       }
-    }
 
-    const existing = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
-      tenantId,
-      workspaceId,
-      register.id,
-      dayKey
-    );
-
-    if (existing && existing.status === CashDayCloseStatus.SUBMITTED) {
-      throw new ValidationError(
-        "Day is already closed",
-        { dayCloseId: existing.id, dayKey },
-        "CashManagement:DayAlreadyClosed"
+      const expectedBalance = await this.entryRepo.getExpectedBalanceAtDay(
+        tenantId,
+        workspaceId,
+        register.id,
+        dayKey,
+        tx
       );
-    }
 
-    const dayClose = await this.unitOfWork.withinTransaction(async (tx) => {
+      let countedBalance: number | null = null;
+      let difference: number | null = null;
+      let verificationStatus = "NOT_COUNTED";
+
+      const note = input.note ?? input.notes ?? null;
+
+      const hasCounted =
+        input.countedClosingCashCents !== undefined ||
+        input.countedBalance !== undefined ||
+        input.countedBalanceCents !== undefined ||
+        input.denominationCounts.length > 0;
+      const effectiveMode = input.mode ?? (hasCounted ? "COUNTED" : "SKIPPED");
+
+      if (effectiveMode === "COUNTED") {
+        const countedFromLines = input.denominationCounts.reduce(
+          (total, line) => total + line.subtotal,
+          0
+        );
+        countedBalance =
+          input.countedClosingCashCents ??
+          input.countedBalance ??
+          input.countedBalanceCents ??
+          countedFromLines;
+
+        if (countedBalance < 0) {
+          throw new ValidationError("Counted closing cash cannot be negative.", { countedBalance });
+        }
+
+        difference = countedBalance - expectedBalance;
+        verificationStatus = difference === 0 ? "COUNTED_MATCH" : "COUNTED_DIFFERENCE";
+
+        if (difference !== 0 && !note) {
+          throw new ValidationError(
+            "A note is required when counted and expected balances differ",
+            { differenceCents: difference },
+            "CashManagement:DifferenceNoteRequired"
+          );
+        }
+      }
+
+      const existing = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
+        tenantId,
+        workspaceId,
+        register.id,
+        dayKey,
+        tx
+      );
+
+      if (existing?.status === CashDayCloseStatus.SUBMITTED || existing?.status === "LOCKED") {
+        throw new ValidationError(
+          "Day is already closed",
+          { dayCloseId: existing.id, dayKey },
+          "CashManagement:DayAlreadyClosed"
+        );
+      }
+
       const close = await this.dayCloseRepo.upsertDayClose(
         {
           id: existing?.id,
@@ -317,7 +321,7 @@ export class SubmitCashDayCloseUseCase extends BaseUseCase<
     const refreshed = await this.dayCloseRepo.findDayCloseByRegisterAndDay(
       tenantId,
       workspaceId,
-      register.id,
+      dayClose.registerId,
       dayKey
     );
 
