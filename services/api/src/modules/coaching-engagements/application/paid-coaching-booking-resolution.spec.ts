@@ -14,6 +14,7 @@ import {
 } from "./paid-coaching-booking-resolution";
 
 vi.mock("../../booking/public", () => ({
+  BookingMeetings: class {},
   CoachingBookingHolds: class {},
   CreateBookingUseCase: class {},
 }));
@@ -119,7 +120,8 @@ function fixture() {
     outbox,
     clock,
     audit,
-    providers
+    providers,
+    mock()
   );
   return {
     service,

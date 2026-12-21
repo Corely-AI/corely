@@ -17,6 +17,7 @@ import {
 import { type DocumentsApplication } from "../../../documents/application/documents.application";
 import { canManageEngagement } from "../../domain/coaching-state.machine";
 import { toCoachingArtifactDto, toCoachingDetailDto } from "../mappers/coaching-dto.mapper";
+import { type PaidCoachingMeetings } from "../paid-coaching-meetings";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 import { type GetCoachingArtifactSummaryUseCase } from "./get-coaching-artifact-summary.usecase";
 
@@ -30,6 +31,7 @@ export class GetCoachingEngagementUseCase extends BaseUseCase<
       repo: CoachingEngagementRepositoryPort;
       documents: DocumentsApplication;
       summary: GetCoachingArtifactSummaryUseCase;
+      meetings: PaidCoachingMeetings;
     }
   ) {
     super({ logger: deps.logger });
@@ -102,7 +104,10 @@ export class GetCoachingEngagementUseCase extends BaseUseCase<
         engagement,
         offer: engagement.offer,
         contractRequest,
-        sessions: sessions.items,
+        sessions: await this.deps.meetings.sessionSummaries(
+          { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+          sessions.items
+        ),
         payments,
         timeline,
         artifacts: [

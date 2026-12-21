@@ -104,6 +104,23 @@ export class CoachingBookingHolds {
     });
   }
 
+  async getConfirmedHoldForBooking(scope: {
+    tenantId: string;
+    workspaceId: string;
+    bookingId: string;
+  }) {
+    const booking = await this.bookings.findById(scope.bookingId, scope.tenantId);
+    if (
+      booking?.workspaceId !== scope.workspaceId ||
+      !booking.holdId ||
+      booking.status !== "CONFIRMED"
+    ) {
+      return null;
+    }
+    const hold = await this.get({ ...scope, holdId: booking.holdId });
+    return hold?.status === "CONFIRMED" && hold.confirmedBookingId === booking.id ? hold : null;
+  }
+
   async lockConfirmedAppointment(scope: CoachingHoldScope, tx: TransactionContext) {
     const hold = await this.get(scope, tx);
     if (hold?.status !== "CONFIRMED" || !hold.confirmedBookingId) {

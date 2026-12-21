@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { EnvService } from "@corely/config";
 import {
   PaidCoachingServiceSnapshotSchema,
   type ApprovedPaidCoachingPolicy,
@@ -119,8 +120,13 @@ export class ManagePaidCoachingServiceUseCase {
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(HOLD_REPOSITORY) private readonly holds: HoldRepositoryPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly env: EnvService
   ) {}
+
+  get appointmentPreparationEnabled() {
+    return this.env.COACHING_APPOINTMENT_PREP_ENABLED;
+  }
 
   async get(context: UseCaseContext, serviceId: string) {
     const service = await this.requireService(context, serviceId);
@@ -135,6 +141,9 @@ export class ManagePaidCoachingServiceUseCase {
       const { tenantId, workspaceId } = service;
       if (service.isActive) {
         throw new ConflictException("Make the service private before configuring paid coaching.");
+      }
+      if (!this.appointmentPreparationEnabled && policy.prep && !policy.prep.meetingUrl) {
+        throw new ConflictException("Enter an HTTPS meeting URL for the preparation form.");
       }
       const resource = await this.resources.findById(policy.resourceId, tenantId, tx);
       if (!eligibleResource(service, resource)) {

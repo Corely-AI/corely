@@ -66,6 +66,11 @@ import {
 import { NotificationsModule } from "../notifications/notifications.module";
 import { NotificationsModule as NotificationApplicationModule } from "../../../../notifications/public/appointment-delivery";
 import { AppointmentDeliveryHandler } from "../booking/appointment-delivery.handler";
+import {
+  CoachingMeetingReadyHandler,
+  createBookingMeetingScheduleHandlers,
+} from "../booking/booking-meeting.handler";
+import { BookingMeetings } from "../../../../booking/public";
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
@@ -164,6 +169,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     EquipmentReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
+    CoachingMeetingReadyHandler,
     OpenBukBookingCreatedHandler,
     SsoEmailCodeRequestedHandler,
     SignVerifiedHandler,
@@ -278,7 +284,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
-        crmMailBatches: MailBatchService
+        crmMailBatches: MailBatchService,
+        bookingMeetings: BookingMeetings,
+        coachingMeetingReady: CoachingMeetingReadyHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -335,6 +343,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           paidCoachingPreparationConfirmedHandler,
           paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
+          coachingMeetingReady,
+          ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
           coachingExportBundleRequestedHandler,
@@ -393,6 +403,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SupportResponseDueHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
+        BookingMeetings,
+        CoachingMeetingReadyHandler,
       ],
     },
   ],

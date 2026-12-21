@@ -1,5 +1,7 @@
 import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../../../../../identity/public";
 import { PaidCoachingPrepAccess } from "../../../../../coaching-engagements/public";
+import { BookingMeetings } from "../../../../../booking/public";
+import { CoachingMeetingReadyHandler } from "../../booking/booking-meeting.handler";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   CUSTOMER_QUERY_PORT,
@@ -41,7 +43,9 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
     private readonly env: EnvService,
     private readonly prepAccess: PaidCoachingPrepAccess,
     @Inject(USER_REPOSITORY_TOKEN) private readonly users: UserRepositoryPort,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    private readonly meetings: BookingMeetings,
+    private readonly meetingReady: CoachingMeetingReadyHandler
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -105,22 +109,28 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
         ) {
           return null;
         }
-        const meetingLink = await maybeIssueMeetingLink({
-          baseUrl: this.env.API_BASE_URL ?? "http://localhost:3000",
-          configuredMeetingLink: authorization.config.meetingUrl,
-          repo: this.repo,
-          outbox: this.outbox,
-          idGenerator: this.idGenerator,
-          clock: this.clock,
-          tenantId: event.tenantId,
-          workspaceId: payload.workspaceId,
-          correlationId: event.correlationId,
-          engagement: current.engagement,
-          session: current,
-          tx,
-        });
+        const bookingId = authorization.appointment.booking.id;
+        const { allowsServiceLink } = await this.meetings.linkForGuest({ ...scope, bookingId }, tx);
+        const configuredLink = allowsServiceLink ? authorization.config.meetingUrl : undefined;
+        const legacyMeetingLink = configuredLink
+          ? await maybeIssueMeetingLink({
+              baseUrl: this.env.API_BASE_URL ?? "http://localhost:3000",
+              configuredMeetingLink: configuredLink,
+              repo: this.repo,
+              outbox: this.outbox,
+              idGenerator: this.idGenerator,
+              clock: this.clock,
+              tenantId: event.tenantId,
+              workspaceId: payload.workspaceId,
+              correlationId: event.correlationId,
+              engagement: current.engagement,
+              session: current,
+              tx,
+            })
+          : null;
         return {
-          meetingLink,
+          legacyMeetingLink,
+          bookingId,
           clientEmail: authorization.clientEmail,
           coachUserId: authorization.coachUserId,
         };
@@ -129,19 +139,23 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
         return;
       }
 
-      const clientMessage = buildEmailMessage({
-        heading: "Your coaching session is ready",
-        body: ["Your coach has received the preparation questionnaire."],
-        ctaLabel: "Join your coaching session",
-        ctaUrl: ready.meetingLink,
-      });
-      await this.emailSender.sendEmail({
-        tenantId: event.tenantId,
-        to: [ready.clientEmail],
-        subject: "Your coaching session is ready",
-        ...clientMessage,
-        idempotencyKey: "coaching-meeting:" + session.id,
-      });
+      if (ready.legacyMeetingLink) {
+        const clientMessage = buildEmailMessage({
+          heading: "Your coaching session is ready",
+          body: ["Your coach has received the preparation questionnaire."],
+          ctaLabel: "Join your coaching session",
+          ctaUrl: ready.legacyMeetingLink,
+        });
+        await this.emailSender.sendEmail({
+          tenantId: event.tenantId,
+          to: [ready.clientEmail],
+          subject: "Your coaching session is ready",
+          ...clientMessage,
+          idempotencyKey: "coaching-meeting:" + session.id,
+        });
+      } else {
+        await this.meetingReady.send({ ...scope, bookingId: ready.bookingId });
+      }
       const coach = await this.users.findById(ready.coachUserId);
       if (coach?.isActive()) {
         const coachMessage = buildEmailMessage({

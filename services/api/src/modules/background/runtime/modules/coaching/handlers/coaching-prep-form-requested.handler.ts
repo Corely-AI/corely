@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CoachingBookingCheckoutStore } from "../../../../../coaching-engagements/public";
+import { BookingMeetings } from "../../../../../booking/public";
 import { Injectable } from "@nestjs/common";
 import { EventHandler, OutboxEvent } from "../../outbox/event-handler.interface";
 import { COACHING_EVENTS, type CoachingPrepFormRequestedEvent } from "@corely/contracts";
@@ -52,7 +53,8 @@ export class PaidCoachingPreparationRescheduledHandler implements EventHandler {
 
   constructor(
     private readonly checkouts: CoachingBookingCheckoutStore,
-    private readonly prepDispatch: PrepFormDispatchService
+    private readonly prepDispatch: PrepFormDispatchService,
+    private readonly meetings: BookingMeetings
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -66,9 +68,17 @@ export class PaidCoachingPreparationRescheduledHandler implements EventHandler {
       return;
     }
     const scope = { tenantId: event.tenantId, workspaceId: payload.workspaceId };
-    const preparation = await this.checkouts.preparationForBooking(scope, payload.bookingId);
-    if (preparation) {
-      await this.prepDispatch.dispatchScheduled({ ...scope, sessionId: preparation.sessionId });
+    const results = await Promise.allSettled([
+      this.checkouts.preparationForBooking(scope, payload.bookingId).then(async (preparation) => {
+        if (preparation) {
+          await this.prepDispatch.dispatchScheduled({ ...scope, sessionId: preparation.sessionId });
+        }
+      }),
+      this.meetings.synchronize({ ...scope, bookingId: payload.bookingId }, true),
+    ]);
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") {
+      throw failed.reason;
     }
   }
 }

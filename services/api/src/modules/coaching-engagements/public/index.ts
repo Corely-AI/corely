@@ -21,3 +21,7 @@ export {
 } from "../application/paid-coaching-deadline";
 
 export { coachingPrepDueAt, coachingSessionTimes } from "../application/coaching-session-times";
+export {
+  PaidCoachingMeetings,
+  coachingBookingReceiptUrl,
+} from "../application/paid-coaching-meetings";

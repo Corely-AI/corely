@@ -6,7 +6,7 @@ import { StartPaidBookingCheckoutUseCase } from "./start-paid-booking-checkout.u
 type Deps = ConstructorParameters<typeof StartPaidBookingCheckoutUseCase>;
 
 describe("paid coaching checkout deadline", () => {
-  it("writes the checkout expiry in the same transaction, once across idempotent replays", async () => {
+  it.each([false, true])("saves prep and expiry (appointment prep %s)", async (appointmentPrep) => {
     const payments = mock<Deps[0]>();
     const holds = mock<Deps[1]>();
     const services = mock<Deps[2]>();
@@ -43,6 +43,16 @@ describe("paid coaching checkout deadline", () => {
       signatureDeadlineMinutesBeforeStart: 60,
       bufferBeforeMinutes: 0,
       bufferAfterMinutes: 0,
+      prep: {
+        template: {
+          title: { en: "Preparation" },
+          questions: [],
+        },
+        hoursBeforeSession: 24,
+        emailSubject: "Preparation form",
+        emailBody: "Complete before your session.",
+        meetingUrl: "https://video.example.invalid/session",
+      },
     };
     services.lockForCheckout.mockResolvedValue(service);
     templates.execute.mockResolvedValue({ roleId: "client" });
@@ -109,7 +119,9 @@ describe("paid coaching checkout deadline", () => {
       ids,
       commands,
       outbox,
-      mock()
+      mock(),
+      mock(),
+      mock<Deps[16]>({ COACHING_APPOINTMENT_PREP_ENABLED: appointmentPrep })
     );
     const request = {
       scope,
@@ -122,6 +134,11 @@ describe("paid coaching checkout deadline", () => {
 
     await expect(checkout.execute(request)).resolves.toMatchObject(persisted);
     await expect(checkout.execute(request)).resolves.toMatchObject(persisted);
+    expect(checkouts.save).toHaveBeenCalledOnce();
+    expect(checkouts.save.mock.calls[0]?.[1].prep).toEqual({
+      ...service.prep,
+      meetingUrl: appointmentPrep ? undefined : service.prep.meetingUrl,
+    });
     expect(outbox.enqueue).toHaveBeenCalledTimes(1);
     expect(outbox.enqueue).toHaveBeenCalledWith(
       {

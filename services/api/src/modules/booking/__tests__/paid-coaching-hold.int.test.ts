@@ -74,7 +74,8 @@ it.skipIf(!enabled)(
         uow,
         mock<AuditPort>(),
         holdRepo,
-        clock
+        clock,
+        mock({ COACHING_APPOINTMENT_PREP_ENABLED: false })
       );
       return {
         holds,

@@ -19,6 +19,7 @@ import { coachingKeys } from "../queries";
 
 export const CoachingEngagementDetailPage = () => {
   const uiCopy = useUiCopy("ui.coaching-engagements-coachingengagementdetailpage");
+  const bookingCopy = useUiCopy("ui.booking-bookingdetailpage");
   const { t } = useTranslation();
   const { navigationGroups } = useWorkspaceConfig();
   const canPrepareAgreement = navigationGroups.some((group) =>
@@ -171,7 +172,18 @@ export const CoachingEngagementDetailPage = () => {
               <div key={session.id} className="rounded border p-3">
                 <div>{new Date(session.startAt).toLocaleString()}</div>
                 <div>{session.status}</div>
-                <div>{session.meetingLink ?? t("coaching.sessions.pendingMeeting")}</div>
+                <div className="space-y-1">
+                  {session.bookingId && (
+                    <Link
+                      className="block underline"
+                      to={`/booking/bookings/${encodeURIComponent(session.bookingId)}`}
+                    >
+                      {bookingCopy("booking-details")}
+                    </Link>
+                  )}
+                  {session.meetingLink ??
+                    (!session.bookingId && t("coaching.sessions.pendingMeeting"))}
+                </div>
                 <div>
                   {uiCopy("prep") + " "}
                   {session.prepSubmittedAt ?? t("common.notSet")}

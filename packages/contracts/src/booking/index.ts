@@ -9,3 +9,4 @@ export * from "./public-booking.schema";
 
 export * from "./openbuk.schema";
 export * from "./openbuk-import.schema";
+export * from "./appointment-meeting.schema";
