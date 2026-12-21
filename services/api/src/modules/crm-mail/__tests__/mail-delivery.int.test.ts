@@ -128,7 +128,11 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             ["email.bounced", "FAILED"],
             ["email.delivered", "FAILED"],
           ]) {
-            await events.recordResendEvent({ type, data });
+            await events.recordResendEvent({
+              type,
+              // Soft bounces update the timeline without suppressing a later explicit reply.
+              data: type === "email.bounced" ? { ...data, bounce: { type: "transient" } } : data,
+            });
             const next = await t.api.get(path).set(owner.auth).expect(200);
             expect(next.body.items).toHaveLength(1);
             expect(next.body.items[0]).toMatchObject({ id: timeline.body.items[0].id, status });
