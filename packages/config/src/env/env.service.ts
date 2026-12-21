@@ -359,6 +359,10 @@ export class EnvService {
     return this.config.GOOGLE_CALENDAR_OAUTH_REDIRECT_URI;
   }
 
+  get COACHING_APPOINTMENT_PREP_ENABLED(): boolean {
+    return this.config.COACHING_APPOINTMENT_PREP_ENABLED;
+  }
+
   get MICROSOFT_MAIL_OAUTH_CLIENT_ID(): string | undefined {
     return this.config.MICROSOFT_MAIL_OAUTH_CLIENT_ID;
   }

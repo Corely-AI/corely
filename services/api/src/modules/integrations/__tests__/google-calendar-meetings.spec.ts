@@ -7,7 +7,7 @@ import { IntegrationSecretsService } from "../infrastructure/secrets/integration
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Google Calendar meeting provisioning", () => {
-  it("completes consent only for the same workspace, host and browser tab", async () => {
+  it("binds consent to the same workspace, host and browser tab and preserves connected accounts", async () => {
     type Deps = ConstructorParameters<typeof GoogleCalendarConnection>;
     const env = mock<Deps[0]>({
       API_BASE_URL: "https://api.example.test",
@@ -18,6 +18,16 @@ describe("Google Calendar meeting provisioning", () => {
       INTEGRATIONS_SECRET_KEY: "integration-unit-test-key",
     });
     const store = mock<Deps[2]>();
+    type Entry = NonNullable<Awaited<ReturnType<Deps[2]["get"]>>>;
+    const stored = new Map<string, Entry>();
+    const storageKey = ({ scope, key }: Pick<Entry, "scope" | "key">) =>
+      JSON.stringify([scope, key]);
+    store.get.mockImplementation(async (key) => stored.get(storageKey(key)) ?? null);
+    store.set.mockImplementation(async (value) => {
+      const entry = mock<Entry>(value);
+      stored.set(storageKey(value), entry);
+      return entry;
+    });
     const tx = mock<Parameters<Parameters<Deps[4]["withinTransaction"]>[0]>[0]>();
     const uow = mock<Deps[4]>();
     uow.withinTransaction.mockImplementation((run) => run(tx));
@@ -31,6 +41,23 @@ describe("Google Calendar meeting provisioning", () => {
       audit
     );
     const scope = { tenantId: "tenant", workspaceId: "workspace", userId: "host" };
+    const original = {
+      ...scope,
+      moduleId: "integrations",
+      scope: "workspace:workspace:google-calendar",
+      key: scope.userId,
+    };
+    const secrets = new IntegrationSecretsService(env);
+    await store.set({
+      ...original,
+      value: secrets.encrypt(
+        JSON.stringify({
+          sub: "previous-account",
+          email: "previous@example.test",
+          refreshToken: "previous-fixture-refresh",
+        })
+      ),
+    });
     const path = "/booking/bookings/booking";
     const { url, browserProof } = service.start(scope, path);
     const authorize = new URL(url);
@@ -66,6 +93,15 @@ describe("Google Calendar meeting provisioning", () => {
     });
     expect(fetch).not.toHaveBeenCalled();
     await service.complete(scope, path, ticket!, browserProof);
+    await expect(service.account(scope)).resolves.toMatchObject({ sub: "provider-account" });
+    await expect(service.account(scope, "previous-account")).resolves.toMatchObject({
+      sub: "previous-account",
+    });
+    fetch.mockResolvedValueOnce(Response.json({ access_token: "older-access" }));
+    await expect(service.accessToken(scope, "previous-account")).resolves.toBe("older-access");
+    const oldGrant = fetch.mock.lastCall?.[1]?.body;
+    expect(oldGrant).toBeInstanceOf(URLSearchParams);
+    expect((oldGrant as URLSearchParams).get("refresh_token")).toBe("previous-fixture-refresh");
     expect(store.set).toHaveBeenCalledWith(
       expect.objectContaining({
         tenantId: "tenant",
@@ -98,7 +134,12 @@ describe("Google Calendar meeting provisioning", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 404 }))
-      .mockResolvedValueOnce(Response.json(event))
+      .mockResolvedValueOnce(
+        Response.json({
+          ...event,
+          conferenceData: { createRequest: { status: { statusCode: "pending" } } },
+        })
+      )
       .mockResolvedValueOnce(
         Response.json({ ...event, hangoutLink: "https://meet.google.com/abc-defg-hij" })
       );
@@ -122,5 +163,35 @@ describe("Google Calendar meeting provisioning", () => {
       },
     });
     expect(payload).not.toHaveProperty("attendees");
+  });
+
+  it("requests a conference again when the calendar event has no conferencing", async () => {
+    const connection = mock<ConstructorParameters<typeof GoogleCalendarMeetings>[0]>();
+    connection.accessToken.mockResolvedValue("test-access-token");
+    const calendar = new GoogleCalendarMeetings(connection);
+    const scope = { tenantId: "tenant", workspaceId: "workspace", userId: "coach" };
+    const meeting = {
+      accountId: "google-account",
+      eventId: "0123456789abcdef",
+      startAt: new Date("2030-01-02T09:00:00Z"),
+      endAt: new Date("2030-01-02T09:30:00Z"),
+    };
+    const event = {
+      start: { dateTime: meeting.startAt.toISOString() },
+      end: { dateTime: meeting.endAt.toISOString() },
+      extendedProperties: { private: { corelyMeetingId: meeting.eventId } },
+    };
+    const joinUrl = "https://meet.google.com/abc-defg-hij";
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(event))
+      .mockResolvedValueOnce(Response.json({ ...event, hangoutLink: joinUrl }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(calendar.ensure(scope, meeting)).resolves.toBe(joinUrl);
+    const update = fetch.mock.calls[1]?.[1];
+    expect(update?.method).toBe("PATCH");
+    expect(JSON.parse(String(update?.body))).toMatchObject({
+      conferenceData: { createRequest: { conferenceSolutionKey: { type: "hangoutsMeet" } } },
+    });
   });
 });

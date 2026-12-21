@@ -4,12 +4,18 @@ After a paid coaching booking is confirmed, the assigned coach opens **Booking d
 
 The guest opens their verified coaching booking status page from the confirmation email. With preparation enabled, the guest can join once the questionnaire and the meeting link are both ready. The ready email opens the same appointment page. Cancelling the booking removes the join action there. For a manually supplied link, the host manages the room with their video provider.
 
-Existing checkout snapshots with a configured preparation link can still use it. New bookings receive an appointment-level link. Booking stores meeting details in workspace-scoped extension storage. The shared host and guest cards live in `@corely/web-features/modules/meetings`. A future Classes session can reuse those cards and the Google Calendar integration while applying its own teacher and learner access rules.
+Existing checkout snapshots with a configured preparation link can still use it until the host sets up a meeting for the appointment. Booking stores meeting details in workspace-scoped extension storage. The shared host and guest cards live in `@corely/web-features/modules/meetings`. A future Classes session can reuse those cards and the Google Calendar integration while applying its own teacher and learner access rules.
+
+## Roll out preparation settings
+
+Leave `COACHING_APPOINTMENT_PREP_ENABLED=false` while upgrading API instances and background runners. During this window, prep-enabled services and new checkout snapshots retain their service-level fallback link. Hosts can still set up a meeting per booking.
+
+After all readers can handle preparation without a service-level meeting URL, set `COACHING_APPOINTMENT_PREP_ENABLED=true` to remove that field from service setup and stop including the fallback in new checkouts. Releases that require the old field can no longer read all persisted records after this point. Use a release that supports the optional field for rollback.
 
 ## Configure Google Meet
 
 1. Enable the Google Calendar API and configure a **Web application** OAuth client. Register `GOOGLE_CALENDAR_OAUTH_REDIRECT_URI`, or `<API_BASE_URL>/integrations/google-calendar/callback` when no override is set. Use the actual API URL, including its path prefix if configured.
-2. Set `GOOGLE_CALENDAR_OAUTH_CLIENT_ID`, `GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET`, `WEB_BASE_URL`, and `INTEGRATIONS_SECRET_KEY` or `JWT_SECRET` on the API. Use a separate Calendar OAuth client from CRM mail. The connection requests `openid`, `email`, and `calendar.events.owned`.
+2. Set `GOOGLE_CALENDAR_OAUTH_CLIENT_ID`, `GOOGLE_CALENDAR_OAUTH_CLIENT_SECRET`, `WEB_BASE_URL`, and `INTEGRATIONS_SECRET_KEY` or `JWT_SECRET` on the API. Set `GOOGLE_CALENDAR_OAUTH_REDIRECT_URI` or `API_BASE_URL` on the API so it can build the callback URL. Use a separate Calendar OAuth client from CRM mail. The connection requests `openid`, `email`, and `calendar.events.owned`.
 3. In an isolated test workspace, confirm a coaching booking. As its assigned coach, open the booking, select **Create with Google Meet** and **Connect Google**, and return to the same appointment. Select **Create with Google Meet** to provision a private calendar event under the host’s account. The guest address is excluded from that event. Corely controls access to the link through the appointment page.
 4. Verify that a retry reuses the event, rescheduling updates its time, and cancellation removes it from Google Calendar and hides the join action. Verify receipt access both before and after preparation with a test inbox. To revoke consent, remove the connection in the host’s [Google Account connections](https://myaccount.google.com/connections).
 

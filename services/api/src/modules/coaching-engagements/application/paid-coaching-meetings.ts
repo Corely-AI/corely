@@ -2,12 +2,13 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { GuestMeeting } from "@corely/contracts";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "@corely/kernel";
 import { BookingMeetings, CoachingBookingHolds } from "../../booking/public";
-import type { CoachingEngagementRecord } from "../domain/coaching.types";
+import type { CoachingEngagementRecord, CoachingSessionRecord } from "../domain/coaching.types";
 import {
   CoachingBookingCheckoutStore,
   type CoachingBookingCheckout,
 } from "../infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
+import { toCoachingSessionDto } from "./mappers/coaching-dto.mapper";
 
 type Scope = { tenantId: string; workspaceId: string };
 type HoldAppointment = Awaited<ReturnType<CoachingBookingHolds["listAppointments"]>>[number];
@@ -41,6 +42,25 @@ export class PaidCoachingMeetings {
     private readonly meetings: BookingMeetings,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
+
+  async sessionSummaries(scope: Scope, sessions: CoachingSessionRecord[]) {
+    // Checkout reserves the first session; subsequent sessions may have their own legacy details.
+    const checkoutSessions = sessions.filter(({ sequenceNo }) => sequenceNo === 1);
+    const checkouts = await this.checkouts.getByEngagements(scope, [
+      ...new Set(checkoutSessions.map(({ engagementId }) => engagementId)),
+    ]);
+    const holds = await this.holds.listAppointments({
+      ...scope,
+      holdIds: [...new Set([...checkouts.values()].map(({ bookingHoldId }) => bookingHoldId))],
+    });
+    const bookingIds = new Map(holds.map(({ id, booking }) => [id, booking?.id]));
+
+    return sessions.map((session) => {
+      const checkout = session.sequenceNo === 1 ? checkouts.get(session.engagementId) : undefined;
+      const bookingId = checkout && bookingIds.get(checkout.bookingHoldId);
+      return { ...toCoachingSessionDto(session), bookingId };
+    });
+  }
 
   async forReceipt(
     scope: Scope,

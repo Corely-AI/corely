@@ -74,6 +74,11 @@ export const ApprovedPaidCoachingPolicySchema = PaidCoachingPolicySchema.extend(
 
 export type ApprovedPaidCoachingPolicy = z.infer<typeof ApprovedPaidCoachingPolicySchema>;
 
+export const PaidCoachingPolicyOutputSchema = z.object({
+  policy: ApprovedPaidCoachingPolicySchema.nullable(),
+  appointmentPreparationEnabled: z.boolean().default(false),
+});
+
 export const PaidCoachingServiceSnapshotSchema = ApprovedPaidCoachingPolicySchema.extend({
   serviceId: z.string().min(1),
   serviceName: z.string(),

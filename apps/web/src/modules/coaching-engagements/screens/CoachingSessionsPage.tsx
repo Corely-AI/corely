@@ -1,6 +1,8 @@
 import React, { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import {
   TableLoadingSkeleton,
   Badge,
@@ -20,6 +22,7 @@ import { coachingSessionKeys } from "../queries";
 
 export const CoachingSessionsPage = () => {
   const { t } = useTranslation();
+  const bookingCopy = useUiCopy("ui.booking-bookingdetailpage");
   const [state, setUrlState] = useListUrlState(
     { pageSize: 20, sort: "startAt:desc" },
     { storageKey: "coaching-sessions-list-v1" }
@@ -88,7 +91,16 @@ export const CoachingSessionsPage = () => {
                     <Badge>{session.status}</Badge>
                   </TableCell>
                   <TableCell>
-                    {session.meetingLink ?? t("coaching.sessions.pendingMeeting")}
+                    {session.bookingId ? (
+                      <Link
+                        className="underline"
+                        to={`/booking/bookings/${encodeURIComponent(session.bookingId)}`}
+                      >
+                        {bookingCopy("booking-details")}
+                      </Link>
+                    ) : (
+                      (session.meetingLink ?? t("coaching.sessions.pendingMeeting"))
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

@@ -215,7 +215,7 @@ export const toCoachingDetailDto = (params: {
   engagement: CoachingEngagementRecord;
   offer: CoachingOfferRecord;
   contractRequest?: CoachingContractRequestRecord | null;
-  sessions: CoachingSessionRecord[];
+  sessions: CoachingSessionDto[];
   payments: CoachingPaymentRecord[];
   timeline: CoachingTimelineEntryRecord[];
   artifacts: CoachingArtifactDto[];
@@ -230,7 +230,7 @@ export const toCoachingDetailDto = (params: {
   contractRequest: params.contractRequest
     ? toCoachingContractRequestDto(params.contractRequest)
     : null,
-  sessions: params.sessions.map(toCoachingSessionDto),
+  sessions: params.sessions,
   payments: params.payments.map(toCoachingPaymentDto),
   artifacts: params.artifacts,
   timeline: params.timeline.map(toCoachingTimelineEntryDto),

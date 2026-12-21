@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Header, Param, Put, Req, UseGuards } from "@nestjs/common";
-import { SavePaidCoachingPolicySchema } from "@corely/contracts";
+import { SavePaidCoachingPolicySchema, type ApprovedPaidCoachingPolicy } from "@corely/contracts";
 import { RequireTenant } from "@corely/kernel";
 import type { Request } from "express";
 import { buildUseCaseContext } from "../../../shared/http/usecase-mappers";
@@ -15,19 +15,23 @@ export class PaidCoachingServiceController {
   @Get()
   @Header("Cache-Control", "private, no-store")
   async get(@Req() request: Request, @Param("id") id: string) {
-    return { policy: await this.services.get(buildUseCaseContext(request), id) };
+    return this.response(await this.services.get(buildUseCaseContext(request), id));
   }
 
   @Delete()
   @Header("Cache-Control", "private, no-store")
   async restoreStandard(@Req() request: Request, @Param("id") id: string) {
-    return { policy: await this.services.restoreStandard(buildUseCaseContext(request), id) };
+    return this.response(await this.services.restoreStandard(buildUseCaseContext(request), id));
   }
 
   @Put()
   @Header("Cache-Control", "private, no-store")
   async put(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) {
     const policy = SavePaidCoachingPolicySchema.parse(body);
-    return { policy: await this.services.put(buildUseCaseContext(request), id, policy) };
+    return this.response(await this.services.put(buildUseCaseContext(request), id, policy));
+  }
+
+  private response(policy: ApprovedPaidCoachingPolicy | null) {
+    return { policy, appointmentPreparationEnabled: this.services.appointmentPreparationEnabled };
   }
 }

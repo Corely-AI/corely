@@ -40,7 +40,8 @@ export function BookingMeetingPanel({ bookingId }: { bookingId: string }) {
   const save = useMutation({
     mutationFn: async (input: SaveBookingMeetingInput) =>
       BookingMeetingOutputSchema.parse(await apiClient.put(endpoint, input)),
-    onSuccess: (details) => {
+    onSuccess: async (details) => {
+      await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData(key, details);
       if (!details.googlePending) {
         setEditing(false);
@@ -64,7 +65,10 @@ export function BookingMeetingPanel({ bookingId }: { bookingId: string }) {
       BookingMeetingOutputSchema.parse(await apiClient.post(`${endpoint}/google/complete`, input)),
     onMutate: () => queryClient.cancelQueries({ queryKey: key }),
     onSuccess: (details) => queryClient.setQueryData(key, details),
-    onError: () => setError(copy("connect-error")),
+    onError: () => {
+      setError(copy("connect-error"));
+      void queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 
   useEffect(() => {

@@ -292,6 +292,10 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  COACHING_APPOINTMENT_PREP_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   BACKOFFICE_WEBMCP_ENABLED: z
     .enum(["true", "false"])
     .default("false")

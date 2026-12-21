@@ -144,6 +144,27 @@ describe("appointment meeting setup", () => {
     );
   });
 
+  it("schedules durable cleanup before the first Calendar request", async () => {
+    const { service, calendar, outbox, booking } = fixture();
+    calendar.ensure.mockImplementationOnce(async () => {
+      expect(outbox.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventType: BOOKING_MEETING_RECONCILE,
+          availableAt: new Date("2030-01-01T10:00:45Z"),
+        }),
+        expect.anything()
+      );
+      booking.status = "CANCELLED";
+      throw new Error("Calendar response lost");
+    });
+    await expect(service.save(scope.bookingId, google, scope)).rejects.toThrow("lost");
+    await service.synchronize(scope, true);
+    expect(calendar.cancel).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: scope.userId }),
+      expect.objectContaining({ eventId: calendar.ensure.mock.calls[0]?.[1].eventId })
+    );
+  });
+
   it("keeps a working manual link when Google fails", async () => {
     const { service, calendar } = fixture();
     await service.save(scope.bookingId, manual, scope);

@@ -9,8 +9,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
 import {
-  ApprovedPaidCoachingPolicySchema,
   PaidCoachingDebriefSchema,
+  PaidCoachingPolicyOutputSchema,
   PaidCoachingPolicySchema,
   PaidCoachingPreparationSchema,
   SignPublishedSingleSignerTemplateListSchema,
@@ -40,7 +40,6 @@ import {
 import { apiClient } from "@/lib/api-client";
 import { bookingApi } from "@/lib/booking-api";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { z } from "zod";
 import { toast } from "sonner";
 import {
   PaidCoachingDebriefFields,
@@ -49,7 +48,6 @@ import {
 } from "./paid-coaching-debrief-fields";
 import { PaidCoachingPreparationFields, prepDefaults } from "./paid-coaching-preparation-fields";
 
-const policyOutputSchema = z.object({ policy: ApprovedPaidCoachingPolicySchema.nullable() });
 const defaults: PaidCoachingPolicy = {
   resourceId: "",
   signTemplateId: "",
@@ -80,7 +78,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   });
   const policy = useQuery({
     queryKey,
-    queryFn: async () => policyOutputSchema.parse(await apiClient.get(endpoint)),
+    queryFn: async () => PaidCoachingPolicyOutputSchema.parse(await apiClient.get(endpoint)),
     enabled,
     refetchOnWindowFocus: false,
     retry: false,
@@ -157,11 +155,11 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
 
   const save = useMutation({
     mutationFn: async (values: PaidCoachingPolicy) =>
-      policyOutputSchema.parse(await apiClient.put(endpoint, values)),
+      PaidCoachingPolicyOutputSchema.parse(await apiClient.put(endpoint, values)),
     onSuccess: (value) => queries.setQueryData(queryKey, value),
   });
   const restore = useMutation({
-    mutationFn: async () => policyOutputSchema.parse(await apiClient.delete(endpoint)),
+    mutationFn: async () => PaidCoachingPolicyOutputSchema.parse(await apiClient.delete(endpoint)),
     onSuccess: (value) => {
       save.reset();
       form.reset(defaults);
@@ -451,7 +449,11 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
                 {uiCopy("auto-send")}
               </label>
               <p className="text-sm text-muted-foreground">{uiCopy("full-refund")}</p>
-              <PaidCoachingPreparationFields prepDraft={prepDraft} setPrepDraft={setPrepDraft} />
+              <PaidCoachingPreparationFields
+                prepDraft={prepDraft}
+                setPrepDraft={setPrepDraft}
+                requiresMeetingUrl={!policy.data?.appointmentPreparationEnabled}
+              />
               <PaidCoachingDebriefFields draft={debrief} onChange={setDebrief} />
               {debriefInvalid && (
                 <p role="alert" className="text-sm text-destructive">

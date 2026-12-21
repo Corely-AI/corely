@@ -68,10 +68,17 @@ export class PaidCoachingPreparationRescheduledHandler implements EventHandler {
       return;
     }
     const scope = { tenantId: event.tenantId, workspaceId: payload.workspaceId };
-    const preparation = await this.checkouts.preparationForBooking(scope, payload.bookingId);
-    if (preparation) {
-      await this.prepDispatch.dispatchScheduled({ ...scope, sessionId: preparation.sessionId });
+    const results = await Promise.allSettled([
+      this.checkouts.preparationForBooking(scope, payload.bookingId).then(async (preparation) => {
+        if (preparation) {
+          await this.prepDispatch.dispatchScheduled({ ...scope, sessionId: preparation.sessionId });
+        }
+      }),
+      this.meetings.synchronize({ ...scope, bookingId: payload.bookingId }, true),
+    ]);
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") {
+      throw failed.reason;
     }
-    await this.meetings.synchronize({ ...scope, bookingId: payload.bookingId }, true);
   }
 }

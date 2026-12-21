@@ -50,15 +50,15 @@ export function AppointmentMeetingCard({
     if (editing) {
       form.current?.querySelector<HTMLInputElement>("input:checked, input[type=url]")?.focus();
     } else if (previouslyEditing.current) {
+      setInvalid(false);
+      setUrl(undefined);
+      setPicked(null);
       editButton.current?.focus();
     }
     previouslyEditing.current = editing;
   }, [editing]);
 
   function close() {
-    setInvalid(false);
-    setUrl(undefined);
-    setPicked(null);
     setEditing(false);
   }
 

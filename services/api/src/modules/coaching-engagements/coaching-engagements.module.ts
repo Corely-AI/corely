@@ -281,9 +281,12 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
     },
     {
       provide: ListCoachingSessionsUseCase,
-      useFactory: (repo: PrismaCoachingEngagementRepositoryAdapter, logger: NestLoggerAdapter) =>
-        new ListCoachingSessionsUseCase({ logger, repo }),
-      inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter],
+      useFactory: (
+        repo: PrismaCoachingEngagementRepositoryAdapter,
+        logger: NestLoggerAdapter,
+        meetings: PaidCoachingMeetings
+      ) => new ListCoachingSessionsUseCase({ logger, repo, meetings }),
+      inject: [PrismaCoachingEngagementRepositoryAdapter, NestLoggerAdapter, PaidCoachingMeetings],
     },
     {
       provide: GetCoachingArtifactSummaryUseCase,
@@ -300,13 +303,15 @@ import { ClientDocumentBundleController } from "./http/client-document-bundle.co
         repo: PrismaCoachingEngagementRepositoryAdapter,
         documents: DocumentsApplication,
         summary: GetCoachingArtifactSummaryUseCase,
-        logger: NestLoggerAdapter
-      ) => new GetCoachingEngagementUseCase({ logger, repo, documents, summary }),
+        logger: NestLoggerAdapter,
+        meetings: PaidCoachingMeetings
+      ) => new GetCoachingEngagementUseCase({ logger, repo, documents, summary, meetings }),
       inject: [
         PrismaCoachingEngagementRepositoryAdapter,
         DocumentsApplication,
         GetCoachingArtifactSummaryUseCase,
         NestLoggerAdapter,
+        PaidCoachingMeetings,
       ],
     },
     ...paymentProviders,

@@ -63,7 +63,9 @@ export class BookingMeetings {
     const { booking, record, scope, isHost } = await this.authorize(bookingId, ctx);
     const canEdit = this.isOpen(booking);
     const googleAvailable = canEdit && isHost && this.connection.isConfigured();
-    const account = googleAvailable ? await this.connection.account(scope) : null;
+    const account = googleAvailable
+      ? await this.connection.account(scope, record.google?.accountId)
+      : null;
     return {
       meeting:
         canEdit && record.link
@@ -91,7 +93,13 @@ export class BookingMeetings {
   ) {
     const access = await this.authorize(bookingId, ctx);
     this.requireGoogleHost(access);
-    await this.connection.complete(access.scope, this.returnPath(bookingId), ticket, browserProof);
+    await this.connection.complete(
+      access.scope,
+      this.returnPath(bookingId),
+      ticket,
+      browserProof,
+      access.record.google?.accountId
+    );
     return this.get(bookingId, ctx);
   }
 
@@ -112,7 +120,7 @@ export class BookingMeetings {
 
     const access = await this.authorize(bookingId, ctx);
     this.requireGoogleHost(access);
-    const account = await this.connection.account(access.scope);
+    const account = await this.connection.account(access.scope, access.record.google?.accountId);
     if (!account) {
       throw new ConflictException("Connect Google before creating a meeting.");
     }
@@ -136,6 +144,17 @@ export class BookingMeetings {
         pending: true,
       };
       await this.store.set(scope, { ...record, google }, tx);
+      // Reconcile even if this process exits after Calendar receives the create request.
+      await this.outbox.enqueue(
+        {
+          tenantId: scope.tenantId,
+          eventType: BOOKING_MEETING_RECONCILE,
+          payload: { bookingId: scope.bookingId, workspaceId: scope.workspaceId },
+          availableAt: new Date(this.clock.now().getTime() + 45_000),
+          dispatch: "outbox-only",
+        },
+        tx
+      );
       return { scope, booking, google };
     });
     await this.provisionGoogle(provision.scope, provision.booking, provision.google, true);

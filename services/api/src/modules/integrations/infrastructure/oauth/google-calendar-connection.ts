@@ -65,8 +65,8 @@ export class GoogleCalendarConnection {
     return Boolean(this.config());
   }
 
-  async account(scope: GoogleCalendarAccountScope) {
-    const stored = await this.credential(scope);
+  async account(scope: GoogleCalendarAccountScope, accountId?: string) {
+    const stored = await this.credential(scope, accountId);
     return stored ? accountSchema.parse(stored) : null;
   }
 
@@ -122,7 +122,8 @@ export class GoogleCalendarConnection {
     scope: GoogleCalendarAccountScope,
     returnPath: string,
     ticket: string,
-    browserProof: string
+    browserProof: string,
+    expectedAccountId?: string
   ) {
     const parsed = ticketSchema.safeParse(this.unseal(ticket, 8192));
     if (!parsed.success) {
@@ -159,12 +160,25 @@ export class GoogleCalendarConnection {
     const account = accountSchema
       .extend({ email_verified: z.literal(true) })
       .parse(await response.json());
+    if (expectedAccountId && account.sub !== expectedAccountId) {
+      throw new ConflictException("Reconnect the Google account that owns this meeting.");
+    }
     const credential = credentialSchema.parse({ ...account, refreshToken: grant.refresh_token });
     await this.uow.withinTransaction(async (tx) => {
-      await this.store.set(
-        { ...this.key(scope), value: this.secrets.encrypt(JSON.stringify(credential)) },
-        tx
-      );
+      const owner = await this.store.get(this.key(scope), tx);
+      if (typeof owner?.value === "string") {
+        const previous = credentialSchema.safeParse(this.unseal(owner.value, 8192));
+        if (
+          previous.success &&
+          previous.data.sub !== account.sub &&
+          !(await this.store.get(this.key(scope, previous.data.sub), tx))
+        ) {
+          await this.store.set({ ...this.key(scope, previous.data.sub), value: owner.value }, tx);
+        }
+      }
+      const value = this.secrets.encrypt(JSON.stringify(credential));
+      await this.store.set({ ...this.key(scope, account.sub), value }, tx);
+      await this.store.set({ ...this.key(scope), value }, tx);
       await this.audit.log(
         {
           tenantId: scope.tenantId,
@@ -180,8 +194,8 @@ export class GoogleCalendarConnection {
   }
 
   async accessToken(scope: GoogleCalendarAccountScope, accountId: string) {
-    const credential = await this.credential(scope);
-    if (!credential || credential.sub !== accountId) {
+    const credential = await this.credential(scope, accountId);
+    if (!credential) {
       throw new ConflictException("Connect the Google account that owns this meeting.");
     }
     const grant = await this.grant({
@@ -244,19 +258,24 @@ export class GoogleCalendarConnection {
     }
   }
 
-  private async credential(scope: GoogleCalendarAccountScope) {
-    const stored = await this.store.get(this.key(scope));
-    return typeof stored?.value === "string"
-      ? credentialSchema.parse(this.unseal(stored.value, 8192))
-      : null;
+  private async credential(scope: GoogleCalendarAccountScope, accountId?: string) {
+    const stored = accountId
+      ? ((await this.store.get(this.key(scope, accountId))) ??
+        (await this.store.get(this.key(scope))))
+      : await this.store.get(this.key(scope));
+    const credential =
+      typeof stored?.value === "string"
+        ? credentialSchema.parse(this.unseal(stored.value, 8192))
+        : null;
+    return !accountId || credential?.sub === accountId ? credential : null;
   }
 
-  private key({ tenantId, workspaceId, userId }: GoogleCalendarAccountScope) {
+  private key({ tenantId, workspaceId, userId }: GoogleCalendarAccountScope, accountId?: string) {
     return {
       tenantId,
       moduleId: "integrations",
-      scope: `workspace:${workspaceId}:google-calendar`,
-      key: userId,
+      scope: `workspace:${workspaceId}:google-calendar${accountId ? ":accounts" : ""}`,
+      key: accountId ? JSON.stringify([userId, accountId]) : userId,
     };
   }
 }

@@ -9,6 +9,7 @@ import {
 
 const eventsUrl = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const eventSchema = z.object({
+  status: z.string().optional(),
   hangoutLink: MeetingLinkSchema.optional(),
   start: z.object({ dateTime: z.string().optional() }).optional(),
   end: z.object({ dateTime: z.string().optional() }).optional(),
@@ -58,16 +59,20 @@ export class GoogleCalendarMeetings {
       }
     }
     let data = await this.readEvent(response, meeting.eventId);
-    const failed = data.conferenceData?.createRequest?.status?.statusCode === "failure";
+    const needsConference =
+      data.conferenceData?.createRequest?.status?.statusCode === "failure" ||
+      (!data.hangoutLink &&
+        !data.conferenceData?.createRequest &&
+        !data.conferenceData?.entryPoints?.length);
     if (
-      failed ||
+      needsConference ||
       Date.parse(data.start?.dateTime ?? "") !== meeting.startAt.getTime() ||
       Date.parse(data.end?.dateTime ?? "") !== meeting.endAt.getTime()
     ) {
       data = await this.readEvent(
         await this.request(token, target + query, "PATCH", {
           ...times,
-          ...(failed ? { conferenceData: this.conference(randomUUID()) } : {}),
+          ...(needsConference ? { conferenceData: this.conference(randomUUID()) } : {}),
         }),
         meeting.eventId
       );
@@ -90,7 +95,9 @@ export class GoogleCalendarMeetings {
     if (event.status === 404 || event.status === 410) {
       return;
     }
-    await this.readEvent(event, meeting.eventId);
+    if ((await this.readEvent(event, meeting.eventId, true)).status === "cancelled") {
+      return;
+    }
     const response = await this.request(token, target + "?sendUpdates=none", "DELETE");
     if (!response.ok && response.status !== 404 && response.status !== 410) {
       throw new ServiceUnavailableException("Google Calendar could not cancel the event.");
@@ -110,13 +117,21 @@ export class GoogleCalendarMeetings {
     });
   }
 
-  private async readEvent(response: Response, eventId: string) {
+  private async readEvent(response: Response, eventId: string, allowCancelled = false) {
     if (!response.ok) {
       throw new ServiceUnavailableException(
         "Google Calendar could not prepare the meeting. Try again or paste a link."
       );
     }
     const event = eventSchema.parse(await response.json());
+    if (event.status === "cancelled") {
+      if (allowCancelled) {
+        return event;
+      }
+      throw new ServiceUnavailableException(
+        "The Google event was cancelled. Paste a meeting link instead."
+      );
+    }
     if (event.extendedProperties?.private.corelyMeetingId !== eventId) {
       throw new ServiceUnavailableException("Google Calendar returned a different event.");
     }
