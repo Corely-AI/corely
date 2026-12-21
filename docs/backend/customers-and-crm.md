@@ -89,6 +89,18 @@ Unlinked intake and older records without a title remain supported.
 Apply the additive `20261221183000_crm_lead_links` migration before upgrading the API.
 Deploy the API before the web client. Existing conversion fields remain available.
 
+## Lead board
+
+Open **CRM → Leads → Board** to work through New, Contacted, Connected and Qualified inquiries.
+Use **Show closed leads** to also see Disqualified and Converted. Counts refer to inquiries,
+so two leads linked to one person appear as two cards.
+
+Users with `crm.deals.manage` can drag cards or select a destination with **Move to status**.
+For keyboard dragging, focus the handle, press Space, use the left or right arrow, and press
+Space to drop. The status menu also works with a keyboard and on touchscreens. Use the lead's
+conversion dialog to convert an inquiry. Provider-accepted outreach and matched human replies
+update the board when it refreshes. The List view and its status filter are still available.
+
 ## People and Companies
 
 People and Companies show individual and organization Party records with a customer or contact

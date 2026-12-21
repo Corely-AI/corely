@@ -1,0 +1,29 @@
+# 839 — Lead Kanban
+
+## Tracking and outcome
+
+- [Issue #839](https://github.com/Corely-AI/corely/issues/839), under [epic #837](https://github.com/Corely-AI/corely/issues/837).
+- The `839-lead-kanban` branch targets `837-crm-lead-kanban`, based on commit `127bac13b` from [outreach PR #836](https://github.com/Corely-AI/corely/pull/836).
+- Leads has List and Board modes with URL state. The board groups inquiries by status, keeps closed leads behind a toggle, and accepts pointer, keyboard and menu moves.
+
+## Reuse and plan
+
+The CRM status command validates the expected current status and owns the audit and event writes. The board updates the visible card while the request runs, restores it after a failure, and refreshes the scoped list and lead detail. Provider transitions from #835 appear when the list refreshes. The existing conversion flow owns the Converted state.
+
+## Verification
+
+- `pnpm exec vitest run --project web-features leads-board.spec.tsx use-deal-board.spec.tsx` covers the board, List toggle, status conflict recovery, permissions, refreshed provider statuses and adjacent Deal board behavior.
+- `pnpm exec vitest run --workspace vitest.workspace.int.ts mail-delivery.int.test.ts` passed 12 tests against disposable Docker PostgreSQL after configuring a synthetic integration secret. Includes provider acceptance, matched replies and denied cross-tenant lead status updates.
+- The API build and repository architecture check passed. The browser check used an isolated board fixture, so the signed-in Backoffice journey still needs a combined run before review.
+
+## UI evidence
+
+- [English desktop at 1440 × 900](839-assets/desktop.png)
+- [German phone with status menu at 390 × 844](839-assets/phone-de.png)
+- [Vietnamese phone at 390 × 844](839-assets/phone-vi.png)
+
+Chromium rendered the actual board component with synthetic data. Checked pointer drag, keyboard pickup and drop, a touch status change and horizontal scrolling layout. The component fixture uses local state for status mutations.
+
+## Impact
+
+The board consumes the outreach lifecycle introduced by #835. Apply the outreach migration when integrating that PR. This ticket adds no migration. Existing List links continue to open the list. The board can be reached directly with `/crm/leads?view=board`.

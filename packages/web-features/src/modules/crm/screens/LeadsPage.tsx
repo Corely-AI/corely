@@ -1,37 +1,81 @@
 import { CrmExportDialog } from "../components/crm-export-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React from "react";
-import { LeadStatusSchema, type LeadStatus } from "@corely/contracts";
-import { ImportSelect } from "../components/crm-import-ui";
+import { useState } from "react";
+import { LeadStatusSchema, type LeadDto, type LeadStatus } from "@corely/contracts";
+import { ImportError, ImportSelect } from "../components/crm-import-ui";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
-import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Briefcase, UserPlus } from "lucide-react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Briefcase, KanbanSquare, LayoutList, UserPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Card, CardContent } from "@corely/ui";
-import { LoadingSkeleton, Button } from "@corely/ui";
+import { Button, Card, CardContent, LoadingSkeleton } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { LeadCard } from "../components/LeadCard";
+import { activeLeadStatuses, LeadBoard, type LeadMove } from "../components/lead-board";
+import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
+import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
 export default function LeadsPage() {
   const uiCopy = useUiCopy("ui.crm-leadspage");
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { key } = useCrmSearchScope();
-  const [status, setStatus] = React.useState<LeadStatus>();
+  const { key, permissions } = useCrmSearchScope();
+  const identity = useCrmIdentityContext();
+  const client = useQueryClient();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "board" ? "board" : "list";
+  const showClosed = params.get("closed") === "1";
+  const canManage = hasPermission(permissions.data?.permissions, "crm.deals.manage");
+  function setOption(name: string, value: string) {
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      return next;
+    });
+  }
+  const [status, setStatus] = useState<LeadStatus>();
 
+  const filter = view === "list" ? status : undefined;
+  const listKey = key("leads", filter);
   const {
     data: leads,
     isLoading,
     isError,
+    error,
+    refetch,
   } = useQuery({
-    queryKey: key("leads", status),
-    queryFn: () => crmApi.listLeads({ status }),
+    queryKey: listKey,
+    queryFn: () => crmApi.listLeads({ status: filter }),
     meta: { persist: false },
   });
 
-  const leadList = leads || [];
+  const move = useMutation({
+    mutationFn: ({ id, ...input }: LeadMove) => crmApi.updateLeadStatus(id, input),
+    onMutate: async ({ id, status: target, expectedStatus }) => {
+      await client.cancelQueries({ queryKey: listKey, exact: true });
+      const previous = client.getQueryData<LeadDto[]>(listKey);
+      client.setQueryData<LeadDto[]>(listKey, (items) =>
+        items?.map((lead) =>
+          lead.id === id && lead.status === expectedStatus ? { ...lead, status: target } : lead
+        )
+      );
+      return { listKey, previous, prefix: key("leads"), detailKey: identity.key("lead", id) };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) client.setQueryData(context.listKey, context.previous);
+    },
+    onSettled: async (_result, _error, _input, context) => {
+      if (!context) return;
+      await Promise.all([
+        client.invalidateQueries({ queryKey: context.prefix }),
+        client.invalidateQueries({ queryKey: context.detailKey }),
+      ]);
+    },
+  });
+  const leadList = leads ?? [];
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-leads-page">
@@ -39,11 +83,31 @@ export default function LeadsPage() {
         <h1 className="text-h1 text-foreground" data-testid="crm-leads-header">
           {uiCopy("leads")}
         </h1>
-        <div className="flex flex-wrap gap-3">
-          <CrmExportDialog source={{ object: "LEADS", filter: { status } }} />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex gap-1" role="group" aria-label={t("ui.crm-dealspage.view-mode")}>
+            <Button
+              type="button"
+              variant={view === "list" ? "secondary" : "ghost"}
+              aria-pressed={view === "list"}
+              onClick={() => view !== "list" && setOption("view", "list")}
+            >
+              <LayoutList className="size-4" aria-hidden="true" />
+              {t("ui.crm-dealspage.list")}
+            </Button>
+            <Button
+              type="button"
+              variant={view === "board" ? "secondary" : "ghost"}
+              aria-pressed={view === "board"}
+              onClick={() => view !== "board" && setOption("view", "board")}
+            >
+              <KanbanSquare className="size-4" aria-hidden="true" />
+              {t("ui.crm-dealspage.board")}
+            </Button>
+          </div>
+          <CrmExportDialog source={{ object: "LEADS", filter: { status: filter } }} />
           <Button
             variant="accent"
-            onClick={() => navigate("/crm/leads/new")}
+            onClick={() => navigate({ pathname: "/crm/leads/new", search: location.search })}
             data-testid="crm-leads-create"
           >
             <UserPlus className="h-4 w-4" />
@@ -52,30 +116,69 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      <div className="max-w-64">
-        <ImportSelect
-          id="lead-status-filter"
-          label={t("crm.outreach.leadStatus")}
-          value={status ?? "ALL"}
-          options={[
-            { value: "ALL", label: t("crm.timeline.filters.all") },
-            ...LeadStatusSchema.options.map((value) => ({
-              value,
-              label: t("crm.outreach.status." + value),
-            })),
-          ]}
-          onChange={(value) =>
-            setStatus(value === "ALL" ? undefined : LeadStatusSchema.parse(value))
-          }
-        />
-      </div>
-
-      {isLoading ? (
+      {view === "list" ? (
+        <div className="max-w-64">
+          <ImportSelect
+            id="lead-status-filter"
+            label={t("crm.outreach.leadStatus")}
+            value={status ?? "ALL"}
+            options={[
+              { value: "ALL", label: t("crm.timeline.filters.all") },
+              ...LeadStatusSchema.options.map((value) => ({
+                value,
+                label: t("crm.outreach.status." + value),
+              })),
+            ]}
+            onChange={(value) =>
+              setStatus(value === "ALL" ? undefined : LeadStatusSchema.parse(value))
+            }
+          />
+        </div>
+      ) : (
+        <label className="inline-flex min-h-10 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={showClosed}
+            onChange={(event) => setOption("closed", event.target.checked ? "1" : "")}
+          />
+          {t("ui.crm-lead-board.showClosed")}
+        </label>
+      )}
+      {move.isError && <ImportError error={move.error} />}
+      {isError && leads && <ImportError error={error} retry={() => void refetch()} />}
+      <p role="status" className="sr-only">
+        {move.isSuccess &&
+          t("ui.crm-lead-board.moved", {
+            status: t("crm.outreach.status." + move.variables.status),
+          })}
+      </p>
+      {isLoading && view === "board" ? (
+        <LoadingSkeleton label={t("common.loading")}>
+          <div className="flex gap-3 overflow-hidden p-1 pb-4 motion-safe:animate-pulse">
+            {activeLeadStatuses.map((status) => (
+              <div
+                key={status}
+                className="h-56 w-64 shrink-0 space-y-3 rounded-lg border border-border bg-muted/40 p-3"
+              >
+                <div className="h-4 w-24 rounded bg-muted" />
+                <div className="h-36 rounded-lg bg-muted" />
+              </div>
+            ))}
+          </div>
+        </LoadingSkeleton>
+      ) : isLoading ? (
         <LoadingSkeleton variant="cards" label={t("common.loading")} />
       ) : isError && !leads ? (
-        <p className="p-4 text-sm text-destructive" role="alert">
-          {t("common.error")}
-        </p>
+        <ImportError error={error} retry={() => void refetch()} />
+      ) : view === "board" ? (
+        <LeadBoard
+          leads={leadList}
+          showClosed={showClosed}
+          canMove={canManage && !move.isPending}
+          onMove={move.mutate}
+          search={location.search}
+        />
       ) : leadList.length === 0 ? (
         <Card data-testid="crm-leads-empty">
           <CardContent className="p-0">
@@ -92,7 +195,13 @@ export default function LeadsPage() {
           data-testid="crm-leads-list"
         >
           {leadList.map((lead) => (
-            <LeadCard key={lead.id} lead={lead} onClick={() => navigate(`/crm/leads/${lead.id}`)} />
+            <LeadCard
+              key={lead.id}
+              lead={lead}
+              onClick={() =>
+                navigate({ pathname: `/crm/leads/${lead.id}`, search: location.search })
+              }
+            />
           ))}
         </div>
       )}

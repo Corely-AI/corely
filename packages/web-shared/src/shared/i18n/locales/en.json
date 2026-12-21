@@ -9011,6 +9011,15 @@
       "convert-this-lead-to": "Convert this lead to a deal first, then enroll the deal in a sequence.",
       "contact-info": "Contact Info"
     },
+    "crm-lead-board": {
+      "label": "Lead board",
+      "showClosed": "Show closed leads",
+      "empty": "No leads in this status",
+      "move": "Move to status",
+      "drag": "Drag {{title}}",
+      "dragHelp": "Use the status menu to move a lead, or press Space, then an arrow key, then Space again. Press Escape to cancel.",
+      "moved": "Lead moved to {{status}}."
+    },
     "crm-leadspage": {
       "leads": "Leads",
       "new-lead": "New Lead",

@@ -4,7 +4,7 @@ import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { CrmCustomFields } from "../components/crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { LeadStatusSchema, type UpdateLeadStatus } from "@corely/contracts";
@@ -26,6 +26,7 @@ import { LeadConversionDialog, ConvertedLeadLinks } from "../components/lead-con
 import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 
 export default function LeadDetailPage() {
+  const leadsPath = "/crm/leads" + useLocation().search;
   const [dirty, setDirty] = React.useState(false);
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -63,7 +64,7 @@ export default function LeadDetailPage() {
     <PageLayout data-testid="crm-lead-detail-page">
       <PageHeader
         title={lead.title || lead.companyName || `${lead.firstName || ""} ${lead.lastName || ""}`}
-        back={{ to: "/crm/leads", label: t("crm.leads.title", { defaultValue: "Leads" }) }}
+        back={{ to: leadsPath, label: t("crm.leads.title", { defaultValue: "Leads" }) }}
         actions={
           <div className="flex flex-wrap items-end gap-3">
             {edit && lead.status !== "CONVERTED" && (
