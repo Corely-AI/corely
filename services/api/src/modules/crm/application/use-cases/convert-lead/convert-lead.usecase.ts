@@ -23,6 +23,8 @@ import type { LeadRepoPort } from "../../ports/lead-repository.port";
 import type { PartyApplication, PartyQueryPort } from "../../../../party/public";
 import type { CreateDealUseCase } from "../create-deal/create-deal.usecase";
 
+import type { CrmNoReplyReminderService } from "../../services/crm-no-reply-reminder.service";
+
 type Conversion = ConvertLeadInput & { canCreateContact?: boolean };
 
 type Deps = {
@@ -35,6 +37,7 @@ type Deps = {
   commands: TransactionalIdempotencyPort;
   audit: AuditPort;
   outbox: OutboxPort;
+  reminders: CrmNoReplyReminderService;
 };
 
 @RequireTenant()
@@ -171,6 +174,11 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
         }
         lead.convert(deal?.id ?? null, contact.id, this.deps.clock.now(), company?.id ?? null);
         await this.deps.leadRepo.update(tenantId, lead, transaction);
+        await this.deps.reminders.cancel(
+          tenantId,
+          { reason: "LEAD_CLOSED", leadId: lead.id },
+          transaction
+        );
 
         const links = {
           dealId: deal?.id ?? null,

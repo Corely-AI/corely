@@ -12,6 +12,9 @@ import {
   createCrmExportRecordedHandlers,
 } from "../crm/crm-export.handlers";
 import { CrmModule } from "../../../../crm/crm.module";
+import { CrmNoReplyReminderHandler } from "./crm-no-reply-reminder.handler";
+import { CrmNoReplyReminderService } from "../../../../crm";
+import { PublishNotificationUseCase } from "../../../../notifications/public";
 import { CrmMailModule, MailBatchService } from "../../../../crm-mail";
 import {
   CrmMailBatchDispatchHandler,
@@ -285,6 +288,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         supportResponseDue: SupportResponseDueHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
+        crmNoReplyReminders: CrmNoReplyReminderService,
+        publishNotification: PublishNotificationUseCase,
         bookingMeetings: BookingMeetings,
         coachingMeetingReady: CoachingMeetingReadyHandler
       ) => {
@@ -352,6 +357,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supportResponseDue,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
+          new CrmNoReplyReminderHandler(crmNoReplyReminders, publishNotification),
           ...createCrmAudienceRecordedHandlers(),
         ]);
       },
@@ -403,6 +409,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SupportResponseDueHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
+        CrmNoReplyReminderService,
+        PublishNotificationUseCase,
         BookingMeetings,
         CoachingMeetingReadyHandler,
       ],

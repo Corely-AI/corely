@@ -6,8 +6,10 @@
 - Branch `835-crm-outreach` targets `development`.
 - CRM Mail handles provider acceptance, private mailbox message access and mailbox sync. CRM
   owns the timeline activity and conditional lead status updates.
-- The P2 reminder workflow has no recorded promotion. Resend reply association
-  requires Resend Receiving and a mailbox owner with read access. The timeline supports View email and a manual follow-up task.
+- P2 was promoted on #835. An optional interval on approved lead outreach schedules an in-app
+  notification for the owner. A newer scheduled send replaces the pending reminder in that
+  workspace. The reminder is canceled on a matched human reply, tracked bounce, opt-out or
+  suppression, or lead closure.
 
 ## Verification
 
@@ -22,4 +24,9 @@
 - [Timeline at 1200 px](./835-crm-outreach/835-timeline.png)
 - [Restricted timeline at 390 px](./835-crm-outreach/835-private-mobile.png)
 - [Contacted filter at 1200 px](./835-crm-outreach/835-status-filter.png)
+- [Reminder review at 1200 px](./835-crm-outreach/835-reminder-review.png)
+- [Reminder interval at 390 px](./835-crm-outreach/835-reminder-mobile.png)
+- The reminder fixture checked the optional interval, range validation, reviewed value,
+  Escape dismissal, and narrow layout. The PostgreSQL suite covers the deadline, duplicate
+  jobs, interval replacement and the cancellation paths.
 - See the draft pull request for the test results and outstanding live-provider checks.

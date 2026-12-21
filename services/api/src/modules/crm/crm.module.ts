@@ -1,3 +1,6 @@
+import { CrmNoReplyReminderService } from "./application/services/crm-no-reply-reminder.service";
+import { CRM_NO_REPLY_REMINDER_PORT } from "./application/ports/crm-no-reply-reminder.port";
+import { PrismaCrmNoReplyReminderAdapter } from "./infrastructure/prisma/prisma-crm-no-reply-reminder.adapter";
 import { CrmMailboxOutreachService } from "./application/services/crm-mailbox-outreach.service";
 import { LeadStatusService } from "./application/services/lead-status.service";
 import { CrmFollowUpTriggerService } from "./application/services/crm-follow-up-trigger.service";
@@ -63,6 +66,9 @@ import {
   ],
   controllers: CRM_HTTP_CONTROLLERS,
   providers: [
+    CrmNoReplyReminderService,
+    PrismaCrmNoReplyReminderAdapter,
+    { provide: CRM_NO_REPLY_REMINDER_PORT, useExisting: PrismaCrmNoReplyReminderAdapter },
     CrmMailboxOutreachService,
     LeadStatusService,
     CrmJobAccessService,
@@ -93,6 +99,7 @@ import {
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [
+    CrmNoReplyReminderService,
     CrmMailboxOutreachService,
     CrmAudienceService,
     CrmFollowUpTriggerService,

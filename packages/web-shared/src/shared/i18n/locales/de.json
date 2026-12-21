@@ -3385,6 +3385,10 @@
   },
   "crm": {
     "outreach": {
+      "reminderHours": "Erinnerung nach Stunden",
+      "reminderHelp": "Optional. Sie erhalten eine Erinnerung in der App, wenn dieser Lead nicht antwortet.",
+      "reminderReview_one": "Nach {{count}} Stunde ohne Antwort erinnern.",
+      "reminderReview_other": "Nach {{count}} Stunden ohne Antwort erinnern.",
       "sentBy": "Gesendet von {{name}}",
       "reply": "Antworten",
       "replyUnavailable": "Diese Antwort ist nicht verfügbar. Prüfen Sie Ihren Zugriff auf das ursprüngliche Postfach.",

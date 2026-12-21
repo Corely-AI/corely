@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CrmNoReplyReminderHoursSchema } from "./no-reply-reminder.schema";
 import { CrmMailDeliveryReceiptSchema } from "./mail-delivery.schema";
 import { IntegrationKindSchema } from "../integrations";
 
@@ -94,6 +95,7 @@ export const SendCrmMailboxMessageInputSchema = z.object({
   mailboxId: z.string(),
   target: CrmMailRecordTargetSchema.optional(),
   replyActivityId: z.string().min(1).optional(),
+  noReplyReminderHours: CrmNoReplyReminderHoursSchema.optional(),
   recipientPartyId: z.string().min(1).optional(),
   to: z.array(z.string().email()).min(1).max(50),
   cc: z.array(z.string().email()).max(50).optional(),

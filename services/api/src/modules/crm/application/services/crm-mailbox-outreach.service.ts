@@ -14,6 +14,7 @@ import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../../../identit
 import { CrmApplication } from "../crm.application";
 import { CrmJobAccessService } from "./crm-job-access.service";
 import { CrmRecordLinksService } from "./crm-record-links.service";
+import { CrmNoReplyReminderService } from "./crm-no-reply-reminder.service";
 import { LeadStatusService } from "./lead-status.service";
 import { LEAD_REPO_PORT, type LeadRepoPort } from "../ports/lead-repository.port";
 import { DEAL_REPO_PORT, type DealRepoPort } from "../ports/deal-repository.port";
@@ -31,6 +32,7 @@ export class CrmMailboxOutreachService {
   constructor(
     private readonly app: CrmApplication,
     private readonly status: LeadStatusService,
+    private readonly reminders: CrmNoReplyReminderService,
     private readonly access: CrmJobAccessService,
     private readonly records: CrmRecordLinksService,
     @Inject(USER_REPOSITORY_TOKEN) private readonly users: UserRepositoryPort,
@@ -100,7 +102,8 @@ export class CrmMailboxOutreachService {
     tx: TransactionContext,
     links: OutreachLinks,
     message: { id: string; mailboxId: string; sentAt: string; resendId?: string },
-    deliveryStatus: "SENT" | "DELIVERED" | "FAILED" = "SENT"
+    deliveryStatus: "SENT" | "DELIVERED" | "FAILED" = "SENT",
+    reminder?: { intervalHours: number; recipient: string }
   ) {
     const sender = ctx.userId ? await this.users.findById(ctx.userId, tx) : null;
     const result = await this.app.createActivity.recordMailboxOutreach(
@@ -147,6 +150,21 @@ export class CrmMailboxOutreachService {
         tx,
         message.id
       );
+      if (reminder && ctx.workspaceId && ctx.userId && deliveryStatus !== "FAILED") {
+        await this.reminders.schedule(
+          { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+          ctx.userId,
+          {
+            ...reminder,
+            leadId: links.leadId,
+            messageId: message.id,
+            activityId: result.value.activity.id,
+            partyId: links.partyId ?? null,
+            sentAt: new Date(message.sentAt),
+          },
+          tx
+        );
+      }
     }
   }
 
@@ -213,6 +231,16 @@ export class CrmMailboxOutreachService {
         tx,
         reply.id
       );
+      await this.reminders.cancel(
+        ctx.tenantId,
+        {
+          reason: "REPLY",
+          workspaceId: ctx.workspaceId,
+          leadId: original.leadId,
+          receivedAt: new Date(reply.receivedAt),
+        },
+        tx
+      );
     }
   }
 
@@ -252,6 +280,17 @@ export class CrmMailboxOutreachService {
           throw result.error;
         }
       });
+    if (next === "FAILED") {
+      await this.reminders.cancel(
+        scope.tenantId,
+        {
+          reason: "BOUNCE",
+          workspaceId: scope.workspaceId,
+          activityId: activity.id,
+        },
+        tx
+      );
+    }
   }
 
   async existingLink(

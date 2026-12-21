@@ -3396,6 +3396,10 @@
   },
   "crm": {
     "outreach": {
+      "reminderHours": "Nhắc tôi sau (giờ)",
+      "reminderHelp": "Tùy chọn. Nhận lời nhắc trong ứng dụng nếu khách hàng tiềm năng chưa phản hồi.",
+      "reminderReview_one": "Nhắc tôi sau {{count}} giờ nếu chưa có phản hồi.",
+      "reminderReview_other": "Nhắc tôi sau {{count}} giờ nếu chưa có phản hồi.",
       "sentBy": "Người gửi: {{name}}",
       "reply": "Trả lời",
       "replyUnavailable": "Không thể trả lời email này. Hãy kiểm tra quyền truy cập hộp thư gốc.",

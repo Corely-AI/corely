@@ -40,7 +40,11 @@ import { CrmMailboxReplyService } from "./crm-mailbox-reply.service";
 import { OutreachDeliveryEventsService } from "./outreach-delivery-events.service";
 import { MailboxPolicyService } from "./mailbox-policy.service";
 import { UnsubscribeLinkService } from "./unsubscribe-link.service";
-import { CrmAudienceService, CrmMailboxOutreachService } from "../../../crm";
+import {
+  CrmAudienceService,
+  CrmMailboxOutreachService,
+  CrmNoReplyReminderService,
+} from "../../../crm";
 const RETENTION_MS = 23 * 60 * 60 * 1000;
 type Input = SendCrmMailboxMessageInput;
 @Injectable()
@@ -57,6 +61,7 @@ export class MailDeliveryService {
     private readonly audience: CrmAudienceService,
     private readonly links: UnsubscribeLinkService,
     private readonly outreach: CrmMailboxOutreachService,
+    private readonly reminders: CrmNoReplyReminderService,
     private readonly events: OutreachDeliveryEventsService,
     private readonly replies: CrmMailboxReplyService
   ) {}
@@ -73,6 +78,15 @@ export class MailDeliveryService {
     }
     if (input.to.length + (input.cc?.length ?? 0) + (input.bcc?.length ?? 0) > 100) {
       throw new ValidationError("A message supports at most 100 recipients");
+    }
+    if (
+      input.noReplyReminderHours !== undefined &&
+      (input.target?.type !== "lead" ||
+        input.to.length !== 1 ||
+        input.cc?.length ||
+        input.bcc?.length)
+    ) {
+      throw new ValidationError("No-reply reminders require a lead email to one recipient");
     }
     return {
       ...input,
@@ -203,6 +217,9 @@ export class MailDeliveryService {
       const outreach = input.target
         ? await this.outreach.resolve(ctx, input.target, input.to, input.recipientPartyId, tx)
         : undefined;
+      if (input.noReplyReminderHours !== undefined && outreach?.leadId) {
+        await this.reminders.assertCanSchedule(ctx, outreach.leadId, tx);
+      }
       const now = this.clock.now();
       const receipt: StoredMailDeliveryReceipt = {
         id,
@@ -310,6 +327,9 @@ export class MailDeliveryService {
           input.recipientPartyId,
           tx
         );
+        if (input.noReplyReminderHours !== undefined && links.leadId) {
+          await this.reminders.assertCanSchedule(ctx, links.leadId, tx);
+        }
         if (stableDigest(links) !== stableDigest(current.outreach)) {
           throw new ConflictError("CRM recipient or record changed; review the message again");
         }
@@ -439,7 +459,10 @@ export class MailDeliveryService {
             sentAt: current.acceptedAt,
             resendId,
           },
-          deliveryStatus
+          deliveryStatus,
+          input.noReplyReminderHours !== undefined
+            ? { intervalHours: input.noReplyReminderHours, recipient: input.to[0] }
+            : undefined
         );
       }
       const recorded: StoredMailDeliveryReceipt = {

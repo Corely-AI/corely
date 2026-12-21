@@ -48,6 +48,7 @@ import {
   type StoredCrmSuppression,
 } from "../ports/crm-audience.port";
 import { CrmJobAccessService } from "./crm-job-access.service";
+import { CrmNoReplyReminderService } from "./crm-no-reply-reminder.service";
 import { CrmContactFilterService } from "./crm-contact-filter.service";
 
 const READ_CONTACTS = ["crm.deals.read", "party.customers.read"] as const;
@@ -89,7 +90,8 @@ export class CrmAudienceService {
     @Inject(CRM_SEGMENT_REPOSITORY) private readonly segments: CrmSegmentRepositoryPort,
     @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
-    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
+    @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
+    private readonly reminders: CrmNoReplyReminderService
   ) {}
 
   private async record(
@@ -185,6 +187,9 @@ export class CrmAudienceService {
           },
           tx
         );
+        if (after.basis === "NONE") {
+          await this.reminders.cancel(actor.tenantId, { reason: "OPT_OUT", partyId }, tx);
+        }
         return permissionView(partyId, after);
       },
       stableDigest(change)
@@ -233,6 +238,15 @@ export class CrmAudienceService {
             tx
           );
         }
+        await this.reminders.cancel(
+          actor.tenantId,
+          {
+            reason: "OPT_OUT",
+            workspaceId: actor.workspaceId,
+            recipient: result.suppression.email,
+          },
+          tx
+        );
         return suppressionView(result.suppression);
       },
       stableDigest({ email: input.email.toLowerCase(), note: input.note ?? null })
@@ -277,14 +291,14 @@ export class CrmAudienceService {
     email: string,
     reason: Exclude<CrmSuppressionReason, "MANUAL">,
     source: string,
-    tx?: TransactionContext
+    tx: TransactionContext
   ) {
     const result = await this.suppressions.add(
       scope,
       { email, reason, source, note: null, createdByUserId: null },
       tx
     );
-    if (result.created && tx) {
+    if (result.created) {
       await this.record(
         scope,
         null,
@@ -294,6 +308,15 @@ export class CrmAudienceService {
         tx
       );
     }
+    await this.reminders.cancel(
+      scope.tenantId,
+      {
+        reason: "OPT_OUT",
+        workspaceId: scope.workspaceId,
+        recipient: result.suppression.email,
+      },
+      tx
+    );
     return result.suppression;
   }
 

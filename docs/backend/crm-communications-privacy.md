@@ -141,6 +141,17 @@ on a received timeline message when the mailbox permits sending and the provider
 reply identifier. Replies go through the existing review and send receipt. Schedule follow-up
 creates a CRM task with a due date.
 
+For an email to one recipient from an open lead, the lead owner can optionally set a no-reply
+interval of 1–720 hours during compose and review. For an unassigned lead, the sender receives
+the reminder. The interval starts at provider acceptance. A newer accepted send with a configured
+interval replaces the pending reminder for the lead in that workspace.
+
+A matched human reply, a tracked bounce, a recipient opt-out or suppression, or lead conversion
+or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
+owner access, and email permission before creating one in-app notification. Each reminder points
+to the lead and contains no mailbox content. Resend sends a bounce event through the signed
+webhook. Gmail and Microsoft 365 have no bounce event in the current Corely integration.
+
 - **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
   `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,
   enable Resend Receiving for the mailbox address, use a tenant key with receiving access,

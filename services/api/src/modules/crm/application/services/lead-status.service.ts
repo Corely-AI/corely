@@ -13,6 +13,7 @@ import {
 } from "@corely/kernel";
 import type { LeadStatus, UpdateLeadStatus } from "@corely/contracts";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import { CrmNoReplyReminderService } from "./crm-no-reply-reminder.service";
 import { LEAD_REPO_PORT, type LeadRepoPort } from "../ports/lead-repository.port";
 
 @Injectable()
@@ -22,7 +23,8 @@ export class LeadStatusService {
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly reminders: CrmNoReplyReminderService
   ) {}
 
   async manual(ctx: UseCaseContext, id: string, input: UpdateLeadStatus) {
@@ -62,6 +64,9 @@ export class LeadStatusService {
   ) {
     if (!(await this.leads.changeStatus(ctx.tenantId, id, from, to, at, tx, reason))) {
       return false;
+    }
+    if (to === "DISQUALIFIED" || to === "CONVERTED") {
+      await this.reminders.cancel(ctx.tenantId, { reason: "LEAD_CLOSED", leadId: id }, tx);
     }
     const payload = {
       leadId: id,

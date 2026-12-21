@@ -3421,6 +3421,10 @@
   },
   "crm": {
     "outreach": {
+      "reminderHours": "Remind me after (hours)",
+      "reminderHelp": "Optional. Receive an in-app reminder if this lead has not replied.",
+      "reminderReview_one": "Notify me after {{count}} hour without a reply.",
+      "reminderReview_other": "Notify me after {{count}} hours without a reply.",
       "sentBy": "Sent by {{name}}",
       "reply": "Reply",
       "replyUnavailable": "This reply is unavailable. Check your access to the original mailbox.",
