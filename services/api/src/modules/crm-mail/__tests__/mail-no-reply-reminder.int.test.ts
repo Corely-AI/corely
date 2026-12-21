@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CrmNoReplyReminderEvent } from "@corely/contracts";
+import { GoogleGmailClient } from "@corely/integrations-google-gmail";
+import { MicrosoftGraphMailClient } from "@corely/integrations-microsoft-graph-mail";
 import {
   createImportTestContext,
   type ImportTestContext,
@@ -30,9 +32,15 @@ describe("CRM no-reply reminders", () => {
   afterAll(async () => {
     await t?.close();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
-  async function fixture(label: string, provider: "resend" | "google_gmail" = "resend") {
+  async function fixture(
+    label: string,
+    provider: "resend" | "google_gmail" | "microsoft_graph_mail" = "resend"
+  ) {
     const owner = await createMailboxFixture(t, label, provider);
     const email = label + "@contact.example.test";
     const lead = (
@@ -54,7 +62,11 @@ describe("CRM no-reply reminders", () => {
     const providerId = label + "-outbound";
     const send = vi
       .spyOn(t.module.get<EmailSendPort>(CRM_EMAIL_SEND_PORT), "send")
-      .mockResolvedValue({ providerMessageId: providerId, providerThreadId: label + "-thread" });
+      .mockResolvedValue(
+        provider === "microsoft_graph_mail"
+          ? {}
+          : { providerMessageId: providerId, providerThreadId: label + "-thread" }
+      );
     const data = {
       to: [email],
       target: { type: "lead", id: lead.id },
@@ -191,6 +203,180 @@ describe("CRM no-reply reminders", () => {
     });
     expect(send).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["google_gmail", "microsoft_graph_mail"] as const)(
+    "cancels the reminder for a matched %s delivery failure",
+    async (provider) => {
+      const {
+        owner,
+        email,
+        lead,
+        acceptedAt,
+        clock,
+        providerId,
+        send,
+        path,
+        data,
+        reminder,
+        deliver,
+        notifications,
+      } = await fixture(provider.replaceAll("_", "-") + "-bounce", provider);
+      await t.api
+        .post(path + "/send")
+        .set(owner.auth)
+        .send(data)
+        .expect(201);
+      const pending = await reminder();
+      expect(pending?.status).toBe("PENDING");
+      const receipt = send.mock.calls[0][0].headers?.["x-corely-outreach"];
+      const timelinePath = "/crm/timeline/lead/" + lead.id;
+      const before = (await t.api.get(timelinePath).set(owner.auth).expect(200)).body.items[0];
+      expect(before.status).toBe("SENT");
+
+      const receivedAt = new Date(acceptedAt.getTime() + 2000);
+      clock.mockReturnValue(receivedAt);
+      const messageId = "<original@example.test>";
+      const reportType = 'multipart/report; report-type=delivery-status; boundary="report"';
+      const gmail = provider === "google_gmail";
+      const client = gmail ? new GoogleGmailClient() : new MicrosoftGraphMailClient();
+      vi.spyOn(
+        t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT),
+        "syncMailbox"
+      ).mockImplementation(() => client.syncMailbox({ accessToken: "synthetic-token" }));
+
+      let action = "delayed";
+      let recipient = email;
+      let originalMessageId = messageId;
+      const mime = () =>
+        [
+          "MIME-Version: 1.0",
+          "Content-Type: " + reportType,
+          "",
+          "--report",
+          "Content-Type: text/plain",
+          "",
+          "Synthetic private diagnostic",
+          "--report",
+          "Content-Type: message/delivery-status",
+          "",
+          "Reporting-MTA: dns; mail.example.test",
+          ...(gmail ? ["X-Original-Message-ID: " + originalMessageId] : []),
+          "",
+          "Final-Recipient: rfc822; " + recipient,
+          "Action: " + action,
+          "Status: " + (action === "delayed" ? "4.2.0" : "5.1.1"),
+          ...(!gmail
+            ? [
+                "--report",
+                "Content-Type: text/rfc822-headers",
+                "Content-Transfer-Encoding: quoted-printable",
+                "",
+                "Message-ID: " + originalMessageId.replace("@", "=40"),
+                "",
+              ]
+            : []),
+          "--report--",
+        ].join("\r\n");
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (request: string) => {
+          const { pathname, searchParams } = new URL(request);
+          if (pathname === "/gmail/v1/users/me/messages") {
+            if (searchParams.has("q")) {
+              expect(searchParams.get("labelIds")).toBe("SENT");
+              expect(searchParams.get("q")).toBe("rfc822msgid:" + originalMessageId);
+              return Response.json({ messages: [{ id: providerId }] });
+            }
+            return Response.json({ messages: [{ id: "report", threadId: "different-thread" }] });
+          }
+          if (pathname.endsWith("/" + providerId)) {
+            return Response.json({
+              id: providerId,
+              payload: { headers: [{ name: "Message-ID", value: messageId }] },
+            });
+          }
+          if (pathname.endsWith("/report") && searchParams.get("format") === "raw") {
+            return Response.json({ id: "report", raw: Buffer.from(mime()).toString("base64url") });
+          }
+          if (pathname.endsWith("/report")) {
+            return Response.json({
+              id: "report",
+              threadId: "different-thread",
+              internalDate: String(receivedAt.getTime()),
+              payload: { headers: [{ name: "Content-Type", value: reportType }] },
+            });
+          }
+          if (pathname.endsWith("/messages/delta")) {
+            return Response.json({
+              value: [
+                {
+                  id: "report",
+                  receivedDateTime: receivedAt.toISOString(),
+                  from: { emailAddress: { address: "postmaster@example.test" } },
+                },
+              ],
+            });
+          }
+          if (pathname.endsWith("/report/$value")) {
+            return new Response(mime());
+          }
+          if (pathname.endsWith("/sentitems/messages")) {
+            expect(searchParams.get("$filter")).toBe(
+              "internetMessageId eq '" + originalMessageId + "'"
+            );
+            return Response.json({
+              value: [
+                {
+                  id: "sent-item",
+                  internetMessageId: messageId,
+                  internetMessageHeaders: [{ name: "X-Corely-Outreach", value: receipt }],
+                },
+              ],
+            });
+          }
+          throw new Error("Unexpected synthetic provider request");
+        })
+      );
+
+      const sync = async () => {
+        const response = await t.api
+          .post(path + "/sync")
+          .set(owner.auth)
+          .send({});
+        expect(response.status, JSON.stringify(response.body)).toBe(201);
+      };
+      await sync();
+      expect((await reminder())?.status).toBe("PENDING");
+      action = "failed";
+      recipient = "unrelated@example.test";
+      await sync();
+      expect((await reminder())?.status).toBe("PENDING");
+      recipient = email.toUpperCase();
+      originalMessageId = "<unrelated@example.test>";
+      await sync();
+      expect((await reminder())?.status).toBe("PENDING");
+      originalMessageId = messageId;
+      await sync();
+      await sync();
+      expect(await reminder()).toMatchObject({ status: "CANCELED", cancelReason: "BOUNCE" });
+      const timeline = (await t.api.get(timelinePath).set(owner.auth).expect(200)).body.items;
+      expect(timeline).toHaveLength(1);
+      expect(timeline[0]).toMatchObject({ id: before.id, status: "FAILED" });
+      expect(JSON.stringify(timeline)).not.toContain("Synthetic private diagnostic");
+      expect(
+        (
+          await t.api
+            .get("/crm/leads/" + lead.id)
+            .set(owner.auth)
+            .expect(200)
+        ).body.status
+      ).toBe("CONTACTED");
+      clock.mockReturnValue(pending!.dueAt);
+      await deliver(pending!.messageId);
+      expect(await notifications()).toBe(0);
+      expect(send).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it.each(["reply", "bounce", "unsubscribe", "disqualify", "convert"] as const)(
     "cancels a pending reminder on %s and a stale job stays silent",

@@ -289,6 +289,7 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     expectedSyncVersion?: number;
     cursor?: string | null;
     preserveCheckpoint?: boolean;
+    onBounce?: (originalId: string, receivedAt: Date, tx: TransactionContext) => Promise<void>;
     onReply?: (
       originalId: string,
       reply: { id: string; mailboxId: string; receivedAt: string },
@@ -407,7 +408,28 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
           },
         });
 
-        if (
+        if (input.onBounce && message.deliveryFailure && row.receivedAt) {
+          const failure = message.deliveryFailure;
+          const original = await tx.crmMailMessage.findFirst({
+            where: {
+              tenantId: input.tenantId,
+              workspaceId: input.workspaceId,
+              mailboxId: input.mailboxId,
+              externalMessageId: failure.originalExternalId,
+              direction: "OUTBOUND",
+            },
+          });
+          if (original) {
+            const { id, to, cc, bcc } = this.toMessageDto(original);
+            if (
+              [...to, ...cc, ...bcc].some(({ email }) =>
+                failure.recipients.includes(email.toLowerCase())
+              )
+            ) {
+              await input.onBounce(id, row.receivedAt, transaction);
+            }
+          }
+        } else if (
           input.onReply &&
           message.replyKind === "human" &&
           row.direction === "INBOUND" &&

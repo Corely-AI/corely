@@ -10,6 +10,8 @@
   notification for the owner. A newer scheduled send replaces the pending reminder in that
   workspace. The reminder is canceled on a matched human reply, tracked bounce, opt-out or
   suppression, or lead closure.
+- Gmail and Microsoft 365 handle matched non-delivery reports during approved mailbox sync,
+  updating the existing outreach activity and canceling its pending reminder.
 
 ## Verification
 
@@ -29,4 +31,7 @@
 - The reminder fixture checked the optional interval, range validation, reviewed value,
   Escape dismissal, and narrow layout. The PostgreSQL suite covers the deadline, duplicate
   jobs, interval replacement and the cancellation paths.
+- The reminder integration suite runs synthetic Gmail and Graph responses through the provider
+  clients and mailbox sync. It covers failed and delayed reports, wrong recipients, unrelated
+  outbound identifiers, duplicate reports, and silent reminder jobs after a bounce.
 - See the draft pull request for the test results and outstanding live-provider checks.

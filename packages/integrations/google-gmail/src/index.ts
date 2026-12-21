@@ -2,6 +2,8 @@ import {
   type EmailSyncResult,
   IntegrationsHttpClient,
   humanReplyReference,
+  isDeliveryReport,
+  readDeliveryFailure,
   type NormalizedEmailAddress,
   type NormalizedEmailMessage,
 } from "@corely/integrations-core";
@@ -40,6 +42,7 @@ interface GmailMessageResponse {
   threadId?: string;
   snippet?: string;
   internalDate?: string;
+  raw?: string;
   payload?: {
     headers?: GmailHeader[];
     body?: {
@@ -99,7 +102,10 @@ export class GoogleGmailClient {
       },
     });
 
-    return { providerMessageId: response.id, providerThreadId: response.threadId };
+    return {
+      providerMessageId: response.id,
+      ...(response.threadId !== undefined ? { providerThreadId: response.threadId } : {}),
+    };
   }
 
   async syncMailbox(input: GmailSyncInput): Promise<EmailSyncResult> {
@@ -119,7 +125,7 @@ export class GoogleGmailClient {
     const messages = await Promise.all(
       (list.messages ?? []).map(async (messageRef: { id: string; threadId: string }) => {
         const message = await this.client.request<GmailMessageResponse>({
-          path: `/gmail/v1/users/me/messages/${messageRef.id}`,
+          path: `/gmail/v1/users/me/messages/${encodeURIComponent(messageRef.id)}`,
           method: "GET",
           headers: {
             Authorization: `Bearer ${input.accessToken}`,
@@ -130,7 +136,17 @@ export class GoogleGmailClient {
             metadataHeaders: GMAIL_METADATA_HEADERS,
           },
         });
-        return this.normalizeMessage(message);
+        const normalized = this.normalizeMessage(message);
+        const contentType = message.payload?.headers?.find(
+          ({ name }) => name.toLowerCase() === "content-type"
+        )?.value;
+        if (isDeliveryReport(contentType)) {
+          const failure = await this.deliveryFailure(input.accessToken, message.id);
+          if (failure) {
+            normalized.deliveryFailure = failure;
+          }
+        }
+        return normalized;
       })
     );
 
@@ -138,6 +154,42 @@ export class GoogleGmailClient {
       messages,
       cursor: list.nextPageToken ?? list.historyId ?? null,
     };
+  }
+
+  private async deliveryFailure(accessToken: string, id: string) {
+    const headers = { Authorization: `Bearer ${accessToken}` };
+    const message = await this.client.request<GmailMessageResponse>({
+      path: `/gmail/v1/users/me/messages/${encodeURIComponent(id)}`,
+      headers,
+      query: { format: "raw" },
+    });
+    const failure = message.raw
+      ? readDeliveryFailure(Buffer.from(message.raw, "base64url").toString("utf8"))
+      : undefined;
+    if (!failure) {
+      return undefined;
+    }
+
+    const sent = await this.client.request<GmailListResponse>({
+      path: "/gmail/v1/users/me/messages",
+      headers,
+      query: { labelIds: "SENT", q: `rfc822msgid:${failure.messageId}`, maxResults: 2 },
+    });
+    const matches = sent.messages ?? [];
+    if (matches.length !== 1 || sent.nextPageToken) {
+      return undefined;
+    }
+    const original = await this.client.request<GmailMessageResponse>({
+      path: `/gmail/v1/users/me/messages/${encodeURIComponent(matches[0].id)}`,
+      headers,
+      query: { format: "metadata", metadataHeaders: "Message-ID" },
+    });
+    const originalId = original.payload?.headers?.find(
+      ({ name }) => name.toLowerCase() === "message-id"
+    )?.value;
+    return originalId?.trim() === failure.messageId
+      ? { originalExternalId: matches[0].id, recipients: failure.recipients }
+      : undefined;
   }
 
   private encodeRawMessage(input: GmailSendInput): string {
@@ -178,10 +230,11 @@ export class GoogleGmailClient {
     const headers = new Map(
       (message.payload?.headers ?? []).map((header) => [header.name.toLowerCase(), header.value])
     );
+    const internetMessageId = headers.get("message-id");
 
     return {
       externalId: message.id,
-      internetMessageId: headers.get("message-id"),
+      ...(internetMessageId ? { internetMessageId } : {}),
       replyKind: humanReplyReference(headers) ? "human" : "automated",
       threadId: message.threadId ?? null,
       from: this.parseSingleAddress(headers.get("from")),

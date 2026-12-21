@@ -32,7 +32,7 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     @Inject(CRM_EMAIL_INBOX_PORT) private readonly inbox: EmailInboxPort,
     @Inject(MailboxPolicyService) private readonly policy: Pick<MailboxPolicyService, "assert">,
     @Inject(CrmMailboxOutreachService)
-    private readonly outreach: Pick<CrmMailboxOutreachService, "recordReply">
+    private readonly outreach: Pick<CrmMailboxOutreachService, "recordReply" | "recordBounce">
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -77,6 +77,7 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
           return date && Date.parse(date) >= since;
         })
       : sync.messages;
+    const tracksOutcomes = ["google_gmail", "microsoft_graph_mail"].includes(mailbox.providerKind);
     const persisted = await this.repository.upsertSyncedMessages({
       tenantId: ctx.tenantId!,
       workspaceId: mailbox.workspaceId,
@@ -85,7 +86,17 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
       expectedCursor,
       expectedSyncVersion,
       cursor: sync.cursor ?? null,
-      onReply: ["google_gmail", "microsoft_graph_mail"].includes(mailbox.providerKind)
+      onBounce: tracksOutcomes
+        ? (originalId, receivedAt, tx) =>
+            this.outreach.recordBounce(
+              { tenantId: mailbox.tenantId, workspaceId: mailbox.workspaceId },
+              mailbox.id,
+              originalId,
+              receivedAt,
+              tx
+            )
+        : undefined,
+      onReply: tracksOutcomes
         ? (originalId, reply, tx) => this.outreach.recordReply(ctx, originalId, reply, tx)
         : undefined,
     });

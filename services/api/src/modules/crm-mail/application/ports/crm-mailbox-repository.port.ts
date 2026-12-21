@@ -95,6 +95,7 @@ export interface CrmMailboxRepositoryPort {
     expectedSyncVersion?: number;
     cursor?: string | null;
     preserveCheckpoint?: boolean;
+    onBounce?: (originalId: string, receivedAt: Date, tx: TransactionContext) => Promise<void>;
     onReply?: (
       originalId: string,
       reply: { id: string; mailboxId: string; receivedAt: string },

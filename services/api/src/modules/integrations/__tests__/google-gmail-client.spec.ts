@@ -53,6 +53,13 @@ describe("GoogleGmailClient.syncMailbox", () => {
       "Bcc",
       "Subject",
       "Date",
+      "In-Reply-To",
+      "Message-ID",
+      "Auto-Submitted",
+      "Precedence",
+      "List-Id",
+      "Return-Path",
+      "Content-Type",
     ]);
     expect(result.messages[0]).toMatchObject({
       externalId: "msg-1",

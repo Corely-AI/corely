@@ -251,21 +251,53 @@ export class CrmMailboxOutreachService {
     at: Date,
     tx: TransactionContext
   ) {
-    const externalMessageId = deliveryReference(scope.workspaceId, providerMessageId);
+    await this.updateDelivery(
+      scope,
+      RESEND_OUTREACH,
+      deliveryReference(scope.workspaceId, providerMessageId),
+      next,
+      at,
+      tx
+    );
+  }
+
+  async recordBounce(
+    scope: { tenantId: string; workspaceId: string },
+    mailboxId: string,
+    originalId: string,
+    at: Date,
+    tx: TransactionContext
+  ) {
+    await this.updateDelivery(scope, MAILBOX_OUTREACH, originalId, "FAILED", at, tx, mailboxId);
+  }
+
+  private async updateDelivery(
+    scope: { tenantId: string; workspaceId: string },
+    providerKey: string,
+    externalMessageId: string,
+    next: "DELIVERED" | "FAILED",
+    at: Date,
+    tx: TransactionContext,
+    mailboxId?: string
+  ) {
     const activity = await this.activities.findCommunicationByExternalMessageId(
       scope.tenantId,
-      RESEND_OUTREACH,
+      providerKey,
       externalMessageId,
       tx
     );
-    if (!activity || activity.metadata?.crmOutreachWorkspaceId !== scope.workspaceId) {
+    if (
+      !activity ||
+      activity.metadata?.crmOutreachWorkspaceId !== scope.workspaceId ||
+      (mailboxId && activity.metadata?.crmOutreachMailboxId !== mailboxId)
+    ) {
       return;
     }
     await this.app.processCommunicationWebhook
       .execute(
         {
           tenantId: scope.tenantId,
-          providerKey: RESEND_OUTREACH,
+          providerKey,
           channelKey: "email",
           externalMessageId,
           eventType: next === "DELIVERED" ? "email.delivered" : "email.bounced",

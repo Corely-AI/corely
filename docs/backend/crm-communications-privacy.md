@@ -149,8 +149,10 @@ interval replaces the pending reminder for the lead in that workspace.
 A matched human reply, a tracked bounce, a recipient opt-out or suppression, or lead conversion
 or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
 owner access, and email permission before creating one in-app notification. Each reminder points
-to the lead and contains no mailbox content. Resend sends a bounce event through the signed
-webhook. Gmail and Microsoft 365 have no bounce event in the current Corely integration.
+to the lead and contains no mailbox content. Resend reports bounces through the signed webhook.
+Gmail and Microsoft 365 detect structured non-delivery reports during approved mailbox sync.
+For a bounce to prevent a pending notification, the event or mailbox sync must reach Corely
+before the reminder fires.
 
 - **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
   `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,
@@ -164,14 +166,22 @@ webhook. Gmail and Microsoft 365 have no bounce event in the current Corely inte
 - **Gmail:** An approved Gmail read connection and mailbox sync are needed for reply detection.
   A reply needs the original Gmail thread, a reply header, and the original recipient as sender.
   Ambiguous threads and messages marked as automated are skipped. A qualifying reply advances
-  a Contacted lead to Connected. Delivery remains at Accepted unless the provider supplies a
-  delivery signal used by Corely.
+  a Contacted lead to Connected. For a bounce, Corely reads the delivery report and uses the
+  original Internet Message-ID to find the sent Gmail message in the same mailbox.
+  See [Gmail message search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list).
 - **Microsoft 365:** An approved Graph read connection and mailbox sync are needed for reply
   detection. Corely checks the reply header against the last 100 Sent Items, using the
   correlation header added to Corely-originated outreach. Existing sync checkpoints that
-  predate reply tracking may need a fresh synchronization. Delivery remains at Accepted.
+  predate reply tracking may need a fresh synchronization. For a bounce, Corely reads the MIME
+  report and looks up the original Internet Message-ID directly in Sent Items. The sent message
+  must contain the Corely outreach correlation header.
   See [Graph message headers](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
-  and [the Graph reply endpoint](https://learn.microsoft.com/en-us/graph/api/message-reply?view=graph-rest-1.0).
+  and [Graph MIME retrieval](https://learn.microsoft.com/en-us/graph/api/message-get).
+
+Gmail and Microsoft 365 mark the original outreach activity Failed when the report identifies
+the same outbound message and a failed recipient. Delay notices, ambiguous reports and reports
+without a usable message or recipient identifier leave the current state intact. The raw report
+and diagnostic text stay out of CRM activity history and reminder notifications.
 
 ## Review and durable send
 

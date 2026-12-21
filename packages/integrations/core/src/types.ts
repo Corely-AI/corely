@@ -57,6 +57,7 @@ export interface NormalizedEmailMessage {
   threadId?: string | null;
   replyKind?: "human" | "automated";
   replyToExternalId?: string;
+  deliveryFailure?: { originalExternalId: string; recipients: string[] };
   internetMessageId?: string;
   replyAddresses?: string[];
   from?: NormalizedEmailAddress | null;
