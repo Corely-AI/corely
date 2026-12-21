@@ -49,6 +49,22 @@ CRM quick-create uses `POST /customers` and returns the Party ID to the deal for
 deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
 their writes. Their callers retain the original key while retrying the same submission.
 
+## Bulk actions in People
+
+Select active people across searches. The header checkbox toggles only loaded active rows.
+Review the selected names before confirming. **Clear selection** also clears hidden selections.
+
+- **Add to segment** appends the single tag used by an existing segment. For a new segment,
+  its name becomes the tag. Anyone who already has that tag also matches. Segments with
+  other conditions remain filter-driven. This action requires People management in addition
+  to segment management. It preserves other tags and email permissions.
+- **Create leads** uses the entered title prefix and each person's name. It creates a new
+  linked inquiry even for a person with previous inquiries. No messages are sent.
+
+Both actions keep the selection for the next step. Each person is saved separately.
+Retry failed rows from the same dialog to reuse their request keys. Closing the dialog
+and starting again is a new operation. Completed writes remain saved.
+
 ## Open leads and sales history
 
 A person is a shared identity. A lead tracks a specific inquiry. Use **New lead** on a person

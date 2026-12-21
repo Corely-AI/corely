@@ -4308,6 +4308,26 @@
       "saveFailed": "Không thể lưu quy trình.",
       "help": "Đặt tên quy trình và sắp xếp các giai đoạn đang mở. Các giai đoạn đã đóng được quản lý tự động."
     },
+    "bulk": {
+      "all": "Chọn tất cả người đã tải",
+      "select": "Chọn {{name}}",
+      "selected": "Đã chọn {{count}}",
+      "segment": "Thêm vào phân khúc",
+      "leads": "Tạo khách hàng tiềm năng",
+      "clear": "Bỏ chọn",
+      "tagHelp": "Chỉ áp dụng cho phân khúc lọc theo một thẻ. Các bộ lọc khác và quyền gửi email không thay đổi.",
+      "leadHelp": "Tạo một cơ hội tiếp cận mới cho mỗi người, kể cả người đã có cơ hội. Tên người đó sẽ được thêm vào cuối tiêu đề.",
+      "destination": "Phân khúc",
+      "new": "Phân khúc mới",
+      "name": "Tên phân khúc và thẻ",
+      "prefix": "Tiền tố tiêu đề",
+      "tagHint": "Dùng một thẻ không có dấu phẩy. Những người đã có thẻ này cũng thuộc phân khúc.",
+      "done": "Đã xử lý {{count}}",
+      "failed": "Thất bại {{count}}. Chỉ thử lại những người bị lỗi.",
+      "added": "Số người đã xử lý {{count}}",
+      "created": "Đã tạo {{count}} khách hàng tiềm năng",
+      "segmentError": "Không thể tạo phân khúc. Kiểm tra tên hoặc chọn phân khúc có sẵn."
+    },
     "inquiry": {
       "person": "Cá nhân",
       "unlink": "Bỏ liên kết",

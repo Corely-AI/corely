@@ -1,6 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   AddCrmSuppressionSchema,
+  AddSegmentPersonSchema,
+  SegmentAssignmentCursorSchema,
+  segmentAssignmentTag,
   CreateCrmSegmentSchema,
   ListCrmSuppressionsSchema,
   RemoveCrmSuppressionSchema,
@@ -25,7 +28,12 @@ import {
   type TransactionalIdempotencyPort,
   type UseCaseContext,
 } from "@corely/kernel";
-import { PARTY_QUERY_PORT, type PartyQueryPort } from "../../../party/public";
+import {
+  PERSON_TAG_PORT,
+  type PersonTagPort,
+  PARTY_QUERY_PORT,
+  type PartyQueryPort,
+} from "../../../party/public";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
 import {
   CRM_EMAIL_PERMISSION_REPOSITORY,
@@ -73,6 +81,7 @@ export class CrmAudienceService {
   constructor(
     private readonly access: CrmJobAccessService,
     private readonly filters: CrmContactFilterService,
+    @Inject(PERSON_TAG_PORT) private readonly personTags: PersonTagPort,
     @Inject(PARTY_QUERY_PORT) private readonly parties: PartyQueryPort,
     @Inject(CRM_EMAIL_PERMISSION_REPOSITORY)
     private readonly permissions: CrmEmailPermissionRepositoryPort,
@@ -319,6 +328,20 @@ export class CrmAudienceService {
     };
   }
 
+  async assignmentOptions(ctx: UseCaseContext, cursor: unknown) {
+    const actor = await this.access.assert(ctx, READ_CONTACTS);
+    const rows = await this.segments.list(actor, {
+      after: SegmentAssignmentCursorSchema.parse(cursor),
+    });
+    return {
+      items: rows.slice(0, 200).flatMap(({ id, name, filter }) => {
+        const tag = segmentAssignmentTag(filter);
+        return tag ? [{ id, name, tag }] : [];
+      }),
+      nextCursor: rows.length > 200 ? rows[199].name : null,
+    };
+  }
+
   async listSegments(ctx: UseCaseContext) {
     const actor = await this.access.assert(ctx, READ_CONTACTS);
     const segments = await this.segments.list(actor);
@@ -335,6 +358,45 @@ export class CrmAudienceService {
     }
     const { summary } = await this.filters.audience(actor, segment.filter);
     return { ...(await this.segmentView(actor, segment)), count: summary.total, audience: summary };
+  }
+
+  async addPerson(ctx: UseCaseContext, id: string, raw: unknown) {
+    const { personId, idempotencyKey } = AddSegmentPersonSchema.parse(raw);
+    const required = [...MANAGE_SEGMENTS, "party.customers.manage"];
+    const actor = await this.access.assert(ctx, required);
+    return this.commands.runTransactional(
+      JSON.stringify([
+        "crm.segment.addPerson",
+        actor.tenantId,
+        actor.workspaceId,
+        actor.userId,
+        idempotencyKey,
+      ]),
+      async (tx) => {
+        await this.access.assert(ctx, required, tx);
+        const segment = await this.segments.findById(actor, id, tx);
+        if (!segment) {
+          throw new NotFoundError("Segment not found");
+        }
+        const tag = segmentAssignmentTag(segment.filter);
+        if (!tag) {
+          throw new ConflictError("Only a single tag filter can be assigned directly");
+        }
+        const added = await this.personTags.appendPersonTag(actor.tenantId, personId, tag, tx);
+        if (added) {
+          await this.record(
+            actor,
+            actor.userId,
+            "crm.segment.person_added",
+            { type: "crm.segment", id },
+            { personId },
+            tx
+          );
+        }
+        return { added };
+      },
+      stableDigest({ id, personId })
+    );
   }
 
   async createSegment(ctx: UseCaseContext, raw: unknown) {

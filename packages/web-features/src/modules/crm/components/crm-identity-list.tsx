@@ -1,3 +1,4 @@
+import { PeopleActions } from "./people-actions";
 import { CrmFieldsDialog } from "./crm-fields-dialog";
 import { CrmExportDialog } from "./crm-export-dialog";
 import { useState } from "react";
@@ -19,7 +20,7 @@ import {
   TableLoadingSkeleton,
 } from "@corely/ui";
 import { CrudListPageLayout, CrudRowActions } from "@corely/web-shared/shared/crud";
-import type { PartyKind } from "@corely/contracts";
+import type { PartyKind, PartyDto } from "@corely/contracts";
 import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { useCrmAudience } from "../hooks/use-crm-audience";
@@ -33,6 +34,11 @@ import { CrmContactFilterBar } from "./crm-contact-filter-bar";
 import { CrmSaveSegmentDialog } from "./crm-save-segment-dialog";
 
 export function CrmIdentityList({ kind }: { kind: PartyKind }) {
+  const { key } = useCrmAudience();
+  return <IdentityDirectory key={JSON.stringify(key(kind))} kind={kind} />;
+}
+
+function IdentityDirectory({ kind }: { kind: PartyKind }) {
   const { t, i18n } = useTranslation();
   const { key, canManage } = useCrmIdentityContext();
   const { canCreateSegment } = useCrmAudience();
@@ -65,6 +71,18 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
     meta: { persist: false },
   });
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const [selected, setSelected] = useState<PartyDto[]>([]);
+  const selectable = people && canCreateSegment;
+  const ids = new Set(selected.map((p) => p.id));
+  const active = items.filter((p) => !p.archivedAt && !p.mergedIntoPartyId);
+  const loaded = active.filter((p) => ids.has(p.id)).length;
+  function toggle(rows: PartyDto[], checked: boolean) {
+    const changed = new Set(rows.map((p) => p.id));
+    setSelected((previous) => [
+      ...previous.filter((p) => !changed.has(p.id)),
+      ...(checked ? rows : []),
+    ]);
+  }
   const total = query.data?.pages[0]?.total;
   const narrowed = !!q || includeArchived || (people && contactFilterIsNarrowed(draft));
   const action = canManage ? (
@@ -114,6 +132,9 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
         </>
       }
     >
+      {selectable && (
+        <PeopleActions selected={selected} clear={() => setSelected([])} canTag={canManage} />
+      )}
       {query.isError && !query.data ? (
         <div role="alert" className="p-5 space-y-3">
           <p>{t("common.error")}</p>
@@ -132,7 +153,21 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
           <caption className="sr-only">{t("crm.directory." + label)}</caption>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("crm.directory.name")}</TableHead>
+              <TableHead>
+                <div className="flex items-center gap-3">
+                  {selectable && (
+                    <Checkbox
+                      aria-label={t("crm.bulk.all")}
+                      disabled={!active.length}
+                      checked={
+                        loaded === 0 ? false : loaded === active.length ? true : "indeterminate"
+                      }
+                      onCheckedChange={(v) => toggle(active, v === true)}
+                    />
+                  )}
+                  {t("crm.directory.name")}
+                </div>
+              </TableHead>
               <TableHead className="hidden md:table-cell">{t("crm.directory.email")}</TableHead>
               <TableHead className="hidden lg:table-cell">{t("crm.directory.phone")}</TableHead>
               <TableHead className="text-right">{t("common.actions")}</TableHead>
@@ -145,12 +180,22 @@ export function CrmIdentityList({ kind }: { kind: PartyKind }) {
               items.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell className="max-w-56 break-words">
-                    <Link
-                      className="font-medium underline-offset-4 hover:underline focus-visible:outline-ring"
-                      to={base + "/" + item.id}
-                    >
-                      {item.displayName}
-                    </Link>
+                    <div className="flex items-center gap-3">
+                      {selectable && (
+                        <Checkbox
+                          aria-label={t("crm.bulk.select", { name: item.displayName })}
+                          disabled={!!item.archivedAt || !!item.mergedIntoPartyId}
+                          checked={ids.has(item.id)}
+                          onCheckedChange={(v) => toggle([item], v === true)}
+                        />
+                      )}
+                      <Link
+                        className="font-medium underline-offset-4 hover:underline focus-visible:outline-ring"
+                        to={base + "/" + item.id}
+                      >
+                        {item.displayName}
+                      </Link>
+                    </div>
                     {!item.archivedAt && (
                       <CrmFieldsDialog
                         target={{
