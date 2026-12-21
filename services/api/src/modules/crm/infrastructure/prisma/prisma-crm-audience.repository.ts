@@ -238,8 +238,10 @@ export class PrismaCrmSegmentRepository implements CrmSegmentRepositoryPort {
     return rows.map(toSegment);
   }
 
-  async findById(scope: CrmWorkspaceScope, id: string) {
-    const row = await this.prisma.crmSegment.findFirst({ where: { ...only(scope), id } });
+  async findById(scope: CrmWorkspaceScope, id: string, tx?: TransactionContext) {
+    const row = await getPrismaClient(this.prisma, tx).crmSegment.findFirst({
+      where: { ...only(scope), id },
+    });
     return row ? toSegment(row) : null;
   }
 

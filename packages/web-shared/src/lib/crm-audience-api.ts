@@ -5,6 +5,7 @@ import {
   CrmSuppressionPageSchema,
   CrmSuppressionSchema,
   type AddCrmSuppression,
+  type AddSegmentPerson,
   type CreateCrmSegment,
   type CrmSuppressionReason,
   type RemoveCrmSuppression,
@@ -25,6 +26,9 @@ export const crmAudienceApi = {
     return CrmEmailPermissionSchema.parse(
       await apiClient.put<unknown>(`/crm/identities/${encode(partyId)}/email-permission`, input)
     );
+  },
+  async addPerson(segmentId: string, input: AddSegmentPerson) {
+    return apiClient.post<{ added: boolean }>(`/crm/segments/${encode(segmentId)}/people`, input);
   },
   async segments() {
     return CrmSegmentListSchema.parse(await apiClient.get<unknown>("/crm/segments"));

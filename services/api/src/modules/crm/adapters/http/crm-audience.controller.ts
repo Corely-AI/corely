@@ -21,6 +21,17 @@ export class CrmSegmentsController {
     return this.audience.listSegments(buildUseCaseContext(req));
   }
 
+  @Post(":id/people")
+  @RequirePermission(
+    "crm.deals.read",
+    "crm.deals.manage",
+    "party.customers.read",
+    "party.customers.manage"
+  )
+  addPerson(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
+    return this.audience.addPerson(buildUseCaseContext(req), id, body);
+  }
+
   @Post()
   @RequirePermission("crm.deals.manage", "party.customers.read")
   create(@Body() body: unknown, @Req() req: Request) {

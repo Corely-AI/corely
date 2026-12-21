@@ -87,7 +87,11 @@ export interface CrmSuppressionRepositoryPort {
 
 export interface CrmSegmentRepositoryPort {
   list(scope: CrmWorkspaceScope): Promise<StoredCrmSegment[]>;
-  findById(scope: CrmWorkspaceScope, id: string): Promise<StoredCrmSegment | null>;
+  findById(
+    scope: CrmWorkspaceScope,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<StoredCrmSegment | null>;
   findByName(
     scope: CrmWorkspaceScope,
     name: string,

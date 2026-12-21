@@ -1,8 +1,9 @@
+import type { PersonTagPort } from "../../application/ports/person-tag.port";
 import type { PartyLifecycleWriter } from "../../application/use-cases/update-party-lifecycle-status.usecase";
 import { lockPartyWrite } from "./lock-party-write";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient, type PrismaTransactionClient } from "@corely/data";
-import { ConflictError, type TransactionContext } from "@corely/kernel";
+import { ConflictError, NotFoundError, type TransactionContext } from "@corely/kernel";
 import { PartyAggregate } from "../../domain/party.aggregate";
 import {
   PartyRepoPort,
@@ -118,8 +119,31 @@ const toAggregate = (row: PartyWithRelations): PartyAggregate => {
 };
 
 @Injectable()
-export class PrismaPartyRepoAdapter implements PartyRepoPort {
+export class PrismaPartyRepoAdapter implements PartyRepoPort, PersonTagPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  async appendPersonTag(tenantId: string, id: string, tag: string, tx: TransactionContext) {
+    const client = getPrismaClient(this.prisma, tx);
+    await lockPartyWrite(client, tenantId, id);
+    const person = await client.party.findFirst({
+      where: {
+        tenantId,
+        id,
+        kind: "INDIVIDUAL",
+        archivedAt: null,
+        roles: { some: { role: { in: ["CONTACT", "CUSTOMER"] } } },
+      },
+      select: { tags: true },
+    });
+    if (!person) {
+      throw new NotFoundError("Active person not found");
+    }
+    if (person.tags.includes(tag)) {
+      return false;
+    }
+    await client.party.updateMany({ where: { tenantId, id }, data: { tags: { push: tag } } });
+    return true;
+  }
 
   async createCustomer(
     tenantId: string,
