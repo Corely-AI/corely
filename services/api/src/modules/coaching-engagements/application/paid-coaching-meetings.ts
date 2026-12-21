@@ -61,8 +61,11 @@ export class PaidCoachingMeetings {
         const bookingId = checkout && bookingIds.get(checkout.bookingHoldId);
         const summary = toCoachingSessionDto(session);
         if (bookingId && summary.meetingLink) {
-          const { allowsServiceLink } = await this.meetings.linkForGuest({ ...scope, bookingId });
-          if (!allowsServiceLink) {
+          const allowsLegacyLink = await this.meetings.allowsLegacyLinkForStaff({
+            ...scope,
+            bookingId,
+          });
+          if (!allowsLegacyLink) {
             summary.meetingLink = null;
           }
         }

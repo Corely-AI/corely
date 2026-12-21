@@ -160,6 +160,11 @@ describe("appointment meeting setup", () => {
       googlePending: true,
       meeting: null,
     });
+    await expect(service.allowsLegacyLinkForStaff(scope)).resolves.toBe(true);
+    await expect(service.linkForGuest(scope)).resolves.toEqual({
+      link: null,
+      allowsServiceLink: false,
+    });
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: BOOKING_MEETING_RECONCILE }),
       expect.anything()
@@ -171,6 +176,7 @@ describe("appointment meeting setup", () => {
       googlePending: false,
       meeting: { provider: "google_meet" },
     });
+    await expect(service.allowsLegacyLinkForStaff(scope)).resolves.toBe(false);
     const originalLink = await service.linkForGuest(scope);
     booking.endAt = new Date("2030-01-03T11:00:00Z");
     await expect(service.linkForGuest(scope)).resolves.toEqual({

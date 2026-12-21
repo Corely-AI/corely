@@ -94,14 +94,15 @@ describe("private coaching appointment meeting", () => {
     holds.listAppointments.mockResolvedValue([
       mock({ id: "hold", booking: mock({ id: "booking" }) }),
     ]);
-    meetings.linkForGuest.mockResolvedValueOnce({ link: null, allowsServiceLink: true });
+    meetings.linkForGuest.mockResolvedValue({ link: null, allowsServiceLink: false });
+    meetings.allowsLegacyLinkForStaff.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     await expect(service.sessionSummaries(scope, [session])).resolves.toEqual([
       expect.objectContaining({ bookingId: "booking", meetingLink: legacy }),
     ]);
-    meetings.linkForGuest.mockResolvedValueOnce({ link: null, allowsServiceLink: false });
     await expect(service.sessionSummaries(scope, [session])).resolves.toEqual([
       expect.objectContaining({ bookingId: "booking", meetingLink: null }),
     ]);
+    expect(meetings.linkForGuest).not.toHaveBeenCalled();
   });
 
   it("releases a link only after confirmation and preparation, in either setup order", async () => {

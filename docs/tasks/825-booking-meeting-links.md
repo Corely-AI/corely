@@ -19,6 +19,7 @@
 - In the isolated Docker workspace, a customer started from the public booking link, used a verification link from the local inbox, completed sandbox payment and signed a synthetic agreement. The coach saved a manual link after confirmation. The customer saw preparation pending until submitting the questionnaire. A fresh browser with the verification link showed **Join online** at phone width, and an unverified receipt had no join action.
 - The local mail inbox and object storage emulator handled test deliveries and agreements. The fixture used a synthetic tax profile. Invoice PDF email reported a separate delivery error in the sandbox.
 - The assigned coach connected a Google account through the localhost-only Calendar client and created a real Meet on that same booking. The verified customer opened the Meet lobby from **Join online**. Rescheduling briefly hid the link during synchronization, then showed the new appointment time with the same Meet URL. The ready notice reached the test inbox. Cancellation completed Calendar cleanup through the background handler and removed the guest join action.
+- The legacy-link follow-up passed 12 focused tests. Docker-backed Chromium verified that both Coaching host views show the snapshot URL beside **Booking details** while Google Meet is pending and hide the legacy URL once Booking stores a replacement.
 
 ## UI evidence
 
@@ -30,5 +31,6 @@
 - [Verified phone receipt after rescheduling the real Google Meet, 390 × 844](825-assets/guest-sandbox-google-phone.png)
 - [Verified phone receipt after cancelling the real Google Meet, 390 × 844](825-assets/guest-sandbox-cancelled-phone.png)
 - [Coaching sessions navigation from Docker, 1280 × 900](825-assets/coach-sandbox-sessions-desktop.png)
+- [Coaching sessions with the legacy link while Meet is pending, 1280 × 900](825-assets/coach-legacy-link-pending.png)
 
 The examples use the English locale and a Europe/Berlin browser time zone. The production routes are `/booking/bookings/:id` and `/w/:workspaceSlug/coaching/:serviceId?receipt=:engagementId`.

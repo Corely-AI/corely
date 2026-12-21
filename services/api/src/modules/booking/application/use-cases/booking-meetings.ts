@@ -170,17 +170,31 @@ export class BookingMeetings {
 
   /** Called by the owning guest flow after participant identity and prerequisites are checked. */
   async linkForGuest(scope: BookingMeetingScope, tx?: TransactionContext) {
-    const [booking, record] = await Promise.all([
-      this.bookings.findById(scope.bookingId, scope.tenantId, tx),
-      this.store.get(scope, tx),
-    ]);
-    if (!booking || booking.workspaceId !== scope.workspaceId || !this.isOpen(booking)) {
+    const active = await this.getActiveMeeting(scope, tx);
+    if (!active) {
       return { link: null, allowsServiceLink: false };
     }
+    const { booking, record } = active;
     return {
       link: this.isStale(booking, record) ? null : (record.link ?? null),
       allowsServiceLink: !record.link && !record.google?.pending,
     };
+  }
+
+  /** Staff views retain the existing service link until the replacement is stored. */
+  async allowsLegacyLinkForStaff(scope: BookingMeetingScope) {
+    const active = await this.getActiveMeeting(scope);
+    return Boolean(active && !active.record.link);
+  }
+
+  private async getActiveMeeting(scope: BookingMeetingScope, tx?: TransactionContext) {
+    const [booking, record] = await Promise.all([
+      this.bookings.findById(scope.bookingId, scope.tenantId, tx),
+      this.store.get(scope, tx),
+    ]);
+    return booking?.workspaceId === scope.workspaceId && this.isOpen(booking)
+      ? { booking, record }
+      : null;
   }
 
   async synchronize(scope: BookingMeetingScope, retryWhilePending: boolean) {
