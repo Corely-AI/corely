@@ -49,6 +49,30 @@ CRM quick-create uses `POST /customers` and returns the Party ID to the deal for
 deal create requests accept a stable `X-Idempotency-Key`. Their scoped replay records commit with
 their writes. Their callers retain the original key while retrying the same submission.
 
+## Open leads and sales history
+
+A person is a shared identity. A lead tracks a specific inquiry. Use **New lead** on a person
+or company to preselect that record, or search by name in a lead. Selecting a person fills
+the new inquiry's contact fields. The name, email and phone on an existing inquiry retain
+the details captured at intake. Editing links never changes a person's employer or customer role.
+
+The form suggests matching individuals using email or phone. Review the match before selecting it.
+Creating a person inline saves the shared contact immediately, even if the inquiry is cancelled.
+Unlinked intake and older records without a title remain supported.
+
+- `POST /crm/leads` accepts optional `title`, `personId`, `companyId` and a UUID `idempotencyKey`.
+- `POST /crm/leads/:id/links` updates the title and any supplied links on an open lead.
+  Omitted links remain unchanged. Send null to clear a field, the current `linkVersion` and a UUID `idempotencyKey`. Refresh after a conflict.
+  Linking requires deal management and Party read access. Inline creation also requires Party management.
+- Conversion reuses saved links. Save changes before converting. An optional deal defaults
+  to the inquiry title. Converting without a deal still marks the lead converted.
+- `GET /crm/leads/history/:partyId` requires deal and Party read access. It returns linked leads,
+  historical conversions and deals for the identity and merged aliases. Profiles show this
+  history alongside the existing activity timeline.
+
+Apply the additive `20261221183000_crm_lead_links` migration before upgrading the API.
+Deploy the API before the web client. Existing conversion fields remain available.
+
 ## People and Companies
 
 People and Companies show individual and organization Party records with a customer or contact

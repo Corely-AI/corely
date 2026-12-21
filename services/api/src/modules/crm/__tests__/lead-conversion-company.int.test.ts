@@ -145,6 +145,60 @@ describe("Lead conversion company association", () => {
       .set(headers)
       .send({ title: "Contact is not a company", partyId: contact.id, companyId: contact.id })
       .expect(400);
+    const fields = { title: "Training", personId: contact.id, companyId: company.id };
+    const add = (body: object) => api.post("/crm/leads").set(headers).send(body);
+    await add({ ...fields, personId: company.id }).expect(400);
+    await add({ ...fields, companyId: foreignCompany.id }).expect(400);
+    for (const createDeal of [true, false]) {
+      const companyLead = (
+        await add({ companyId: company.id, companyName: "Canal Books" }).expect(201)
+      ).body.lead;
+      const path =
+        "/crm/leads/" +
+        companyLead.id +
+        (createDeal ? "/convert-with-deal" : "/convert-without-deal");
+      await api.post(path).set(headers).send({ createNewContact: true }).expect(400);
+      const result = (
+        await api
+          .post(path)
+          .set(headers)
+          .send({ existingCompanyId: company.id, createNewContact: false })
+          .expect(201)
+      ).body;
+      expect(result.contact.id).toBe(company.id);
+      expect(result.company.id).toBe(company.id);
+      if (createDeal) expect(result.deal.partyId).toBe(company.id);
+      else expect(result.deal).toBeNull();
+    }
+    const input = { ...fields, idempotencyKey: crypto.randomUUID() };
+    const linked = (await add(input).expect(201)).body.lead;
+    expect(linked).toMatchObject({ ...fields, status: "NEW", linkVersion: 0 });
+    expect((await add(input).expect(201)).body.lead.id).toBe(linked.id);
+    const update = (body: object) =>
+      api.post(`/crm/leads/${linked.id}/links`).set(headers).send(body);
+    const patch = {
+      title: "Training II",
+      linkVersion: 0,
+      idempotencyKey: crypto.randomUUID(),
+    };
+    await update(patch).expect(201);
+    await update(patch).expect(201);
+    await update({ ...patch, idempotencyKey: crypto.randomUUID() }).expect(409);
+    const postConversion = () => api.post(`/crm/leads/${linked.id}/convert`).set(headers);
+    await postConversion().send({ linkVersion: 0 }).expect(400);
+    const sale = (await postConversion().send({ linkVersion: 1 }).expect(201)).body.deal;
+    expect(sale).toMatchObject({
+      title: "Training II",
+      partyId: contact.id,
+      companyId: company.id,
+    });
+    await update({ ...patch, linkVersion: 2, idempotencyKey: crypto.randomUUID() }).expect(409);
+    for (const party of [contact, company]) {
+      const history = (await api.get(`/crm/leads/history/${party.id}`).set(headers).expect(200))
+        .body;
+      expect(history.leads[0]).toMatchObject({ id: linked.id, status: "CONVERTED" });
+      expect(history.deals[0].id).toBe(sale.id);
+    }
   });
 
   it("accepts the shared Deal company field and retains it through versioned table edits", async () => {

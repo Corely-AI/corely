@@ -10,9 +10,7 @@ import {
 import type { LeadDto } from "@corely/contracts";
 import { LEAD_REPO_PORT, type LeadRepoPort } from "../../ports/lead-repository.port";
 
-type ListLeadsInput = {
-  status?: string;
-};
+type ListLeadsInput = { canReadParty?: boolean; status?: string };
 
 type ListLeadsOutput = {
   items: LeadDto[];
@@ -34,6 +32,10 @@ export class ListLeadsUseCase extends BaseUseCase<ListLeadsInput, ListLeadsOutpu
     return ok({
       items: leads.map((lead) => ({
         id: lead.id,
+        title: lead.title,
+        personId: input.canReadParty ? lead.personId : null,
+        companyId: input.canReadParty ? lead.companyId : null,
+        linkVersion: lead.linkVersion,
         tenantId: lead.tenantId,
         source: lead.source,
         status: lead.status,

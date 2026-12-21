@@ -3,6 +3,7 @@ import { DealDtoSchema } from "./deal.types";
 import { PartyDtoSchema } from "./party.types";
 
 export const ConvertLeadInputSchema = z.object({
+  linkVersion: z.number().int().nonnegative().optional(),
   leadId: z.string(),
   createDeal: z.boolean().optional(),
   dealTitle: z.string().optional(), // Defaults to Lead's name + " Deal"

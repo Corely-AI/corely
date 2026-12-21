@@ -4,6 +4,10 @@ export type LeadSource = "WEB_FORM" | "MANUAL" | "IMPORT" | "REFERRAL" | "OTHER"
 type LeadProps = {
   id: string;
   tenantId: string;
+  title?: string | null;
+  personId?: string | null;
+  companyId?: string | null;
+  linkVersion?: number;
   source: LeadSource;
   status: LeadStatus;
   firstName: string | null;
@@ -24,6 +28,10 @@ type LeadProps = {
 export class LeadAggregate {
   id: string;
   tenantId: string;
+  title?: string | null;
+  personId?: string | null;
+  companyId?: string | null;
+  linkVersion?: number;
   source: LeadSource;
   status: LeadStatus;
   firstName: string | null;
@@ -41,6 +49,10 @@ export class LeadAggregate {
   updatedAt: Date;
 
   constructor(props: LeadProps) {
+    this.title = props.title ?? null;
+    this.personId = props.personId ?? null;
+    this.companyId = props.companyId ?? null;
+    this.linkVersion = props.linkVersion ?? 0;
     this.id = props.id;
     this.tenantId = props.tenantId;
     this.source = props.source;
@@ -63,6 +75,9 @@ export class LeadAggregate {
   static create(params: {
     id: string;
     tenantId: string;
+    title?: string | null;
+    personId?: string | null;
+    companyId?: string | null;
     source?: LeadSource;
     firstName?: string | null;
     lastName?: string | null;
@@ -75,6 +90,9 @@ export class LeadAggregate {
   }) {
     return new LeadAggregate({
       id: params.id,
+      title: params.title,
+      personId: params.personId,
+      companyId: params.companyId,
       tenantId: params.tenantId,
       source: params.source ?? "MANUAL",
       status: "NEW",

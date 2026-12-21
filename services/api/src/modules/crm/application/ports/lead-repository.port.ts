@@ -1,3 +1,4 @@
+import type { CrmSalesHistory } from "@corely/contracts";
 import type { LeadAggregate } from "../../domain/lead.aggregate";
 import type { TransactionContext } from "@corely/kernel";
 
@@ -7,6 +8,7 @@ export type ListLeadsFilters = {
 };
 
 export interface LeadRepoPort {
+  history(tenantId: string, ids: string[]): Promise<CrmSalesHistory>;
   create(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void>;
   update(tenantId: string, lead: LeadAggregate, tx?: TransactionContext): Promise<void>;
   findById(tenantId: string, id: string, tx?: TransactionContext): Promise<LeadAggregate | null>;

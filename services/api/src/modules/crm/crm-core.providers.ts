@@ -1,3 +1,4 @@
+import { LeadLinksService } from "./application/services/lead-links.service";
 import { CHANNEL_REGISTRY_QUERY } from "./application/ports/channel-registry-query.port";
 import { PrismaChannelRegistryQuery } from "./infrastructure/prisma/prisma-channel-registry-query.adapter";
 import { CRM_ACTIVITY_COMMAND_PROVIDERS } from "./crm-activity-command.providers";
@@ -218,27 +219,27 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   {
     provide: CreateLeadUseCase,
     useFactory: (
+      links: LeadLinksService,
       leadRepo: PrismaLeadRepoAdapter,
       clock: ClockPort,
       idGen: IdGeneratorPort,
-      idempotency: IdempotencyPort,
       audit: AuditPort,
       outbox: OutboxPort
     ) =>
       new CreateLeadUseCase({
+        links,
         leadRepo,
         clock,
         idGenerator: idGen,
         logger: new NestLoggerAdapter(),
-        idempotency,
         audit,
         outbox,
       }),
     inject: [
+      LeadLinksService,
       LEAD_REPO_PORT,
       CLOCK_PORT_TOKEN,
       ID_GENERATOR_TOKEN,
-      IDEMPOTENCY_PORT,
       AUDIT_PORT,
       OUTBOX_PORT,
     ],
@@ -277,6 +278,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       OUTBOX_PORT,
     ],
   },
+  LeadLinksService,
   ListLeadsUseCase,
   GetLeadUseCase,
   {

@@ -1,3 +1,4 @@
+import { CurrencyCodeSchema } from "../money/currency.schema";
 import { z } from "zod";
 import { DealDtoSchema } from "./deal.types";
 
@@ -7,7 +8,7 @@ export const UpdateDealInputSchema = z
     title: z.string().min(1).optional(),
     partyId: z.string().optional(),
     amountCents: z.number().int().optional(),
-    currency: z.string().optional(),
+    currency: CurrencyCodeSchema.optional(),
     expectedCloseDate: z.string().optional(),
     probability: z.number().int().min(0).max(100).optional(),
     ownerUserId: z.string().optional(),

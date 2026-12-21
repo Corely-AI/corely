@@ -12,9 +12,7 @@ import {
 import type { LeadDto } from "@corely/contracts";
 import { LEAD_REPO_PORT, type LeadRepoPort } from "../../ports/lead-repository.port";
 
-type GetLeadInput = {
-  id: string;
-};
+type GetLeadInput = { canReadParty?: boolean; id: string };
 
 @Injectable()
 @RequireTenant()
@@ -34,6 +32,10 @@ export class GetLeadUseCase extends BaseUseCase<GetLeadInput, LeadDto> {
 
     return ok({
       id: lead.id,
+      title: lead.title,
+      personId: input.canReadParty ? lead.personId : null,
+      companyId: input.canReadParty ? lead.companyId : null,
+      linkVersion: lead.linkVersion,
       tenantId: lead.tenantId,
       source: lead.source,
       status: lead.status,

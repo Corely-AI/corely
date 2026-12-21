@@ -42,6 +42,22 @@ describe("CRM authorized owner search (PostgreSQL)", () => {
         keys.map((key) => ({ key, effect: "ALLOW" }))
       );
   }
+  it("distinguishes repeat inquiries by title while retaining name search", async () => {
+    const owner = await t.org("crm-search-titles");
+    for (const title of ["Summer training", "Winter training"]) {
+      await t.api
+        .post("/crm/leads")
+        .set(owner.auth)
+        .send({ title, firstName: "Mira", lastName: "Chen" })
+        .expect(201);
+    }
+    expect((await search(owner.auth, "Summer", "LEADS")).items.map((row) => row.title)).toEqual([
+      "Summer training",
+    ]);
+    expect(
+      (await search(owner.auth, "Mira Chen", "LEADS")).items.map((row) => row.title).sort()
+    ).toEqual(["Summer training", "Winter training"]);
+  });
   it("ranks exact and prefix names across owners and matches approved contact fields", async () => {
     const owner = await t.org("crm-search-rank");
     const person = await identity(owner.auth, "Harbor");

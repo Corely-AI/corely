@@ -59,6 +59,7 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           input.createNewContact ?? false,
           input.dealTitle || null,
           input.assignToUserId ?? null,
+          ...(input.linkVersion ? [{ linkVersion: input.linkVersion }] : []),
           ...(input.createDeal === false ? [false] : []),
         ])
       )
@@ -75,17 +76,38 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
           throw new ValidationError("Lead already converted");
         }
 
+        if (input.linkVersion !== undefined && input.linkVersion !== lead.linkVersion) {
+          throw new ValidationError("Lead changed. Reload before converting.");
+        }
+        if (
+          (lead.personId &&
+            (input.createNewContact ||
+              (input.existingPartyId && input.existingPartyId !== lead.personId))) ||
+          (lead.companyId && input.existingCompanyId && input.existingCompanyId !== lead.companyId)
+        ) {
+          throw new ValidationError("Update the lead links before converting.");
+        }
+        const companyId = lead.companyId ?? input.existingCompanyId;
         if (input.existingPartyId && input.createNewContact) {
           throw new ValidationError("Choose an existing Party or create a new contact");
         }
+        if (
+          companyId &&
+          input.createNewContact &&
+          !lead.firstName?.trim() &&
+          !lead.lastName?.trim()
+        ) {
+          throw new ValidationError("Use the selected company or provide a person name");
+        }
         const linkedId =
           lead.convertedPartyId ??
+          lead.personId ??
           input.existingPartyId ??
-          (input.createNewContact ? undefined : input.existingCompanyId);
+          (input.createNewContact ? undefined : companyId);
         let contact;
         let company = null;
-        if (input.existingCompanyId) {
-          company = await this.getParty(tenantId, input.existingCompanyId, transaction);
+        if (companyId) {
+          company = await this.getParty(tenantId, companyId, transaction);
           if (company.kind !== "ORGANIZATION") {
             throw new ValidationError("Select an organization for the company");
           }
@@ -133,7 +155,8 @@ export class ConvertLeadUseCase extends BaseUseCase<Conversion, ConvertLeadOutpu
         if (input.createDeal !== false) {
           const createdDeal = await this.deps.createDeal.execute(
             {
-              title: input.dealTitle || `${lead.companyName || contact.displayName} Deal`,
+              title:
+                input.dealTitle || lead.title || `${lead.companyName || contact.displayName} Deal`,
               partyId: contact.id,
               companyId: company?.id,
               currency: "EUR",
