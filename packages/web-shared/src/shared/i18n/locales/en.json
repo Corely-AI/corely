@@ -9012,6 +9012,7 @@
       "contact-info": "Contact Info"
     },
     "crm-lead-board": {
+      "statusChanged": "The lead status changed. Review its current status before moving it again.",
       "label": "Lead board",
       "showClosed": "Show closed leads",
       "empty": "No leads in this status",

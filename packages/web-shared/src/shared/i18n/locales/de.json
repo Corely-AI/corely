@@ -8959,6 +8959,7 @@
       "contact-info": "Kontaktinformationen"
     },
     "crm-lead-board": {
+      "statusChanged": "Der Lead-Status wurde geändert. Prüfen Sie den aktuellen Status, bevor Sie den Lead erneut verschieben.",
       "label": "Lead-Board",
       "showClosed": "Geschlossene Leads anzeigen",
       "empty": "Keine Leads mit diesem Status",

@@ -2,6 +2,7 @@ import { CrmExportDialog } from "../components/crm-export-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { useState } from "react";
 import { LeadStatusSchema, type LeadDto, type LeadStatus } from "@corely/contracts";
+import { normalizeError } from "@corely/api-client";
 import { ImportError, ImportSelect } from "../components/crm-import-ui";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -145,7 +146,16 @@ export default function LeadsPage() {
           {t("ui.crm-lead-board.showClosed")}
         </label>
       )}
-      {move.isError && <ImportError error={move.error} />}
+      {move.isError && (
+        <ImportError
+          error={move.error}
+          detail={
+            normalizeError(move.error).status === 409
+              ? t("ui.crm-lead-board.statusChanged")
+              : undefined
+          }
+        />
+      )}
       {isError && leads && <ImportError error={error} retry={() => void refetch()} />}
       <p role="status" className="sr-only">
         {move.isSuccess &&

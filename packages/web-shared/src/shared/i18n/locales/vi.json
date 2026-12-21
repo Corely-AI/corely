@@ -8970,6 +8970,7 @@
       "contact-info": "Thông tin liên hệ"
     },
     "crm-lead-board": {
+      "statusChanged": "Trạng thái khách hàng tiềm năng đã thay đổi. Hãy kiểm tra trạng thái hiện tại trước khi chuyển lại.",
       "label": "Bảng khách hàng tiềm năng",
       "showClosed": "Hiện khách hàng tiềm năng đã đóng",
       "empty": "Không có khách hàng tiềm năng ở trạng thái này",
