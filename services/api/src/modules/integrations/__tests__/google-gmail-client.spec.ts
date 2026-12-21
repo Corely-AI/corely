@@ -113,7 +113,8 @@ describe("GoogleGmailClient.syncMailbox", () => {
               ...messageResponse,
               payload: {
                 headers: [
-                  ...messageResponse.payload.headers,
+                  ...messageResponse.payload.headers.filter(({ name }) => name !== "From"),
+                  { name: "From", value: '"Doe, Jane" <jane@example.test>' },
                   { name: "In-Reply-To", value: reference },
                 ],
               },
@@ -128,6 +129,7 @@ describe("GoogleGmailClient.syncMailbox", () => {
       });
       expect(messages[0].replyKind).toBe(ambiguous ? "automated" : "human");
       expect(messages[0].replyToExternalId).toBe(ambiguous ? undefined : "parent");
+      expect(messages[0].from).toEqual({ name: "Doe, Jane", email: "jane@example.test" });
     }
   );
 });

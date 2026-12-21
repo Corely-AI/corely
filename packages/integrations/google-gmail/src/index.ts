@@ -161,6 +161,7 @@ export class GoogleGmailClient {
     return {
       messages,
       cursor: list.nextPageToken ?? list.historyId ?? null,
+      hasMore: !!list.nextPageToken,
     };
   }
 
@@ -276,8 +277,34 @@ export class GoogleGmailClient {
       return [];
     }
 
-    return value
-      .split(",")
+    const addresses: string[] = [];
+    let start = 0;
+    let quoted = false;
+    let angle = false;
+    let comments = 0;
+    for (let index = 0; index < value.length; index++) {
+      const character = value[index];
+      if (character === "\\" && (quoted || comments)) {
+        index++;
+      } else if (character === '"' && !comments) {
+        quoted = !quoted;
+      } else if (!quoted && character === "(") {
+        comments++;
+      } else if (!quoted && character === ")" && comments) {
+        comments--;
+      } else if (!quoted && !comments) {
+        if (character === "<") {
+          angle = true;
+        } else if (character === ">") {
+          angle = false;
+        } else if (character === "," && !angle) {
+          addresses.push(value.slice(start, index));
+          start = index + 1;
+        }
+      }
+    }
+    addresses.push(value.slice(start));
+    return addresses
       .map((part) => part.trim())
       .filter((part) => part.length > 0)
       .map((part) => {

@@ -38,6 +38,14 @@ interface GraphListResponse {
   "@odata.nextLink"?: string;
 }
 
+// Graph encodes the initial $select in every subsequent link. Start a new projection
+// for cursors saved before Corely requested the headers used for outreach correlation.
+const inboxCursorPrefix = "graph-outreach-v1:";
+const reminderCursorPrefix = "graph-outreach-window-v1:";
+const mailboxReadConcurrency = 4;
+const inboxFields =
+  "id,conversationId,internetMessageId,internetMessageHeaders,subject,bodyPreview,sentDateTime,receivedDateTime,from,replyTo,toRecipients,ccRecipients,bccRecipients";
+
 function outreachExternalId(headers: ReadonlyMap<string, string>) {
   const receipt = headers.get("x-corely-outreach");
   return receipt && /^[a-f0-9]{64}$/.test(receipt) ? "accepted:" + receipt : undefined;
@@ -60,6 +68,7 @@ export interface GraphMailSyncInput {
   mailboxUserId?: string;
   deltaLink?: string;
   top?: number;
+  searchSince?: string;
 }
 
 export class MicrosoftGraphMailClient {
@@ -113,9 +122,15 @@ export class MicrosoftGraphMailClient {
   }
 
   async syncMailbox(input: GraphMailSyncInput): Promise<EmailSyncResult> {
-    const path = input.deltaLink
-      ? input.deltaLink.replace(/^https?:\/\/graph.microsoft.com/, "")
-      : "/v1.0/me/mailFolders/inbox/messages/delta";
+    const prefix = input.searchSince ? reminderCursorPrefix : inboxCursorPrefix;
+    const link = input.deltaLink?.startsWith(prefix)
+      ? input.deltaLink.slice(prefix.length)
+      : undefined;
+    const path = link
+      ? link.replace(/^https?:\/\/graph.microsoft.com/, "")
+      : input.searchSince
+        ? "/v1.0/me/mailFolders/inbox/messages"
+        : "/v1.0/me/mailFolders/inbox/messages/delta";
 
     const response = await this.client.request<GraphListResponse>({
       path,
@@ -123,72 +138,76 @@ export class MicrosoftGraphMailClient {
       headers: {
         Authorization: `Bearer ${input.accessToken}`,
       },
-      ...(!input.deltaLink
+      ...(!link
         ? {
             query: {
               $top: input.top ?? 50,
-              $select:
-                "id,conversationId,internetMessageHeaders,subject,bodyPreview,sentDateTime,receivedDateTime,from,replyTo,toRecipients,ccRecipients,bccRecipients",
+              $select: inboxFields,
+              ...(input.searchSince
+                ? { $filter: `receivedDateTime ge ${new Date(input.searchSince).toISOString()}` }
+                : {}),
             },
           }
         : {}),
     });
 
     const inbox = response.value.filter((message) => !message["@removed"]);
-    const replies = new Map(
-      inbox.map((message) => [message.id, humanReplyReference(this.headers(message))])
-    );
-    const sentIds = new Map<string, string>();
-    if ([...replies.values()].some(Boolean)) {
-      const sent = await this.client.request<GraphListResponse>({
-        path: "/v1.0/me/mailFolders/sentitems/messages",
-        method: "GET",
-        headers: { Authorization: `Bearer ${input.accessToken}` },
-        query: {
-          $top: 100,
-          $orderby: "sentDateTime desc",
-          $select: "id,internetMessageId,internetMessageHeaders,sentDateTime",
-        },
-      });
-      for (const message of sent.value) {
-        const externalId = outreachExternalId(this.headers(message));
-        if (message.internetMessageId && externalId) {
-          sentIds.set(message.internetMessageId, externalId);
-        }
+    const sentIds = new Map<string, Promise<string | undefined>>();
+    const findSentId = (reference: string) => {
+      const existing = sentIds.get(reference);
+      if (existing) {
+        return existing;
       }
-    }
+      const found = this.findSentExternalId(input.accessToken, reference);
+      sentIds.set(reference, found);
+      return found;
+    };
 
+    const next = response["@odata.nextLink"];
+    const cursor = next ?? response["@odata.deltaLink"];
+    const messages: NormalizedEmailMessage[] = [];
+    for (let offset = 0; offset < inbox.length; offset += mailboxReadConcurrency) {
+      const batch = inbox.slice(offset, offset + mailboxReadConcurrency);
+      messages.push(
+        ...(await Promise.all(
+          batch.map(async (message): Promise<NormalizedEmailMessage> => {
+            const headers = this.headers(message);
+            // Exchange can omit Content-Type in the JSON projection. These sender hints only
+            // trigger a MIME read; the report itself decides whether delivery failed.
+            const reportCandidate =
+              isDeliveryReport(headers.get("content-type")) ||
+              headers.get("content-class")?.trim().toLowerCase() === "urn:content-classes:dsn" ||
+              headers.get("return-path")?.trim() === "<>" ||
+              /^(?:postmaster|mailer-daemon|microsoftexchange[a-f0-9]+)@/i.test(
+                message.from?.emailAddress?.address ?? ""
+              );
+            const deliveryFailure = reportCandidate
+              ? await this.deliveryFailure(input.accessToken, message.id, findSentId)
+              : undefined;
+            const reference = reportCandidate ? undefined : humanReplyReference(headers);
+            const replyToExternalId = reference ? await findSentId(reference) : undefined;
+            return {
+              ...this.normalizeMessage(message),
+              replyKind: replyToExternalId ? "human" : "automated",
+              ...(replyToExternalId ? { replyToExternalId } : {}),
+              ...(deliveryFailure ? { deliveryFailure } : {}),
+            };
+          })
+        ))
+      );
+    }
     return {
-      messages: await Promise.all(
-        inbox.map(async (message): Promise<NormalizedEmailMessage> => {
-          const reference = replies.get(message.id);
-          const replyToExternalId = reference ? sentIds.get(reference) : undefined;
-          const headers = this.headers(message);
-          // Exchange can omit Content-Type in the JSON projection. These sender hints only
-          // trigger a MIME read; the report itself decides whether delivery failed.
-          const reportCandidate =
-            isDeliveryReport(headers.get("content-type")) ||
-            headers.get("content-class")?.trim().toLowerCase() === "urn:content-classes:dsn" ||
-            headers.get("return-path")?.trim() === "<>" ||
-            /^(?:postmaster|mailer-daemon|microsoftexchange[a-f0-9]+)@/i.test(
-              message.from?.emailAddress?.address ?? ""
-            );
-          const deliveryFailure = reportCandidate
-            ? await this.deliveryFailure(input.accessToken, message.id)
-            : undefined;
-          return {
-            ...this.normalizeMessage(message),
-            replyKind: replyToExternalId && !reportCandidate ? "human" : "automated",
-            ...(replyToExternalId ? { replyToExternalId } : {}),
-            ...(deliveryFailure ? { deliveryFailure } : {}),
-          };
-        })
-      ),
-      cursor: response["@odata.deltaLink"] ?? response["@odata.nextLink"] ?? null,
+      messages,
+      cursor: cursor ? prefix + cursor : null,
+      hasMore: !!next,
     };
   }
 
-  private async deliveryFailure(accessToken: string, id: string) {
+  private async deliveryFailure(
+    accessToken: string,
+    id: string,
+    findSentId: (reference: string) => Promise<string | undefined>
+  ) {
     const headers = { Authorization: `Bearer ${accessToken}` };
     const raw = await this.client.request<string>({
       path: `/v1.0/me/messages/${encodeURIComponent(id)}/$value`,
@@ -199,24 +218,30 @@ export class MicrosoftGraphMailClient {
     if (!failure) {
       return undefined;
     }
+    const externalId = await findSentId(failure.messageId);
+    return externalId
+      ? { originalExternalId: externalId, recipients: failure.recipients }
+      : undefined;
+  }
+
+  private async findSentExternalId(accessToken: string, messageId: string) {
+    if (messageId.length > 998 || !/^<[^<>\s"@]+@[^<>\s"@]+>$/.test(messageId)) {
+      return undefined;
+    }
     const sent = await this.client.request<GraphListResponse>({
       path: "/v1.0/me/mailFolders/sentitems/messages",
-      headers,
+      headers: { Authorization: `Bearer ${accessToken}` },
       query: {
-        $filter: `internetMessageId eq '${failure.messageId.replaceAll("'", "''")}'`,
+        $filter: `internetMessageId eq '${messageId.replaceAll("'", "''")}'`,
         $select: "id,internetMessageId,internetMessageHeaders",
         $top: 2,
       },
     });
     const [original] = sent.value;
-    const externalId =
-      sent.value.length === 1 &&
+    return sent.value.length === 1 &&
       !sent["@odata.nextLink"] &&
-      original.internetMessageId === failure.messageId
-        ? outreachExternalId(this.headers(original))
-        : undefined;
-    return externalId
-      ? { originalExternalId: externalId, recipients: failure.recipients }
+      original.internetMessageId === messageId
+      ? outreachExternalId(this.headers(original))
       : undefined;
   }
 

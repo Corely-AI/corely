@@ -219,6 +219,9 @@ export class MailDeliveryService {
         : undefined;
       if (input.noReplyReminderHours !== undefined && outreach?.leadId) {
         await this.reminders.assertCanSchedule(ctx, outreach.leadId, tx);
+        if (mailbox.providerKind !== "resend") {
+          await this.policies.assert(ctx, mailbox.id, "read", tx);
+        }
       }
       const now = this.clock.now();
       const receipt: StoredMailDeliveryReceipt = {
@@ -329,6 +332,9 @@ export class MailDeliveryService {
         );
         if (input.noReplyReminderHours !== undefined && links.leadId) {
           await this.reminders.assertCanSchedule(ctx, links.leadId, tx);
+          if (current.providerKind !== "resend") {
+            await this.policies.assert(ctx, owner.mailboxId, "read", tx);
+          }
         }
         if (stableDigest(links) !== stableDigest(current.outreach)) {
           throw new ConflictError("CRM recipient or record changed; review the message again");

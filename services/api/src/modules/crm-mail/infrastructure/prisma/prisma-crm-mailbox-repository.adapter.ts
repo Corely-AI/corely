@@ -39,6 +39,14 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     @Inject(EXT_KV_PORT) private readonly kv: ExtKvPort
   ) {}
 
+  async findOutboundMailboxId(tenantId: string, workspaceId: string, messageId: string) {
+    const row = await this.prisma.crmMailMessage.findFirst({
+      where: { id: messageId, tenantId, workspaceId, direction: "OUTBOUND" },
+      select: { mailboxId: true },
+    });
+    return row?.mailboxId ?? null;
+  }
+
   private checkpoint(tenantId: string, workspaceId: string, mailboxId: string) {
     return {
       tenantId,

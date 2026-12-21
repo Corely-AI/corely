@@ -152,10 +152,34 @@ export class CrmNoReplyReminderService {
   async deliver(
     tenantId: string,
     event: unknown,
+    refreshMailbox: (reminder: CrmNoReplyReminder) => Promise<void>,
     publish: (notification: NotificationIntentPayload, tx: TransactionContext) => Promise<void>
   ) {
     const { workspaceId, leadId, messageId } = CrmNoReplyReminderJobSchema.parse(event);
     const scope = { tenantId, workspaceId };
+    const pending = await this.uow.withinTransaction(async (tx) => {
+      await this.reminders.lock(tenantId, tx);
+      const current = await this.reminders.find(scope, leadId, tx);
+      if (!current || current.status !== "PENDING" || current.messageId !== messageId) {
+        return null;
+      }
+      if (current.dueAt > this.clock.now()) {
+        throw new Error("No-reply reminder is not due yet");
+      }
+      if (!(await this.eligible(current, tx))) {
+        await this.reminders.save(
+          { ...current, status: "CANCELED", cancelReason: "INELIGIBLE" },
+          tx
+        );
+        return null;
+      }
+      return current;
+    });
+    if (!pending) {
+      return;
+    }
+    // Sync can cancel the reminder and therefore must run without the reminder lock.
+    await refreshMailbox(pending);
     await this.uow.withinTransaction(async (tx) => {
       await this.reminders.lock(tenantId, tx);
       const current = await this.reminders.find(scope, leadId, tx);

@@ -11,6 +11,7 @@ import { createCrmImportRecordedHandlers } from "../../background/runtime/module
 import { CrmNoReplyReminderService } from "../../crm";
 import { NotificationsModule, PublishNotificationUseCase } from "../../notifications/public";
 import { CrmMailModule } from "../crm-mail.module";
+import { SyncCrmMailboxUseCase } from "../application/use-cases/sync-crm-mailbox.usecase";
 import { CRM_EMAIL_SEND_PORT, type EmailSendPort } from "../application/ports/email-send.port";
 import { CRM_EMAIL_INBOX_PORT, type EmailInboxPort } from "../application/ports/email-inbox.port";
 import {
@@ -110,7 +111,8 @@ describe("CRM no-reply reminders", () => {
       });
       const handler = new CrmNoReplyReminderHandler(
         t.module.get(CrmNoReplyReminderService),
-        t.module.get(PublishNotificationUseCase)
+        t.module.get(PublishNotificationUseCase),
+        t.module.get(SyncCrmMailboxUseCase)
       );
       await handler.handle({
         id: row.id,
@@ -142,6 +144,70 @@ describe("CRM no-reply reminders", () => {
       .spyOn(repository, "createOutgoingMessage")
       .mockRejectedValueOnce(new Error("test write failure"));
   }
+
+  it.each(["google_gmail", "microsoft_graph_mail"] as const)(
+    "refreshes an approved %s mailbox at the deadline before notifying",
+    async (provider) => {
+      const x = await fixture("deadline-" + provider.replaceAll("_", "-"), provider);
+      await t.api
+        .post(x.path + "/send")
+        .set(x.owner.auth)
+        .send(x.data)
+        .expect(201);
+      const pending = (await x.reminder())!;
+      const originalExternalId =
+        provider === "google_gmail"
+          ? x.providerId
+          : "accepted:" + x.send.mock.calls[0][0].headers?.["x-corely-outreach"];
+      const inbox = vi.spyOn(t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT), "syncMailbox");
+      inbox.mockRejectedValueOnce(new Error("provider temporarily unavailable"));
+      x.clock.mockReturnValue(pending.dueAt);
+      await expect(x.deliver(pending.messageId)).rejects.toThrow(
+        "provider temporarily unavailable"
+      );
+      expect(await x.notifications()).toBe(0);
+      expect((await x.reminder())?.status).toBe("PENDING");
+
+      const receivedAt = new Date(pending.dueAt.getTime() - 1500).toISOString();
+      inbox.mockResolvedValueOnce({ cursor: "second-page", hasMore: true, messages: [] });
+      inbox.mockResolvedValueOnce({
+        hasMore: false,
+        messages: [
+          {
+            externalId: "late-" + provider,
+            subject: "Synthetic " + provider + " outcome",
+            receivedAt,
+            to: [],
+            cc: [],
+            bcc: [],
+            ...(provider === "google_gmail"
+              ? {
+                  replyKind: "human",
+                  replyToExternalId: originalExternalId,
+                  from: { email: x.email },
+                }
+              : { deliveryFailure: { originalExternalId, recipients: [x.email] } }),
+          },
+        ],
+      });
+      await x.deliver(pending.messageId);
+      expect(inbox).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          searchSince: x.acceptedAt.toISOString(),
+          cursor: "second-page",
+          mailboxId: x.owner.mailboxId,
+        })
+      );
+      expect(await x.reminder()).toMatchObject({
+        status: "CANCELED",
+        cancelReason: provider === "google_gmail" ? "REPLY" : "BOUNCE",
+      });
+      expect(await x.notifications()).toBe(0);
+      expect(
+        await t.db.client.crmMailbox.findUnique({ where: { id: x.owner.mailboxId } })
+      ).toMatchObject({ syncCursor: null });
+    }
+  );
 
   it.each(["reply", "bounce"] as const)(
     "replays an early synced %s after send recording recovers",
@@ -304,7 +370,10 @@ describe("CRM no-reply reminders", () => {
   });
 
   it("schedules after acceptance and replaces the interval without duplicate notifications", async () => {
-    const x = await fixture("reminder-due");
+    const x = await fixture("reminder-due", "google_gmail");
+    const inbox = vi
+      .spyOn(t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT), "syncMailbox")
+      .mockResolvedValue({ messages: [], hasMore: false });
     const { owner, lead, acceptedAt, clock, send, path, data } = x;
     await t.api
       .post(path + "/review")
@@ -361,6 +430,7 @@ describe("CRM no-reply reminders", () => {
     clock.mockReturnValue(current!.dueAt);
     await x.deliver(current!.messageId);
     await x.deliver(current!.messageId);
+    expect(inbox).toHaveBeenCalledTimes(1);
     expect(await x.notifications()).toBe(1);
     expect(await x.reminder()).toMatchObject({ status: "SENT" });
     expect(

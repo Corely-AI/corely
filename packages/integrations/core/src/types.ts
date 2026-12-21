@@ -74,4 +74,5 @@ export interface NormalizedEmailMessage {
 export interface EmailSyncResult {
   messages: NormalizedEmailMessage[];
   cursor?: string | null;
+  hasMore?: boolean;
 }

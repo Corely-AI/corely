@@ -158,6 +158,7 @@ export class IntegrationsEmailProviderService {
     connectionId: string;
     cursor?: string | null;
     limit?: number;
+    searchSince?: string;
     expectedConnectionFingerprint?: string;
   }) {
     const resolved = await this.resolver.resolveById(input.tenantId, input.connectionId);
@@ -184,6 +185,7 @@ export class IntegrationsEmailProviderService {
         accessToken,
         deltaLink: input.cursor ?? undefined,
         top: input.limit,
+        searchSince: input.searchSince,
       });
     }
 
@@ -192,6 +194,9 @@ export class IntegrationsEmailProviderService {
       accessToken,
       pageToken: input.cursor ?? undefined,
       maxResults: input.limit,
+      ...(input.searchSince
+        ? { query: `after:${Math.floor(Date.parse(input.searchSince) / 1000) - 1}` }
+        : {}),
     });
   }
 

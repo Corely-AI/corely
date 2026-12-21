@@ -150,9 +150,10 @@ A matched human reply, a tracked bounce, a recipient opt-out or suppression, or 
 or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
 owner access, and email permission before creating one in-app notification. Each reminder points
 to the lead and contains no mailbox content. Resend reports bounces through the signed webhook.
-Gmail and Microsoft 365 detect structured non-delivery reports during approved mailbox sync.
-For a bounce to prevent a pending notification, the event or mailbox sync must reach Corely
-before the reminder fires.
+Gmail and Microsoft 365 reminders require mailbox read access. When a reminder is due, Corely
+checks the approved mailbox for replies and structured non-delivery reports received since the
+send. This check uses a separate window from interactive sync. An inaccessible or incomplete
+mailbox check defers the notification.
 
 - **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
   `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,
@@ -171,11 +172,10 @@ before the reminder fires.
   sent Gmail message in the same mailbox.
   See [Gmail message search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list).
 - **Microsoft 365:** An approved Graph read connection and mailbox sync are needed for reply
-  detection. Corely checks the reply header against the last 100 Sent Items, using the
-  correlation header added to Corely-originated outreach. Existing sync checkpoints that
-  predate reply tracking may need a fresh synchronization. For a bounce, Corely reads the MIME
-  report and looks up the original Internet Message-ID directly in Sent Items. The sent message
-  must contain the Corely outreach correlation header.
+  detection. For both replies and bounces, Corely finds the original Internet Message-ID directly
+  in Sent Items and verifies the Corely outreach correlation header. For a bounce, Corely reads
+  that identifier from the MIME report. Older sync checkpoints restart automatically with the
+  headers needed for correlation.
   See [Graph message headers](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
   and [Graph MIME retrieval](https://learn.microsoft.com/en-us/graph/api/message-get).
 

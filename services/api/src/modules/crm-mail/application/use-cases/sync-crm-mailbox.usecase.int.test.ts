@@ -59,6 +59,10 @@ class InMemoryCrmMailboxRepository implements CrmMailboxRepositoryPort {
     return null;
   }
 
+  async findOutboundMailboxId() {
+    return null;
+  }
+
   async lockSync() {}
 
   async reconcileSyncedOutcomes() {}

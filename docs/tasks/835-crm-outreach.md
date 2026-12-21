@@ -36,6 +36,9 @@
   outbound identifiers, duplicate reports, and silent reminder jobs after a bounce.
 - Review repairs cover exact Gmail reply matching, Resend replies received before their sent
   webhook, outcome sync before send-recording recovery, and a newer reply to an earlier send.
+- Follow-up review fixtures cover a quoted Gmail sender name, Microsoft 365 legacy checkpoint
+  upgrade and exact Sent Items lookup, and a due job that waits for an approved, complete
+  mailbox check before it can notify.
 - [Cleared recipient picker](./835-crm-outreach/835-review-recipient.jpg)
 - [Reopened follow-up dialog](./835-crm-outreach/835-review-follow-up.jpg)
 - [Reply lookup retry](./835-crm-outreach/835-review-reply-error.jpg)

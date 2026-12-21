@@ -5,6 +5,7 @@ import {
   NoopLogger,
   NotFoundError,
   ConflictError,
+  ForbiddenError,
   RequireTenant,
   type Result,
   type UseCaseContext,
@@ -22,6 +23,9 @@ import {
 } from "../ports/crm-mailbox-repository.port";
 import { MailboxPolicyService } from "../services/mailbox-policy.service";
 import { CRM_EMAIL_INBOX_PORT, type EmailInboxPort } from "../ports/email-inbox.port";
+import type { CrmNoReplyReminder } from "../../../crm";
+
+const reminderSyncPages = 20;
 
 @RequireTenant()
 @Injectable()
@@ -45,10 +49,57 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     input: SyncCrmMailboxInput,
     ctx: UseCaseContext
   ): Promise<Result<SyncCrmMailboxOutput, UseCaseError>> {
+    const { persisted } = await this.syncPage(input, ctx);
+    return ok({
+      ...persisted,
+      mailbox: { ...persisted.mailbox, syncCursor: null },
+      messages: persisted.messages.map((message) => ({ ...message, bcc: [] })),
+    });
+  }
+
+  async refreshReminder(reminder: CrmNoReplyReminder) {
+    const { tenantId, workspaceId, messageId, sentAt, ownerUserId } = reminder;
+    const mailboxId = await this.repository.findOutboundMailboxId(tenantId, workspaceId, messageId);
+    const mailbox = mailboxId ? await this.repository.findMailboxById(tenantId, mailboxId) : null;
+    if (!mailbox || mailbox.workspaceId !== workspaceId) {
+      throw new NotFoundError("The outreach mailbox is unavailable");
+    }
+    if (mailbox.providerKind === "resend") {
+      return;
+    }
+
+    // Keep this window separate from interactive synchronization so a reminder can
+    // check its whole interval even if the user advanced the mailbox checkpoint.
+    const ctx = { tenantId, workspaceId, userId: ownerUserId };
+    const since = sentAt.toISOString();
+    let cursor: string | null = null;
+    const visited = new Set<string>();
+    for (let page = 0; page < reminderSyncPages; page++) {
+      const { sync } = await this.syncPage({ mailboxId, since, limit: 50 }, ctx, { cursor, since });
+      if (!sync.hasMore) {
+        return;
+      }
+      if (!sync.cursor || visited.has(sync.cursor)) {
+        throw new ConflictError("Mailbox synchronization did not advance");
+      }
+      visited.add(sync.cursor);
+      cursor = sync.cursor;
+    }
+    throw new ConflictError("Mailbox synchronization is incomplete");
+  }
+
+  private async syncPage(
+    input: SyncCrmMailboxInput,
+    ctx: UseCaseContext,
+    window?: { cursor: string | null; since: string }
+  ) {
     const policy = await this.policy.assert(ctx, input.mailboxId, "read");
     const mailbox = await this.repository.findMailboxById(ctx.tenantId!, input.mailboxId);
     if (!mailbox || mailbox.workspaceId !== ctx.workspaceId) {
       throw new NotFoundError("Mailbox not found", { mailboxId: input.mailboxId });
+    }
+    if (window && policy.syncSince && Date.parse(policy.syncSince) > Date.parse(window.since)) {
+      throw new ForbiddenError("The approved mailbox history does not cover this reminder");
     }
 
     const expectedCursor = mailbox.syncCursor ?? null;
@@ -58,9 +109,9 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
       connectionId: mailbox.integrationConnectionId,
       tenantId: ctx.tenantId!,
       providerKind: mailbox.providerKind,
-      cursor: expectedCursor,
+      cursor: window ? window.cursor : expectedCursor,
       limit: input.limit,
-      since: input.since,
+      searchSince: window?.since,
       expectedConnectionFingerprint: policy.connectionFingerprint,
     });
 
@@ -83,8 +134,7 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
       workspaceId: mailbox.workspaceId,
       mailboxId: mailbox.id,
       messages,
-      expectedCursor,
-      expectedSyncVersion,
+      ...(window ? { preserveCheckpoint: true } : { expectedCursor, expectedSyncVersion }),
       cursor: sync.cursor ?? null,
       onBounce: tracksOutcomes
         ? (originalId, receivedAt, tx) =>
@@ -102,10 +152,6 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     });
 
     await this.policy.assert(ctx, input.mailboxId, "read");
-    return ok({
-      ...persisted,
-      mailbox: { ...persisted.mailbox, syncCursor: null },
-      messages: persisted.messages.map((message) => ({ ...message, bcc: [] })),
-    });
+    return { persisted, sync };
   }
 }

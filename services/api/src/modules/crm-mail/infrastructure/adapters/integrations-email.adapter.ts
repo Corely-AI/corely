@@ -61,7 +61,7 @@ export class IntegrationsEmailAdapter implements EmailSendPort, EmailInboxPort {
     providerKind: string;
     cursor?: string | null;
     limit?: number;
-    since?: string;
+    searchSince?: string;
     expectedConnectionFingerprint?: string;
   }): Promise<EmailSyncResult> {
     return this.provider.sync({
@@ -69,6 +69,7 @@ export class IntegrationsEmailAdapter implements EmailSendPort, EmailInboxPort {
       connectionId: input.connectionId,
       cursor: input.cursor,
       limit: input.limit,
+      searchSince: input.searchSince,
       expectedConnectionFingerprint: input.expectedConnectionFingerprint,
     });
   }

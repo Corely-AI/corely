@@ -42,6 +42,12 @@ export interface CrmMailboxRepositoryPort {
   findResendRecipients(tenantId: string, address: string): Promise<CrmMailboxRecord[]>;
   findMailboxById(tenantId: string, mailboxId: string): Promise<CrmMailboxRecord | null>;
 
+  findOutboundMailboxId(
+    tenantId: string,
+    workspaceId: string,
+    messageId: string
+  ): Promise<string | null>;
+
   replyContext(
     tenantId: string,
     workspaceId: string,
