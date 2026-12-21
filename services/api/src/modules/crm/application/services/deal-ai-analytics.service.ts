@@ -48,15 +48,31 @@ export class DealAiAnalyticsService {
     @Inject(ACTIVITY_REPO_PORT) private readonly activityRepo: ActivityRepoPort
   ) {}
 
-  async buildHealthContext(tenantId: string, dealId: string, now: Date): Promise<HealthContext> {
+  async buildHealthContext(
+    tenantId: string,
+    dealId: string,
+    now: Date,
+    workspaceId?: string
+  ): Promise<HealthContext> {
     const deal = await this.dealRepo.findById(tenantId, dealId);
     if (!deal) {
       throw new NotFoundError(`Deal ${dealId} not found`);
     }
 
     const [timeline, activityList, stageTransitions, wonDeals, lostDeals] = await Promise.all([
-      this.activityRepo.getTimeline(tenantId, "deal", deal.id, 80),
-      this.activityRepo.list(tenantId, { dealId: deal.id }, 80),
+      this.activityRepo.getTimeline(
+        tenantId,
+        "deal",
+        deal.id,
+        80,
+        undefined,
+        false,
+        false,
+        "ALL",
+        undefined,
+        workspaceId
+      ),
+      this.activityRepo.list(tenantId, { dealId: deal.id, workspaceId }, 80),
       this.dealRepo.getStageTransitions(tenantId, deal.id, 120),
       this.listDealsByStatus(tenantId, "WON", 60),
       this.listDealsByStatus(tenantId, "LOST", 60),

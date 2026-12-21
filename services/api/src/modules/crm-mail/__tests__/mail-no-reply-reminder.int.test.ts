@@ -7,11 +7,16 @@ import {
   type ImportTestContext,
 } from "../../crm/__tests__/crm-import-test-context";
 import { CrmNoReplyReminderHandler } from "../../background/runtime/modules/outbox/crm-no-reply-reminder.handler";
+import { createCrmImportRecordedHandlers } from "../../background/runtime/modules/crm/crm-import-recorded.handlers";
 import { CrmNoReplyReminderService } from "../../crm";
 import { NotificationsModule, PublishNotificationUseCase } from "../../notifications/public";
 import { CrmMailModule } from "../crm-mail.module";
 import { CRM_EMAIL_SEND_PORT, type EmailSendPort } from "../application/ports/email-send.port";
 import { CRM_EMAIL_INBOX_PORT, type EmailInboxPort } from "../application/ports/email-inbox.port";
+import {
+  CRM_MAILBOX_REPOSITORY_PORT,
+  type CrmMailboxRepositoryPort,
+} from "../application/ports/crm-mailbox-repository.port";
 import { MailAudienceEventsService } from "../application/services/mail-audience-events.service";
 import { UnsubscribeLinkService } from "../application/services/unsubscribe-link.service";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
@@ -130,6 +135,173 @@ describe("CRM no-reply reminders", () => {
       notifications,
     };
   }
+
+  function failNextRecording() {
+    const repository = t.module.get<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT);
+    return vi
+      .spyOn(repository, "createOutgoingMessage")
+      .mockRejectedValueOnce(new Error("test write failure"));
+  }
+
+  it.each(["reply", "bounce"] as const)(
+    "replays an early synced %s after send recording recovers",
+    async (outcome) => {
+      const provider = outcome === "reply" ? "google_gmail" : "microsoft_graph_mail";
+      const x = await fixture("early-" + outcome, provider);
+      const broken = failNextRecording();
+      const send = () =>
+        t.api
+          .post(x.path + "/send")
+          .set(x.owner.auth)
+          .send(x.data);
+      await send().expect(500);
+      expect(broken).toHaveBeenCalledOnce();
+      broken.mockRestore();
+      expect(await x.reminder()).toBeNull();
+      const originalExternalId =
+        outcome === "reply"
+          ? x.providerId
+          : "accepted:" + x.send.mock.calls[0][0].headers?.["x-corely-outreach"];
+      const receivedAt = new Date(x.acceptedAt.getTime() + 2000);
+      x.clock.mockReturnValue(receivedAt);
+      const message = {
+        externalId: "early-" + outcome,
+        threadId: "inbound-thread",
+        internetMessageId: "<early@example.test>",
+        from: { email: outcome === "reply" ? x.email : "postmaster@example.test" },
+        to: [],
+        cc: [],
+        bcc: [],
+        subject: "Synthetic " + outcome,
+        receivedAt: receivedAt.toISOString(),
+      };
+      const inbox = vi.spyOn(t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT), "syncMailbox");
+      inbox.mockResolvedValue({
+        cursor: "after-outcome",
+        messages: [
+          {
+            ...message,
+            ...(outcome === "reply"
+              ? { replyKind: "human", replyToExternalId: originalExternalId }
+              : { deliveryFailure: { originalExternalId, recipients: [x.email] } }),
+          },
+        ],
+      });
+      const sync = () =>
+        t.api
+          .post(x.path + "/sync")
+          .set(x.owner.auth)
+          .send({})
+          .expect(201);
+      await sync();
+      // Re-reading metadata after Sent Items no longer resolves the parent keeps the recorded match.
+      inbox.mockResolvedValue({ cursor: "after-resync", messages: [message] });
+      await sync();
+      await send().expect(201);
+      await send().expect(201);
+      const timeline = (
+        await t.api
+          .get("/crm/timeline/lead/" + x.lead.id)
+          .set(x.owner.auth)
+          .expect(200)
+      ).body.items;
+      expect(timeline).toHaveLength(outcome === "reply" ? 2 : 1);
+      if (outcome === "bounce") {
+        expect(timeline[0].status).toBe("FAILED");
+      } else {
+        expect(
+          (
+            await t.api
+              .get("/crm/leads/" + x.lead.id)
+              .set(x.owner.auth)
+              .expect(200)
+          ).body.status
+        ).toBe("CONNECTED");
+      }
+      expect(await x.reminder()).toMatchObject({
+        status: "CANCELED",
+        cancelReason: outcome === "reply" ? "REPLY" : "BOUNCE",
+      });
+      expect(x.send).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("uses a newer reply to an earlier message when recovering an accepted send", async () => {
+    const x = await fixture("connected-watermark", "google_gmail");
+    const send = (data = x.data) =>
+      t.api
+        .post(x.path + "/send")
+        .set(x.owner.auth)
+        .send(data);
+    const sync = vi.spyOn(t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT), "syncMailbox");
+    async function reply(seconds: number) {
+      const receivedAt = new Date(x.acceptedAt.getTime() + seconds * 1000).toISOString();
+      sync.mockResolvedValue({
+        messages: [
+          {
+            externalId: "human-" + seconds,
+            replyToExternalId: x.providerId,
+            replyKind: "human",
+            from: { email: x.email },
+            subject: "Synthetic reply",
+            to: [],
+            cc: [],
+            bcc: [],
+            receivedAt,
+          },
+        ],
+      });
+      await t.api
+        .post(x.path + "/sync")
+        .set(x.owner.auth)
+        .send({})
+        .expect(201);
+      return receivedAt;
+    }
+    await send().expect(201);
+    await reply(1);
+    expect((await x.reminder())?.status).toBe("CANCELED");
+    const second = { ...x.data, idempotencyKey: "delayed-second" };
+    x.clock.mockReturnValue(new Date(x.acceptedAt.getTime() + 2000));
+    x.send.mockResolvedValueOnce({ providerMessageId: "second-outbound" });
+    const broken = failNextRecording();
+    await send(second).expect(500);
+    broken.mockRestore();
+    const latest = await reply(3);
+    // Competing replays of the older reply and the completed receipt cannot regress the watermark.
+    await Promise.all([reply(1.5), send(second).expect(201)]);
+    const lead = (
+      await t.api
+        .get("/crm/leads/" + x.lead.id)
+        .set(x.owner.auth)
+        .expect(200)
+    ).body;
+    expect(lead).toMatchObject({ status: "CONNECTED", lastRepliedAt: latest });
+    expect(await x.reminder()).toMatchObject({
+      status: "CANCELED",
+      sentAt: x.acceptedAt,
+    });
+    expect(x.send).toHaveBeenCalledTimes(2);
+    const changed = await t.db.client.outboxEvent.findFirstOrThrow({
+      where: {
+        tenantId: x.owner.tenantId,
+        eventType: "crm.lead.status.changed",
+        payloadJson: { contains: "human_reply" },
+      },
+    });
+    const handler = createCrmImportRecordedHandlers().find(
+      ({ eventType }) => eventType === changed.eventType
+    );
+    expect(handler).toBeDefined();
+    await expect(
+      handler!.handle({
+        id: changed.id,
+        tenantId: x.owner.tenantId,
+        eventType: changed.eventType,
+        payload: JSON.parse(changed.payloadJson),
+      })
+    ).resolves.toBeUndefined();
+  });
 
   it("schedules after acceptance and replaces the interval without duplicate notifications", async () => {
     const x = await fixture("reminder-due");

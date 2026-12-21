@@ -164,10 +164,11 @@ before the reminder fires.
   See [Resend webhook message IDs](https://resend.com/changelog/message-id-for-sent-emails)
   and [receiving requirements](https://resend.com/docs/api-reference/emails/retrieve-received-email).
 - **Gmail:** An approved Gmail read connection and mailbox sync are needed for reply detection.
-  A reply needs the original Gmail thread, a reply header, and the original recipient as sender.
-  Ambiguous threads and messages marked as automated are skipped. A qualifying reply advances
-  a Contacted lead to Connected. For a bounce, Corely reads the delivery report and uses the
-  original Internet Message-ID to find the sent Gmail message in the same mailbox.
+  Corely uses the reply header to find a unique sent message in the same mailbox and verifies
+  that the reply came from an original recipient. Ambiguous references and messages marked as
+  automated are skipped. A qualifying reply advances a Contacted lead to Connected. For a bounce,
+  Corely reads the delivery report and uses the original Internet Message-ID to find the
+  sent Gmail message in the same mailbox.
   See [Gmail message search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list).
 - **Microsoft 365:** An approved Graph read connection and mailbox sync are needed for reply
   detection. Corely checks the reply header against the last 100 Sent Items, using the
@@ -182,6 +183,10 @@ Gmail and Microsoft 365 mark the original outreach activity Failed when the repo
 the same outbound message and a failed recipient. Delay notices, ambiguous reports and reports
 without a usable message or recipient identifier leave the current state intact. The raw report
 and diagnostic text stay out of CRM activity history and reminder notifications.
+
+Mailbox sync keeps exact Gmail and Microsoft 365 outcome references with the private synced
+message so send-recording recovery can apply them. Resend keeps a bounded set of pending reply
+references for replay when a matching outbound event arrives. Replay rechecks mailbox access.
 
 ## Review and durable send
 

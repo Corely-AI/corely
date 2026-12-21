@@ -429,6 +429,11 @@ export class MailDeliveryService {
       if (!current.providerMessageId || !current.acceptedAt) {
         throw new ConflictError("Delivery confirmation is incomplete");
       }
+      const reconcile =
+        current.outreach && ["google_gmail", "microsoft_graph_mail"].includes(mailbox.providerKind);
+      if (reconcile) {
+        await this.mailboxes.lockSync(owner.tenantId, owner.workspaceId, owner.mailboxId, tx);
+      }
       const message = await this.mailboxes.createOutgoingMessage(
         {
           tenantId: owner.tenantId,
@@ -463,6 +468,20 @@ export class MailDeliveryService {
           input.noReplyReminderHours !== undefined
             ? { intervalHours: input.noReplyReminderHours, recipient: input.to[0] }
             : undefined
+        );
+      }
+      if (reconcile) {
+        await this.mailboxes.reconcileSyncedOutcomes(
+          owner.tenantId,
+          owner.workspaceId,
+          message,
+          {
+            onReply: (originalId, reply, tx) =>
+              this.outreach.recordReply(ctx, originalId, reply, tx),
+            onBounce: (originalId, receivedAt, tx) =>
+              this.outreach.recordBounce(owner, owner.mailboxId, originalId, receivedAt, tx),
+          },
+          tx
         );
       }
       const recorded: StoredMailDeliveryReceipt = {

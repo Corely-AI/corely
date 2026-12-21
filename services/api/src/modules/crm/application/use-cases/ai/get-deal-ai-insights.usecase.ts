@@ -99,7 +99,12 @@ export class GetDealAiInsightsUseCase extends BaseUseCase<
     }
 
     const featureState = await this.featureGate.getState(ctx.tenantId, workspaceId);
-    const healthContext = await this.analytics.buildHealthContext(ctx.tenantId, input.dealId, now);
+    const healthContext = await this.analytics.buildHealthContext(
+      ctx.tenantId,
+      input.dealId,
+      now,
+      ctx.workspaceId
+    );
     const computedMissing = this.buildMissingItems({
       hasExpectedCloseDate: Boolean(healthContext.deal.expectedCloseDate),
       hasFutureNextActivity: healthContext.activities.some((activity) => {

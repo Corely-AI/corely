@@ -30,7 +30,24 @@ export class ResendOutreachRepliesService {
     @Inject(MAILBOX_POLICY_PORT) private readonly policies: MailboxPolicyPort
   ) {}
 
-  async record(id: string, recipients: string[]): Promise<"recorded" | "ignored"> {
+  async replay(
+    scope: { tenantId: string; workspaceId: string },
+    pending: { mailboxId: string; inboundId: string }[]
+  ) {
+    for (const { mailboxId, inboundId } of pending) {
+      const mailbox = await this.mailboxes.findMailboxById(scope.tenantId, mailboxId);
+      if (mailbox?.workspaceId === scope.workspaceId && mailbox.providerKind === "resend") {
+        await this.record(inboundId, [mailbox.address], mailboxId);
+      }
+      await this.delivery.forgetPendingReply(scope, inboundId);
+    }
+  }
+
+  async record(
+    id: string,
+    recipients: string[],
+    expectedMailboxId?: string
+  ): Promise<"recorded" | "ignored"> {
     const addresses = [
       ...new Set(recipients.map(email).filter((value): value is string => !!value)),
     ];
@@ -42,7 +59,7 @@ export class ResendOutreachRepliesService {
       return "ignored";
     }
     const [mailbox, ambiguous] = await this.mailboxes.findResendRecipients(tenantId, addresses[0]);
-    if (!mailbox || ambiguous) {
+    if (!mailbox || ambiguous || (expectedMailboxId && mailbox.id !== expectedMailboxId)) {
       return "ignored";
     }
     const scope = { tenantId, workspaceId: mailbox.workspaceId };
@@ -72,7 +89,10 @@ export class ResendOutreachRepliesService {
       ) {
         return "ignored";
       }
-      const providerId = await this.delivery.originalProviderId(scope, reply.replyTo);
+      const providerId = await this.delivery.resolveOrQueueReply(scope, reply.replyTo, {
+        mailboxId: mailbox.id,
+        inboundId: id,
+      });
       if (!providerId) {
         return "ignored";
       }

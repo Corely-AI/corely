@@ -59,6 +59,10 @@ class InMemoryCrmMailboxRepository implements CrmMailboxRepositoryPort {
     return null;
   }
 
+  async lockSync() {}
+
+  async reconcileSyncedOutcomes() {}
+
   async createOutgoingMessage(_input: {
     tenantId: string;
     workspaceId: string;

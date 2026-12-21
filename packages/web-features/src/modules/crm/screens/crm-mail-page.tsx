@@ -99,6 +99,8 @@ function MailContent() {
           <LoadingSkeleton variant="list" label={t("common.loading")} />
         ) : boxes.isError ? (
           <ImportError error={boxes.error} retry={() => void boxes.refetch()} />
+        ) : reply.isError ? (
+          <ImportError error={reply.error} retry={() => void reply.refetch()} />
         ) : replyId && (!reply.data?.replySubject || !mailbox?.canSend) ? (
           <p role="alert">{t("crm.outreach.replyUnavailable")}</p>
         ) : !mailbox ? (

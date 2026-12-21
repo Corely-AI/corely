@@ -14,7 +14,10 @@ import {
 import { MailboxPolicyService } from "./mailbox-policy.service";
 
 const subjectFor = (subject: string | null | undefined) =>
-  ("Re: " + (subject ?? "").replace(/^re:\s*/i, "").replace(/[\r\n]/g, " ")).trim().slice(0, 300);
+  ("Re: " + (subject ?? "").replace(/^re:\s*/i, "").replace(/[\r\n]/g, " "))
+    .trim()
+    .slice(0, 300)
+    .trimEnd();
 
 @Injectable()
 export class CrmMailboxReplyService {

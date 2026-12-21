@@ -34,4 +34,10 @@
 - The reminder integration suite runs synthetic Gmail and Graph responses through the provider
   clients and mailbox sync. It covers failed and delayed reports, wrong recipients, unrelated
   outbound identifiers, duplicate reports, and silent reminder jobs after a bounce.
+- Review repairs cover exact Gmail reply matching, Resend replies received before their sent
+  webhook, outcome sync before send-recording recovery, and a newer reply to an earlier send.
+- [Cleared recipient picker](./835-crm-outreach/835-review-recipient.jpg)
+- [Reopened follow-up dialog](./835-crm-outreach/835-review-follow-up.jpg)
+- [Reply lookup retry](./835-crm-outreach/835-review-reply-error.jpg)
+- [Reply lookup retry at 390 px](./835-crm-outreach/835-review-reply-error-mobile.jpg)
 - See the draft pull request for the test results and outstanding live-provider checks.

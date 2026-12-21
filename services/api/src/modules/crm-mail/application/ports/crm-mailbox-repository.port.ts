@@ -14,6 +14,15 @@ export interface CrmMailboxRecord {
   syncVersion?: number;
 }
 
+export interface MailboxOutreachCallbacks {
+  onBounce?: (originalId: string, receivedAt: Date, tx: TransactionContext) => Promise<void>;
+  onReply?: (
+    originalId: string,
+    reply: { id: string; mailboxId: string; receivedAt: string },
+    tx: TransactionContext
+  ) => Promise<void>;
+}
+
 export interface CrmMailboxRepositoryPort {
   createMailbox(input: {
     tenantId: string;
@@ -86,22 +95,33 @@ export interface CrmMailboxRepositoryPort {
     tx?: TransactionContext
   ): Promise<CrmMailMessageDto>;
 
-  upsertSyncedMessages(input: {
-    tenantId: string;
-    workspaceId: string;
-    mailboxId: string;
-    messages: NormalizedEmailMessage[];
-    expectedCursor?: string | null;
-    expectedSyncVersion?: number;
-    cursor?: string | null;
-    preserveCheckpoint?: boolean;
-    onBounce?: (originalId: string, receivedAt: Date, tx: TransactionContext) => Promise<void>;
-    onReply?: (
-      originalId: string,
-      reply: { id: string; mailboxId: string; receivedAt: string },
-      tx: TransactionContext
-    ) => Promise<void>;
-  }): Promise<{
+  lockSync(
+    tenantId: string,
+    workspaceId: string,
+    mailboxId: string,
+    tx: TransactionContext
+  ): Promise<void>;
+
+  reconcileSyncedOutcomes(
+    tenantId: string,
+    workspaceId: string,
+    original: CrmMailMessageDto,
+    callbacks: MailboxOutreachCallbacks,
+    tx: TransactionContext
+  ): Promise<void>;
+
+  upsertSyncedMessages(
+    input: MailboxOutreachCallbacks & {
+      tenantId: string;
+      workspaceId: string;
+      mailboxId: string;
+      messages: NormalizedEmailMessage[];
+      expectedCursor?: string | null;
+      expectedSyncVersion?: number;
+      cursor?: string | null;
+      preserveCheckpoint?: boolean;
+    }
+  ): Promise<{
     mailbox: CrmMailboxDto;
     threads: CrmMailThreadDto[];
     messages: CrmMailMessageDto[];

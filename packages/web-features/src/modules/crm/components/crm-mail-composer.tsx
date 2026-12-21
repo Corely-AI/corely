@@ -160,6 +160,7 @@ export function CrmMailComposer({
                 peopleOnly
                 value={recipientParty}
                 onChange={setRecipientParty}
+                onClear={() => setRecipientParty(undefined)}
                 disabled={!!receipt || busy}
               />
             </fieldset>

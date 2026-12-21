@@ -39,7 +39,7 @@ export function CrmPartyTimeline({
   });
   const create = useMutation({
     mutationFn: () => {
-      const signature = JSON.stringify([partyId, subject.trim(), body.trim()]);
+      const signature = JSON.stringify([type, recordId, subject.trim(), body.trim()]);
       if (replay.current?.signature !== signature) {
         replay.current = { signature, key: crypto.randomUUID() };
       }
