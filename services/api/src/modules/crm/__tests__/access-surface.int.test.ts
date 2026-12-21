@@ -118,6 +118,83 @@ describe("CRM access surface (PostgreSQL)", () => {
     await t.api.post("/crm/leads/unknown/links").set(owner.auth).send({}).expect(403);
     await t.api.get("/crm/leads/history/hidden").set(owner.auth).expect(403);
   });
+  it("continues after a full page of unassignable segments", async () => {
+    const owner = await fixture("segment-pages");
+    const scope = {
+      tenantId: owner.tenantId,
+      workspaceId: owner.workspaceId,
+      createdByUserId: owner.userId,
+    };
+    await t.db.client.crmSegment.createMany({
+      data: [
+        ...Array.from({ length: 200 }, (_, i) => ({
+          ...scope,
+          name: "A" + String(i).padStart(3, "0"),
+          filter: { tags: ["a", "b"] },
+        })),
+        { ...scope, name: "Coach", filter: { tags: ["coach"] } },
+      ],
+    });
+    const page = (cursor?: string) =>
+      t.api.get("/crm/segments/assignment-options").set(owner.auth).query({ cursor }).expect(200);
+    expect((await page()).body).toEqual({ items: [], nextCursor: "A199" });
+    expect((await page("A199")).body).toEqual({
+      items: [{ id: expect.any(String), name: "Coach", tag: "coach" }],
+      nextCursor: null,
+    });
+  });
+  it("adds active people to single-tag segments without replacing tags or crossing tenants", async () => {
+    const owner = await fixture("segment-add");
+    const other = await fixture("segment-foreign");
+    const person = async (auth: typeof owner.auth, kind = "INDIVIDUAL") =>
+      (
+        await t.api
+          .post("/crm/identities")
+          .set(auth)
+          .send({ displayName: "Sam", kind, tags: ["original"] })
+          .expect(201)
+      ).body.id;
+    const id = await person(owner.auth);
+    const segment = async (name: string, tags: string[]) =>
+      (
+        await t.api
+          .post("/crm/segments")
+          .set(owner.auth)
+          .send({ name, filter: { tags }, idempotencyKey: crypto.randomUUID() })
+          .expect(201)
+      ).body.id;
+    const target = await segment("Coach", ["coach"]);
+    const add = (personId: string, key = crypto.randomUUID(), segmentId = target) =>
+      t.api
+        .post("/crm/segments/" + segmentId + "/people")
+        .set(owner.auth)
+        .send({ personId, idempotencyKey: key });
+    const key = crypto.randomUUID();
+    await add(id, key).expect(201, { added: true });
+    await add(id, key).expect(201, { added: true });
+    await add(id).expect(201, { added: false });
+    expect(
+      (
+        await t.api
+          .get("/crm/identities/" + id)
+          .set(owner.auth)
+          .expect(200)
+      ).body.tags
+    ).toEqual(["original", "coach"]);
+    expect(
+      (
+        await t.api
+          .get("/crm/segments/" + target)
+          .set(owner.auth)
+          .expect(200)
+      ).body.count
+    ).toBe(1);
+    await add(await person(other.auth)).expect(404);
+    await add(await person(owner.auth, "ORGANIZATION")).expect(404);
+    await add(id, crypto.randomUUID(), await segment("Other", ["a", "b"])).expect(409);
+    await grants(owner, ["crm.deals.read", "crm.deals.manage", "party.customers.read"]);
+    await add(id).expect(403);
+  });
   it("requires canonical identity read access for account identity data", async () => {
     const owner = await fixture("account-identity-access"),
       foreign = await fixture("account-identity-foreign");

@@ -4333,6 +4333,26 @@
       "saveFailed": "Could not save pipeline.",
       "help": "Name the pipeline and arrange its open stages. Closed stages are managed automatically."
     },
+    "bulk": {
+      "all": "Select all loaded people",
+      "select": "Select {{name}}",
+      "selected": "Selected {{count}}",
+      "segment": "Add to segment",
+      "leads": "Create leads",
+      "clear": "Clear selection",
+      "tagHelp": "Only single-tag segments can be assigned. Other filters and email permissions stay unchanged.",
+      "leadHelp": "Create one new lead per person, including anyone with previous leads. Each title ends with the person’s name.",
+      "destination": "Segment",
+      "new": "New segment",
+      "name": "Segment name and tag",
+      "prefix": "Lead title prefix",
+      "tagHint": "Use a single tag without commas. Everyone already tagged with this name will also match.",
+      "done": "Completed {{count}}",
+      "failed": "Failed {{count}}. Retry only the failed people.",
+      "added": "People in segment {{count}}",
+      "created": "Leads created {{count}}",
+      "segmentError": "Could not create the segment. Check the name or choose an existing segment."
+    },
     "inquiry": {
       "person": "Person",
       "unlink": "Unlink",

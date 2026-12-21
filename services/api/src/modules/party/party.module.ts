@@ -1,3 +1,4 @@
+import { PERSON_TAG_PORT } from "./application/ports/person-tag.port";
 import { PartyImportService } from "./application/services/party-import.service";
 import { IdentityMergeService } from "./application/services/identity-merge.service";
 import { IDENTITY_MERGE_REPO } from "./application/ports/identity-merge-repository.port";
@@ -72,6 +73,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     PartyCompanyService,
     { provide: PARTY_COMPANY_PORT, useClass: PrismaPartyCompanyAdapter },
     PrismaPartyRepoAdapter,
+    { provide: PERSON_TAG_PORT, useExisting: PrismaPartyRepoAdapter },
     PrismaCustomerQueryAdapter,
     PrismaPartyQueryAdapter,
     { provide: CUSTOMER_QUERY_PORT, useExisting: PrismaCustomerQueryAdapter },
@@ -316,6 +318,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     },
   ],
   exports: [
+    PERSON_TAG_PORT,
     VerifiedCustomerLookup,
     PartyImportService,
     IdentityMergeService,

@@ -4297,6 +4297,26 @@
       "saveFailed": "Die Pipeline konnte nicht gespeichert werden.",
       "help": "Benennen Sie die Pipeline und ordnen Sie ihre offenen Phasen. Abgeschlossene Phasen werden automatisch verwaltet."
     },
+    "bulk": {
+      "all": "Alle geladenen Personen auswählen",
+      "select": "{{name}} auswählen",
+      "selected": "Ausgewählt {{count}}",
+      "segment": "Zum Segment hinzufügen",
+      "leads": "Leads erstellen",
+      "clear": "Auswahl aufheben",
+      "tagHelp": "Nur Segmente mit einem einzelnen Tag sind verfügbar. Andere Filter und E-Mail-Berechtigungen bleiben unverändert.",
+      "leadHelp": "Pro Person wird ein neuer Lead erstellt, auch bei vorhandenen Leads. Jeder Titel endet mit dem Namen der Person.",
+      "destination": "Segment",
+      "new": "Neues Segment",
+      "name": "Segmentname und Tag",
+      "prefix": "Präfix für Lead-Titel",
+      "tagHint": "Ein Tag ohne Kommas. Personen mit diesem Tag gehören ebenfalls zum Segment.",
+      "done": "Erledigt {{count}}",
+      "failed": "Fehlgeschlagen {{count}}. Nur fehlgeschlagene Einträge erneut versuchen.",
+      "added": "Personen im Segment {{count}}",
+      "created": "Leads erstellt {{count}}",
+      "segmentError": "Segment konnte nicht erstellt werden. Namen prüfen oder vorhandenes Segment wählen."
+    },
     "inquiry": {
       "person": "Person",
       "unlink": "Verknüpfung lösen",

@@ -15,3 +15,5 @@ export {
 } from "../application/ports/party-query.port";
 export { PortalPartyQuery } from "../infrastructure/portal-party-query";
 export { VerifiedCustomerLookup } from "../infrastructure/prisma/verified-customer-lookup";
+
+export { PERSON_TAG_PORT, type PersonTagPort } from "../application/ports/person-tag.port";
