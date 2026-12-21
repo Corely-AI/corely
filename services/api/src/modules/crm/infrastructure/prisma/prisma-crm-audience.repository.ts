@@ -229,11 +229,12 @@ export class PrismaCrmAudienceRepository
 export class PrismaCrmSegmentRepository implements CrmSegmentRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(scope: CrmWorkspaceScope) {
+  async list(scope: CrmWorkspaceScope, page?: { after?: string }) {
+    // Names are unique within the workspace. Assignment pages look ahead one row.
     const rows = await this.prisma.crmSegment.findMany({
-      where: only(scope),
+      where: { ...only(scope), ...(page?.after ? { name: { gt: page.after } } : {}) },
       orderBy: [{ name: "asc" }, { id: "asc" }],
-      take: 200,
+      take: page ? 201 : 200,
     });
     return rows.map(toSegment);
   }

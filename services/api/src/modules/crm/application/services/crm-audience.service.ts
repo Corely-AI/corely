@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   AddCrmSuppressionSchema,
   AddSegmentPersonSchema,
+  SegmentAssignmentCursorSchema,
   segmentAssignmentTag,
   CreateCrmSegmentSchema,
   ListCrmSuppressionsSchema,
@@ -324,6 +325,20 @@ export class CrmAudienceService {
       count: await this.filters.count(actor.tenantId, segment.filter),
       createdAt: segment.createdAt.toISOString(),
       updatedAt: segment.updatedAt.toISOString(),
+    };
+  }
+
+  async assignmentOptions(ctx: UseCaseContext, cursor: unknown) {
+    const actor = await this.access.assert(ctx, READ_CONTACTS);
+    const rows = await this.segments.list(actor, {
+      after: SegmentAssignmentCursorSchema.parse(cursor),
+    });
+    return {
+      items: rows.slice(0, 200).flatMap(({ id, name, filter }) => {
+        const tag = segmentAssignmentTag(filter);
+        return tag ? [{ id, name, tag }] : [];
+      }),
+      nextCursor: rows.length > 200 ? rows[199].name : null,
     };
   }
 

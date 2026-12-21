@@ -163,6 +163,11 @@ export const AddSegmentPersonSchema = z
   .strict();
 export type AddSegmentPerson = z.infer<typeof AddSegmentPersonSchema>;
 
+export const SegmentAssignmentCursorSchema = z.string().min(1).max(120).optional();
+export const SegmentAssignmentPageSchema = z.object({
+  items: z.array(z.object({ id: z.string(), name: z.string(), tag: CrmContactTagSchema })).max(200),
+  nextCursor: z.string().nullable(),
+});
 export const CrmSegmentListSchema = z.object({ items: z.array(CrmSegmentSchema).max(200) });
 export type CrmSegmentList = z.infer<typeof CrmSegmentListSchema>;
 

@@ -2,6 +2,7 @@ import {
   CrmEmailPermissionSchema,
   CrmSegmentDetailSchema,
   CrmSegmentListSchema,
+  SegmentAssignmentPageSchema,
   CrmSuppressionPageSchema,
   CrmSuppressionSchema,
   type AddCrmSuppression,
@@ -29,6 +30,12 @@ export const crmAudienceApi = {
   },
   async addPerson(segmentId: string, input: AddSegmentPerson) {
     return apiClient.post<{ added: boolean }>(`/crm/segments/${encode(segmentId)}/people`, input);
+  },
+  async assignmentOptions(cursor?: string) {
+    const query = cursor ? "?cursor=" + encode(cursor) : "";
+    return SegmentAssignmentPageSchema.parse(
+      await apiClient.get<unknown>("/crm/segments/assignment-options" + query)
+    );
   },
   async segments() {
     return CrmSegmentListSchema.parse(await apiClient.get<unknown>("/crm/segments"));

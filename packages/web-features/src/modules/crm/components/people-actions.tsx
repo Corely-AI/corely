@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { CrmContactFilterSchema, segmentAssignmentTag, type PartyDto } from "@corely/contracts";
+import { CrmContactFilterSchema, type PartyDto } from "@corely/contracts";
 import {
   Button,
   Dialog,
@@ -18,6 +18,8 @@ import { crmAudienceApi } from "@corely/web-shared/lib/crm-audience-api";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { useCrmAudience, useRequestKey } from "../hooks/use-crm-audience";
 import { CrmSelect } from "./crm-select";
+
+import { bulkLeadTitle } from "../lib/bulk-lead-title";
 
 type Mode = "segment" | "leads";
 type Selection = { selected: PartyDto[]; clear: () => void; canTag: boolean };
@@ -64,13 +66,15 @@ function ActionDialog({
   const { key } = useCrmAudience();
   const client = useQueryClient();
   const segment = mode === "segment";
-  const segments = useQuery({
+  const segments = useInfiniteQuery({
     queryKey: key("segments", "bulk"),
-    queryFn: () => crmAudienceApi.segments(),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => crmAudienceApi.assignmentOptions(pageParam),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: segment,
     meta: { persist: false },
   });
-  const options = (segments.data?.items ?? []).filter((s) => segmentAssignmentTag(s.filter));
+  const options = segments.data?.pages.flatMap((page) => page.items) ?? [];
   const [target, setTarget] = useState("");
   const [text, setText] = useState("");
   const name = text.trim();
@@ -116,7 +120,7 @@ function ActionDialog({
             await crmApi.createLead({
               idempotencyKey,
               personId: p.id,
-              title: (name + " – " + p.displayName).slice(0, 200),
+              title: bulkLeadTitle(name, p.displayName),
               source: "MANUAL",
               status: "NEW",
               firstName: p.firstName || p.displayName,
@@ -178,12 +182,26 @@ function ActionDialog({
                 { value: "", label: t("crm.bulk.new") },
                 ...options.map((s) => ({
                   value: s.id,
-                  label: s.name + " · " + segmentAssignmentTag(s.filter),
+                  label: s.name + " · " + s.tag,
                 })),
               ]}
             />
-            {segments.isError && (
-              <Button onClick={() => void segments.refetch()}>{t("common.retry")}</Button>
+            {segments.hasNextPage ? (
+              <Button
+                variant="outline"
+                disabled={locked || segments.isFetching}
+                onClick={() => void segments.fetchNextPage()}
+              >
+                {segments.isFetchingNextPage
+                  ? t("common.loading")
+                  : segments.isFetchNextPageError
+                    ? t("common.retry")
+                    : t("common.loadMore")}
+              </Button>
+            ) : (
+              segments.isError && (
+                <Button onClick={() => void segments.refetch()}>{t("common.retry")}</Button>
+              )
             )}
           </>
         )}

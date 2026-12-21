@@ -118,6 +118,31 @@ describe("CRM access surface (PostgreSQL)", () => {
     await t.api.post("/crm/leads/unknown/links").set(owner.auth).send({}).expect(403);
     await t.api.get("/crm/leads/history/hidden").set(owner.auth).expect(403);
   });
+  it("continues after a full page of unassignable segments", async () => {
+    const owner = await fixture("segment-pages");
+    const scope = {
+      tenantId: owner.tenantId,
+      workspaceId: owner.workspaceId,
+      createdByUserId: owner.userId,
+    };
+    await t.db.client.crmSegment.createMany({
+      data: [
+        ...Array.from({ length: 200 }, (_, i) => ({
+          ...scope,
+          name: "A" + String(i).padStart(3, "0"),
+          filter: { tags: ["a", "b"] },
+        })),
+        { ...scope, name: "Coach", filter: { tags: ["coach"] } },
+      ],
+    });
+    const page = (cursor?: string) =>
+      t.api.get("/crm/segments/assignment-options").set(owner.auth).query({ cursor }).expect(200);
+    expect((await page()).body).toEqual({ items: [], nextCursor: "A199" });
+    expect((await page("A199")).body).toEqual({
+      items: [{ id: expect.any(String), name: "Coach", tag: "coach" }],
+      nextCursor: null,
+    });
+  });
   it("adds active people to single-tag segments without replacing tags or crossing tenants", async () => {
     const owner = await fixture("segment-add");
     const other = await fixture("segment-foreign");
