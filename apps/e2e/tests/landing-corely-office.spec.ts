@@ -383,20 +383,28 @@ test.describe("Corely Office monthly offer preview", () => {
     ).toBeInViewport();
   });
 
-  for (const [locale, url, title, rate] of [
+  for (const [locale, url, title, rate, cashCount] of [
     [
       "vi",
       "/vi/corely-office",
       "Dịch vụ kế toán tại Đức từ 49€/tháng | Corely Office",
       "49€/tháng",
+      "đếm tiền trong két",
     ],
     [
       "de",
       "/de/corely-office",
       "Monatliche Buchhaltung in Deutschland ab 49 € im Monat | Corely Office",
       "49 € im Monat",
+      "tatsächlich gezählten Bargeld",
     ],
-    ["en", "/office", "Monthly bookkeeping in Germany from €49/month | Corely Office", "€49/month"],
+    [
+      "en",
+      "/office",
+      "Monthly bookkeeping in Germany from €49/month | Corely Office",
+      "€49/month",
+      "the cash you count",
+    ],
   ] as const) {
     test(`${locale}: renders a complete priced offer, sample and exclusions`, async ({
       page,
@@ -427,6 +435,11 @@ test.describe("Corely Office monthly offer preview", () => {
       await expect(page.locator("h1")).toContainText(rate);
       await expect(page.locator("#offer-monthly")).toContainText(rate);
       await expect(page.locator("#scope")).toBeVisible();
+      const cashBookBenefit = page
+        .locator("#offer")
+        .getByRole("listitem")
+        .filter({ hasText: "Kassenbuch" });
+      await expect(cashBookBenefit).toBeVisible();
       await expect(page.locator(".office-setup")).not.toContainText(/49/);
       await expect(page.locator("#faq details[open]")).toHaveCount(0);
       await expect(page.locator("#how ol li")).toHaveCount(3);
@@ -444,6 +457,20 @@ test.describe("Corely Office monthly offer preview", () => {
           if (locale === "vi") {
             await capture(page, `monthly-office-vi-${viewport.width}-full`, true);
           }
+        }
+      }
+
+      const cashBookFAQ = page
+        .locator("#faq details")
+        .filter({ has: page.locator("summary").filter({ hasText: "Kassenbuch" }) });
+      await cashBookFAQ.locator("summary").press("Enter");
+      await expect(cashBookFAQ.getByText(cashCount, { exact: false })).toBeVisible();
+
+      if (screenshotDir && locale === "de") {
+        for (const viewport of widths.filter(({ width }) => [390, 1366].includes(width))) {
+          await page.setViewportSize(viewport);
+          await cashBookBenefit.scrollIntoViewIfNeeded();
+          await capture(page, `monthly-office-kassenbuch-offer-${viewport.width}`);
         }
       }
 

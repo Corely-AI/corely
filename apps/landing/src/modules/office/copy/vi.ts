@@ -324,6 +324,7 @@ export const viMonthly: MonthlyOfficeCopy = {
     intro: "Dành cho một cửa hàng nhỏ có ít giấy tờ, với số lượng đã thống nhất trước.",
     items: [
       "Kiểm tra hóa đơn và ghi lại các khoản thu, chi đã thỏa thuận.",
+      "Hỗ trợ ghi sổ quỹ tiền mặt (Kassenbuch) cho các khoản thu, chi đã thỏa thuận.",
       "Nhắc bằng tiếng Việt nếu thiếu giấy tờ.",
       "Chuẩn bị một bản tổng hợp bằng tiếng Đức mỗi tháng để anh chị duyệt.",
     ],
@@ -368,9 +369,9 @@ export const viMonthly: MonthlyOfficeCopy = {
         ],
       },
       {
-        question: "Tiệm tôi nhận tiền mặt thì làm thế nào?",
+        question: "Corely hỗ trợ ghi sổ quỹ tiền mặt (Kassenbuch) như thế nào?",
         answer: [
-          "Mỗi ngày, anh chị ghi lại tiền mặt nhận vào và chi ra. Đó là sổ tiền mặt (Kassenbuch). Corely sẽ hướng dẫn cách gửi thông tin theo gói đã thống nhất.",
+          "Mỗi ngày, anh chị ghi tiền mặt thu vào, chi ra và lưu chứng từ kèm theo. Cuối ngày, anh chị đếm tiền trong két rồi đối chiếu với số dư trên sổ. Corely sẽ cùng anh chị thống nhất phần việc cần hỗ trợ.",
         ],
       },
       {
