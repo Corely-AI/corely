@@ -29,3 +29,17 @@ export const DealBoardSignalsOutputSchema = z.object({
 
 export type DealBoardSignalsInput = z.infer<typeof DealBoardSignalsInputSchema>;
 export type DealBoardSignal = z.infer<typeof DealBoardSignalsOutputSchema>["items"][number];
+
+export const CRM_DEAL_INACTIVITY_MS = 10 * 24 * 60 * 60 * 1000;
+
+export function getDealBoardAttention(
+  activity: Pick<NonNullable<DealBoardSignal["activity"]>, "lastAt"> & { nextDueAt: string | null },
+  now: number
+) {
+  return {
+    overdue: Boolean(activity.nextDueAt && Date.parse(activity.nextDueAt) < now),
+    inactive: Boolean(
+      activity.lastAt && now - Date.parse(activity.lastAt) > CRM_DEAL_INACTIVITY_MS
+    ),
+  };
+}

@@ -25,6 +25,8 @@ import { CrmApplication } from "../crm.application";
 import { DealPipelineService } from "../deal-pipeline.service";
 import { CrmJobAccessService } from "./crm-job-access.service";
 import { CrmAiFeatureGateService } from "./crm-ai-feature-gate.service";
+export const CRM_BOARD_GUIDANCE_RUN_ID = "board-guidance";
+
 @Injectable()
 export class CrmReviewedFollowUpService {
   constructor(
@@ -37,12 +39,16 @@ export class CrmReviewedFollowUpService {
     @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
-  private actor(ctx: UseCaseContext, tx?: TransactionContext) {
-    return this.access.assert(
+  private async actor(ctx: UseCaseContext, runId: string, tx?: TransactionContext) {
+    const actor = await this.access.assert(
       ctx,
       ["crm.deals.read", "crm.activities.read", "crm.activities.manage"],
       tx
     );
+    if (runId === CRM_BOARD_GUIDANCE_RUN_ID) {
+      await this.ai.assertEnabled(actor.tenantId, actor.workspaceId);
+    }
+    return actor;
   }
   async assertAi(ctx: UseCaseContext) {
     const actor = await this.access.assert(ctx, ["crm.deals.read", "crm.activities.read"]);
@@ -75,7 +81,7 @@ export class CrmReviewedFollowUpService {
   }
   async propose(raw: unknown, ctx: UseCaseContext, runId = "manual") {
     const input = CrmFollowUpSelectionSchema.parse(raw);
-    await this.actor(ctx);
+    await this.actor(ctx, runId);
     this.date(input.dueAt);
     const signal = await this.queries.source(ctx.tenantId, input.dealId, this.clock.now());
     if (!signal) {
@@ -101,7 +107,7 @@ export class CrmReviewedFollowUpService {
       retrievedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + 10 * 60000).toISOString(),
     };
-    await this.actor(ctx);
+    await this.actor(ctx, runId);
     return CrmFollowUpProposalSchema.parse({ ...proposal, proof: this.sign(ctx, runId, proposal) });
   }
   async apply(raw: unknown, ctx: UseCaseContext, confirmed: boolean, runId = "manual") {
@@ -109,7 +115,7 @@ export class CrmReviewedFollowUpService {
       throw new ForbiddenError("Approve this exact follow-up before applying it");
     }
     const proposal = CrmFollowUpProposalSchema.parse(raw),
-      actor = await this.actor(ctx);
+      actor = await this.actor(ctx, runId);
     const { proof, ...unsigned } = proposal;
     const expected = this.sign(ctx, runId, unsigned);
     if (!timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(expected, "hex"))) {
@@ -121,7 +127,7 @@ export class CrmReviewedFollowUpService {
     const result = await this.commands.runTransactional(
       JSON.stringify(["crm.follow-up.apply", actor, runId, proposal.proposalId]),
       async (tx) => {
-        await this.actor(ctx, tx);
+        await this.actor(ctx, runId, tx);
         if (Date.parse(proposal.expiresAt) <= this.clock.now().getTime()) {
           throw new ConflictError("The proposal expired; review the current deal again");
         }
@@ -163,7 +169,7 @@ export class CrmReviewedFollowUpService {
         if (isErr(created)) {
           throw created.error;
         }
-        await this.actor(ctx, tx);
+        await this.actor(ctx, runId, tx);
         return CrmFollowUpResultSchema.parse({
           activityId: created.value.activity.id,
           dealId: proposal.dealId,
@@ -174,7 +180,7 @@ export class CrmReviewedFollowUpService {
       },
       stableDigest(proposal)
     );
-    await this.actor(ctx);
+    await this.actor(ctx, runId);
     if (!(await this.queries.source(actor.tenantId, proposal.dealId, this.clock.now()))) {
       throw new NotFoundError("Deal not found");
     }

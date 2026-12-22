@@ -17,7 +17,7 @@ export class DealBoardSignalsService {
   async read(
     tenantId: string,
     input: DealBoardSignalsInput,
-    permissions: { parties: boolean; activities: boolean }
+    permissions: { parties: boolean; activities: boolean; activityParties?: boolean }
   ): Promise<{ items: DealBoardSignal[] }> {
     const records = await this.deals.findBoardCardRecords(
       tenantId,
@@ -57,7 +57,7 @@ export class DealBoardSignalsService {
         ? this.activities.dealBoardActivity(
             tenantId,
             records.map(({ id }) => id),
-            permissions.parties
+            permissions.activityParties ?? permissions.parties
           )
         : undefined,
     ]);

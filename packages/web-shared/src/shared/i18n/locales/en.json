@@ -4338,6 +4338,29 @@
       "customize": "Customize view"
     },
     "board": {
+      "guidance": {
+        "open": "Why attention is needed",
+        "title": "Deal guidance",
+        "lastActivity": "Last visible activity",
+        "followUpDue": "Next follow-up due",
+        "noDate": "Unavailable",
+        "overdue": "The next visible follow-up is overdue.",
+        "inactive": "The last visible activity was more than 10 days ago.",
+        "uncertainty": "CRM only shows recorded activity you can access. Recent work may be missing, and these dates do not explain why the deal slowed.",
+        "requestFailed": "The current evidence could not be loaded. Open the deal or use a manual action.",
+        "disabled": "AI guidance is disabled for this workspace.",
+        "unavailable": "The suggestion is unavailable. You can still follow up manually.",
+        "insufficientEvidence": "The visible activity does not support a follow-up suggestion.",
+        "hasFollowUp": "Review the scheduled activity before planning another follow-up.",
+        "readOnly": "You can review the evidence and open the deal.",
+        "suggested": "Suggested task: {{subject}}",
+        "reviewDraft": "Review draft task",
+        "actions": {
+          "checkIn": "Check in about the deal",
+          "confirmNextStep": "Confirm the next step",
+          "confirmCloseDate": "Confirm the expected close date"
+        }
+      },
       "card": {
         "customer": "Customer",
         "owner": "Owner",
