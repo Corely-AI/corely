@@ -15,6 +15,7 @@ export function useCrmSearchScope() {
   const permissions = useEffectivePermissions();
   return {
     permissions,
+    activeWorkspaceId,
     read: hasPermission(permissions.data?.permissions, "crm.deals.read"),
     key: (...parts: readonly unknown[]) =>
       withWorkspace(["crm-navigation", user?.userId, ...parts], activeWorkspaceId),

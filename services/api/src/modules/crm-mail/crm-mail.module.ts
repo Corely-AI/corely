@@ -3,6 +3,7 @@ import { ResendOutreachRepliesService } from "./application/services/resend-outr
 import { OutreachDeliveryEventsService } from "./application/services/outreach-delivery-events.service";
 import { MailboxSharingService } from "./application/services/mailbox-sharing.service";
 import { MailboxQueriesService } from "./application/services/mailbox-queries.service";
+import { LeadBoardSignalsService } from "./application/services/lead-board-signals.service";
 import { Module } from "@nestjs/common";
 import { EnvModule } from "@corely/config";
 import { MailBatchService } from "./application/services/mail-batch.service";
@@ -47,6 +48,7 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
   ],
   controllers: [CrmMailboxesController, CrmMailBatchesController, CrmMailPublicController],
   providers: [
+    LeadBoardSignalsService,
     OutreachDeliveryEventsService,
     ResendOutreachRepliesService,
     CrmMailboxReplyService,

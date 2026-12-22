@@ -112,6 +112,41 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
         expect((await t.api.get(leadPath).set(owner.auth).expect(200)).body.status).toBe(
           "CONTACTED"
         );
+        const signalsPath = "/crm/mailboxes/lead-board-signals";
+        const unconfirmed = await t.api.get(signalsPath).set(owner.auth).expect(200);
+        expect(unconfirmed.body.outreach).toEqual([
+          expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+        ]);
+        if (kind === "google_gmail") {
+          const second = await t.api
+            .post("/crm/leads")
+            .set(owner.auth)
+            .send({ title: "Another inquiry", email, personId: party.id })
+            .expect(201);
+          await post(owner, "review", {
+            ...payload("unsent-draft"),
+            target: { type: "lead", id: second.body.lead.id },
+          }).expect(201);
+          await t.db.client.crmNoReplyReminder.create({
+            data: {
+              tenantId: owner.tenantId,
+              workspaceId: owner.workspaceId,
+              leadId: lead,
+              messageId: first.body.message.id,
+              activityId: timeline.body.items[0].id,
+              sentAt: new Date(first.body.message.sentAt),
+              dueAt: new Date(),
+              recipient: email,
+              partyId: party.id,
+              ownerUserId: owner.userId,
+              status: "SENT",
+            },
+          });
+          const confirmed = await t.api.get(signalsPath).set(owner.auth).expect(200);
+          expect(confirmed.body.outreach).toEqual([
+            expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: true }),
+          ]);
+        }
         if (kind === "resend") {
           const events = t.module.get(MailAudienceEventsService);
           const data = {
@@ -213,6 +248,30 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
               "CONNECTED"
             );
             expect((await t.api.get(path).set(owner.auth).expect(200)).body.items).toHaveLength(2);
+            if (kind === "google_gmail") {
+              sync.mockResolvedValue({
+                messages: [
+                  {
+                    ...reply,
+                    externalId: "delayed-human-reply",
+                    internetMessageId: "<delayed-human-reply@example.test>",
+                    receivedAt: new Date(Date.parse(receivedAt) - 500).toISOString(),
+                    replyKind: "human",
+                  },
+                ],
+              });
+              await post(owner, "sync", {}).expect(201);
+              expect((await t.api.get(path).set(owner.auth).expect(200)).body.items).toHaveLength(
+                3
+              );
+              const summary = await t.api.get(signalsPath).set(owner.auth).expect(200);
+              expect(summary.body.outreach).toEqual(
+                expect.arrayContaining([
+                  { leadId: lead, kind: "reply", at: receivedAt },
+                  expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+                ])
+              );
+            }
           } finally {
             sync.mockRestore();
           }
@@ -260,6 +319,17 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
         const otherWorkspace = { ...owner.auth, "X-Workspace-Id": workspace.id };
         expect((await t.api.get(path).set(otherWorkspace).expect(200)).body.items).toHaveLength(0);
         await t.api.get(viewPath).set(otherWorkspace).expect(404);
+        const summaryPath = "/crm/mailboxes/lead-board-signals";
+        const summary = await t.api.get(summaryPath).set(owner.auth).expect(200);
+        expect(summary.body.outreach).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ leadId: lead, kind: "reply" }),
+            expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+          ])
+        );
+        expect(
+          (await t.api.get(summaryPath).set(otherWorkspace).expect(200)).body.outreach
+        ).toEqual([]);
 
         const policyPath = "/crm/mailboxes/" + owner.mailboxId + "/policy";
         const policy = CrmMailboxPolicyViewSchema.parse(
@@ -282,6 +352,10 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
           })
           .expect(200);
         await t.api.get(viewPath).set(owner.auth).expect(403);
+        expect((await t.api.get(summaryPath).set(owner.auth).expect(200)).body.outreach).toEqual(
+          []
+        );
+
         const restricted = await t.api.get(path).set(owner.auth).expect(200);
         expect(restricted.body.items.length).toBeGreaterThan(0);
         expect(JSON.stringify(restricted.body)).not.toContain("private-");

@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -35,16 +35,19 @@ type BoardProps = {
   canMove: boolean;
   onMove: (move: LeadMove) => void;
   search: string;
+  renderDetails?: (lead: LeadDto) => ReactNode;
 };
 
 function BoardCard({
   lead,
   search,
+  renderDetails,
   canMove,
   onChange,
 }: {
   lead: LeadDto;
   search: string;
+  renderDetails?: (lead: LeadDto) => ReactNode;
   canMove: boolean;
   onChange: (status: string) => void;
 }) {
@@ -89,6 +92,7 @@ function BoardCard({
           {lead.companyName && lead.companyName !== title && (
             <p className="break-words text-xs text-muted-foreground">{lead.companyName}</p>
           )}
+          {renderDetails?.(lead)}
           {canMove && (
             <div className="space-y-1">
               <label htmlFor={id} className="block text-xs font-medium text-muted-foreground">
@@ -118,12 +122,14 @@ function BoardColumn({
   status,
   leads,
   search,
+  renderDetails,
   canMove,
   move,
 }: {
   status: LeadStatus;
   leads: LeadDto[];
   search: string;
+  renderDetails?: (lead: LeadDto) => ReactNode;
   canMove: boolean;
   move: (lead: LeadDto, value: string) => void;
 }) {
@@ -155,6 +161,7 @@ function BoardColumn({
               key={lead.id}
               lead={lead}
               search={search}
+              renderDetails={renderDetails}
               canMove={canMove && status !== "CONVERTED"}
               onChange={(value) => move(lead, value)}
             />
@@ -165,7 +172,14 @@ function BoardColumn({
   );
 }
 
-export function LeadBoard({ leads, showClosed, canMove, onMove, search }: BoardProps) {
+export function LeadBoard({
+  leads,
+  showClosed,
+  canMove,
+  onMove,
+  search,
+  renderDetails,
+}: BoardProps) {
   const { t } = useTranslation();
   const board = useRef<HTMLDivElement>(null);
   const draggedLead = useRef<LeadDto>();
@@ -269,6 +283,7 @@ export function LeadBoard({ leads, showClosed, canMove, onMove, search }: BoardP
             status={status}
             leads={leads.filter((lead) => lead.status === status)}
             search={search}
+            renderDetails={renderDetails}
             canMove={canMove}
             move={move}
           />

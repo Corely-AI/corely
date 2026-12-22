@@ -13,15 +13,18 @@ import { Button, Card, CardContent, LoadingSkeleton } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { LeadCard } from "../components/LeadCard";
-import { activeLeadStatuses, LeadBoard, type LeadMove } from "../components/lead-board";
+import { activeLeadStatuses, type LeadMove } from "../components/lead-board";
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
+
+import { LeadBoardFollowUps } from "../components/lead-board-follow-ups";
+import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
 
 export default function LeadsPage() {
   const uiCopy = useUiCopy("ui.crm-leadspage");
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { key, permissions } = useCrmSearchScope();
+  const { key, permissions, activeWorkspaceId } = useCrmSearchScope();
   const identity = useCrmIdentityContext();
   const client = useQueryClient();
   const location = useLocation();
@@ -29,14 +32,37 @@ export default function LeadsPage() {
   const view = params.get("view") === "board" ? "board" : "list";
   const showClosed = params.get("closed") === "1";
   const canManage = hasPermission(permissions.data?.permissions, "crm.deals.manage");
-  function setOption(name: string, value: string) {
+  function updateFilters(changes: Record<string, string>) {
     setParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (value) next.set(name, value);
-      else next.delete(name);
+      for (const [name, value] of Object.entries(changes)) {
+        if (value) next.set(name, value);
+        else next.delete(name);
+      }
       return next;
     });
   }
+  function setOption(name: string, value: string) {
+    updateFilters({ [name]: value });
+  }
+
+  const activityRead = hasPermission(permissions.data?.permissions, "crm.activities.read");
+  const mailRead = hasPermission(permissions.data?.permissions, "crm.mail.read");
+  const signals = useQuery({
+    queryKey: key("lead-board-signals", mailRead),
+    queryFn: () => crmApi.getLeadBoardSignals(),
+    enabled: view === "board" && activityRead,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    meta: { persist: false },
+  });
+  const members = useQuery({
+    queryKey: key("lead-board-owners"),
+    queryFn: () => workspacesApi.listMembers(activeWorkspaceId ?? ""),
+    enabled: view === "board" && !!activeWorkspaceId,
+    retry: false,
+    meta: { persist: false },
+  });
   const [status, setStatus] = useState<LeadStatus>();
 
   const filter = view === "list" ? status : undefined;
@@ -63,7 +89,13 @@ export default function LeadsPage() {
           lead.id === id && lead.status === expectedStatus ? { ...lead, status: target } : lead
         )
       );
-      return { listKey, previous, prefix: key("leads"), detailKey: identity.key("lead", id) };
+      return {
+        listKey,
+        previous,
+        prefix: key("leads"),
+        detailKey: identity.key("lead", id),
+        signalsKey: key("lead-board-signals"),
+      };
     },
     onError: (_error, _input, context) => {
       if (context?.previous) client.setQueryData(context.listKey, context.previous);
@@ -73,6 +105,7 @@ export default function LeadsPage() {
       await Promise.all([
         client.invalidateQueries({ queryKey: context.prefix }),
         client.invalidateQueries({ queryKey: context.detailKey }),
+        client.invalidateQueries({ queryKey: context.signalsKey }),
       ]);
     },
   });
@@ -187,7 +220,17 @@ export default function LeadsPage() {
       ) : isError && !leads ? (
         <ImportError error={error} retry={() => void refetch()} />
       ) : view === "board" ? (
-        <LeadBoard
+        <LeadBoardFollowUps
+          signals={!activityRead || signals.isError ? undefined : signals.data}
+          ownerNames={
+            new Map(
+              members.data?.members.flatMap((member) =>
+                member.name ? [[member.userId, member.name] as const] : []
+              )
+            )
+          }
+          params={params}
+          updateFilters={updateFilters}
           leads={leadList}
           showClosed={showClosed}
           canMove={canManage && !move.isPending}

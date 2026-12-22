@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeadDto } from "@corely/contracts";
 import LeadsPage from "./LeadsPage";
+import { followUpState } from "../components/lead-board-follow-ups";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -136,7 +137,7 @@ describe("Leads board", () => {
     expect(column("NEW").getByText("Website enquiry")).toBeInTheDocument();
     expect(column("CONTACTED").getByText("Renewal enquiry")).toBeInTheDocument();
     expect(screen.queryByText("Existing conversion")).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "ui.crm-lead-board.showClosed" }));
     expect(column("DISQUALIFIED").getByText("Closed enquiry")).toBeInTheDocument();
     expect(column("CONVERTED").getByText("Existing conversion")).toBeInTheDocument();
     expect(column("CONVERTED").queryByRole("combobox")).toBeNull();
@@ -207,4 +208,12 @@ describe("Leads board", () => {
     expect(within(card).queryByRole("combobox")).toBeNull();
     expect(within(card).queryByRole("button")).toBeNull();
   });
+});
+
+it("distinguishes overdue, today and tomorrow using the viewer's local day", () => {
+  const now = new Date(2026, 11, 22, 23, 45);
+  expect(followUpState(new Date(2026, 11, 22, 23, 30).toISOString(), now)).toBe("overdue");
+  expect(followUpState(new Date(2026, 11, 22, 23, 59).toISOString(), now)).toBe("today");
+  expect(followUpState(new Date(2026, 11, 23, 0, 0).toISOString(), now)).toBe("scheduled");
+  expect(followUpState(null, now)).toBe("unscheduled");
 });

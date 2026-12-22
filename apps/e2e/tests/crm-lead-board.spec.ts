@@ -10,7 +10,7 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   testData,
   hostAdminData,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const hostLogin = await request.post(`${apiUrl}/auth/login`, {
     data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
   });
@@ -46,6 +46,17 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   }
   const renewal = await createLead("Renewal inquiry", "Canal Books");
   const website = await createLead("Website inquiry", "Canal Books");
+  const taskResponse = await request.post(`${apiUrl}/crm/activities`, {
+    headers,
+    data: {
+      type: "TASK",
+      leadId: renewal.id,
+      subject: "Call about the renewal",
+      dueAt: "2020-01-01T10:00:00Z",
+    },
+  });
+  expect(taskResponse.ok()).toBe(true);
+  const task = (await taskResponse.json()) as { id: string };
   const closed = await createLead("Closed inquiry", "Harbor Studio");
   const closing = await request.post(`${apiUrl}/crm/leads/${closed.id}/status`, {
     headers,
@@ -60,6 +71,34 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await expect(page).toHaveURL(/view=board/);
   const column = (status: LeadDto["status"]) => page.getByTestId(`crm-lead-board-column-${status}`);
   const card = (lead: LeadDto) => page.getByTestId(`crm-lead-board-card-${lead.id}`);
+  await expect(column("NEW").getByRole("link")).toHaveCount(10);
+  await expect(card(renewal)).toContainText("Overdue");
+  await page.getByRole("checkbox", { name: "Overdue", exact: true }).click();
+  await page.getByRole("combobox", { name: "Source", exact: true }).selectOption("MANUAL");
+  await expect(column("NEW").getByRole("link")).toHaveCount(1);
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-filtered.png"),
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("checkbox", { name: "Overdue", exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-filtered-phone.png"),
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await card(renewal).getByRole("link").click();
+  await expect(page.getByTestId("crm-lead-detail-page")).toBeVisible({ timeout: 20000 });
+  const done = await request.post(`${apiUrl}/crm/activities/${task.id}/complete`, {
+    headers,
+    data: {},
+  });
+  expect(done.ok()).toBe(true);
+  await page.getByRole("link", { name: "Leads", exact: true }).last().click();
+  await expect(page).toHaveURL(/overdue=1/);
+  await expect(page).toHaveURL(/source=MANUAL/);
+  await expect(column("NEW").getByRole("link")).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(column("NEW").getByRole("link")).toHaveCount(10);
   await expect(card(closed)).toHaveCount(0);
   const showClosed = page.getByRole("checkbox", { name: "Show closed leads" });
@@ -156,5 +195,19 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
     const job = (await response.json()) as CrmExportJob;
     expect(job.query).toMatchObject({ object: "LEADS", filter: { includeClosed } });
     await expect(page).toHaveURL(new RegExp(`/crm/exports/${job.id}$`));
+  }
+  for (const [locale, owner, overdue] of [
+    ["de", "Verantwortlich", "Überfällig"],
+    ["vi", "Người phụ trách", "Quá hạn"],
+  ]) {
+    await page.goto(`/crm/leads?view=board&lang=${locale}`);
+    await expect(page.getByRole("combobox", { name: owner, exact: true })).toBeVisible({
+      timeout: 30000,
+    });
+    const filter = page.getByRole("checkbox", { name: overdue, exact: true });
+    await filter.focus();
+    await page.keyboard.press("Space");
+    await expect(page).toHaveURL(/overdue=1/);
+    await expect(column("NEW").getByRole("link")).toHaveCount(0);
   }
 });

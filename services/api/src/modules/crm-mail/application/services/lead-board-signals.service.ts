@@ -1,0 +1,84 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { ForbiddenError, NotFoundError, type UseCaseContext } from "@corely/kernel";
+import type { LeadBoardSignals } from "@corely/contracts";
+import {
+  CrmAudienceService,
+  LEAD_BOARD_SIGNALS_PORT,
+  type LeadBoardSignalsPort,
+} from "../../../crm";
+import { MailboxPolicyService } from "./mailbox-policy.service";
+
+@Injectable()
+export class LeadBoardSignalsService {
+  constructor(
+    @Inject(LEAD_BOARD_SIGNALS_PORT) private readonly leads: LeadBoardSignalsPort,
+    private readonly policies: MailboxPolicyService,
+    private readonly audience: CrmAudienceService
+  ) {}
+
+  async read(
+    ctx: UseCaseContext,
+    canReadActivities: boolean,
+    canReadMail: boolean,
+    canReadParties: boolean
+  ): Promise<LeadBoardSignals> {
+    if (!canReadActivities) return { followUps: [], outreach: [], canReadFollowUps: false };
+    const followUps = await this.leads.followUps(ctx.tenantId, canReadParties);
+    const result: LeadBoardSignals = {
+      followUps: followUps.map(({ leadId, dueAt }) => ({
+        leadId,
+        dueAt: dueAt?.toISOString() ?? null,
+      })),
+      outreach: [],
+      canReadFollowUps: true,
+    };
+    if (!canReadMail || !ctx.workspaceId) return result;
+    const rows = await this.leads.outreach(ctx.tenantId, ctx.workspaceId, canReadParties);
+    const allowed = new Map<string, Set<string>>();
+    for (const id of new Set(rows.map(({ mailboxId }) => mailboxId))) {
+      try {
+        const policy = await this.policies.assert(ctx, id, "read");
+        allowed.set(id, new Set(policy.blockedRecipients));
+      } catch (error) {
+        if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error;
+      }
+    }
+    const visible = rows.filter(({ mailboxId }) => allowed.has(mailboxId));
+    const replies = new Map(
+      visible.filter(({ direction }) => direction === "INBOUND").map((row) => [row.leadId, row])
+    );
+    const recipients = visible.flatMap(({ confirmedNoReplyRecipient }) =>
+      confirmedNoReplyRecipient ? [confirmedNoReplyRecipient] : []
+    );
+    const parties = visible.flatMap(({ partyId }) => (partyId ? [partyId] : []));
+    const [suppressed, bases] = await Promise.all([
+      this.audience.suppressedAmong(
+        { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+        recipients
+      ),
+      this.audience.basesFor(ctx.tenantId, parties),
+    ]);
+    result.outreach = visible.flatMap<LeadBoardSignals["outreach"][number]>(
+      ({ direction, leadId, at, status, partyId, mailboxId, confirmedNoReplyRecipient }) => {
+        if (direction === "INBOUND")
+          return [{ leadId, kind: "reply" as const, at: at.toISOString() }];
+        if (status !== "SENT" && status !== "DELIVERED") return [];
+        const reply = replies.get(leadId);
+        return [
+          {
+            leadId,
+            kind: "contact" as const,
+            at: at.toISOString(),
+            awaitingReply:
+              !!confirmedNoReplyRecipient &&
+              (!reply || reply.at < at) &&
+              !suppressed.has(confirmedNoReplyRecipient) &&
+              !allowed.get(mailboxId)?.has(confirmedNoReplyRecipient) &&
+              (!partyId || bases.get(partyId) !== "NONE"),
+          },
+        ];
+      }
+    );
+    return result;
+  }
+}

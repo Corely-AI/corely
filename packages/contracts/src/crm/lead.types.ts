@@ -77,3 +77,20 @@ export const CrmSalesHistorySchema = z.object({
 });
 export type CrmSalesHistory = z.infer<typeof CrmSalesHistorySchema>;
 export type LeadDTO = LeadDto;
+
+export const LeadBoardSignalsSchema = z.object({
+  canReadFollowUps: z.boolean(),
+  followUps: z.array(z.object({ leadId: z.string(), dueAt: utcInstantSchema.nullable() })),
+  outreach: z.array(
+    z.discriminatedUnion("kind", [
+      z.object({
+        leadId: z.string(),
+        kind: z.literal("contact"),
+        at: utcInstantSchema,
+        awaitingReply: z.boolean(),
+      }),
+      z.object({ leadId: z.string(), kind: z.literal("reply"), at: utcInstantSchema }),
+    ])
+  ),
+});
+export type LeadBoardSignals = z.infer<typeof LeadBoardSignalsSchema>;
