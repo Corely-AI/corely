@@ -119,32 +119,53 @@ test("converts leads from the signed-in board with and without a deal", async ({
   await expect(dialog.getByRole("link", { name: "Mira Chen", exact: true })).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Canal Books", exact: true })).toBeVisible();
   await expect(dialog.getByLabel("Create a deal", { exact: true })).not.toBeChecked();
+  const useSelected = dialog.getByRole("button", { name: "Use selected record", exact: true });
+  await expect(useSelected).toBeEnabled();
+
+  let releaseRefresh = () => {};
+  const refreshGate = new Promise<void>((resolve) => {
+    releaseRefresh = resolve;
+  });
+  const leadsPath = "**/crm/leads";
+  await page.route(leadsPath, async (route) => {
+    await refreshGate;
+    await route.continue();
+  });
+  const refetch = page.waitForRequest(
+    (req) => req.url().endsWith("/crm/leads") && req.method() === "GET"
+  );
   const converted = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.endsWith(`/crm/leads/${lead.id}/convert-without-deal`) &&
       response.request().method() === "POST"
   );
-  await dialog.getByRole("button", { name: "Use selected record", exact: true }).click();
-  const result = await converted;
-  expect(result.ok()).toBe(true);
-  expect(await result.json()).toMatchObject({
-    deal: null,
-    contact: { id: contact.id },
-    company: { id: company.id },
-  });
-  await expect(done.getByRole("link", { name: "Open deal", exact: true })).toHaveCount(0);
-  await expect(done.getByRole("link", { name: "Open company", exact: true })).toHaveAttribute(
-    "href",
-    `/crm/companies/${company.id}`
-  );
+  try {
+    await useSelected.click();
+    const result = await converted;
+    await refetch;
+    expect(result.ok()).toBe(true);
+    expect(await result.json()).toMatchObject({
+      deal: null,
+      contact: { id: contact.id },
+      company: { id: company.id },
+    });
+    await expect(done.getByRole("link", { name: "Open deal", exact: true })).toHaveCount(0);
+    await expect(done.getByRole("link", { name: "Open company", exact: true })).toHaveAttribute(
+      "href",
+      `/crm/companies/${company.id}`
+    );
+    await expect(page).toHaveURL(/\/crm\/leads\?view=board/);
+    const contactLink = done.getByRole("link", { name: "Mira Chen", exact: true });
+    await expect(contactLink).toHaveAttribute("href", `/crm/contacts/${contact.id}`);
+    await done.getByRole("button", { name: "Back to board" }).click();
+    await expect(done).toBeHidden();
+    await expect(page.getByTestId("crm-leads-header")).toBeFocused();
+  } finally {
+    releaseRefresh();
+    await page.unrouteAll({ behavior: "wait" });
+  }
   await expect(card(lead.id)).toHaveCount(0);
   await expect(card(sibling.id)).toBeVisible();
-  await expect(page).toHaveURL(/\/crm\/leads\?view=board/);
-  const contactLink = done.getByRole("link", { name: "Mira Chen", exact: true });
-  await expect(contactLink).toHaveAttribute("href", `/crm/contacts/${contact.id}`);
-  await done.getByRole("button", { name: "Back to board" }).click();
-  await expect(done).toBeHidden();
-  await expect(page.getByTestId("crm-leads-header")).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 850 });
   const showClosed = page.getByRole("checkbox", { name: "Show closed leads" });
   await showClosed.click();

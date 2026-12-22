@@ -41,7 +41,7 @@ export function LeadConversionDialog({
   lead: LeadDto;
   disabled?: boolean;
   onClose?: () => void;
-  restoreFocus?: () => void;
+  restoreFocus?: (converted: boolean) => void;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -139,9 +139,8 @@ export function LeadConversionDialog({
         createNewContact,
         dealTitle: createDeal ? title.trim() || undefined : undefined,
       }),
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       if (onClose) {
-        await client.invalidateQueries();
         setConvertedContact(result.contact);
         setRefreshedLead({
           ...lead,
@@ -150,6 +149,7 @@ export function LeadConversionDialog({
           convertedCompanyId: result.company?.id ?? null,
           convertedDealId: result.deal?.id ?? null,
         });
+        void client.invalidateQueries();
         return;
       }
       void client.invalidateQueries();
@@ -216,7 +216,7 @@ export function LeadConversionDialog({
             return;
           }
           event.preventDefault();
-          restoreFocus();
+          restoreFocus(converted);
         }}
       >
         <DialogHeader className="pr-10">

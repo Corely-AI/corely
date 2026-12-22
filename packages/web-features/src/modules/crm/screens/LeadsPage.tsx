@@ -238,7 +238,9 @@ export default function LeadsPage() {
         <LeadConversionDialog
           lead={activeAction.lead}
           onClose={() => setAction(undefined)}
-          restoreFocus={() => restoreLeadActionFocus(activeAction.lead.id, "convert")}
+          restoreFocus={(converted) =>
+            restoreLeadActionFocus(converted ? undefined : activeAction.lead.id, "convert")
+          }
         />
       )}
       {(activeAction?.kind === "call" || activeAction?.kind === "follow-up") && (

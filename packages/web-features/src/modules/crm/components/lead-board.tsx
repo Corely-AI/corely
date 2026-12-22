@@ -26,12 +26,14 @@ import {
 import { Badge, Card, CardContent } from "@corely/ui";
 
 export function restoreLeadActionFocus(
-  leadId: string,
+  leadId: string | undefined,
   action: "email" | "call" | "follow-up" | "convert"
 ) {
-  const button = document
-    .getElementById("crm-lead-actions-" + leadId)
-    ?.querySelector<HTMLButtonElement>(`[data-lead-action="${action}"]`);
+  const button = leadId
+    ? document
+        .getElementById("crm-lead-actions-" + leadId)
+        ?.querySelector<HTMLButtonElement>(`[data-lead-action="${action}"]`)
+    : undefined;
   const target = button ?? document.querySelector<HTMLElement>('[data-testid="crm-leads-header"]');
   target?.focus({ preventScroll: true });
 }
