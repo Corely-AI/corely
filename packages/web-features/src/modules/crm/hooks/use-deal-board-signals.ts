@@ -72,5 +72,5 @@ export function useDealBoardSignals(pipelineId: string, pages: { deals: DealDto[
       name ? [[userId, name] as const] : []
     )
   );
-  return { signals, pending, ownerNames, now };
+  return { signals, pending, ownerNames, now, canReadParties, canReadActivities };
 }

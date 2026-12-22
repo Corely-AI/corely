@@ -4361,6 +4361,19 @@
           "confirmCloseDate": "Confirm the expected close date"
         }
       },
+      "appearance": {
+        "groupBy": "Group deals by",
+        "stage": "By stage",
+        "owner": "By owner",
+        "customize": "Customize cards",
+        "help": "Show, hide and reorder the fields on your cards. The deal title is always visible.",
+        "moveUp": "Move {{field}} up",
+        "moveDown": "Move {{field}} down",
+        "preview": "Card preview",
+        "reset": "Reset to defaults",
+        "moreCards": "Load more deals to see cards in this group.",
+        "ownerReadOnly": "Drag is available in stage view."
+      },
       "card": {
         "customer": "Customer",
         "owner": "Owner",

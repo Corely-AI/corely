@@ -16,6 +16,10 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { DealDto, DealTableFilters, PipelineStage } from "@corely/contracts";
 import { StageColumn, StageColumnSkeleton } from "./stage-column";
+import { DealBoardCardSettings } from "./deal-board-card-settings";
+import { DealBoardOwnerColumns } from "./deal-board-owner-columns";
+import { CrmSelect, CrmSelectItem } from "./crm-select";
+import { dealBoardCardFields, useDealBoardAppearance } from "../hooks/use-deal-board-appearance";
 import { DealKanbanCard } from "./deal-kanban-card";
 import { useDealBoard } from "../hooks/use-deal-board";
 import { useDealBoardSignals } from "../hooks/use-deal-board-signals";
@@ -58,8 +62,21 @@ export function DealsBoardView({
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
-  const board = useDealBoard(pipelineId, filters);
+  const { appearance, save, scope: appearanceScope } = useDealBoardAppearance(pipelineId);
+  const [settingsScope, setSettingsScope] = useState<string>();
+  useEffect(() => {
+    if (settingsScope && settingsScope !== appearanceScope) setSettingsScope(undefined);
+  }, [appearanceScope, settingsScope]);
+  const groupBy = appearance.groupBy;
+  const board = useDealBoard(pipelineId, filters, groupBy);
+  const activeTotals = groupBy === "owner" ? board.ownerTotals : board.totals;
   const cardContext = useDealBoardSignals(pipelineId, board.query.data?.pages ?? []);
+  const availableFields = dealBoardCardFields.filter((field) => {
+    if (field === "customer") return cardContext.canReadParties;
+    if (field === "followUp") return cardContext.canReadActivities;
+    return true;
+  });
+  const fields = appearance.fields.filter((field) => availableFields.includes(field));
   const deals = board.deals;
   const outreach = useDealBoardOutreach(pipelineId, deals, isPipelineActive);
   const action = outreach.action;
@@ -207,7 +224,14 @@ export function DealsBoardView({
   function handleDragEnd({ active, over }: DragEndEvent) {
     setActiveDeal(null);
 
-    if (!canManage || closure || board.move.isPending || !over || active.id === over.id) {
+    if (
+      groupBy === "owner" ||
+      !canManage ||
+      closure ||
+      board.move.isPending ||
+      !over ||
+      active.id === over.id
+    ) {
       return;
     }
 
@@ -288,7 +312,7 @@ export function DealsBoardView({
             onClick={() => {
               onRetry?.();
               void board.query.refetch();
-              void board.totals.refetch();
+              void activeTotals.refetch();
             }}
             className="text-sm text-primary hover:underline"
             data-testid="crm-board-retry"
@@ -300,29 +324,75 @@ export function DealsBoardView({
     );
   }
 
+  const renderActions = isPipelineActive ? renderCardActions : undefined;
+  const appearanceControls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <CrmSelect
+        value={groupBy}
+        className="w-auto"
+        aria-label={t("crm.board.appearance.groupBy")}
+        disabled={!appearanceScope}
+        onValueChange={(value) => {
+          if (value === "stage" || value === "owner") {
+            setActiveDeal(null);
+            save({ ...appearance, groupBy: value });
+          }
+        }}
+      >
+        <CrmSelectItem value="stage">{t("crm.board.appearance.stage")}</CrmSelectItem>
+        <CrmSelectItem value="owner">{t("crm.board.appearance.owner")}</CrmSelectItem>
+      </CrmSelect>
+      <Button
+        type="button"
+        variant="outline"
+        id="crm-deal-card-settings"
+        disabled={!appearanceScope}
+        onClick={() => setSettingsScope(appearanceScope)}
+      >
+        {t("crm.board.appearance.customize")}
+      </Button>
+      {appearanceScope && appearanceScope === settingsScope && (
+        <DealBoardCardSettings
+          available={availableFields}
+          fields={fields}
+          deal={deals[0]}
+          cardContext={cardContext}
+          onClose={() => setSettingsScope(undefined)}
+          onSave={(next) => {
+            save({ ...appearance, fields: next });
+            setSettingsScope(undefined);
+          }}
+        />
+      )}
+    </div>
+  );
+
   // ── Empty state ────────────────────────────────────────────────────────────
   if (deals.length === 0 && !board.isFiltered) {
     return (
-      <div
-        className="flex flex-col items-center justify-center py-20 gap-4 text-muted-foreground"
-        data-testid="crm-board-empty"
-      >
-        <Briefcase className="h-12 w-12 opacity-20" />
-        <div className="text-center space-y-1">
-          <p className="font-medium text-foreground">{uiCopy("no-deals-yet")}</p>
-          <p className="text-sm">{uiCopy("create-your-first-deal")}</p>
+      <>
+        {appearanceControls}
+        <div
+          className="flex flex-col items-center justify-center py-20 gap-4 text-muted-foreground"
+          data-testid="crm-board-empty"
+        >
+          <Briefcase className="h-12 w-12 opacity-20" />
+          <div className="text-center space-y-1">
+            <p className="font-medium text-foreground">{uiCopy("no-deals-yet")}</p>
+            <p className="text-sm">{uiCopy("create-your-first-deal")}</p>
+          </div>
+          {canManage && (
+            <button
+              onClick={() => navigate(newDealPath)}
+              className="flex items-center gap-1.5 text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
+              data-testid="crm-board-add-deal-cta"
+            >
+              <Plus className="h-4 w-4" />
+              {uiCopy("add-deal")}
+            </button>
+          )}
         </div>
-        {canManage && (
-          <button
-            onClick={() => navigate(newDealPath)}
-            className="flex items-center gap-1.5 text-sm bg-primary text-primary-foreground px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
-            data-testid="crm-board-add-deal-cta"
-          >
-            <Plus className="h-4 w-4" />
-            {uiCopy("add-deal")}
-          </button>
-        )}
-      </div>
+      </>
     );
   }
 
@@ -334,11 +404,15 @@ export function DealsBoardView({
       onDragCancel={() => setActiveDeal(null)}
       onDragEnd={handleDragEnd}
     >
+      {appearanceControls}
+      {groupBy === "owner" && (
+        <p className="text-sm text-muted-foreground">{t("crm.board.appearance.ownerReadOnly")}</p>
+      )}
       {board.isFiltered && (
         <p role="status" className="text-sm text-muted-foreground">
           {deals.length === 0
             ? t("crm.board.noMatches")
-            : canManage
+            : canManage && groupBy === "stage"
               ? t("crm.board.filteredMove")
               : t("crm.board.filtered")}
         </p>
@@ -351,33 +425,46 @@ export function DealsBoardView({
         aria-label={t("ui.crm-dealspage.board-view")}
         tabIndex={-1}
       >
-        {[...boardStages.values()].map((stage) => (
-          <StageColumn
-            key={stage.id}
-            stage={stage}
-            deals={dealsByStage[stage.id] ?? []}
+        {groupBy === "owner" ? (
+          <DealBoardOwnerColumns
+            deals={deals}
+            stages={boardStages}
+            totals={board.ownerTotals.data}
             cardContext={cardContext}
-            renderActions={!stage.isClosedStage && isPipelineActive ? renderCardActions : undefined}
-            canManage={canManage && !board.move.isPending}
-            onOutcome={chooseOutcome}
-            newDealPath={newDealPath}
-            showTotals={board.totals.isSuccess}
-            totals={
-              board.totals.isSuccess
-                ? board.totals.data.stages.find((item) => item.stageId === stage.id)
-                : undefined
-            }
+            fields={fields}
+            renderActions={renderActions}
+            onOutcome={canManage && !board.move.isPending ? chooseOutcome : undefined}
           />
-        ))}
+        ) : (
+          [...boardStages.values()].map((stage) => (
+            <StageColumn
+              key={stage.id}
+              stage={stage}
+              deals={dealsByStage[stage.id] ?? []}
+              cardContext={cardContext}
+              fields={fields}
+              renderActions={stage.isClosedStage ? undefined : renderActions}
+              canManage={canManage && !board.move.isPending}
+              onOutcome={chooseOutcome}
+              newDealPath={newDealPath}
+              showTotals={board.totals.isSuccess}
+              totals={
+                board.totals.isSuccess
+                  ? board.totals.data.stages.find((item) => item.stageId === stage.id)
+                  : undefined
+              }
+            />
+          ))
+        )}
       </div>
 
-      {board.totals.isError && (
+      {activeTotals.isError && (
         <div
           role="alert"
           className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
         >
           <span>{t("crm.board.totalsUnavailable")}</span>
-          <Button variant="outline" onClick={() => void board.totals.refetch()}>
+          <Button variant="outline" onClick={() => void activeTotals.refetch()}>
             {t("common.retry")}
           </Button>
         </div>
@@ -410,7 +497,7 @@ export function DealsBoardView({
       {/* Drag overlay: floating ghost card */}
       <DragOverlay>
         {activeDeal ? (
-          <DealKanbanCard deal={activeDeal} cardContext={cardContext} isDragging />
+          <DealKanbanCard deal={activeDeal} cardContext={cardContext} fields={fields} isDragging />
         ) : null}
       </DragOverlay>
       {action?.kind === "email" && (

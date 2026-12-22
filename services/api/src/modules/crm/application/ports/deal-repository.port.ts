@@ -2,6 +2,7 @@ import type { DealAggregate } from "../../domain/deal.aggregate";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   DealBoardTotals,
+  DealBoardOwnerTotals,
   DealPipeline,
   DealTableFilters,
   ListDealsInput,
@@ -41,6 +42,11 @@ export interface DealRepoPort {
     pipelineId: string,
     filters: DealTableFilters
   ): Promise<DealBoardTotals>;
+  boardOwnerTotals(
+    tenantId: string,
+    pipelineId: string,
+    filters: DealTableFilters
+  ): Promise<DealBoardOwnerTotals>;
   reorder(
     tenantId: string,
     dealId: string,

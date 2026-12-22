@@ -147,10 +147,17 @@ export class DealsHttpController {
       stageId: query.stageId,
       ownerUserId: query.ownerUserId,
     });
-    if (!pipeline.success || !filters.success) {
+    if (
+      !pipeline.success ||
+      !filters.success ||
+      (query.groupBy !== undefined && query.groupBy !== "owner")
+    ) {
       throw new BadRequestException("Invalid deal board criteria.");
     }
-    return this.board.totals(pipeline.data, filters.data, buildUseCaseContext(req));
+    const ctx = buildUseCaseContext(req);
+    return query.groupBy === "owner"
+      ? this.board.ownerTotals(pipeline.data, filters.data, ctx)
+      : this.board.totals(pipeline.data, filters.data, ctx);
   }
 
   @Post(":id/reorder")

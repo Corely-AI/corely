@@ -419,6 +419,45 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       ).body.stages
     ).toEqual([]);
     await api.get("/crm/deals/board-totals").set(auth).query({ status: "invalid" }).expect(400);
+    const ownerTotals = (query = {}) =>
+      api
+        .get("/crm/deals/board-totals")
+        .set(auth)
+        .query({ ...query, groupBy: "owner" })
+        .expect(200);
+    const ownerSummary = {
+      ownerUserId: "board-filter-owner",
+      count: 102,
+      currencies: totals.body.stages[0].currencies,
+    };
+    expect((await ownerTotals(filter)).body).toEqual({ filtered: true, owners: [ownerSummary] });
+    await db.client.deal.update({
+      where: { id: "board-101" },
+      data: { ownerUserId: null },
+    });
+    expect((await ownerTotals()).body.owners).toEqual(
+      expect.arrayContaining([
+        {
+          ...ownerSummary,
+          count: 101,
+          currencies: [
+            { currency: "EUR", amountCents: 1000000, weightedAmountCents: 250000 },
+            { currency: "USD", amountCents: 10000, weightedAmountCents: 2500 },
+          ],
+        },
+        {
+          ownerUserId: null,
+          count: 1,
+          currencies: [{ currency: "USD", amountCents: 10000, weightedAmountCents: 2500 }],
+        },
+      ])
+    );
+    expect((await ownerTotals(filter)).body.owners).toHaveLength(1);
+    expect((await ownerTotals({ q: "%" })).body.owners).toEqual([]);
+    await db.client.deal.update({
+      where: { id: "board-101" },
+      data: { ownerUserId: "board-filter-owner" },
+    });
     const input = {
       stageId: "lead",
       beforeDealId: "board-000",

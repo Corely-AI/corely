@@ -1,11 +1,12 @@
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 const expectUi = expect.configure({ timeout: 25_000 });
 test.use({ hasTouch: true });
 test.describe.configure({ timeout: 180_000 });
 
-test("loads guidance on demand and applies a reviewed task", async ({
+test("loads guidance on an owner-grouped card and applies a reviewed task", async ({
   page,
   request,
   testData,
@@ -88,6 +89,12 @@ test("loads guidance on demand and applies a reviewed task", async ({
   const board = page.getByTestId("crm-deals-board");
 
   const card = board.getByTestId("crm-deal-kanban-card-" + dealId);
+  const grouping = page.getByRole("combobox", { name: "Group deals by" });
+  await expectUi(grouping).toHaveText("By stage");
+  await selectCrmOption(page, grouping, "By owner");
+  await expectUi(board.getByTestId("crm-board-owner-column")).toHaveCount(1);
+  await expectUi(card.getByText("Stage: Discovery", { exact: true })).toBeVisible();
+  await expectUi(card.getByRole("button", { name: "Drag deal" })).toHaveCount(0);
   const open = card.getByRole("button", { name: "Why attention is needed" });
   await expectUi(open).toBeVisible();
   expect(guidanceRequests).toBe(0);
@@ -145,5 +152,8 @@ test("loads guidance on demand and applies a reviewed task", async ({
   await approve.tap();
   await expectUi(review.getByRole("status")).toHaveText(/Follow-up created/);
   await page.keyboard.press("Escape");
+  await expectUi(card.getByText("Confirm the next step", { exact: true })).toBeVisible();
+  await selectCrmOption(page, grouping, "By stage");
+  await expectUi(card.getByRole("button", { name: "Drag deal" })).toBeVisible();
   await expectUi(card.getByText("Confirm the next step", { exact: true })).toBeVisible();
 });
