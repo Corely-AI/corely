@@ -83,6 +83,7 @@ and run `corely --version` and `corely --help` before publishing.
 ```sh
 npm login --registry https://registry.npmjs.org/
 npm whoami --registry https://registry.npmjs.org/
+cli_version=$(node -p "require('./apps/cli/package.json').version")
 npm publish "./corely-cli-${cli_version}.tgz"
 npm view "corely-cli@${cli_version}" version dist.integrity --registry https://registry.npmjs.org/
 ```
