@@ -92,8 +92,8 @@ Deploy the API before the web client. Existing conversion fields remain availabl
 ## Lead board
 
 Open **CRM → Leads → Board** to work through New, Contacted, Connected and Qualified inquiries.
-Use **Show closed leads** to also see Disqualified and Converted. Counts refer to inquiries,
-so two leads linked to one person appear as two cards.
+Use **Show closed leads** to also see Disqualified and Converted. **Export CSV** uses the
+same setting. Counts refer to inquiries, so two leads linked to one person appear as two cards.
 
 Users with `crm.deals.manage` can drag cards or select a destination with **Move to status**.
 For keyboard dragging, focus the handle, press Space, use the left or right arrow, and press

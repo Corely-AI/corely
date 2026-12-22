@@ -22,6 +22,13 @@ The CRM status command validates the expected current status and owns the audit 
   and keyboard moves persisted across reload, a concurrent status update, returning from lead
   detail and the status menu at phone width.
 
+- The signed-in rerun also verified that keyboard pickup leaves the source highlighted on a
+  tall column and that pressing Space again without an arrow leaves the saved status intact.
+  It submitted real CSV jobs with **Show closed leads** off and on and checked the saved filter.
+- `pnpm exec vitest run --workspace vitest.workspace.int.ts csv-export.int.test.ts` passed all 8
+  tests. The new PostgreSQL case checks downloaded CSV contents after paging through 101
+  active leads, with Disqualified and Converted excluded or included according to the filter.
+
 ## UI evidence
 
 - [Signed-in Backoffice in English at 1440 × 900](839-assets/lead-board-signed-in-desktop.png)
@@ -34,4 +41,4 @@ Chromium rendered the actual board component with synthetic data. Checked pointe
 
 ## Impact
 
-The board consumes the outreach lifecycle introduced by #835. Apply the outreach migration when integrating that PR. This ticket adds no migration. Existing List links continue to open the list. The board can be reached directly with `/crm/leads?view=board`.
+The board consumes the outreach lifecycle introduced by #835. Apply the outreach migration when integrating that PR. This ticket adds no migration. Deploy the API before the web client so it recognizes the board export filter. Existing List links continue to open the list. The board can be reached directly with `/crm/leads?view=board`.

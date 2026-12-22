@@ -3,7 +3,6 @@ import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
-  closestCenter,
   pointerWithin,
   useDraggable,
   useDroppable,
@@ -18,6 +17,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { GripVertical } from "lucide-react";
 import {
+  CLOSED_LEAD_STATUSES,
   LeadStatusSchema,
   type LeadDto,
   type LeadStatus,
@@ -26,34 +26,8 @@ import {
 import { Badge, Card, CardContent } from "@corely/ui";
 
 export const activeLeadStatuses = ["NEW", "CONTACTED", "CONNECTED", "QUALIFIED"] as const;
-const closedLeadStatuses = ["DISQUALIFIED", "CONVERTED"] as const;
 const movableStatuses = LeadStatusSchema.exclude(["CONVERTED"]);
 export type LeadMove = UpdateLeadStatus & { id: string };
-
-const columnKeyboardCoordinates: KeyboardCoordinateGetter = (event, { context }) => {
-  const { collisionRect, droppableContainers, droppableRects } = context;
-  if (!collisionRect || (event.code !== "ArrowLeft" && event.code !== "ArrowRight")) {
-    return;
-  }
-  event.preventDefault();
-  const direction = event.code === "ArrowRight" ? 1 : -1;
-  const center = collisionRect.left + collisionRect.width / 2;
-  const columns = droppableContainers
-    .getEnabled()
-    .flatMap(({ id }) => {
-      const rect = droppableRects.get(id);
-      return rect ? [{ rect, distance: direction * (rect.left + rect.width / 2 - center) }] : [];
-    })
-    .filter(({ distance }) => distance > collisionRect.width / 2)
-    .sort((left, right) => left.distance - right.distance);
-  const target = columns[0]?.rect;
-  if (target) {
-    return {
-      x: target.left + (target.width - collisionRect.width) / 2,
-      y: target.top + (target.height - collisionRect.height) / 2,
-    };
-  }
-};
 
 type BoardProps = {
   leads: LeadDto[];
@@ -194,12 +168,41 @@ function BoardColumn({
 export function LeadBoard({ leads, showClosed, canMove, onMove, search }: BoardProps) {
   const { t } = useTranslation();
   const board = useRef<HTMLDivElement>(null);
-  const draggedLead = useRef<LeadDto | undefined>(undefined);
+  const draggedLead = useRef<LeadDto>();
+  const keyboardColumn = useRef<LeadStatus>();
+  const statuses = showClosed
+    ? [...activeLeadStatuses, ...CLOSED_LEAD_STATUSES]
+    : activeLeadStatuses;
+
+  const columnKeyboardCoordinates: KeyboardCoordinateGetter = (event, { context }) => {
+    const { collisionRect, droppableContainers, droppableRects } = context;
+    if (!collisionRect || (event.code !== "ArrowLeft" && event.code !== "ArrowRight")) {
+      return;
+    }
+    event.preventDefault();
+
+    const available = statuses.filter(
+      (status) => droppableContainers.get(status)?.disabled === false
+    );
+    const current = available.findIndex((status) => status === keyboardColumn.current);
+    if (current < 0) return;
+
+    const direction = event.code === "ArrowRight" ? 1 : -1;
+    const next = available[current + direction];
+    const rect = next && droppableRects.get(next);
+    if (!rect) return;
+
+    keyboardColumn.current = next;
+    return {
+      x: rect.left + (rect.width - collisionRect.width) / 2,
+      y: Math.max(rect.top, Math.min(collisionRect.top, rect.bottom - collisionRect.height)),
+    };
+  };
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: columnKeyboardCoordinates })
   );
-  const statuses = showClosed ? [...activeLeadStatuses, ...closedLeadStatuses] : activeLeadStatuses;
 
   function move(lead: LeadDto | undefined, value: string) {
     if (!lead || !canMove) return;
@@ -211,27 +214,37 @@ export function LeadBoard({ leads, showClosed, canMove, onMove, search }: BoardP
     }
   }
 
-  function handleDragStart({ active }: DragStartEvent) {
+  function handleDragStart({ active, activatorEvent }: DragStartEvent) {
     draggedLead.current = leads.find((lead) => lead.id === active.id);
+    keyboardColumn.current =
+      activatorEvent.type === "keydown" ? draggedLead.current?.status : undefined;
+  }
+
+  function resetDrag() {
+    draggedLead.current = undefined;
+    keyboardColumn.current = undefined;
   }
 
   function handleDragEnd({ over }: DragEndEvent) {
     const lead = draggedLead.current;
-    draggedLead.current = undefined;
-    if (over) move(lead, String(over.id));
+    const target = keyboardColumn.current ?? over?.id;
+    resetDrag();
+    if (statuses.some((status) => status === target)) move(lead, String(target));
   }
 
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={(args) =>
-        args.pointerCoordinates ? pointerWithin(args) : closestCenter(args)
-      }
+      collisionDetection={(args) => {
+        if (args.pointerCoordinates) return pointerWithin(args);
+        const target = keyboardColumn.current;
+        return target && args.droppableContainers.some(({ id }) => id === target)
+          ? [{ id: target }]
+          : [];
+      }}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => {
-        draggedLead.current = undefined;
-      }}
+      onDragCancel={resetDrag}
       accessibility={{
         restoreFocus: false,
         screenReaderInstructions: { draggable: t("ui.crm-lead-board.dragHelp") },

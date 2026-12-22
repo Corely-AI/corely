@@ -4,6 +4,7 @@ import type { TransactionContext } from "@corely/kernel";
 
 export type ListLeadsFilters = {
   status?: string;
+  includeClosed?: boolean;
   search?: string;
 };
 
@@ -32,7 +33,7 @@ export interface LeadRepoPort {
   list(tenantId: string, filters?: ListLeadsFilters): Promise<LeadAggregate[]>;
   listPage(
     tenantId: string,
-    filters: Pick<ListLeadsFilters, "status">,
+    filters: Pick<ListLeadsFilters, "status" | "includeClosed">,
     pageSize: number,
     cursor?: string
   ): Promise<{ items: LeadAggregate[]; nextCursor: string | null }>;

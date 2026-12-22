@@ -105,7 +105,12 @@ export default function LeadsPage() {
               {t("ui.crm-dealspage.board")}
             </Button>
           </div>
-          <CrmExportDialog source={{ object: "LEADS", filter: { status: filter } }} />
+          <CrmExportDialog
+            source={{
+              object: "LEADS",
+              filter: view === "board" ? { includeClosed: showClosed } : { status: filter },
+            }}
+          />
           <Button
             variant="accent"
             onClick={() => navigate({ pathname: "/crm/leads/new", search: location.search })}
