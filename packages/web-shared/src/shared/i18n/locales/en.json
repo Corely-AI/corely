@@ -9012,6 +9012,7 @@
       "contact-info": "Contact Info"
     },
     "crm-lead-board": {
+      "mailboxDraftLocked": "Start a new message to change mailboxes.",
       "emailAction": "Email",
       "logCall": "Log call",
       "logCallHelp": "Record notes about the call for this inquiry.",

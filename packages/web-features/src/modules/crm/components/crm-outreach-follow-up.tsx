@@ -22,22 +22,31 @@ export function CrmOutreachFollowUp({
   target,
   call = false,
   personId,
+  onClose,
+  restoreFocus,
+  requestKeys,
+  requestScope,
 }: {
   target: CrmMailRecordTarget;
   call?: boolean;
   personId?: string | null;
+  onClose?: () => void;
+  restoreFocus?: () => void;
+  requestKeys?: ReturnType<typeof useImportRequestKey>;
+  requestScope?: string;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const { data: access } = useEffectivePermissions();
   const id = useId();
-  const requests = useImportRequestKey();
+  const localRequests = useImportRequestKey();
+  const requests = requestKeys ?? localRequests;
   const submitting = useRef(false);
   const [open, setOpen] = useState(false);
   const [time, setTime] = useState("");
   const label = t(call ? "ui.crm-lead-board.logCall" : "crm.outreach.followUp");
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (intent: string) =>
       crmApi.createActivity({
         type: call ? "CALL" : "TASK",
         subject: label,
@@ -48,9 +57,12 @@ export function CrmOutreachFollowUp({
           : target.type === "deal"
             ? { dealId: target.id }
             : { partyId: target.id }),
-        idempotencyKey: requests.get(JSON.stringify([target, time])),
+        idempotencyKey: requests.get(intent),
       }),
-    onSuccess: () => void client.invalidateQueries(),
+    onSuccess: (_result, intent) => {
+      requests.forget(intent);
+      void client.invalidateQueries();
+    },
     onSettled: () => {
       submitting.current = false;
     },
@@ -60,23 +72,36 @@ export function CrmOutreachFollowUp({
   }
   return (
     <Dialog
-      open={open}
+      open={onClose ? true : open}
       onOpenChange={(next) => {
-        if (create.isPending) return;
-        if (next && create.isSuccess) {
+        if (submitting.current || create.isPending) return;
+        if (!next && onClose) {
+          onClose();
+          return;
+        }
+        if (!next && !create.isError) {
           create.reset();
-          requests.clear();
+          localRequests.clear();
           setTime("");
         }
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
-          {label}
-        </Button>
-      </DialogTrigger>
-      <DialogContent closeLabel={t("common.close")}>
+      {!onClose && (
+        <DialogTrigger asChild>
+          <Button size="sm" variant="outline">
+            {label}
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent
+        closeLabel={t("common.close")}
+        onCloseAutoFocus={(event) => {
+          if (!restoreFocus) return;
+          event.preventDefault();
+          restoreFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
@@ -89,7 +114,7 @@ export function CrmOutreachFollowUp({
             event.preventDefault();
             if (submitting.current || create.isSuccess || !time.trim()) return;
             submitting.current = true;
-            create.mutate();
+            create.mutate(JSON.stringify([requestScope, target, call, personId, label, time]));
           }}
         >
           <Label htmlFor={id}>
@@ -100,6 +125,7 @@ export function CrmOutreachFollowUp({
               required
               id={id}
               value={time}
+              disabled={create.isPending || create.isSuccess}
               onChange={(event) => setTime(event.target.value)}
             />
           ) : (
@@ -108,6 +134,7 @@ export function CrmOutreachFollowUp({
               id={id}
               type="datetime-local"
               value={time}
+              disabled={create.isPending || create.isSuccess}
               onChange={(event) => setTime(event.target.value)}
             />
           )}

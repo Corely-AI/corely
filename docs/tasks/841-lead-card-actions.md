@@ -2,9 +2,9 @@
 
 Open **CRM → Leads → Board** to email, log a call or schedule a follow-up on an open inquiry. The shortcuts stay on the board, preserving the selected filters and leaving the card link and drag handle available separately.
 
-Email opens the CRM composer for the selected lead and offers the approved sender mailboxes. The composer uses the inquiry email or the linked person's email when available. Choose the recipient contact explicitly if the address is ambiguous. Review the draft before sending. CRM Mail verifies the recipient, mailbox access and consent again at send time.
+Email opens the CRM composer for the selected lead and offers the approved sender mailboxes. The composer uses the inquiry email or the linked person's email when available. Choose the recipient contact explicitly if the address is ambiguous. Review the draft before sending. The sender mailbox stays selected while a draft is open. Use **New message** before switching mailboxes. CRM Mail verifies the recipient, mailbox access and consent again at send time.
 
-Log call records notes on the inquiry. Schedule follow-up creates a task at the selected local date and time. Both use the existing activity API and refresh the board and timeline after saving.
+Log call records notes on the inquiry. Schedule follow-up creates a task at the selected local date and time. Both use the existing activity API and refresh the board and timeline after saving. The dialog stays open if a board refresh moves the lead to another column. When a save fails, reopening the dialog and retrying the same activity reuses its request key.
 
 ## Verification
 

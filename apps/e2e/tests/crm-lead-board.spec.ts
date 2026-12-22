@@ -163,6 +163,18 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
             canRead: false,
             canSend: true,
           },
+          {
+            id: "board-alternate-mailbox",
+            tenantId: testData.tenant.id,
+            workspaceId: headers["X-Workspace-Id"],
+            integrationConnectionId: "board-alternate-connection",
+            providerKind: "resend",
+            address: "alternate@example.test",
+            createdAt: stamp,
+            updatedAt: stamp,
+            canRead: false,
+            canSend: true,
+          },
         ],
       },
     })
@@ -188,7 +200,10 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("Website inquiry");
   await expect(page.locator("#mail-to")).toHaveValue("customer@example.test");
+  const mailboxChoice = page.getByRole("dialog").locator("select").first();
+  await expect(mailboxChoice).toBeEnabled();
   await page.locator("#mail-subject").fill("Website inquiry follow-up");
+  await expect(mailboxChoice).toBeDisabled();
   await page.locator("#mail-body").fill("Checking in on the website inquiry.");
   const emailReview = page.waitForRequest((request) =>
     request.url().endsWith("/board-mailbox/review")
@@ -213,6 +228,7 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
 
   await call.click();
   let dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("textbox", { name: "Call notes" })).toHaveValue("");
   await dialog
     .getByRole("textbox", { name: "Call notes" })
     .fill("Asked about the pricing timeline.");

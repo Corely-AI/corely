@@ -34,6 +34,7 @@ export function CrmMailComposer({
   replySubject,
   onRecorded,
   onBusyChange,
+  onDraftChange,
 }: {
   mailboxId: string;
   target?: CrmMailRecordTarget;
@@ -43,6 +44,7 @@ export function CrmMailComposer({
   replySubject?: string;
   onRecorded: () => void;
   onBusyChange?: (busy: boolean) => void;
+  onDraftChange?: (hasDraft: boolean) => void;
 }) {
   const { t } = useTranslation(),
     signal = useCrmScopeSignal();
@@ -98,6 +100,14 @@ export function CrmMailComposer({
   });
   const busy = review.isPending || send.isPending || status.isPending;
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
+  const hasDraft =
+    !!receipt ||
+    !!text ||
+    !!reminderHours ||
+    subject !== (replySubject ?? "") ||
+    to !== (recipient ?? "") ||
+    recipientParty?.id !== recipientPartyId;
+  useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
   const reset = () => {
     setReceipt(undefined);
     setNonce(crypto.randomUUID());
@@ -135,7 +145,10 @@ export function CrmMailComposer({
               required
               value={to}
               readOnly={!!replyActivityId}
-              onChange={(event) => setTo(event.target.value)}
+              onChange={(event) => {
+                setTo(event.target.value);
+                setRecipientParty(undefined);
+              }}
               disabled={!!receipt || busy}
             />
           </div>

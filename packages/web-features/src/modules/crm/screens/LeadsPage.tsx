@@ -1,9 +1,9 @@
 import { CrmExportDialog } from "../components/crm-export-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LeadStatusSchema, type LeadDto, type LeadStatus } from "@corely/contracts";
 import { normalizeError } from "@corely/api-client";
-import { ImportError, ImportSelect } from "../components/crm-import-ui";
+import { ImportError, ImportSelect, useImportRequestKey } from "../components/crm-import-ui";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +13,11 @@ import { Button, Card, CardContent, LoadingSkeleton } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { LeadCard } from "../components/LeadCard";
-import { activeLeadStatuses, type LeadMove } from "../components/lead-board";
+import {
+  activeLeadStatuses,
+  restoreLeadActionFocus,
+  type LeadMove,
+} from "../components/lead-board";
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
@@ -62,9 +66,22 @@ export default function LeadsPage() {
   const canReadParty = hasPermission(grants, "party.customers.read");
   const canEmail =
     canLogActivity && activityRead && canReadParty && hasPermission(grants, "crm.mail.send");
-  const [email, setEmail] = useState<{ lead: LeadDto; scope: string }>();
+  const [action, setAction] = useState<{
+    kind: "email" | "call" | "follow-up";
+    lead: LeadDto;
+    scope: string;
+  }>();
   const scope = JSON.stringify(key());
-  const emailLead = canEmail && email?.scope === scope ? email.lead : undefined;
+  const activityRequestKeys = useImportRequestKey();
+  const activeAction =
+    view === "board" &&
+    action?.scope === scope &&
+    (action.kind === "email" ? canEmail : canLogActivity)
+      ? action
+      : undefined;
+  useEffect(() => {
+    if (action && !activeAction) setAction(undefined);
+  }, [action, activeAction]);
   const signals = useQuery({
     queryKey: key("lead-board-signals", mailRead),
     queryFn: () => crmApi.getLeadBoardSignals(),
@@ -203,8 +220,19 @@ export default function LeadsPage() {
           {t("ui.crm-lead-board.showClosed")}
         </label>
       )}
-      {view === "board" && emailLead && (
-        <LeadBoardEmail lead={emailLead} onClose={() => setEmail(undefined)} />
+      {activeAction?.kind === "email" && (
+        <LeadBoardEmail lead={activeAction.lead} onClose={() => setAction(undefined)} />
+      )}
+      {activeAction && activeAction.kind !== "email" && (
+        <CrmOutreachFollowUp
+          call={activeAction.kind === "call"}
+          target={{ type: "lead", id: activeAction.lead.id }}
+          personId={canReadParty ? activeAction.lead.personId : null}
+          onClose={() => setAction(undefined)}
+          requestKeys={activityRequestKeys}
+          requestScope={scope}
+          restoreFocus={() => restoreLeadActionFocus(activeAction.lead.id, activeAction.kind)}
+        />
       )}
       {move.isError && (
         <ImportError
@@ -274,21 +302,30 @@ export default function LeadsPage() {
                     size="sm"
                     variant="outline"
                     type="button"
-                    data-lead-email
-                    onClick={() => setEmail({ lead, scope })}
+                    data-lead-action="email"
+                    onClick={() => setAction({ kind: "email", lead, scope })}
                   >
                     {t("ui.crm-lead-board.emailAction")}
                   </Button>
                 )}
-                <CrmOutreachFollowUp
-                  call
-                  target={{ type: "lead", id: lead.id }}
-                  personId={canReadParty ? lead.personId : null}
-                />
-                <CrmOutreachFollowUp
-                  target={{ type: "lead", id: lead.id }}
-                  personId={canReadParty ? lead.personId : null}
-                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  data-lead-action="call"
+                  onClick={() => setAction({ kind: "call", lead, scope })}
+                >
+                  {t("ui.crm-lead-board.logCall")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  data-lead-action="follow-up"
+                  onClick={() => setAction({ kind: "follow-up", lead, scope })}
+                >
+                  {t("crm.outreach.followUp")}
+                </Button>
               </div>
             ) : null
           }

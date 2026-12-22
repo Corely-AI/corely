@@ -8959,6 +8959,7 @@
       "contact-info": "Kontaktinformationen"
     },
     "crm-lead-board": {
+      "mailboxDraftLocked": "Beginnen Sie eine neue Nachricht, um das Postfach zu wechseln.",
       "emailAction": "E-Mail",
       "logCall": "Anruf protokollieren",
       "logCallHelp": "Erfassen Sie Notizen zum Anruf für diese Anfrage.",

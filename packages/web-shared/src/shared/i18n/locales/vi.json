@@ -8970,6 +8970,7 @@
       "contact-info": "Thông tin liên hệ"
     },
     "crm-lead-board": {
+      "mailboxDraftLocked": "Tạo thư mới để đổi hộp thư.",
       "emailAction": "Email",
       "logCall": "Ghi cuộc gọi",
       "logCallHelp": "Ghi chú cuộc gọi cho yêu cầu này.",

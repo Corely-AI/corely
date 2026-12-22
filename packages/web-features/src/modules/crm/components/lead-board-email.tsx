@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -17,6 +17,7 @@ import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { CrmMailComposer } from "./crm-mail-composer";
 import { ImportError } from "./crm-import-ui";
+import { restoreLeadActionFocus } from "./lead-board";
 
 export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () => void }) {
   const { t } = useTranslation();
@@ -25,6 +26,7 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
   const mailboxField = useId();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
   const boxes = useQuery({
     queryKey: key("mailboxes", "accessible"),
     queryFn: ({ signal }) => crmMailApi.list(false, signal),
@@ -43,7 +45,11 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
       ? (lead.personId ?? undefined)
       : undefined;
   const available = boxes.data?.items.filter((box) => box.canSend) ?? [];
-  const mailbox = available.find(({ id }) => id === selected) ?? available[0];
+  const defaultMailboxId = available[0]?.id;
+  useEffect(() => {
+    if (!selected && defaultMailboxId) setSelected(defaultMailboxId);
+  }, [selected, defaultMailboxId]);
+  const mailbox = available.find(({ id }) => id === selected);
   return (
     <Dialog
       open
@@ -56,11 +62,7 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
         className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const card = document.getElementById("crm-lead-actions-" + lead.id);
-          const target =
-            card?.querySelector<HTMLButtonElement>("[data-lead-email]") ??
-            document.querySelector<HTMLElement>('[data-testid="crm-leads-header"]');
-          target?.focus({ preventScroll: true });
+          restoreLeadActionFocus(lead.id, "email");
         }}
       >
         <DialogHeader>
@@ -85,7 +87,8 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
                 <Label htmlFor={mailboxField}>{t("crm.mail.mailbox")}</Label>
                 <select
                   id={mailboxField}
-                  disabled={busy}
+                  disabled={busy || hasDraft}
+                  aria-describedby={hasDraft ? mailboxField + "-hint" : undefined}
                   value={mailbox.id}
                   onChange={(event) => setSelected(event.target.value)}
                   className="block min-h-10 w-full rounded-md border border-input bg-background px-2"
@@ -96,6 +99,11 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
                     </option>
                   ))}
                 </select>
+                {hasDraft && (
+                  <p id={mailboxField + "-hint"} className="text-sm text-muted-foreground">
+                    {t("ui.crm-lead-board.mailboxDraftLocked")}
+                  </p>
+                )}
               </div>
             )}
             <CrmMailComposer
@@ -105,6 +113,7 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
               recipient={recipient}
               recipientPartyId={recipientPartyId}
               onBusyChange={setBusy}
+              onDraftChange={setHasDraft}
               onRecorded={() => void client.invalidateQueries()}
             />
           </>
