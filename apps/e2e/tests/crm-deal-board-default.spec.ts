@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
+import { selectCrmOption } from "../utils/crm-select.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
@@ -44,6 +45,15 @@ test("opens the Deals board by default and restores an explicit List workflow", 
     data: { title: "Canal Books renewal", partyId, amountCents: 85000, currency: "EUR" },
   });
   expect(deal.ok(), `Deal fixture returned HTTP ${deal.status()}`).toBe(true);
+  const pipeline = await request.post(`${apiUrl}/crm/pipelines`, {
+    headers,
+    data: {
+      name: "Retail partnerships",
+      stages: [{ id: "review", name: "Review" }],
+      idempotencyKey: `review-pipeline-${testData.tenant.id}`,
+    },
+  });
+  expect(pipeline.ok()).toBe(true);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/auth/login?tenant=${encodeURIComponent(testData.tenant.id)}`);
@@ -60,6 +70,10 @@ test("opens the Deals board by default and restores an explicit List workflow", 
 
   await listToggle.focus();
   await page.keyboard.press("Enter");
+  await expectUi(listToggle).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expectUi(board).toBeVisible();
+  await page.goForward();
   await expectUi(listToggle).toHaveAttribute("aria-pressed", "true");
   await page.goto("/crm/deals");
   await expectUi(listToggle).toHaveAttribute("aria-pressed", "true");
@@ -79,6 +93,15 @@ test("opens the Deals board by default and restores an explicit List workflow", 
   await expectUi(page).toHaveURL(/\/crm\/deals\/new\?sort=title&direction=asc&view=list$/);
   await page.goBack();
   await expectUi(listToggle).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByTestId("crm-deals-view-board").click();
+  await expectUi(board).toBeVisible();
+  await page.goto("/crm/deals?stage=lead");
+  await expectUi(listToggle).toHaveAttribute("aria-pressed", "true");
+  await selectCrmOption(page, page.getByLabel("Pipeline", { exact: true }), "Retail partnerships");
+  await expectUi(listToggle).toHaveAttribute("aria-pressed", "true");
+  expect(new URL(page.url()).searchParams.has("stage")).toBe(false);
+  await selectCrmOption(page, page.getByLabel("Pipeline", { exact: true }), "Default pipeline");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId("crm-deals-view-board").tap();

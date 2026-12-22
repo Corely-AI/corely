@@ -51,12 +51,6 @@ function getSubmissionKey(keys: Map<string, string>, payload: string) {
 
 export default function NewDealPage() {
   const { t, i18n } = useTranslation();
-  const stageName = (stage: PipelineStage) =>
-    stage.id === "lead" && stage.name === "Discovery"
-      ? t("crm.deals.stages.discovery")
-      : DEFAULT_PIPELINE_STAGES.some((item) => item.id === stage.id && item.name === stage.name)
-        ? t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })
-        : stage.name;
   const dealFormSchema = useMemo(
     () =>
       z.object({
@@ -94,6 +88,14 @@ export default function NewDealPage() {
   const pipelineId = params.get("pipeline") ?? undefined;
   const dealsPath = dealRoute("/crm/deals", params);
   const pipeline = useDealPipeline(pipelineId);
+  const stageName = (stage: PipelineStage) => {
+    if (stage.id === "lead" && stage.name === "Discovery") {
+      return pipeline.data?.usesDefaultStages ? t("crm.deals.stages.discovery") : stage.name;
+    }
+    return DEFAULT_PIPELINE_STAGES.some((item) => item.id === stage.id && item.name === stage.name)
+      ? t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })
+      : stage.name;
+  };
   const stages = pipeline.data?.stages.filter((stage) => !stage.isRetired) ?? [];
   const initialStageId = params.get("stageId");
   const defaultStage = pipeline.data?.isArchived

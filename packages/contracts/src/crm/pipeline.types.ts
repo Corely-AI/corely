@@ -65,6 +65,7 @@ export const DealPipelineSchema = PipelineConfigSchema.extend({
   description: z.string().nullable(),
   version: z.number().int().nonnegative(),
   isArchived: z.boolean(),
+  usesDefaultStages: z.literal(true).optional(),
 });
 
 export const ListDealPipelinesOutputSchema = z.object({

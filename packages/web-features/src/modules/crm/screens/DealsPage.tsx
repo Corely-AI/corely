@@ -42,8 +42,17 @@ export default function DealsPage() {
   const { view, rememberView } = useDealViewPreference(searchParams);
 
   function setView(next: DealView) {
-    rememberView(next);
+    if (next === view) {
+      rememberView(next);
+      return;
+    }
     const updated = new URLSearchParams(searchParams);
+    if (updated.get("view") !== view) {
+      // Preserve the current entry before changing the preference used by implicit URLs.
+      updated.set("view", view);
+      setSearchParams(updated, { replace: true });
+    }
+    rememberView(next);
     updated.set("view", next);
     setSearchParams(updated);
   }
@@ -60,6 +69,7 @@ export default function DealsPage() {
         updated.delete("cursor");
         updated.delete("stage");
         updated.delete("savedView");
+        updated.set("view", view);
         return updated;
       },
       { replace: true }
@@ -81,7 +91,7 @@ export default function DealsPage() {
   const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
   const deals = dealsData?.deals ?? [];
   const stages = (pipeline?.stages ?? []).map((stage) =>
-    stage.id === "lead" && stage.name === "Discovery"
+    pipeline?.usesDefaultStages && stage.id === "lead"
       ? { ...stage, name: t("crm.deals.stages.discovery") }
       : stage
   );
