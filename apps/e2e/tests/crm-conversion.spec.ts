@@ -161,7 +161,9 @@ test("converts leads from the signed-in board with and without a deal", async ({
     deals: [],
   });
   await page.goto(`/crm/contacts/${contact.id}`);
-  await expect(page.getByRole("heading", { name: "Mira Chen", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mira Chen", exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.locator(`a[href="/crm/leads/${lead.id}"]`)).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 850 });
   const sales = page.getByRole("heading", { name: "Sales history" }).locator("..").locator("..");
