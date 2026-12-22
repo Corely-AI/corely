@@ -230,6 +230,7 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
       {
         assert: async () => ({
           mailboxId: "mailbox-1",
+          providerKind: "google_gmail",
           version: 1,
           ownerUserId: "user-1",
           consentedAt: "2026-01-01T00:00:00.000Z",

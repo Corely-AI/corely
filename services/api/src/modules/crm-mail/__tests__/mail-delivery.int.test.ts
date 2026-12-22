@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ExternalServiceError } from "@corely/kernel";
+import { LEAD_BOARD_SIGNALS_PORT, type LeadBoardSignalsPort } from "../../crm";
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
 import { CrmMailDeliveryReceiptSchema, CrmMailboxPolicyViewSchema } from "@corely/contracts";
 import {
@@ -43,6 +44,33 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       .post("/crm/mailboxes/" + owner.mailboxId + "/" + action)
       .set(owner.auth)
       .send(body);
+  async function setReadPolicy(
+    owner: Owner,
+    idempotencyKey: string,
+    readerUserIds: string[],
+    syncSince: string | null = null
+  ) {
+    const path = "/crm/mailboxes/" + owner.mailboxId + "/policy";
+    const policy = CrmMailboxPolicyViewSchema.parse(
+      (await t.api.get(path).set(owner.auth).expect(200)).body
+    );
+    await t.api
+      .put(path)
+      .set(owner.auth)
+      .send({
+        expectedVersion: policy.version,
+        connectionVersion: policy.connectionVersion,
+        confirmed: true,
+        idempotencyKey,
+        enabled: true,
+        readerUserIds,
+        senderUserIds: [owner.userId],
+        blockedRecipients: [],
+        allowRecordSharing: false,
+        syncSince,
+      })
+      .expect(200);
+  }
   const ports = <T>(token: string) => [...new Set(t.module.get<T>(token, { each: true }))];
   function sender(implementation: EmailSendPort["send"]) {
     return ports<EmailSendPort>(CRM_EMAIL_SEND_PORT).map((port) =>
@@ -127,6 +155,8 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             ...payload("unsent-draft"),
             target: { type: "lead", id: second.body.lead.id },
           }).expect(201);
+        }
+        if (kind === "google_gmail" || kind === "resend") {
           await t.db.client.crmNoReplyReminder.create({
             data: {
               tenantId: owner.tenantId,
@@ -144,7 +174,23 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
           });
           const confirmed = await t.api.get(signalsPath).set(owner.auth).expect(200);
           expect(confirmed.body.outreach).toEqual([
-            expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: true }),
+            expect.objectContaining({
+              leadId: lead,
+              kind: "contact",
+              awaitingReply: kind === "google_gmail",
+            }),
+          ]);
+        }
+        if (kind === "google_gmail") {
+          await setReadPolicy(
+            owner,
+            "narrow-history",
+            [owner.userId],
+            new Date(Date.parse(view.body.sentAt) + 1).toISOString()
+          );
+          const narrowed = await t.api.get(signalsPath).set(owner.auth).expect(200);
+          expect(narrowed.body.outreach).toEqual([
+            expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
           ]);
         }
         if (kind === "resend") {
@@ -331,26 +377,7 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
           (await t.api.get(summaryPath).set(otherWorkspace).expect(200)).body.outreach
         ).toEqual([]);
 
-        const policyPath = "/crm/mailboxes/" + owner.mailboxId + "/policy";
-        const policy = CrmMailboxPolicyViewSchema.parse(
-          (await t.api.get(policyPath).set(owner.auth).expect(200)).body
-        );
-        await t.api
-          .put(policyPath)
-          .set(owner.auth)
-          .send({
-            expectedVersion: policy.version,
-            connectionVersion: policy.connectionVersion,
-            confirmed: true,
-            idempotencyKey: "revoke-outreach-read",
-            enabled: true,
-            readerUserIds: [],
-            senderUserIds: [owner.userId],
-            blockedRecipients: [],
-            allowRecordSharing: false,
-            syncSince: null,
-          })
-          .expect(200);
+        await setReadPolicy(owner, "revoke-outreach-read", []);
         await t.api.get(viewPath).set(owner.auth).expect(403);
         expect((await t.api.get(summaryPath).set(owner.auth).expect(200)).body.outreach).toEqual(
           []
@@ -450,6 +477,21 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
     const response = await t.api.get(path).set(owner.auth).expect(200);
     expect(response.body.outreach).toHaveLength(expected.length);
     expect(response.body.outreach).toEqual(expect.arrayContaining(expected));
+
+    const signals = t.module.get<LeadBoardSignalsPort>(LEAD_BOARD_SIGNALS_PORT);
+    const readOutreach = signals.outreach.bind(signals);
+    const spy = vi.spyOn(signals, "outreach").mockImplementationOnce(async (...args) => {
+      const rows = await readOutreach(...args);
+      await setReadPolicy(owner, "revoke-during-summary", []);
+      return rows;
+    });
+    try {
+      await t.api.get(path).set(owner.auth).expect(403);
+      expect(spy).toHaveBeenCalledOnce();
+      expect((await t.api.get(path).set(owner.auth).expect(200)).body.outreach).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("links only the selected recipient and preserves a manually advanced lead", async () => {

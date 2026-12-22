@@ -16,7 +16,7 @@ export type CrmNoReplyReminder = CrmWorkspaceScope & {
 };
 
 export type CrmNoReplyMailboxRefresh =
-  | { status: "complete" }
+  | { status: "complete"; scanCompleted: boolean }
   | { status: "continue" | "retry"; continuation?: CrmNoReplyScanContinuation };
 
 export type CrmNoReplyCancellation =
@@ -36,6 +36,11 @@ export interface CrmNoReplyReminderPort {
     tx: TransactionContext
   ): Promise<CrmNoReplyReminder | null>;
   save(reminder: CrmNoReplyReminder, tx: TransactionContext): Promise<void>;
+  preserveCompletedScan(reminder: CrmNoReplyReminder, tx: TransactionContext): Promise<void>;
+  completedScanRecipients(
+    scope: CrmWorkspaceScope,
+    activityIds: string[]
+  ): Promise<Map<string, string>>;
   cancelPending(
     tenantId: string,
     cancellation: CrmNoReplyCancellation,

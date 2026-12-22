@@ -38,11 +38,17 @@ export class LeadBoardSignalsService {
       ctx.workspaceId,
       canReadParties
     );
-    const allowed = new Map<string, Set<string>>();
+    const allowed = new Map<
+      string,
+      {
+        policy: Awaited<ReturnType<MailboxPolicyService["assert"]>>;
+        blockedRecipients: Set<string>;
+      }
+    >();
     for (const id of mailboxIds) {
       try {
         const policy = await this.policies.assert(ctx, id, "read");
-        allowed.set(id, new Set(policy.blockedRecipients));
+        allowed.set(id, { policy, blockedRecipients: new Set(policy.blockedRecipients) });
       } catch (error) {
         if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error;
       }
@@ -65,12 +71,26 @@ export class LeadBoardSignalsService {
       ),
       this.audience.basesFor(ctx.tenantId, parties),
     ]);
+    // A changed policy can affect which rows were selected and whether a reply was seen.
+    for (const [mailboxId, { policy }] of allowed) {
+      const current = await this.policies.assert(ctx, mailboxId, "read");
+      if (current.version !== policy.version) {
+        throw new ForbiddenError("Mailbox access changed");
+      }
+    }
     result.outreach = visible.flatMap<LeadBoardSignals["outreach"][number]>(
       ({ direction, leadId, at, status, partyId, mailboxId, confirmedNoReplyRecipient }) => {
+        const mailbox = allowed.get(mailboxId);
+        if (!mailbox) return [];
+        const { policy, blockedRecipients } = mailbox;
         if (direction === "INBOUND")
           return [{ leadId, kind: "reply" as const, at: at.toISOString() }];
         if (status !== "SENT" && status !== "DELIVERED") return [];
         const reply = replies.get(leadId);
+        const scanCoversOutreach =
+          (policy.providerKind === "google_gmail" ||
+            policy.providerKind === "microsoft_graph_mail") &&
+          (!policy.syncSince || Date.parse(policy.syncSince) <= at.getTime());
         return [
           {
             leadId,
@@ -78,9 +98,10 @@ export class LeadBoardSignalsService {
             at: at.toISOString(),
             awaitingReply:
               !!confirmedNoReplyRecipient &&
+              scanCoversOutreach &&
               (!reply || reply.at < at) &&
               !suppressed.has(confirmedNoReplyRecipient) &&
-              !allowed.get(mailboxId)?.has(confirmedNoReplyRecipient) &&
+              !blockedRecipients.has(confirmedNoReplyRecipient) &&
               (!partyId || bases.get(partyId) !== "NONE"),
           },
         ];

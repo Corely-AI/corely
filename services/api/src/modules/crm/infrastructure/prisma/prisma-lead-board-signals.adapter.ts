@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import { Prisma } from "@prisma/client";
 import type {
@@ -6,9 +6,19 @@ import type {
   LeadBoardSignalsPort,
 } from "../../application/ports/lead-board-signals.port";
 
+import {
+  CRM_NO_REPLY_REMINDER_PORT,
+  type CrmNoReplyReminderPort,
+} from "../../application/ports/crm-no-reply-reminder.port";
+
+type OutreachRow = LeadBoardActivity & { activityId: string; latestAttempt: boolean };
+
 @Injectable()
 export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(CRM_NO_REPLY_REMINDER_PORT) private readonly reminders: CrmNoReplyReminderPort
+  ) {}
 
   followUps(tenantId: string, canReadParties: boolean) {
     return this.prisma.$queryRaw<{ leadId: string; dueAt: Date | null }[]>`
@@ -30,14 +40,21 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
     return rows.map(({ mailboxId }) => mailboxId);
   }
 
-  outreach(tenantId: string, workspaceId: string, canReadParties: boolean, mailboxIds: string[]) {
-    if (!mailboxIds.length) return Promise.resolve([]);
+  async outreach(
+    tenantId: string,
+    workspaceId: string,
+    canReadParties: boolean,
+    mailboxIds: string[]
+  ) {
+    if (!mailboxIds.length) return [];
     const readableMailboxes = Prisma.join(mailboxIds);
-    return this.prisma.$queryRaw<LeadBoardActivity[]>`
+    const rows = await this.prisma.$queryRaw<OutreachRow[]>`
       SELECT DISTINCT ON (a."leadId", a.direction)
         a."leadId", a.direction, a.metadata->>'crmOutreachMailboxId' AS "mailboxId",
         a."activityDate" AS at, a."communicationStatus" AS status, a."partyId",
-        CASE WHEN r.status = 'SENT' AND NOT EXISTS (
+        a.id AS "activityId",
+        CASE WHEN r.status = 'SENT' THEN r.recipient END AS "confirmedNoReplyRecipient",
+        a.direction = 'OUTBOUND' AND NOT EXISTS (
           SELECT 1 FROM crm."Activity" newer
           WHERE newer."tenantId" = a."tenantId" AND newer."leadId" = a."leadId"
             AND newer."outreachWorkspaceId" = a."outreachWorkspaceId"
@@ -45,7 +62,7 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
             AND newer.direction = 'OUTBOUND' AND newer.metadata->>'crmOutreachMessageId' IS NOT NULL
             AND newer.metadata->>'crmOutreachMailboxId' IN (${readableMailboxes})
             AND (newer."activityDate", newer.id) > (a."activityDate", a.id)
-        ) THEN r.recipient END AS "confirmedNoReplyRecipient"
+        ) AS "latestAttempt"
       FROM crm."Activity" a
       LEFT JOIN crm."CrmNoReplyReminder" r ON r."tenantId" = a."tenantId"
         AND r."workspaceId" = a."outreachWorkspaceId" AND r."leadId" = a."leadId"
@@ -56,6 +73,18 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
           OR (a.direction = 'OUTBOUND' AND a."communicationStatus" IN ('SENT', 'DELIVERED')))
       ORDER BY a."leadId", a.direction, a."activityDate" DESC, a.id DESC
     `;
+    const retained = await this.reminders.completedScanRecipients(
+      { tenantId, workspaceId },
+      rows.flatMap(({ latestAttempt, activityId, confirmedNoReplyRecipient }) =>
+        latestAttempt && !confirmedNoReplyRecipient ? [activityId] : []
+      )
+    );
+    return rows.map(({ activityId, latestAttempt, ...row }) => ({
+      ...row,
+      confirmedNoReplyRecipient: latestAttempt
+        ? (row.confirmedNoReplyRecipient ?? retained.get(activityId) ?? null)
+        : null,
+    }));
   }
 
   private outreachScope(tenantId: string, workspaceId: string, canReadParties: boolean) {
