@@ -11,6 +11,32 @@ export const UpdateLeadLinksSchema = z
   .required({ title: true })
   .extend({ linkVersion: z.number().int().nonnegative(), idempotencyKey: z.string().uuid() });
 export type UpdateLeadLinks = z.infer<typeof UpdateLeadLinksSchema>;
+
+const editableText = z.string().trim().min(1).nullable().optional();
+export const LeadFieldPatchSchema = z
+  .object({
+    title: fields.title,
+    firstName: editableText,
+    lastName: editableText,
+    companyName: editableText,
+    email: z.string().trim().email().nullable().optional(),
+    phone: editableText,
+  })
+  .strict()
+  .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
+    message: "Provide at least one lead field to update",
+  });
+export type LeadFieldPatch = z.infer<typeof LeadFieldPatchSchema>;
+
+export const UpdateLeadFieldsSchema = z
+  .object({
+    fields: LeadFieldPatchSchema,
+    linkVersion: UpdateLeadLinksSchema.shape.linkVersion,
+    idempotencyKey: UpdateLeadLinksSchema.shape.idempotencyKey,
+  })
+  .strict();
+export type UpdateLeadFields = z.infer<typeof UpdateLeadFieldsSchema>;
+
 export const CreateLeadInputSchema = z.object({
   ...fields,
   idempotencyKey: z.string().uuid().optional(),
