@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import request from "supertest";
 import {
+  ACTIVITY_REPO_PORT,
+  type ActivityRepoPort,
+} from "../application/ports/activity-repository.port";
+import {
   ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN,
   type RolePermissionGrantRepositoryPort,
 } from "../../identity/application/ports/role-permission-grant-repository.port";
@@ -74,6 +78,33 @@ it("returns the earliest authorized scheduled activity for each deal in a scoped
   expect(JSON.stringify(result.body)).not.toContain("Private mail content");
   expect((await read(outsider.auth).expect(200)).body.items).toEqual([]);
   await read(rep.auth, Array<string>(101).fill(renewalId)).expect(400);
+
+  const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const scheduled = await api
+    .post("/crm/activities")
+    .set(rep.auth)
+    .send({
+      type: "MEETING",
+      dealId: expansionId,
+      subject: "Expansion review",
+      dueAt: future,
+      activityDate: future,
+    })
+    .expect(201);
+  expect((await read(rep.auth, [expansionId]).expect(200)).body.items[0].activity).toEqual({
+    next: { subject: "Expansion review", dueAt: future },
+    lastAt: scheduled.body.updatedAt,
+  });
+
+  const activityLookup = vi.spyOn(
+    context.module.get<ActivityRepoPort>(ACTIVITY_REPO_PORT),
+    "dealBoardActivity"
+  );
+  activityLookup.mockRejectedValueOnce(new Error("Activity feed unavailable"));
+  expect((await read(rep.auth, [renewalId]).expect(200)).body.items).toEqual([
+    { dealId: renewalId, customerName: "Canal Books", activity: null },
+  ]);
+  activityLookup.mockRestore();
 
   const membership = await context.db.client.membership.findUniqueOrThrow({
     where: { id: rep.membershipId },

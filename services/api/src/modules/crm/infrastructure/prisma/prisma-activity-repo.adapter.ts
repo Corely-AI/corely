@@ -19,9 +19,11 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
   dealBoardActivity(tenantId: string, dealIds: string[], canReadParties: boolean) {
+    const now = new Date();
     return this.prisma.$queryRaw<Awaited<ReturnType<ActivityRepoPort["dealBoardActivity"]>>>`
       WITH visible AS (
-        SELECT id, "dealId", subject, coalesce("activityDate", "updatedAt", "createdAt") AS occurred,
+        SELECT id, "dealId", subject,
+          CASE WHEN "activityDate" <= ${now} THEN "activityDate" ELSE "updatedAt" END AS occurred,
           CASE WHEN status = 'OPEN' AND type IN ('TASK', 'CALL', 'MEETING')
             THEN "dueAt" END AS due
         FROM crm."Activity"
