@@ -29,6 +29,15 @@ The CRM status command validates the expected current status and owns the audit 
   tests. The new PostgreSQL case checks downloaded CSV contents after paging through 101
   active leads, with Disqualified and Converted excluded or included according to the filter.
 
+## Integration into development
+
+Merged `development` at `cc1c2bef9` into `837-crm-lead-kanban` at `7ae580ecd` without
+conflicts. The integrated revision passed the signed-in Backoffice Chromium test, 8 CSV
+export integration tests, 7 focused frontend tests, Web Features typecheck, API build
+and the architecture check. The signed-in rerun used fresh Docker PostgreSQL and Redis,
+and the CSV suite used its own disposable PostgreSQL container. The desktop and phone
+screenshots below are from the integration run.
+
 ## UI evidence
 
 - [Signed-in Backoffice in English at 1440 × 900](839-assets/lead-board-signed-in-desktop.png)
