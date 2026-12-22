@@ -4301,6 +4301,10 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "email": "E-Mail",
+      "scheduleActivity": "Aktivität planen",
+      "chooseRecipient": "Wählen Sie den Kontakt, der diese E-Mail erhalten soll.",
+      "recipientHasNoEmail": "Für diesen Kontakt ist keine E-Mail-Adresse hinterlegt.",
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}",
       "addDealIn": "Deal in {{stage}} hinzufügen"

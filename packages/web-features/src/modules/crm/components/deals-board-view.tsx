@@ -19,6 +19,9 @@ import { StageColumn, StageColumnSkeleton } from "./stage-column";
 import { DealKanbanCard } from "./deal-kanban-card";
 import type { DealsListParams } from "../hooks/use-deals-list";
 import { useDealBoard } from "../hooks/use-deal-board";
+import { useDealBoardOutreach } from "../hooks/use-deal-board-outreach";
+import { DealBoardEmail } from "./deal-board-email";
+import { CrmOutreachFollowUp } from "./crm-outreach-follow-up";
 import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Briefcase, Plus } from "lucide-react";
@@ -48,8 +51,17 @@ export function DealsBoardView({
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
-  const board = useDealBoard(listParams?.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID);
+  const pipelineId = listParams?.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
+  const board = useDealBoard(pipelineId);
   const deals = board.deals;
+  const outreach = useDealBoardOutreach(pipelineId, deals, canManage);
+  const action = outreach.action;
+  const restoreActionFocus = () => {
+    if (action) {
+      const element = document.getElementById(`deal-card-${action.deal.id}-${action.kind}`);
+      (element ?? document.getElementById("crm-deal-outreach-board"))?.focus();
+    }
+  };
   const { mutate: updateStage } = board.move;
 
   const sensors = useSensors(
@@ -211,12 +223,51 @@ export function DealsBoardView({
       <div
         className="flex gap-4 overflow-x-auto pb-4 px-1 h-[calc(100vh-200px)] items-start"
         data-testid="crm-deals-board"
+        id="crm-deal-outreach-board"
+        tabIndex={-1}
       >
         {[...boardStages.values()].map((stage) => (
           <StageColumn
             key={stage.id}
             stage={stage}
             deals={dealsByStage[stage.id] ?? []}
+            renderActions={
+              !stage.isClosedStage && outreach.canLog
+                ? (deal) => (
+                    <div className="flex flex-wrap gap-1">
+                      {outreach.canEmail && (
+                        <Button
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                          id={`deal-card-${deal.id}-email`}
+                          onClick={() => outreach.open(deal, "email")}
+                        >
+                          {t("crm.board.email")}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                        id={`deal-card-${deal.id}-call`}
+                        onClick={() => outreach.open(deal, "call")}
+                      >
+                        {t("ui.crm-lead-board.logCall")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                        id={`deal-card-${deal.id}-schedule`}
+                        onClick={() => outreach.open(deal, "schedule")}
+                      >
+                        {t("crm.board.scheduleActivity")}
+                      </Button>
+                    </div>
+                  )
+                : undefined
+            }
             canManage={canManage && !board.move.isPending}
             newDealPath={newDealPath}
             showTotals={board.totals.isSuccess}
@@ -259,6 +310,24 @@ export function DealsBoardView({
       <DragOverlay>
         {activeDeal ? <DealKanbanCard deal={activeDeal} isDragging /> : null}
       </DragOverlay>
+      {action?.kind === "email" && (
+        <DealBoardEmail
+          deal={action.deal}
+          onClose={outreach.close}
+          restoreFocus={restoreActionFocus}
+        />
+      )}
+      {action && action.kind !== "email" && (
+        <CrmOutreachFollowUp
+          call={action.kind === "call"}
+          target={{ type: "deal", id: action.deal.id }}
+          actionLabel={action.kind === "schedule" ? t("crm.board.scheduleActivity") : undefined}
+          onClose={outreach.close}
+          requestKeys={outreach.requestKeys}
+          requestScope={outreach.scope}
+          restoreFocus={restoreActionFocus}
+        />
+      )}
     </DndContext>
   );
 }

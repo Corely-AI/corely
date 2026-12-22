@@ -1,5 +1,5 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
@@ -13,6 +13,7 @@ interface DealKanbanCardProps {
   deal: DealDto;
   isDragging?: boolean;
   canMove?: boolean;
+  actions?: ReactNode;
 }
 
 export const DealKanbanCard: FC<DealKanbanCardProps> = (props) =>
@@ -25,7 +26,7 @@ function SortableDealKanbanCard(props: DealKanbanCardProps) {
 
 const DealKanbanCardContent: FC<
   DealKanbanCardProps & { drag?: ReturnType<typeof useSortable> }
-> = ({ drag, deal, isDragging = false, canMove = false }) => {
+> = ({ drag, deal, isDragging = false, canMove = false, actions }) => {
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { i18n } = useTranslation();
   const navigate = useNavigate();
@@ -98,6 +99,11 @@ const DealKanbanCardContent: FC<
           </div>
         </div>
       </div>
+      {actions && (
+        <div className="mt-2 border-t pt-2" onClick={(event) => event.stopPropagation()}>
+          {actions}
+        </div>
+      )}
     </div>
   );
 };

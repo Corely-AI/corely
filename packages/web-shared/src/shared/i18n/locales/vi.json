@@ -4312,6 +4312,10 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "email": "Email",
+      "scheduleActivity": "Lên lịch hoạt động",
+      "chooseRecipient": "Chọn người liên hệ sẽ nhận email này.",
+      "recipientHasNoEmail": "Người liên hệ này chưa có địa chỉ email.",
       "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
       "weighted": "Giá trị theo xác suất {{amount}}",
       "addDealIn": "Thêm cơ hội vào {{stage}}"

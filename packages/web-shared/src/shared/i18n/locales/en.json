@@ -4337,6 +4337,10 @@
       "customize": "Customize view"
     },
     "board": {
+      "email": "Email",
+      "scheduleActivity": "Schedule activity",
+      "chooseRecipient": "Choose the contact who should receive this email.",
+      "recipientHasNoEmail": "This contact has no email address.",
       "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}",
       "addDealIn": "Add deal in {{stage}}"
