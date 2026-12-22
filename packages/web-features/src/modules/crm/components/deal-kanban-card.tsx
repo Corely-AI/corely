@@ -1,18 +1,28 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { DealDto } from "@corely/contracts";
 import { DealStatusBadge } from "./DealStatusBadge";
-import { Calendar, DollarSign, GripVertical } from "lucide-react";
+import { Calendar, DollarSign, GripVertical, MoreHorizontal } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@corely/ui";
+import { DealEditableCell } from "./deal-editable-cell";
+import type { DealBoardOutcome } from "./deal-board-outcome-dialog";
 
 interface DealKanbanCardProps {
   deal: DealDto;
   isDragging?: boolean;
   canMove?: boolean;
+  onOutcome?: (deal: DealDto, outcome: DealBoardOutcome) => void;
 }
 
 export const DealKanbanCard: FC<DealKanbanCardProps> = (props) =>
@@ -25,9 +35,10 @@ function SortableDealKanbanCard(props: DealKanbanCardProps) {
 
 const DealKanbanCardContent: FC<
   DealKanbanCardProps & { drag?: ReturnType<typeof useSortable> }
-> = ({ drag, deal, isDragging = false, canMove = false }) => {
+> = ({ drag, deal, isDragging = false, canMove = false, onOutcome }) => {
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [editing, setEditing] = useState(false);
   const navigate = useNavigate();
 
   const style = {
@@ -97,7 +108,57 @@ const DealKanbanCardContent: FC<
             <span>{updatedAgo}</span>
           </div>
         </div>
+        {onOutcome && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                id={`deal-board-actions-${deal.id}`}
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={t("common.actions")}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
+              <DropdownMenuItem onSelect={() => setEditing((current) => !current)}>
+                {t(editing ? "common.done" : "crm.deals.edit")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onOutcome(deal, "won")}>
+                {t("crm.deals.markWon")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onOutcome(deal, "lost")}>
+                {t("crm.deals.markLost")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
+      {editing && onOutcome && (
+        <div
+          className="mt-2 space-y-2 border-t pt-2 text-sm"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <DealEditableCell deal={deal} field="title" enabled>
+            <span>{deal.title}</span>
+          </DealEditableCell>
+          <DealEditableCell deal={deal} field="amountCents" enabled>
+            <span>{formattedAmount ?? t("crm.deals.noAmount")}</span>
+          </DealEditableCell>
+          <DealEditableCell deal={deal} field="probability" enabled>
+            <span>
+              {deal.probability === null
+                ? t("crm.table.fields.probability")
+                : t("crm.deals.probability", { probability: deal.probability })}
+            </span>
+          </DealEditableCell>
+          <DealEditableCell deal={deal} field="expectedCloseDate" enabled>
+            <span>{deal.expectedCloseDate ?? t("crm.table.fields.expectedCloseDate")}</span>
+          </DealEditableCell>
+        </div>
+      )}
     </div>
   );
 };

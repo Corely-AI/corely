@@ -4301,6 +4301,8 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "confirmOutcome": "Bestätigen Sie den Ausgang für {{title}}.",
+      "outcomeStale": "Dieser Deal wurde geändert. Schließen und öffnen Sie den Dialog erneut, um den aktuellen Deal zu prüfen.",
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}",
       "addDealIn": "Deal in {{stage}} hinzufügen"

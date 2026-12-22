@@ -15,7 +15,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import { DEAL_REPO_PORT, type DealRepoPort } from "../ports/deal-repository.port";
-import { DealPipelineService } from "../deal-pipeline.service";
+import { DealPipelineService, isOpenPipelineStage } from "../deal-pipeline.service";
 import { toDealDto } from "../mappers/deal-dto.mapper";
 
 @Injectable()
@@ -45,7 +45,13 @@ export class DealCellEditService {
               throw new ConflictError("The deal changed. Reload and retry.");
             }
             const pipeline = await this.pipelines.getById(ctx.tenantId, deal.pipelineId, locked);
-            if (pipeline.isArchived || deal.status !== "OPEN") {
+            if (
+              pipeline.isArchived ||
+              deal.status !== "OPEN" ||
+              !pipeline.stages.some(
+                (stage) => stage.id === deal.stageId && isOpenPipelineStage(stage)
+              )
+            ) {
               throw new ValidationError("Only open deals in active pipelines can be edited");
             }
             const patch =

@@ -10,6 +10,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   testData,
   hostAdminData,
 }, testInfo) => {
+  test.setTimeout(180_000);
   const hostLogin = await request.post(`${apiUrl}/auth/login`, {
     data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
   });
@@ -204,7 +205,50 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(
     page.getByTestId(`crm-board-column-${moved.stageId}`).getByText("Canal Books renewal")
   ).toBeVisible();
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const wonColumn = page.getByTestId("crm-board-column-won");
+  const closeFrom = await handle.boundingBox();
+  const closeTo = await wonColumn.boundingBox();
+  if (!closeFrom || !closeTo) {
+    throw new Error("Missing outcome drag source or destination");
+  }
+  await page.mouse.move(closeFrom.x + closeFrom.width / 2, closeFrom.y + closeFrom.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(closeFrom.x + 12, closeFrom.y + 12, { steps: 4 });
+  await page.mouse.move(closeTo.x + 24, closeTo.y + 40, { steps: 16 });
+  await page.mouse.up();
+  const wonDialog = page.getByRole("dialog", { name: "Mark Won", exact: true });
+  const cancel = wonDialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("board-outcome-pointer-desktop.png") });
+  await cancel.click();
+  await expect(wonColumn.getByText("Canal Books renewal")).toHaveCount(0);
+  await expect.poll(checkMove).toMatchObject({ stageId: moved.stageId, version: moved.version });
+
+  const actions = card.getByRole("button", { name: "Actions", exact: true });
+  await actions.focus();
+  await actions.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit Deal", exact: true }).click();
+  await card
+    .getByRole("button", { name: "Edit Title for Canal Books renewal", exact: true })
+    .click();
+  const title = card.getByRole("textbox", { name: "Title", exact: true });
+  await title.fill("Canal Books agreement");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(card.getByText("Canal Books agreement").first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Mark Lost", exact: true }).click();
+  const lostDialog = page.getByRole("dialog", { name: "Mark Deal as Lost", exact: true });
+  await lostDialog.getByRole("textbox").fill("The buyer chose to postpone");
+  await page.screenshot({ path: testInfo.outputPath("board-outcome-phone.png") });
+  await lostDialog.getByRole("button", { name: "Mark Lost", exact: true }).click();
+  await expect.poll(checkMove).toMatchObject({ stageId: "lost", version: moved.version + 2 });
+  await expect(
+    page.getByTestId("crm-board-column-lost").getByText("Canal Books agreement")
+  ).toHaveCount(1);
   await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();
-  await expect(page.getByText("Canal Books renewal")).toHaveCount(0);
+  await expect(page.getByText("Canal Books agreement")).toHaveCount(0);
 });

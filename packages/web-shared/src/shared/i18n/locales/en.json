@@ -4337,6 +4337,8 @@
       "customize": "Customize view"
     },
     "board": {
+      "confirmOutcome": "Confirm the outcome for {{title}}.",
+      "outcomeStale": "This deal changed. Close this dialog and reopen it to review the current deal.",
       "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}",
       "addDealIn": "Add deal in {{stage}}"

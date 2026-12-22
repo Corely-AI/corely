@@ -17,8 +17,10 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { DealDto, PipelineStage } from "@corely/contracts";
 import { StageColumn, StageColumnSkeleton } from "./stage-column";
 import { DealKanbanCard } from "./deal-kanban-card";
+import { DealBoardOutcomeDialog, type DealBoardOutcome } from "./deal-board-outcome-dialog";
 import type { DealsListParams } from "../hooks/use-deals-list";
 import { useDealBoard } from "../hooks/use-deal-board";
+import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Briefcase, Plus } from "lucide-react";
@@ -48,9 +50,23 @@ export function DealsBoardView({
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
-  const board = useDealBoard(listParams?.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID);
+  const [outcomeIntent, setOutcomeIntent] = useState<{
+    deal: DealDto;
+    outcome: DealBoardOutcome;
+    scope: string;
+  } | null>(null);
+  const pipelineId = listParams?.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
+  const { key } = useCrmSearchScope();
+  const scope = JSON.stringify(key("deal-board-outcome", pipelineId));
+  const closure = outcomeIntent?.scope === scope ? outcomeIntent : null;
+  const board = useDealBoard(pipelineId);
   const deals = board.deals;
+  const closureDeal = closure && deals.find(({ id }) => id === closure.deal.id);
   const { mutate: updateStage } = board.move;
+
+  function chooseOutcome(deal: DealDto, outcome: DealBoardOutcome) {
+    setOutcomeIntent({ deal, outcome, scope });
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -90,7 +106,7 @@ export function DealsBoardView({
   function handleDragEnd({ active, over }: DragEndEvent) {
     setActiveDeal(null);
 
-    if (!canManage || board.move.isPending || !over || active.id === over.id) {
+    if (!canManage || closure || board.move.isPending || !over || active.id === over.id) {
       return;
     }
 
@@ -115,6 +131,10 @@ export function DealsBoardView({
       targetStageId = overDeal.stageId;
     }
 
+    if (targetStageId === "won" || targetStageId === "lost") {
+      chooseOutcome(draggedDeal, targetStageId);
+      return;
+    }
     if (boardStages.get(targetStageId)?.isClosedStage !== false) {
       return;
     }
@@ -211,6 +231,8 @@ export function DealsBoardView({
       <div
         className="flex gap-4 overflow-x-auto pb-4 px-1 h-[calc(100vh-200px)] items-start"
         data-testid="crm-deals-board"
+        id="crm-deals-board-region"
+        tabIndex={-1}
       >
         {[...boardStages.values()].map((stage) => (
           <StageColumn
@@ -218,6 +240,7 @@ export function DealsBoardView({
             stage={stage}
             deals={dealsByStage[stage.id] ?? []}
             canManage={canManage && !board.move.isPending}
+            onOutcome={chooseOutcome}
             newDealPath={newDealPath}
             showTotals={board.totals.isSuccess}
             totals={
@@ -259,6 +282,19 @@ export function DealsBoardView({
       <DragOverlay>
         {activeDeal ? <DealKanbanCard deal={activeDeal} isDragging /> : null}
       </DragOverlay>
+      {closure && (
+        <DealBoardOutcomeDialog
+          key={`${closure.deal.id}-${closure.outcome}`}
+          deal={closure.deal}
+          outcome={closure.outcome}
+          canConfirm={
+            canManage &&
+            closureDeal?.status === "OPEN" &&
+            closureDeal.version === closure.deal.version
+          }
+          onClose={() => setOutcomeIntent(null)}
+        />
+      )}
     </DndContext>
   );
 }
