@@ -234,6 +234,9 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     .getByRole("button", { name: "Edit Title for Canal Books renewal", exact: true })
     .click();
   const title = card.getByRole("textbox", { name: "Title", exact: true });
+  await title.fill("");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(card.getByRole("alert")).toBeVisible();
   await title.fill("Canal Books agreement");
   await card.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card.getByText("Canal Books agreement").first()).toBeVisible();
@@ -248,6 +251,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(
     page.getByTestId("crm-board-column-lost").getByText("Canal Books agreement")
   ).toHaveCount(1);
+  await expect(page.getByTestId("crm-board-stage-count-lost")).toHaveText("1");
   await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();
   await expect(page.getByText("Canal Books agreement")).toHaveCount(0);

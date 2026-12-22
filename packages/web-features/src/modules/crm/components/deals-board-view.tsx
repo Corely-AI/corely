@@ -132,7 +132,9 @@ export function DealsBoardView({
     }
 
     if (targetStageId === "won" || targetStageId === "lost") {
-      chooseOutcome(draggedDeal, targetStageId);
+      if (boardStages.get(draggedDeal.stageId)?.isClosedStage === false) {
+        chooseOutcome(draggedDeal, targetStageId);
+      }
       return;
     }
     if (boardStages.get(targetStageId)?.isClosedStage !== false) {

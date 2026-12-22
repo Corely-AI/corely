@@ -160,7 +160,7 @@ export const StageColumn: FC<StageColumnProps> = ({
               <DealKanbanCard
                 key={deal.id}
                 deal={deal}
-                canMove={canDrop && deal.status === "OPEN"}
+                canMove={canManage && deal.status === "OPEN"}
                 onOutcome={canDrop && deal.status === "OPEN" ? onOutcome : undefined}
               />
             ))
