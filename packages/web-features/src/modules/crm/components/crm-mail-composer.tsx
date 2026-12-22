@@ -81,6 +81,10 @@ export function CrmMailComposer({
     retry: false,
   });
   const address = requireRecipientParty ? (contact.isError ? "" : (contact.data?.email ?? "")) : to;
+  const linkedRecipient =
+    target?.type === "deal" && address.trim().toLowerCase() === recipient?.trim().toLowerCase()
+      ? recipientPartyId
+      : undefined;
   const [prefill, setPrefill] = useState({ recipient, recipientPartyId });
   const [attempted, setAttempted] = useState(false);
   const [nonce, setNonce] = useState(() => crypto.randomUUID());
@@ -92,7 +96,7 @@ export function CrmMailComposer({
     target,
     replyActivityId,
     leadReplyPreview,
-    recipientPartyId: recipientParty?.id,
+    recipientPartyId: recipientParty?.id ?? linkedRecipient,
     noReplyReminderHours: reminderHours
       ? CrmNoReplyReminderHoursSchema.parse(Number(reminderHours))
       : undefined,
@@ -237,7 +241,12 @@ export function CrmMailComposer({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!mailboxUnavailable && !receipt && !busy && address.trim()) {
+            if (
+              !mailboxUnavailable &&
+              !receipt &&
+              !busy &&
+              (!requireRecipientParty || address.trim())
+            ) {
               review.mutate();
             }
           }}
@@ -329,7 +338,7 @@ export function CrmMailComposer({
               <Button
                 type="submit"
                 variant="accent"
-                disabled={busy || mailboxUnavailable || !address.trim()}
+                disabled={busy || mailboxUnavailable || (requireRecipientParty && !address.trim())}
               >
                 {t("crm.mail.review")}
               </Button>

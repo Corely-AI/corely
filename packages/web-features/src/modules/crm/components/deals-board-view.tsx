@@ -59,7 +59,7 @@ export function DealsBoardView({
   const restoreActionFocus = () => {
     if (action) {
       const element = document.getElementById(`deal-card-${action.deal.id}-${action.kind}`);
-      (element ?? document.getElementById("crm-deal-outreach-board"))?.focus();
+      (element ?? document.getElementById("crm-deals-board-region"))?.focus();
     }
   };
   const { mutate: updateStage } = board.move;
@@ -223,7 +223,7 @@ export function DealsBoardView({
       <div
         className="flex gap-4 overflow-x-auto pb-4 px-1 h-[calc(100vh-200px)] items-start"
         data-testid="crm-deals-board"
-        id="crm-deal-outreach-board"
+        id="crm-deals-board-region"
         tabIndex={-1}
       >
         {[...boardStages.values()].map((stage) => (

@@ -4,6 +4,7 @@ import { selectCrmOption } from "../utils/crm-select.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 const expectUi = expect.configure({ timeout: 25_000 });
+test.use({ actionTimeout: 25000, locale: "en-US" });
 
 test("keeps Deal board outreach on the selected opportunity", async ({
   page,
@@ -89,7 +90,10 @@ test("keeps Deal board outreach on the selected opportunity", async ({
       })
     ).ok()
   ).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("deal-card-call-desktop.png") });
+  await page.screenshot({
+    path: testInfo.outputPath("deal-card-call-desktop.png"),
+    animations: "disabled",
+  });
   await page.keyboard.press("Escape");
   await expectUi(call).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -98,7 +102,10 @@ test("keeps Deal board outreach on the selected opportunity", async ({
   await dialog.locator('input[type="datetime-local"]').fill("2030-01-03T10:00");
   await save.click();
   await expectUi(dialog).toContainText("Activity created");
-  await page.screenshot({ path: testInfo.outputPath("deal-card-schedule-phone.png") });
+  await page.screenshot({
+    path: testInfo.outputPath("deal-card-schedule-phone.png"),
+    animations: "disabled",
+  });
   await page.keyboard.press("Escape");
   await expectUi(schedule).toBeFocused();
   async function activityItems(dealId: string) {
@@ -170,9 +177,14 @@ test("keeps Deal board outreach on the selected opportunity", async ({
     to: ["buyer@example.test"],
   });
   await expectUi(page.getByRole("dialog", { name: "Review email", exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("deal-card-email-review-phone.png") });
+  await page.screenshot({
+    path: testInfo.outputPath("deal-card-email-review-phone.png"),
+    animations: "disabled",
+  });
   await page.keyboard.press("Escape");
+  await expectUi(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expectUi(dialog).toHaveCount(0);
   await expectUi(email).toBeFocused();
   await page
     .getByTestId(`crm-deal-kanban-card-${companyDealId}`)
@@ -181,9 +193,24 @@ test("keeps Deal board outreach on the selected opportunity", async ({
   await expectUi(dialog).toContainText("Choose the contact who should receive this email.");
   await expectUi(dialog.getByRole("button", { name: "Review email", exact: true })).toBeDisabled();
   await dialog.getByRole("searchbox").fill("Canal Books");
-  await selectCrmOption(page, dialog.getByLabel("Record", { exact: true }), "Canal Books");
+  await selectCrmOption(
+    page,
+    dialog.getByLabel("Linked CRM record", { exact: true }),
+    "Canal Books"
+  );
   await expectUi(page.locator("#mail-to")).toHaveValue("buyer@example.test");
   await page.keyboard.press("Escape");
   expect(sendAttempts).toBe(0);
   await expectUi(page).toHaveURL(/\/crm\/deals\?view=board$/);
+  for (const [locale, label] of [
+    ["de", "Aktivität planen"],
+    ["vi", "Lên lịch hoạt động"],
+  ]) {
+    await page.goto(`/crm/deals?view=board&lang=${locale}`);
+    await expectUi(card.getByRole("button", { name: label, exact: true })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(`deal-card-outreach-phone-${locale}.png`),
+      animations: "disabled",
+    });
+  }
 });

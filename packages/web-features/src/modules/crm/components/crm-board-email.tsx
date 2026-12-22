@@ -83,7 +83,8 @@ export function CrmBoardEmail({
         {boxes.isError && <ImportError error={boxes.error} retry={() => void boxes.refetch()} />}
         {recipientError}
         {needsRecovery && <p role="status">{t("ui.crm-lead-board.mailRecovery")}</p>}
-        {!keepComposer && (boxes.isPending || loadingRecipient) ? (
+        {(requireRecipientParty && loadingRecipient) ||
+        (!keepComposer && (boxes.isPending || loadingRecipient)) ? (
           <LoadingSkeleton variant="detail" label={t("common.loading")} />
         ) : !keepComposer ? (
           !boxes.isError && <p role="status">{t("crm.mail.emptyHelp")}</p>
