@@ -9,6 +9,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
+- [Deal card signals](./tasks/845-deal-card-signals.md) — customer and owner context, close dates, follow-up status, and verification.
 - [Lead reply assist](./tasks/843-lead-reply-assist.md) — authorized reply previews and reviewed follow-up drafts.
 - [Lead card conversion](./tasks/842-lead-card-conversion.md) — convert an inquiry from the board with an optional deal.
 - [Lead card actions](./tasks/841-lead-card-actions.md) — email, call logging and follow-up scheduling.
@@ -260,7 +261,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM commands, and cash-bookkeeping agent grants.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM lead editing and timeline notes, and cash-bookkeeping agent grants.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

@@ -322,15 +322,11 @@ export function DealTableToolbar({
                   {t("crm.board.ownerUnavailable")}
                 </CrmSelectItem>
               )}
-            {members.flatMap(({ userId, name }) =>
-              name
-                ? [
-                    <CrmSelectItem key={userId} value={userId}>
-                      {name}
-                    </CrmSelectItem>,
-                  ]
-                : []
-            )}
+            {members.map(({ userId, name, email }) => (
+              <CrmSelectItem key={userId} value={userId}>
+                {name?.trim() || email || userId}
+              </CrmSelectItem>
+            ))}
           </CrmSelect>
         </div>
         {!board && (

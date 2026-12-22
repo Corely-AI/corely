@@ -18,10 +18,11 @@ export type CrmRoute = {
   body?: "required" | "optional";
   /**
    * How the API deduplicates this action. "body": the body schema requires an idempotencyKey
-   * (the CLI adds one when absent). "header": the API prefers X-Idempotency-Key over the body key.
+   * (the CLI adds one when absent). "uuid-body" also requires UUID format.
+   * "header": the API prefers X-Idempotency-Key over the body key.
    * Absent: the API does not deduplicate, so the CLI never retries it and takes no key.
    */
-  idempotency?: "body" | "header";
+  idempotency?: "body" | "uuid-body" | "header";
   /** Synchronous AI work: longer timeout and no automatic retry. */
   slow?: true;
   /** Irreversible or outbound action: requires --yes. */
@@ -72,7 +73,14 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
   },
   activities: {
     list: get("activities", "List activities", true),
-    create: send("POST", "activities", "Create an activity", { idempotency: "header" }),
+    create: send(
+      "POST",
+      "activities",
+      'Create an activity (lead note: type "NOTE", leadId, subject, body)',
+      {
+        idempotency: "header",
+      }
+    ),
     update: send("PATCH", "activities/:id", "Update an activity"),
     complete: send("POST", "activities/:id/complete", "Complete an activity", {
       body: "optional",
@@ -317,8 +325,22 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
   },
   leads: {
     list: get("leads", "List leads (--query status=...)", true),
-    get: get("leads/:id", "Show a lead"),
+    get: get("leads/:id", "Show a lead, including its linkVersion and status"),
     create: send("POST", "leads", "Create a lead"),
+    update: send("PATCH", "leads/:id", "Update editable fields (fields object and linkVersion)", {
+      idempotency: "uuid-body",
+    }),
+    "update-links": send(
+      "POST",
+      "leads/:id/links",
+      "Link a person or company (personId or companyId, current title and linkVersion)",
+      { idempotency: "uuid-body" }
+    ),
+    "update-status": send(
+      "POST",
+      "leads/:id/status",
+      "Change lead status (expectedStatus and status)"
+    ),
     convert: send("POST", "leads/:id/convert", "Convert a lead and create a deal", {
       body: "optional",
       confirm: true,
@@ -368,6 +390,7 @@ export type CrmApi = (path: string, options?: Omit<RequestOptions, "url">) => Pr
 export const paramPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const queryKeyPattern = /^[A-Za-z][A-Za-z0-9_.[\]]{0,63}$/;
 export const idempotencyKeyPattern = /^[A-Za-z0-9_.:-]{1,128}$/;
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function usage(message: string): never {
   throw new CliError("USAGE", message);
@@ -379,8 +402,15 @@ function routeParams(route: CrmRoute) {
     .filter((name) => name !== "workspaceId");
 }
 
-export function crmHelp() {
-  const lines = Object.entries(crmRoutes).flatMap(([resource, actions]) =>
+export function crmHelp(leadOnly = false) {
+  const resources = leadOnly
+    ? {
+        leads: crmRoutes.leads,
+        activities: { create: crmRoutes.activities.create },
+        timeline: crmRoutes.timeline,
+      }
+    : crmRoutes;
+  const lines = Object.entries(resources).flatMap(([resource, actions]) =>
     Object.entries(actions).map(([action, route]) => {
       const args = routeParams(route)
         .map((name) => `<${name}>`)
@@ -389,7 +419,11 @@ export function crmHelp() {
         route.body === "required" ? "--data <json>" : route.body ? "[--data <json>]" : "",
         route.query ? "[--query k=v]" : "",
         route.download ? "--output <file>" : "",
-        route.idempotency ? "[--idempotency-key <key>]" : "",
+        route.idempotency === "uuid-body"
+          ? "[--idempotency-key <uuid>]"
+          : route.idempotency
+            ? "[--idempotency-key <key>]"
+            : "",
         route.confirm === true ? "--yes" : route.confirm ? "[--yes]" : "",
       ]
         .filter(Boolean)
@@ -457,6 +491,9 @@ export function parseCrmCommand(positionals: string[], options: CrmOptions): Par
     }
     if (!idempotencyKeyPattern.test(options["idempotency-key"])) {
       return usage("--idempotency-key must be 1-128 letters, digits, or _.:- characters.");
+    }
+    if (route.idempotency === "uuid-body" && !uuidPattern.test(options["idempotency-key"])) {
+      return usage("--idempotency-key must be a UUID for this command.");
     }
   }
   if (route.confirm === true && !options.yes) {
@@ -554,6 +591,9 @@ export async function runCrmCommand(
     ) {
       return usage("idempotencyKey in --data must be 1-128 letters, digits, or _.:- characters.");
     }
+    if (route.idempotency === "uuid-body" && bodyKey !== undefined && !uuidPattern.test(bodyKey)) {
+      return usage("idempotencyKey in --data must be a UUID for this command.");
+    }
     const flagKey = options["idempotency-key"];
     if (flagKey !== undefined && bodyKey !== undefined && flagKey !== bodyKey) {
       return usage("--idempotency-key differs from the idempotencyKey in --data. Use one key.");
@@ -562,7 +602,7 @@ export async function runCrmCommand(
     if (flagKey === undefined && bodyKey === undefined) {
       process.stderr.write(`Retry key: --idempotency-key ${key}\n`);
     }
-    if (route.idempotency === "body" && bodyKey === undefined) {
+    if (route.idempotency !== "header" && bodyKey === undefined) {
       body = { ...body, idempotencyKey: key };
     }
   }
