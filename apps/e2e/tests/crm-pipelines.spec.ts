@@ -234,6 +234,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect.poll(checkMove).toMatchObject({ stageId: moved.stageId, version: moved.version });
 
   const actions = card.getByRole("button", { name: "Actions", exact: true });
+  await expect(actions).toBeFocused();
   await actions.focus();
   await actions.press("Enter");
   await page.getByRole("menuitem", { name: "Edit Deal", exact: true }).click();
@@ -245,6 +246,11 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     path: testInfo.outputPath("board-inline-edit-desktop.png"),
     animations: "disabled",
   });
+  await title.fill("Unsaved renewal title");
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "Done", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveValue("Unsaved renewal title");
   await title.fill("");
   await card.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card.getByRole("alert")).toBeVisible();
@@ -266,12 +272,14 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     page.getByTestId("crm-board-column-lost").getByText("Canal Books agreement")
   ).toHaveCount(1);
   await expect(page.getByTestId("crm-board-stage-count-lost")).toHaveText("1");
+  await expect(page.getByTestId("crm-deals-board")).toBeFocused();
   const adjacent = page.getByTestId(`crm-deal-kanban-card-${nextDealId}`);
   await adjacent.getByRole("button", { name: "Actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Mark Won", exact: true }).click();
   await wonDialog.getByRole("button", { name: "Mark Won", exact: true }).click();
   await expect(page.getByTestId("crm-board-column-won").getByText("Adjacent deal")).toHaveCount(1);
   await expect(page.getByTestId("crm-board-stage-count-won")).toHaveText("1");
+  await expect(page.getByTestId("crm-deals-board")).toBeFocused();
   await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
   await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();

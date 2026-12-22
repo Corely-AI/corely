@@ -5,7 +5,7 @@ import { dealRoute } from "../deal-navigation";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { DealDto } from "@corely/contracts";
+import type { DealDto, EditDealCell } from "@corely/contracts";
 import { DealStatusBadge } from "./DealStatusBadge";
 import { GripVertical, MoreHorizontal } from "lucide-react";
 import { parseISO, startOfDay } from "date-fns";
@@ -45,6 +45,18 @@ const DealKanbanCardContent: FC<
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
+  const [activeEditors, setActiveEditors] = useState(() => new Set<EditDealCell["field"]>());
+  function onEditingChange(field: EditDealCell["field"], isEditing: boolean) {
+    setActiveEditors((current) => {
+      const editors = new Set(current);
+      if (isEditing) {
+        editors.add(field);
+      } else {
+        editors.delete(field);
+      }
+      return editors;
+    });
+  }
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const returnParams = new URLSearchParams(search);
@@ -201,7 +213,10 @@ const DealKanbanCardContent: FC<
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-              <DropdownMenuItem onSelect={() => setEditing((current) => !current)}>
+              <DropdownMenuItem
+                disabled={activeEditors.size > 0}
+                onSelect={() => setEditing((current) => !current)}
+              >
                 {t(editing ? "common.done" : "crm.deals.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onOutcome(deal, "won")}>
@@ -224,20 +239,35 @@ const DealKanbanCardContent: FC<
           className="mt-2 space-y-2 border-t pt-2 text-sm"
           onClick={(event) => event.stopPropagation()}
         >
-          <DealEditableCell deal={deal} field="title" enabled>
+          <DealEditableCell deal={deal} field="title" enabled onEditingChange={onEditingChange}>
             <span>{t("crm.table.fields.title")}</span>
           </DealEditableCell>
-          <DealEditableCell deal={deal} field="amountCents" enabled>
+          <DealEditableCell
+            deal={deal}
+            field="amountCents"
+            enabled
+            onEditingChange={onEditingChange}
+          >
             <span>{formattedAmount}</span>
           </DealEditableCell>
-          <DealEditableCell deal={deal} field="probability" enabled>
+          <DealEditableCell
+            deal={deal}
+            field="probability"
+            enabled
+            onEditingChange={onEditingChange}
+          >
             <span>
               {deal.probability === null
                 ? t("crm.table.fields.probability")
                 : t("crm.deals.probability", { probability: deal.probability })}
             </span>
           </DealEditableCell>
-          <DealEditableCell deal={deal} field="expectedCloseDate" enabled>
+          <DealEditableCell
+            deal={deal}
+            field="expectedCloseDate"
+            enabled
+            onEditingChange={onEditingChange}
+          >
             <span>
               {deal.expectedCloseDate
                 ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(

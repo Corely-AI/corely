@@ -16,11 +16,13 @@ export function DealEditableCell({
   deal,
   field,
   enabled,
+  onEditingChange,
   children,
 }: {
   deal: DealDto;
   field: EditDealCell["field"];
   enabled: boolean;
+  onEditingChange?: (field: EditDealCell["field"], editing: boolean) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -33,6 +35,13 @@ export function DealEditableCell({
   const [validation, setValidation] = useState(false);
   const request = useRef<{ signature: string; key: string }>();
   const expectedVersion = useRef(deal.version ?? 0);
+
+  function finishEditing() {
+    restoreFocus.current = true;
+    setEditing(false);
+    onEditingChange?.(field, false);
+  }
+
   const mutation = useMutation({
     mutationFn: (input: EditDealCell) => crmApi.editDealCell(deal.id, input),
     onMutate: () => ({
@@ -58,8 +67,7 @@ export function DealEditableCell({
         }
         return previous && "deals" in previous ? patchPage(previous) : previous;
       });
-      restoreFocus.current = true;
-      setEditing(false);
+      finishEditing();
     },
     onSettled: () => {
       void client.invalidateQueries();
@@ -79,8 +87,7 @@ export function DealEditableCell({
     if (mutation.isPending) {
       return;
     }
-    restoreFocus.current = true;
-    setEditing(false);
+    finishEditing();
     mutation.reset();
     request.current = undefined;
   }
@@ -187,6 +194,7 @@ export function DealEditableCell({
             expectedVersion.current = deal.version ?? 0;
             setValue(String(deal[field] ?? ""));
             setEditing(true);
+            onEditingChange?.(field, true);
             setValidation(false);
             request.current = undefined;
             mutation.reset();

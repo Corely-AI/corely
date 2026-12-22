@@ -33,6 +33,7 @@ export function DealBoardOutcomeDialog({
   const lost = useMarkDealLost();
   const [reason, setReason] = useState("");
   const submitting = useRef(false);
+  const confirmed = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const isLost = outcome === "lost";
   const pending = won.isPending || lost.isPending;
@@ -44,7 +45,10 @@ export function DealBoardOutcomeDialog({
     submitting.current = true;
     const input = { dealId: deal.id, expectedVersion: deal.version ?? 0 };
     const options = {
-      onSuccess: onClose,
+      onSuccess: () => {
+        confirmed.current = true;
+        onClose();
+      },
       onSettled: () => {
         submitting.current = false;
       },
@@ -72,7 +76,9 @@ export function DealBoardOutcomeDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const target = document.getElementById(`deal-board-actions-${deal.id}`);
+          const target = confirmed.current
+            ? null
+            : document.getElementById(`deal-board-actions-${deal.id}`);
           (target ?? document.getElementById("crm-deals-board-region"))?.focus();
         }}
       >
