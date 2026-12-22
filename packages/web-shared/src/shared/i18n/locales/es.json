@@ -3281,6 +3281,7 @@
       "quickNote": "Nota rápida",
       "stages": {
         "lead": "plomo",
+        "discovery": "Análisis de necesidades",
         "qualified": "Calificado",
         "proposal": "Propuesta",
         "negotiation": "Negociación",

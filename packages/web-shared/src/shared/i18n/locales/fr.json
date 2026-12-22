@@ -3281,6 +3281,7 @@
       "quickNote": "Note rapide",
       "stages": {
         "lead": "Diriger",
+        "discovery": "Découverte des besoins",
         "qualified": "Qualifié",
         "proposal": "Proposition",
         "negotiation": "Négociation",

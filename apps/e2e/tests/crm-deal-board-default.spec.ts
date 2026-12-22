@@ -109,6 +109,7 @@ test("opens the Deals board by default and restores an explicit List workflow", 
   await page.screenshot({ path: testInfo.outputPath("deals-board-phone.png") });
   for (const [locale, stage] of [
     ["de", "Bedarfsanalyse"],
+    ["es", "Análisis de necesidades"],
     ["vi", "Tìm hiểu nhu cầu"],
   ]) {
     await page.goto(`/crm/deals?view=board&lang=${locale}`);
@@ -118,4 +119,17 @@ test("opens the Deals board by default and restores an explicit List workflow", 
     }
     await page.screenshot({ path: testInfo.outputPath(`deals-board-phone-${locale}.png`) });
   }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/crm?lang=de");
+  const stageFilter = page.getByRole("combobox").filter({ hasText: "Bühne: Alle" });
+  await selectCrmOption(page, stageFilter, "Bedarfsanalyse");
+  await expectUi(page.getByRole("combobox").filter({ hasText: "Bedarfsanalyse" })).toBeVisible();
+  const stageSummary = page
+    .locator("p")
+    .filter({ hasText: /^Bedarfsanalyse$/ })
+    .first();
+  await expectUi(stageSummary).toBeVisible();
+  await stageSummary.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("deals-dashboard-discovery-de.png") });
 });
