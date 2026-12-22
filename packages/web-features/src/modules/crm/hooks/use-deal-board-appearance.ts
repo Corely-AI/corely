@@ -52,5 +52,18 @@ export function useDealBoardAppearance(pipelineId: string) {
     }
   }
 
-  return { appearance, save, scope: key };
+  function saveFields(
+    fields: readonly DealBoardCardField[],
+    available: readonly DealBoardCardField[]
+  ) {
+    const remaining = fields.filter((field) => available.includes(field));
+    const retained = appearance.fields.flatMap((field) => {
+      if (!available.includes(field)) return [field];
+      const replacement = remaining.shift();
+      return replacement ? [replacement] : [];
+    });
+    save({ ...appearance, fields: [...retained, ...remaining] });
+  }
+
+  return { appearance, save, saveFields, scope: key };
 }

@@ -435,7 +435,9 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       where: { id: "board-101" },
       data: { ownerUserId: null },
     });
-    expect((await ownerTotals()).body.owners).toEqual(
+    const { owners } = (await ownerTotals()).body;
+    expect(owners).toHaveLength(2);
+    expect(owners).toEqual(
       expect.arrayContaining([
         {
           ...ownerSummary,
