@@ -4,6 +4,7 @@ import { selectCrmOption } from "../utils/crm-select.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 const expect = baseExpect.configure({ timeout: 25_000 });
+test.use({ actionTimeout: 25000 });
 
 test("configures a named pipeline and retires a stage without losing its deal", async ({
   page,
@@ -49,6 +50,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     data: { title: "Existing default deal", partyId },
   });
   expect(legacy.ok()).toBe(true);
+  const { id: legacyId } = (await legacy.json()) as { id: string };
   await page.reload();
   await expect(page.getByText("Existing default deal")).toBeVisible();
 
@@ -223,7 +225,10 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   const wonDialog = page.getByRole("dialog", { name: "Mark Won", exact: true });
   const cancel = wonDialog.getByRole("button", { name: "Cancel" });
   await expect(cancel).toBeFocused();
-  await page.screenshot({ path: testInfo.outputPath("board-outcome-pointer-desktop.png") });
+  await page.screenshot({
+    path: testInfo.outputPath("board-outcome-pointer-desktop.png"),
+    animations: "disabled",
+  });
   await cancel.click();
   await expect(wonColumn.getByText("Canal Books renewal")).toHaveCount(0);
   await expect.poll(checkMove).toMatchObject({ stageId: moved.stageId, version: moved.version });
@@ -236,6 +241,10 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     .getByRole("button", { name: "Edit Title for Canal Books renewal", exact: true })
     .click();
   const title = card.getByRole("textbox", { name: "Title", exact: true });
+  await page.screenshot({
+    path: testInfo.outputPath("board-inline-edit-desktop.png"),
+    animations: "disabled",
+  });
   await title.fill("");
   await card.getByRole("button", { name: "Save", exact: true }).click();
   await expect(card.getByRole("alert")).toBeVisible();
@@ -247,7 +256,10 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await page.getByRole("menuitem", { name: "Mark Lost", exact: true }).click();
   const lostDialog = page.getByRole("dialog", { name: "Mark Deal as Lost", exact: true });
   await lostDialog.getByRole("textbox").fill("The buyer chose to postpone");
-  await page.screenshot({ path: testInfo.outputPath("board-outcome-phone.png") });
+  await page.screenshot({
+    path: testInfo.outputPath("board-outcome-phone.png"),
+    animations: "disabled",
+  });
   await lostDialog.getByRole("button", { name: "Mark Lost", exact: true }).click();
   await expect.poll(checkMove).toMatchObject({ stageId: "lost", version: moved.version + 2 });
   await expect(
@@ -260,7 +272,22 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await wonDialog.getByRole("button", { name: "Mark Won", exact: true }).click();
   await expect(page.getByTestId("crm-board-column-won").getByText("Adjacent deal")).toHaveCount(1);
   await expect(page.getByTestId("crm-board-stage-count-won")).toHaveText("1");
+  await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
   await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();
   await expect(page.getByText("Canal Books agreement")).toHaveCount(0);
+  for (const [locale, wonLabel] of [
+    ["de", "Als gewonnen markieren"],
+    ["vi", "Đánh dấu Thắng"],
+  ]) {
+    await page.goto(`/crm/deals?view=board&lang=${locale}`);
+    await page.locator(`#deal-board-actions-${legacyId}`).click();
+    await page.getByRole("menuitem", { name: wonLabel, exact: true }).click();
+    await expect(page.getByRole("dialog", { name: wonLabel, exact: true })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(`board-outcome-phone-${locale}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+  }
 });

@@ -108,7 +108,7 @@ const DealKanbanCardContent: FC<
           </div>
         </div>
         {onOutcome && (
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 id={`deal-board-actions-${deal.id}`}

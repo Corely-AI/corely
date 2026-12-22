@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { LoadingSkeleton } from "@corely/ui";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DndContext,
   type DragEndEvent,
@@ -59,6 +59,11 @@ export function DealsBoardView({
   const { key } = useCrmSearchScope();
   const scope = JSON.stringify(key("deal-board-outcome", pipelineId));
   const closure = outcomeIntent?.scope === scope ? outcomeIntent : null;
+  useEffect(() => {
+    if (outcomeIntent && outcomeIntent.scope !== scope) {
+      setOutcomeIntent(null);
+    }
+  }, [outcomeIntent, scope]);
   const board = useDealBoard(pipelineId);
   const deals = board.deals;
   const closureDeal = closure && deals.find(({ id }) => id === closure.deal.id);

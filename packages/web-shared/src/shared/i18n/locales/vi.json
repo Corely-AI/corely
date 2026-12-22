@@ -4312,6 +4312,7 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "lossReason": "Lý do thất bại",
       "confirmOutcome": "Xác nhận kết quả cho {{title}}.",
       "outcomeStale": "Cơ hội này đã thay đổi. Hãy đóng rồi mở lại hộp thoại để xem thông tin hiện tại.",
       "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",

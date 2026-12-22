@@ -85,10 +85,11 @@ export function DealBoardOutcomeDialog({
         {isLost && (
           <div className="space-y-2">
             <DealLossGuidanceSlot tenantId={deal.tenantId} />
-            <Label htmlFor="deal-board-loss-reason">{t("crm.deals.markLostPlaceholder")}</Label>
+            <Label htmlFor="deal-board-loss-reason">{t("crm.board.lossReason")}</Label>
             <Input
               id="deal-board-loss-reason"
               value={reason}
+              placeholder={t("crm.deals.markLostPlaceholder")}
               disabled={pending}
               onChange={(event) => setReason(event.target.value)}
             />

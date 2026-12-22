@@ -4301,6 +4301,7 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "lossReason": "Grund für den Verlust",
       "confirmOutcome": "Bestätigen Sie den Ausgang für {{title}}.",
       "outcomeStale": "Dieser Deal wurde geändert. Schließen und öffnen Sie den Dialog erneut, um den aktuellen Deal zu prüfen.",
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
