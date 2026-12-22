@@ -98,7 +98,7 @@ test("shows scoped follow-up and close-date signals and keeps cards usable durin
   await expectUi(link).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath("deal-card-signals-phone.png") });
   await page.keyboard.press("Enter");
-  await expectUi(page).toHaveURL(new RegExp(`/crm/deals/${renewal}$`));
+  await expectUi(page).toHaveURL((url) => url.pathname === `/crm/deals/${renewal}`);
   await page.goBack();
 
   expect(
