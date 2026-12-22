@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
+import { Prisma } from "@prisma/client";
 import type {
   LeadBoardActivity,
   LeadBoardSignalsPort,
@@ -20,7 +21,18 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
     `;
   }
 
-  outreach(tenantId: string, workspaceId: string, canReadParties: boolean) {
+  async outreachMailboxIds(tenantId: string, workspaceId: string, canReadParties: boolean) {
+    const rows = await this.prisma.$queryRaw<{ mailboxId: string }[]>`
+      SELECT DISTINCT a.metadata->>'crmOutreachMailboxId' AS "mailboxId"
+      FROM crm."Activity" a
+      WHERE ${this.outreachScope(tenantId, workspaceId, canReadParties)}
+    `;
+    return rows.map(({ mailboxId }) => mailboxId);
+  }
+
+  outreach(tenantId: string, workspaceId: string, canReadParties: boolean, mailboxIds: string[]) {
+    if (!mailboxIds.length) return Promise.resolve([]);
+    const readableMailboxes = Prisma.join(mailboxIds);
     return this.prisma.$queryRaw<LeadBoardActivity[]>`
       SELECT DISTINCT ON (a."leadId", a.direction)
         a."leadId", a.direction, a.metadata->>'crmOutreachMailboxId' AS "mailboxId",
@@ -29,22 +41,31 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
           SELECT 1 FROM crm."Activity" newer
           WHERE newer."tenantId" = a."tenantId" AND newer."leadId" = a."leadId"
             AND newer."outreachWorkspaceId" = a."outreachWorkspaceId"
+            AND (${canReadParties} OR newer."partyId" IS NULL)
             AND newer.direction = 'OUTBOUND' AND newer.metadata->>'crmOutreachMessageId' IS NOT NULL
+            AND newer.metadata->>'crmOutreachMailboxId' IN (${readableMailboxes})
             AND (newer."activityDate", newer.id) > (a."activityDate", a.id)
         ) THEN r.recipient END AS "confirmedNoReplyRecipient"
       FROM crm."Activity" a
       LEFT JOIN crm."CrmNoReplyReminder" r ON r."tenantId" = a."tenantId"
         AND r."workspaceId" = a."outreachWorkspaceId" AND r."leadId" = a."leadId"
         AND r."activityId" = a.id
-      WHERE a."tenantId" = ${tenantId} AND a."outreachWorkspaceId" = ${workspaceId}
+      WHERE ${this.outreachScope(tenantId, workspaceId, canReadParties)}
+        AND a.metadata->>'crmOutreachMailboxId' IN (${readableMailboxes})
+        AND (a.direction = 'INBOUND'
+          OR (a.direction = 'OUTBOUND' AND a."communicationStatus" IN ('SENT', 'DELIVERED')))
+      ORDER BY a."leadId", a.direction, a."activityDate" DESC, a.id DESC
+    `;
+  }
+
+  private outreachScope(tenantId: string, workspaceId: string, canReadParties: boolean) {
+    return Prisma.sql`
+      a."tenantId" = ${tenantId} AND a."outreachWorkspaceId" = ${workspaceId}
         AND a."leadId" IS NOT NULL AND a."activityDate" IS NOT NULL
         AND (${canReadParties} OR a."partyId" IS NULL)
         AND a."providerKey" IN ('crm-mail-outreach', 'crm-mail-resend')
-        AND (a.direction = 'INBOUND'
-          OR (a.direction = 'OUTBOUND' AND a."communicationStatus" IN ('SENT', 'DELIVERED')))
         AND a.metadata->>'crmOutreachMailboxId' IS NOT NULL
         AND a.metadata->>'crmOutreachMessageId' IS NOT NULL
-      ORDER BY a."leadId", a.direction, a."activityDate" DESC, a.id DESC
     `;
   }
 }

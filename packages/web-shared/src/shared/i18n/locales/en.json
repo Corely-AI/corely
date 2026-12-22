@@ -9012,6 +9012,9 @@
       "contact-info": "Contact Info"
     },
     "crm-lead-board": {
+      "signalsLoading": "Loading follow-up and reply data",
+      "signalsError": "Follow-up and reply data could not be loaded.",
+      "filtersPaused": "Some selected filters are paused while their data is unavailable.",
       "owner": "Owner",
       "source": "Source",
       "allOwners": "All owners",

@@ -33,9 +33,13 @@ export class LeadBoardSignalsService {
       canReadFollowUps: true,
     };
     if (!canReadMail || !ctx.workspaceId) return result;
-    const rows = await this.leads.outreach(ctx.tenantId, ctx.workspaceId, canReadParties);
+    const mailboxIds = await this.leads.outreachMailboxIds(
+      ctx.tenantId,
+      ctx.workspaceId,
+      canReadParties
+    );
     const allowed = new Map<string, Set<string>>();
-    for (const id of new Set(rows.map(({ mailboxId }) => mailboxId))) {
+    for (const id of mailboxIds) {
       try {
         const policy = await this.policies.assert(ctx, id, "read");
         allowed.set(id, new Set(policy.blockedRecipients));
@@ -43,7 +47,10 @@ export class LeadBoardSignalsService {
         if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error;
       }
     }
-    const visible = rows.filter(({ mailboxId }) => allowed.has(mailboxId));
+    if (!allowed.size) return result;
+    const visible = await this.leads.outreach(ctx.tenantId, ctx.workspaceId, canReadParties, [
+      ...allowed.keys(),
+    ]);
     const replies = new Map(
       visible.filter(({ direction }) => direction === "INBOUND").map((row) => [row.leadId, row])
     );

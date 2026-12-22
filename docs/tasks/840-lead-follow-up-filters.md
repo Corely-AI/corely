@@ -2,9 +2,11 @@
 
 Open **CRM → Leads → Board** to combine owner, source, overdue and awaiting-reply filters. The board keeps those selections in the URL, including when you open a card and return. Column counts use all matching leads in the authorized result. **Clear filters** resets the four follow-up filters and keeps the selected view and closed-lead setting.
 
-The next follow-up is the earliest dated, open task, call or meeting linked to the inquiry. A past deadline is overdue, and a later deadline on the viewer's local calendar day is due today. An inquiry with no open, dated activity is unscheduled. Activity read permissions apply.
+The next follow-up is the earliest dated, open task, call or meeting linked to the inquiry. A past deadline is overdue, and a later deadline on the viewer's local calendar day is due today. An inquiry with no open, dated activity is unscheduled. Activity read permissions apply. The label and Overdue filter update as a deadline passes while the board is open.
 
-Contact and reply dates come from confirmed CRM outreach and matched human replies for the inquiry in the active workspace. A mailbox reader must have current access. An inquiry appears under **Awaiting reply** once the existing no-reply reminder has recorded a completed mailbox scan with no reply for its current outreach. Without that evidence the card can show an unconfirmed reply status. Failed attempts, delivery bounces, suppression and opt-out can prevent a match. The board refreshes on return to the page and polls every 30 seconds while open.
+Contact and reply dates come from confirmed CRM outreach and matched human replies for the inquiry in the active workspace. The board selects the latest activity among mailboxes the viewer can currently read. An inquiry appears under **Awaiting reply** once the existing no-reply reminder has recorded a completed mailbox scan with no reply for its current outreach. Without that evidence the card can show an unconfirmed reply status. Failed attempts, delivery bounces, suppression and opt-out can prevent a match.
+
+The board refreshes lead status and follow-up data every 30 seconds while open. If follow-up or reply data is unavailable, the selected filters that need it pause and the board labels those results. If a request fails, use **Try again** to restore those filters.
 
 The CSV export continues to use its existing Leads filters, including **Show closed leads** on the board.
 
@@ -14,3 +16,5 @@ The screenshots show the same synthetic inquiry with Manual and Overdue applied.
 
 - [Desktop at 1440 × 900](./840-assets/lead-follow-ups-filtered.png)
 - [Phone at 390 × 844](./840-assets/lead-follow-ups-filtered-phone.png)
+- [Paused filters during loading on desktop](./840-assets/lead-follow-ups-loading.png)
+- [Paused filters and retry on phone](./840-assets/lead-follow-ups-retry-phone.png)

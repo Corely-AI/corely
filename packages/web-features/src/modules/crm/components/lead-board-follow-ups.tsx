@@ -1,4 +1,6 @@
 import type { LeadDto, LeadBoardSignals } from "@corely/contracts";
+import { Button, LoadingSkeleton } from "@corely/ui";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LeadBoard, type LeadMove } from "./lead-board";
 
@@ -9,9 +11,36 @@ export function followUpState(dueAt: string | null | undefined, now: Date) {
   return due.toDateString() === now.toDateString() ? "today" : "scheduled";
 }
 
+function useFollowUpClock(followUps: LeadBoardSignals["followUps"] | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    let nextDue = Infinity;
+    for (const { dueAt } of followUps ?? []) {
+      const due = dueAt ? Date.parse(dueAt) : NaN;
+      if (due >= now) nextDue = Math.min(nextDue, due);
+    }
+    if (!Number.isFinite(nextDue)) return;
+
+    const day = new Date(now);
+    const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
+    const nextChange = Math.min(nextDue + 1, midnight);
+    const timeout = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.max(1, nextChange - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [followUps, now]);
+
+  return new Date(now);
+}
+
 type Props = {
   leads: LeadDto[];
   signals: LeadBoardSignals | undefined;
+  signalsState: "loading" | "ready" | "error" | "unavailable";
+  canReadMail: boolean;
+  retrySignals: () => void;
   ownerNames: Map<string, string>;
   params: URLSearchParams;
   updateFilters: (changes: Record<string, string>) => void;
@@ -24,6 +53,9 @@ type Props = {
 export function LeadBoardFollowUps({
   leads,
   signals,
+  signalsState,
+  canReadMail,
+  retrySignals,
   ownerNames,
   params,
   updateFilters,
@@ -31,7 +63,7 @@ export function LeadBoardFollowUps({
 }: Props) {
   const { t, i18n } = useTranslation();
   const copy = (key: string) => t("ui.crm-lead-board." + key);
-  const now = new Date();
+  const now = useFollowUpClock(signals?.followUps);
   const followUps = new Map(signals?.followUps.map(({ leadId, dueAt }) => [leadId, dueAt]));
   const contacts = new Map(
     signals?.outreach.flatMap((row) => (row.kind === "contact" ? [[row.leadId, row] as const] : []))
@@ -49,6 +81,9 @@ export function LeadBoardFollowUps({
   const source = params.get("source") ?? "";
   const overdue = params.get("overdue") === "1";
   const waiting = params.get("waiting") === "1";
+  const canApplyOverdue = !!signals?.canReadFollowUps;
+  const canApplyWaiting = canApplyOverdue && canReadMail;
+  const filtersPaused = (overdue && !canApplyOverdue) || (waiting && !canApplyWaiting);
   const ownerLabel = (id: string) => ownerNames.get(id) ?? copy("unknownOwner");
   const sourceLabel = (value: string) => copy("source_" + value);
   const awaitingReply = (lead: LeadDto) =>
@@ -59,8 +94,8 @@ export function LeadBoardFollowUps({
     (lead) =>
       (!owner || (owner === "unassigned" ? !lead.ownerUserId : owner === lead.ownerUserId)) &&
       (!source || lead.source === source) &&
-      (!overdue || followUpState(followUps.get(lead.id), now) === "overdue") &&
-      (!waiting || awaitingReply(lead))
+      (!overdue || !canApplyOverdue || followUpState(followUps.get(lead.id), now) === "overdue") &&
+      (!waiting || !canApplyWaiting || awaitingReply(lead))
   );
   const format = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "medium",
@@ -135,6 +170,24 @@ export function LeadBoardFollowUps({
           </button>
         )}
       </div>
+      {signalsState === "loading" && (
+        <LoadingSkeleton label={copy("signalsLoading")}>
+          <div className="h-4 w-44 rounded bg-muted" />
+        </LoadingSkeleton>
+      )}
+      {(filtersPaused || signalsState === "error") && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm">
+          <div role={signalsState === "error" ? "alert" : "status"}>
+            {signalsState === "error" && <p>{copy("signalsError")}</p>}
+            {filtersPaused && <p>{copy("filtersPaused")}</p>}
+          </div>
+          {signalsState === "error" && (
+            <Button type="button" variant="outline" size="sm" onClick={retrySignals}>
+              {t("common.retry")}
+            </Button>
+          )}
+        </div>
+      )}
       <LeadBoard
         {...board}
         leads={visible}

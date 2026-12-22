@@ -8959,6 +8959,9 @@
       "contact-info": "Kontaktinformationen"
     },
     "crm-lead-board": {
+      "signalsLoading": "Wiedervorlagen und Antworten werden geladen",
+      "signalsError": "Wiedervorlagen und Antworten konnten nicht geladen werden.",
+      "filtersPaused": "Einige ausgewählte Filter sind pausiert, solange ihre Daten fehlen.",
       "owner": "Verantwortlich",
       "source": "Quelle",
       "allOwners": "Alle Verantwortlichen",

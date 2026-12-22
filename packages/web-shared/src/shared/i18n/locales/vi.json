@@ -8970,6 +8970,9 @@
       "contact-info": "Thông tin liên hệ"
     },
     "crm-lead-board": {
+      "signalsLoading": "Đang tải dữ liệu theo dõi và phản hồi",
+      "signalsError": "Không tải được dữ liệu theo dõi và phản hồi.",
+      "filtersPaused": "Một số bộ lọc đã chọn đang tạm dừng vì chưa có dữ liệu.",
       "owner": "Người phụ trách",
       "source": "Nguồn",
       "allOwners": "Tất cả người phụ trách",

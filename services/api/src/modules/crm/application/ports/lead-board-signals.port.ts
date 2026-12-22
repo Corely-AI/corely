@@ -15,9 +15,15 @@ export interface LeadBoardSignalsPort {
     tenantId: string,
     canReadParties: boolean
   ): Promise<{ leadId: string; dueAt: Date | null }[]>;
-  outreach(
+  outreachMailboxIds(
     tenantId: string,
     workspaceId: string,
     canReadParties: boolean
+  ): Promise<string[]>;
+  outreach(
+    tenantId: string,
+    workspaceId: string,
+    canReadParties: boolean,
+    mailboxIds: string[]
   ): Promise<LeadBoardActivity[]>;
 }

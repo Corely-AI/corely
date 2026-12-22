@@ -1,6 +1,6 @@
 import { CrmExportDialog } from "../components/crm-export-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { LeadStatusSchema, type LeadDto, type LeadStatus } from "@corely/contracts";
 import { normalizeError } from "@corely/api-client";
 import { ImportError, ImportSelect } from "../components/crm-import-ui";
@@ -20,6 +20,8 @@ import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { LeadBoardFollowUps } from "../components/lead-board-follow-ups";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
 
+const BOARD_REFRESH_MS = 30_000;
+
 export default function LeadsPage() {
   const uiCopy = useUiCopy("ui.crm-leadspage");
   const { t } = useTranslation();
@@ -29,18 +31,21 @@ export default function LeadsPage() {
   const client = useQueryClient();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const latestFilters = useRef(params);
+  useLayoutEffect(() => {
+    latestFilters.current = params;
+  }, [params]);
   const view = params.get("view") === "board" ? "board" : "list";
   const showClosed = params.get("closed") === "1";
   const canManage = hasPermission(permissions.data?.permissions, "crm.deals.manage");
   function updateFilters(changes: Record<string, string>) {
-    setParams((previous) => {
-      const next = new URLSearchParams(previous);
-      for (const [name, value] of Object.entries(changes)) {
-        if (value) next.set(name, value);
-        else next.delete(name);
-      }
-      return next;
-    });
+    const next = new URLSearchParams(latestFilters.current);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    latestFilters.current = next;
+    setParams(next);
   }
   function setOption(name: string, value: string) {
     updateFilters({ [name]: value });
@@ -53,7 +58,8 @@ export default function LeadsPage() {
     queryFn: () => crmApi.getLeadBoardSignals(),
     enabled: view === "board" && activityRead,
     staleTime: 0,
-    refetchInterval: 30_000,
+    refetchInterval: BOARD_REFRESH_MS,
+    refetchOnWindowFocus: true,
     meta: { persist: false },
   });
   const members = useQuery({
@@ -76,6 +82,7 @@ export default function LeadsPage() {
   } = useQuery({
     queryKey: listKey,
     queryFn: () => crmApi.listLeads({ status: filter }),
+    ...(view === "board" && { refetchInterval: BOARD_REFRESH_MS, refetchOnWindowFocus: true }),
     meta: { persist: false },
   });
 
@@ -222,6 +229,17 @@ export default function LeadsPage() {
       ) : view === "board" ? (
         <LeadBoardFollowUps
           signals={!activityRead || signals.isError ? undefined : signals.data}
+          signalsState={
+            permissions.isPending || (activityRead && signals.isPending)
+              ? "loading"
+              : !activityRead
+                ? "unavailable"
+                : signals.isError
+                  ? "error"
+                  : "ready"
+          }
+          canReadMail={mailRead}
+          retrySignals={() => void signals.refetch()}
           ownerNames={
             new Map(
               members.data?.members.flatMap((member) =>

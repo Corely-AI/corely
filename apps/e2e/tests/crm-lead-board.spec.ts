@@ -67,14 +67,47 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/crm/leads");
   await expect(page.getByTestId("crm-leads-list")).toBeVisible({ timeout: 20000 });
+  let releaseSignals = () => {};
+  const signalsGate = new Promise<void>((resolve) => {
+    releaseSignals = resolve;
+  });
+  const signalsPath = "**/crm/mailboxes/lead-board-signals";
+  await page.route(signalsPath, async (route) => {
+    await signalsGate;
+    await route.fulfill({ status: 503, json: { title: "Synthetic summary outage" } });
+  });
   await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(page).toHaveURL(/view=board/);
   const column = (status: LeadDto["status"]) => page.getByTestId(`crm-lead-board-column-${status}`);
   const card = (lead: LeadDto) => page.getByTestId(`crm-lead-board-card-${lead.id}`);
-  await expect(column("NEW").getByRole("link")).toHaveCount(10);
-  await expect(card(renewal)).toContainText("Overdue");
   await page.getByRole("checkbox", { name: "Overdue", exact: true }).click();
   await page.getByRole("combobox", { name: "Source", exact: true }).selectOption("MANUAL");
+  await expect(page).toHaveURL(/overdue=1/);
+  await expect(page).toHaveURL(/source=MANUAL/);
+  const paused = page.getByText(
+    "Some selected filters are paused while their data is unavailable."
+  );
+  await expect(paused).toBeVisible();
+  await expect(column("NEW").getByRole("link")).toHaveCount(10);
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-loading.png"),
+    animations: "disabled",
+  });
+  releaseSignals();
+  await expect(page.getByText("Follow-up and reply data could not be loaded.")).toBeVisible({
+    timeout: 20000,
+  });
+  await expect(column("NEW").getByRole("link")).toHaveCount(10);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-retry-phone.png"),
+    animations: "disabled",
+  });
+  await page.unroute(signalsPath);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(paused).toHaveCount(0);
+  await expect(card(renewal)).toContainText("Overdue");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(column("NEW").getByRole("link")).toHaveCount(1);
   await page.screenshot({
     path: testInfo.outputPath("lead-follow-ups-filtered.png"),
@@ -157,6 +190,15 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await card(renewal).getByLabel("Move to status").selectOption("QUALIFIED");
   await expect(column("CONTACTED").getByRole("link", { name: renewal.title! })).toBeVisible();
   await expect(page.getByRole("alert")).toContainText(/status changed/i);
+
+  const autoRefreshUpdate = await request.post(`${apiUrl}/crm/leads/${website.id}/status`, {
+    headers,
+    data: { expectedStatus: "CONNECTED", status: "QUALIFIED" },
+  });
+  expect(autoRefreshUpdate.ok()).toBe(true);
+  await expect(column("QUALIFIED").getByRole("link", { name: website.title! })).toBeVisible({
+    timeout: 40000,
+  });
 
   await card(website).getByRole("link").click();
   await expect(page.getByTestId("crm-lead-detail-page")).toBeVisible();

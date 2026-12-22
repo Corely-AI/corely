@@ -20,7 +20,7 @@ import {
   type MailDeliveryReceiptPort,
 } from "../application/ports/mail-delivery-receipt.port";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
-import { createMailboxFixture } from "./mail-test-helpers";
+import { addMailboxFixture, createMailboxFixture } from "./mail-test-helpers";
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 describe("CRM durable approved mail delivery (PostgreSQL)", () => {
   let t: ImportTestContext;
@@ -364,6 +364,93 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       }
     }
   );
+
+  it("selects the latest readable outreach and reply when the same lead spans mailboxes", async () => {
+    const owner = await createMailboxFixture(t, "board-mixed-mailboxes", "google_gmail");
+    const restricted = await addMailboxFixture(
+      t,
+      owner,
+      "google_gmail",
+      "restricted@example.test",
+      false
+    );
+    const email = "inquiry@example.test";
+    async function createLead(title: string) {
+      const result = await t.api
+        .post("/crm/leads")
+        .set(owner.auth)
+        .send({ title, email })
+        .expect(201);
+      return result.body.lead.id as string;
+    }
+    const answered = await createLead("Answered inquiry");
+    const waiting = await createLead("Waiting inquiry");
+    async function activity(
+      leadId: string,
+      mailboxId: string,
+      at: string,
+      direction: "INBOUND" | "OUTBOUND",
+      communicationStatus: "LOGGED" | "SENT" | "FAILED" = direction === "INBOUND"
+        ? "LOGGED"
+        : "SENT"
+    ) {
+      const messageId = [leadId, mailboxId, at].join(":");
+      return t.db.client.activity.create({
+        data: {
+          tenantId: owner.tenantId,
+          outreachWorkspaceId: owner.workspaceId,
+          leadId,
+          type: "COMMUNICATION",
+          subject: "Synthetic board outreach",
+          channelKey: "email",
+          recordSource: "INTEGRATION",
+          providerKey: "crm-mail-outreach",
+          externalMessageId: messageId,
+          direction,
+          communicationStatus,
+          activityDate: new Date(at),
+          metadata: {
+            crmOutreachWorkspaceId: owner.workspaceId,
+            crmOutreachMailboxId: mailboxId,
+            crmOutreachMessageId: messageId,
+          },
+        },
+      });
+    }
+    const sentAt = "2026-01-03T08:00:00.000Z";
+    const replyAt = "2026-01-04T08:00:00.000Z";
+    for (const leadId of [answered, waiting]) {
+      const sent = await activity(leadId, owner.mailboxId, sentAt, "OUTBOUND");
+      await t.db.client.crmNoReplyReminder.create({
+        data: {
+          tenantId: owner.tenantId,
+          workspaceId: owner.workspaceId,
+          leadId,
+          messageId: sent.externalMessageId!,
+          activityId: sent.id,
+          recipient: email,
+          ownerUserId: owner.userId,
+          sentAt: new Date(sentAt),
+          dueAt: new Date("2026-01-03T12:00:00.000Z"),
+          status: "SENT",
+        },
+      });
+    }
+    await activity(answered, restricted.mailboxId, "2026-01-02T08:00:00Z", "OUTBOUND");
+    await activity(answered, owner.mailboxId, replyAt, "INBOUND");
+    await activity(answered, restricted.mailboxId, "2026-01-05T08:00:00Z", "INBOUND");
+    await activity(waiting, restricted.mailboxId, "2026-01-05T08:00:00Z", "OUTBOUND", "FAILED");
+
+    const expected = [
+      { leadId: answered, kind: "contact", at: sentAt, awaitingReply: false },
+      { leadId: answered, kind: "reply", at: replyAt },
+      { leadId: waiting, kind: "contact", at: sentAt, awaitingReply: true },
+    ];
+    const path = "/crm/mailboxes/lead-board-signals";
+    const response = await t.api.get(path).set(owner.auth).expect(200);
+    expect(response.body.outreach).toHaveLength(expected.length);
+    expect(response.body.outreach).toEqual(expect.arrayContaining(expected));
+  });
 
   it("links only the selected recipient and preserves a manually advanced lead", async () => {
     const owner = await createMailboxFixture(t, "outreach-recipient-choice");
