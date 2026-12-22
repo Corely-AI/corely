@@ -7,7 +7,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { DealDto } from "@corely/contracts";
 import { DealStatusBadge } from "./DealStatusBadge";
 import { Calendar, DollarSign, GripVertical, MoreHorizontal } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow, parseISO } from "date-fns";
 import {
   Button,
   DropdownMenu,
@@ -52,7 +52,6 @@ const DealKanbanCardContent: FC<
       ? new Intl.NumberFormat(i18n.language, {
           style: "currency",
           currency: deal.currency,
-          maximumFractionDigits: 0,
         }).format(deal.amountCents / 100)
       : null;
 
@@ -95,7 +94,7 @@ const DealKanbanCardContent: FC<
           <DealStatusBadge status={deal.status} />
 
           {/* Amount */}
-          {formattedAmount && (
+          {formattedAmount && !editing && (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <DollarSign className="h-3 w-3 shrink-0" />
               <span className="font-medium text-foreground">{formattedAmount}</span>
@@ -142,7 +141,7 @@ const DealKanbanCardContent: FC<
           onClick={(event) => event.stopPropagation()}
         >
           <DealEditableCell deal={deal} field="title" enabled>
-            <span>{deal.title}</span>
+            <span>{t("crm.table.fields.title")}</span>
           </DealEditableCell>
           <DealEditableCell deal={deal} field="amountCents" enabled>
             <span>{formattedAmount ?? t("crm.deals.noAmount")}</span>
@@ -155,7 +154,13 @@ const DealKanbanCardContent: FC<
             </span>
           </DealEditableCell>
           <DealEditableCell deal={deal} field="expectedCloseDate" enabled>
-            <span>{deal.expectedCloseDate ?? t("crm.table.fields.expectedCloseDate")}</span>
+            <span>
+              {deal.expectedCloseDate
+                ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
+                    parseISO(deal.expectedCloseDate)
+                  )
+                : t("crm.table.fields.expectedCloseDate")}
+            </span>
           </DealEditableCell>
         </div>
       )}
