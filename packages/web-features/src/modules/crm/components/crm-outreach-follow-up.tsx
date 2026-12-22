@@ -26,6 +26,7 @@ export function CrmOutreachFollowUp({
   restoreFocus,
   requestKeys,
   requestScope,
+  actionLabel,
 }: {
   target: CrmMailRecordTarget;
   call?: boolean;
@@ -34,6 +35,7 @@ export function CrmOutreachFollowUp({
   restoreFocus?: () => void;
   requestKeys?: ReturnType<typeof useImportRequestKey>;
   requestScope?: string;
+  actionLabel?: string;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -44,7 +46,7 @@ export function CrmOutreachFollowUp({
   const submitting = useRef(false);
   const [open, setOpen] = useState(false);
   const [time, setTime] = useState("");
-  const label = t(call ? "ui.crm-lead-board.logCall" : "crm.outreach.followUp");
+  const label = actionLabel ?? t(call ? "ui.crm-lead-board.logCall" : "crm.outreach.followUp");
   const create = useMutation({
     mutationFn: ({ intent, value }: { intent: string; value: string }) =>
       crmApi.createActivity({

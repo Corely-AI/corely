@@ -4335,6 +4335,10 @@
       "filteredMove": "Thẻ được chuyển sẽ nằm cuối giai đoạn đích. Xóa bộ lọc để sắp xếp lại các thẻ trong cùng giai đoạn.",
       "ownerUnavailable": "Không xác định được người phụ trách",
       "clearFilters": "Xóa bộ lọc",
+      "email": "Email",
+      "scheduleActivity": "Lên lịch hoạt động",
+      "chooseRecipient": "Chọn người liên hệ sẽ nhận email này.",
+      "recipientHasNoEmail": "Người liên hệ này chưa có địa chỉ email.",
       "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
       "weighted": "Giá trị theo xác suất {{amount}}",
       "addDealIn": "Thêm cơ hội vào {{stage}}"

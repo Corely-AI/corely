@@ -35,8 +35,8 @@ export default function DealsPage() {
     pipelines.data?.find(({ id }) => id === requestedPipeline) ??
     pipelines.data?.find(({ id }) => id === DEFAULT_DEAL_PIPELINE_ID);
   const pipelineId = pipeline?.id ?? requestedPipeline;
-  const canManage =
-    !!pipeline && !pipeline.isArchived && hasPermission(access?.permissions, "crm.deals.manage");
+  const isPipelineActive = !!pipeline && !pipeline.isArchived;
+  const canManage = isPipelineActive && hasPermission(access?.permissions, "crm.deals.manage");
   const canConfigure = hasPermission(access?.permissions, "crm.pipelines.manage");
 
   const { view, rememberView } = useDealViewPreference(searchParams);
@@ -231,6 +231,7 @@ export default function DealsPage() {
         <DealsBoardView
           stages={stages}
           canManage={canManage}
+          isPipelineActive={isPipelineActive}
           isLoading={pipelines.isPending}
           isError={pipelines.isError}
           onRetry={() => void pipelines.refetch()}

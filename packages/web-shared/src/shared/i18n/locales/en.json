@@ -4360,6 +4360,10 @@
       "filteredMove": "Moving a filtered card places it at the end of the destination stage. Clear filters to reorder within a stage.",
       "ownerUnavailable": "Owner unavailable",
       "clearFilters": "Clear filters",
+      "email": "Email",
+      "scheduleActivity": "Schedule activity",
+      "chooseRecipient": "Choose the contact who should receive this email.",
+      "recipientHasNoEmail": "This contact has no email address.",
       "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}",
       "addDealIn": "Add deal in {{stage}}"

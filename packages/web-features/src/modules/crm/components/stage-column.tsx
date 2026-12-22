@@ -1,5 +1,5 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
@@ -18,6 +18,7 @@ interface StageColumnProps {
   newDealPath: string;
   showTotals: boolean;
   totals?: DealBoardTotals["stages"][number];
+  renderActions?: (deal: DealDto) => ReactNode;
 }
 
 function CardSkeleton() {
@@ -88,6 +89,7 @@ export const StageColumn: FC<StageColumnProps> = ({
   newDealPath,
   showTotals,
   totals,
+  renderActions,
 }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
@@ -157,6 +159,7 @@ export const StageColumn: FC<StageColumnProps> = ({
                 key={deal.id}
                 deal={deal}
                 cardContext={cardContext}
+                actions={deal.status === "OPEN" ? renderActions?.(deal) : undefined}
                 canMove={canManage && deal.status === "OPEN"}
               />
             ))
