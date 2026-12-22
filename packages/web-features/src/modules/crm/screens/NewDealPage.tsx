@@ -41,6 +41,7 @@ import { PartyPicker } from "@corely/web-shared/shared/components";
 import { cn } from "@corely/web-shared/shared/lib/utils";
 import { toast } from "sonner";
 import { useDealPipeline } from "../hooks/use-deal-pipeline";
+import { dealRoute } from "../deal-navigation";
 
 function getSubmissionKey(keys: Map<string, string>, payload: string) {
   const key = keys.get(payload) ?? apiClient.generateIdempotencyKey();
@@ -50,10 +51,6 @@ function getSubmissionKey(keys: Map<string, string>, payload: string) {
 
 export default function NewDealPage() {
   const { t, i18n } = useTranslation();
-  const stageName = (stage: PipelineStage) =>
-    DEFAULT_PIPELINE_STAGES.some((item) => item.id === stage.id && item.name === stage.name)
-      ? t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })
-      : stage.name;
   const dealFormSchema = useMemo(
     () =>
       z.object({
@@ -89,10 +86,16 @@ export default function NewDealPage() {
   const canReadCustomers = hasPermission(access?.permissions, "party.customers.read");
   const canCreateCustomer = hasPermission(access?.permissions, "party.customers.manage");
   const pipelineId = params.get("pipeline") ?? undefined;
-  const dealsPath = pipelineId
-    ? `/crm/deals?pipeline=${encodeURIComponent(pipelineId)}`
-    : "/crm/deals";
+  const dealsPath = dealRoute("/crm/deals", params);
   const pipeline = useDealPipeline(pipelineId);
+  const stageName = (stage: PipelineStage) => {
+    if (stage.id === "lead" && stage.name === "Discovery") {
+      return pipeline.data?.usesDefaultStages ? t("crm.deals.stages.discovery") : stage.name;
+    }
+    return DEFAULT_PIPELINE_STAGES.some((item) => item.id === stage.id && item.name === stage.name)
+      ? t(`crm.deals.stages.${stage.id}`, { defaultValue: stage.name })
+      : stage.name;
+  };
   const stages = pipeline.data?.stages.filter((stage) => !stage.isRetired) ?? [];
   const initialStageId = params.get("stageId");
   const defaultStage = pipeline.data?.isArchived
@@ -163,7 +166,7 @@ export default function NewDealPage() {
       void queryClient.invalidateQueries({ queryKey: ["deals"] });
       void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all() });
       if (deal?.id) {
-        navigate(`/crm/deals/${deal.id}`);
+        navigate(dealRoute(`/crm/deals/${deal.id}`, params));
       } else {
         navigate(dealsPath);
       }

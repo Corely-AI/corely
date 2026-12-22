@@ -3,6 +3,7 @@ import type { TransactionContext } from "@corely/kernel";
 import type {
   DealBoardTotals,
   DealPipeline,
+  DealTableFilters,
   ListDealsInput,
   PipelineConfig,
   ReorderDeal,
@@ -29,7 +30,17 @@ export type ListDealsResult = {
 export type DealBoardPlacement = Pick<ReorderDeal, "beforeDealId" | "afterDealId">;
 
 export interface DealRepoPort {
+  findBoardCardRecords(
+    tenantId: string,
+    pipelineId: string,
+    dealIds: string[]
+  ): Promise<{ id: string; partyId: string; companyId: string | null }[]>;
   boardTotals(tenantId: string, pipelineId: string): Promise<DealBoardTotals>;
+  boardTotals(
+    tenantId: string,
+    pipelineId: string,
+    filters: DealTableFilters
+  ): Promise<DealBoardTotals>;
   reorder(
     tenantId: string,
     dealId: string,

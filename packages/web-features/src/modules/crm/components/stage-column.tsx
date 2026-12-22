@@ -1,10 +1,11 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
 import type { DealBoardTotals, DealDto, PipelineStage } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
+import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
 import type { DealBoardOutcome } from "./deal-board-outcome-dialog";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
@@ -13,10 +14,12 @@ import { Button } from "@corely/ui";
 interface StageColumnProps {
   stage: PipelineStage;
   deals: DealDto[];
+  cardContext: ReturnType<typeof useDealBoardSignals>;
   canManage: boolean;
   newDealPath: string;
   showTotals: boolean;
   totals?: DealBoardTotals["stages"][number];
+  renderActions?: (deal: DealDto) => ReactNode;
   onOutcome: (deal: DealDto, outcome: DealBoardOutcome) => void;
 }
 
@@ -83,10 +86,12 @@ function getStageColor(stageId: string) {
 export const StageColumn: FC<StageColumnProps> = ({
   stage,
   deals,
+  cardContext,
   canManage,
   newDealPath,
   showTotals,
   totals,
+  renderActions,
   onOutcome,
 }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
@@ -160,6 +165,8 @@ export const StageColumn: FC<StageColumnProps> = ({
               <DealKanbanCard
                 key={deal.id}
                 deal={deal}
+                cardContext={cardContext}
+                actions={deal.status === "OPEN" ? renderActions?.(deal) : undefined}
                 canMove={canManage && deal.status === "OPEN"}
                 onOutcome={canDrop && deal.status === "OPEN" ? onOutcome : undefined}
               />
