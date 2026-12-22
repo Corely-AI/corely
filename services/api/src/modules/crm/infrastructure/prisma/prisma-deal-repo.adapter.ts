@@ -66,6 +66,13 @@ const dealFields = (deal: DealAggregate) => ({
 export class PrismaDealRepoAdapter implements DealRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  findBoardCardRecords(tenantId: string, pipelineId: string, dealIds: string[]) {
+    return this.prisma.deal.findMany({
+      where: { tenantId, pipelineId, id: { in: dealIds } },
+      select: { id: true, partyId: true, companyId: true },
+    });
+  }
+
   async findPipeline(tenantId: string, tx?: TransactionContext) {
     const record = await getPrismaClient(this.prisma, tx).pipelineConfig.findUnique({
       where: { tenantId },

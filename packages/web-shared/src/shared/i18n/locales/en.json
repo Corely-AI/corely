@@ -4338,6 +4338,22 @@
       "customize": "Customize view"
     },
     "board": {
+      "card": {
+        "customer": "Customer",
+        "owner": "Owner",
+        "ownerUnavailable": "Unavailable",
+        "unassigned": "Unassigned",
+        "amount": "Deal value",
+        "close": "Expected close",
+        "closePassed": "Expected close date passed",
+        "followUp": "Next activity",
+        "overdue": "Overdue",
+        "today": "Due today",
+        "scheduled": "Upcoming",
+        "unscheduled": "No scheduled activity",
+        "unavailable": "Activity unavailable",
+        "inactive": "No recent visible activity"
+      },
       "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}",
       "addDealIn": "Add deal in {{stage}}"

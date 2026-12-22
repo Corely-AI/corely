@@ -29,6 +29,11 @@ export type ListDealsResult = {
 export type DealBoardPlacement = Pick<ReorderDeal, "beforeDealId" | "afterDealId">;
 
 export interface DealRepoPort {
+  findBoardCardRecords(
+    tenantId: string,
+    pipelineId: string,
+    dealIds: string[]
+  ): Promise<{ id: string; partyId: string; companyId: string | null }[]>;
   boardTotals(tenantId: string, pipelineId: string): Promise<DealBoardTotals>;
   reorder(
     tenantId: string,

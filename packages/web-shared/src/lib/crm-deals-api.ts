@@ -3,6 +3,7 @@ import type {
   EditDealCell,
   ListDealsInput,
   DealBoardTotals,
+  DealBoardSignalsInput,
   ReorderDeal,
   CreateDealPipeline,
   DealPipeline,
@@ -15,6 +16,7 @@ import type {
 import {
   DealPipelineSchema,
   DealBoardTotalsSchema,
+  DealBoardSignalsOutputSchema,
   ListDealPipelinesOutputSchema,
   PipelineConfigSchema,
 } from "@corely/contracts";
@@ -22,6 +24,12 @@ import { apiClient } from "./api-client";
 import { unwrapDealResponse } from "./crm-api.utils";
 
 export const crmDealsApi = {
+  async getDealBoardSignals(input: DealBoardSignalsInput) {
+    return DealBoardSignalsOutputSchema.parse(
+      await apiClient.post<unknown>("/crm/deals/board-signals", input)
+    );
+  },
+
   async editDealCell(id: string, input: EditDealCell): Promise<DealDto> {
     return unwrapDealResponse(await apiClient.post<unknown>(`/crm/deals/${id}/edit-cell`, input));
   },

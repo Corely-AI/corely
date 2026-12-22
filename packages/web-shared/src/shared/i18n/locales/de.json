@@ -4302,6 +4302,22 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "card": {
+        "customer": "Kunde",
+        "owner": "Verantwortlich",
+        "ownerUnavailable": "Nicht verfügbar",
+        "unassigned": "Nicht zugewiesen",
+        "amount": "Dealwert",
+        "close": "Erwarteter Abschluss",
+        "closePassed": "Erwartetes Abschlussdatum verstrichen",
+        "followUp": "Nächste Aktivität",
+        "overdue": "Überfällig",
+        "today": "Heute fällig",
+        "scheduled": "Anstehend",
+        "unscheduled": "Keine geplante Aktivität",
+        "unavailable": "Aktivität nicht verfügbar",
+        "inactive": "Keine kürzliche sichtbare Aktivität"
+      },
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}",
       "addDealIn": "Deal in {{stage}} hinzufügen"

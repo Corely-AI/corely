@@ -5,6 +5,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useTranslation } from "react-i18next";
 import type { DealBoardTotals, DealDto, PipelineStage } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
+import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@corely/ui";
@@ -12,6 +13,7 @@ import { Button } from "@corely/ui";
 interface StageColumnProps {
   stage: PipelineStage;
   deals: DealDto[];
+  cardContext: ReturnType<typeof useDealBoardSignals>;
   canManage: boolean;
   newDealPath: string;
   showTotals: boolean;
@@ -81,6 +83,7 @@ function getStageColor(stageId: string) {
 export const StageColumn: FC<StageColumnProps> = ({
   stage,
   deals,
+  cardContext,
   canManage,
   newDealPath,
   showTotals,
@@ -153,6 +156,7 @@ export const StageColumn: FC<StageColumnProps> = ({
               <DealKanbanCard
                 key={deal.id}
                 deal={deal}
+                cardContext={cardContext}
                 canMove={canManage && deal.status === "OPEN"}
               />
             ))
