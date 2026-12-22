@@ -9,6 +9,7 @@ The optional suggestion uses the existing workspace CRM AI setting and model pro
 ## Verification
 
 - Signed-in Chromium checked on-demand loading and focus restoration by keyboard, the workspace setting disabled, and the localized phone dialog in English, German and Vietnamese. A fixture supplied the suggestion, and the real approval endpoints created the task and refreshed the board.
+- Seven PostgreSQL integration tests passed for visible evidence, provider fallback, revoked access, deal closure during review, and retry-safe confirmation.
 - The API build, web package typecheck, and architecture check passed. A live model provider, physical phones, Firefox and Safari were outside this run.
 
 ## UI evidence
