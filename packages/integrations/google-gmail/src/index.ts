@@ -39,6 +39,7 @@ interface GmailHeader {
 
 interface GmailMessageResponse {
   id: string;
+  labelIds?: string[];
   threadId?: string;
   snippet?: string;
   internalDate?: string;
@@ -136,14 +137,21 @@ export class GoogleGmailClient {
             metadataHeaders: GMAIL_METADATA_HEADERS,
           },
         });
-        const normalized = this.normalizeMessage(message);
-        const contentType = message.payload?.headers?.find(
-          ({ name }) => name.toLowerCase() === "content-type"
-        )?.value;
-        if (isDeliveryReport(contentType)) {
+        const headers = new Map(
+          (message.payload?.headers ?? []).map(({ name, value }) => [name.toLowerCase(), value])
+        );
+        const normalized = this.normalizeMessage(message, headers);
+        const reference = humanReplyReference(headers);
+        if (isDeliveryReport(headers.get("content-type"))) {
           const failure = await this.deliveryFailure(input.accessToken, message.id);
           if (failure) {
             normalized.deliveryFailure = failure;
+          }
+        } else if (reference && !message.labelIds?.includes("SENT")) {
+          const parent = await this.findSentExternalId(input.accessToken, reference);
+          if (parent) {
+            normalized.replyKind = "human";
+            normalized.replyToExternalId = parent;
           }
         }
         return normalized;
@@ -153,6 +161,7 @@ export class GoogleGmailClient {
     return {
       messages,
       cursor: list.nextPageToken ?? list.historyId ?? null,
+      hasMore: !!list.nextPageToken,
     };
   }
 
@@ -170,10 +179,19 @@ export class GoogleGmailClient {
       return undefined;
     }
 
+    const originalExternalId = await this.findSentExternalId(accessToken, failure.messageId);
+    return originalExternalId ? { originalExternalId, recipients: failure.recipients } : undefined;
+  }
+
+  private async findSentExternalId(accessToken: string, messageId: string) {
+    if (messageId.length > 998 || !/^<[^<>\s"@]+@[^<>\s"@]+>$/.test(messageId)) {
+      return undefined;
+    }
+    const headers = { Authorization: `Bearer ${accessToken}` };
     const sent = await this.client.request<GmailListResponse>({
       path: "/gmail/v1/users/me/messages",
       headers,
-      query: { labelIds: "SENT", q: `rfc822msgid:${failure.messageId}`, maxResults: 2 },
+      query: { labelIds: "SENT", q: `rfc822msgid:${messageId}`, maxResults: 2 },
     });
     const matches = sent.messages ?? [];
     if (matches.length !== 1 || sent.nextPageToken) {
@@ -187,9 +205,7 @@ export class GoogleGmailClient {
     const originalId = original.payload?.headers?.find(
       ({ name }) => name.toLowerCase() === "message-id"
     )?.value;
-    return originalId?.trim() === failure.messageId
-      ? { originalExternalId: matches[0].id, recipients: failure.recipients }
-      : undefined;
+    return originalId?.trim() === messageId ? matches[0].id : undefined;
   }
 
   private encodeRawMessage(input: GmailSendInput): string {
@@ -226,16 +242,16 @@ export class GoogleGmailClient {
       .replace(/=+$/, "");
   }
 
-  private normalizeMessage(message: GmailMessageResponse): NormalizedEmailMessage {
-    const headers = new Map(
-      (message.payload?.headers ?? []).map((header) => [header.name.toLowerCase(), header.value])
-    );
+  private normalizeMessage(
+    message: GmailMessageResponse,
+    headers: ReadonlyMap<string, string>
+  ): NormalizedEmailMessage {
     const internetMessageId = headers.get("message-id");
 
     return {
       externalId: message.id,
       ...(internetMessageId ? { internetMessageId } : {}),
-      replyKind: humanReplyReference(headers) ? "human" : "automated",
+      replyKind: "automated",
       threadId: message.threadId ?? null,
       from: this.parseSingleAddress(headers.get("from")),
       to: this.parseAddressList(headers.get("to")),
@@ -261,8 +277,34 @@ export class GoogleGmailClient {
       return [];
     }
 
-    return value
-      .split(",")
+    const addresses: string[] = [];
+    let start = 0;
+    let quoted = false;
+    let angle = false;
+    let comments = 0;
+    for (let index = 0; index < value.length; index++) {
+      const character = value[index];
+      if (character === "\\" && (quoted || comments)) {
+        index++;
+      } else if (character === '"' && !comments) {
+        quoted = !quoted;
+      } else if (!quoted && character === "(") {
+        comments++;
+      } else if (!quoted && character === ")" && comments) {
+        comments--;
+      } else if (!quoted && !comments) {
+        if (character === "<") {
+          angle = true;
+        } else if (character === ">") {
+          angle = false;
+        } else if (character === "," && !angle) {
+          addresses.push(value.slice(start, index));
+          start = index + 1;
+        }
+      }
+    }
+    addresses.push(value.slice(start));
+    return addresses
       .map((part) => part.trim())
       .filter((part) => part.length > 0)
       .map((part) => {

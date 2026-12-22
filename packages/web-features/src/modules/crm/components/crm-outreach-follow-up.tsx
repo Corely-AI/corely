@@ -44,7 +44,19 @@ export function CrmOutreachFollowUp({ target }: { target: CrmMailRecordTarget })
   }
   return (
     <>
-      <Button size="sm" variant="outline" className="ms-2" onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        variant="outline"
+        className="ms-2"
+        onClick={() => {
+          if (create.isSuccess) {
+            create.reset();
+            requests.clear();
+            setTime("");
+          }
+          setOpen(true);
+        }}
+      >
         {t("crm.outreach.followUp")}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

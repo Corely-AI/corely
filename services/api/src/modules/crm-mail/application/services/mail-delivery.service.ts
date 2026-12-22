@@ -191,11 +191,27 @@ export class MailDeliveryService {
       tx
     );
   }
+  private async assertReminderHistory(
+    ctx: UseCaseContext,
+    mailboxId: string,
+    providerKind: string,
+    now: Date,
+    tx: TransactionContext
+  ) {
+    if (providerKind === "resend") {
+      return;
+    }
+    const policy = await this.policies.assert(ctx, mailboxId, "read", tx);
+    if (policy.syncSince && Date.parse(policy.syncSince) > now.getTime()) {
+      throw new ForbiddenError("The approved mailbox history does not cover this reminder");
+    }
+  }
   private async ensure(
     input: Input,
     ctx: UseCaseContext,
     policy: CrmMailboxPolicy,
-    mailbox: CrmMailboxRecord
+    mailbox: CrmMailboxRecord,
+    reviewing = false
   ) {
     const owner = this.owner(ctx, input.mailboxId),
       id = this.id(owner, input.idempotencyKey);
@@ -205,6 +221,15 @@ export class MailDeliveryService {
       if (current) {
         if (current.fingerprint !== this.fingerprint(input)) {
           throw new ConflictError("This review belongs to a different message");
+        }
+        if (reviewing && input.noReplyReminderHours !== undefined && current.state === "PREPARED") {
+          await this.assertReminderHistory(
+            ctx,
+            mailbox.id,
+            mailbox.providerKind,
+            this.clock.now(),
+            tx
+          );
         }
         return current;
       }
@@ -217,10 +242,11 @@ export class MailDeliveryService {
       const outreach = input.target
         ? await this.outreach.resolve(ctx, input.target, input.to, input.recipientPartyId, tx)
         : undefined;
+      const now = this.clock.now();
       if (input.noReplyReminderHours !== undefined && outreach?.leadId) {
         await this.reminders.assertCanSchedule(ctx, outreach.leadId, tx);
+        await this.assertReminderHistory(ctx, mailbox.id, mailbox.providerKind, now, tx);
       }
-      const now = this.clock.now();
       const receipt: StoredMailDeliveryReceipt = {
         id,
         state: "PREPARED",
@@ -253,7 +279,13 @@ export class MailDeliveryService {
   async prepare(raw: Input, ctx: UseCaseContext) {
     const input = this.input(raw, false),
       policy = await this.policies.assert(ctx, input.mailboxId, "send");
-    const receipt = await this.ensure(input, ctx, policy, await this.mailbox(ctx, input.mailboxId));
+    const receipt = await this.ensure(
+      input,
+      ctx,
+      policy,
+      await this.mailbox(ctx, input.mailboxId),
+      true
+    );
     await this.recipients(input, policy, ctx);
     return this.view(receipt, policy.version);
   }
@@ -329,6 +361,7 @@ export class MailDeliveryService {
         );
         if (input.noReplyReminderHours !== undefined && links.leadId) {
           await this.reminders.assertCanSchedule(ctx, links.leadId, tx);
+          await this.assertReminderHistory(ctx, owner.mailboxId, current.providerKind, now, tx);
         }
         if (stableDigest(links) !== stableDigest(current.outreach)) {
           throw new ConflictError("CRM recipient or record changed; review the message again");
@@ -429,6 +462,11 @@ export class MailDeliveryService {
       if (!current.providerMessageId || !current.acceptedAt) {
         throw new ConflictError("Delivery confirmation is incomplete");
       }
+      const reconcile =
+        current.outreach && ["google_gmail", "microsoft_graph_mail"].includes(mailbox.providerKind);
+      if (reconcile) {
+        await this.mailboxes.lockSync(owner.tenantId, owner.workspaceId, owner.mailboxId, tx);
+      }
       const message = await this.mailboxes.createOutgoingMessage(
         {
           tenantId: owner.tenantId,
@@ -463,6 +501,20 @@ export class MailDeliveryService {
           input.noReplyReminderHours !== undefined
             ? { intervalHours: input.noReplyReminderHours, recipient: input.to[0] }
             : undefined
+        );
+      }
+      if (reconcile) {
+        await this.mailboxes.reconcileSyncedOutcomes(
+          owner.tenantId,
+          owner.workspaceId,
+          message,
+          {
+            onReply: (originalId, reply, tx) =>
+              this.outreach.recordReply(ctx, originalId, reply, tx),
+            onBounce: (originalId, receivedAt, tx) =>
+              this.outreach.recordBounce(owner, owner.mailboxId, originalId, receivedAt, tx),
+          },
+          tx
         );
       }
       const recorded: StoredMailDeliveryReceipt = {

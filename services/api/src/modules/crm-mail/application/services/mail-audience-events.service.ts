@@ -104,6 +104,7 @@ export class MailAudienceEventsService {
     if (type === "email.received") {
       return this.replies.record(data.email_id, data.to);
     }
+    const result = await this.recordDelivery(type, data);
     if (
       data.tags?.crm_outreach &&
       data.tags.crm_tenant &&
@@ -112,10 +113,18 @@ export class MailAudienceEventsService {
       (type === "email.sent" || type === "email.delivered" || type === "email.bounced")
     ) {
       const scope = { tenantId: data.tags.crm_tenant, workspaceId: data.tags.crm_workspace };
-      await this.uow.withinTransaction((tx) =>
+      const pending = await this.uow.withinTransaction((tx) =>
         this.delivery.bindReply(scope, data.message_id!, data.email_id, tx)
       );
+      await this.replies.replay(scope, pending);
     }
+    return result;
+  }
+
+  private async recordDelivery(
+    type: z.infer<typeof ResendEventSchema>["type"],
+    data: z.infer<typeof ResendEventSchema>["data"]
+  ): Promise<"recorded" | "ignored"> {
     if (!Object.hasOwn(transitions, type)) {
       return "ignored";
     }

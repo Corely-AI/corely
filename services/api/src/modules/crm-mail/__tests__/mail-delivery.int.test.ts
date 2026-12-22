@@ -137,10 +137,6 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             expect(next.body.items).toHaveLength(1);
             expect(next.body.items[0]).toMatchObject({ id: timeline.body.items[0].id, status });
           }
-          await events.recordResendEvent({
-            type: "email.sent",
-            data: { ...data, message_id: "<outreach@example.test>" },
-          });
           const provider = t.module.get(IntegrationsEmailProviderService);
           const read = vi.spyOn(provider, "readResendReply");
           try {
@@ -154,13 +150,23 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
               preview: "Synthetic answer",
               receivedAt: new Date(Date.parse(view.body.sentAt) + 1000).toISOString(),
             });
+            const inbound = {
+              type: "email.received",
+              data: { email_id: "resend-reply", to: ["sales@example.test"] },
+            };
+            expect(await events.recordResendEvent(inbound)).toBe("ignored");
+            expect((await t.api.get(leadPath).set(owner.auth).expect(200)).body.status).toBe(
+              "CONTACTED"
+            );
+            await events.recordResendEvent({
+              type: "email.sent",
+              data: { ...data, message_id: "<outreach@example.test>" },
+            });
+            expect((await t.api.get(leadPath).set(owner.auth).expect(200)).body.status).toBe(
+              "CONNECTED"
+            );
             for (let attempt = 0; attempt < 2; attempt++) {
-              expect(
-                await events.recordResendEvent({
-                  type: "email.received",
-                  data: { email_id: "resend-reply", to: ["sales@example.test"] },
-                })
-              ).toBe("recorded");
+              expect(await events.recordResendEvent(inbound)).toBe("recorded");
             }
             expect((await t.api.get(leadPath).set(owner.auth).expect(200)).body.status).toBe(
               "CONNECTED"
@@ -182,7 +188,7 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             ...(outreachHeader
               ? { replyToExternalId: "accepted:" + outreachHeader, replyAddresses: [] }
               : {}),
-            subject: "Re: outreach",
+            subject: kind === "google_gmail" ? "a".repeat(295) + " b" : "Re: outreach",
             internetMessageId: "<human-reply@example.test>",
             from: { email },
             to: [{ email: "sales@example.test" }],
@@ -219,7 +225,9 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
           .get("/crm/mailboxes/outreach/" + inbound.id)
           .set(owner.auth)
           .expect(200);
-        expect(inboundView.body.replySubject).toBe("Re: outreach");
+        expect(inboundView.body.replySubject).toBe(
+          kind === "google_gmail" ? "Re: " + "a".repeat(295) : "Re: outreach"
+        );
         const replyInput = {
           ...content,
           idempotencyKey: "reply",

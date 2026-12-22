@@ -1,4 +1,5 @@
 import type { TransactionContext } from "@corely/kernel";
+import type { CrmNoReplyScanContinuation } from "@corely/contracts";
 import type { CrmWorkspaceScope } from "./crm-audience.port";
 
 export type CrmNoReplyReminder = CrmWorkspaceScope & {
@@ -13,6 +14,10 @@ export type CrmNoReplyReminder = CrmWorkspaceScope & {
   status: "PENDING" | "SENT" | "CANCELED";
   cancelReason: string | null;
 };
+
+export type CrmNoReplyMailboxRefresh =
+  | { status: "complete" }
+  | { status: "continue" | "retry"; continuation?: CrmNoReplyScanContinuation };
 
 export type CrmNoReplyCancellation =
   | { reason: "REPLY"; workspaceId: string; leadId: string; receivedAt: Date }

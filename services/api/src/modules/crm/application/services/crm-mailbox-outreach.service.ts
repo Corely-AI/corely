@@ -221,23 +221,25 @@ export class CrmMailboxOutreachService {
       throw result.error;
     }
     if (original.leadId) {
+      const receivedAt = new Date(reply.receivedAt);
       await this.status.change(
         { ...ctx, userId: undefined },
         original.leadId,
         "CONTACTED",
         "CONNECTED",
-        new Date(reply.receivedAt),
+        receivedAt,
         "human_reply",
         tx,
         reply.id
       );
+      await this.leads.touchLastRepliedAt(ctx.tenantId, original.leadId, receivedAt, tx);
       await this.reminders.cancel(
         ctx.tenantId,
         {
           reason: "REPLY",
           workspaceId: ctx.workspaceId,
           leadId: original.leadId,
-          receivedAt: new Date(reply.receivedAt),
+          receivedAt,
         },
         tx
       );

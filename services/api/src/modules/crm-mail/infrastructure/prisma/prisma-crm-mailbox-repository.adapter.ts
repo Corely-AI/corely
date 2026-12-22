@@ -7,6 +7,8 @@ import {
 } from "@corely/kernel";
 import { getPrismaClient, PrismaService, EXT_KV_PORT, type ExtKvPort } from "@corely/data";
 import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { stableDigest } from "../../../../shared/utils/stable-digest";
 import {
   IntegrationKindSchema,
   type CrmMailboxDto,
@@ -17,7 +19,18 @@ import type { NormalizedEmailAddress, NormalizedEmailMessage } from "@corely/int
 import type {
   CrmMailboxRecord,
   CrmMailboxRepositoryPort,
+  MailboxOutreachCallbacks,
 } from "../../application/ports/crm-mailbox-repository.port";
+
+const syncedOutcomeSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("reply"), originalExternalId: z.string().min(1) }),
+  z.object({
+    type: z.literal("bounce"),
+    originalExternalId: z.string().min(1),
+    recipientKeys: z.array(z.string()),
+  }),
+]);
+type SyncedOutcome = z.infer<typeof syncedOutcomeSchema>;
 
 @Injectable()
 export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPort {
@@ -25,6 +38,14 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
     private readonly prisma: PrismaService,
     @Inject(EXT_KV_PORT) private readonly kv: ExtKvPort
   ) {}
+
+  async findOutboundMailboxId(tenantId: string, workspaceId: string, messageId: string) {
+    const row = await this.prisma.crmMailMessage.findFirst({
+      where: { id: messageId, tenantId, workspaceId, direction: "OUTBOUND" },
+      select: { mailboxId: true },
+    });
+    return row?.mailboxId ?? null;
+  }
 
   private checkpoint(tenantId: string, workspaceId: string, mailboxId: string) {
     return {
@@ -280,29 +301,99 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
       : this.prisma.$transaction(write);
   }
 
-  async upsertSyncedMessages(input: {
-    tenantId: string;
-    workspaceId: string;
-    mailboxId: string;
-    messages: NormalizedEmailMessage[];
-    expectedCursor?: string | null;
-    expectedSyncVersion?: number;
-    cursor?: string | null;
-    preserveCheckpoint?: boolean;
-    onBounce?: (originalId: string, receivedAt: Date, tx: TransactionContext) => Promise<void>;
-    onReply?: (
-      originalId: string,
-      reply: { id: string; mailboxId: string; receivedAt: string },
-      tx: TransactionContext
-    ) => Promise<void>;
-  }): Promise<{
+  async lockSync(tenantId: string, workspaceId: string, mailboxId: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["crm.mailbox.sync", tenantId, workspaceId, mailboxId])},0))::text`;
+  }
+
+  async reconcileSyncedOutcomes(
+    tenantId: string,
+    workspaceId: string,
+    original: CrmMailMessageDto,
+    callbacks: MailboxOutreachCallbacks,
+    transaction: TransactionContext
+  ) {
+    const tx = getPrismaClient(this.prisma, transaction);
+    const inbound = await tx.crmMailMessage.findMany({
+      where: {
+        tenantId,
+        workspaceId,
+        mailboxId: original.mailboxId,
+        direction: "INBOUND",
+        rawJson: {
+          path: ["outreachOutcome", "originalExternalId"],
+          equals: original.externalMessageId,
+        },
+      },
+      orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+    });
+    for (const row of inbound) {
+      const metadata = row.rawJson;
+      if (metadata && typeof metadata === "object" && "outreachOutcome" in metadata) {
+        const outcome = syncedOutcomeSchema.safeParse(metadata.outreachOutcome);
+        if (outcome.success) {
+          await this.applySyncedOutcome(
+            original,
+            this.toMessageDto(row),
+            outcome.data,
+            callbacks,
+            transaction
+          );
+        }
+      }
+    }
+  }
+
+  private async applySyncedOutcome(
+    original: CrmMailMessageDto,
+    inbound: CrmMailMessageDto,
+    outcome: SyncedOutcome,
+    callbacks: MailboxOutreachCallbacks,
+    tx: TransactionContext
+  ) {
+    if (!inbound.receivedAt) {
+      return;
+    }
+    if (outcome.type === "bounce") {
+      if (
+        [...original.to, ...original.cc, ...original.bcc].some(({ email }) =>
+          outcome.recipientKeys.includes(stableDigest(email.toLowerCase()))
+        )
+      ) {
+        await callbacks.onBounce?.(original.id, new Date(inbound.receivedAt), tx);
+      }
+    } else if (
+      original.sentAt &&
+      Date.parse(original.sentAt) < Date.parse(inbound.receivedAt) &&
+      original.to.some(({ email }) => email.toLowerCase() === inbound.from?.email.toLowerCase())
+    ) {
+      await callbacks.onReply?.(
+        original.id,
+        { id: inbound.id, mailboxId: inbound.mailboxId, receivedAt: inbound.receivedAt },
+        tx
+      );
+    }
+  }
+
+  async upsertSyncedMessages(
+    input: MailboxOutreachCallbacks & {
+      tenantId: string;
+      workspaceId: string;
+      mailboxId: string;
+      messages: NormalizedEmailMessage[];
+      expectedCursor?: string | null;
+      expectedSyncVersion?: number;
+      cursor?: string | null;
+      preserveCheckpoint?: boolean;
+    }
+  ): Promise<{
     mailbox: CrmMailboxDto;
     threads: CrmMailThreadDto[];
     messages: CrmMailMessageDto[];
   }> {
     return this.prisma.$transaction(async (tx) => {
       const transaction = tx as unknown as TransactionContext;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["crm.mailbox.sync", input.tenantId, input.workspaceId, input.mailboxId])},0))::text`;
+      await this.lockSync(input.tenantId, input.workspaceId, input.mailboxId, transaction);
       const current = await tx.crmMailbox.findFirst({
         where: { id: input.mailboxId, tenantId: input.tenantId, workspaceId: input.workspaceId },
       });
@@ -325,23 +416,48 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
       const messageDtos: CrmMailMessageDto[] = [];
 
       for (const message of input.messages) {
-        const outgoing = await tx.crmMailMessage.findFirst({
+        const existing = await tx.crmMailMessage.findFirst({
           where: {
             tenantId: input.tenantId,
             workspaceId: input.workspaceId,
             mailboxId: input.mailboxId,
             externalMessageId: message.externalId,
-            direction: "OUTBOUND",
           },
+          select: { direction: true, rawJson: true },
         });
-        if (outgoing) {
+        if (existing?.direction === "OUTBOUND") {
           continue;
         }
+        let outreachOutcome: SyncedOutcome | undefined;
+        if (input.onBounce && message.deliveryFailure) {
+          outreachOutcome = {
+            type: "bounce",
+            originalExternalId: message.deliveryFailure.originalExternalId,
+            recipientKeys: message.deliveryFailure.recipients.map((email) =>
+              stableDigest(email.toLowerCase())
+            ),
+          };
+        } else if (
+          input.onReply &&
+          message.replyKind === "human" &&
+          message.replyToExternalId &&
+          message.from &&
+          message.from.email.toLowerCase() !== current.address.toLowerCase()
+        ) {
+          outreachOutcome = { type: "reply", originalExternalId: message.replyToExternalId };
+        }
+        const previous = existing?.rawJson;
+        const priorOutcome =
+          previous && typeof previous === "object" && "outreachOutcome" in previous
+            ? syncedOutcomeSchema.safeParse(previous.outreachOutcome).data
+            : undefined;
+        outreachOutcome ??= priorOutcome;
         const replyMetadata =
-          message.internetMessageId || message.replyAddresses
+          message.internetMessageId || message.replyAddresses || outreachOutcome
             ? {
                 internetMessageId: message.internetMessageId,
                 replyAddresses: message.replyAddresses,
+                outreachOutcome,
               }
             : null;
         const externalThreadId = message.threadId ?? message.externalId;
@@ -408,26 +524,25 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
           },
         });
 
-        if (input.onBounce && message.deliveryFailure && row.receivedAt) {
-          const failure = message.deliveryFailure;
+        const inbound = this.toMessageDto(row);
+        if (outreachOutcome) {
           const original = await tx.crmMailMessage.findFirst({
             where: {
               tenantId: input.tenantId,
               workspaceId: input.workspaceId,
               mailboxId: input.mailboxId,
-              externalMessageId: failure.originalExternalId,
+              externalMessageId: outreachOutcome.originalExternalId,
               direction: "OUTBOUND",
             },
           });
           if (original) {
-            const { id, to, cc, bcc } = this.toMessageDto(original);
-            if (
-              [...to, ...cc, ...bcc].some(({ email }) =>
-                failure.recipients.includes(email.toLowerCase())
-              )
-            ) {
-              await input.onBounce(id, row.receivedAt, transaction);
-            }
+            await this.applySyncedOutcome(
+              this.toMessageDto(original),
+              inbound,
+              outreachOutcome,
+              input,
+              transaction
+            );
           }
         } else if (
           input.onReply &&
@@ -465,7 +580,7 @@ export class PrismaCrmMailboxRepositoryAdapter implements CrmMailboxRepositoryPo
           }
         }
         threadDtos.push(this.toThreadDto(thread));
-        messageDtos.push(this.toMessageDto(row));
+        messageDtos.push(inbound);
       }
 
       if (input.preserveCheckpoint) {

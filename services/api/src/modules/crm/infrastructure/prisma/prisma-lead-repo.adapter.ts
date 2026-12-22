@@ -80,7 +80,6 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
       data: {
         status,
         ...(reason === "outreach_accepted" ? { firstOutreachAt: at } : {}),
-        ...(reason === "human_reply" ? { lastRepliedAt: at } : {}),
         updatedAt: at,
       },
     });
@@ -174,10 +173,9 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     tx?: TransactionContext
   ): Promise<void> {
     await getPrismaClient(this.prisma, tx).lead.updateMany({
-      where: { id, tenantId },
+      where: { id, tenantId, OR: [{ lastRepliedAt: null }, { lastRepliedAt: { lt: repliedAt } }] },
       data: {
         lastRepliedAt: repliedAt,
-        updatedAt: repliedAt,
       },
     });
   }

@@ -150,9 +150,12 @@ A matched human reply, a tracked bounce, a recipient opt-out or suppression, or 
 or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
 owner access, and email permission before creating one in-app notification. Each reminder points
 to the lead and contains no mailbox content. Resend reports bounces through the signed webhook.
-Gmail and Microsoft 365 detect structured non-delivery reports during approved mailbox sync.
-For a bounce to prevent a pending notification, the event or mailbox sync must reach Corely
-before the reminder fires.
+Gmail and Microsoft 365 reminders require mailbox read access and approved history that covers
+the send. When a reminder is due, Corely checks the approved mailbox for replies and structured
+non-delivery reports received since the send. The scan uses a separate window from interactive
+sync. It saves page progress in the next reminder job and schedules a delayed retry when the
+mailbox is unavailable. After resuming, it also checks mail that arrived while the scan was
+in progress. The notification waits for the full check to finish.
 
 - **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
   `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,
@@ -164,17 +167,17 @@ before the reminder fires.
   See [Resend webhook message IDs](https://resend.com/changelog/message-id-for-sent-emails)
   and [receiving requirements](https://resend.com/docs/api-reference/emails/retrieve-received-email).
 - **Gmail:** An approved Gmail read connection and mailbox sync are needed for reply detection.
-  A reply needs the original Gmail thread, a reply header, and the original recipient as sender.
-  Ambiguous threads and messages marked as automated are skipped. A qualifying reply advances
-  a Contacted lead to Connected. For a bounce, Corely reads the delivery report and uses the
-  original Internet Message-ID to find the sent Gmail message in the same mailbox.
+  Corely uses the reply header to find a unique sent message in the same mailbox and verifies
+  that the reply came from an original recipient. Ambiguous references and messages marked as
+  automated are skipped. A qualifying reply advances a Contacted lead to Connected. For a bounce,
+  Corely reads the delivery report and uses the original Internet Message-ID to find the
+  sent Gmail message in the same mailbox.
   See [Gmail message search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list).
 - **Microsoft 365:** An approved Graph read connection and mailbox sync are needed for reply
-  detection. Corely checks the reply header against the last 100 Sent Items, using the
-  correlation header added to Corely-originated outreach. Existing sync checkpoints that
-  predate reply tracking may need a fresh synchronization. For a bounce, Corely reads the MIME
-  report and looks up the original Internet Message-ID directly in Sent Items. The sent message
-  must contain the Corely outreach correlation header.
+  detection. For both replies and bounces, Corely finds the original Internet Message-ID directly
+  in Sent Items and verifies the Corely outreach correlation header. For a bounce, Corely reads
+  that identifier from the MIME report. Older sync checkpoints restart automatically with the
+  headers needed for correlation.
   See [Graph message headers](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
   and [Graph MIME retrieval](https://learn.microsoft.com/en-us/graph/api/message-get).
 
@@ -182,6 +185,10 @@ Gmail and Microsoft 365 mark the original outreach activity Failed when the repo
 the same outbound message and a failed recipient. Delay notices, ambiguous reports and reports
 without a usable message or recipient identifier leave the current state intact. The raw report
 and diagnostic text stay out of CRM activity history and reminder notifications.
+
+Mailbox sync keeps exact Gmail and Microsoft 365 outcome references with the private synced
+message so send-recording recovery can apply them. Resend keeps a bounded set of pending reply
+references for replay when a matching outbound event arrives. Replay rechecks mailbox access.
 
 ## Review and durable send
 

@@ -59,6 +59,14 @@ class InMemoryCrmMailboxRepository implements CrmMailboxRepositoryPort {
     return null;
   }
 
+  async findOutboundMailboxId() {
+    return null;
+  }
+
+  async lockSync() {}
+
+  async reconcileSyncedOutcomes() {}
+
   async createOutgoingMessage(_input: {
     tenantId: string;
     workspaceId: string;
@@ -233,7 +241,8 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
           syncSince: null,
         }),
       },
-      { recordReply: async () => {}, recordBounce: async () => {} }
+      { recordReply: async () => {}, recordBounce: async () => {} },
+      { now: () => new Date() }
     );
 
     const result = await useCase.execute(

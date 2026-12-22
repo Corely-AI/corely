@@ -8,3 +8,7 @@ export { CrmJobAccessService } from "./application/services/crm-job-access.servi
 export { CrmAudienceService } from "./application/services/crm-audience.service";
 export { CrmMailboxOutreachService } from "./application/services/crm-mailbox-outreach.service";
 export { CrmNoReplyReminderService } from "./application/services/crm-no-reply-reminder.service";
+export type {
+  CrmNoReplyReminder,
+  CrmNoReplyMailboxRefresh,
+} from "./application/ports/crm-no-reply-reminder.port";

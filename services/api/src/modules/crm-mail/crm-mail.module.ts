@@ -90,6 +90,6 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
       inject: [CreateCrmMailboxUseCase, SendCrmMailboxMessageUseCase, SyncCrmMailboxUseCase],
     },
   ],
-  exports: [CrmMailApplication, MailBatchService],
+  exports: [CrmMailApplication, MailBatchService, SyncCrmMailboxUseCase],
 })
 export class CrmMailModule {}
