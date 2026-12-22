@@ -39,20 +39,18 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   });
   expect(buyerResponse.ok()).toBe(true);
   const buyer = (await buyerResponse.json()) as { id: string };
-  await Promise.all(
-    Array.from({ length: 27 }, async (_, index) => {
-      const created = await request.post(`${apiUrl}/crm/deals`, {
-        headers,
-        data: {
-          title: `Prospect ${String(index).padStart(2, "0")}`,
-          partyId: buyer.id,
-          amountCents: 50000,
-          probability: 20,
-        },
-      });
-      expect(created.ok()).toBe(true);
-    })
-  );
+  for (let index = 0; index < 27; index += 1) {
+    const created = await request.post(`${apiUrl}/crm/deals`, {
+      headers,
+      data: {
+        title: `Prospect ${String(index).padStart(2, "0")}`,
+        partyId: buyer.id,
+        amountCents: 50000,
+        probability: 20,
+      },
+    });
+    expect(created.ok(), `Deal fixture returned HTTP ${created.status()}`).toBe(true);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/crm/deals?view=list");
   await expect(page.getByRole("table", { name: "Deals", exact: true })).toBeVisible();
@@ -127,9 +125,12 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await expect(viewSelector).toContainText("Team review");
   await page.getByLabel("Search", { exact: true }).fill("Prospect");
   await expect(page).toHaveURL(/[?&]q=Prospect(?:&|$)/);
+  await expect(page.getByRole("link", { name: "Prospect 01", exact: true })).toBeVisible();
   const updatedView = page.waitForResponse(
     (response) =>
-      response.request().method() === "POST" && response.url().endsWith("/crm/deal-views")
+      response.request().method() === "POST" &&
+      response.url().endsWith("/crm/deal-views") &&
+      response.request().postDataJSON()?.expectedVersion > 0
   );
   await page.getByRole("button", { name: "Update view", exact: true }).click();
   const savedUpdate = await updatedView;
