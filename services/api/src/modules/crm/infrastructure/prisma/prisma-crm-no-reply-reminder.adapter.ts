@@ -1,5 +1,5 @@
-import { Injectable } from "@nestjs/common";
-import { PrismaService, getPrismaClient } from "@corely/data";
+import { Inject, Injectable } from "@nestjs/common";
+import { EXT_KV_PORT, PrismaService, getPrismaClient, type ExtKvPort } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import type { CrmWorkspaceScope } from "../../application/ports/crm-audience.port";
 import type {
@@ -10,7 +10,10 @@ import type {
 
 @Injectable()
 export class PrismaCrmNoReplyReminderAdapter implements CrmNoReplyReminderPort {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(EXT_KV_PORT) private readonly kv: ExtKvPort
+  ) {}
 
   async lock(tenantId: string, tx: TransactionContext) {
     await getPrismaClient(this.prisma, tx).$queryRaw`
@@ -31,6 +34,39 @@ export class PrismaCrmNoReplyReminderAdapter implements CrmNoReplyReminderPort {
       create: reminder,
       update: state,
     });
+  }
+
+  private scanScope({ tenantId, workspaceId }: CrmWorkspaceScope) {
+    return { tenantId, moduleId: "crm", scope: JSON.stringify(["no-reply-scan:v1", workspaceId]) };
+  }
+
+  async preserveCompletedScan(reminder: CrmNoReplyReminder, tx: TransactionContext) {
+    const activity = await getPrismaClient(this.prisma, tx).activity.findFirst({
+      where: {
+        id: reminder.activityId,
+        leadId: reminder.leadId,
+        tenantId: reminder.tenantId,
+        outreachWorkspaceId: reminder.workspaceId,
+        direction: "OUTBOUND",
+        providerKey: "crm-mail-outreach",
+        metadata: { path: ["crmOutreachMessageId"], equals: reminder.messageId },
+      },
+      select: { id: true },
+    });
+    if (activity) {
+      await this.kv.set(
+        { ...this.scanScope(reminder), key: activity.id, value: reminder.recipient },
+        tx
+      );
+    }
+  }
+
+  async completedScanRecipients(scope: CrmWorkspaceScope, activityIds: string[]) {
+    if (!activityIds.length) return new Map<string, string>();
+    const rows = await this.kv.list({ ...this.scanScope(scope), keys: activityIds });
+    return new Map(
+      rows.flatMap(({ key, value }) => (typeof value === "string" ? [[key, value] as const] : []))
+    );
   }
 
   async cancelPending(

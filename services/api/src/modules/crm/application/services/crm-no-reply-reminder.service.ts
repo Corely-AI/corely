@@ -140,6 +140,9 @@ export class CrmNoReplyReminderService {
     if (!(await this.eligible(reminder, tx))) {
       return;
     }
+    if (current?.status === "SENT") {
+      await this.reminders.preserveCompletedScan(current, tx);
+    }
     await this.reminders.save(reminder, tx);
     await this.enqueue(
       scope.tenantId,
@@ -254,6 +257,9 @@ export class CrmNoReplyReminderService {
           },
           tx
         );
+        if (refresh.scanCompleted) {
+          await this.reminders.preserveCompletedScan(current, tx);
+        }
         await this.reminders.save({ ...current, status: "SENT" }, tx);
         return null;
       }

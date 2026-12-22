@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ExternalServiceError } from "@corely/kernel";
+import { LEAD_BOARD_SIGNALS_PORT, type LeadBoardSignalsPort } from "../../crm";
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
 import { CrmMailDeliveryReceiptSchema, CrmMailboxPolicyViewSchema } from "@corely/contracts";
 import {
@@ -20,7 +21,7 @@ import {
   type MailDeliveryReceiptPort,
 } from "../application/ports/mail-delivery-receipt.port";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
-import { createMailboxFixture } from "./mail-test-helpers";
+import { addMailboxFixture, createMailboxFixture } from "./mail-test-helpers";
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 describe("CRM durable approved mail delivery (PostgreSQL)", () => {
   let t: ImportTestContext;
@@ -43,6 +44,33 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       .post("/crm/mailboxes/" + owner.mailboxId + "/" + action)
       .set(owner.auth)
       .send(body);
+  async function setReadPolicy(
+    owner: Owner,
+    idempotencyKey: string,
+    readerUserIds: string[],
+    syncSince: string | null = null
+  ) {
+    const path = "/crm/mailboxes/" + owner.mailboxId + "/policy";
+    const policy = CrmMailboxPolicyViewSchema.parse(
+      (await t.api.get(path).set(owner.auth).expect(200)).body
+    );
+    await t.api
+      .put(path)
+      .set(owner.auth)
+      .send({
+        expectedVersion: policy.version,
+        connectionVersion: policy.connectionVersion,
+        confirmed: true,
+        idempotencyKey,
+        enabled: true,
+        readerUserIds,
+        senderUserIds: [owner.userId],
+        blockedRecipients: [],
+        allowRecordSharing: false,
+        syncSince,
+      })
+      .expect(200);
+  }
   const ports = <T>(token: string) => [...new Set(t.module.get<T>(token, { each: true }))];
   function sender(implementation: EmailSendPort["send"]) {
     return ports<EmailSendPort>(CRM_EMAIL_SEND_PORT).map((port) =>
@@ -112,6 +140,59 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
         expect((await t.api.get(leadPath).set(owner.auth).expect(200)).body.status).toBe(
           "CONTACTED"
         );
+        const signalsPath = "/crm/mailboxes/lead-board-signals";
+        const unconfirmed = await t.api.get(signalsPath).set(owner.auth).expect(200);
+        expect(unconfirmed.body.outreach).toEqual([
+          expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+        ]);
+        if (kind === "google_gmail") {
+          const second = await t.api
+            .post("/crm/leads")
+            .set(owner.auth)
+            .send({ title: "Another inquiry", email, personId: party.id })
+            .expect(201);
+          await post(owner, "review", {
+            ...payload("unsent-draft"),
+            target: { type: "lead", id: second.body.lead.id },
+          }).expect(201);
+        }
+        if (kind === "google_gmail" || kind === "resend") {
+          await t.db.client.crmNoReplyReminder.create({
+            data: {
+              tenantId: owner.tenantId,
+              workspaceId: owner.workspaceId,
+              leadId: lead,
+              messageId: first.body.message.id,
+              activityId: timeline.body.items[0].id,
+              sentAt: new Date(first.body.message.sentAt),
+              dueAt: new Date(),
+              recipient: email,
+              partyId: party.id,
+              ownerUserId: owner.userId,
+              status: "SENT",
+            },
+          });
+          const confirmed = await t.api.get(signalsPath).set(owner.auth).expect(200);
+          expect(confirmed.body.outreach).toEqual([
+            expect.objectContaining({
+              leadId: lead,
+              kind: "contact",
+              awaitingReply: kind === "google_gmail",
+            }),
+          ]);
+        }
+        if (kind === "google_gmail") {
+          await setReadPolicy(
+            owner,
+            "narrow-history",
+            [owner.userId],
+            new Date(Date.parse(view.body.sentAt) + 1).toISOString()
+          );
+          const narrowed = await t.api.get(signalsPath).set(owner.auth).expect(200);
+          expect(narrowed.body.outreach).toEqual([
+            expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+          ]);
+        }
         if (kind === "resend") {
           const events = t.module.get(MailAudienceEventsService);
           const data = {
@@ -213,6 +294,30 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
               "CONNECTED"
             );
             expect((await t.api.get(path).set(owner.auth).expect(200)).body.items).toHaveLength(2);
+            if (kind === "google_gmail") {
+              sync.mockResolvedValue({
+                messages: [
+                  {
+                    ...reply,
+                    externalId: "delayed-human-reply",
+                    internetMessageId: "<delayed-human-reply@example.test>",
+                    receivedAt: new Date(Date.parse(receivedAt) - 500).toISOString(),
+                    replyKind: "human",
+                  },
+                ],
+              });
+              await post(owner, "sync", {}).expect(201);
+              expect((await t.api.get(path).set(owner.auth).expect(200)).body.items).toHaveLength(
+                3
+              );
+              const summary = await t.api.get(signalsPath).set(owner.auth).expect(200);
+              expect(summary.body.outreach).toEqual(
+                expect.arrayContaining([
+                  { leadId: lead, kind: "reply", at: receivedAt },
+                  expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+                ])
+              );
+            }
           } finally {
             sync.mockRestore();
           }
@@ -260,28 +365,24 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
         const otherWorkspace = { ...owner.auth, "X-Workspace-Id": workspace.id };
         expect((await t.api.get(path).set(otherWorkspace).expect(200)).body.items).toHaveLength(0);
         await t.api.get(viewPath).set(otherWorkspace).expect(404);
-
-        const policyPath = "/crm/mailboxes/" + owner.mailboxId + "/policy";
-        const policy = CrmMailboxPolicyViewSchema.parse(
-          (await t.api.get(policyPath).set(owner.auth).expect(200)).body
+        const summaryPath = "/crm/mailboxes/lead-board-signals";
+        const summary = await t.api.get(summaryPath).set(owner.auth).expect(200);
+        expect(summary.body.outreach).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ leadId: lead, kind: "reply" }),
+            expect.objectContaining({ leadId: lead, kind: "contact", awaitingReply: false }),
+          ])
         );
-        await t.api
-          .put(policyPath)
-          .set(owner.auth)
-          .send({
-            expectedVersion: policy.version,
-            connectionVersion: policy.connectionVersion,
-            confirmed: true,
-            idempotencyKey: "revoke-outreach-read",
-            enabled: true,
-            readerUserIds: [],
-            senderUserIds: [owner.userId],
-            blockedRecipients: [],
-            allowRecordSharing: false,
-            syncSince: null,
-          })
-          .expect(200);
+        expect(
+          (await t.api.get(summaryPath).set(otherWorkspace).expect(200)).body.outreach
+        ).toEqual([]);
+
+        await setReadPolicy(owner, "revoke-outreach-read", []);
         await t.api.get(viewPath).set(owner.auth).expect(403);
+        expect((await t.api.get(summaryPath).set(owner.auth).expect(200)).body.outreach).toEqual(
+          []
+        );
+
         const restricted = await t.api.get(path).set(owner.auth).expect(200);
         expect(restricted.body.items.length).toBeGreaterThan(0);
         expect(JSON.stringify(restricted.body)).not.toContain("private-");
@@ -290,6 +391,108 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       }
     }
   );
+
+  it("selects the latest readable outreach and reply when the same lead spans mailboxes", async () => {
+    const owner = await createMailboxFixture(t, "board-mixed-mailboxes", "google_gmail");
+    const restricted = await addMailboxFixture(
+      t,
+      owner,
+      "google_gmail",
+      "restricted@example.test",
+      false
+    );
+    const email = "inquiry@example.test";
+    async function createLead(title: string) {
+      const result = await t.api
+        .post("/crm/leads")
+        .set(owner.auth)
+        .send({ title, email })
+        .expect(201);
+      return result.body.lead.id as string;
+    }
+    const answered = await createLead("Answered inquiry");
+    const waiting = await createLead("Waiting inquiry");
+    async function activity(
+      leadId: string,
+      mailboxId: string,
+      at: string,
+      direction: "INBOUND" | "OUTBOUND",
+      communicationStatus: "LOGGED" | "SENT" | "FAILED" = direction === "INBOUND"
+        ? "LOGGED"
+        : "SENT"
+    ) {
+      const messageId = [leadId, mailboxId, at].join(":");
+      return t.db.client.activity.create({
+        data: {
+          tenantId: owner.tenantId,
+          outreachWorkspaceId: owner.workspaceId,
+          leadId,
+          type: "COMMUNICATION",
+          subject: "Synthetic board outreach",
+          channelKey: "email",
+          recordSource: "INTEGRATION",
+          providerKey: "crm-mail-outreach",
+          externalMessageId: messageId,
+          direction,
+          communicationStatus,
+          activityDate: new Date(at),
+          metadata: {
+            crmOutreachWorkspaceId: owner.workspaceId,
+            crmOutreachMailboxId: mailboxId,
+            crmOutreachMessageId: messageId,
+          },
+        },
+      });
+    }
+    const sentAt = "2026-01-03T08:00:00.000Z";
+    const replyAt = "2026-01-04T08:00:00.000Z";
+    for (const leadId of [answered, waiting]) {
+      const sent = await activity(leadId, owner.mailboxId, sentAt, "OUTBOUND");
+      await t.db.client.crmNoReplyReminder.create({
+        data: {
+          tenantId: owner.tenantId,
+          workspaceId: owner.workspaceId,
+          leadId,
+          messageId: sent.externalMessageId!,
+          activityId: sent.id,
+          recipient: email,
+          ownerUserId: owner.userId,
+          sentAt: new Date(sentAt),
+          dueAt: new Date("2026-01-03T12:00:00.000Z"),
+          status: "SENT",
+        },
+      });
+    }
+    await activity(answered, restricted.mailboxId, "2026-01-02T08:00:00Z", "OUTBOUND");
+    await activity(answered, owner.mailboxId, replyAt, "INBOUND");
+    await activity(answered, restricted.mailboxId, "2026-01-05T08:00:00Z", "INBOUND");
+    await activity(waiting, restricted.mailboxId, "2026-01-05T08:00:00Z", "OUTBOUND", "FAILED");
+
+    const expected = [
+      { leadId: answered, kind: "contact", at: sentAt, awaitingReply: false },
+      { leadId: answered, kind: "reply", at: replyAt },
+      { leadId: waiting, kind: "contact", at: sentAt, awaitingReply: true },
+    ];
+    const path = "/crm/mailboxes/lead-board-signals";
+    const response = await t.api.get(path).set(owner.auth).expect(200);
+    expect(response.body.outreach).toHaveLength(expected.length);
+    expect(response.body.outreach).toEqual(expect.arrayContaining(expected));
+
+    const signals = t.module.get<LeadBoardSignalsPort>(LEAD_BOARD_SIGNALS_PORT);
+    const readOutreach = signals.outreach.bind(signals);
+    const spy = vi.spyOn(signals, "outreach").mockImplementationOnce(async (...args) => {
+      const rows = await readOutreach(...args);
+      await setReadPolicy(owner, "revoke-during-summary", []);
+      return rows;
+    });
+    try {
+      await t.api.get(path).set(owner.auth).expect(403);
+      expect(spy).toHaveBeenCalledOnce();
+      expect((await t.api.get(path).set(owner.auth).expect(200)).body.outreach).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   it("links only the selected recipient and preserves a manually advanced lead", async () => {
     const owner = await createMailboxFixture(t, "outreach-recipient-choice");

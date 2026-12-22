@@ -131,7 +131,7 @@ export class MailboxPolicyService {
     mailboxId: string,
     capability: Capability,
     tx?: TransactionContext
-  ): Promise<CrmMailboxPolicy & { connectionFingerprint?: string }> {
+  ): Promise<CrmMailboxPolicy & { connectionFingerprint?: string; providerKind: string }> {
     const actor = await this.access.assert(
       ctx,
       [
@@ -154,7 +154,11 @@ export class MailboxPolicyService {
     if (policy.credentialBinding !== connection.binding) {
       throw new ForbiddenError("The connection changed; review mailbox access again");
     }
-    return { ...this.publicPolicy(policy), connectionFingerprint: connection.fingerprint };
+    return {
+      ...this.publicPolicy(policy),
+      connectionFingerprint: connection.fingerprint,
+      providerKind: mailbox.providerKind,
+    };
   }
   async set(ctx: UseCaseContext, mailboxId: string, raw: SetCrmMailboxPolicy) {
     const input = SetCrmMailboxPolicySchema.parse(raw);

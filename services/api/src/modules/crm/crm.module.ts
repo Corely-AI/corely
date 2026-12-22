@@ -24,6 +24,8 @@ import { CRM_IMPORT_PROVIDERS } from "./crm-import.providers";
 import { CrmImportService } from "./application/services/crm-import.service";
 import { CrmImportRunnerService } from "./application/services/crm-import-runner.service";
 import { CustomizationModule } from "../customization/customization.module";
+import { LEAD_BOARD_SIGNALS_PORT } from "./application/ports/lead-board-signals.port";
+import { PrismaLeadBoardSignalsAdapter } from "./infrastructure/prisma/prisma-lead-board-signals.adapter";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { DocumentsModule } from "../documents";
@@ -66,6 +68,7 @@ import {
   ],
   controllers: CRM_HTTP_CONTROLLERS,
   providers: [
+    { provide: LEAD_BOARD_SIGNALS_PORT, useClass: PrismaLeadBoardSignalsAdapter },
     CrmNoReplyReminderService,
     PrismaCrmNoReplyReminderAdapter,
     { provide: CRM_NO_REPLY_REMINDER_PORT, useExisting: PrismaCrmNoReplyReminderAdapter },
@@ -99,6 +102,7 @@ import {
     CRM_APPLICATION_PROVIDER,
   ],
   exports: [
+    LEAD_BOARD_SIGNALS_PORT,
     CrmNoReplyReminderService,
     CrmMailboxOutreachService,
     CrmAudienceService,

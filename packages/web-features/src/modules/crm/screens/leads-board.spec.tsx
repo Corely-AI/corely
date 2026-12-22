@@ -1,24 +1,31 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeadDto } from "@corely/contracts";
 import LeadsPage from "./LeadsPage";
+import { followUpState, LeadBoardFollowUps } from "../components/lead-board-follow-ups";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   update: vi.fn(),
+  signals: vi.fn(),
   manage: true,
+  activityRead: false,
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 vi.mock("@corely/web-shared/shared/i18n/ui-copy", () => ({
   useUiCopy: () => (key: string) => key,
 }));
 vi.mock("@corely/web-shared/lib/crm-api", () => ({
-  crmApi: { listLeads: mocks.list, updateLeadStatus: mocks.update },
+  crmApi: {
+    listLeads: mocks.list,
+    updateLeadStatus: mocks.update,
+    getLeadBoardSignals: mocks.signals,
+  },
 }));
 vi.mock("@corely/web-shared/shared/lib/permissions", () => ({
   hasPermission: (permissions: string[] | undefined, permission: string) =>
@@ -29,7 +36,11 @@ vi.mock("../hooks/use-crm-favorites", () => ({
     key: (...parts: unknown[]) => ["test-workspace", ...parts],
     permissions: {
       data: {
-        permissions: mocks.manage ? ["crm.deals.read", "crm.deals.manage"] : ["crm.deals.read"],
+        permissions: [
+          "crm.deals.read",
+          ...(mocks.manage ? ["crm.deals.manage"] : []),
+          ...(mocks.activityRead ? ["crm.activities.read", "crm.mail.read"] : []),
+        ],
       },
     },
   }),
@@ -121,6 +132,7 @@ describe("Leads board", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.manage = true;
+    mocks.activityRead = false;
     const records = [
       lead("a", "Website enquiry", "NEW"),
       lead("b", "Renewal enquiry", "CONTACTED"),
@@ -136,7 +148,7 @@ describe("Leads board", () => {
     expect(column("NEW").getByText("Website enquiry")).toBeInTheDocument();
     expect(column("CONTACTED").getByText("Renewal enquiry")).toBeInTheDocument();
     expect(screen.queryByText("Existing conversion")).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "ui.crm-lead-board.showClosed" }));
     expect(column("DISQUALIFIED").getByText("Closed enquiry")).toBeInTheDocument();
     expect(column("CONVERTED").getByText("Existing conversion")).toBeInTheDocument();
     expect(column("CONVERTED").queryByRole("combobox")).toBeNull();
@@ -145,6 +157,32 @@ describe("Leads board", () => {
     expect(screen.getByText("?view=list&closed=1")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Browser back"));
     expect(column("CONVERTED").getByText("Existing conversion")).toBeInTheDocument();
+  });
+
+  it("combines owner and awaiting-reply filters across board columns", async () => {
+    mocks.activityRead = true;
+    const at = "2026-12-01T10:00:00Z";
+    mocks.list.mockResolvedValue([
+      { ...lead("a", "Website enquiry", "NEW"), ownerUserId: "owner-a" },
+      { ...lead("b", "Unconfirmed enquiry", "NEW"), ownerUserId: "owner-a" },
+      { ...lead("c", "Renewal enquiry", "CONTACTED"), ownerUserId: "owner-c" },
+    ]);
+    mocks.signals.mockResolvedValue({
+      canReadFollowUps: true,
+      followUps: [],
+      outreach: [
+        { leadId: "a", kind: "contact", at, awaitingReply: true },
+        { leadId: "b", kind: "contact", at, awaitingReply: false },
+        { leadId: "c", kind: "contact", at, awaitingReply: true },
+      ],
+    });
+    renderPage("/crm/leads?view=board&owner=owner-a&waiting=1");
+    expect(await screen.findByText("Website enquiry")).toBeInTheDocument();
+    expect(column("NEW").getAllByRole("link")).toHaveLength(1);
+    expect(column("CONTACTED").queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "ui.crm-lead-board.clear" }));
+    expect(column("NEW").getAllByRole("link")).toHaveLength(2);
+    expect(column("CONTACTED").getByRole("link")).toHaveTextContent("Renewal enquiry");
   });
 
   it("moves only the selected inquiry, and sends the expected current status", async () => {
@@ -207,4 +245,50 @@ describe("Leads board", () => {
     expect(within(card).queryByRole("combobox")).toBeNull();
     expect(within(card).queryByRole("button")).toBeNull();
   });
+});
+
+it("moves a lead into Overdue when its deadline passes with unchanged signals", () => {
+  vi.useFakeTimers();
+  const start = new Date(2026, 11, 22, 12, 0);
+  vi.setSystemTime(start);
+  const board = render(
+    <MemoryRouter>
+      <LeadBoardFollowUps
+        leads={[lead("a", "Website enquiry", "NEW")]}
+        signals={{
+          canReadFollowUps: true,
+          followUps: [{ leadId: "a", dueAt: new Date(start.getTime() + 1000).toISOString() }],
+          outreach: [],
+        }}
+        signalsState="ready"
+        canReadMail
+        retrySignals={vi.fn()}
+        ownerNames={new Map()}
+        params={new URLSearchParams("overdue=1")}
+        updateFilters={vi.fn()}
+        showClosed={false}
+        canMove={false}
+        onMove={vi.fn()}
+        search=""
+      />
+    </MemoryRouter>
+  );
+  try {
+    expect(column("NEW").queryByRole("link")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1001);
+    });
+    expect(column("NEW").getByRole("link")).toHaveTextContent("Website enquiry");
+  } finally {
+    board.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it("distinguishes overdue, today and tomorrow using the viewer's local day", () => {
+  const now = new Date(2026, 11, 22, 23, 45);
+  expect(followUpState(new Date(2026, 11, 22, 23, 30).toISOString(), now)).toBe("overdue");
+  expect(followUpState(new Date(2026, 11, 22, 23, 59).toISOString(), now)).toBe("today");
+  expect(followUpState(new Date(2026, 11, 23, 0, 0).toISOString(), now)).toBe("scheduled");
+  expect(followUpState(null, now)).toBe("unscheduled");
 });

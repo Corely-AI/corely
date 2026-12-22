@@ -47,6 +47,7 @@ import type {
   ListChannelsOutput,
 } from "@corely/contracts";
 import type { UpdateLeadStatus } from "@corely/contracts";
+import { LeadBoardSignalsSchema } from "@corely/contracts";
 import { PipelineConfigSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { unwrapActivityResponse } from "./crm-api.utils";
@@ -218,6 +219,12 @@ export const crmApi = {
   async createLead(input: CreateLeadInput): Promise<LeadDto> {
     const response = await apiClient.post<CreateLeadOutput>("/crm/leads", input);
     return response.lead;
+  },
+
+  async getLeadBoardSignals() {
+    return LeadBoardSignalsSchema.parse(
+      await apiClient.get<unknown>("/crm/mailboxes/lead-board-signals")
+    );
   },
 
   async listLeads(params?: { status?: string }): Promise<LeadDto[]> {

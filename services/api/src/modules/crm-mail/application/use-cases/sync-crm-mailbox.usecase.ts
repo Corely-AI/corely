@@ -81,7 +81,7 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
         throw new NotFoundError("The outreach mailbox is unavailable");
       }
       if (mailbox.providerKind === "resend") {
-        return { status: "complete" };
+        return { status: "complete", scanCompleted: false };
       }
 
       const ctx = { tenantId, workspaceId, userId: ownerUserId };
@@ -101,7 +101,7 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
         const startedAt = cursor && progress ? progress.startedAt : attemptStartedAt;
         if (!sync.hasMore) {
           if (!resumed) {
-            return { status: "complete" };
+            return { status: "complete", scanCompleted: true };
           }
           // A saved provider token can represent the earlier inbox view. Check messages
           // that arrived while the historical scan was in progress before notifying.

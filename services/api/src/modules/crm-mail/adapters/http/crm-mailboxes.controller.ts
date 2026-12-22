@@ -11,6 +11,7 @@ import {
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { CliSessionGuard } from "../../../identity";
 import {
+  hasAuthorizedPermission,
   RbacGuard,
   RequirePermission,
   RequireAnyPermission,
@@ -18,6 +19,7 @@ import {
 import { AllowSurfaces } from "@/shared/surface";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
+import { LeadBoardSignalsService } from "../../application/services/lead-board-signals.service";
 import { MailboxSharingService } from "../../application/services/mailbox-sharing.service";
 import { MailboxQueriesService } from "../../application/services/mailbox-queries.service";
 import { MailDeliveryService } from "../../application/services/mail-delivery.service";
@@ -34,6 +36,7 @@ export class CrmMailboxesController {
     private readonly app: CrmMailApplication,
     private readonly policies: MailboxPolicyService,
     private readonly deliveries: MailDeliveryService,
+    private readonly leadBoard: LeadBoardSignalsService,
     private readonly queries: MailboxQueriesService,
     private readonly sharing: MailboxSharingService
   ) {}
@@ -46,6 +49,16 @@ export class CrmMailboxesController {
   @RequireAnyPermission("crm.mail.read", "crm.mail.send")
   accessible(@Req() req: Request) {
     return this.queries.list(buildUseCaseContext(req));
+  }
+  @Get("lead-board-signals")
+  @RequirePermission("crm.deals.read")
+  signals(@Req() req: Request) {
+    return this.leadBoard.read(
+      buildUseCaseContext(req),
+      hasAuthorizedPermission(req, "crm.activities.read"),
+      hasAuthorizedPermission(req, "crm.mail.read"),
+      hasAuthorizedPermission(req, "party.customers.read")
+    );
   }
   @Get("outreach/:activityId")
   @RequirePermission("crm.mail.read", "crm.activities.read")

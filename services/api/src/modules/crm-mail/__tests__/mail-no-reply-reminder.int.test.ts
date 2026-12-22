@@ -25,7 +25,7 @@ import {
 import { MailAudienceEventsService } from "../application/services/mail-audience-events.service";
 import { UnsubscribeLinkService } from "../application/services/unsubscribe-link.service";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
-import { createMailboxFixture } from "./mail-test-helpers";
+import { addMailboxFixture, createMailboxFixture } from "./mail-test-helpers";
 
 vi.hoisted(() => {
   // EnvModule validates before the test module is created.
@@ -606,6 +606,33 @@ describe("CRM no-reply reminders", () => {
       },
     });
     expect(send).toHaveBeenCalledTimes(2);
+
+    const signals = "/crm/mailboxes/lead-board-signals";
+    const scannedContact = {
+      leadId: lead.id,
+      kind: "contact",
+      at: current!.sentAt.toISOString(),
+      awaitingReply: true,
+    };
+    expect((await t.api.get(signals).set(owner.auth).expect(200)).body.outreach).toEqual([
+      scannedContact,
+    ]);
+
+    const hidden = await addMailboxFixture(t, owner, "resend", "private@example.test", false);
+    clock.mockReturnValue(new Date(current!.dueAt.getTime() + 1000));
+    send.mockResolvedValueOnce({ providerMessageId: "hidden-reminder-replacement" });
+    await t.api
+      .post("/crm/mailboxes/" + hidden.mailboxId + "/send")
+      .set(owner.auth)
+      .send({ ...data, idempotencyKey: "replace-completed" })
+      .expect(201);
+
+    const replacement = await x.reminder();
+    expect(replacement?.messageId).not.toBe(current?.messageId);
+    expect(replacement?.status).toBe("PENDING");
+    expect((await t.api.get(signals).set(owner.auth).expect(200)).body.outreach).toEqual([
+      scannedContact,
+    ]);
   });
 
   it.each(["google_gmail", "microsoft_graph_mail"] as const)(

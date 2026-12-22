@@ -10,7 +10,7 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   testData,
   hostAdminData,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const hostLogin = await request.post(`${apiUrl}/auth/login`, {
     data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
   });
@@ -46,6 +46,17 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   }
   const renewal = await createLead("Renewal inquiry", "Canal Books");
   const website = await createLead("Website inquiry", "Canal Books");
+  const taskResponse = await request.post(`${apiUrl}/crm/activities`, {
+    headers,
+    data: {
+      type: "TASK",
+      leadId: renewal.id,
+      subject: "Call about the renewal",
+      dueAt: "2020-01-01T10:00:00Z",
+    },
+  });
+  expect(taskResponse.ok()).toBe(true);
+  const task = (await taskResponse.json()) as { id: string };
   const closed = await createLead("Closed inquiry", "Harbor Studio");
   const closing = await request.post(`${apiUrl}/crm/leads/${closed.id}/status`, {
     headers,
@@ -56,10 +67,71 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/crm/leads");
   await expect(page.getByTestId("crm-leads-list")).toBeVisible({ timeout: 20000 });
+  let releaseSignals = () => {};
+  const signalsGate = new Promise<void>((resolve) => {
+    releaseSignals = resolve;
+  });
+  const signalsPath = "**/crm/mailboxes/lead-board-signals";
+  await page.route(signalsPath, async (route) => {
+    await signalsGate;
+    await route.fulfill({ status: 503, json: { title: "Synthetic summary outage" } });
+  });
   await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(page).toHaveURL(/view=board/);
   const column = (status: LeadDto["status"]) => page.getByTestId(`crm-lead-board-column-${status}`);
   const card = (lead: LeadDto) => page.getByTestId(`crm-lead-board-card-${lead.id}`);
+  await page.getByRole("checkbox", { name: "Overdue", exact: true }).click();
+  await page.getByRole("combobox", { name: "Source", exact: true }).selectOption("MANUAL");
+  await expect(page).toHaveURL(/overdue=1/);
+  await expect(page).toHaveURL(/source=MANUAL/);
+  const paused = page.getByText(
+    "Some selected filters are paused while their data is unavailable."
+  );
+  await expect(paused).toBeVisible();
+  await expect(column("NEW").getByRole("link")).toHaveCount(10);
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-loading.png"),
+    animations: "disabled",
+  });
+  releaseSignals();
+  await expect(page.getByText("Follow-up and reply data could not be loaded.")).toBeVisible({
+    timeout: 20000,
+  });
+  await expect(column("NEW").getByRole("link")).toHaveCount(10);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-retry-phone.png"),
+    animations: "disabled",
+  });
+  await page.unroute(signalsPath);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(paused).toHaveCount(0);
+  await expect(card(renewal)).toContainText("Overdue");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(column("NEW").getByRole("link")).toHaveCount(1);
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-filtered.png"),
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("checkbox", { name: "Overdue", exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("lead-follow-ups-filtered-phone.png"),
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await card(renewal).getByRole("link").click();
+  await expect(page.getByTestId("crm-lead-detail-page")).toBeVisible({ timeout: 20000 });
+  const done = await request.post(`${apiUrl}/crm/activities/${task.id}/complete`, {
+    headers,
+    data: {},
+  });
+  expect(done.ok()).toBe(true);
+  await page.getByRole("link", { name: "Leads", exact: true }).last().click();
+  await expect(page).toHaveURL(/overdue=1/);
+  await expect(page).toHaveURL(/source=MANUAL/);
+  await expect(column("NEW").getByRole("link")).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(column("NEW").getByRole("link")).toHaveCount(10);
   await expect(card(closed)).toHaveCount(0);
   const showClosed = page.getByRole("checkbox", { name: "Show closed leads" });
@@ -119,6 +191,15 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await expect(column("CONTACTED").getByRole("link", { name: renewal.title! })).toBeVisible();
   await expect(page.getByRole("alert")).toContainText(/status changed/i);
 
+  const autoRefreshUpdate = await request.post(`${apiUrl}/crm/leads/${website.id}/status`, {
+    headers,
+    data: { expectedStatus: "CONNECTED", status: "QUALIFIED" },
+  });
+  expect(autoRefreshUpdate.ok()).toBe(true);
+  await expect(column("QUALIFIED").getByRole("link", { name: website.title! })).toBeVisible({
+    timeout: 40000,
+  });
+
   await card(website).getByRole("link").click();
   await expect(page.getByTestId("crm-lead-detail-page")).toBeVisible();
   await page.getByRole("link", { name: "Leads", exact: true }).last().click();
@@ -156,5 +237,19 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
     const job = (await response.json()) as CrmExportJob;
     expect(job.query).toMatchObject({ object: "LEADS", filter: { includeClosed } });
     await expect(page).toHaveURL(new RegExp(`/crm/exports/${job.id}$`));
+  }
+  for (const [locale, owner, overdue] of [
+    ["de", "Verantwortlich", "Überfällig"],
+    ["vi", "Người phụ trách", "Quá hạn"],
+  ]) {
+    await page.goto(`/crm/leads?view=board&lang=${locale}`);
+    await expect(page.getByRole("combobox", { name: owner, exact: true })).toBeVisible({
+      timeout: 30000,
+    });
+    const filter = page.getByRole("checkbox", { name: overdue, exact: true });
+    await filter.focus();
+    await page.keyboard.press("Space");
+    await expect(page).toHaveURL(/overdue=1/);
+    await expect(column("NEW").getByRole("link")).toHaveCount(0);
   }
 });
