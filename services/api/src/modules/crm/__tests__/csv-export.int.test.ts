@@ -132,6 +132,53 @@ describe("CSV export queries, private files and safe retries (PostgreSQL)", () =
       rowCount: 0,
     });
   });
+  it("keeps the active-lead filter across CSV pages and includes closed leads when requested", async () => {
+    const owner = await t.org("export-lead-board");
+    const activeCount = 101;
+    await t.db.client.lead.createMany({
+      data: [
+        ...Array.from({ length: activeCount }, (_, index) => ({
+          tenantId: owner.tenantId,
+          companyName: "Active inquiry " + index,
+          status: "NEW" as const,
+          createdAt: new Date("2026-01-02T00:00:00Z"),
+        })),
+        {
+          tenantId: owner.tenantId,
+          companyName: "Disqualified inquiry",
+          status: "DISQUALIFIED",
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+        },
+        {
+          tenantId: owner.tenantId,
+          companyName: "Converted inquiry",
+          status: "CONVERTED",
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+        },
+      ],
+    });
+
+    for (const includeClosed of [false, true]) {
+      const job = await t.createExport(
+        owner.auth,
+        { object: "LEADS", fields: ["companyName", "status"], filter: { includeClosed } },
+        "lead-board-" + includeClosed
+      );
+      await t.runExport(owner.tenantId, job.id);
+      expect(await t.getExport(owner.auth, job.id)).toMatchObject({
+        status: "COMPLETED",
+        rowCount: activeCount + (includeClosed ? 2 : 0),
+      });
+      const file = await t.api
+        .get("/crm/exports/" + job.id + "/download")
+        .set(owner.auth)
+        .expect(200);
+      expect(file.text.match(/Active inquiry /g)).toHaveLength(activeCount);
+      for (const inquiry of ["Disqualified inquiry", "Converted inquiry"]) {
+        expect(file.text.includes(inquiry)).toBe(includeClosed);
+      }
+    }
+  });
   it("rebuilds identical bytes after a record revision invalidates an existing artifact", async () => {
     const owner = await t.org("export-identical");
     const person = (

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { ConflictError, ValidationError, type TransactionContext } from "@corely/kernel";
-import { LeadStatusSchema } from "@corely/contracts";
+import { CLOSED_LEAD_STATUSES, LeadStatusSchema } from "@corely/contracts";
 import type { Lead, Prisma } from "@prisma/client";
 import { LeadAggregate, LeadStatus, LeadSource } from "../../domain/lead.aggregate";
 import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-repository.port";
@@ -194,12 +194,15 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     return {
       tenantId,
       ...(filters?.status ? { status: LeadStatusSchema.parse(filters.status) } : {}),
+      ...(filters?.includeClosed === false
+        ? { NOT: { status: { in: [...CLOSED_LEAD_STATUSES] } } }
+        : {}),
     };
   }
 
   async listPage(
     tenantId: string,
-    filters: Pick<ListLeadsFilters, "status">,
+    filters: Pick<ListLeadsFilters, "status" | "includeClosed">,
     pageSize: number,
     cursor?: string
   ) {

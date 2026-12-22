@@ -107,6 +107,7 @@ export const CrmIdentityExportFilterSchema = z
 export const CrmLeadExportFilterSchema = z
   .object({
     status: LeadStatusSchema.optional(),
+    includeClosed: z.boolean().optional(),
   })
   .strict();
 export const CrmExportQuerySchema = z.discriminatedUnion("object", [

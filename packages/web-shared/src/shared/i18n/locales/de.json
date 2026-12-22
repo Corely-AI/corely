@@ -8958,6 +8958,16 @@
       "convert-this-lead-to": "Wandeln Sie diesen Lead zunächst in einen Deal um und registrieren Sie dann den Deal in einer Sequenz.",
       "contact-info": "Kontaktinformationen"
     },
+    "crm-lead-board": {
+      "statusChanged": "Der Lead-Status wurde geändert. Prüfen Sie den aktuellen Status, bevor Sie den Lead erneut verschieben.",
+      "label": "Lead-Board",
+      "showClosed": "Geschlossene Leads anzeigen",
+      "empty": "Keine Leads mit diesem Status",
+      "move": "Status ändern",
+      "drag": "{{title}} ziehen",
+      "dragHelp": "Ändern Sie den Status im Menü oder drücken Sie die Leertaste, eine Pfeiltaste und erneut die Leertaste. Drücken Sie Escape zum Abbrechen.",
+      "moved": "Lead wurde nach {{status}} verschoben."
+    },
     "crm-leadspage": {
       "leads": "Führt",
       "new-lead": "Neuer Lead",

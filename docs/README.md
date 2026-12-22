@@ -82,7 +82,7 @@ Design and implementation of the AI features.
 
 Backend specific documentation.
 
-- [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, bulk People actions, open lead links, sales history, conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
+- [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, bulk People actions, open lead links, lead board, sales history, conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
 - [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
 - [CRM CSV exports](./backend/crm-exports.md) — authorized bounded queries, private downloads, retries and retention.
 - [CRM export delivery](./tasks/623-crm-csv-export.md) — implementation checks and responsive brand evidence.
