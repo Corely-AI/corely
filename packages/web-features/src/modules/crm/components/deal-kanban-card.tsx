@@ -1,6 +1,7 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { dealRoute } from "../deal-navigation";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -29,6 +30,9 @@ const DealKanbanCardContent: FC<
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { i18n } = useTranslation();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const returnParams = new URLSearchParams(search);
+  returnParams.set("view", "board");
 
   const style = {
     transform: CSS.Transform.toString(drag?.transform ?? null),
@@ -57,7 +61,11 @@ const DealKanbanCardContent: FC<
         ${isDragging ? "shadow-xl ring-2 ring-primary/40 rotate-1" : ""}
       `}
       data-testid={isDragging ? "crm-deal-drag-overlay" : `crm-deal-kanban-card-${deal.id}`}
-      onClick={isDragging ? undefined : () => navigate(`/crm/deals/${deal.id}`)}
+      onClick={
+        isDragging
+          ? undefined
+          : () => navigate(dealRoute(`/crm/deals/${deal.id}`, returnParams, deal.pipelineId))
+      }
     >
       {/* Drag handle row */}
       <div className="flex items-start gap-2">

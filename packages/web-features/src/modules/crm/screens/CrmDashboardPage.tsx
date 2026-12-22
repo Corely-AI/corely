@@ -369,15 +369,20 @@ export default function CrmDashboardPage() {
   const stageNameById = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const stage of pipeline?.stages ?? []) {
-      map.set(stage.id, stage.name);
+      map.set(
+        stage.id,
+        pipeline?.usesDefaultStages && stage.id === "lead"
+          ? t("crm.deals.stages.discovery")
+          : stage.name
+      );
     }
     return map;
-  }, [pipeline]);
+  }, [pipeline, t]);
 
   const pipelineByStage = React.useMemo(() => {
-    const stageBuckets = (pipeline?.stages ?? []).map((stage) => ({
-      stageId: stage.id,
-      stageName: stage.name,
+    const stageBuckets = Array.from(stageNameById, ([stageId, stageName]) => ({
+      stageId,
+      stageName,
       count: 0,
       valueCents: 0,
     }));
@@ -392,7 +397,7 @@ export default function CrmDashboardPage() {
     }
 
     return stageBuckets;
-  }, [filteredDeals, pipeline]);
+  }, [filteredDeals, stageNameById]);
 
   const atRiskDeals = React.useMemo(() => {
     return filteredDeals
@@ -835,9 +840,9 @@ export default function CrmDashboardPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">{uiCopy("stage-all")}</SelectItem>
-                  {pipeline?.stages.map((stage) => (
-                    <SelectItem key={stage.id} value={stage.id}>
-                      {stage.name}
+                  {Array.from(stageNameById, ([stageId, stageName]) => (
+                    <SelectItem key={stageId} value={stageId}>
+                      {stageName}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -963,7 +968,11 @@ export default function CrmDashboardPage() {
               <div className={cn("flex items-center justify-between", dashboardInsetClass)}>
                 <p className="text-sm">{uiCopy("2-create-pipeline-stages")}</p>
                 <Button variant="outline" size="sm" asChild>
-                  <Link to="/crm/deals">{uiCopy("open-pipeline")}</Link>
+                  <Link
+                    to={`/crm/deals?${new URLSearchParams({ view: "board", pipeline: pipelineFilter })}`}
+                  >
+                    {uiCopy("open-pipeline")}
+                  </Link>
                 </Button>
               </div>
               <div className={cn("flex items-center justify-between", dashboardInsetClass)}>
@@ -1185,7 +1194,11 @@ export default function CrmDashboardPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Button variant="ghost" size="sm" asChild>
-                  <Link to="/crm/deals">{uiCopy("open-pipeline")}</Link>
+                  <Link
+                    to={`/crm/deals?${new URLSearchParams({ view: "board", pipeline: pipelineFilter })}`}
+                  >
+                    {uiCopy("open-pipeline")}
+                  </Link>
                 </Button>
                 <Button variant="outline" size="sm" asChild>
                   <Link to="/crm/deals/new">{uiCopy("create-deal")}</Link>
