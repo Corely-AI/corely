@@ -8969,6 +8969,16 @@
       "convert-this-lead-to": "Trước tiên, hãy chuyển đổi khách hàng tiềm năng này thành giao dịch, sau đó đăng ký giao dịch theo trình tự.",
       "contact-info": "Thông tin liên hệ"
     },
+    "crm-lead-board": {
+      "statusChanged": "Trạng thái khách hàng tiềm năng đã thay đổi. Hãy kiểm tra trạng thái hiện tại trước khi chuyển lại.",
+      "label": "Bảng khách hàng tiềm năng",
+      "showClosed": "Hiện khách hàng tiềm năng đã đóng",
+      "empty": "Không có khách hàng tiềm năng ở trạng thái này",
+      "move": "Chuyển trạng thái",
+      "drag": "Kéo {{title}}",
+      "dragHelp": "Dùng menu để chuyển trạng thái, hoặc nhấn phím cách, phím mũi tên rồi nhấn phím cách lần nữa. Nhấn Escape để hủy.",
+      "moved": "Đã chuyển khách hàng tiềm năng sang {{status}}."
+    },
     "crm-leadspage": {
       "leads": "Khách hàng tiềm năng",
       "new-lead": "Khách hàng tiềm năng mới",

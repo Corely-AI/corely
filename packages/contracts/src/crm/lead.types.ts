@@ -10,6 +10,10 @@ export const LeadStatusSchema = z.enum([
   "CONVERTED",
 ]);
 export type LeadStatus = z.infer<typeof LeadStatusSchema>;
+export const CLOSED_LEAD_STATUSES = [
+  "DISQUALIFIED",
+  "CONVERTED",
+] as const satisfies readonly LeadStatus[];
 
 export const UpdateLeadStatusSchema = z
   .object({

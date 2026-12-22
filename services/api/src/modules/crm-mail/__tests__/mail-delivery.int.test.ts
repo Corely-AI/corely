@@ -315,6 +315,12 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
         .expect(201)
     ).body.lead.id as string;
     const leadPath = "/crm/leads/" + lead;
+    const foreign = await t.org("foreign-lead-status");
+    await t.api
+      .post(leadPath + "/status")
+      .set(foreign.auth)
+      .send({ expectedStatus: "NEW", status: "QUALIFIED" })
+      .expect(404);
     await t.api
       .post(leadPath + "/status")
       .set(owner.auth)
