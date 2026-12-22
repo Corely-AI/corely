@@ -69,6 +69,7 @@ test("keeps Deal board outreach on the selected opportunity", async ({
   await page.locator(selectors.auth.loginSubmitButton).click();
   await page.waitForURL("**/dashboard");
   await page.goto("/crm/deals?view=board");
+  await expectUi(page.getByRole("region", { name: "Board view", exact: true })).toBeVisible();
 
   const card = page.getByTestId(`crm-deal-kanban-card-${renewalId}`);
   const call = card.getByRole("button", { name: "Log call", exact: true });
@@ -199,6 +200,28 @@ test("keeps Deal board outreach on the selected opportunity", async ({
     "Canal Books"
   );
   await expectUi(page.locator("#mail-to")).toHaveValue("buyer@example.test");
+  await page.locator("#mail-subject").fill("Partnership follow-up");
+  await page.locator("#mail-body").fill("Thanks for considering the partnership.");
+  const companyReview = page.waitForRequest((pending) =>
+    pending.url().endsWith("/board-mailbox/review")
+  );
+  await dialog.getByRole("button", { name: "Review email", exact: true }).click();
+  expect((await companyReview).postDataJSON()).toMatchObject({
+    target: { type: "deal", id: companyDealId },
+    recipientPartyId: partyId,
+    to: ["buyer@example.test"],
+  });
+  await expectUi(
+    page
+      .getByRole("dialog", { name: "Review email", exact: true })
+      .getByText("buyer@example.test", { exact: true })
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("deal-card-company-review-phone.png"),
+    animations: "disabled",
+  });
+  await page.keyboard.press("Escape");
+  await expectUi(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   expect(sendAttempts).toBe(0);
   await expectUi(page).toHaveURL(/\/crm\/deals\?view=board$/);
