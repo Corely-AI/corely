@@ -311,7 +311,7 @@ export function DealsBoardView({
       {appearanceScope && appearanceScope === settingsScope && (
         <DealBoardCardSettings
           available={availableFields}
-          fields={fields}
+          fields={appearance.fields}
           deal={deals[0]}
           cardContext={cardContext}
           onClose={() => setSettingsScope(undefined)}
