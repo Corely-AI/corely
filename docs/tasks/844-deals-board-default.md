@@ -17,7 +17,7 @@ The Deals route opens Board by default. Picking a view saves it within the curre
 | Web-features typecheck, API build and architecture check | Passed.                                                                                                                                                                                                                                  |
 | Signed-in Chromium E2E                                   | Passed fresh Board, explicit List and Board, keyboard/touch, remembered List, Dashboard entry, detail return, create navigation and browser back. Used a host Vite frontend with the current API build and a disposable Docker database. |
 
-The repository-wide locale checker reports missing translations outside the tested EN, DE and VI labels. All three Discovery labels were verified in Chromium.
+The Discovery label is present in all ten supported web catalogs. Chromium verified it on the board in English, German, Spanish and Vietnamese, and in the German dashboard filter and stage summary.
 
 ## UI/UX evidence
 
@@ -25,3 +25,4 @@ The repository-wide locale checker reports missing translations outside the test
 - [Phone, 390 × 844](./844-assets/deals-board-phone.png)
 - [Phone in German](./844-assets/deals-board-phone-de.png)
 - [Phone in Vietnamese](./844-assets/deals-board-phone-vi.png)
+- [German dashboard stage summary, 1440 × 900](./844-assets/deals-dashboard-discovery-de.png)
