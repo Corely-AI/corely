@@ -435,7 +435,7 @@ export function DealsBoardView({
           <DealBoardOwnerColumns
             deals={deals}
             stages={boardStages}
-            totals={board.ownerTotals.data}
+            totals={board.ownerTotals.isSuccess ? board.ownerTotals.data : undefined}
             cardContext={cardContext}
             fields={fields}
             renderActions={renderActions}
