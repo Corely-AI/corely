@@ -15,7 +15,11 @@ import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspa
 
 type BoardPage = { deals: DealDto[]; nextCursor?: string };
 
-export function useDealBoard(pipelineId: string, filters: DealTableFilters = {}) {
+export function useDealBoard(
+  pipelineId: string,
+  filters: DealTableFilters = {},
+  groupBy: "stage" | "owner" = "stage"
+) {
   const { activeWorkspaceId } = useWorkspace();
   const client = useQueryClient();
   const { t } = useTranslation();
@@ -42,6 +46,13 @@ export function useDealBoard(pipelineId: string, filters: DealTableFilters = {})
   const totals = useQuery({
     queryKey: totalsKey,
     queryFn: () => crmApi.getBoardTotals(pipelineId, filters),
+    enabled: groupBy === "stage",
+    meta: { persist: false },
+  });
+  const ownerTotals = useQuery({
+    queryKey: [...totalsKey, "owner"],
+    queryFn: () => crmApi.getBoardOwnerTotals(pipelineId, filters),
+    enabled: groupBy === "owner",
     meta: { persist: false },
   });
   const move = useMutation({
@@ -115,6 +126,7 @@ export function useDealBoard(pipelineId: string, filters: DealTableFilters = {})
   return {
     query,
     totals,
+    ownerTotals,
     move,
     isFiltered,
     deals: query.data?.pages.flatMap((page) => page.deals) ?? [],

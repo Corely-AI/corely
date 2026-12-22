@@ -4313,6 +4313,19 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "appearance": {
+        "groupBy": "Nhóm cơ hội theo",
+        "stage": "Theo giai đoạn",
+        "owner": "Theo người phụ trách",
+        "customize": "Tùy chỉnh thẻ",
+        "help": "Hiện, ẩn và sắp xếp các trường trên thẻ. Tên cơ hội luôn hiển thị.",
+        "moveUp": "Đưa {{field}} lên",
+        "moveDown": "Đưa {{field}} xuống",
+        "preview": "Xem trước thẻ",
+        "reset": "Khôi phục mặc định",
+        "moreCards": "Tải thêm cơ hội để xem thẻ trong nhóm này.",
+        "ownerReadOnly": "Có thể kéo thẻ trong chế độ theo giai đoạn."
+      },
       "card": {
         "customer": "Khách hàng",
         "owner": "Phụ trách",
