@@ -131,6 +131,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     data: { title: "Adjacent deal", partyId, pipelineId },
   });
   expect(nextDeal.ok()).toBe(true);
+  const { id: nextDealId } = (await nextDeal.json()) as { id: string };
   await page.reload();
   const cards = target.getByTestId(/^crm-deal-kanban-card-/);
   await expect(cards).toHaveCount(2);
@@ -253,6 +254,12 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     page.getByTestId("crm-board-column-lost").getByText("Canal Books agreement")
   ).toHaveCount(1);
   await expect(page.getByTestId("crm-board-stage-count-lost")).toHaveText("1");
+  const adjacent = page.getByTestId(`crm-deal-kanban-card-${nextDealId}`);
+  await adjacent.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark Won", exact: true }).click();
+  await wonDialog.getByRole("button", { name: "Mark Won", exact: true }).click();
+  await expect(page.getByTestId("crm-board-column-won").getByText("Adjacent deal")).toHaveCount(1);
+  await expect(page.getByTestId("crm-board-stage-count-won")).toHaveText("1");
   await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();
   await expect(page.getByText("Canal Books agreement")).toHaveCount(0);
