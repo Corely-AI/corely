@@ -33,6 +33,11 @@ export class DealBoardService {
     const totals = await this.deals.boardTotals(ctx.tenantId, pipelineId, filters);
     return Object.values(filters).some(Boolean) ? { ...totals, filtered: true as const } : totals;
   }
+  async ownerTotals(pipelineId: string, filters: DealTableFilters, ctx: UseCaseContext) {
+    await this.pipelines.getById(ctx.tenantId, pipelineId);
+    const totals = await this.deals.boardOwnerTotals(ctx.tenantId, pipelineId, filters);
+    return Object.values(filters).some(Boolean) ? { ...totals, filtered: true as const } : totals;
+  }
   async reorder(dealId: string, input: ReorderDeal, ctx: UseCaseContext) {
     const { idempotencyKey, ...fields } = input;
     return this.commands.runTransactional(

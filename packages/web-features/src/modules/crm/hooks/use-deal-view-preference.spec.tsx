@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveDealView, useDealViewPreference } from "./use-deal-view-preference";
+import { defaultDealBoardAppearance, useDealBoardAppearance } from "./use-deal-board-appearance";
 import { clearClientLocalData } from "@corely/web-shared/lib/clear-local-data";
 
 const scope = vi.hoisted(() => ({ userId: "rep-a", workspaceId: "workspace-a" }));
@@ -65,5 +66,34 @@ describe("Deal view preference", () => {
     expect(localStorage.getItem("corely:test-session-cache")).toBeNull();
     rerender();
     expect(result.current.view).toBe("list");
+  });
+  it("scopes card preferences by user, workspace and pipeline and ignores invalid fields", () => {
+    const { result, rerender, unmount } = renderHook(
+      ({ pipeline }) => useDealBoardAppearance(pipeline),
+      {
+        initialProps: { pipeline: "default" },
+      }
+    );
+    const preferred = { groupBy: "owner", fields: ["close", "amount"] } as const;
+    act(() => result.current.save({ ...preferred, fields: [...preferred.fields] }));
+    expect(result.current.appearance).toEqual(preferred);
+    rerender({ pipeline: "other" });
+    expect(result.current.appearance).toEqual(defaultDealBoardAppearance);
+    scope.workspaceId = "workspace-b";
+    rerender({ pipeline: "default" });
+    expect(result.current.appearance).toEqual(defaultDealBoardAppearance);
+    scope.workspaceId = "workspace-a";
+    scope.userId = "rep-b";
+    rerender({ pipeline: "default" });
+    expect(result.current.appearance).toEqual(defaultDealBoardAppearance);
+    scope.userId = "rep-a";
+    rerender({ pipeline: "default" });
+    expect(result.current.appearance).toEqual(preferred);
+    const key = result.current.scope!;
+    unmount();
+    localStorage.setItem(key, JSON.stringify({ groupBy: "owner", fields: ["retired", "amount"] }));
+    expect(renderHook(() => useDealBoardAppearance("default")).result.current.appearance).toEqual(
+      defaultDealBoardAppearance
+    );
   });
 });

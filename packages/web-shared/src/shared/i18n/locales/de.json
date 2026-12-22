@@ -4302,6 +4302,19 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "appearance": {
+        "groupBy": "Deals gruppieren",
+        "stage": "Nach Phase",
+        "owner": "Nach Verantwortlichen",
+        "customize": "Karten anpassen",
+        "help": "Blenden Sie Kartenfelder ein oder aus und ändern Sie ihre Reihenfolge. Der Deal-Titel bleibt sichtbar.",
+        "moveUp": "{{field}} nach oben verschieben",
+        "moveDown": "{{field}} nach unten verschieben",
+        "preview": "Kartenvorschau",
+        "reset": "Auf Standard zurücksetzen",
+        "moreCards": "Laden Sie weitere Deals, um Karten in dieser Gruppe zu sehen.",
+        "ownerReadOnly": "Ziehen ist in der Phasenansicht verfügbar."
+      },
       "card": {
         "customer": "Kunde",
         "owner": "Verantwortlich",

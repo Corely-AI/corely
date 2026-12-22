@@ -1,5 +1,5 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { useState, type FC, type ReactNode } from "react";
+import { Fragment, useState, type FC, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { dealRoute } from "../deal-navigation";
 import { useTranslation } from "react-i18next";
@@ -21,18 +21,26 @@ import {
 } from "@corely/ui";
 import { DealEditableCell } from "./deal-editable-cell";
 import type { DealBoardOutcome } from "./deal-board-outcome-dialog";
+import { dealBoardCardFields, type DealBoardCardField } from "../hooks/use-deal-board-appearance";
 
 interface DealKanbanCardProps {
   deal: DealDto;
   isDragging?: boolean;
   canMove?: boolean;
+  fields?: readonly DealBoardCardField[];
+  stageLabel?: string;
+  preview?: boolean;
   cardContext: ReturnType<typeof useDealBoardSignals>;
   actions?: ReactNode;
   onOutcome?: (deal: DealDto, outcome: DealBoardOutcome) => void;
 }
 
 export const DealKanbanCard: FC<DealKanbanCardProps> = (props) =>
-  props.isDragging ? <DealKanbanCardContent {...props} /> : <SortableDealKanbanCard {...props} />;
+  props.isDragging || props.preview || props.stageLabel !== undefined ? (
+    <DealKanbanCardContent {...props} />
+  ) : (
+    <SortableDealKanbanCard {...props} />
+  );
 
 function SortableDealKanbanCard(props: DealKanbanCardProps) {
   const drag = useSortable({ id: props.deal.id, disabled: !props.canMove });
@@ -41,7 +49,18 @@ function SortableDealKanbanCard(props: DealKanbanCardProps) {
 
 const DealKanbanCardContent: FC<
   DealKanbanCardProps & { drag?: ReturnType<typeof useSortable> }
-> = ({ drag, deal, cardContext, isDragging = false, canMove = false, actions, onOutcome }) => {
+> = ({
+  drag,
+  deal,
+  cardContext,
+  isDragging = false,
+  canMove = false,
+  fields = dealBoardCardFields,
+  stageLabel,
+  preview = false,
+  actions,
+  onOutcome,
+}) => {
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -85,17 +104,94 @@ const DealKanbanCardContent: FC<
       ? t("crm.deals.noAmount")
       : formatMoney(deal.amountCents, i18n.language, deal.currency);
 
+  const details: Record<DealBoardCardField, ReactNode> = {
+    customer: signal?.customerName && (
+      <div>
+        <dt className="sr-only">{t("crm.board.card.customer")}</dt>
+        <dd>{signal.customerName}</dd>
+      </div>
+    ),
+    owner: (
+      <div>
+        <dt className="inline">{t("crm.board.card.owner")} </dt>
+        <dd className="inline">
+          {deal.ownerUserId
+            ? (ownerNames.get(deal.ownerUserId) ?? t("crm.board.card.ownerUnavailable"))
+            : t("crm.board.card.unassigned")}
+        </dd>
+      </div>
+    ),
+    amount: !editing && (
+      <div>
+        <dt className="sr-only">{t("crm.board.card.amount")}</dt>
+        <dd>
+          {formattedAmount}
+          {deal.probability !== null && (
+            <> · {t("crm.deals.probability", { probability: deal.probability })}</>
+          )}
+        </dd>
+      </div>
+    ),
+    close: (
+      <div>
+        <dt className="inline">{t("crm.board.card.close")} </dt>
+        <dd className="inline">
+          {closeDate ? (
+            <time dateTime={deal.expectedCloseDate ?? undefined}>
+              {new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(closeDate)}
+            </time>
+          ) : (
+            "—"
+          )}
+          {closeDatePassed && (
+            <span className="block text-warning">{t("crm.board.card.closePassed")}</span>
+          )}
+        </dd>
+      </div>
+    ),
+    followUp: deal.status === "OPEN" && (
+      <div className="border-t border-border pt-1.5">
+        <dt>{t("crm.board.card.followUp")}</dt>
+        <dd>
+          {next ? (
+            <>
+              <span className="block">{next.subject}</span>
+              <span className={overdue ? "font-semibold text-warning" : "font-medium"}>
+                {t(`crm.board.card.${urgency}`)}
+              </span>
+              {" · "}
+              <time dateTime={next.dueAt}>{formatDateTime(next.dueAt, i18n.language)}</time>
+            </>
+          ) : pending.has(deal.id) ? (
+            t("common.loading")
+          ) : activity ? (
+            t("crm.board.card.unscheduled")
+          ) : (
+            t("crm.board.card.unavailable")
+          )}
+          {inactive && <span className="block">{t("crm.board.card.inactive")}</span>}
+        </dd>
+      </div>
+    ),
+  };
+
   return (
     <div
       ref={drag?.setNodeRef}
       aria-hidden={isDragging || undefined}
       style={style}
-      className={`group bg-card rounded-lg border border-border p-3 shadow-sm cursor-pointer select-none
-        hover:shadow-md hover:border-primary/30 transition-all duration-150
+      className={`group bg-card rounded-lg border border-border p-3 shadow-sm select-none
+        ${preview ? "" : "cursor-pointer hover:shadow-md hover:border-primary/30 transition-all duration-150"}
         ${isDragging ? "shadow-xl ring-2 ring-primary/40 rotate-1" : ""}
       `}
-      data-testid={isDragging ? "crm-deal-drag-overlay" : `crm-deal-kanban-card-${deal.id}`}
-      onClick={isDragging ? undefined : () => navigate(path)}
+      data-testid={
+        preview
+          ? undefined
+          : isDragging
+            ? "crm-deal-drag-overlay"
+            : `crm-deal-kanban-card-${deal.id}`
+      }
+      onClick={isDragging || preview ? undefined : () => navigate(path)}
     >
       {/* Drag handle row */}
       <div className="flex items-start gap-2">
@@ -114,7 +210,7 @@ const DealKanbanCardContent: FC<
         )}
         <div className="flex-1 min-w-0 space-y-1.5">
           {/* Title */}
-          {isDragging ? (
+          {isDragging || preview ? (
             <p className="font-medium text-sm leading-tight break-words">{deal.title}</p>
           ) : (
             <Link
@@ -128,75 +224,19 @@ const DealKanbanCardContent: FC<
 
           {/* Status badge */}
           <DealStatusBadge status={deal.status} />
+          {stageLabel && (
+            <p className="text-xs text-muted-foreground">
+              {t("crm.table.fields.stageId")}: {stageLabel}
+            </p>
+          )}
 
-          <dl className="space-y-1 break-words text-xs text-muted-foreground [&_dd]:text-foreground">
-            {signal?.customerName && (
-              <div>
-                <dt className="sr-only">{t("crm.board.card.customer")}</dt>
-                <dd>{signal.customerName}</dd>
-              </div>
-            )}
-            <div>
-              <dt className="inline">{t("crm.board.card.owner")} </dt>
-              <dd className="inline">
-                {deal.ownerUserId
-                  ? (ownerNames.get(deal.ownerUserId) ?? t("crm.board.card.ownerUnavailable"))
-                  : t("crm.board.card.unassigned")}
-              </dd>
-            </div>
-            {!editing && (
-              <div>
-                <dt className="sr-only">{t("crm.board.card.amount")}</dt>
-                <dd>
-                  {formattedAmount}
-                  {deal.probability !== null && (
-                    <> · {t("crm.deals.probability", { probability: deal.probability })}</>
-                  )}
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt className="inline">{t("crm.board.card.close")} </dt>
-              <dd className="inline">
-                {closeDate ? (
-                  <time dateTime={deal.expectedCloseDate ?? undefined}>
-                    {new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
-                      closeDate
-                    )}
-                  </time>
-                ) : (
-                  "—"
-                )}
-                {closeDatePassed && (
-                  <span className="block text-warning">{t("crm.board.card.closePassed")}</span>
-                )}
-              </dd>
-            </div>
-            {deal.status === "OPEN" && (
-              <div className="border-t border-border pt-1.5">
-                <dt>{t("crm.board.card.followUp")}</dt>
-                <dd>
-                  {next ? (
-                    <>
-                      <span className="block">{next.subject}</span>
-                      <span className={overdue ? "font-semibold text-warning" : "font-medium"}>
-                        {t(`crm.board.card.${urgency}`)}
-                      </span>
-                      {" · "}
-                      <time dateTime={next.dueAt}>{formatDateTime(next.dueAt, i18n.language)}</time>
-                    </>
-                  ) : pending.has(deal.id) ? (
-                    t("common.loading")
-                  ) : activity ? (
-                    t("crm.board.card.unscheduled")
-                  ) : (
-                    t("crm.board.card.unavailable")
-                  )}
-                  {inactive && <span className="block">{t("crm.board.card.inactive")}</span>}
-                </dd>
-              </div>
-            )}
-          </dl>
+          {fields.some((field) => details[field]) && (
+            <dl className="space-y-1 break-words text-xs text-muted-foreground [&_dd]:text-foreground">
+              {fields.map((field) => (
+                <Fragment key={field}>{details[field]}</Fragment>
+              ))}
+            </dl>
+          )}
         </div>
         {onOutcome && (
           <DropdownMenu modal={false}>
