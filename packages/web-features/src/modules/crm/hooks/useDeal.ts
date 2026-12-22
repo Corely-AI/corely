@@ -4,6 +4,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
 import {
@@ -96,13 +97,17 @@ export const useDealTimeline = (
   });
 };
 
-const invalidateDeal = (queryClient: ReturnType<typeof useQueryClient>, dealId: string) => {
+const invalidateDeal = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  dealId: string,
+  workspaceDealsKey: QueryKey = workspaceQueryKeys.deals.all()
+) => {
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.detail(dealId) });
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.timeline(dealId) });
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.aiInsights(dealId) });
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.aiRecommendations(dealId) });
   void queryClient.invalidateQueries({ queryKey: dealQueryKeys.list });
-  void queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.deals.all() });
+  void queryClient.invalidateQueries({ queryKey: workspaceDealsKey });
   void queryClient.invalidateQueries({ queryKey: ["activities"] });
 };
 
@@ -232,13 +237,14 @@ export const useMarkDealWon = () => {
   return useMutation({
     mutationFn: ({ dealId, expectedVersion }: { dealId: string; expectedVersion?: number }) =>
       crmApi.markDealWon(dealId, undefined, expectedVersion),
-    onSuccess: (deal) => {
+    onMutate: () => ({ workspaceDealsKey: workspaceQueryKeys.deals.all() }),
+    onSuccess: (deal, _input, context) => {
       queryClient.setQueryData(dealQueryKeys.detail(deal.id), deal);
-      invalidateDeal(queryClient, deal.id);
+      invalidateDeal(queryClient, deal.id, context.workspaceDealsKey);
       toast.success("Deal marked won");
     },
-    onError: (error, { dealId }) => {
-      invalidateDeal(queryClient, dealId);
+    onError: (error, { dealId }, context) => {
+      invalidateDeal(queryClient, dealId, context?.workspaceDealsKey);
       const normalized = normalizeError(error);
       toast.error(normalized.detail || "Failed to mark deal as won");
     },
@@ -257,13 +263,14 @@ export const useMarkDealLost = () => {
       reason?: string;
       expectedVersion?: number;
     }) => crmApi.markDealLost(dealId, reason, undefined, expectedVersion),
-    onSuccess: (deal) => {
+    onMutate: () => ({ workspaceDealsKey: workspaceQueryKeys.deals.all() }),
+    onSuccess: (deal, _input, context) => {
       queryClient.setQueryData(dealQueryKeys.detail(deal.id), deal);
-      invalidateDeal(queryClient, deal.id);
+      invalidateDeal(queryClient, deal.id, context.workspaceDealsKey);
       toast.success("Deal marked lost");
     },
-    onError: (error, { dealId }) => {
-      invalidateDeal(queryClient, dealId);
+    onError: (error, { dealId }, context) => {
+      invalidateDeal(queryClient, dealId, context?.workspaceDealsKey);
       const normalized = normalizeError(error);
       toast.error(normalized.detail || "Failed to mark deal as lost");
     },
