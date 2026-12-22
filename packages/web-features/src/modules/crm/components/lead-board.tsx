@@ -25,10 +25,15 @@ import {
 } from "@corely/contracts";
 import { Badge, Card, CardContent } from "@corely/ui";
 
-export function restoreLeadActionFocus(leadId: string, action: "email" | "call" | "follow-up") {
-  const button = document
-    .getElementById("crm-lead-actions-" + leadId)
-    ?.querySelector<HTMLButtonElement>(`[data-lead-action="${action}"]`);
+export function restoreLeadActionFocus(
+  leadId: string | undefined,
+  action: "email" | "call" | "follow-up" | "convert"
+) {
+  const button = leadId
+    ? document
+        .getElementById("crm-lead-actions-" + leadId)
+        ?.querySelector<HTMLButtonElement>(`[data-lead-action="${action}"]`)
+    : undefined;
   const target = button ?? document.querySelector<HTMLElement>('[data-testid="crm-leads-header"]');
   target?.focus({ preventScroll: true });
 }
@@ -207,12 +212,16 @@ export function LeadBoard({
       (status) => droppableContainers.get(status)?.disabled === false
     );
     const current = available.findIndex((status) => status === keyboardColumn.current);
-    if (current < 0) return;
+    if (current < 0) {
+      return;
+    }
 
     const direction = event.code === "ArrowRight" ? 1 : -1;
     const next = available[current + direction];
     const rect = next && droppableRects.get(next);
-    if (!rect) return;
+    if (!rect) {
+      return;
+    }
 
     keyboardColumn.current = next;
     return {
@@ -227,7 +236,9 @@ export function LeadBoard({
   );
 
   function move(lead: LeadDto | undefined, value: string) {
-    if (!lead || !canMove) return;
+    if (!lead || !canMove) {
+      return;
+    }
     const expected = movableStatuses.safeParse(lead.status);
     const target = movableStatuses.safeParse(value);
     if (expected.success && target.success && expected.data !== target.data) {
@@ -251,14 +262,18 @@ export function LeadBoard({
     const lead = draggedLead.current;
     const target = keyboardColumn.current ?? over?.id;
     resetDrag();
-    if (statuses.some((status) => status === target)) move(lead, String(target));
+    if (statuses.some((status) => status === target)) {
+      move(lead, String(target));
+    }
   }
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={(args) => {
-        if (args.pointerCoordinates) return pointerWithin(args);
+        if (args.pointerCoordinates) {
+          return pointerWithin(args);
+        }
         const target = keyboardColumn.current;
         return target && args.droppableContainers.some(({ id }) => id === target)
           ? [{ id: target }]
