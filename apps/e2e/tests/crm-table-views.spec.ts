@@ -132,13 +132,30 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
       response.request().method() === "POST" && response.url().endsWith("/crm/deal-views")
   );
   await page.getByRole("button", { name: "Update view", exact: true }).click();
-  expect((await updatedView).ok()).toBe(true);
+  const savedUpdate = await updatedView;
+  expect(savedUpdate.ok()).toBe(true);
+  expect(await savedUpdate.json()).toMatchObject({
+    name: "Team review",
+    state: { filters: { q: "Prospect" } },
+  });
+  await expect(page.getByRole("button", { name: "Update view", exact: true })).toBeEnabled();
   await page.reload();
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Prospect");
   await expect(page.getByRole("link", { name: "Prospect 01", exact: true })).toBeVisible();
   const desktop = testInfo.outputPath("table-desktop.png");
   await page.screenshot({ path: desktop });
   await testInfo.attach("table-desktop", { path: desktop, contentType: "image/png" });
+  let staleCursor = true;
+  const boardPages = (url: URL) =>
+    url.pathname.endsWith("/crm/deals") && url.searchParams.get("boardOrder") === "true";
+  await page.route(boardPages, (route) => {
+    const url = new URL(route.request().url());
+    if (staleCursor && url.searchParams.has("cursor")) {
+      return route.fulfill({ status: 400, json: { title: "Synthetic stale deal cursor" } });
+    }
+    url.searchParams.set("pageSize", "5");
+    return route.continue({ url: url.toString() });
+  });
   const boardToggle = page.getByTestId("crm-deals-view-board");
   await boardToggle.focus();
   await page.keyboard.press("Enter");
@@ -146,8 +163,18 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await expect(board).toBeVisible({ timeout: 25000 });
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Prospect");
   await expect(viewSelector).toContainText("Team review");
-  await page.getByLabel("Search", { exact: true }).fill("Prospect reviewed");
   const column = page.getByTestId("crm-board-column-lead");
+  const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+  await expect(column.getByTestId(/^crm-deal-kanban-card-/)).toHaveCount(5);
+  await loadMore.click();
+  const retryCursor = page.getByRole("button", { name: "Try again", exact: true });
+  await expect(retryCursor).toBeVisible();
+  staleCursor = false;
+  await retryCursor.click();
+  await loadMore.click();
+  await expect(column.getByTestId(/^crm-deal-kanban-card-/)).toHaveCount(10);
+  await page.unroute(boardPages);
+  await page.getByLabel("Search", { exact: true }).fill("Prospect reviewed");
   await expect(column.getByTestId(/^crm-deal-kanban-card-/)).toHaveCount(1);
   await expect(column).toContainText("Prospect reviewed");
   await expect(page.getByTestId("crm-board-stage-count-lead")).toHaveText("1");

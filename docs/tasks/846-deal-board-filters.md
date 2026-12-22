@@ -8,7 +8,7 @@ The existing Deals toolbar and saved views work on Board and List. Title search 
 
 The PostgreSQL pipeline suite verified filtered totals across 102 deals and multiple currencies, a stage move, a literal wildcard and invalid criteria. The filtered response confirms the applied criteria. An older response cannot replace filtered totals.
 
-The board and toolbar unit tests passed 7 cases. Web package typecheck, API build and architecture check passed. Signed-in Chromium verified saved personal and shared views, keyboard switching, a filtered count, a zero-result state, older totals response handling, filter clearing and English, German and Vietnamese labels. The API and database ran in Docker with a host Vite frontend.
+The board and toolbar unit tests passed 7 cases. Web package typecheck, API build and architecture check passed. Signed-in Chromium verified saved personal and shared views, keyboard switching, a filtered count, a zero-result state, recovery from a stale page cursor, a deleted saved-view link, older totals response handling, filter clearing and English, German and Vietnamese labels. The API and database ran in Docker with a host Vite frontend.
 
 ## UI/UX evidence
 
