@@ -21,6 +21,7 @@ import {
   CrmNoReplyReminderHoursSchema,
   type CrmMailRecordTarget,
   type CrmMailDeliveryReceipt,
+  type LeadReplyPreviewProof,
 } from "@corely/contracts";
 import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
 import { useCrmScopeSignal } from "../hooks/use-crm-favorites";
@@ -32,6 +33,9 @@ export function CrmMailComposer({
   recipientPartyId,
   replyActivityId,
   replySubject,
+  initialText,
+  leadReplyPreview,
+  recoveryOnly = false,
   onRecorded,
   onBusyChange,
   onDraftChange,
@@ -44,6 +48,9 @@ export function CrmMailComposer({
   recipientPartyId?: string;
   replyActivityId?: string;
   replySubject?: string;
+  initialText?: string;
+  leadReplyPreview?: LeadReplyPreviewProof;
+  recoveryOnly?: boolean;
   onRecorded: () => void;
   onBusyChange?: (busy: boolean) => void;
   onDraftChange?: (hasDraft: boolean) => void;
@@ -54,7 +61,7 @@ export function CrmMailComposer({
     signal = useCrmScopeSignal();
   const [to, setTo] = useState(recipient ?? ""),
     [subject, setSubject] = useState(replySubject ?? ""),
-    [text, setText] = useState("");
+    [text, setText] = useState(initialText ?? "");
   const [reminderHours, setReminderHours] = useState("");
   const defaultParty = recipientPartyId
     ? { type: "party" as const, id: recipientPartyId }
@@ -72,6 +79,7 @@ export function CrmMailComposer({
     mailboxId,
     target,
     replyActivityId,
+    leadReplyPreview,
     recipientPartyId: recipientParty?.id,
     noReplyReminderHours: reminderHours
       ? CrmNoReplyReminderHoursSchema.parse(Number(reminderHours))
@@ -90,16 +98,23 @@ export function CrmMailComposer({
   });
   const status = useMutation({
     mutationFn: () => crmMailApi.status(mailboxId, nonce, signal()),
-    onSuccess: setReceipt,
+    onSuccess: (current) => {
+      setReceipt(current);
+      if (leadReplyPreview && current.state === "PREPARED" && current.attempts === 0) {
+        setAttempted(false);
+      }
+    },
   });
   const send = useMutation({
-    mutationFn: () =>
-      crmMailApi.send(
-        { ...input(), approved: true, expectedReceiptVersion: receipt?.version },
-        signal()
-      ),
-    onSuccess: (result) => {
-      setReceipt(result.receipt);
+    mutationFn: async () => {
+      const delivery = { ...input(), approved: true, expectedReceiptVersion: receipt?.version };
+      if (leadReplyPreview && receipt?.state === "ACCEPTED") {
+        return crmMailApi.finishLeadReply({ ...delivery, leadReplyPreview }, signal());
+      }
+      return (await crmMailApi.send(delivery, signal())).receipt;
+    },
+    onSuccess: (current) => {
+      setReceipt(current);
       onRecorded();
     },
     onError: () => status.mutate(),
@@ -119,8 +134,12 @@ export function CrmMailComposer({
     to !== (prefill.recipient ?? "") ||
     recipientParty?.id !== prefill.recipientPartyId;
   useEffect(() => {
-    if (busy || hasDraft) return;
-    if (prefill.recipient === recipient && prefill.recipientPartyId === recipientPartyId) return;
+    if (busy || hasDraft) {
+      return;
+    }
+    if (prefill.recipient === recipient && prefill.recipientPartyId === recipientPartyId) {
+      return;
+    }
     setPrefill({ recipient, recipientPartyId });
     setTo(recipient ?? "");
     setRecipientParty(recipientPartyId ? { type: "party", id: recipientPartyId } : undefined);
@@ -142,6 +161,59 @@ export function CrmMailComposer({
     send.reset();
     status.reset();
   };
+  const restartDialog = (
+    <Dialog open={restart} onOpenChange={setRestart}>
+      <DialogContent closeLabel={t("common.close")}>
+        <DialogHeader>
+          <DialogTitle>{t("crm.mail.newMessage")}</DialogTitle>
+          <DialogDescription>{t("crm.mail.newMessageWarning")}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setRestart(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="accent" onClick={reset}>
+            {t("crm.mail.startNew")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (recoveryOnly) {
+    if (!needsRecovery && !busy && receipt?.state !== "RECORDED") {
+      return null;
+    }
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("crm.leadReply.deliveryRecovery")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {receipt && <p role="status">{t("crm.mail.states." + receipt.state)}</p>}
+          {(status.isError || send.isError) && (
+            <p role="alert">{t("crm.leadReply.recoveryUnavailable")}</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {receipt?.state === "ACCEPTED" && (
+              <Button disabled={busy || status.isError} onClick={() => send.mutate()}>
+                {t("crm.mail.finishRecording")}
+              </Button>
+            )}
+            <Button variant="outline" disabled={busy} onClick={() => status.mutate()}>
+              {t("crm.mail.refreshStatus")}
+            </Button>
+            {needsRecovery && (
+              <Button variant="ghost" disabled={busy} onClick={() => setRestart(true)}>
+                {t("crm.mail.newMessage")}
+              </Button>
+            )}
+          </div>
+        </CardContent>
+        {restartDialog}
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardHeader>
@@ -153,7 +225,9 @@ export function CrmMailComposer({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!mailboxUnavailable && !receipt && !busy) review.mutate();
+            if (!mailboxUnavailable && !receipt && !busy) {
+              review.mutate();
+            }
           }}
         >
           <div className="space-y-2">
@@ -307,7 +381,9 @@ export function CrmMailComposer({
                   variant="accent"
                   disabled={busy || mailboxUnavailable}
                   onClick={() => {
-                    if (mailboxUnavailable || busy) return;
+                    if (mailboxUnavailable || busy) {
+                      return;
+                    }
                     setAttempted(true);
                     onRecoveryChange?.(true);
                     send.mutate();
@@ -333,22 +409,7 @@ export function CrmMailComposer({
             </div>
           </DialogContent>
         </Dialog>
-        <Dialog open={restart} onOpenChange={setRestart}>
-          <DialogContent closeLabel={t("common.close")}>
-            <DialogHeader>
-              <DialogTitle>{t("crm.mail.newMessage")}</DialogTitle>
-              <DialogDescription>{t("crm.mail.newMessageWarning")}</DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setRestart(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="accent" onClick={reset}>
-                {t("crm.mail.startNew")}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+        {restartDialog}
       </CardContent>
     </Card>
   );

@@ -21,6 +21,7 @@ import {
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
+import { LeadBoardReplyPreview } from "../components/lead-board-reply-preview";
 import { LeadBoardEmail } from "../components/lead-board-email";
 import { LeadConversionDialog } from "../components/lead-conversion-dialog";
 import { CrmOutreachFollowUp } from "../components/crm-outreach-follow-up";
@@ -71,19 +72,33 @@ export default function LeadsPage() {
   const canConvert = canManage && canReadParty;
   const canEmail =
     canLogActivity && activityRead && canReadParty && hasPermission(grants, "crm.mail.send");
+  const canReadReplies =
+    canReadParty && activityRead && mailRead && hasPermission(grants, "crm.deals.read");
+  const replySettings = useQuery({
+    queryKey: key("lead-reply-settings"),
+    queryFn: () => crmApi.getCrmAiSettings(),
+    enabled: view === "board" && canReadReplies,
+    refetchOnWindowFocus: "always",
+    meta: { persist: false },
+  });
+  const canPreviewReply =
+    canReadReplies && !replySettings.isError && !!replySettings.data?.leadReplyAssistEnabled;
   const [action, setAction] = useState<{
-    kind: "email" | "call" | "follow-up" | "convert";
+    kind: "email" | "call" | "follow-up" | "convert" | "reply-preview";
     lead: LeadDto;
     scope: string;
   }>();
   const scope = JSON.stringify(key());
   const activityRequestKeys = useImportRequestKey();
+  const allowedActions = {
+    convert: canConvert,
+    email: canEmail,
+    call: canLogActivity,
+    "follow-up": canLogActivity,
+    "reply-preview": true,
+  };
   const activeAction =
-    view === "board" &&
-    action?.scope === scope &&
-    (action.kind === "convert" ? canConvert : action.kind === "email" ? canEmail : canLogActivity)
-      ? action
-      : undefined;
+    view === "board" && action?.scope === scope && allowedActions[action.kind] ? action : undefined;
   useEffect(() => {
     if (action && !activeAction) {
       setAction(undefined);
@@ -98,6 +113,11 @@ export default function LeadsPage() {
     refetchOnWindowFocus: true,
     meta: { persist: false },
   });
+  const repliedLeadIds = new Set(
+    (signals.isError ? [] : (signals.data?.outreach ?? [])).flatMap((signal) =>
+      signal.kind === "reply" ? [signal.leadId] : []
+    )
+  );
   const members = useQuery({
     queryKey: key("lead-board-owners"),
     queryFn: () => workspacesApi.listMembers(activeWorkspaceId ?? ""),
@@ -234,6 +254,14 @@ export default function LeadsPage() {
       {activeAction?.kind === "email" && (
         <LeadBoardEmail lead={activeAction.lead} onClose={() => setAction(undefined)} />
       )}
+      {activeAction?.kind === "reply-preview" && (
+        <LeadBoardReplyPreview
+          leadId={activeAction.lead.id}
+          canPreview={canPreviewReply}
+          canReply={canEmail}
+          onClose={() => setAction(undefined)}
+        />
+      )}
       {activeAction?.kind === "convert" && (
         <LeadConversionDialog
           lead={activeAction.lead}
@@ -316,7 +344,15 @@ export default function LeadsPage() {
           showClosed={showClosed}
           renderActions={(lead) => {
             const showActivity = canLogActivity && lead.status !== "DISQUALIFIED";
-            if (lead.status === "CONVERTED" || (!canConvert && !showActivity)) {
+            const showReplyPreview =
+              canPreviewReply &&
+              lead.status !== "NEW" &&
+              lead.status !== "DISQUALIFIED" &&
+              repliedLeadIds.has(lead.id);
+            if (
+              lead.status === "CONVERTED" ||
+              (!canConvert && !showActivity && !showReplyPreview)
+            ) {
               return null;
             }
             return (
@@ -353,6 +389,17 @@ export default function LeadsPage() {
                       {t("crm.outreach.followUp")}
                     </Button>
                   </>
+                )}
+                {showReplyPreview && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    data-lead-action="reply-preview"
+                    onClick={() => setAction({ kind: "reply-preview", lead, scope })}
+                  >
+                    {t("crm.leadReply.action")}
+                  </Button>
                 )}
                 {canConvert && (
                   <Button

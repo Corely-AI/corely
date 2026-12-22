@@ -91,10 +91,37 @@ export const CrmMailRecordTargetSchema = z.discriminatedUnion("type", [
 ]);
 export type CrmMailRecordTarget = z.infer<typeof CrmMailRecordTargetSchema>;
 
+export const LeadReplyPreviewProofSchema = z.object({
+  expiresAt: z.string().datetime(),
+  proof: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type LeadReplyPreviewProof = z.infer<typeof LeadReplyPreviewProofSchema>;
+
+export const LeadReplyPreviewInputSchema = z.object({
+  language: z.enum(["en", "de", "vi"]).default("en"),
+});
+
+export const LeadReplyPreviewSchema = z.object({
+  activityId: z.string(),
+  mailboxId: z.string(),
+  replySubject: z.string().optional(),
+  at: z.string().datetime(),
+  retrievedAt: z.string().datetime(),
+  sender: z.string().email(),
+  subject: z.string().nullable(),
+  summary: z.string(),
+  confidence: z.number().min(0).max(1),
+  suggestion: z.string().nullable(),
+  review: LeadReplyPreviewProofSchema,
+  canReply: z.boolean(),
+});
+export type LeadReplyPreview = z.infer<typeof LeadReplyPreviewSchema>;
+
 export const SendCrmMailboxMessageInputSchema = z.object({
   mailboxId: z.string(),
   target: CrmMailRecordTargetSchema.optional(),
   replyActivityId: z.string().min(1).optional(),
+  leadReplyPreview: LeadReplyPreviewProofSchema.optional(),
   noReplyReminderHours: CrmNoReplyReminderHoursSchema.optional(),
   recipientPartyId: z.string().min(1).optional(),
   to: z.array(z.string().email()).min(1).max(50),
@@ -112,6 +139,10 @@ export const SendCrmMailboxMessageInputSchema = z.object({
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 export type SendCrmMailboxMessageInput = z.infer<typeof SendCrmMailboxMessageInputSchema>;
+export const LeadReplyDeliveryInputSchema = SendCrmMailboxMessageInputSchema.extend({
+  leadReplyPreview: LeadReplyPreviewProofSchema,
+});
+export type LeadReplyDeliveryInput = z.infer<typeof LeadReplyDeliveryInputSchema>;
 
 export const SendCrmMailboxMessageOutputSchema = z.object({
   message: CrmMailMessageDtoSchema,

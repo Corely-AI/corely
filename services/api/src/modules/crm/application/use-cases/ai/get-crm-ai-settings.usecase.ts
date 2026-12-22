@@ -38,6 +38,8 @@ export class GetCrmAiSettingsUseCase extends BaseUseCase<void, GetCrmAiSettingsO
       intentSentimentEnabled: false,
     };
     return ok({
+      leadReplyAssistEnabled:
+        this.env.CRM_LEAD_REPLY_ASSIST_ENABLED && this.env.CRM_AI_ENABLED && settings.aiEnabled,
       settings: {
         aiEnabled: this.env.CRM_AI_ENABLED && settings.aiEnabled,
         intentSentimentEnabled:

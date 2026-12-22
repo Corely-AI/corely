@@ -4374,6 +4374,23 @@
       "WON": "Gewonnen",
       "LOST": "Verloren"
     },
+    "leadReply": {
+      "deliveryRecovery": "Zustellung wiederherstellen",
+      "recoveryUnavailable": "Der Zustellstatus oder die Aufzeichnung konnte nicht geprüft werden. Prüfen Sie Ihren Postfachzugriff und aktualisieren Sie den Status.",
+      "action": "Antwort prüfen",
+      "generate": "Vorschau erstellen",
+      "help": "Öffnen Sie die Vorschau einer bestätigten Antwort zu diesem Lead. Prüfen Sie vorgeschlagene Antworten vor dem Senden.",
+      "source": "Quelle der Antwort",
+      "openSource": "Quelle der Antwort öffnen",
+      "freshness": "Geprüft am {{checked}}. Die Vorschau läuft am {{expires}} ab.",
+      "summary": "KI-Zusammenfassung",
+      "confidence": "Modellkonfidenz {{confidence}}. Prüfen Sie die Details anhand der Quelle.",
+      "suggestion": "Vorgeschlagener Antwortentwurf",
+      "editDraft": "Antwortentwurf bearbeiten",
+      "stale": "Die Vorschau ist nicht mehr aktuell. Prüfen Sie die neueste Antwort, auf die Sie Zugriff haben.",
+      "unavailable": "Für diese Antwort ist keine Vorschau verfügbar.",
+      "manual": "Mit entsprechender Berechtigung können Sie auf der Karte weiterhin eine E-Mail schreiben, einen Anruf protokollieren oder eine Folgeaktivität planen."
+    },
     "conversion": {
       "resultHelp": "Der Lead ist jetzt geschlossen. Öffnen Sie einen verknüpften Datensatz oder kehren Sie zur Übersicht zurück.",
       "backToBoard": "Zurück zum Board",

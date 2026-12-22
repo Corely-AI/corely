@@ -27,7 +27,7 @@ import { Badge, Card, CardContent } from "@corely/ui";
 
 export function restoreLeadActionFocus(
   leadId: string | undefined,
-  action: "email" | "call" | "follow-up" | "convert"
+  action: "email" | "call" | "follow-up" | "convert" | "reply-preview"
 ) {
   const button = leadId
     ? document

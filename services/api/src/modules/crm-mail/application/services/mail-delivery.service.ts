@@ -36,6 +36,7 @@ import {
   type StoredMailDeliveryReceipt,
   type MailDeliveryOwner,
 } from "../ports/mail-delivery-receipt.port";
+import { LeadReplyPreviewService } from "./lead-reply-preview.service";
 import { CrmMailboxReplyService } from "./crm-mailbox-reply.service";
 import { OutreachDeliveryEventsService } from "./outreach-delivery-events.service";
 import { MailboxPolicyService } from "./mailbox-policy.service";
@@ -63,7 +64,8 @@ export class MailDeliveryService {
     private readonly outreach: CrmMailboxOutreachService,
     private readonly reminders: CrmNoReplyReminderService,
     private readonly events: OutreachDeliveryEventsService,
-    private readonly replies: CrmMailboxReplyService
+    private readonly replies: CrmMailboxReplyService,
+    private readonly leadReply: LeadReplyPreviewService
   ) {}
   private owner(ctx: UseCaseContext, mailboxId: string): MailDeliveryOwner {
     if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId) {
@@ -279,6 +281,7 @@ export class MailDeliveryService {
   async prepare(raw: Input, ctx: UseCaseContext) {
     const input = this.input(raw, false),
       policy = await this.policies.assert(ctx, input.mailboxId, "send");
+    await this.leadReply.assertDelivery(ctx, input);
     const receipt = await this.ensure(
       input,
       ctx,
@@ -527,6 +530,24 @@ export class MailDeliveryService {
       return { message, receipt: recorded };
     });
   }
+  async finishLeadReply(raw: Input, ctx: UseCaseContext) {
+    const input = this.input(raw, true);
+    await this.policies.assert(ctx, input.mailboxId, "send");
+    const owner = this.owner(ctx, input.mailboxId);
+    const receipt = await this.receipts.get(owner, this.id(owner, input.idempotencyKey));
+    if (
+      !receipt ||
+      receipt.fingerprint !== this.fingerprint(input) ||
+      (receipt.state !== "ACCEPTED" && receipt.state !== "RECORDED")
+    ) {
+      throw new ConflictError("An accepted delivery is required to finish recording");
+    }
+    const mailbox = await this.mailbox(ctx, input.mailboxId);
+    const result = await this.complete(owner, receipt, input, ctx, mailbox);
+    const policy = await this.policies.assert(ctx, input.mailboxId, "send");
+    return this.view(result.receipt, policy.version);
+  }
+
   async send(raw: Input, ctx: UseCaseContext) {
     const input = this.input(raw, true),
       policy = await this.policies.assert(ctx, input.mailboxId, "send");
@@ -543,6 +564,7 @@ export class MailDeliveryService {
           throw new ConflictError("Mailbox access changed; review the message again");
         }
         const reply = await this.replies.resolve(ctx, input, mailbox.providerKind);
+        await this.leadReply.assertDelivery(ctx, input);
         const only = [...input.to, ...input.cc, ...input.bcc];
         const scope = { tenantId: owner.tenantId, workspaceId: owner.workspaceId };
         // `started` turns true only when the provider is about to receive the message. A failure
@@ -598,6 +620,13 @@ export class MailDeliveryService {
       } catch (error) {
         await this.failed(owner, receipt, started);
         if (error instanceof ForbiddenError || error instanceof ValidationError) {
+          throw error;
+        }
+        if (
+          !started &&
+          input.leadReplyPreview &&
+          (error instanceof ConflictError || error instanceof NotFoundError)
+        ) {
           throw error;
         }
         if (!started && error instanceof ExternalServiceError) {

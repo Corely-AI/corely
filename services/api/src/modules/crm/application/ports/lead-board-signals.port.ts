@@ -10,7 +10,23 @@ export type LeadBoardActivity = {
   confirmedNoReplyRecipient: string | null;
 };
 
+export type LeadReplySource = {
+  activityId: string;
+  mailboxId: string;
+  messageId: string;
+  activityAt: Date;
+  status: string;
+  linkVersion: number;
+  leadUpdatedAt: Date;
+};
+
 export interface LeadBoardSignalsPort {
+  latestReply(
+    tenantId: string,
+    workspaceId: string,
+    leadId: string,
+    mailboxIds: string[]
+  ): Promise<LeadReplySource | null>;
   followUps(
     tenantId: string,
     canReadParties: boolean
@@ -18,7 +34,8 @@ export interface LeadBoardSignalsPort {
   outreachMailboxIds(
     tenantId: string,
     workspaceId: string,
-    canReadParties: boolean
+    canReadParties: boolean,
+    leadId?: string
   ): Promise<string[]>;
   outreach(
     tenantId: string,

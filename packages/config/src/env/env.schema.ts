@@ -149,6 +149,10 @@ export const envSchema = z.object({
       return value;
     }, z.boolean())
     .default(false),
+  CRM_LEAD_REPLY_ASSIST_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CRM_AI_V2_ANALYTICS_ENABLED: z
     .preprocess((value) => {
       if (typeof value === "string") {
