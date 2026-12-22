@@ -122,6 +122,22 @@ test("personalizes cards and groups existing deals without changing them", async
     owners.filter({ has: page.getByRole("heading", { name: "Unavailable" }) })
   ).toContainText("Horizon trial");
   await capture("desktop-owner-groups.png");
+  const ownerTotals = (url: URL) =>
+    url.pathname.endsWith("/crm/deals/board-totals") && url.searchParams.get("groupBy") === "owner";
+  await page.route(ownerTotals, (route) =>
+    route.fulfill({ status: 503, json: { title: "Synthetic owner totals outage" } })
+  );
+  await selectCrmOption(page, group, "By stage");
+  await selectCrmOption(page, group, "By owner");
+  const totalsError = page.getByRole("alert").filter({ hasText: "Board totals are unavailable." });
+  await expectUi(totalsError).toBeVisible();
+  await expectUi(owned.getByText(/^€850/)).toHaveCount(0);
+  await expectUi(owned.getByText(/^\$450/)).toHaveCount(0);
+  await expectUi(card).toBeVisible();
+  await page.unroute(ownerTotals);
+  await totalsError.getByRole("button", { name: "Retry", exact: true }).click();
+  await expectUi(owned.getByText(/^€850/)).toBeVisible();
+  await expectUi(totalsError).toHaveCount(0);
   await page.reload();
   await expectUi(group).toHaveText("By owner");
   await expectUi(card.getByText(/850/)).toHaveCount(0);
