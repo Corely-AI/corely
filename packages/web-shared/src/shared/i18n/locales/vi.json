@@ -4386,6 +4386,10 @@
       "LOST": "Thất bại"
     },
     "conversion": {
+      "resultHelp": "Lead đã được đóng. Bạn có thể mở bản ghi liên kết hoặc quay lại bảng.",
+      "backToBoard": "Quay lại bảng",
+      "linksChanged": "Các liên kết của lead đã thay đổi. Hãy xem lại các bản ghi hiện tại trước khi chuyển đổi.",
+      "refreshLead": "Làm mới lead",
       "title": "Chuyển đổi khách hàng tiềm năng",
       "matches": "Bản ghi khớp với {{email}}",
       "matchFailed": "Không thể tải bản ghi phù hợp.",

@@ -258,11 +258,17 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
     animations: "disabled",
   });
   await page.getByRole("button", { name: "View review and status", exact: true }).click();
-  const retrySend = page.waitForRequest((req) => req.url().endsWith("/board-mailbox/send"));
+  const retrySend = page.waitForResponse((response) =>
+    response.url().endsWith("/board-mailbox/send")
+  );
+  const retryStatus = page.waitForResponse((response) =>
+    response.url().endsWith("/board-mailbox/delivery-status")
+  );
   await page.getByRole("button", { name: "Finish recording", exact: true }).click();
-  expect((await retrySend).postDataJSON()).toMatchObject({
+  expect((await retrySend).request().postDataJSON()).toMatchObject({
     idempotencyKey: sendIntent.idempotencyKey,
   });
+  expect((await retryStatus).ok()).toBe(true);
   await expect(page.getByRole("button", { name: "Finish recording", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
@@ -370,12 +376,24 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
     animations: "disabled",
   });
 
-  const otherUpdate = await request.post(`${apiUrl}/crm/leads/${renewal.id}/status`, {
-    headers,
-    data: { expectedStatus: "NEW", status: "CONTACTED" },
-  });
-  expect(otherUpdate.ok()).toBe(true);
+  const statusPath = `/crm/leads/${renewal.id}/status`;
+  await page.route(
+    `**${statusPath}`,
+    async (route) => {
+      const otherUpdate = await request.post(apiUrl + statusPath, {
+        headers,
+        data: { expectedStatus: "NEW", status: "CONTACTED" },
+      });
+      expect(otherUpdate.ok()).toBe(true);
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  const staleMove = page.waitForResponse(
+    (response) => response.url().endsWith(statusPath) && response.request().method() === "POST"
+  );
   await card(renewal).getByLabel("Move to status").selectOption("QUALIFIED");
+  expect((await staleMove).status()).toBe(409);
   await expect(column("CONTACTED").getByRole("link", { name: renewal.title! })).toBeVisible();
   await expect(page.getByRole("alert")).toContainText(/status changed/i);
 

@@ -4375,6 +4375,10 @@
       "LOST": "Verloren"
     },
     "conversion": {
+      "resultHelp": "Der Lead ist jetzt geschlossen. Öffnen Sie einen verknüpften Datensatz oder kehren Sie zur Übersicht zurück.",
+      "backToBoard": "Zurück zum Board",
+      "linksChanged": "Die Verknüpfungen des Leads wurden geändert. Prüfen Sie die aktuellen Datensätze vor der Konvertierung.",
+      "refreshLead": "Lead aktualisieren",
       "title": "Lead umwandeln",
       "matches": "Übereinstimmungen für {{email}}",
       "matchFailed": "Passende Einträge konnten nicht geladen werden.",

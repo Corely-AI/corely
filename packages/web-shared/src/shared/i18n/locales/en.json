@@ -4411,6 +4411,10 @@
       "LOST": "Lost"
     },
     "conversion": {
+      "resultHelp": "The lead is now closed. Open a linked record or return to the board.",
+      "backToBoard": "Back to board",
+      "linksChanged": "The lead’s links changed. Review the current records before converting.",
+      "refreshLead": "Refresh lead",
       "title": "Convert lead",
       "matches": "Matches for {{email}}",
       "matchFailed": "Could not load matching records.",

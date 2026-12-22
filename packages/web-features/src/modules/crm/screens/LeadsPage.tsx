@@ -22,6 +22,7 @@ import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
 import { LeadBoardEmail } from "../components/lead-board-email";
+import { LeadConversionDialog } from "../components/lead-conversion-dialog";
 import { CrmOutreachFollowUp } from "../components/crm-outreach-follow-up";
 import { LeadBoardFollowUps } from "../components/lead-board-follow-ups";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
@@ -47,8 +48,11 @@ export default function LeadsPage() {
   function updateFilters(changes: Record<string, string>) {
     const next = new URLSearchParams(latestFilters.current);
     for (const [name, value] of Object.entries(changes)) {
-      if (value) next.set(name, value);
-      else next.delete(name);
+      if (value) {
+        next.set(name, value);
+      } else {
+        next.delete(name);
+      }
     }
     latestFilters.current = next;
     setParams(next);
@@ -64,10 +68,11 @@ export default function LeadsPage() {
     hasPermission(grants, permission)
   );
   const canReadParty = hasPermission(grants, "party.customers.read");
+  const canConvert = canManage && canReadParty;
   const canEmail =
     canLogActivity && activityRead && canReadParty && hasPermission(grants, "crm.mail.send");
   const [action, setAction] = useState<{
-    kind: "email" | "call" | "follow-up";
+    kind: "email" | "call" | "follow-up" | "convert";
     lead: LeadDto;
     scope: string;
   }>();
@@ -76,11 +81,13 @@ export default function LeadsPage() {
   const activeAction =
     view === "board" &&
     action?.scope === scope &&
-    (action.kind === "email" ? canEmail : canLogActivity)
+    (action.kind === "convert" ? canConvert : action.kind === "email" ? canEmail : canLogActivity)
       ? action
       : undefined;
   useEffect(() => {
-    if (action && !activeAction) setAction(undefined);
+    if (action && !activeAction) {
+      setAction(undefined);
+    }
   }, [action, activeAction]);
   const signals = useQuery({
     queryKey: key("lead-board-signals", mailRead),
@@ -134,10 +141,14 @@ export default function LeadsPage() {
       };
     },
     onError: (_error, _input, context) => {
-      if (context?.previous) client.setQueryData(context.listKey, context.previous);
+      if (context?.previous) {
+        client.setQueryData(context.listKey, context.previous);
+      }
     },
     onSettled: async (_result, _error, _input, context) => {
-      if (!context) return;
+      if (!context) {
+        return;
+      }
       await Promise.all([
         client.invalidateQueries({ queryKey: context.prefix }),
         client.invalidateQueries({ queryKey: context.detailKey }),
@@ -223,7 +234,14 @@ export default function LeadsPage() {
       {activeAction?.kind === "email" && (
         <LeadBoardEmail lead={activeAction.lead} onClose={() => setAction(undefined)} />
       )}
-      {activeAction && activeAction.kind !== "email" && (
+      {activeAction?.kind === "convert" && (
+        <LeadConversionDialog
+          lead={activeAction.lead}
+          onClose={() => setAction(undefined)}
+          restoreFocus={() => restoreLeadActionFocus(activeAction.lead.id, "convert")}
+        />
+      )}
+      {(activeAction?.kind === "call" || activeAction?.kind === "follow-up") && (
         <CrmOutreachFollowUp
           call={activeAction.kind === "call"}
           target={{ type: "lead", id: activeAction.lead.id }}
@@ -294,10 +312,14 @@ export default function LeadsPage() {
           updateFilters={updateFilters}
           leads={leadList}
           showClosed={showClosed}
-          renderActions={(lead) =>
-            canLogActivity && lead.status !== "CONVERTED" && lead.status !== "DISQUALIFIED" ? (
+          renderActions={(lead) => {
+            const showActivity = canLogActivity && lead.status !== "DISQUALIFIED";
+            if (lead.status === "CONVERTED" || (!canConvert && !showActivity)) {
+              return null;
+            }
+            return (
               <div id={`crm-lead-actions-${lead.id}`} className="flex flex-wrap gap-2">
-                {canEmail && (lead.email || lead.personId) && (
+                {showActivity && canEmail && (lead.email || lead.personId) && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -308,27 +330,42 @@ export default function LeadsPage() {
                     {t("ui.crm-lead-board.emailAction")}
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  data-lead-action="call"
-                  onClick={() => setAction({ kind: "call", lead, scope })}
-                >
-                  {t("ui.crm-lead-board.logCall")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  type="button"
-                  data-lead-action="follow-up"
-                  onClick={() => setAction({ kind: "follow-up", lead, scope })}
-                >
-                  {t("crm.outreach.followUp")}
-                </Button>
+                {showActivity && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      data-lead-action="call"
+                      onClick={() => setAction({ kind: "call", lead, scope })}
+                    >
+                      {t("ui.crm-lead-board.logCall")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      data-lead-action="follow-up"
+                      onClick={() => setAction({ kind: "follow-up", lead, scope })}
+                    >
+                      {t("crm.outreach.followUp")}
+                    </Button>
+                  </>
+                )}
+                {canConvert && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    data-lead-action="convert"
+                    onClick={() => setAction({ kind: "convert", lead, scope })}
+                  >
+                    {t("crm.conversion.title")}
+                  </Button>
+                )}
               </div>
-            ) : null
-          }
+            );
+          }}
           canMove={canManage && !move.isPending}
           onMove={move.mutate}
           search={location.search}
