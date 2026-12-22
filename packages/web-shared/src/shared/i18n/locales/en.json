@@ -4341,6 +4341,8 @@
       "guidance": {
         "open": "Why attention is needed",
         "title": "Deal guidance",
+        "dealCreated": "Deal created",
+        "inactiveSinceCreation": "This deal was created more than 10 days ago and has no visible activity.",
         "lastActivity": "Last visible activity",
         "followUpDue": "Next follow-up due",
         "noDate": "Unavailable",

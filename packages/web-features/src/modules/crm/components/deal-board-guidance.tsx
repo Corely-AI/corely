@@ -53,6 +53,7 @@ export function DealBoardGuidance({
       new Date(value)
     );
   const date = result ? result.expectedCloseDate : deal.expectedCloseDate;
+  const noVisibleHistory = result?.inactive && !result.activity?.lastAt;
   const expectedClose = date
     ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(parseISO(date))
     : t("crm.board.guidance.noDate");
@@ -99,17 +100,30 @@ export function DealBoardGuidance({
         {result && (
           <ul className="space-y-1 text-sm font-medium">
             {result.overdue && <li>{t("crm.board.guidance.overdue")}</li>}
-            {result.inactive && <li>{t("crm.board.guidance.inactive")}</li>}
+            {result.inactive && (
+              <li>
+                {t(
+                  noVisibleHistory
+                    ? "crm.board.guidance.inactiveSinceCreation"
+                    : "crm.board.guidance.inactive"
+                )}
+              </li>
+            )}
           </ul>
         )}
         <dl className="space-y-2 rounded-md border p-3 text-sm">
           {(
             [
               [t("crm.board.card.close"), expectedClose],
-              [
-                t("crm.board.guidance.lastActivity"),
-                result?.activity?.lastAt && time(result.activity.lastAt),
-              ],
+              noVisibleHistory
+                ? [
+                    t("crm.board.guidance.dealCreated"),
+                    time(result.dealCreatedAt ?? deal.createdAt),
+                  ]
+                : [
+                    t("crm.board.guidance.lastActivity"),
+                    result?.activity?.lastAt && time(result.activity.lastAt),
+                  ],
               [
                 t("crm.board.guidance.followUpDue"),
                 result?.activity?.nextDueAt && time(result.activity.nextDueAt),

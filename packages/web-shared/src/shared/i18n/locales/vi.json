@@ -4316,6 +4316,8 @@
       "guidance": {
         "open": "Vì sao cần chú ý",
         "title": "Gợi ý cho cơ hội",
+        "dealCreated": "Ngày tạo cơ hội",
+        "inactiveSinceCreation": "Cơ hội này được tạo hơn 10 ngày trước và chưa có hoạt động có thể xem.",
         "lastActivity": "Hoạt động gần nhất có thể xem",
         "followUpDue": "Hạn theo dõi tiếp theo",
         "noDate": "Không có dữ liệu",

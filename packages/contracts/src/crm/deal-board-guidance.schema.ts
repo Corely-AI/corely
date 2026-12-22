@@ -16,6 +16,7 @@ export const DealBoardGuidanceActionSchema = z.enum([
 export const DealBoardGuidanceSchema = z.object({
   checkedAt: utcInstantSchema,
   expectedCloseDate: localDateSchema.nullable(),
+  dealCreatedAt: utcInstantSchema.optional(),
   activity: z
     .object({
       lastAt: utcInstantSchema.nullable(),

@@ -13,6 +13,7 @@ import {
 } from "../../../../shared/permissions/effective-permissions";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { DealPipelineService } from "../deal-pipeline.service";
+import { CRM_REPORT_QUERY_PORT, type CrmReportQueryPort } from "../ports/crm-report-query.port";
 import { DEAL_REPO_PORT, type DealRepoPort } from "../ports/deal-repository.port";
 import { CrmAiFeatureGateService } from "./crm-ai-feature-gate.service";
 import { CrmJobAccessService } from "./crm-job-access.service";
@@ -27,6 +28,7 @@ export class DealBoardGuidanceService {
     private readonly ai: CrmAiFeatureGateService,
     private readonly signals: DealBoardSignalsService,
     private readonly pipelines: DealPipelineService,
+    @Inject(CRM_REPORT_QUERY_PORT) private readonly queries: CrmReportQueryPort,
     @Inject(DEAL_REPO_PORT) private readonly deals: DealRepoPort,
     @Inject(AI_TEXT_PORT) private readonly text: AiTextPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
@@ -74,12 +76,14 @@ export class DealBoardGuidanceService {
       ? { lastAt: visible.lastAt, nextDueAt: visible.next?.dueAt ?? null }
       : null;
     const now = this.clock.now();
+    const dealCreatedAt = deal.createdAt.toISOString();
     const attention = activity
-      ? getDealBoardAttention(activity, now.getTime())
+      ? getDealBoardAttention(activity, dealCreatedAt, now.getTime())
       : { overdue: false, inactive: false };
     const evidence = {
       checkedAt: now.toISOString(),
       expectedCloseDate: deal.expectedCloseDate,
+      dealCreatedAt,
       activity,
       ...attention,
     };
@@ -102,6 +106,10 @@ export class DealBoardGuidanceService {
       return { ...evidence, suggestion: { status: "hasFollowUp" } };
     }
 
+    if (await this.queries.hasOpenFollowUp(actor.tenantId, deal.id)) {
+      return { ...evidence, suggestion: { status: "unavailable" } };
+    }
+
     let suggestion: DealBoardGuidance["suggestion"] = { status: "unavailable" };
     try {
       const output = await this.text.generateText({
@@ -122,6 +130,11 @@ export class DealBoardGuidanceService {
       suggestion = { status: "readOnly" };
     } else if (!(await this.ai.getState(actor.tenantId, actor.workspaceId)).aiEnabled) {
       suggestion = { status: "disabled" };
+    } else if (
+      suggestion.status === "ready" &&
+      (await this.queries.hasOpenFollowUp(actor.tenantId, deal.id))
+    ) {
+      suggestion = { status: "unavailable" };
     }
     return { ...evidence, suggestion };
   }

@@ -207,6 +207,7 @@ describe("Reviewed CRM follow-ups (PostgreSQL)", () => {
       expect(JSON.parse(text.mock.calls[0][0].userPrompt)).toEqual({
         activity: { lastAt, nextDueAt: null },
         expectedCloseDate: null,
+        dealCreatedAt: data.dealCreatedAt,
         checkedAt: data.checkedAt,
         inactive: true,
         overdue: false,
@@ -237,6 +238,67 @@ describe("Reviewed CRM follow-ups (PostgreSQL)", () => {
         suggestion: { status: "insufficientEvidence" },
       });
       expect(text).toHaveBeenCalledTimes(3);
+    } finally {
+      gate.mockRestore();
+    }
+  });
+
+  it("uses creation as evidence for an untouched older deal and skips suggestions for unscheduled tasks", async () => {
+    const owner = await fixture("guidance-no-activity");
+    const enabled = {
+      aiEnabled: true,
+      v2AnalyticsEnabled: false,
+      intentSentimentEnabled: false,
+      settings: { aiEnabled: true, intentSentimentEnabled: false },
+    };
+    const gate = vi
+      .spyOn(t.module.get(CrmAiFeatureGateService), "getState")
+      .mockResolvedValue(enabled);
+    const text = vi.mocked(t.module.get<AiTextPort>(AI_TEXT_PORT).generateText);
+    text.mockClear();
+    const explain = () =>
+      t.api
+        .post("/crm/reports/deal-board/guidance")
+        .set(owner.auth)
+        .send({ dealId: owner.dealId, pipelineId: "default" })
+        .expect(201);
+    try {
+      expect((await explain()).body).toMatchObject({
+        activity: { lastAt: null, nextDueAt: null },
+        inactive: false,
+        suggestion: { status: "insufficientEvidence" },
+      });
+      const createdAt = new Date(Date.now() - 15 * 86400000);
+      await t.db.client.deal.update({ where: { id: owner.dealId }, data: { createdAt } });
+      text.mockResolvedValueOnce("checkIn");
+      expect((await explain()).body).toMatchObject({
+        activity: { lastAt: null, nextDueAt: null },
+        dealCreatedAt: createdAt.toISOString(),
+        inactive: true,
+        suggestion: { status: "ready", action: "checkIn" },
+      });
+      expect(text).toHaveBeenCalledTimes(1);
+
+      const task = await t.api
+        .post("/crm/activities")
+        .set(owner.auth)
+        .send({ type: "TASK", subject: "Unscheduled task", dealId: owner.dealId })
+        .expect(201);
+      await t.db.client.activity.update({
+        where: { id: String(task.body.id) },
+        data: { activityDate: createdAt, createdAt, updatedAt: createdAt },
+      });
+      expect((await explain()).body).toMatchObject({
+        activity: { nextDueAt: null },
+        inactive: true,
+        suggestion: { status: "unavailable" },
+      });
+      expect(text).toHaveBeenCalledTimes(1);
+      await t.api
+        .post("/crm/reports/deal-board/follow-ups/review")
+        .set(owner.auth)
+        .send(owner.input)
+        .expect(409);
     } finally {
       gate.mockRestore();
     }
@@ -275,9 +337,15 @@ describe("Reviewed CRM follow-ups (PostgreSQL)", () => {
       await apply(owner.auth, proposal).expect(403);
       gate.mockResolvedValue({ ...enabled, aiEnabled: false });
       await confirm(owner, proposal).expect(403);
-      gate.mockResolvedValue(enabled);
+      gate.mockImplementation(async () => ({
+        ...enabled,
+        aiEnabled: !(await t.db.client.activity.count({
+          where: { dealId: owner.dealId, type: "TASK" },
+        })),
+      }));
       const first = await confirm(owner, proposal).expect(201);
       expect((await confirm(owner, proposal).expect(201)).body).toEqual(first.body);
+      gate.mockResolvedValue(enabled);
       const closedProposal = await boardReview(closed);
       await t.api
         .post("/crm/deals/" + closed.dealId + "/mark-won")

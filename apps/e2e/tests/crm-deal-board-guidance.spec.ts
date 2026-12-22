@@ -71,7 +71,8 @@ test("loads guidance on an owner-grouped card and applies a reviewed task", asyn
       json: {
         checkedAt: new Date().toISOString(),
         expectedCloseDate: "2025-11-15",
-        activity: { lastAt, nextDueAt: null },
+        dealCreatedAt: lastAt,
+        activity: { lastAt: null, nextDueAt: null },
         overdue: false,
         inactive: true,
         suggestion: { status: "ready", action: "confirmNextStep" },
@@ -118,6 +119,10 @@ test("loads guidance on an owner-grouped card and applies a reviewed task", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await open.tap();
   await expectUi(dialog.getByText("Suggested task: Confirm the next step")).toBeVisible();
+  await expectUi(
+    dialog.getByText("This deal was created more than 10 days ago and has no visible activity.")
+  ).toBeVisible();
+  await expectUi(dialog.getByText("Deal created", { exact: true })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("phone-guidance.png"),
     animations: "disabled",

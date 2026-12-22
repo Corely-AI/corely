@@ -162,6 +162,7 @@ export function DealsBoardView({
       activity &&
       getDealBoardAttention(
         { lastAt: activity.lastAt, nextDueAt: activity.next?.dueAt ?? null },
+        deal.createdAt,
         cardContext.now
       );
     const eligible = deal.status === "OPEN" && (attention?.overdue || attention?.inactive);

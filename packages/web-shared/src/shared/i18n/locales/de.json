@@ -4305,6 +4305,8 @@
       "guidance": {
         "open": "Warum Handlungsbedarf besteht",
         "title": "Hinweise zum Deal",
+        "dealCreated": "Deal erstellt",
+        "inactiveSinceCreation": "Dieser Deal wurde vor mehr als 10 Tagen erstellt und hat keine sichtbaren Aktivitäten.",
         "lastActivity": "Letzte sichtbare Aktivität",
         "followUpDue": "Nächste Nachverfolgung fällig",
         "noDate": "Nicht verfügbar",

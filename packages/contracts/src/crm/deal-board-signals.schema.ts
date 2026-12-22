@@ -34,12 +34,12 @@ export const CRM_DEAL_INACTIVITY_MS = 10 * 24 * 60 * 60 * 1000;
 
 export function getDealBoardAttention(
   activity: Pick<NonNullable<DealBoardSignal["activity"]>, "lastAt"> & { nextDueAt: string | null },
+  dealCreatedAt: string,
   now: number
 ) {
+  const lastRecordedAt = activity.lastAt ?? dealCreatedAt;
   return {
     overdue: Boolean(activity.nextDueAt && Date.parse(activity.nextDueAt) < now),
-    inactive: Boolean(
-      activity.lastAt && now - Date.parse(activity.lastAt) > CRM_DEAL_INACTIVITY_MS
-    ),
+    inactive: now - Date.parse(lastRecordedAt) > CRM_DEAL_INACTIVITY_MS,
   };
 }
