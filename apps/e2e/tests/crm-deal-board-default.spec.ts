@@ -113,6 +113,9 @@ test("opens the Deals board by default and restores an explicit List workflow", 
   ]) {
     await page.goto(`/crm/deals?view=board&lang=${locale}`);
     await expectUi(board.getByText(stage, { exact: true })).toBeVisible();
+    if (locale === "de") {
+      await expectUi(page.getByTestId("crm-deals-view-board")).toHaveText("Board");
+    }
     await page.screenshot({ path: testInfo.outputPath(`deals-board-phone-${locale}.png`) });
   }
 });
