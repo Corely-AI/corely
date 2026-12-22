@@ -9,6 +9,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
+- [Deal card signals](./tasks/845-deal-card-signals.md) — customer and owner context, close dates, follow-up status, and verification.
 - [Lead reply assist](./tasks/843-lead-reply-assist.md) — authorized reply previews and reviewed follow-up drafts.
 - [Lead card conversion](./tasks/842-lead-card-conversion.md) — convert an inquiry from the board with an optional deal.
 - [Lead card actions](./tasks/841-lead-card-actions.md) — email, call logging and follow-up scheduling.
