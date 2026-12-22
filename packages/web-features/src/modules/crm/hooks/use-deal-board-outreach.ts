@@ -31,7 +31,10 @@ export function useDealBoardOutreach(pipelineId: string, deals: DealDto[], canMa
     selected?.scope === scope &&
     canLog &&
     current?.status === "OPEN" &&
-    (selected.kind !== "email" || canEmail)
+    (selected.kind !== "email" ||
+      (canEmail &&
+        selected.deal.partyId === current.partyId &&
+        selected.deal.companyId === current.companyId))
       ? selected
       : undefined;
   useEffect(() => {
