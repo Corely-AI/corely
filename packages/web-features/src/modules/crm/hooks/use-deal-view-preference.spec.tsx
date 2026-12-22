@@ -96,4 +96,20 @@ describe("Deal view preference", () => {
       defaultDealBoardAppearance
     );
   });
+  it("preserves temporarily unavailable fields when a rep saves visible card settings", () => {
+    const { result, unmount } = renderHook(() => useDealBoardAppearance("default"));
+    act(() =>
+      result.current.save({
+        groupBy: "owner",
+        fields: ["customer", "owner", "followUp", "amount"],
+      })
+    );
+    act(() => result.current.saveFields(["close", "owner"], ["owner", "amount", "close"]));
+    unmount();
+    const restored = renderHook(() => useDealBoardAppearance("default"));
+    expect(restored.result.current.appearance).toEqual({
+      groupBy: "owner",
+      fields: ["customer", "close", "followUp", "owner"],
+    });
+  });
 });

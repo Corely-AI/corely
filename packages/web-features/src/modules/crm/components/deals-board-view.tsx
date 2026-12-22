@@ -60,7 +60,12 @@ export function DealsBoardView({
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
-  const { appearance, save, scope: appearanceScope } = useDealBoardAppearance(pipelineId);
+  const {
+    appearance,
+    save,
+    saveFields,
+    scope: appearanceScope,
+  } = useDealBoardAppearance(pipelineId);
   const [settingsScope, setSettingsScope] = useState<string>();
   useEffect(() => {
     if (settingsScope && settingsScope !== appearanceScope) setSettingsScope(undefined);
@@ -311,7 +316,7 @@ export function DealsBoardView({
           cardContext={cardContext}
           onClose={() => setSettingsScope(undefined)}
           onSave={(next) => {
-            save({ ...appearance, fields: next });
+            saveFields(next, availableFields);
             setSettingsScope(undefined);
           }}
         />
