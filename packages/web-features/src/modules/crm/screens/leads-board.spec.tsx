@@ -9,17 +9,23 @@ import { followUpState } from "../components/lead-board-follow-ups";
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   update: vi.fn(),
+  signals: vi.fn(),
   manage: true,
+  activityRead: false,
 }));
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 vi.mock("@corely/web-shared/shared/i18n/ui-copy", () => ({
   useUiCopy: () => (key: string) => key,
 }));
 vi.mock("@corely/web-shared/lib/crm-api", () => ({
-  crmApi: { listLeads: mocks.list, updateLeadStatus: mocks.update },
+  crmApi: {
+    listLeads: mocks.list,
+    updateLeadStatus: mocks.update,
+    getLeadBoardSignals: mocks.signals,
+  },
 }));
 vi.mock("@corely/web-shared/shared/lib/permissions", () => ({
   hasPermission: (permissions: string[] | undefined, permission: string) =>
@@ -30,7 +36,11 @@ vi.mock("../hooks/use-crm-favorites", () => ({
     key: (...parts: unknown[]) => ["test-workspace", ...parts],
     permissions: {
       data: {
-        permissions: mocks.manage ? ["crm.deals.read", "crm.deals.manage"] : ["crm.deals.read"],
+        permissions: [
+          "crm.deals.read",
+          ...(mocks.manage ? ["crm.deals.manage"] : []),
+          ...(mocks.activityRead ? ["crm.activities.read"] : []),
+        ],
       },
     },
   }),
@@ -122,6 +132,7 @@ describe("Leads board", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.manage = true;
+    mocks.activityRead = false;
     const records = [
       lead("a", "Website enquiry", "NEW"),
       lead("b", "Renewal enquiry", "CONTACTED"),
@@ -146,6 +157,32 @@ describe("Leads board", () => {
     expect(screen.getByText("?view=list&closed=1")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Browser back"));
     expect(column("CONVERTED").getByText("Existing conversion")).toBeInTheDocument();
+  });
+
+  it("combines owner and awaiting-reply filters across board columns", async () => {
+    mocks.activityRead = true;
+    const at = "2026-12-01T10:00:00Z";
+    mocks.list.mockResolvedValue([
+      { ...lead("a", "Website enquiry", "NEW"), ownerUserId: "owner-a" },
+      { ...lead("b", "Unconfirmed enquiry", "NEW"), ownerUserId: "owner-a" },
+      { ...lead("c", "Renewal enquiry", "CONTACTED"), ownerUserId: "owner-c" },
+    ]);
+    mocks.signals.mockResolvedValue({
+      canReadFollowUps: true,
+      followUps: [],
+      outreach: [
+        { leadId: "a", kind: "contact", at, awaitingReply: true },
+        { leadId: "b", kind: "contact", at, awaitingReply: false },
+        { leadId: "c", kind: "contact", at, awaitingReply: true },
+      ],
+    });
+    renderPage("/crm/leads?view=board&owner=owner-a&waiting=1");
+    expect(await screen.findByText("Website enquiry")).toBeInTheDocument();
+    expect(column("NEW").getAllByRole("link")).toHaveLength(1);
+    expect(column("CONTACTED").queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "ui.crm-lead-board.clear" }));
+    expect(column("NEW").getAllByRole("link")).toHaveLength(2);
+    expect(column("CONTACTED").getByRole("link")).toHaveTextContent("Renewal enquiry");
   });
 
   it("moves only the selected inquiry, and sends the expected current status", async () => {
