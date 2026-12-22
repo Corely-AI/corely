@@ -18,6 +18,26 @@ import type {
 export class PrismaActivityRepoAdapter implements ActivityRepoPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  dealBoardActivity(tenantId: string, dealIds: string[], canReadParties: boolean) {
+    return this.prisma.$queryRaw<Awaited<ReturnType<ActivityRepoPort["dealBoardActivity"]>>>`
+      WITH visible AS (
+        SELECT id, "dealId", subject, coalesce("activityDate", "updatedAt", "createdAt") AS occurred,
+          CASE WHEN status = 'OPEN' AND type IN ('TASK', 'CALL', 'MEETING')
+            THEN "dueAt" END AS due
+        FROM crm."Activity"
+        WHERE "tenantId" = ${tenantId}
+          AND "dealId" IN (${Prisma.join(dealIds)})
+          AND (${canReadParties} OR "partyId" IS NULL)
+          AND "outreachWorkspaceId" IS NULL
+          AND type <> 'COMMUNICATION'
+      )
+      SELECT DISTINCT ON ("dealId") "dealId", subject, due AS "dueAt",
+        max(occurred) OVER (PARTITION BY "dealId") AS "lastAt"
+      FROM visible
+      ORDER BY "dealId", due ASC NULLS LAST, id
+    `;
+  }
+
   async lock(tenantId: string, activityId: string, tx: TransactionContext) {
     await getPrismaClient(this.prisma, tx)
       .$queryRaw`SELECT id FROM crm."Activity" WHERE id = ${activityId} AND "tenantId" = ${tenantId} FOR UPDATE`;

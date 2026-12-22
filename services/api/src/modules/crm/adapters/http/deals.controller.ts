@@ -13,6 +13,7 @@ import {
 import type { Request } from "express";
 import {
   ReorderDealSchema,
+  DealBoardSignalsInputSchema,
   DealPipelineIdSchema,
   DEFAULT_DEAL_PIPELINE_ID,
   CreateDealInputSchema,
@@ -26,6 +27,7 @@ import {
 } from "@corely/contracts";
 import { CrmApplication } from "../../application/crm.application";
 import { DealBoardService } from "../../application/services/deal-board.service";
+import { DealBoardSignalsService } from "../../application/services/deal-board-signals.service";
 import { DealPipelineService } from "../../application/deal-pipeline.service";
 import {
   buildUseCaseContext,
@@ -52,7 +54,8 @@ export class DealsHttpController {
   constructor(
     private readonly app: CrmApplication,
     private readonly pipeline: DealPipelineService,
-    private readonly board: DealBoardService
+    private readonly board: DealBoardService,
+    private readonly signals: DealBoardSignalsService
   ) {}
 
   @Post()
@@ -144,6 +147,16 @@ export class DealsHttpController {
   @RequirePermission("crm.deals.manage")
   reorder(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     return this.board.reorder(id, ReorderDealSchema.parse(body), buildUseCaseContext(req));
+  }
+
+  @Post("board-signals")
+  @RequirePermission("crm.deals.read")
+  getBoardSignals(@Body() body: unknown, @Req() req: Request) {
+    const { tenantId } = buildUseCaseContext(req);
+    return this.signals.read(tenantId, DealBoardSignalsInputSchema.parse(body), {
+      parties: hasAuthorizedPermission(req, "party.customers.read"),
+      activities: hasAuthorizedPermission(req, "crm.activities.read"),
+    });
   }
 
   @Get(":id")
