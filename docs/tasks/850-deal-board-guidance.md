@@ -15,7 +15,7 @@ The optional suggestion uses the existing workspace CRM AI setting and model pro
 ## UI evidence
 
 - [Desktop owner-grouped guidance with AI disabled](./850-assets/desktop-guidance-fallback.png)
-- [Phone suggestion](./850-assets/phone-guidance.png)
+- [Phone suggestion using the deal creation date](./850-assets/phone-guidance.png)
 - [Phone task confirmation](./850-assets/phone-reviewed-task.png)
 - [German phone guidance](./850-assets/phone-guidance-de.png)
 - [Vietnamese phone guidance](./850-assets/phone-guidance-vi.png)
