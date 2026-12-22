@@ -37,9 +37,13 @@ export const crmDealsApi = {
         query.set(key, value);
       }
     }
-    return DealBoardTotalsSchema.parse(
+    const totals = DealBoardTotalsSchema.parse(
       await apiClient.get<unknown>(`/crm/deals/board-totals?${query}`)
     );
+    if (Object.values(filters).some(Boolean) && !totals.filtered) {
+      throw new Error("Filtered deal totals are unavailable.");
+    }
+    return totals;
   },
 
   async reorderDeal(id: string, input: ReorderDeal): Promise<DealDto> {

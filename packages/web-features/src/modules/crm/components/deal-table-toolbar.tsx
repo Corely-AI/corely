@@ -297,7 +297,7 @@ export function DealTableToolbar({
         </div>
         <div className="min-w-0 space-y-1 lg:min-w-40">
           <Label className="block" htmlFor="deal-owner">
-            {t("crm.table.fields.ownerUserId")}
+            {t("ui.crm-lead-board.owner")}
           </Label>
           <CrmSelect
             id="deal-owner"

@@ -72,7 +72,12 @@ export function useDealBoard(pipelineId: string, filters: DealTableFilters = {})
           }
         }
       }
-      return { key, previous, activeWorkspaceId };
+      return {
+        key,
+        previous: isFiltered ? undefined : previous,
+        activeWorkspaceId,
+        stageFilter: filters.stageId,
+      };
     },
     onError: (error, _input, context) => {
       if (context?.previous) {
@@ -91,7 +96,7 @@ export function useDealBoard(pipelineId: string, filters: DealTableFilters = {})
               deals: page.deals.flatMap((deal) =>
                 deal.id !== savedDeal.id
                   ? [deal]
-                  : filters.stageId && filters.stageId !== savedDeal.stageId
+                  : context.stageFilter && context.stageFilter !== savedDeal.stageId
                     ? []
                     : [savedDeal]
               ),

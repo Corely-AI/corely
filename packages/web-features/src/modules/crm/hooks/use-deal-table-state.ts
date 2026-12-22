@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { DealPipelineIdSchema, DealTableStateSchema, type DealTableState } from "@corely/contracts";
 
-export function useDealTableState(pipelineId: string) {
+export function useDealTableState(pipelineId: string, view?: "list" | "board") {
   const [params, setParams] = useSearchParams();
   const parsed = DealTableStateSchema.safeParse({
     pipelineId,
@@ -38,6 +38,9 @@ export function useDealTableState(pipelineId: string) {
           result.delete(key);
         }
         result.set("pipeline", next.pipelineId);
+        if (view) {
+          result.set("view", view);
+        }
         result.set("sort", next.sortBy);
         result.set("direction", next.sortDirection);
         result.set("columns", next.columns.join(","));

@@ -70,7 +70,7 @@ export default function DealsPage() {
     );
   }
 
-  const table = useDealTableState(pipelineId);
+  const table = useDealTableState(pipelineId, view);
   const listParams =
     view === "list"
       ? {

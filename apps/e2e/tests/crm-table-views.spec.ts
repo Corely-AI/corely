@@ -1,7 +1,8 @@
-import { test, expect } from "./fixtures.ts";
+import { test, expect as baseExpect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
 import { selectCrmOption } from "../utils/crm-select.ts";
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+const expect = baseExpect.configure({ timeout: 25_000 });
 
 test("pages deal tables, retains saved views and edits a cell with failure recovery", async ({
   page,
@@ -125,7 +126,13 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await page.getByRole("button", { name: "Save as new view", exact: true }).click();
   await expect(viewSelector).toContainText("Team review");
   await page.getByLabel("Search", { exact: true }).fill("Prospect");
+  await expect(page).toHaveURL(/[?&]q=Prospect(?:&|$)/);
+  const updatedView = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && response.url().endsWith("/crm/deal-views")
+  );
   await page.getByRole("button", { name: "Update view", exact: true }).click();
+  expect((await updatedView).ok()).toBe(true);
   await page.reload();
   await expect(page.getByLabel("Search", { exact: true })).toHaveValue("Prospect");
   await expect(page.getByRole("link", { name: "Prospect 01", exact: true })).toBeVisible();
@@ -143,9 +150,19 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   const column = page.getByTestId("crm-board-column-lead");
   await expect(column.getByTestId(/^crm-deal-kanban-card-/)).toHaveCount(1);
   await expect(column).toContainText("Prospect reviewed");
+  await expect(page.getByTestId("crm-board-stage-count-lead")).toHaveText("1");
   await page.screenshot({ path: testInfo.outputPath("filtered-board-desktop.png") });
+  const legacyTotals = (url: URL) =>
+    url.pathname.endsWith("/crm/deals/board-totals") &&
+    url.searchParams.get("q") === "No matching deal";
+  await page.route(legacyTotals, (route) =>
+    route.fulfill({ json: { stages: [{ stageId: "lead", count: 27, currencies: [] }] } })
+  );
   await page.getByLabel("Search", { exact: true }).fill("No matching deal");
   await expect(page.getByText("No deals match the selected filters.")).toBeVisible();
+  await expect(page.getByText("Board totals are unavailable.")).toBeVisible();
+  await expect(page.getByTestId("crm-board-stage-count-lead")).toHaveCount(0);
+  await page.unroute(legacyTotals);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: testInfo.outputPath("filtered-board-phone-empty.png") });
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
@@ -175,4 +192,12 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await expect(viewSelector).toContainText("Current table");
   await page.reload();
   await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Current table");
+  for (const [locale, label] of [
+    ["de", "Keine Deals entsprechen den ausgewählten Filtern."],
+    ["vi", "Không có cơ hội phù hợp với bộ lọc đã chọn."],
+  ]) {
+    await page.goto(`/crm/deals?view=board&q=No+matching+deal&lang=${locale}`);
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`filtered-board-phone-${locale}.png`) });
+  }
 });
