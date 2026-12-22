@@ -58,7 +58,7 @@ it("returns the earliest authorized scheduled activity for each deal in a scoped
 
   const read = (auth: typeof rep.auth, dealIds = [renewalId, expansionId]) =>
     api.post("/crm/deals/board-signals").set(auth).send({ pipelineId: "default", dealIds });
-  const result = await read(rep.auth).expect(201);
+  const result = await read(rep.auth).expect(200);
   expect(result.body.items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
@@ -72,7 +72,7 @@ it("returns the earliest authorized scheduled activity for each deal in a scoped
     ])
   );
   expect(JSON.stringify(result.body)).not.toContain("Private mail content");
-  expect((await read(outsider.auth).expect(201)).body.items).toEqual([]);
+  expect((await read(outsider.auth).expect(200)).body.items).toEqual([]);
   await read(rep.auth, Array<string>(101).fill(renewalId)).expect(400);
 
   const membership = await context.db.client.membership.findUniqueOrThrow({
@@ -81,7 +81,7 @@ it("returns the earliest authorized scheduled activity for each deal in a scoped
   await context.module
     .get<RolePermissionGrantRepositoryPort>(ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN)
     .replaceAll(rep.tenantId, membership.roleId, [{ key: "crm.deals.read", effect: "ALLOW" }]);
-  expect((await read(rep.auth, [renewalId]).expect(201)).body.items).toEqual([
+  expect((await read(rep.auth, [renewalId]).expect(200)).body.items).toEqual([
     { dealId: renewalId, customerName: null, activity: null },
   ]);
 });

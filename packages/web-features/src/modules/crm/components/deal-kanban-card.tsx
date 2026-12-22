@@ -136,7 +136,7 @@ const DealKanbanCardContent: FC<
                   "—"
                 )}
                 {closeDatePassed && (
-                  <span className="block text-destructive">{t("crm.board.card.closePassed")}</span>
+                  <span className="block text-warning">{t("crm.board.card.closePassed")}</span>
                 )}
               </dd>
             </div>
@@ -147,7 +147,7 @@ const DealKanbanCardContent: FC<
                   {next ? (
                     <>
                       <span className="block">{next.subject}</span>
-                      <span className={overdue ? "font-medium text-destructive" : "font-medium"}>
+                      <span className={overdue ? "font-semibold text-warning" : "font-medium"}>
                         {t(`crm.board.card.${urgency}`)}
                       </span>
                       {" · "}

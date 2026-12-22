@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -150,10 +152,15 @@ export class DealsHttpController {
   }
 
   @Post("board-signals")
+  @HttpCode(200)
   @RequirePermission("crm.deals.read")
   getBoardSignals(@Body() body: unknown, @Req() req: Request) {
     const { tenantId } = buildUseCaseContext(req);
-    return this.signals.read(tenantId, DealBoardSignalsInputSchema.parse(body), {
+    const input = DealBoardSignalsInputSchema.safeParse(body);
+    if (!input.success) {
+      throw new BadRequestException("Choose up to 100 deals from a pipeline.");
+    }
+    return this.signals.read(tenantId, input.data, {
       parties: hasAuthorizedPermission(req, "party.customers.read"),
       activities: hasAuthorizedPermission(req, "crm.activities.read"),
     });
