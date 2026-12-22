@@ -139,6 +139,10 @@ export const SendCrmMailboxMessageInputSchema = z.object({
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 export type SendCrmMailboxMessageInput = z.infer<typeof SendCrmMailboxMessageInputSchema>;
+export const LeadReplyDeliveryInputSchema = SendCrmMailboxMessageInputSchema.extend({
+  leadReplyPreview: LeadReplyPreviewProofSchema,
+});
+export type LeadReplyDeliveryInput = z.infer<typeof LeadReplyDeliveryInputSchema>;
 
 export const SendCrmMailboxMessageOutputSchema = z.object({
   message: CrmMailMessageDtoSchema,

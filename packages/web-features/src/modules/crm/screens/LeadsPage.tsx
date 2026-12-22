@@ -95,7 +95,7 @@ export default function LeadsPage() {
     email: canEmail,
     call: canLogActivity,
     "follow-up": canLogActivity,
-    "reply-preview": canPreviewReply,
+    "reply-preview": true,
   };
   const activeAction =
     view === "board" && action?.scope === scope && allowedActions[action.kind] ? action : undefined;
@@ -257,7 +257,7 @@ export default function LeadsPage() {
       {activeAction?.kind === "reply-preview" && (
         <LeadBoardReplyPreview
           leadId={activeAction.lead.id}
-          boardSearch={location.search}
+          canPreview={canPreviewReply}
           canReply={canEmail}
           onClose={() => setAction(undefined)}
         />

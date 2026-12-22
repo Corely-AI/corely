@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -18,12 +17,12 @@ import { restoreLeadActionFocus } from "./lead-board";
 
 export function LeadBoardReplyPreview({
   leadId,
-  boardSearch,
+  canPreview,
   canReply,
   onClose,
 }: {
   leadId: string;
-  boardSearch: string;
+  canPreview: boolean;
   canReply: boolean;
   onClose: () => void;
 }) {
@@ -32,6 +31,7 @@ export function LeadBoardReplyPreview({
   const { key } = useCrmSearchScope();
   const signal = useCrmScopeSignal();
   const [composing, setComposing] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const generate = useMutation({
@@ -48,9 +48,10 @@ export function LeadBoardReplyPreview({
   const result = generate.data;
   const verified = useQuery({
     queryKey: key("lead-reply-preview-verification", leadId, result?.review.proof),
-    queryFn: result
-      ? ({ signal }) => crmMailApi.verifyLeadReply(leadId, result.review, signal)
-      : skipToken,
+    queryFn:
+      result && canPreview
+        ? ({ signal }) => crmMailApi.verifyLeadReply(leadId, result.review, signal)
+        : skipToken,
     retry: false,
     staleTime: 0,
     gcTime: 0,
@@ -62,9 +63,23 @@ export function LeadBoardReplyPreview({
     new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short" }).format(
       new Date(timestamp)
     );
-  const pending = generate.isPending || (!!result && verified.isPending);
-  const stale = !!result && (verified.isError || Date.parse(result.review.expiresAt) <= Date.now());
-  const canClose = stale || (!busy && !recovery);
+  const pending = canPreview && (generate.isPending || (!!result && verified.isPending));
+  const stale =
+    !canPreview ||
+    (!!result && (verified.isError || Date.parse(result.review.expiresAt) <= Date.now()));
+  const visible = !!result && verified.isSuccess && !stale && !pending;
+  const source = useQuery({
+    queryKey: key("lead-reply-source", result?.review.proof),
+    queryFn:
+      result && visible && sourceOpen
+        ? ({ signal }) => crmMailApi.outreach(result.activityId, signal)
+        : skipToken,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    meta: { persist: false },
+  });
+  const canClose = !busy && !recovery;
 
   return (
     <Dialog
@@ -93,10 +108,11 @@ export function LeadBoardReplyPreview({
             {t(stale ? "crm.leadReply.stale" : "crm.leadReply.unavailable")}
           </p>
         )}
-        {!pending && (!result || stale) && (
+        {canPreview && !pending && !busy && !recovery && (!result || stale) && (
           <Button
             onClick={() => {
               setComposing(false);
+              setSourceOpen(false);
               setBusy(false);
               setRecovery(false);
               generate.mutate();
@@ -105,20 +121,26 @@ export function LeadBoardReplyPreview({
             {t(result || generate.isError ? "common.retry" : "crm.leadReply.generate")}
           </Button>
         )}
-        {result && verified.isSuccess && !stale && !pending && (
+        {result && visible && (
           <>
             <section className="space-y-2 break-words">
               <h3 className="font-medium">{t("crm.leadReply.source")}</h3>
-              <Link
-                className="underline"
-                to={{
-                  pathname: "/crm/leads/" + encodeURIComponent(leadId),
-                  search: boardSearch,
-                  hash: "#crm-outreach-" + encodeURIComponent(result.activityId),
-                }}
+              <Button
+                variant="link"
+                className="p-0 h-auto text-start whitespace-normal"
+                aria-expanded={sourceOpen}
+                onClick={() => setSourceOpen(!sourceOpen)}
               >
                 {result.subject || t("crm.leadReply.openSource")}
-              </Link>
+              </Button>
+              {sourceOpen && (
+                <div className="rounded border p-3 text-sm whitespace-pre-wrap">
+                  {source.isPending && <p role="status">{t("common.loading")}</p>}
+                  {source.isError && <p role="alert">{t("crm.outreach.private")}</p>}
+                  {source.isSuccess &&
+                    (source.data.bodyPreview || source.data.snippet || t("crm.outreach.noPreview"))}
+                </div>
+              )}
               <p className="text-sm">
                 {result.sender} · {date(result.at)}
               </p>
@@ -150,26 +172,23 @@ export function LeadBoardReplyPreview({
                 )}
               </section>
             )}
-            {composing &&
-              canReply &&
-              result.canReply &&
-              result.replySubject &&
-              result.suggestion && (
-                <CrmMailComposer
-                  key={result.review.proof}
-                  mailboxId={result.mailboxId}
-                  target={{ type: "lead", id: leadId }}
-                  recipient={result.sender}
-                  replyActivityId={result.activityId}
-                  replySubject={result.replySubject}
-                  leadReplyPreview={result.review}
-                  initialText={result.suggestion}
-                  onRecorded={() => void client.invalidateQueries()}
-                  onBusyChange={setBusy}
-                  onRecoveryChange={setRecovery}
-                />
-              )}
           </>
+        )}
+        {result && composing && result.canReply && result.replySubject && result.suggestion && (
+          <CrmMailComposer
+            key={result.review.proof}
+            mailboxId={result.mailboxId}
+            target={{ type: "lead", id: leadId }}
+            recipient={result.sender}
+            replyActivityId={result.activityId}
+            replySubject={result.replySubject}
+            leadReplyPreview={result.review}
+            initialText={result.suggestion}
+            recoveryOnly={!visible || !canReply}
+            onRecorded={() => void client.invalidateQueries()}
+            onBusyChange={setBusy}
+            onRecoveryChange={setRecovery}
+          />
         )}
         <p className="text-sm text-muted-foreground">{t("crm.leadReply.manual")}</p>
       </DialogContent>

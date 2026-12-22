@@ -21,7 +21,10 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
     @Inject(CRM_NO_REPLY_REMINDER_PORT) private readonly reminders: CrmNoReplyReminderPort
   ) {}
 
-  async latestReply(tenantId: string, workspaceId: string, leadId: string) {
+  async latestReply(tenantId: string, workspaceId: string, leadId: string, mailboxIds: string[]) {
+    if (!mailboxIds.length) {
+      return null;
+    }
     const [row] = await this.prisma.$queryRaw<LeadReplySource[]>`
       SELECT a.id AS "activityId", a.metadata->>'crmOutreachMailboxId' AS "mailboxId",
         a.metadata->>'crmOutreachMessageId' AS "messageId", a."activityDate" AS "activityAt",
@@ -30,6 +33,7 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
       INNER JOIN crm."Lead" l ON l.id = a."leadId" AND l."tenantId" = a."tenantId"
       WHERE ${this.outreachScope(tenantId, workspaceId, true)}
         AND a."leadId" = ${leadId}
+        AND a.metadata->>'crmOutreachMailboxId' IN (${Prisma.join(mailboxIds)})
         AND a.direction = 'INBOUND'
         AND a."providerKey" = 'crm-mail-outreach'
         AND a."recordSource" = 'INTEGRATION'
@@ -50,11 +54,17 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
     `;
   }
 
-  async outreachMailboxIds(tenantId: string, workspaceId: string, canReadParties: boolean) {
+  async outreachMailboxIds(
+    tenantId: string,
+    workspaceId: string,
+    canReadParties: boolean,
+    leadId?: string
+  ) {
     const rows = await this.prisma.$queryRaw<{ mailboxId: string }[]>`
       SELECT DISTINCT a.metadata->>'crmOutreachMailboxId' AS "mailboxId"
       FROM crm."Activity" a
       WHERE ${this.outreachScope(tenantId, workspaceId, canReadParties)}
+        ${leadId ? Prisma.sql`AND a."leadId" = ${leadId} AND a.direction = 'INBOUND'` : Prisma.empty}
     `;
     return rows.map(({ mailboxId }) => mailboxId);
   }

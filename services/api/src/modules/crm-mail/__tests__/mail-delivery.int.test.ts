@@ -379,6 +379,34 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             .send({})
             .expect(404);
           expect(generate).not.toHaveBeenCalled();
+          const privateMailbox = await addMailboxFixture(
+            t,
+            owner,
+            "google_gmail",
+            "other@example.test",
+            false
+          );
+          await t.db.client.activity.create({
+            data: {
+              tenantId: owner.tenantId,
+              outreachWorkspaceId: owner.workspaceId,
+              leadId: lead,
+              type: "COMMUNICATION",
+              subject: "Email reply",
+              channelKey: "email",
+              recordSource: "INTEGRATION",
+              providerKey: "crm-mail-outreach",
+              externalMessageId: "restricted-fixture-reply",
+              direction: "INBOUND",
+              communicationStatus: "LOGGED",
+              activityDate: new Date(Date.parse(inboundView.body.receivedAt) + 60_000),
+              metadata: {
+                crmOutreachWorkspaceId: owner.workspaceId,
+                crmOutreachMailboxId: privateMailbox.mailboxId,
+                crmOutreachMessageId: "restricted-fixture-reply",
+              },
+            },
+          });
           generate.mockResolvedValue(
             JSON.stringify({
               summary: "The customer asked to confirm the schedule.",
@@ -415,12 +443,22 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             })
           );
           expect(send).toHaveBeenCalledTimes(1);
+          await t.db.client.crmMailMessage.update({
+            where: { id: inboundView.body.id },
+            data: { updatedAt: new Date(Date.parse(inboundView.body.updatedAt) + 60_000) },
+          });
           await t.api
             .post(previewPath + "/verify")
             .set(owner.auth)
             .send(leadReply.review)
             .expect(201);
-          await post(owner, "review", {
+          await post(owner, "review", { ...replyInput, leadReplyPreview: leadReply.review }).expect(
+            400
+          );
+          await post(owner, "send", { ...replyInput, leadReplyPreview: leadReply.review }).expect(
+            400
+          );
+          await post(owner, "lead-reply/review", {
             ...replyInput,
             leadReplyPreview: leadReply.review,
             to: ["another@example.test"],
@@ -430,7 +468,8 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             idempotencyKey: "stale-ai",
             leadReplyPreview: leadReply.review,
           };
-          await post(owner, "review", staleDraft).expect(201);
+          await post(owner, "lead-reply/review", staleDraft).expect(201);
+          await post(owner, "lead-reply/finish-recording", staleDraft).expect(409);
           await t.api
             .post(leadPath + "/status")
             .set(owner.auth)
@@ -441,7 +480,7 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             .set(owner.auth)
             .send(leadReply.review)
             .expect(409);
-          const rejected = await post(owner, "send", staleDraft).expect(409);
+          const rejected = await post(owner, "lead-reply/send", staleDraft).expect(409);
           expect(rejected.body.detail).toContain("The reply changed");
           expect(send).toHaveBeenCalledTimes(1);
           await t.api
@@ -465,9 +504,39 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
             kind === "microsoft_graph_mail" ? undefined : "outreach-reply-from-crm",
           providerThreadId: kind === "google_gmail" ? "outreach-thread" : undefined,
         });
-        await post(owner, "review", approvedReply).expect(201);
-        await post(owner, "send", approvedReply).expect(201);
-        await post(owner, "send", approvedReply).expect(201);
+        if (leadReply) {
+          await post(owner, "lead-reply/review", approvedReply).expect(201);
+          const failures = ports<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT).map(
+            (port) =>
+              vi
+                .spyOn(port, "createOutgoingMessage")
+                .mockRejectedValueOnce(new Error("Fixture recording failure"))
+          );
+          try {
+            await post(owner, "lead-reply/send", approvedReply).expect(500);
+            expect(send).toHaveBeenCalledTimes(2);
+          } finally {
+            failures.forEach((spy) => spy.mockRestore());
+          }
+          await t.api
+            .post(leadPath + "/status")
+            .set(owner.auth)
+            .send({ expectedStatus: "CONNECTED", status: "QUALIFIED" })
+            .expect(201);
+          await post(owner, "lead-reply/finish-recording", {
+            ...approvedReply,
+            text: "different body",
+          }).expect(409);
+          const finished = await post(owner, "lead-reply/finish-recording", approvedReply).expect(
+            201
+          );
+          expect(finished.body.state).toBe("RECORDED");
+          await post(owner, "lead-reply/finish-recording", approvedReply).expect(201);
+        } else {
+          await post(owner, "review", approvedReply).expect(201);
+          await post(owner, "send", approvedReply).expect(201);
+          await post(owner, "send", approvedReply).expect(201);
+        }
         expect(send).toHaveBeenCalledTimes(2);
         expect(send.mock.calls[1][0].replyMessageId).toBe(
           kind === "resend" ? "resend-reply" : "human-reply"

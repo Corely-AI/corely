@@ -4411,6 +4411,8 @@
       "LOST": "Lost"
     },
     "leadReply": {
+      "deliveryRecovery": "Delivery recovery",
+      "recoveryUnavailable": "The delivery status or recording could not be verified. Check your mailbox access and refresh the status.",
       "action": "Review reply",
       "generate": "Generate preview",
       "help": "Preview one confirmed reply on this lead. Review any suggested response before sending.",

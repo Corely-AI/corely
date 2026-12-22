@@ -54,7 +54,9 @@ test("approves scoped mail access, reviews messages without live delivery, and m
   );
   await page.goto("/crm/mail?lang=en");
   try {
-    await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Loading" })).toBeVisible({
+      timeout: 20_000,
+    });
     await page.screenshot({
       path: info.outputPath("mail-loading-light-phone.png"),
       animations: "disabled",
@@ -69,9 +71,9 @@ test("approves scoped mail access, reviews messages without live delivery, and m
     animations: "disabled",
   });
   await page.goto("/crm/settings/email?lang=en");
-  await expect(
-    page.getByRole("heading", { name: "CRM Email Settings", exact: true })
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "CRM Email Settings", exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.locator("#mail-from")).toHaveValue("");
   await page.locator("#mail-name").fill("Synthetic CRM Mail");
   await page.locator("#mail-from").fill("sales@example.test");
@@ -103,7 +105,7 @@ test("approves scoped mail access, reviews messages without live delivery, and m
   await expect(page.getByRole("heading", { name: "New email", exact: true })).toBeVisible();
   const checkedBoxes = await request.get(api + "/crm/mailboxes/accessible", { headers });
   const checkedKinds = (await checkedBoxes.json()) as { items: { providerKind: string }[] };
-  expect(checkedKinds.items.map(row => row.providerKind)).toEqual(["resend"]);
+  expect(checkedKinds.items.map((row) => row.providerKind)).toEqual(["resend"]);
   await expect(page.getByRole("button", { name: "Sync messages", exact: true })).not.toBeVisible();
   await page.locator("#mail-to").fill("customer@example.test");
   await page.locator("#mail-subject").fill("Reviewed message");
@@ -344,7 +346,9 @@ test("approves scoped mail access, reviews messages without live delivery, and m
     "color-scheme",
     "dark"
   );
-  await expect(page.getByRole("dialog").getByRole("combobox", { name: "Linked CRM record", exact: true })).toContainText("Calendar Lead");
+  await expect(
+    page.getByRole("dialog").getByRole("combobox", { name: "Linked CRM record", exact: true })
+  ).toContainText("Calendar Lead");
   await page.screenshot({
     path: info.outputPath("calendar-editor-dark-phone.png"),
     animations: "disabled",

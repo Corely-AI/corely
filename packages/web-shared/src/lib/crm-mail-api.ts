@@ -13,6 +13,7 @@ import {
   SendCrmMailboxMessageOutputSchema,
   type SetCrmMailboxPolicy,
   type SendCrmMailboxMessageInput,
+  type LeadReplyDeliveryInput,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 const request = (path: string, method: string, body?: unknown, signal?: AbortSignal) =>
@@ -78,12 +79,27 @@ export const crmMailApi = {
   },
   async review(input: SendCrmMailboxMessageInput, signal?: AbortSignal) {
     return CrmMailDeliveryReceiptSchema.parse(
-      await request(path(input.mailboxId) + "/review", "POST", input, signal)
+      await request(
+        path(input.mailboxId) + (input.leadReplyPreview ? "/lead-reply/review" : "/review"),
+        "POST",
+        input,
+        signal
+      )
     );
   },
   async send(input: SendCrmMailboxMessageInput, signal?: AbortSignal) {
     return SendCrmMailboxMessageOutputSchema.parse(
-      await request(path(input.mailboxId) + "/send", "POST", input, signal)
+      await request(
+        path(input.mailboxId) + (input.leadReplyPreview ? "/lead-reply/send" : "/send"),
+        "POST",
+        input,
+        signal
+      )
+    );
+  },
+  async finishLeadReply(input: LeadReplyDeliveryInput, signal?: AbortSignal) {
+    return CrmMailDeliveryReceiptSchema.parse(
+      await request(path(input.mailboxId) + "/lead-reply/finish-recording", "POST", input, signal)
     );
   },
   async status(id: string, idempotencyKey: string, signal?: AbortSignal) {

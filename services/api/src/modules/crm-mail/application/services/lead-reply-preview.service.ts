@@ -55,11 +55,33 @@ export class LeadReplyPreviewService {
     if (isErr(settings) || !settings.value.leadReplyAssistEnabled) {
       throw new ForbiddenError("Lead reply assist is disabled");
     }
-    const source = await this.leads.latestReply(actor.tenantId, actor.workspaceId, leadId);
+    const candidates = await this.leads.outreachMailboxIds(
+      actor.tenantId,
+      actor.workspaceId,
+      true,
+      leadId
+    );
+    const readable = new Map<string, number>();
+    for (const id of candidates) {
+      try {
+        const policy = await this.policies.assert(ctx, id, "read");
+        readable.set(id, policy.version);
+      } catch (error) {
+        if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) {
+          throw error;
+        }
+      }
+    }
+    if (candidates.length && !readable.size) {
+      throw new ForbiddenError("No current reply is available");
+    }
+    const source = await this.leads.latestReply(actor.tenantId, actor.workspaceId, leadId, [
+      ...readable.keys(),
+    ]);
     if (!source || !["CONTACTED", "CONNECTED", "QUALIFIED"].includes(source.status)) {
       throw new NotFoundError("No current reply is available");
     }
-    const policy = await this.policies.assert(ctx, source.mailboxId, "read");
+    const policyVersion = readable.get(source.mailboxId);
     const message = await this.mailboxes.findMessageById(
       actor.tenantId,
       actor.workspaceId,
@@ -70,18 +92,24 @@ export class LeadReplyPreviewService {
       throw new NotFoundError("No current reply is available");
     }
     const fresh = await this.policies.assert(ctx, source.mailboxId, "read");
-    if (fresh.version !== policy.version) {
+    if (fresh.version !== policyVersion) {
       throw new ConflictError("Mailbox access changed; review the reply again");
     }
     const version = stableDigest({
       actor,
       leadId,
       source,
-      policyVersion: policy.version,
-      sender: message.from.email,
-      messageUpdatedAt: message.updatedAt,
-      subject: message.subject,
-      body: message.bodyPreview ?? message.snippet,
+      policyVersion,
+      message: {
+        from: message.from,
+        to: message.to,
+        cc: message.cc,
+        threadId: message.threadId,
+        externalMessageId: message.externalMessageId,
+        receivedAt: message.receivedAt,
+        subject: message.subject,
+        body: message.bodyPreview?.trim() || message.snippet?.trim(),
+      },
     });
     return { source, message, sender: message.from.email, version };
   }

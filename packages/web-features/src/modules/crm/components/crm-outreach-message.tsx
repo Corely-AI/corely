@@ -1,5 +1,5 @@
-import { Link, useLocation } from "react-router-dom";
-import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { useState } from "react";
 import type { CrmMailRecordTarget } from "@corely/contracts";
 import { CrmOutreachFollowUp } from "./crm-outreach-follow-up";
 import { useQuery } from "@tanstack/react-query";
@@ -28,9 +28,6 @@ export function CrmOutreachMessage({
   const { t } = useTranslation();
   const { key, permissions } = useCrmSearchScope();
   const [open, setOpen] = useState(false);
-  const { hash } = useLocation();
-  const anchor = `crm-outreach-${activityId}`;
-  const source = useRef<HTMLDivElement>(null);
   const permitted = hasPermission(permissions.data?.permissions, "crm.mail.read");
   const message = useQuery({
     queryKey: key("outreach-message", activityId),
@@ -41,11 +38,6 @@ export function CrmOutreachMessage({
     retry: false,
     meta: { persist: false },
   });
-  useEffect(() => {
-    if (hash === "#" + anchor && permitted && message.isSuccess) {
-      source.current?.focus();
-    }
-  }, [anchor, hash, message.isSuccess, permitted]);
   const denied = message.isError && [403, 404].includes(normalizeError(message.error).status ?? 0);
   if (!permitted || denied) {
     return <p className="text-sm text-muted-foreground">{t("crm.outreach.private")}</p>;
@@ -62,7 +54,7 @@ export function CrmOutreachMessage({
   }
   const email = message.data;
   return (
-    <div id={anchor} ref={source} tabIndex={-1} className="space-y-2 break-words text-sm">
+    <div className="space-y-2 break-words text-sm">
       <p className="font-medium">{email.subject}</p>
       <dl className="grid gap-1">
         <div>

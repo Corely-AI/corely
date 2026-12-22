@@ -75,7 +75,41 @@ test("reviews an authorized lead reply without sending and hides a revoked previ
   );
   let previewCalls = 0;
   let sends = 0;
+  let finishes = 0;
+  let attemptKey: string | undefined;
   let allowed = true;
+  const accepted = {
+    id: "1".repeat(64),
+    state: "ACCEPTED",
+    version: 2,
+    providerKind: "google_gmail",
+    createdAt: stamp,
+    expiresAt: result.review.expiresAt,
+    firstAttemptAt: stamp,
+    acceptedAt: stamp,
+    attempts: 1,
+    messageId: null,
+    canRetry: true,
+  };
+  await page.route("**/crm/mailboxes/outreach/" + result.activityId, (route) =>
+    route.fulfill({
+      json: {
+        id: "source-message",
+        mailboxId: result.mailboxId,
+        threadId: "source-thread",
+        externalMessageId: "external-source",
+        direction: "INBOUND",
+        subject: result.subject,
+        from: { email: result.sender },
+        to: [],
+        cc: [],
+        bcc: [],
+        bodyPreview: "Original reply: please confirm the dates.",
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+    })
+  );
   await page.route("**/crm/mailboxes/lead-reply/*/preview", (route) => {
     previewCalls++;
     expect(route.request().url()).toContain("/lead-reply/" + lead.id);
@@ -86,11 +120,28 @@ test("reviews an authorized lead reply without sending and hides a revoked previ
       allowed ? { json: { valid: true } } : { status: 403, json: { title: "Access changed" } }
     )
   );
-  await page.route("**/crm/mailboxes/reply-mailbox/send", (route) => {
+  await page.route("**/crm/mailboxes/reply-mailbox/lead-reply/send", (route) => {
     sends++;
-    return route.fulfill({ status: 500, json: { title: "Synthetic fixture" } });
+    attemptKey = route.request().postDataJSON().idempotencyKey;
+    return route.fulfill({ status: 500, json: { title: "Synthetic recording failure" } });
   });
-  await page.route("**/crm/mailboxes/reply-mailbox/review", (route) => {
+  await page.route("**/crm/mailboxes/reply-mailbox/delivery-status", (route) => {
+    expect(attemptKey).toBeTruthy();
+    expect(route.request().postDataJSON()).toEqual({ idempotencyKey: attemptKey });
+    return route.fulfill({ json: accepted });
+  });
+  await page.route("**/crm/mailboxes/reply-mailbox/lead-reply/finish-recording", (route) => {
+    finishes++;
+    expect(attemptKey).toBeTruthy();
+    expect(route.request().postDataJSON()).toMatchObject({
+      idempotencyKey: attemptKey,
+      leadReplyPreview: result.review,
+    });
+    return route.fulfill({
+      json: { ...accepted, state: "RECORDED", version: 3, messageId: "recorded", canRetry: false },
+    });
+  });
+  await page.route("**/crm/mailboxes/reply-mailbox/lead-reply/review", (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
       target: { type: "lead", id: lead.id },
       leadReplyPreview: result.review,
@@ -142,17 +193,22 @@ test("reviews an authorized lead reply without sending and hides a revoked previ
     await expect(action).toBeFocused();
   }
   await page.goto("/crm/leads?view=board&lang=en");
-  await expect(otherCard).toBeVisible();
+  await expect(otherCard).toBeVisible({ timeout: 20_000 });
   await expect(otherCard.getByRole("button", { name: "Review reply", exact: true })).toHaveCount(0);
   await card.getByRole("button", { name: "Review reply", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review reply", exact: true });
   expect(previewCalls).toBe(0);
   await dialog.getByRole("button", { name: "Generate preview" }).click();
   await expect(dialog.getByText(result.summary)).toBeVisible();
-  await expect(dialog.getByRole("link", { name: result.subject! })).toHaveAttribute(
-    "href",
-    new RegExp("/crm/leads/" + lead.id + ".*#crm-outreach-" + result.activityId)
+  const source = dialog.getByRole("button", { name: result.subject! });
+  const loadedSource = page.waitForResponse((response) =>
+    response.url().endsWith("/outreach/" + result.activityId)
   );
+  await source.click();
+  expect((await loadedSource).ok()).toBe(true);
+  await expect(dialog.getByText("Original reply: please confirm the dates.")).toBeVisible();
+  await expect(page).toHaveURL(/\/crm\/leads\?view=board/);
+  await source.click();
   expect(previewCalls).toBe(1);
   expect(sends).toBe(0);
   await page.screenshot({
@@ -177,13 +233,30 @@ test("reviews an authorized lead reply without sending and hides a revoked previ
     animations: "disabled",
   });
   expect(sends).toBe(0);
-  await page.keyboard.press("Escape");
-  await expect(approval).toBeHidden();
+  await approval.getByRole("button", { name: "Approve and send" }).click();
+  await expect(approval.getByRole("button", { name: "Finish recording" })).toBeVisible();
   allowed = false;
-  await expect(dialog.getByRole("alert")).toContainText("no longer current", { timeout: 20_000 });
+  await expect(dialog.getByRole("alert").filter({ hasText: "no longer current" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(approval).toBeHidden();
   await expect(dialog.getByText(result.summary)).toHaveCount(0);
+  await expect(dialog.getByText("Edited reply")).toHaveCount(0);
   await expect(dialog.locator("#mail-body")).toHaveCount(0);
-  expect(sends).toBe(0);
+  await expect(dialog.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  const recovery = dialog.getByText("Delivery recovery", { exact: true });
+  await expect(recovery).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("lead-reply-recovery-phone.png"),
+    animations: "disabled",
+  });
+  await dialog.getByRole("button", { name: "Refresh status" }).click();
+  await dialog.getByRole("button", { name: "Finish recording" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Accepted and recorded");
+  expect(sends).toBe(1);
+  expect(finishes).toBe(1);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(card.getByRole("button", { name: "Schedule follow-up" })).toBeVisible();

@@ -12,7 +12,7 @@ Branch `843-lead-reply-assist` targets `development`. Depends on [#839](https://
 
 When the preview is enabled, open **CRM → Leads → Board** and select **Review reply** on an eligible card. Choose **Generate preview** to summarize the available text from the lead's latest confirmed reply. The preview shows the source, sender, reply date, expiration and model confidence. If a draft is available and the mailbox allows sending, choose **Edit reply draft** and use the standard email review to approve it.
 
-The preview and approval bind the draft to the current workspace, rep, lead, source reply and mailbox policy. A preview expires after five minutes. Mailbox access, recipient and source are checked again before delivery. The existing email receipt handles duplicate approvals and tracks provider acceptance. The ordinary card actions remain available when the preview cannot be used.
+The preview and approval bind the draft to the current workspace, rep, lead, source reply and mailbox policy. A preview expires after five minutes. The source opens directly in the preview from an authorized mailbox. Mailbox access, recipient and source are checked again before delivery. Lead reply drafts use dedicated review and send routes so an older API cannot drop the proof. If the preview becomes stale after an approved attempt, the original receipt remains available for authorized status checks and recording a delivery the provider already accepted. The ordinary card actions remain available when the preview cannot be used.
 
 ## Configuration
 
@@ -23,3 +23,4 @@ The preview and approval bind the draft to the current workspace, rep, lead, sou
 - [Desktop reply preview at 1440 × 900](./843-assets/lead-reply-desktop.png)
 - [Phone reply preview at 390 × 844](./843-assets/lead-reply-phone.png)
 - [Phone email approval at 390 × 844](./843-assets/lead-reply-approval-phone.png)
+- [Phone delivery recovery with stale preview at 390 × 844](./843-assets/lead-reply-recovery-phone.png)

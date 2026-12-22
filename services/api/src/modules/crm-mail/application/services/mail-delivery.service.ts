@@ -530,6 +530,24 @@ export class MailDeliveryService {
       return { message, receipt: recorded };
     });
   }
+  async finishLeadReply(raw: Input, ctx: UseCaseContext) {
+    const input = this.input(raw, true);
+    await this.policies.assert(ctx, input.mailboxId, "send");
+    const owner = this.owner(ctx, input.mailboxId);
+    const receipt = await this.receipts.get(owner, this.id(owner, input.idempotencyKey));
+    if (
+      !receipt ||
+      receipt.fingerprint !== this.fingerprint(input) ||
+      (receipt.state !== "ACCEPTED" && receipt.state !== "RECORDED")
+    ) {
+      throw new ConflictError("An accepted delivery is required to finish recording");
+    }
+    const mailbox = await this.mailbox(ctx, input.mailboxId);
+    const result = await this.complete(owner, receipt, input, ctx, mailbox);
+    const policy = await this.policies.assert(ctx, input.mailboxId, "send");
+    return this.view(result.receipt, policy.version);
+  }
+
   async send(raw: Input, ctx: UseCaseContext) {
     const input = this.input(raw, true),
       policy = await this.policies.assert(ctx, input.mailboxId, "send");

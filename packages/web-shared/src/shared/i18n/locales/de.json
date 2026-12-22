@@ -4375,6 +4375,8 @@
       "LOST": "Verloren"
     },
     "leadReply": {
+      "deliveryRecovery": "Zustellung wiederherstellen",
+      "recoveryUnavailable": "Der Zustellstatus oder die Aufzeichnung konnte nicht geprüft werden. Prüfen Sie Ihren Postfachzugriff und aktualisieren Sie den Status.",
       "action": "Antwort prüfen",
       "generate": "Vorschau erstellen",
       "help": "Öffnen Sie die Vorschau einer bestätigten Antwort zu diesem Lead. Prüfen Sie vorgeschlagene Antworten vor dem Senden.",

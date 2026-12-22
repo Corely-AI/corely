@@ -1,7 +1,18 @@
-import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from "@nestjs/common";
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import type { Request } from "express";
 import {
   CreateCrmMailboxInputSchema,
+  LeadReplyDeliveryInputSchema,
   LeadReplyPreviewInputSchema,
   LeadReplyPreviewProofSchema,
   SetCrmMailboxPolicySchema,
@@ -137,13 +148,46 @@ export class CrmMailboxesController {
       ShareCrmMailMessageSchema.parse(body)
     );
   }
+  @Post(":id/lead-reply/review")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  reviewLeadReply(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
+    return this.deliveries.prepare(
+      LeadReplyDeliveryInputSchema.parse({ ...(body as Record<string, unknown>), mailboxId }),
+      buildUseCaseContext(req)
+    );
+  }
+
+  @Post(":id/lead-reply/send")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  async sendLeadReply(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
+    const input = LeadReplyDeliveryInputSchema.parse({
+      ...(body as Record<string, unknown>),
+      mailboxId,
+    });
+    const result = await this.app.sendMessage.execute(input, buildUseCaseContext(req));
+    return mapResultToHttp(result);
+  }
+
+  @Post(":id/lead-reply/finish-recording")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  finishLeadReply(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
+    return this.deliveries.finishLeadReply(
+      LeadReplyDeliveryInputSchema.parse({ ...(body as Record<string, unknown>), mailboxId }),
+      buildUseCaseContext(req)
+    );
+  }
+
   @Post(":id/review")
   @RequirePermission("crm.mail.send", "crm.activities.manage")
   review(@Param("id") mailboxId: string, @Body() body: unknown, @Req() req: Request) {
-    return this.deliveries.prepare(
-      SendCrmMailboxMessageInputSchema.parse({ ...(body as Record<string, unknown>), mailboxId }),
-      buildUseCaseContext(req)
-    );
+    const input = SendCrmMailboxMessageInputSchema.parse({
+      ...(body as Record<string, unknown>),
+      mailboxId,
+    });
+    if (input.leadReplyPreview) {
+      throw new BadRequestException("Review this draft through the lead reply workflow");
+    }
+    return this.deliveries.prepare(input, buildUseCaseContext(req));
   }
   @Post(":id/delivery-status")
   @RequirePermission("crm.mail.send", "crm.activities.manage")
@@ -162,6 +206,9 @@ export class CrmMailboxesController {
       ...(body as Record<string, unknown>),
       mailboxId,
     });
+    if (input.leadReplyPreview) {
+      throw new BadRequestException("Send this draft through the lead reply workflow");
+    }
     const result = await this.app.sendMessage.execute(input, buildUseCaseContext(req));
     return mapResultToHttp(result);
   }
