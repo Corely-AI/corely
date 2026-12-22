@@ -1,4 +1,4 @@
-import { IntegrationsHttpClient } from "@corely/integrations-core";
+import { IntegrationsHttpClient, humanReplyReference } from "@corely/integrations-core";
 
 export interface ResendMailSendInput {
   apiKey: string;
@@ -24,6 +24,38 @@ export class ResendMailClient {
       provider: "resend",
       ...(options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     });
+  }
+
+  async getReceived(input: { apiKey: string; id: string }) {
+    const message = await this.client.request<{
+      id: string;
+      from: string;
+      message_id?: string;
+      to: string[];
+      subject: string;
+      created_at: string;
+      headers?: Record<string, string>;
+      authentication?: { dmarc?: string } | null;
+      text?: string | null;
+    }>({
+      path: "/emails/receiving/" + encodeURIComponent(input.id),
+      query: { html_format: "cid" },
+      method: "GET",
+      headers: { Authorization: `Bearer ${input.apiKey}` },
+    });
+    const headers = new Map(
+      Object.entries(message.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value])
+    );
+    return {
+      id: message.id,
+      internetMessageId: message.message_id ?? headers.get("message-id"),
+      from: message.from,
+      to: message.to,
+      subject: message.subject,
+      receivedAt: message.created_at,
+      preview: message.text?.slice(0, 2000),
+      replyTo: message.authentication?.dmarc === "fail" ? undefined : humanReplyReference(headers),
+    };
   }
 
   async sendMail(input: ResendMailSendInput): Promise<{ providerMessageId: string }> {

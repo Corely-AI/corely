@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
+import { LeadStatusService } from "../../application/services/lead-status.service";
 import type { Request } from "express";
 import { CreateLeadUseCase } from "../../application/use-cases/create-lead/create-lead.usecase";
 import { ConvertLeadUseCase } from "../../application/use-cases/convert-lead/convert-lead.usecase";
@@ -18,6 +19,7 @@ import { GetLeadUseCase } from "../../application/use-cases/get-lead/get-lead.us
 import { LeadLinksService } from "../../application/services/lead-links.service";
 import {
   UpdateLeadLinksSchema,
+  UpdateLeadStatusSchema,
   CreateLeadInputSchema,
   ConvertLeadInputSchema,
 } from "@corely/contracts";
@@ -39,6 +41,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 @RequireApp("crm")
 export class LeadsController {
   constructor(
+    private readonly statuses: LeadStatusService,
     private readonly links: LeadLinksService,
     private readonly createLead: CreateLeadUseCase,
     private readonly convertLead: ConvertLeadUseCase,
@@ -59,6 +62,12 @@ export class LeadsController {
     const ctx = buildUseCaseContext(req);
     const result = await this.createLead.execute(input, ctx);
     return mapResultToHttp(result);
+  }
+
+  @Post(":id/status")
+  @RequirePermission("crm.deals.manage")
+  updateStatus(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
+    return this.statuses.manual(buildUseCaseContext(req), id, UpdateLeadStatusSchema.parse(body));
   }
 
   @Post(":id/links")

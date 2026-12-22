@@ -4,9 +4,18 @@ import type { ImportTestContext } from "../../crm/__tests__/crm-import-test-cont
 export async function createMailboxFixture(
   t: ImportTestContext,
   label: string,
-  kind: "resend" | "google_gmail" = "resend"
+  kind: "resend" | "google_gmail" | "microsoft_graph_mail" = "resend"
 ) {
-  const owner = await t.org(label);
+  return addMailboxFixture(t, await t.org(label), kind, "sales@example.test");
+}
+
+export async function addMailboxFixture(
+  t: ImportTestContext,
+  owner: Awaited<ReturnType<ImportTestContext["org"]>>,
+  kind: "resend" | "google_gmail" | "microsoft_graph_mail",
+  address: string,
+  readable = true
+) {
   const connection = (
     await t.api
       .post("/integrations/connections")
@@ -16,7 +25,7 @@ export async function createMailboxFixture(
         kind,
         authMethod: kind === "resend" ? "api_key" : "oauth2",
         secret: "synthetic-mail-test-secret",
-        config: kind === "resend" ? { fromAddress: "sales@example.test" } : {},
+        config: kind === "resend" ? { fromAddress: address } : {},
       })
       .expect(201)
   ).body as { connection: { id: string } };
@@ -27,7 +36,7 @@ export async function createMailboxFixture(
       .send({
         workspaceId: owner.workspaceId,
         integrationConnectionId: connection.connection.id,
-        address: "sales@example.test",
+        address,
       })
       .expect(201)
   ).body as { mailbox: { id: string; providerKind: string } };
@@ -50,7 +59,7 @@ export async function createMailboxFixture(
       confirmed: true,
       idempotencyKey: "grant",
       enabled: true,
-      readerUserIds: [owner.userId],
+      readerUserIds: readable ? [owner.userId] : [],
       senderUserIds: [owner.userId],
       blockedRecipients: [],
       allowRecordSharing: false,

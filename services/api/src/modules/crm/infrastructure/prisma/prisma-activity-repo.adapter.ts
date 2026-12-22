@@ -116,6 +116,7 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
   ): Promise<ListActivitiesResult> {
     const where: Prisma.ActivityWhereInput = {
       tenantId,
+      OR: [{ outreachWorkspaceId: filters.workspaceId ?? "" }, { outreachWorkspaceId: null }],
       ...(filters.pinned ? { metadata: { path: ["crmPinned"], equals: true } } : {}),
       ...(filters.partyIds
         ? { partyId: { in: filters.partyIds } }
@@ -179,6 +180,10 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
         body: activity.body,
         channelKey: activity.channelKey,
         direction: activity.direction,
+        outreachWorkspaceId:
+          typeof activity.metadata?.crmOutreachWorkspaceId === "string"
+            ? activity.metadata.crmOutreachWorkspaceId
+            : null,
         communicationStatus: activity.communicationStatus,
         activityDate: activity.activityDate,
         ownerId: activity.ownerId,
@@ -281,7 +286,8 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
     includeRelatedDeals = false,
     includePartyRecords = false,
     filter: CrmTimelineFilter = "ALL",
-    partyIds: string[] = [entityId]
+    partyIds: string[] = [entityId],
+    workspaceId?: string
   ): Promise<TimelineResult> {
     return readCrmTimeline(
       this.prisma,
@@ -294,6 +300,7 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
       includePartyRecords,
       filter,
       partyIds,
+      workspaceId,
       (raw) => {
         const activity = toEntity(raw as ActivityRow);
         const isCommunication = activity.type === "COMMUNICATION";
@@ -312,6 +319,8 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
           openUrl: activity.openUrl ?? undefined,
           metadata: {
             activityType: activity.type,
+            mailboxOutreach: typeof activity.metadata?.crmOutreachMessageId === "string",
+            mailboxOutreachSender: activity.metadata?.crmOutreachSender,
             pinned: activity.metadata?.crmPinned === true,
             attachments: activity.attachments ?? [],
             activityStatus: activity.status,

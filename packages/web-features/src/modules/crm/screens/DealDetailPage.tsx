@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
 import { LoadingSkeleton, Button } from "@corely/ui";
 import { Skeleton } from "@corely/web-shared/shared/components/Skeleton";
+import { CrmOutreachLink } from "../components/crm-outreach-link";
 import { DealDetailMainContent } from "../components/DealDetailMainContent";
 import { DealDetailOverlays } from "../components/DealDetailOverlays";
 import {
@@ -614,6 +615,9 @@ export default function DealDetailPage() {
       className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
       data-testid="crm-deal-detail-page"
     >
+      <div className="flex justify-end">
+        <CrmOutreachLink target={{ type: "deal", id: deal.id }} email={party?.email} />
+      </div>
       <DealDetailMainContent
         canReadCustomers={canReadCustomers}
         deal={deal}

@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { ConflictError, ValidationError, type TransactionContext } from "@corely/kernel";
-import { LeadStatusSchema } from "@corely/contracts";
+import { CLOSED_LEAD_STATUSES, LeadStatusSchema } from "@corely/contracts";
 import type { Lead, Prisma } from "@prisma/client";
 import { LeadAggregate, LeadStatus, LeadSource } from "../../domain/lead.aggregate";
 import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-repository.port";
@@ -61,6 +61,31 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
       throw new ConflictError("Lead changed. Reload before saving.");
     }
   }
+  async changeStatus(
+    tenantId: string,
+    id: string,
+    expected: LeadStatus,
+    status: LeadStatus,
+    at: Date,
+    tx: TransactionContext,
+    reason: "manual" | "outreach_accepted" | "human_reply"
+  ) {
+    const { count } = await getPrismaClient(this.prisma, tx).lead.updateMany({
+      where: {
+        tenantId,
+        id,
+        status: expected,
+        ...(reason === "outreach_accepted" ? { firstOutreachAt: null } : {}),
+      },
+      data: {
+        status,
+        ...(reason === "outreach_accepted" ? { firstOutreachAt: at } : {}),
+        updatedAt: at,
+      },
+    });
+    return count === 1;
+  }
+
   async history(tenantId: string, ids: string[]) {
     const id = { in: ids };
     const [leads, deals] = await Promise.all([
@@ -148,10 +173,9 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     tx?: TransactionContext
   ): Promise<void> {
     await getPrismaClient(this.prisma, tx).lead.updateMany({
-      where: { id, tenantId },
+      where: { id, tenantId, OR: [{ lastRepliedAt: null }, { lastRepliedAt: { lt: repliedAt } }] },
       data: {
         lastRepliedAt: repliedAt,
-        updatedAt: repliedAt,
       },
     });
   }
@@ -168,12 +192,15 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     return {
       tenantId,
       ...(filters?.status ? { status: LeadStatusSchema.parse(filters.status) } : {}),
+      ...(filters?.includeClosed === false
+        ? { NOT: { status: { in: [...CLOSED_LEAD_STATUSES] } } }
+        : {}),
     };
   }
 
   async listPage(
     tenantId: string,
-    filters: Pick<ListLeadsFilters, "status">,
+    filters: Pick<ListLeadsFilters, "status" | "includeClosed">,
     pageSize: number,
     cursor?: string
   ) {

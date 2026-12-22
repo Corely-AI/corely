@@ -72,7 +72,8 @@ export class DraftDealAiMessageUseCase extends BaseUseCase<
     const healthContext = await this.analytics.buildHealthContext(
       ctx.tenantId,
       input.dealId,
-      new Date()
+      new Date(),
+      ctx.workspaceId
     );
     const language = normalizeLanguage(
       input.translateToWorkspaceLanguage ? input.workspaceLanguage : undefined

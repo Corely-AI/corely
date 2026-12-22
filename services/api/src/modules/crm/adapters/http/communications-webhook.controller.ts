@@ -71,6 +71,9 @@ export class CommunicationsWebhookController {
     @Body() body: unknown,
     @Req() req: Request
   ) {
+    if (providerKey.startsWith("crm-mail-")) {
+      throw new BadRequestException("Use the mailbox provider webhook");
+    }
     const ctx = buildUseCaseContext(req);
     const input = CommunicationWebhookInputSchema.parse({
       ...(body as Record<string, unknown>),

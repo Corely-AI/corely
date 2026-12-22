@@ -1,5 +1,8 @@
 import {
   ShareCrmMailMessageResultSchema,
+  LeadReplyPreviewSchema,
+  type LeadReplyPreviewProof,
+  CrmMailMessageDtoSchema,
   type ShareCrmMailMessage,
   CrmMailboxPolicyViewSchema,
   CrmMailDeliveryReceiptSchema,
@@ -10,6 +13,7 @@ import {
   SendCrmMailboxMessageOutputSchema,
   type SetCrmMailboxPolicy,
   type SendCrmMailboxMessageInput,
+  type LeadReplyDeliveryInput,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 const request = (path: string, method: string, body?: unknown, signal?: AbortSignal) =>
@@ -20,6 +24,20 @@ const request = (path: string, method: string, body?: unknown, signal?: AbortSig
   );
 const path = (id: string) => "/" + encodeURIComponent(id);
 export const crmMailApi = {
+  async leadReplyPreview(leadId: string, language: string, signal?: AbortSignal) {
+    return LeadReplyPreviewSchema.parse(
+      await request("/lead-reply" + path(leadId) + "/preview", "POST", { language }, signal)
+    );
+  },
+  async verifyLeadReply(leadId: string, proof: LeadReplyPreviewProof, signal?: AbortSignal) {
+    await request("/lead-reply" + path(leadId) + "/verify", "POST", proof, signal);
+    return true;
+  },
+  async outreach(activityId: string, signal?: AbortSignal) {
+    return CrmMailMessageDtoSchema.parse(
+      await request("/outreach" + path(activityId), "GET", undefined, signal)
+    );
+  },
   async share(id: string, messageId: string, input: ShareCrmMailMessage, signal?: AbortSignal) {
     return ShareCrmMailMessageResultSchema.parse(
       await request(
@@ -61,12 +79,27 @@ export const crmMailApi = {
   },
   async review(input: SendCrmMailboxMessageInput, signal?: AbortSignal) {
     return CrmMailDeliveryReceiptSchema.parse(
-      await request(path(input.mailboxId) + "/review", "POST", input, signal)
+      await request(
+        path(input.mailboxId) + (input.leadReplyPreview ? "/lead-reply/review" : "/review"),
+        "POST",
+        input,
+        signal
+      )
     );
   },
   async send(input: SendCrmMailboxMessageInput, signal?: AbortSignal) {
     return SendCrmMailboxMessageOutputSchema.parse(
-      await request(path(input.mailboxId) + "/send", "POST", input, signal)
+      await request(
+        path(input.mailboxId) + (input.leadReplyPreview ? "/lead-reply/send" : "/send"),
+        "POST",
+        input,
+        signal
+      )
+    );
+  },
+  async finishLeadReply(input: LeadReplyDeliveryInput, signal?: AbortSignal) {
+    return CrmMailDeliveryReceiptSchema.parse(
+      await request(path(input.mailboxId) + "/lead-reply/finish-recording", "POST", input, signal)
     );
   },
   async status(id: string, idempotencyKey: string, signal?: AbortSignal) {

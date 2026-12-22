@@ -92,7 +92,7 @@ export const crmActivitiesApi = {
   },
 
   async getTimeline(
-    entityType: "party" | "deal",
+    entityType: "party" | "deal" | "lead",
     entityId: string,
     params?: {
       cursor?: string;

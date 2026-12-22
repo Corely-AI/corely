@@ -108,6 +108,7 @@ export function useImportRequestKey() {
       }
       return key;
     },
+    forget: (intent: string) => keys.current.delete(intent),
     clear: () => keys.current.clear(),
   };
 }

@@ -26,6 +26,7 @@ export async function readCrmTimeline(
   includePartyRecords: boolean,
   filter: CrmTimelineFilter,
   partyIds: string[],
+  workspaceId: string | undefined,
   mapActivity: (row: Activity) => TimelineItem
 ) {
   const sources = Prisma.sql`
@@ -33,6 +34,7 @@ export async function readCrmTimeline(
       SELECT a.id, 'ACTIVITY'::text AS kind,
         coalesce(a."activityDate", a."createdAt") AS timestamp
       FROM crm."Activity" a WHERE a."tenantId" = ${tenantId}
+      AND (a."outreachWorkspaceId" IS NULL OR a."outreachWorkspaceId" = ${workspaceId ?? ""})
       AND (${filter} = 'ALL' OR a.type::text = ${filter} OR (${filter} = 'COMMUNICATION' AND a.type::text = 'EMAIL_DRAFT'))
       AND (${includeRelatedDeals} OR (a."dealId" IS NULL AND a."leadId" IS NULL))
       AND (${includePartyRecords} OR a."partyId" IS NULL)

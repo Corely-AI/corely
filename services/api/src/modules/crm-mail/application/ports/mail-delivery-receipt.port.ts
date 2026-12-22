@@ -7,10 +7,12 @@ export interface MailDeliveryOwner {
   userId: string;
 }
 export type StoredMailDeliveryReceipt = Required<Omit<CrmMailDeliveryReceipt, "canRetry">> & {
+  outreach?: { leadId?: string; dealId?: string; partyId?: string; contactLead?: boolean };
   fingerprint: string;
   policyVersion: number;
   leaseId: string | null;
   leaseUntil: string | null;
+  providerThreadId?: string;
   providerMessageId: string | null;
 };
 export interface MailDeliveryReceiptPort {

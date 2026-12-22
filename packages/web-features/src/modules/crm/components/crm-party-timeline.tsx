@@ -10,7 +10,12 @@ import { withWorkspace } from "@corely/web-shared/shared/workspaces/workspace-qu
 import { TimelineView } from "./TimelineView";
 import { CrmPinnedNotes } from "./crm-pinned-notes";
 
-export function CrmPartyTimeline({ partyId }: { partyId: string }) {
+export function CrmPartyTimeline({
+  partyId,
+  leadId,
+}: { partyId: string; leadId?: never } | { leadId: string; partyId?: never }) {
+  const type = leadId ? "lead" : "party";
+  const recordId = leadId ?? partyId;
   const { t } = useTranslation();
   const client = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
@@ -22,19 +27,19 @@ export function CrmPartyTimeline({ partyId }: { partyId: string }) {
   const [body, setBody] = useState("");
   const query = useInfiniteQuery({
     queryKey: withWorkspace(
-      ["crm-party-timeline", partyId, access?.permissions],
+      ["crm-party-timeline", type, recordId, access?.permissions],
       activeWorkspaceId
     ),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      crmApi.getTimeline("party", partyId, { cursor: pageParam, pageSize: 20 }),
+      crmApi.getTimeline(type, recordId, { cursor: pageParam, pageSize: 20 }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: permitted,
     meta: { persist: false },
   });
   const create = useMutation({
     mutationFn: () => {
-      const signature = JSON.stringify([partyId, subject.trim(), body.trim()]);
+      const signature = JSON.stringify([type, recordId, subject.trim(), body.trim()]);
       if (replay.current?.signature !== signature) {
         replay.current = { signature, key: crypto.randomUUID() };
       }
@@ -43,6 +48,7 @@ export function CrmPartyTimeline({ partyId }: { partyId: string }) {
         subject: subject.trim(),
         body: body.trim() || undefined,
         partyId,
+        leadId,
         idempotencyKey: replay.current.key,
       });
     },
@@ -58,7 +64,7 @@ export function CrmPartyTimeline({ partyId }: { partyId: string }) {
   }
   return (
     <div className="space-y-4">
-      <CrmPinnedNotes entityType="party" entityId={partyId} />
+      <CrmPinnedNotes entityType={type} entityId={recordId} />
       <section className="rounded-lg border bg-card p-5 space-y-4">
         <h2 className="text-lg font-semibold">{t("crm.timeline.title")}</h2>
         {canManage && (
@@ -97,7 +103,10 @@ export function CrmPartyTimeline({ partyId }: { partyId: string }) {
             {t("common.retry")}
           </Button>
         ) : (
-          <TimelineView items={query.data.pages.flatMap((page) => page.items)} />
+          <TimelineView
+            target={{ type, id: recordId }}
+            items={query.data.pages.flatMap((page) => page.items)}
+          />
         )}
         {query.hasNextPage && (
           <Button

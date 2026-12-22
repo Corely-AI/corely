@@ -46,6 +46,8 @@ import type {
   SendCommunicationInput,
   ListChannelsOutput,
 } from "@corely/contracts";
+import type { UpdateLeadStatus } from "@corely/contracts";
+import { LeadBoardSignalsSchema } from "@corely/contracts";
 import { PipelineConfigSchema } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { unwrapActivityResponse } from "./crm-api.utils";
@@ -219,6 +221,12 @@ export const crmApi = {
     return response.lead;
   },
 
+  async getLeadBoardSignals() {
+    return LeadBoardSignalsSchema.parse(
+      await apiClient.get<unknown>("/crm/mailboxes/lead-board-signals")
+    );
+  },
+
   async listLeads(params?: { status?: string }): Promise<LeadDto[]> {
     const response = await apiClient.get<{ items: LeadDto[]; nextCursor?: string | null }>(
       params?.status ? `/crm/leads?status=${params.status}` : "/crm/leads"
@@ -231,6 +239,12 @@ export const crmApi = {
   },
   async updateLeadLinks(id: string, input: UpdateLeadLinks) {
     return apiClient.post<{ id: string }>(`/crm/leads/${encodeURIComponent(id)}/links`, input);
+  },
+  async updateLeadStatus(id: string, input: UpdateLeadStatus) {
+    return apiClient.post<{ status: UpdateLeadStatus["status"] }>(
+      "/crm/leads/" + encodeURIComponent(id) + "/status",
+      input
+    );
   },
   async getLead(id: string): Promise<LeadDto> {
     return await apiClient.get<LeadDto>(`/crm/leads/${id}`);

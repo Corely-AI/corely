@@ -1,4 +1,6 @@
-export type LeadStatus = "NEW" | "QUALIFIED" | "DISQUALIFIED" | "CONVERTED";
+import type { LeadStatus } from "@corely/contracts";
+
+export type { LeadStatus };
 export type LeadSource = "WEB_FORM" | "MANUAL" | "IMPORT" | "REFERRAL" | "OTHER";
 
 type LeadProps = {

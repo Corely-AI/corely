@@ -26,6 +26,8 @@ enum PartyRelationshipType {
 
 enum LeadStatus {
   NEW
+  CONTACTED
+  CONNECTED
   QUALIFIED
   DISQUALIFIED
   CONVERTED
@@ -341,6 +343,7 @@ model Activity {
   channelKey          String?
   direction           CommunicationDirection?
   communicationStatus CommunicationLifecycleStatus?
+  outreachWorkspaceId String?
   activityDate        DateTime?                     @db.Timestamptz(6)
   ownerId             String?
   recordSource        ActivityRecordSource?
@@ -492,6 +495,36 @@ model CrmMailThread {
   @@schema("crm")
 }
 
+enum CrmNoReplyReminderStatus {
+  PENDING
+  SENT
+  CANCELED
+
+  @@schema("crm")
+}
+
+model CrmNoReplyReminder {
+  tenantId      String
+  workspaceId   String
+  leadId        String
+  messageId     String
+  activityId    String
+  recipient     String
+  partyId       String?
+  ownerUserId   String
+  sentAt        DateTime @db.Timestamptz(6)
+  dueAt         DateTime @db.Timestamptz(6)
+  status        CrmNoReplyReminderStatus @default(PENDING)
+  cancelReason  String?
+
+  @@id([tenantId, workspaceId, leadId])
+  @@index([tenantId, leadId, status])
+  @@index([tenantId, partyId, status])
+  @@index([tenantId, workspaceId, recipient, status])
+  @@index([tenantId, workspaceId, activityId, status])
+  @@schema("crm")
+}
+
 model CrmMailMessage {
   id                String                 @id @default(cuid())
   tenantId          String
@@ -607,6 +640,7 @@ model Lead {
   tenantId         String
   source           LeadSource @default(MANUAL)
   status           LeadStatus @default(NEW)
+  firstOutreachAt  DateTime?  @db.Timestamptz(6)
   firstName        String?
   lastName         String?
   companyName      String?

@@ -28,13 +28,19 @@ vi.mock("../hooks/use-crm-identities", () => ({
 }));
 vi.mock("../components/crm-custom-fields", () => ({ CrmCustomFields: () => null }));
 vi.mock("../components/SequenceEnrollmentCard", () => ({ SequenceEnrollmentCard: () => null }));
+vi.mock("../components/crm-party-timeline", () => ({ CrmPartyTimeline: () => null }));
 vi.mock("../components/lead-conversion-dialog", () => ({
   LeadConversionDialog: () => null,
   ConvertedLeadLinks: () => null,
 }));
 vi.mock("@corely/web-shared/shared/crud", () => ({
   PageLayout: "main",
-  PageHeader: ({ actions }: { actions: React.ReactNode }) => actions,
+  PageHeader: ({ title, actions }: { title: string; actions: React.ReactNode }) => (
+    <>
+      <h1>{title}</h1>
+      {actions}
+    </>
+  ),
 }));
 function mount(newLead = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

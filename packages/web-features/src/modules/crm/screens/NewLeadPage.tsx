@@ -7,7 +7,7 @@ import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { LoadingSkeleton } from "@corely/ui";
 import type { PartyDto, CreateLeadInput } from "@corely/contracts";
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { createPath, Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
@@ -54,6 +54,9 @@ function LeadForm({ initial }: { initial?: PartyDto }) {
   const person = initial?.kind === "INDIVIDUAL" ? initial : undefined;
   const company = initial?.kind === "ORGANIZATION" ? initial : undefined;
   const uiCopy = useUiCopy("ui.crm-newleadpage");
+  const returnParams = new URLSearchParams(useLocation().search);
+  returnParams.delete("partyId");
+  const leadsPath = createPath({ pathname: "/crm/leads", search: returnParams.toString() });
   const navigate = useNavigate();
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -76,7 +79,7 @@ function LeadForm({ initial }: { initial?: PartyDto }) {
     onSuccess: () => {
       toast.success(uiCopy("lead-created-successfully"));
       void queryClient.invalidateQueries();
-      navigate("/crm/leads");
+      navigate(leadsPath);
     },
     onError: (error) => {
       toast.error(uiCopy("failed-to-create-lead"));
@@ -111,11 +114,11 @@ function LeadForm({ initial }: { initial?: PartyDto }) {
       <PageHeader
         title={uiCopy("new-lead")}
         titleTestId="crm-lead-form-header"
-        back={{ to: "/crm/leads", label: t("common.back") }}
+        back={{ to: leadsPath, label: t("common.back") }}
         actions={
           <>
             <Button asChild variant="outline">
-              <Link to="/crm/leads">{t("common.cancel")}</Link>
+              <Link to={leadsPath}>{t("common.cancel")}</Link>
             </Button>
             <Button
               type="submit"

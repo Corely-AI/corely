@@ -10,9 +10,10 @@ all matching records, including subsequent pages, up to 1,000 records and 2 MB. 
 fields explicitly. The Exports page can also request an unfiltered record query; its default
 Deal query uses the default pipeline.
 
-People and Companies support their current name/search and archive filters. Leads support
-status. Deals support the existing pipeline, filters and stable sort. A selected Deal saved
-view is an optional source: the server resolves its personal/shared scope and expected version.
+People and Companies support their current name/search and archive filters. Lead List exports
+use the selected status. Lead Board exports include Disqualified and Converted only when
+**Show closed leads** is on. Deals support the existing pipeline, filters and stable sort.
+The server resolves the scope and expected version of any selected Deal saved view.
 Changing or removing that view requires a new export request.
 
 Files use UTF-8 with a BOM, comma delimiters, quoted cells and CRLF record separators.

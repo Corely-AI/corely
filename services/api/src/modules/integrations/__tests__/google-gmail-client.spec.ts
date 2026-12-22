@@ -53,6 +53,13 @@ describe("GoogleGmailClient.syncMailbox", () => {
       "Bcc",
       "Subject",
       "Date",
+      "In-Reply-To",
+      "Message-ID",
+      "Auto-Submitted",
+      "Precedence",
+      "List-Id",
+      "Return-Path",
+      "Content-Type",
     ]);
     expect(result.messages[0]).toMatchObject({
       externalId: "msg-1",
@@ -79,4 +86,50 @@ describe("GoogleGmailClient.syncMailbox", () => {
     expect(requested[0].searchParams.has("q")).toBe(false);
     expect(requested[0].searchParams.get("maxResults")).toBe("50");
   });
+
+  it.each([false, true])(
+    "resolves one exact sent parent and skips ambiguity (%s)",
+    async (ambiguous) => {
+      const reference = "<parent@example.test>";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string) => {
+          const { pathname, searchParams } = new URL(input);
+          if (searchParams.has("q")) {
+            expect(searchParams.get("q")).toBe("rfc822msgid:" + reference);
+            expect(searchParams.get("labelIds")).toBe("SENT");
+            return jsonResponse({
+              messages: ambiguous ? [{ id: "parent" }, { id: "other" }] : [{ id: "parent" }],
+            });
+          }
+          if (pathname.endsWith("/parent")) {
+            return jsonResponse({
+              id: "parent",
+              payload: { headers: [{ name: "Message-ID", value: reference }] },
+            });
+          }
+          if (pathname.endsWith("/msg-1")) {
+            return jsonResponse({
+              ...messageResponse,
+              payload: {
+                headers: [
+                  ...messageResponse.payload.headers.filter(({ name }) => name !== "From"),
+                  { name: "From", value: '"Doe, Jane" <jane@example.test>' },
+                  { name: "In-Reply-To", value: reference },
+                ],
+              },
+            });
+          }
+          return jsonResponse({ messages: [{ id: "msg-1", threadId: "thread-1" }] });
+        })
+      );
+
+      const { messages } = await new GoogleGmailClient().syncMailbox({
+        accessToken: "synthetic-token",
+      });
+      expect(messages[0].replyKind).toBe(ambiguous ? "automated" : "human");
+      expect(messages[0].replyToExternalId).toBe(ambiguous ? undefined : "parent");
+      expect(messages[0].from).toEqual({ name: "Doe, Jane", email: "jane@example.test" });
+    }
+  );
 });

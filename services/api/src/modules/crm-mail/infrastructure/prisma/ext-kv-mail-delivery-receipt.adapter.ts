@@ -10,10 +10,20 @@ import type {
 } from "../../application/ports/mail-delivery-receipt.port";
 const schema = CrmMailDeliveryReceiptSchema.omit({ canRetry: true })
   .extend({
+    outreach: z
+      .object({
+        leadId: z.string().optional(),
+        dealId: z.string().optional(),
+        partyId: z.string().optional(),
+        contactLead: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     policyVersion: z.number().int().positive(),
     leaseId: z.string().uuid().nullable(),
     leaseUntil: z.string().datetime().nullable(),
+    providerThreadId: z.string().min(1).max(1000).optional(),
     providerMessageId: z.string().min(1).max(1000).nullable(),
   })
   .strict();
@@ -61,7 +71,9 @@ export class ExtKvMailDeliveryReceiptAdapter implements MailDeliveryReceiptPort 
       policyVersion: value.policyVersion,
       leaseId: value.leaseId,
       leaseUntil: value.leaseUntil,
+      providerThreadId: value.providerThreadId,
       providerMessageId: value.providerMessageId,
+      outreach: value.outreach,
     };
   }
   async save(owner: MailDeliveryOwner, receipt: StoredMailDeliveryReceipt, tx: TransactionContext) {

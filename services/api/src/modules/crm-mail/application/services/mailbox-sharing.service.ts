@@ -7,7 +7,7 @@ import {
   type TransactionalIdempotencyPort,
   type UseCaseContext,
 } from "@corely/kernel";
-import { CrmSharedCommunicationService } from "../../../crm";
+import { CrmMailboxOutreachService, CrmSharedCommunicationService } from "../../../crm";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
 import {
   CRM_MAILBOX_REPOSITORY_PORT,
@@ -19,6 +19,7 @@ export class MailboxSharingService {
   constructor(
     private readonly policies: MailboxPolicyService,
     private readonly records: CrmSharedCommunicationService,
+    private readonly outreach: CrmMailboxOutreachService,
     @Inject(CRM_MAILBOX_REPOSITORY_PORT) private readonly mailboxes: CrmMailboxRepositoryPort,
     @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT) private readonly commands: TransactionalIdempotencyPort
   ) {}
@@ -51,18 +52,21 @@ export class MailboxSharingService {
         if (!message) {
           throw new NotFoundError("Mailbox message not found");
         }
-        const result = await this.records.record(
-          {
-            target: { type: input.target.type, id: input.target.id },
-            subject: message.subject || "Email",
-            preview: message.bodyPreview || message.snippet,
-            direction: message.direction,
-            mailboxId,
-            messageId,
-            idempotencyKey: input.idempotencyKey,
-          },
-          { ...ctx, transaction: tx }
-        );
+        const activityId = await this.outreach.existingLink(ctx, target, message, tx);
+        const result = activityId
+          ? { activityId }
+          : await this.records.record(
+              {
+                target: { type: input.target.type, id: input.target.id },
+                subject: message.subject || "Email",
+                preview: message.bodyPreview || message.snippet,
+                direction: message.direction,
+                mailboxId,
+                messageId,
+                idempotencyKey: input.idempotencyKey,
+              },
+              { ...ctx, transaction: tx }
+            );
         const fresh = await this.policies.assert(ctx, mailboxId, "share", tx);
         if (fresh.version !== current.version) {
           throw new ConflictError("Mailbox access changed");

@@ -121,6 +121,75 @@ Missing approval and paused/revoked access deny provider paths. Blocked recipien
 To/Cc/Bcc. The stored date threshold filters retrieved messages before persistence; it does not
 delete historical stored messages or claim to prevent upstream retrieval outside that period.
 
+## CRM record outreach
+
+Start an email from a lead, person, or deal to record accepted outreach on its timeline.
+When the recipient matches a CRM contact, both timelines show the same activity. If contact
+matching is ambiguous, select the recipient contact before approving the send. The record
+selected by the sender supplies the lead or deal context. Mailbox-only sends and unrelated
+synced messages remain under the existing mailbox and opt-in sharing policy.
+
+The first accepted message to a New lead moves it to Contacted. Lead status changes are audited
+with their actor, timestamp, reason and, for automation, source message. The Leads status filter
+and CSV export include Contacted and Connected. A rep can also change the status directly.
+Conversion still uses the dedicated conversion action.
+
+Only mailbox readers can load the subject, sender, recipients or preview of a timeline email.
+This also requires access to the linked CRM records in the originating workspace. A record
+viewer without mailbox access sees the outreach activity and its confirmed state. Use Reply
+on a received timeline message when the mailbox permits sending and the provider supplied a
+reply identifier. Replies go through the existing review and send receipt. Schedule follow-up
+creates a CRM task with a due date.
+
+For an email to one recipient from an open lead, the lead owner can optionally set a no-reply
+interval of 1–720 hours during compose and review. For an unassigned lead, the sender receives
+the reminder. The interval starts at provider acceptance. A newer accepted send with a configured
+interval replaces the pending reminder for the lead in that workspace.
+
+A matched human reply, a tracked bounce, a recipient opt-out or suppression, or lead conversion
+or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
+owner access, and email permission before creating one in-app notification. Each reminder points
+to the lead and contains no mailbox content. Resend reports bounces through the signed webhook.
+Gmail and Microsoft 365 reminders require mailbox read access and approved history that covers
+the send. When a reminder is due, Corely checks the approved mailbox for replies and structured
+non-delivery reports received since the send. The scan uses a separate window from interactive
+sync. It saves page progress in the next reminder job and schedules a delayed retry when the
+mailbox is unavailable. After resuming, it also checks mail that arrived while the scan was
+in progress. The notification waits for the full check to finish.
+
+- **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
+  `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,
+  enable Resend Receiving for the mailbox address, use a tenant key with receiving access,
+  give the mailbox policy owner read access, and subscribe to `email.received` at this same
+  endpoint. The address must match one active connection and one mailbox. The webhook needs
+  the outgoing Internet Message-ID from a sent or delivery event to match replies.
+  Send-only connections continue to record acceptance and configured delivery events.
+  See [Resend webhook message IDs](https://resend.com/changelog/message-id-for-sent-emails)
+  and [receiving requirements](https://resend.com/docs/api-reference/emails/retrieve-received-email).
+- **Gmail:** An approved Gmail read connection and mailbox sync are needed for reply detection.
+  Corely uses the reply header to find a unique sent message in the same mailbox and verifies
+  that the reply came from an original recipient. Ambiguous references and messages marked as
+  automated are skipped. A qualifying reply advances a Contacted lead to Connected. For a bounce,
+  Corely reads the delivery report and uses the original Internet Message-ID to find the
+  sent Gmail message in the same mailbox.
+  See [Gmail message search](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list).
+- **Microsoft 365:** An approved Graph read connection and mailbox sync are needed for reply
+  detection. For both replies and bounces, Corely finds the original Internet Message-ID directly
+  in Sent Items and verifies the Corely outreach correlation header. For a bounce, Corely reads
+  that identifier from the MIME report. Older sync checkpoints restart automatically with the
+  headers needed for correlation.
+  See [Graph message headers](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
+  and [Graph MIME retrieval](https://learn.microsoft.com/en-us/graph/api/message-get).
+
+Gmail and Microsoft 365 mark the original outreach activity Failed when the report identifies
+the same outbound message and a failed recipient. Delay notices, ambiguous reports and reports
+without a usable message or recipient identifier leave the current state intact. The raw report
+and diagnostic text stay out of CRM activity history and reminder notifications.
+
+Mailbox sync keeps exact Gmail and Microsoft 365 outcome references with the private synced
+message so send-recording recovery can apply them. Resend keeps a bounded set of pending reply
+references for replay when a matching outbound event arrives. Replay rechecks mailbox access.
+
 ## Review and durable send
 
 `POST /crm/mailboxes/:id/review` creates a status-only receipt, scoped to tenant/workspace/

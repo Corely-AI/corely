@@ -9,7 +9,11 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
-- [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, Gmail and Microsoft 365 sign-in, durable send receipts, atomic sync and private meetings.
+- [Lead reply assist](./tasks/843-lead-reply-assist.md) — authorized reply previews and reviewed follow-up drafts.
+- [Lead card conversion](./tasks/842-lead-card-conversion.md) — convert an inquiry from the board with an optional deal.
+- [Lead card actions](./tasks/841-lead-card-actions.md) — email, call logging and follow-up scheduling.
+- [Lead board follow-up filters](./tasks/840-lead-follow-up-filters.md) — card signals, filter behavior and signed-in Backoffice evidence.
+- [CRM communication privacy](./backend/crm-communications-privacy.md) — approved mailbox access, Gmail and Microsoft 365 sign-in, durable send receipts, record outreach, no-reply reminders, provider signals, atomic sync and private meetings.
 - [Calendar adapter contract for review](./architecture/crm-calendar-adapters.md) — consent, occurrence identity, cancellation and retry requirements for later adapters.
 - [Appointment meeting links](./backend/appointment-meetings.md) — post-booking setup, guest access and Google Meet configuration.
 - [MISA meInvoice sandbox integration](./tasks/668-vietnam-einvoice-misa.md) — Vietnamese pilot configuration and reconciliation.
@@ -82,7 +86,7 @@ Design and implementation of the AI features.
 
 Backend specific documentation.
 
-- [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, bulk People actions, open lead links, sales history, conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
+- [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, bulk People actions, open lead links, lead board, sales history, conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
 - [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
 - [CRM CSV exports](./backend/crm-exports.md) — authorized bounded queries, private downloads, retries and retention.
 - [CRM export delivery](./tasks/623-crm-csv-export.md) — implementation checks and responsive brand evidence.

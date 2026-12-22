@@ -68,6 +68,23 @@ export class PrismaPartyQueryAdapter implements PartyQueryPort {
     return !!party;
   }
 
+  async findPeopleByEmail(tenantId: string, email: string, tx?: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).party.findMany({
+      where: {
+        tenantId,
+        kind: "INDIVIDUAL",
+        archivedAt: null,
+        roles: { some: { role: { in: ["CUSTOMER", "CONTACT"] } } },
+        contactPoints: {
+          some: { tenantId, type: "EMAIL", value: { equals: email, mode: "insensitive" } },
+        },
+      },
+      select: { id: true },
+      take: 2,
+    });
+    return rows.map(({ id }) => id);
+  }
+
   async hasMatchingEmail(
     tenantId: string,
     email: string,

@@ -16,7 +16,7 @@ export interface HttpRequestOptions {
   /** An array value is sent as the same parameter repeated once per item. */
   query?: Record<string, HttpQueryValue>;
   body?: unknown;
-  responseType?: "json" | "none";
+  responseType?: "json" | "text" | "none";
 }
 
 export class IntegrationsHttpClient {
@@ -68,7 +68,7 @@ export class IntegrationsHttpClient {
         return undefined as T;
       }
 
-      return (await response.json()) as T;
+      return (await (options.responseType === "text" ? response.text() : response.json())) as T;
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
         throw buildExternalServiceError(`${this.provider} request timed out`, {

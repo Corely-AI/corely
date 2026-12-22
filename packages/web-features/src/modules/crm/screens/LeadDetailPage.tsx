@@ -1,10 +1,16 @@
+import { PageLayout, PageHeader } from "@corely/web-shared/shared/crud";
 import { LeadEditor, useLeadAccess } from "../components/lead-links";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 import { CrmCustomFields } from "../components/crm-custom-fields";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React from "react";
-import { useParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useLocation, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { LeadStatusSchema, type UpdateLeadStatus } from "@corely/contracts";
+import { ImportError, ImportSelect } from "../components/crm-import-ui";
+import { CrmOutreachLink } from "../components/crm-outreach-link";
+import { CrmPartyTimeline } from "../components/crm-party-timeline";
 import { User, Building, Mail, Phone } from "lucide-react";
 import {
   LoadingSkeleton,
@@ -20,7 +26,10 @@ import { LeadConversionDialog, ConvertedLeadLinks } from "../components/lead-con
 import { SequenceEnrollmentCard } from "../components/SequenceEnrollmentCard";
 
 export default function LeadDetailPage() {
+  const leadsPath = "/crm/leads" + useLocation().search;
   const [dirty, setDirty] = React.useState(false);
+  const { t } = useTranslation();
+  const client = useQueryClient();
   const uiCopy = useUiCopy("ui.crm-leaddetailpage");
   const { read, edit, loading } = useLeadAccess();
   const { key } = useCrmIdentityContext();
@@ -30,6 +39,11 @@ export default function LeadDetailPage() {
     meta: { persist: false },
     queryFn: () => crmApi.getLead(id ?? ""),
     enabled: !!id && !loading,
+  });
+
+  const statusChange = useMutation({
+    mutationFn: (input: UpdateLeadStatus) => crmApi.updateLeadStatus(id ?? "", input),
+    onSuccess: () => client.invalidateQueries(),
   });
 
   if (loading || isLoading) {
@@ -47,26 +61,53 @@ export default function LeadDetailPage() {
   }
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-lead-detail-page">
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        <div>
-          <h1 className="break-words min-w-0 text-h2 font-bold mb-1">
-            {lead.title || lead.companyName || `${lead.firstName || ""} ${lead.lastName || ""}`}
-          </h1>
-          <div className="flex items-center gap-2">
-            <Badge
-              variant={lead.status === "CONVERTED" ? "success" : "secondary"}
-              data-testid="crm-lead-status"
-            >
-              {lead.status}
-            </Badge>
-            <span className="text-sm text-muted-foreground">{lead.source}</span>
+    <PageLayout data-testid="crm-lead-detail-page">
+      <PageHeader
+        title={lead.title || lead.companyName || `${lead.firstName || ""} ${lead.lastName || ""}`}
+        back={{ to: leadsPath, label: t("crm.leads.title", { defaultValue: "Leads" }) }}
+        actions={
+          <div className="flex flex-wrap items-end gap-3">
+            {edit && lead.status !== "CONVERTED" && (
+              <ImportSelect
+                id="lead-status"
+                label={t("crm.outreach.leadStatus")}
+                value={lead.status}
+                disabled={dirty || statusChange.isPending}
+                options={LeadStatusSchema.options
+                  .filter((status) => status !== "CONVERTED")
+                  .map((status) => ({
+                    value: status,
+                    label: t("crm.outreach.status." + status),
+                  }))}
+                onChange={(value) => {
+                  const expectedStatus = LeadStatusSchema.exclude(["CONVERTED"]).parse(lead.status);
+                  statusChange.mutate({
+                    expectedStatus,
+                    status: LeadStatusSchema.exclude(["CONVERTED"]).parse(value),
+                  });
+                }}
+              />
+            )}
+            <CrmOutreachLink target={{ type: "lead", id: lead.id }} email={lead.email} />
+            <LeadConversionDialog
+              disabled={dirty}
+              key={lead.id + ":" + lead.linkVersion}
+              lead={lead}
+            />
           </div>
-        </div>
-
-        <LeadConversionDialog disabled={dirty} key={lead.id + ":" + lead.linkVersion} lead={lead} />
+        }
+      />
+      <div className="flex items-center gap-2">
+        <Badge
+          variant={lead.status === "CONVERTED" ? "success" : "secondary"}
+          data-testid="crm-lead-status"
+        >
+          {t("crm.outreach.status." + lead.status)}
+        </Badge>
+        <span className="text-sm text-muted-foreground">{lead.source}</span>
       </div>
 
+      {statusChange.isError && <ImportError error={statusChange.error} />}
       <LeadEditor onDirty={setDirty} key={JSON.stringify([lead.id, read, edit])} lead={lead} />
       <ConvertedLeadLinks lead={lead} />
       <CrmCustomFields target={{ type: "LEADS", id: lead.id }} />
@@ -154,6 +195,7 @@ export default function LeadDetailPage() {
           </Card>
         </div>
       </div>
-    </div>
+      <CrmPartyTimeline leadId={lead.id} />
+    </PageLayout>
   );
 }

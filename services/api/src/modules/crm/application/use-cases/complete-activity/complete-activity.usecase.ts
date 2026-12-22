@@ -46,7 +46,7 @@ export class CompleteActivityUseCase extends BaseUseCase<
       async (tx) => {
         await this.activityRepo.lock(ctx.tenantId, input.activityId, tx);
         const activity = await this.activityRepo.findById(ctx.tenantId, input.activityId, tx);
-        if (!activity) {
+        if (!activity || activity.metadata?.crmOutreachWorkspaceId) {
           throw new NotFoundError("Activity not found");
         }
         if (activity.metadata?.crmCalendarManaged === true) {

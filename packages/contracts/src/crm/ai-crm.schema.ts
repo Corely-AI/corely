@@ -338,6 +338,7 @@ export type CrmAiSettings = z.infer<typeof CrmAiSettingsSchema>;
 
 export const GetCrmAiSettingsOutputSchema = z.object({
   settings: CrmAiSettingsSchema,
+  leadReplyAssistEnabled: z.boolean().optional(),
 });
 export type GetCrmAiSettingsOutput = z.infer<typeof GetCrmAiSettingsOutputSchema>;
 

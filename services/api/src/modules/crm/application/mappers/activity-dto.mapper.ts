@@ -38,7 +38,11 @@ export function toActivityDto(activity: ActivityEntity): ActivityDto {
     durationSeconds: activity.durationSeconds,
     location: activity.location,
     attendees: activity.attendees ?? undefined,
-    metadata: activity.metadata,
+    metadata:
+      activity.metadata &&
+      Object.fromEntries(
+        Object.entries(activity.metadata).filter(([key]) => !key.startsWith("crmOutreach"))
+      ),
     assignedToUserId: activity.assignedToUserId,
     createdByUserId: activity.createdByUserId,
     createdAt: activity.createdAt.toISOString(),
