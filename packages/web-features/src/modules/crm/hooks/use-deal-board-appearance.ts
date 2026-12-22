@@ -21,6 +21,20 @@ export const defaultDealBoardAppearance: DealBoardAppearance = {
   fields: [...dealBoardCardFields],
 };
 
+export function replaceAvailableCardFields(
+  current: readonly DealBoardCardField[],
+  fields: readonly DealBoardCardField[],
+  available: readonly DealBoardCardField[]
+): DealBoardCardField[] {
+  const remaining = fields.filter((field) => available.includes(field));
+  const retained = current.flatMap((field) => {
+    if (!available.includes(field)) return [field];
+    const replacement = remaining.shift();
+    return replacement ? [replacement] : [];
+  });
+  return [...retained, ...remaining];
+}
+
 function readAppearance(key: string | undefined) {
   if (!key) return defaultDealBoardAppearance;
   try {
@@ -56,13 +70,10 @@ export function useDealBoardAppearance(pipelineId: string) {
     fields: readonly DealBoardCardField[],
     available: readonly DealBoardCardField[]
   ) {
-    const remaining = fields.filter((field) => available.includes(field));
-    const retained = appearance.fields.flatMap((field) => {
-      if (!available.includes(field)) return [field];
-      const replacement = remaining.shift();
-      return replacement ? [replacement] : [];
+    save({
+      ...appearance,
+      fields: replaceAvailableCardFields(appearance.fields, fields, available),
     });
-    save({ ...appearance, fields: [...retained, ...remaining] });
   }
 
   return { appearance, save, saveFields, scope: key };

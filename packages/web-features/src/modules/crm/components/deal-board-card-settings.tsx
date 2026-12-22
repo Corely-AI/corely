@@ -15,7 +15,10 @@ import {
 import type { DealDto } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
 import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
-import type { DealBoardCardField } from "../hooks/use-deal-board-appearance";
+import {
+  replaceAvailableCardFields,
+  type DealBoardCardField,
+} from "../hooks/use-deal-board-appearance";
 
 export function DealBoardCardSettings({
   available,
@@ -37,13 +40,17 @@ export function DealBoardCardSettings({
   const visible = selected.filter((field) => available.includes(field));
   const options = [...visible, ...available.filter((field) => !visible.includes(field))];
 
+  function changeVisible(next: readonly DealBoardCardField[]) {
+    setSelected((current) => replaceAvailableCardFields(current, next, available));
+  }
+
   function move(field: DealBoardCardField, offset: -1 | 1) {
     const next = [...visible];
     const index = next.indexOf(field);
     const other = index + offset;
     if (index >= 0 && other >= 0 && other < next.length) {
       [next[index], next[other]] = [next[other], next[index]];
-      setSelected(next);
+      changeVisible(next);
     }
   }
 
@@ -76,7 +83,7 @@ export function DealBoardCardSettings({
                     id={`deal-card-field-${field}`}
                     checked={index >= 0}
                     onCheckedChange={(checked) =>
-                      setSelected(
+                      changeVisible(
                         checked === true
                           ? [...visible, field]
                           : visible.filter((item) => item !== field)
@@ -129,7 +136,7 @@ export function DealBoardCardSettings({
           </section>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => setSelected([...available])}>
+          <Button type="button" variant="ghost" onClick={() => changeVisible(available)}>
             {t("crm.board.appearance.reset")}
           </Button>
           <Button type="button" variant="outline" onClick={onClose}>
