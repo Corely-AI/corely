@@ -135,7 +135,9 @@ test("personalizes cards and groups existing deals without changing them", async
   await expectUi(owned.getByText(/^\$450/)).toHaveCount(0);
   await expectUi(card).toBeVisible();
   await page.unroute(ownerTotals);
-  await totalsError.getByRole("button", { name: "Retry", exact: true }).click();
+  await totalsError
+    .getByRole("button", { name: "Try again", exact: true })
+    .click({ timeout: 10_000 });
   await expectUi(owned.getByText(/^€850/)).toBeVisible();
   await expectUi(totalsError).toHaveCount(0);
   await page.reload();
