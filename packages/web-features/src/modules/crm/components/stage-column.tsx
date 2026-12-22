@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { DealBoardTotals, DealDto, PipelineStage } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
 import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
+import type { DealBoardOutcome } from "./deal-board-outcome-dialog";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@corely/ui";
@@ -19,6 +20,7 @@ interface StageColumnProps {
   showTotals: boolean;
   totals?: DealBoardTotals["stages"][number];
   renderActions?: (deal: DealDto) => ReactNode;
+  onOutcome: (deal: DealDto, outcome: DealBoardOutcome) => void;
 }
 
 function CardSkeleton() {
@@ -90,12 +92,17 @@ export const StageColumn: FC<StageColumnProps> = ({
   showTotals,
   totals,
   renderActions,
+  onOutcome,
 }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const canDrop = canManage && !stage.isClosedStage;
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id, disabled: !canDrop });
+  const acceptsOutcome = canManage && (stage.id === "won" || stage.id === "lost");
+  const { setNodeRef, isOver } = useDroppable({
+    id: stage.id,
+    disabled: !canDrop && !acceptsOutcome,
+  });
   const colors = getStageColor(stage.id);
 
   const money = (currency: string, cents: number) =>
@@ -161,6 +168,7 @@ export const StageColumn: FC<StageColumnProps> = ({
                 cardContext={cardContext}
                 actions={deal.status === "OPEN" ? renderActions?.(deal) : undefined}
                 canMove={canManage && deal.status === "OPEN"}
+                onOutcome={canDrop && deal.status === "OPEN" ? onOutcome : undefined}
               />
             ))
           )}

@@ -1,8 +1,10 @@
-import { test, expect } from "./fixtures.ts";
+import { test, expect as baseExpect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
 import { selectCrmOption } from "../utils/crm-select.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+const expect = baseExpect.configure({ timeout: 25_000 });
+test.use({ actionTimeout: 25000 });
 
 test("configures a named pipeline and retires a stage without losing its deal", async ({
   page,
@@ -10,6 +12,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   testData,
   hostAdminData,
 }, testInfo) => {
+  test.setTimeout(180_000);
   const hostLogin = await request.post(`${apiUrl}/auth/login`, {
     data: { email: hostAdminData.user.email, password: hostAdminData.user.password },
   });
@@ -47,6 +50,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     data: { title: "Existing default deal", partyId },
   });
   expect(legacy.ok()).toBe(true);
+  const { id: legacyId } = (await legacy.json()) as { id: string };
   await page.reload();
   await expect(page.getByText("Existing default deal")).toBeVisible();
 
@@ -129,6 +133,7 @@ test("configures a named pipeline and retires a stage without losing its deal", 
     data: { title: "Adjacent deal", partyId, pipelineId },
   });
   expect(nextDeal.ok()).toBe(true);
+  const { id: nextDealId } = (await nextDeal.json()) as { id: string };
   await page.reload();
   const cards = target.getByTestId(/^crm-deal-kanban-card-/);
   await expect(cards).toHaveCount(2);
@@ -204,7 +209,93 @@ test("configures a named pipeline and retires a stage without losing its deal", 
   await expect(
     page.getByTestId(`crm-board-column-${moved.stageId}`).getByText("Canal Books renewal")
   ).toBeVisible();
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const wonColumn = page.getByTestId("crm-board-column-won");
+  const closeFrom = await handle.boundingBox();
+  const closeTo = await wonColumn.boundingBox();
+  if (!closeFrom || !closeTo) {
+    throw new Error("Missing outcome drag source or destination");
+  }
+  await page.mouse.move(closeFrom.x + closeFrom.width / 2, closeFrom.y + closeFrom.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(closeFrom.x + 12, closeFrom.y + 12, { steps: 4 });
+  await page.mouse.move(closeTo.x + 24, closeTo.y + 40, { steps: 16 });
+  await page.mouse.up();
+  const wonDialog = page.getByRole("dialog", { name: "Mark Won", exact: true });
+  const cancel = wonDialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await page.screenshot({
+    path: testInfo.outputPath("board-outcome-pointer-desktop.png"),
+    animations: "disabled",
+  });
+  await cancel.click();
+  await expect(wonColumn.getByText("Canal Books renewal")).toHaveCount(0);
+  await expect.poll(checkMove).toMatchObject({ stageId: moved.stageId, version: moved.version });
+
+  const actions = card.getByRole("button", { name: "Actions", exact: true });
+  await expect(actions).toBeFocused();
+  await actions.focus();
+  await actions.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit Deal", exact: true }).click();
+  await card
+    .getByRole("button", { name: "Edit Title for Canal Books renewal", exact: true })
+    .click();
+  const title = card.getByRole("textbox", { name: "Title", exact: true });
+  await page.screenshot({
+    path: testInfo.outputPath("board-inline-edit-desktop.png"),
+    animations: "disabled",
+  });
+  await title.fill("Unsaved renewal title");
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "Done", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveValue("Unsaved renewal title");
+  await title.fill("");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(card.getByRole("alert")).toBeVisible();
+  await title.fill("Canal Books agreement");
+  await card.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(card.getByText("Canal Books agreement").first()).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Mark Lost", exact: true }).click();
+  const lostDialog = page.getByRole("dialog", { name: "Mark Deal as Lost", exact: true });
+  await lostDialog.getByRole("textbox").fill("The buyer chose to postpone");
+  await page.screenshot({
+    path: testInfo.outputPath("board-outcome-phone.png"),
+    animations: "disabled",
+  });
+  await lostDialog.getByRole("button", { name: "Mark Lost", exact: true }).click();
+  await expect.poll(checkMove).toMatchObject({ stageId: "lost", version: moved.version + 2 });
+  await expect(
+    page.getByTestId("crm-board-column-lost").getByText("Canal Books agreement")
+  ).toHaveCount(1);
+  await expect(page.getByTestId("crm-board-stage-count-lost")).toHaveText("1");
+  await expect(page.getByTestId("crm-deals-board")).toBeFocused();
+  const adjacent = page.getByTestId(`crm-deal-kanban-card-${nextDealId}`);
+  await adjacent.getByRole("button", { name: "Actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark Won", exact: true }).click();
+  await wonDialog.getByRole("button", { name: "Mark Won", exact: true }).click();
+  await expect(page.getByTestId("crm-board-column-won").getByText("Adjacent deal")).toHaveCount(1);
+  await expect(page.getByTestId("crm-board-stage-count-won")).toHaveText("1");
+  await expect(page.getByTestId("crm-deals-board")).toBeFocused();
+  await expect(page.locator("body")).not.toHaveCSS("pointer-events", "none");
   await selectCrmOption(page, pipelineSelector, "Default pipeline");
   await expect(page.getByText("Existing default deal")).toBeVisible();
-  await expect(page.getByText("Canal Books renewal")).toHaveCount(0);
+  await expect(page.getByText("Canal Books agreement")).toHaveCount(0);
+  for (const [locale, wonLabel] of [
+    ["de", "Als gewonnen markieren"],
+    ["vi", "Đánh dấu Thắng"],
+  ]) {
+    await page.goto(`/crm/deals?view=board&lang=${locale}`);
+    await page.locator(`#deal-board-actions-${legacyId}`).click();
+    await page.getByRole("menuitem", { name: wonLabel, exact: true }).click();
+    await expect(page.getByRole("dialog", { name: wonLabel, exact: true })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(`board-outcome-phone-${locale}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+  }
 });

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { LoadingSkeleton } from "@corely/ui";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DndContext,
   type DragEndEvent,
@@ -22,6 +22,8 @@ import { useDealBoardSignals } from "../hooks/use-deal-board-signals";
 import { useDealBoardOutreach } from "../hooks/use-deal-board-outreach";
 import { DealBoardEmail } from "./deal-board-email";
 import { CrmOutreachFollowUp } from "./crm-outreach-follow-up";
+import { DealBoardOutcomeDialog, type DealBoardOutcome } from "./deal-board-outcome-dialog";
+import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Briefcase, Plus } from "lucide-react";
@@ -65,7 +67,25 @@ export function DealsBoardView({
       (element ?? document.getElementById("crm-deals-board-region"))?.focus();
     }
   };
+  const [outcomeIntent, setOutcomeIntent] = useState<{
+    deal: DealDto;
+    outcome: DealBoardOutcome;
+    scope: string;
+  } | null>(null);
+  const { key } = useCrmSearchScope();
+  const scope = JSON.stringify(key("deal-board-outcome", pipelineId));
+  const closure = outcomeIntent?.scope === scope ? outcomeIntent : null;
+  useEffect(() => {
+    if (outcomeIntent && outcomeIntent.scope !== scope) {
+      setOutcomeIntent(null);
+    }
+  }, [outcomeIntent, scope]);
+  const closureDeal = closure && deals.find(({ id }) => id === closure.deal.id);
   const { mutate: updateStage } = board.move;
+
+  function chooseOutcome(deal: DealDto, outcome: DealBoardOutcome) {
+    setOutcomeIntent({ deal, outcome, scope });
+  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -105,7 +125,7 @@ export function DealsBoardView({
   function handleDragEnd({ active, over }: DragEndEvent) {
     setActiveDeal(null);
 
-    if (!canManage || board.move.isPending || !over || active.id === over.id) {
+    if (!canManage || closure || board.move.isPending || !over || active.id === over.id) {
       return;
     }
 
@@ -130,6 +150,12 @@ export function DealsBoardView({
       targetStageId = overDeal.stageId;
     }
 
+    if (targetStageId === "won" || targetStageId === "lost") {
+      if (boardStages.get(draggedDeal.stageId)?.isClosedStage === false) {
+        chooseOutcome(draggedDeal, targetStageId);
+      }
+      return;
+    }
     if (boardStages.get(targetStageId)?.isClosedStage !== false) {
       return;
     }
@@ -287,6 +313,7 @@ export function DealsBoardView({
                 : undefined
             }
             canManage={canManage && !board.move.isPending}
+            onOutcome={chooseOutcome}
             newDealPath={newDealPath}
             showTotals={board.totals.isSuccess}
             totals={
@@ -356,6 +383,19 @@ export function DealsBoardView({
           requestKeys={outreach.requestKeys}
           requestScope={outreach.scope}
           restoreFocus={restoreActionFocus}
+        />
+      )}
+      {closure && (
+        <DealBoardOutcomeDialog
+          key={`${closure.deal.id}-${closure.outcome}`}
+          deal={closure.deal}
+          outcome={closure.outcome}
+          canConfirm={
+            canManage &&
+            closureDeal?.status === "OPEN" &&
+            closureDeal.version === closure.deal.version
+          }
+          onClose={() => setOutcomeIntent(null)}
         />
       )}
     </DndContext>

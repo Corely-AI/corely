@@ -4328,6 +4328,9 @@
       "scheduleActivity": "Aktivität planen",
       "chooseRecipient": "Wählen Sie den Kontakt, der diese E-Mail erhalten soll.",
       "recipientHasNoEmail": "Für diesen Kontakt ist keine E-Mail-Adresse hinterlegt.",
+      "lossReason": "Grund für den Verlust",
+      "confirmOutcome": "Bestätigen Sie den Ausgang für {{title}}.",
+      "outcomeStale": "Dieser Deal wurde geändert. Schließen und öffnen Sie den Dialog erneut, um den aktuellen Deal zu prüfen.",
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}",
       "addDealIn": "Deal in {{stage}} hinzufügen"
