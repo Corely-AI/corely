@@ -24,13 +24,15 @@ import { DealKanbanCard } from "./deal-kanban-card";
 import { useDealBoard } from "../hooks/use-deal-board";
 import { useDealBoardSignals } from "../hooks/use-deal-board-signals";
 import { useDealBoardOutreach } from "../hooks/use-deal-board-outreach";
+import { DealBoardGuidance } from "./deal-board-guidance";
 import { DealBoardEmail } from "./deal-board-email";
 import { CrmOutreachFollowUp } from "./crm-outreach-follow-up";
 import { DealBoardOutcomeDialog, type DealBoardOutcome } from "./deal-board-outcome-dialog";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
-import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
+import { DEFAULT_DEAL_PIPELINE_ID, getDealBoardAttention } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Briefcase, Plus } from "lucide-react";
+import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useNavigate } from "react-router-dom";
 
 interface DealsBoardViewProps {
@@ -94,7 +96,27 @@ export function DealsBoardView({
     outcome: DealBoardOutcome;
     scope: string;
   } | null>(null);
-  const { key } = useCrmSearchScope();
+  const { key, permissions, read } = useCrmSearchScope();
+  const grants = permissions.data?.permissions;
+  const guidanceScope = JSON.stringify(
+    key(
+      "deal-board-guidance",
+      pipelineId,
+      read,
+      hasPermission(grants, "crm.activities.read"),
+      hasPermission(grants, "party.customers.read"),
+      hasPermission(grants, "crm.activities.manage")
+    )
+  );
+  const [guidanceIntent, setGuidanceIntent] = useState<{ id: string; scope: string }>();
+  useEffect(() => {
+    if (guidanceIntent && guidanceIntent.scope !== guidanceScope) setGuidanceIntent(undefined);
+  }, [guidanceIntent, guidanceScope]);
+  const guidanceDeal =
+    read && guidanceIntent?.scope === guidanceScope
+      ? deals.find(({ id }) => id === guidanceIntent.id)
+      : undefined;
+
   const scope = JSON.stringify(key("deal-board-outcome", pipelineId));
   const closure = outcomeIntent?.scope === scope ? outcomeIntent : null;
   useEffect(() => {
@@ -138,6 +160,67 @@ export function DealsBoardView({
     acc[stage.id] = deals.filter((d) => d.stageId === stage.id);
     return acc;
   }, {});
+
+  const renderCardActions = (deal: DealDto) => {
+    const activity = cardContext.signals.get(deal.id)?.activity;
+    const attention =
+      activity &&
+      getDealBoardAttention(
+        { lastAt: activity.lastAt, nextDueAt: activity.next?.dueAt ?? null },
+        deal.createdAt,
+        cardContext.now
+      );
+    const eligible = deal.status === "OPEN" && (attention?.overdue || attention?.inactive);
+    if (!eligible && !outreach.canLog) return null;
+    return (
+      <div className="flex flex-wrap gap-1">
+        {eligible && (
+          <Button
+            size="sm"
+            type="button"
+            variant="outline"
+            id={"deal-card-guidance-" + deal.id}
+            onClick={() => setGuidanceIntent({ id: deal.id, scope: guidanceScope })}
+          >
+            {t("crm.board.guidance.open")}
+          </Button>
+        )}
+        {outreach.canLog && (
+          <>
+            {outreach.canEmail && (
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                id={`deal-card-${deal.id}-email`}
+                onClick={() => outreach.open(deal, "email")}
+              >
+                {t("crm.board.email")}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              id={`deal-card-${deal.id}-call`}
+              onClick={() => outreach.open(deal, "call")}
+            >
+              {t("ui.crm-lead-board.logCall")}
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              id={`deal-card-${deal.id}-schedule`}
+              onClick={() => outreach.open(deal, "schedule")}
+            >
+              {t("crm.board.scheduleActivity")}
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  };
 
   function handleDragStart({ active }: DragStartEvent) {
     const deal = deals.find((d) => d.id === active.id);
@@ -247,41 +330,7 @@ export function DealsBoardView({
     );
   }
 
-  const renderActions = outreach.canLog
-    ? (deal: DealDto) => (
-        <div className="flex flex-wrap gap-1">
-          {outreach.canEmail && (
-            <Button
-              size="sm"
-              type="button"
-              variant="outline"
-              id={`deal-card-${deal.id}-email`}
-              onClick={() => outreach.open(deal, "email")}
-            >
-              {t("crm.board.email")}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            type="button"
-            variant="outline"
-            id={`deal-card-${deal.id}-call`}
-            onClick={() => outreach.open(deal, "call")}
-          >
-            {t("ui.crm-lead-board.logCall")}
-          </Button>
-          <Button
-            size="sm"
-            type="button"
-            variant="outline"
-            id={`deal-card-${deal.id}-schedule`}
-            onClick={() => outreach.open(deal, "schedule")}
-          >
-            {t("crm.board.scheduleActivity")}
-          </Button>
-        </div>
-      )
-    : undefined;
+  const renderActions = isPipelineActive ? renderCardActions : undefined;
   const appearanceControls = (
     <div className="flex flex-wrap items-center gap-2">
       <CrmSelect
@@ -473,6 +522,28 @@ export function DealsBoardView({
           requestKeys={outreach.requestKeys}
           requestScope={outreach.scope}
           restoreFocus={restoreActionFocus}
+        />
+      )}
+      {guidanceDeal && (
+        <DealBoardGuidance
+          key={guidanceScope + guidanceDeal.id}
+          deal={guidanceDeal}
+          pipelineId={pipelineId}
+          close={() => setGuidanceIntent(undefined)}
+          schedule={
+            outreach.canLog && guidanceDeal.status === "OPEN"
+              ? () => {
+                  setGuidanceIntent(undefined);
+                  outreach.open(guidanceDeal, "schedule");
+                }
+              : undefined
+          }
+          restoreFocus={() =>
+            (
+              document.getElementById("deal-card-guidance-" + guidanceDeal.id) ??
+              document.getElementById("crm-deals-board-region")
+            )?.focus()
+          }
         />
       )}
       {closure && (

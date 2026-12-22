@@ -294,4 +294,5 @@ General developer guides and references.
 - [CRM delivery evidence](features/crm/crm-delivery-evidence.md) — ticket outcomes, consolidated PRs, verification and remaining release gates.
 - [CRM installation and recovery](backend/crm-recovery.md) — checked-in migrations, backup/restore and callback retry limits.
 - [CRM access verification](backend/crm-access-verification.md) — current account/grants, canonical identities, service callbacks and verified recipient routing.
+- [Deals board guidance and reviewed tasks](tasks/850-deal-board-guidance.md)
 - [CRM operational report and reviewed follow-ups](backend/crm-operational-report.md) — metric definitions, exact approval, opt-in rules and verification limits.

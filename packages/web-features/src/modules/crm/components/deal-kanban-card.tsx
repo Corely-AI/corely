@@ -5,13 +5,13 @@ import { dealRoute } from "../deal-navigation";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { DealDto, EditDealCell } from "@corely/contracts";
+import { getDealBoardAttention, type DealDto, type EditDealCell } from "@corely/contracts";
 import { DealStatusBadge } from "./DealStatusBadge";
 import { GripVertical, MoreHorizontal } from "lucide-react";
 import { parseISO, startOfDay } from "date-fns";
 import { formatDateTime, formatMoney } from "@corely/web-shared/shared/lib/formatters";
 import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
-import { isActivityToday, isInactiveSince, isPastActivityDeadline } from "../lib/follow-up-time";
+import { isActivityToday } from "../lib/follow-up-time";
 import {
   Button,
   DropdownMenu,
@@ -94,11 +94,18 @@ const DealKanbanCardContent: FC<
   const next = activity?.next;
   const now = new Date(cardContext.now);
   const due = next ? new Date(next.dueAt) : null;
-  const overdue = due ? isPastActivityDeadline(due, now) : false;
+  const attention =
+    activity &&
+    getDealBoardAttention(
+      { lastAt: activity.lastAt, nextDueAt: next?.dueAt ?? null },
+      deal.createdAt,
+      now.getTime()
+    );
+  const overdue = attention?.overdue ?? false;
   const urgency = overdue ? "overdue" : due && isActivityToday(due, now) ? "today" : "scheduled";
   const closeDate = deal.expectedCloseDate ? parseISO(deal.expectedCloseDate) : null;
   const closeDatePassed = deal.status === "OPEN" && closeDate && closeDate < startOfDay(now);
-  const inactive = activity?.lastAt && isInactiveSince(new Date(activity.lastAt), now);
+  const inactive = attention?.inactive;
   const formattedAmount =
     deal.amountCents === null
       ? t("crm.deals.noAmount")

@@ -7,6 +7,7 @@ import { CrmFollowUpTriggerService } from "./application/services/crm-follow-up-
 import { CRM_FOLLOW_UP_RULE_PORT } from "./application/ports/crm-follow-up-rule.port";
 import { ExtKvCrmFollowUpRuleAdapter } from "./infrastructure/prisma/ext-kv-crm-follow-up-rule.adapter";
 import { CrmOperationalReportService } from "./application/services/crm-operational-report.service";
+import { DealBoardGuidanceService } from "./application/services/deal-board-guidance.service";
 import { CrmReviewedFollowUpService } from "./application/services/crm-reviewed-follow-up.service";
 import { CRM_REPORT_QUERY_PORT } from "./application/ports/crm-report-query.port";
 import { PrismaCrmReportQueryAdapter } from "./infrastructure/prisma/prisma-crm-report-query.adapter";
@@ -78,6 +79,7 @@ import {
     CrmCustomFieldsService,
     CrmOperationalReportService,
     CrmReviewedFollowUpService,
+    DealBoardGuidanceService,
     PrismaCrmReportQueryAdapter,
     CrmFollowUpTriggerService,
     ExtKvCrmFollowUpRuleAdapter,

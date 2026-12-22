@@ -4313,6 +4313,31 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "guidance": {
+        "open": "Vì sao cần chú ý",
+        "title": "Gợi ý cho cơ hội",
+        "dealCreated": "Ngày tạo cơ hội",
+        "inactiveSinceCreation": "Cơ hội này được tạo hơn 10 ngày trước và chưa có hoạt động có thể xem.",
+        "lastActivity": "Hoạt động gần nhất có thể xem",
+        "followUpDue": "Hạn theo dõi tiếp theo",
+        "noDate": "Không có dữ liệu",
+        "overdue": "Lần theo dõi tiếp theo đã quá hạn.",
+        "inactive": "Hoạt động gần nhất có thể xem đã cách hơn 10 ngày.",
+        "uncertainty": "CRM chỉ hiển thị hoạt động đã ghi nhận mà bạn có quyền xem. Công việc gần đây có thể chưa được ghi nhận và các mốc này không cho biết lý do chậm trễ.",
+        "requestFailed": "Không tải được dữ liệu hiện tại. Hãy mở cơ hội hoặc thao tác thủ công.",
+        "disabled": "Gợi ý AI đang tắt trong không gian làm việc này.",
+        "unavailable": "Chưa có gợi ý. Bạn vẫn có thể theo dõi thủ công.",
+        "insufficientEvidence": "Hoạt động có thể xem chưa đủ để gợi ý.",
+        "hasFollowUp": "Hãy kiểm tra hoạt động đã lên lịch trước khi lên lịch theo dõi mới.",
+        "readOnly": "Bạn có thể xem dữ liệu và mở cơ hội.",
+        "suggested": "Công việc đề xuất: {{subject}}",
+        "reviewDraft": "Xem bản nháp công việc",
+        "actions": {
+          "checkIn": "Hỏi thăm về cơ hội",
+          "confirmNextStep": "Xác nhận bước tiếp theo",
+          "confirmCloseDate": "Xác nhận ngày chốt dự kiến"
+        }
+      },
       "appearance": {
         "groupBy": "Nhóm cơ hội theo",
         "stage": "Theo giai đoạn",

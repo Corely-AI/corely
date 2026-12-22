@@ -4302,6 +4302,31 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "guidance": {
+        "open": "Warum Handlungsbedarf besteht",
+        "title": "Hinweise zum Deal",
+        "dealCreated": "Deal erstellt",
+        "inactiveSinceCreation": "Dieser Deal wurde vor mehr als 10 Tagen erstellt und hat keine sichtbaren Aktivitäten.",
+        "lastActivity": "Letzte sichtbare Aktivität",
+        "followUpDue": "Nächste Nachverfolgung fällig",
+        "noDate": "Nicht verfügbar",
+        "overdue": "Die nächste sichtbare Nachverfolgung ist überfällig.",
+        "inactive": "Die letzte sichtbare Aktivität liegt mehr als 10 Tage zurück.",
+        "uncertainty": "CRM zeigt erfasste Aktivitäten, auf die Sie Zugriff haben. Neuere Arbeit kann fehlen, und die Daten erklären die Verzögerung nicht.",
+        "requestFailed": "Aktuelle Hinweise konnten nicht geladen werden. Öffnen Sie den Deal oder wählen Sie eine manuelle Aktion.",
+        "disabled": "KI-Hinweise sind in diesem Arbeitsbereich deaktiviert.",
+        "unavailable": "Der Vorschlag ist nicht verfügbar. Sie können manuell nachfassen.",
+        "insufficientEvidence": "Die sichtbaren Aktivitäten reichen für einen Vorschlag nicht aus.",
+        "hasFollowUp": "Prüfen Sie die geplante Aktivität, bevor Sie eine weitere Nachverfolgung planen.",
+        "readOnly": "Sie können die Hinweise prüfen und den Deal öffnen.",
+        "suggested": "Vorgeschlagene Aufgabe: {{subject}}",
+        "reviewDraft": "Aufgabenentwurf prüfen",
+        "actions": {
+          "checkIn": "Zum Deal nachfassen",
+          "confirmNextStep": "Nächsten Schritt bestätigen",
+          "confirmCloseDate": "Voraussichtliches Abschlussdatum bestätigen"
+        }
+      },
       "appearance": {
         "groupBy": "Deals gruppieren",
         "stage": "Nach Phase",

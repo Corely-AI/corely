@@ -1,6 +1,6 @@
 import { isSameDay } from "date-fns";
 
-const ACTIVITY_INACTIVITY_MS = 10 * 24 * 60 * 60 * 1000;
+import { CRM_DEAL_INACTIVITY_MS } from "@corely/contracts";
 
 export function isPastActivityDeadline(due: Date, now: Date) {
   return due.getTime() < now.getTime();
@@ -11,5 +11,5 @@ export function isActivityToday(due: Date, now: Date) {
 }
 
 export function isInactiveSince(lastActivity: Date, now: Date) {
-  return now.getTime() - lastActivity.getTime() > ACTIVITY_INACTIVITY_MS;
+  return now.getTime() - lastActivity.getTime() > CRM_DEAL_INACTIVITY_MS;
 }
