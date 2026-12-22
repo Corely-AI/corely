@@ -1,5 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { CrmNoReplyReminderEvent } from "@corely/contracts";
+import {
+  CrmMailboxPolicyViewSchema,
+  CrmNoReplyReminderEvent,
+  CrmNoReplyReminderJobSchema,
+} from "@corely/contracts";
 import { GoogleGmailClient } from "@corely/integrations-google-gmail";
 import { MicrosoftGraphMailClient } from "@corely/integrations-microsoft-graph-mail";
 import {
@@ -101,14 +105,21 @@ describe("CRM no-reply reminders", () => {
           type: "crm.mail.no_reply_reminder",
         },
       });
-    async function deliver(messageId: string) {
-      const row = await t.db.client.outboxEvent.findFirstOrThrow({
+    const jobs = (messageId: string) =>
+      t.db.client.outboxEvent.findMany({
         where: {
           tenantId: owner.tenantId,
           eventType: CrmNoReplyReminderEvent,
           payloadJson: { contains: messageId },
         },
+        orderBy: { availableAt: "asc" },
       });
+    async function deliver(messageId: string, jobId?: string) {
+      const rows = await jobs(messageId);
+      const row = jobId ? rows.find(({ id }) => id === jobId) : rows.at(-1);
+      if (!row) {
+        throw new Error("Missing reminder job");
+      }
       const handler = new CrmNoReplyReminderHandler(
         t.module.get(CrmNoReplyReminderService),
         t.module.get(PublishNotificationUseCase),
@@ -133,10 +144,75 @@ describe("CRM no-reply reminders", () => {
       path,
       data,
       reminder,
+      jobs,
       deliver,
       notifications,
     };
   }
+
+  it("rejects uncovered reminder history at review and claim while allowing ordinary sends", async () => {
+    const x = await fixture("approved-history", "google_gmail");
+    const policy = CrmMailboxPolicyViewSchema.parse(
+      (
+        await t.api
+          .get(x.path + "/policy")
+          .set(x.owner.auth)
+          .expect(200)
+      ).body
+    );
+    const syncSince = new Date(x.acceptedAt.getTime() + 60_000);
+    await t.api
+      .put(x.path + "/policy")
+      .set(x.owner.auth)
+      .send({
+        expectedVersion: policy.version,
+        connectionVersion: policy.connectionVersion,
+        confirmed: true,
+        idempotencyKey: "limit-history",
+        enabled: policy.enabled,
+        readerUserIds: policy.readerUserIds,
+        senderUserIds: policy.senderUserIds,
+        blockedRecipients: policy.blockedRecipients,
+        allowRecordSharing: policy.allowRecordSharing,
+        syncSince: syncSince.toISOString(),
+      })
+      .expect(200);
+    const review = () =>
+      t.api
+        .post(x.path + "/review")
+        .set(x.owner.auth)
+        .send(x.data);
+    await review().expect(403);
+
+    x.clock.mockReturnValue(syncSince);
+    await review().expect(201);
+    x.clock.mockReturnValue(x.acceptedAt);
+    const denied = await t.api
+      .post(x.path + "/send")
+      .set(x.owner.auth)
+      .send(x.data)
+      .expect(403);
+    expect(denied.body.detail).toBe("The approved mailbox history does not cover this reminder");
+    expect(x.send).not.toHaveBeenCalled();
+    expect(await x.reminder()).toBeNull();
+
+    await t.api
+      .post(x.path + "/send")
+      .set(x.owner.auth)
+      .send({ ...x.data, idempotencyKey: "ordinary-send", noReplyReminderHours: undefined })
+      .expect(201);
+    expect(x.send).toHaveBeenCalledTimes(1);
+    expect(await x.reminder()).toBeNull();
+
+    x.clock.mockReturnValue(syncSince);
+    await t.api
+      .post(x.path + "/send")
+      .set(x.owner.auth)
+      .send(x.data)
+      .expect(201);
+    expect(x.send).toHaveBeenCalledTimes(2);
+    expect(await x.reminder()).toMatchObject({ sentAt: syncSince, status: "PENDING" });
+  });
 
   function failNextRecording() {
     const repository = t.module.get<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT);
@@ -162,11 +238,13 @@ describe("CRM no-reply reminders", () => {
       const inbox = vi.spyOn(t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT), "syncMailbox");
       inbox.mockRejectedValueOnce(new Error("provider temporarily unavailable"));
       x.clock.mockReturnValue(pending.dueAt);
-      await expect(x.deliver(pending.messageId)).rejects.toThrow(
-        "provider temporarily unavailable"
-      );
+      await x.deliver(pending.messageId);
       expect(await x.notifications()).toBe(0);
       expect((await x.reminder())?.status).toBe("PENDING");
+      const jobs = await x.jobs(pending.messageId);
+      expect(jobs).toHaveLength(2);
+      expect(jobs[1].availableAt.getTime()).toBeGreaterThan(pending.dueAt.getTime());
+      x.clock.mockReturnValue(jobs[1].availableAt);
 
       const receivedAt = new Date(pending.dueAt.getTime() - 1500).toISOString();
       inbox.mockResolvedValueOnce({ cursor: "second-page", hasMore: true, messages: [] });
@@ -206,6 +284,90 @@ describe("CRM no-reply reminders", () => {
       expect(
         await t.db.client.crmMailbox.findUnique({ where: { id: x.owner.mailboxId } })
       ).toMatchObject({ syncCursor: null });
+    }
+  );
+
+  it.each(["no outcome", "new bounce"] as const)(
+    "resumes a bounded scan after repeated mailbox failures with %s",
+    async (outcome) => {
+      const x = await fixture(
+        "resume-reminder-" + outcome.replaceAll(" ", "-"),
+        "microsoft_graph_mail"
+      );
+      await t.api
+        .post(x.path + "/send")
+        .set(x.owner.auth)
+        .send(x.data)
+        .expect(201);
+      const pending = (await x.reminder())!;
+      const inbox = vi.spyOn(t.module.get<EmailInboxPort>(CRM_EMAIL_INBOX_PORT), "syncMailbox");
+      for (let page = 1; page <= 20; page++) {
+        inbox.mockResolvedValueOnce({ cursor: `page-${page + 1}`, hasMore: true, messages: [] });
+      }
+      x.clock.mockReturnValue(pending.dueAt);
+      const first = await x.deliver(pending.messageId);
+      expect(inbox).toHaveBeenCalledTimes(20);
+      expect(await x.notifications()).toBe(0);
+
+      // Replay the original event as if the worker crashed after enqueuing the next job.
+      inbox.mockRejectedValue(new Error("Mailbox offline"));
+      await x.deliver(pending.messageId, first.id);
+      expect(await x.jobs(pending.messageId)).toHaveLength(2);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const next = (await x.jobs(pending.messageId)).at(-1)!;
+        expect(CrmNoReplyReminderJobSchema.parse(JSON.parse(next.payloadJson))).toMatchObject({
+          messageId: pending.messageId,
+          continuation: { cursor: "page-21" },
+        });
+        x.clock.mockReturnValue(next.availableAt);
+        await x.deliver(pending.messageId);
+        expect(inbox).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "page-21" }));
+        expect(await x.notifications()).toBe(0);
+        expect((await x.reminder())?.status).toBe("PENDING");
+      }
+      expect(await x.jobs(pending.messageId)).toHaveLength(6);
+
+      inbox.mockResolvedValueOnce({ messages: [], hasMore: false });
+      inbox.mockResolvedValueOnce({
+        hasMore: false,
+        messages:
+          outcome === "new bounce"
+            ? [
+                {
+                  externalId: "bounce-during-outage",
+                  subject: "Synthetic non-delivery report",
+                  receivedAt: new Date(pending.dueAt.getTime() + 1_000).toISOString(),
+                  to: [],
+                  cc: [],
+                  bcc: [],
+                  deliveryFailure: {
+                    originalExternalId:
+                      "accepted:" + x.send.mock.calls[0][0].headers?.["x-corely-outreach"],
+                    recipients: [x.email],
+                  },
+                },
+              ]
+            : [],
+      });
+      const next = (await x.jobs(pending.messageId)).at(-1)!;
+      x.clock.mockReturnValue(next.availableAt);
+      await x.deliver(pending.messageId);
+      await x.deliver(pending.messageId);
+      expect(inbox.mock.lastCall?.[0]).toMatchObject({
+        cursor: null,
+        searchSince: pending.dueAt.toISOString(),
+      });
+      expect(await x.notifications()).toBe(outcome === "new bounce" ? 0 : 1);
+      expect(await x.reminder()).toMatchObject(
+        outcome === "new bounce"
+          ? { status: "CANCELED", cancelReason: "BOUNCE" }
+          : { status: "SENT" }
+      );
+      const repository = t.module.get<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT);
+      expect(await repository.findMailboxById(x.owner.tenantId, x.owner.mailboxId)).toMatchObject({
+        syncCursor: null,
+        syncVersion: 0,
+      });
     }
   );
 

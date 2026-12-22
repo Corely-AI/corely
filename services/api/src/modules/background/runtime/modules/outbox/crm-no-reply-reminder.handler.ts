@@ -20,8 +20,9 @@ export class CrmNoReplyReminderHandler implements EventHandler {
     }
     await this.reminders.deliver(
       event.tenantId,
+      event.id,
       job.data,
-      (reminder) => this.mailboxSync.refreshReminder(reminder),
+      (reminder, continuation) => this.mailboxSync.refreshReminder(reminder, continuation),
       (notification, tx) => this.notifications.execute(notification, tx)
     );
   }

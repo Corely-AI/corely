@@ -39,6 +39,8 @@
 - Follow-up review fixtures cover a quoted Gmail sender name, Microsoft 365 legacy checkpoint
   upgrade and exact Sent Items lookup, and a due job that waits for an approved, complete
   mailbox check before it can notify.
+- Reminder recovery fixtures cover future-dated history limits at review and send, a scan that
+  resumes on page 21, repeated provider outages, and a worker replay after queuing a successor.
 - [Cleared recipient picker](./835-crm-outreach/835-review-recipient.jpg)
 - [Reopened follow-up dialog](./835-crm-outreach/835-review-follow-up.jpg)
 - [Reply lookup retry](./835-crm-outreach/835-review-reply-error.jpg)

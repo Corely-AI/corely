@@ -150,10 +150,12 @@ A matched human reply, a tracked bounce, a recipient opt-out or suppression, or 
 or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
 owner access, and email permission before creating one in-app notification. Each reminder points
 to the lead and contains no mailbox content. Resend reports bounces through the signed webhook.
-Gmail and Microsoft 365 reminders require mailbox read access. When a reminder is due, Corely
-checks the approved mailbox for replies and structured non-delivery reports received since the
-send. This check uses a separate window from interactive sync. An inaccessible or incomplete
-mailbox check defers the notification.
+Gmail and Microsoft 365 reminders require mailbox read access and approved history that covers
+the send. When a reminder is due, Corely checks the approved mailbox for replies and structured
+non-delivery reports received since the send. The scan uses a separate window from interactive
+sync. It saves page progress in the next reminder job and schedules a delayed retry when the
+mailbox is unavailable. After resuming, it also checks mail that arrived while the scan was
+in progress. The notification waits for the full check to finish.
 
 - **Resend:** Configure the signed CRM mail webhook at `POST /crm-mail/webhooks/resend` with
   `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered and bounced events. To track replies,

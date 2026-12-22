@@ -1,15 +1,18 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   CrmNoReplyReminderEvent,
-  CrmNoReplyReminderJobSchema,
+  type CrmNoReplyReminderJob,
+  type CrmNoReplyScanContinuation,
   type NotificationIntentPayload,
 } from "@corely/contracts";
 import {
   OUTBOX_PORT,
+  TRANSACTIONAL_IDEMPOTENCY_PORT,
   UNIT_OF_WORK,
   ForbiddenError,
   ValidationError,
   type OutboxPort,
+  type TransactionalIdempotencyPort,
   type TransactionContext,
   type UnitOfWorkPort,
   type UseCaseContext,
@@ -26,12 +29,15 @@ import { LEAD_REPO_PORT, type LeadRepoPort } from "../ports/lead-repository.port
 import {
   CRM_NO_REPLY_REMINDER_PORT,
   type CrmNoReplyCancellation,
+  type CrmNoReplyMailboxRefresh,
   type CrmNoReplyReminder,
   type CrmNoReplyReminderPort,
 } from "../ports/crm-no-reply-reminder.port";
 import { CrmJobAccessService } from "./crm-job-access.service";
 
 const hourMs = 60 * 60 * 1000;
+const refreshRetryMs = 5 * 60 * 1000;
+const refreshContinuationMs = 5_000;
 
 type ScheduleRequest = {
   leadId: string;
@@ -52,6 +58,8 @@ export class CrmNoReplyReminderService {
     @Inject(CRM_EMAIL_PERMISSION_REPOSITORY)
     private readonly permissions: CrmEmailPermissionRepositoryPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
+    @Inject(TRANSACTIONAL_IDEMPOTENCY_PORT)
+    private readonly jobs: TransactionalIdempotencyPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     private readonly access: CrmJobAccessService
@@ -133,12 +141,26 @@ export class CrmNoReplyReminderService {
       return;
     }
     await this.reminders.save(reminder, tx);
+    await this.enqueue(
+      scope.tenantId,
+      { workspaceId: scope.workspaceId, leadId, messageId },
+      dueAt,
+      tx
+    );
+  }
+
+  private async enqueue(
+    tenantId: string,
+    job: CrmNoReplyReminderJob,
+    availableAt: Date,
+    tx: TransactionContext
+  ) {
     await this.outbox.enqueue(
       {
-        tenantId: scope.tenantId,
+        tenantId,
         eventType: CrmNoReplyReminderEvent,
-        availableAt: dueAt,
-        payload: { workspaceId: scope.workspaceId, leadId, messageId },
+        availableAt,
+        payload: job,
       },
       tx
     );
@@ -151,11 +173,15 @@ export class CrmNoReplyReminderService {
 
   async deliver(
     tenantId: string,
-    event: unknown,
-    refreshMailbox: (reminder: CrmNoReplyReminder) => Promise<void>,
+    jobId: string,
+    job: CrmNoReplyReminderJob,
+    refreshMailbox: (
+      reminder: CrmNoReplyReminder,
+      continuation?: CrmNoReplyScanContinuation
+    ) => Promise<CrmNoReplyMailboxRefresh>,
     publish: (notification: NotificationIntentPayload, tx: TransactionContext) => Promise<void>
   ) {
-    const { workspaceId, leadId, messageId } = CrmNoReplyReminderJobSchema.parse(event);
+    const { workspaceId, leadId, messageId, continuation } = job;
     const scope = { tenantId, workspaceId };
     const pending = await this.uow.withinTransaction(async (tx) => {
       await this.reminders.lock(tenantId, tx);
@@ -179,43 +205,58 @@ export class CrmNoReplyReminderService {
       return;
     }
     // Sync can cancel the reminder and therefore must run without the reminder lock.
-    await refreshMailbox(pending);
-    await this.uow.withinTransaction(async (tx) => {
-      await this.reminders.lock(tenantId, tx);
-      const current = await this.reminders.find(scope, leadId, tx);
-      if (!current || current.status !== "PENDING" || current.messageId !== messageId) {
-        return;
-      }
-      const now = this.clock.now();
-      if (current.dueAt > now) {
-        throw new Error("No-reply reminder is not due yet");
-      }
-      if (!(await this.eligible(current, tx))) {
-        await this.reminders.save(
-          { ...current, status: "CANCELED", cancelReason: "INELIGIBLE" },
+    const refresh = await refreshMailbox(pending, continuation);
+    // The job's idempotency record and any successor commit together.
+    await this.jobs.runTransactional(
+      JSON.stringify([CrmNoReplyReminderEvent, tenantId, jobId]),
+      async (tx) => {
+        await this.reminders.lock(tenantId, tx);
+        const current = await this.reminders.find(scope, leadId, tx);
+        if (!current || current.status !== "PENDING" || current.messageId !== messageId) {
+          return null;
+        }
+        const now = this.clock.now();
+        if (current.dueAt > now) {
+          throw new Error("No-reply reminder is not due yet");
+        }
+        if (!(await this.eligible(current, tx))) {
+          await this.reminders.save(
+            { ...current, status: "CANCELED", cancelReason: "INELIGIBLE" },
+            tx
+          );
+          return null;
+        }
+        if (refresh.status !== "complete") {
+          const delay = refresh.status === "continue" ? refreshContinuationMs : refreshRetryMs;
+          await this.enqueue(
+            tenantId,
+            { workspaceId, leadId, messageId, continuation: refresh.continuation },
+            new Date(now.getTime() + delay),
+            tx
+          );
+          return null;
+        }
+        await publish(
+          {
+            ...scope,
+            recipientUserIds: [current.ownerUserId],
+            type: "crm.mail.no_reply_reminder",
+            severity: "info",
+            title: "Lead outreach is awaiting a reply",
+            resource: {
+              module: "crm",
+              entityType: "lead",
+              entityId: leadId,
+              url: `/crm/leads/${encodeURIComponent(leadId)}`,
+            },
+            dedupeKey: `crm.no-reply:${messageId}`,
+            createdAt: now.toISOString(),
+          },
           tx
         );
-        return;
+        await this.reminders.save({ ...current, status: "SENT" }, tx);
+        return null;
       }
-      await publish(
-        {
-          ...scope,
-          recipientUserIds: [current.ownerUserId],
-          type: "crm.mail.no_reply_reminder",
-          severity: "info",
-          title: "Lead outreach is awaiting a reply",
-          resource: {
-            module: "crm",
-            entityType: "lead",
-            entityId: leadId,
-            url: `/crm/leads/${encodeURIComponent(leadId)}`,
-          },
-          dedupeKey: `crm.no-reply:${messageId}`,
-          createdAt: now.toISOString(),
-        },
-        tx
-      );
-      await this.reminders.save({ ...current, status: "SENT" }, tx);
-    });
+    );
   }
 }

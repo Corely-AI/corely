@@ -241,7 +241,8 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
           syncSince: null,
         }),
       },
-      { recordReply: async () => {}, recordBounce: async () => {} }
+      { recordReply: async () => {}, recordBounce: async () => {} },
+      { now: () => new Date() }
     );
 
     const result = await useCase.execute(

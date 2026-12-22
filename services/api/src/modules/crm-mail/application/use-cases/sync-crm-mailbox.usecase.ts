@@ -1,5 +1,6 @@
 import { CrmMailboxOutreachService } from "../../../crm";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { ExternalServiceError } from "@corely/domain";
 import {
   BaseUseCase,
   NoopLogger,
@@ -14,6 +15,7 @@ import {
 } from "@corely/kernel";
 import {
   SyncCrmMailboxInputSchema,
+  type CrmNoReplyScanContinuation,
   type SyncCrmMailboxInput,
   type SyncCrmMailboxOutput,
 } from "@corely/contracts";
@@ -23,20 +25,24 @@ import {
 } from "../ports/crm-mailbox-repository.port";
 import { MailboxPolicyService } from "../services/mailbox-policy.service";
 import { CRM_EMAIL_INBOX_PORT, type EmailInboxPort } from "../ports/email-inbox.port";
-import type { CrmNoReplyReminder } from "../../../crm";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import type { CrmNoReplyMailboxRefresh, CrmNoReplyReminder } from "../../../crm";
 
 const reminderSyncPages = 20;
 
 @RequireTenant()
 @Injectable()
 export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, SyncCrmMailboxOutput> {
+  private readonly reminderLogger = new Logger(SyncCrmMailboxUseCase.name);
+
   constructor(
     @Inject(CRM_MAILBOX_REPOSITORY_PORT)
     private readonly repository: CrmMailboxRepositoryPort,
     @Inject(CRM_EMAIL_INBOX_PORT) private readonly inbox: EmailInboxPort,
     @Inject(MailboxPolicyService) private readonly policy: Pick<MailboxPolicyService, "assert">,
     @Inject(CrmMailboxOutreachService)
-    private readonly outreach: Pick<CrmMailboxOutreachService, "recordReply" | "recordBounce">
+    private readonly outreach: Pick<CrmMailboxOutreachService, "recordReply" | "recordBounce">,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {
     super({ logger: new NoopLogger() });
   }
@@ -57,41 +63,81 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     });
   }
 
-  async refreshReminder(reminder: CrmNoReplyReminder) {
+  async refreshReminder(
+    reminder: CrmNoReplyReminder,
+    continuation?: CrmNoReplyScanContinuation
+  ): Promise<CrmNoReplyMailboxRefresh> {
     const { tenantId, workspaceId, messageId, sentAt, ownerUserId } = reminder;
-    const mailboxId = await this.repository.findOutboundMailboxId(tenantId, workspaceId, messageId);
-    const mailbox = mailboxId ? await this.repository.findMailboxById(tenantId, mailboxId) : null;
-    if (!mailbox || mailbox.workspaceId !== workspaceId) {
-      throw new NotFoundError("The outreach mailbox is unavailable");
-    }
-    if (mailbox.providerKind === "resend") {
-      return;
-    }
-
-    // Keep this window separate from interactive synchronization so a reminder can
-    // check its whole interval even if the user advanced the mailbox checkpoint.
-    const ctx = { tenantId, workspaceId, userId: ownerUserId };
-    const since = sentAt.toISOString();
-    let cursor: string | null = null;
+    let progress = continuation;
     const visited = new Set<string>();
-    for (let page = 0; page < reminderSyncPages; page++) {
-      const { sync } = await this.syncPage({ mailboxId, since, limit: 50 }, ctx, { cursor, since });
-      if (!sync.hasMore) {
-        return;
+    try {
+      const mailboxId = await this.repository.findOutboundMailboxId(
+        tenantId,
+        workspaceId,
+        messageId
+      );
+      const mailbox = mailboxId ? await this.repository.findMailboxById(tenantId, mailboxId) : null;
+      if (!mailbox || mailbox.workspaceId !== workspaceId) {
+        throw new NotFoundError("The outreach mailbox is unavailable");
       }
-      if (!sync.cursor || visited.has(sync.cursor)) {
-        throw new ConflictError("Mailbox synchronization did not advance");
+      if (mailbox.providerKind === "resend") {
+        return { status: "complete" };
       }
-      visited.add(sync.cursor);
-      cursor = sync.cursor;
+
+      const ctx = { tenantId, workspaceId, userId: ownerUserId };
+      const since = sentAt.toISOString();
+      const attemptStartedAt = this.clock.now().toISOString();
+      let resumed = Boolean(continuation?.cursor);
+      for (let page = 0; page < reminderSyncPages; page++) {
+        const { sync, policyVersion, cursor, searchSince } = await this.syncPage(
+          { mailboxId: mailbox.id, since, limit: 50 },
+          ctx,
+          { continuation: progress, since }
+        );
+        if (progress?.policyVersion !== policyVersion) {
+          visited.clear();
+          resumed = false;
+        }
+        const startedAt = cursor && progress ? progress.startedAt : attemptStartedAt;
+        if (!sync.hasMore) {
+          if (!resumed) {
+            return { status: "complete" };
+          }
+          // A saved provider token can represent the earlier inbox view. Check messages
+          // that arrived while the historical scan was in progress before notifying.
+          progress = { cursor: null, policyVersion, since: startedAt, startedAt: attemptStartedAt };
+          visited.clear();
+          resumed = false;
+          continue;
+        }
+        if (!sync.cursor || sync.cursor === cursor || visited.has(sync.cursor)) {
+          progress = undefined;
+          throw new ConflictError("Mailbox synchronization did not advance");
+        }
+        visited.add(sync.cursor);
+        progress = { cursor: sync.cursor, policyVersion, since: searchSince ?? since, startedAt };
+      }
+      return { status: "continue", continuation: progress };
+    } catch (error) {
+      // Providers can reject a saved page token after it expires. Restart the same window.
+      const providerError = error instanceof ExternalServiceError ? (error.cause ?? error) : null;
+      if (
+        providerError instanceof ExternalServiceError &&
+        (providerError.data?.status === 400 || providerError.data?.status === 410)
+      ) {
+        progress = undefined;
+      }
+      this.reminderLogger.warn(
+        `Mailbox refresh deferred for outreach ${messageId} (${error instanceof Error ? error.name : "unknown error"})`
+      );
+      return { status: "retry", continuation: progress };
     }
-    throw new ConflictError("Mailbox synchronization is incomplete");
   }
 
   private async syncPage(
     input: SyncCrmMailboxInput,
     ctx: UseCaseContext,
-    window?: { cursor: string | null; since: string }
+    window?: { continuation?: CrmNoReplyScanContinuation; since: string }
   ) {
     const policy = await this.policy.assert(ctx, input.mailboxId, "read");
     const mailbox = await this.repository.findMailboxById(ctx.tenantId!, input.mailboxId);
@@ -104,14 +150,18 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
 
     const expectedCursor = mailbox.syncCursor ?? null;
     const expectedSyncVersion = mailbox.syncVersion ?? 0;
+    const continuation =
+      window?.continuation?.policyVersion === policy.version ? window.continuation : undefined;
+    const searchSince = continuation?.since ?? window?.since;
+    const cursor = window ? (continuation?.cursor ?? null) : expectedCursor;
     const sync = await this.inbox.syncMailbox({
       mailboxId: mailbox.id,
       connectionId: mailbox.integrationConnectionId,
       tenantId: ctx.tenantId!,
       providerKind: mailbox.providerKind,
-      cursor: window ? window.cursor : expectedCursor,
+      cursor,
       limit: input.limit,
-      searchSince: window?.since,
+      searchSince,
       expectedConnectionFingerprint: policy.connectionFingerprint,
     });
 
@@ -120,7 +170,9 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
       throw new ConflictError("Mailbox access changed; restart synchronization");
     }
     const since = Math.max(
-      ...[input.since, policy.syncSince].flatMap((date) => (date ? [Date.parse(date)] : [0]))
+      ...[searchSince ?? input.since, policy.syncSince].flatMap((date) =>
+        date ? [Date.parse(date)] : [0]
+      )
     );
     const messages = since
       ? sync.messages.filter((message) => {
@@ -151,7 +203,10 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
         : undefined,
     });
 
-    await this.policy.assert(ctx, input.mailboxId, "read");
-    return { persisted, sync };
+    const finalPolicy = await this.policy.assert(ctx, input.mailboxId, "read");
+    if (window && finalPolicy.version !== policy.version) {
+      throw new ConflictError("Mailbox access changed; restart synchronization");
+    }
+    return { persisted, sync, policyVersion: policy.version, cursor, searchSince };
   }
 }
