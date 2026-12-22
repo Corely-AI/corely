@@ -1,6 +1,6 @@
 # #848 Edit and close Deals on the board
 
-[Issue #848](https://github.com/Corely-AI/corely/issues/848) is part of [#838](https://github.com/Corely-AI/corely/issues/838). [PR #862](https://github.com/Corely-AI/corely/pull/862) targets `development` from `848-deal-board-edit-close`.
+[Issue #848](https://github.com/Corely-AI/corely/issues/848) is part of [#838](https://github.com/Corely-AI/corely/issues/838). [PR #862](https://github.com/Corely-AI/corely/pull/862) targets `847-deal-card-outreach` from `848-deal-board-edit-close` during stacked review. Retarget to `development` after PR #861 lands.
 
 The action menu on an eligible deal opens the existing cell editors for title, amount, probability and expected close date. Mark Won, Mark Lost and a drop into either outcome column use the same confirmation dialog. Cancel leaves the record and position unchanged. Confirm checks the version captured when the dialog opened and delegates to the existing outcome commands. The existing loss policy still validates the reason.
 
@@ -15,7 +15,7 @@ Signed-in Chromium verified normal keyboard and pointer moves, a Won drop follow
 ## UI/UX evidence
 
 - [Won confirmation after pointer drop, 1600 × 900](./848-assets/board-outcome-pointer-desktop.png)
-- [Inline field edit on desktop](./848-assets/board-inline-edit-desktop.png)
+- [Inline field edit on the combined board, 1600 × 900](./848-assets/board-inline-edit-desktop.png)
 - [Loss reason on phone, 390 × 844](./848-assets/board-outcome-phone.png)
 - [Won confirmation in German](./848-assets/board-outcome-phone-de.png)
 - [Won confirmation in Vietnamese](./848-assets/board-outcome-phone-vi.png)

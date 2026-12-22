@@ -1,6 +1,6 @@
 # #846 Deal board filters and totals
 
-[Issue #846](https://github.com/Corely-AI/corely/issues/846) is part of [#838](https://github.com/Corely-AI/corely/issues/838). [PR #860](https://github.com/Corely-AI/corely/pull/860) targets `development` from `846-deal-board-filters`.
+[Issue #846](https://github.com/Corely-AI/corely/issues/846) is part of [#838](https://github.com/Corely-AI/corely/issues/838). [PR #860](https://github.com/Corely-AI/corely/pull/860) targets `845-deal-card-signals` from `846-deal-board-filters` during stacked review. Retarget to `development` after PR #859 lands.
 
 The existing Deals toolbar and saved views work on Board and List. Title search and owner, status and stage filters follow the selected view and pipeline. List column and sort settings remain available in List. Board keeps stage order and shows when filters produce no matches. Moving a filtered card to another stage appends it after all cards there, including cards outside the filter.
 
