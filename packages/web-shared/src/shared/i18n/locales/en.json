@@ -4337,6 +4337,7 @@
       "customize": "Customize view"
     },
     "board": {
+      "savedViewUnavailable": "Saved view unavailable",
       "noMatches": "No deals match the selected filters.",
       "filtered": "Showing deals that match the selected filters.",
       "filteredMove": "Moving a filtered card places it at the end of the destination stage. Clear filters to reorder within a stage.",

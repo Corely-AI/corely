@@ -4301,6 +4301,7 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "savedViewUnavailable": "Gespeicherte Ansicht nicht verfügbar",
       "noMatches": "Keine Deals entsprechen den ausgewählten Filtern.",
       "filtered": "Nur Deals anzeigen, die den ausgewählten Filtern entsprechen.",
       "filteredMove": "Verschobene Karten landen am Ende der Zielphase. Entfernen Sie die Filter, um Karten innerhalb einer Phase neu zu sortieren.",

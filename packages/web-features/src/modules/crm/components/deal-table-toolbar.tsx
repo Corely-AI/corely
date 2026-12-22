@@ -223,6 +223,11 @@ export function DealTableToolbar({
             }
           >
             <CrmSelectItem value="">{t("crm.table.unsaved")}</CrmSelectItem>
+            {selectedId && !selected && views.isFetched && (
+              <CrmSelectItem value={selectedId} disabled>
+                {t("crm.board.savedViewUnavailable")}
+              </CrmSelectItem>
+            )}
             {views.data?.map((view) => (
               <CrmSelectItem
                 key={`${view.visibility}:${view.id}`}

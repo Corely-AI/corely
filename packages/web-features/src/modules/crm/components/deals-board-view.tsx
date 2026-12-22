@@ -253,11 +253,21 @@ export function DealsBoardView({
         </div>
       )}
       {board.query.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {uiCopy("failed-to-load-deals")}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-muted-foreground">
+            {uiCopy("failed-to-load-deals")}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={board.query.isFetching}
+            onClick={() => void board.query.refetch()}
+          >
+            {uiCopy("try-again")}
+          </Button>
+        </div>
       )}
-      {board.query.hasNextPage && (
+      {board.query.hasNextPage && !board.query.isFetchNextPageError && (
         <Button
           variant="outline"
           disabled={board.query.isFetchingNextPage}

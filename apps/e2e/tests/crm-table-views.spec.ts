@@ -181,6 +181,8 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await testInfo.attach("table-mobile", { path: mobile, contentType: "image/png" });
   await page.reload();
   await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Team review");
+  const removedView = new URL(page.url()).searchParams.get("savedView") ?? "";
+  expect(removedView).toBeTruthy();
   await page.getByRole("button", { name: "Customize view", exact: true }).click();
   const removeView = page.getByRole("button", { name: "Delete view", exact: true });
   await removeView.click();
@@ -192,6 +194,10 @@ test("pages deal tables, retains saved views and edits a cell with failure recov
   await expect(viewSelector).toContainText("Current table");
   await page.reload();
   await expect(page.getByLabel("Saved view", { exact: true })).toContainText("Current table");
+  await page.goto(`/crm/deals?${new URLSearchParams({ view: "board", savedView: removedView })}`);
+  await expect(page.getByLabel("Saved view", { exact: true })).toContainText(
+    "Saved view unavailable"
+  );
   for (const [locale, label] of [
     ["de", "Keine Deals entsprechen den ausgewählten Filtern."],
     ["vi", "Không có cơ hội phù hợp với bộ lọc đã chọn."],
