@@ -240,7 +240,11 @@ async function run() {
     return;
   }
   if (positionals[0] === "crm" && (values.help || positionals.length === 1)) {
-    const text = `Corely CLI CRM commands\n\n${crmHelp()}\n\n${crmAudienceHelp}\n\n${crmImportHelp}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
+    const leadOnly = positionals[1] === "leads";
+    const commands = leadOnly
+      ? `Corely CLI lead commands\n\n${crmHelp(true)}`
+      : `Corely CLI CRM commands\n\n${crmHelp()}\n\n${crmAudienceHelp}\n\n${crmImportHelp}`;
+    const text = `${commands}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
     emit({ help: text }, text);
     return;
   }
