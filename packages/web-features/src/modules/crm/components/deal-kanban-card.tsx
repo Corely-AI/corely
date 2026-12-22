@@ -1,18 +1,23 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { dealRoute } from "../deal-navigation";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { DealDto } from "@corely/contracts";
 import { DealStatusBadge } from "./DealStatusBadge";
-import { Calendar, DollarSign, GripVertical } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import { GripVertical } from "lucide-react";
+import { parseISO, startOfDay } from "date-fns";
+import { formatDateTime, formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
+import { isActivityToday, isInactiveSince, isPastActivityDeadline } from "../lib/follow-up-time";
 
 interface DealKanbanCardProps {
   deal: DealDto;
   isDragging?: boolean;
   canMove?: boolean;
+  cardContext: ReturnType<typeof useDealBoardSignals>;
 }
 
 export const DealKanbanCard: FC<DealKanbanCardProps> = (props) =>
@@ -25,10 +30,14 @@ function SortableDealKanbanCard(props: DealKanbanCardProps) {
 
 const DealKanbanCardContent: FC<
   DealKanbanCardProps & { drag?: ReturnType<typeof useSortable> }
-> = ({ drag, deal, isDragging = false, canMove = false }) => {
+> = ({ drag, deal, cardContext, isDragging = false, canMove = false }) => {
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const returnParams = new URLSearchParams(search);
+  returnParams.set("view", "board");
+  const path = dealRoute(`/crm/deals/${deal.id}`, returnParams, deal.pipelineId);
 
   const style = {
     transform: CSS.Transform.toString(drag?.transform ?? null),
@@ -36,16 +45,17 @@ const DealKanbanCardContent: FC<
     opacity: drag?.isDragging ? 0.4 : 1,
   };
 
-  const formattedAmount =
-    deal.amountCents !== null
-      ? new Intl.NumberFormat(i18n.language, {
-          style: "currency",
-          currency: deal.currency,
-          maximumFractionDigits: 0,
-        }).format(deal.amountCents / 100)
-      : null;
-
-  const updatedAgo = formatDistanceToNow(new Date(deal.updatedAt), { addSuffix: true });
+  const { signals, pending, ownerNames } = cardContext;
+  const signal = signals.get(deal.id);
+  const activity = signal?.activity;
+  const next = activity?.next;
+  const now = new Date(cardContext.now);
+  const due = next ? new Date(next.dueAt) : null;
+  const overdue = due ? isPastActivityDeadline(due, now) : false;
+  const urgency = overdue ? "overdue" : due && isActivityToday(due, now) ? "today" : "scheduled";
+  const closeDate = deal.expectedCloseDate ? parseISO(deal.expectedCloseDate) : null;
+  const closeDatePassed = deal.status === "OPEN" && closeDate && closeDate < startOfDay(now);
+  const inactive = activity?.lastAt && isInactiveSince(new Date(activity.lastAt), now);
 
   return (
     <div
@@ -57,7 +67,7 @@ const DealKanbanCardContent: FC<
         ${isDragging ? "shadow-xl ring-2 ring-primary/40 rotate-1" : ""}
       `}
       data-testid={isDragging ? "crm-deal-drag-overlay" : `crm-deal-kanban-card-${deal.id}`}
-      onClick={isDragging ? undefined : () => navigate(`/crm/deals/${deal.id}`)}
+      onClick={isDragging ? undefined : () => navigate(path)}
     >
       {/* Drag handle row */}
       <div className="flex items-start gap-2">
@@ -76,26 +86,89 @@ const DealKanbanCardContent: FC<
         )}
         <div className="flex-1 min-w-0 space-y-1.5">
           {/* Title */}
-          <p className="font-medium text-sm text-foreground leading-tight line-clamp-2">
-            {deal.title}
-          </p>
+          {isDragging ? (
+            <p className="font-medium text-sm leading-tight break-words">{deal.title}</p>
+          ) : (
+            <Link
+              to={path}
+              onClick={(event) => event.stopPropagation()}
+              className="block font-medium text-sm leading-tight break-words hover:underline"
+            >
+              {deal.title}
+            </Link>
+          )}
 
           {/* Status badge */}
           <DealStatusBadge status={deal.status} />
 
-          {/* Amount */}
-          {formattedAmount && (
-            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <DollarSign className="h-3 w-3 shrink-0" />
-              <span className="font-medium text-foreground">{formattedAmount}</span>
+          <dl className="space-y-1 break-words text-xs text-muted-foreground [&_dd]:text-foreground">
+            {signal?.customerName && (
+              <div>
+                <dt className="sr-only">{t("crm.board.card.customer")}</dt>
+                <dd>{signal.customerName}</dd>
+              </div>
+            )}
+            <div>
+              <dt className="inline">{t("crm.board.card.owner")} </dt>
+              <dd className="inline">
+                {deal.ownerUserId
+                  ? (ownerNames.get(deal.ownerUserId) ?? t("crm.board.card.ownerUnavailable"))
+                  : t("crm.board.card.unassigned")}
+              </dd>
             </div>
-          )}
-
-          {/* Updated at */}
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Calendar className="h-3 w-3 shrink-0" />
-            <span>{updatedAgo}</span>
-          </div>
+            <div>
+              <dt className="sr-only">{t("crm.board.card.amount")}</dt>
+              <dd>
+                {deal.amountCents === null
+                  ? t("crm.deals.noAmount")
+                  : formatMoney(deal.amountCents, i18n.language, deal.currency)}
+                {deal.probability !== null && (
+                  <> · {t("crm.deals.probability", { probability: deal.probability })}</>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline">{t("crm.board.card.close")} </dt>
+              <dd className="inline">
+                {closeDate ? (
+                  <time dateTime={deal.expectedCloseDate ?? undefined}>
+                    {new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
+                      closeDate
+                    )}
+                  </time>
+                ) : (
+                  "—"
+                )}
+                {closeDatePassed && (
+                  <span className="block text-warning">{t("crm.board.card.closePassed")}</span>
+                )}
+              </dd>
+            </div>
+            {deal.status === "OPEN" && (
+              <div className="border-t border-border pt-1.5">
+                <dt>{t("crm.board.card.followUp")}</dt>
+                <dd>
+                  {next ? (
+                    <>
+                      <span className="block">{next.subject}</span>
+                      <span className={overdue ? "font-semibold text-warning" : "font-medium"}>
+                        {t(`crm.board.card.${urgency}`)}
+                      </span>
+                      {" · "}
+                      <time dateTime={next.dueAt}>{formatDateTime(next.dueAt, i18n.language)}</time>
+                    </>
+                  ) : pending.has(deal.id) ? (
+                    t("common.loading")
+                  ) : activity ? (
+                    t("crm.board.card.unscheduled")
+                  ) : (
+                    t("crm.board.card.unavailable")
+                  )}
+                  {inactive && <span className="block">{t("crm.board.card.inactive")}</span>}
+                </dd>
+              </div>
+            )}
+          </dl>
         </div>
       </div>
     </div>

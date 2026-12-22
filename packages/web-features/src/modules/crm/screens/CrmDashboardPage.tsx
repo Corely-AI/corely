@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
+import { isActivityToday, isInactiveSince, isPastActivityDeadline } from "../lib/follow-up-time";
 import { useDealPipeline, useDealPipelines } from "../hooks/use-deal-pipeline";
 import { useDealsList } from "../hooks/use-deals-list";
 import { useCompleteCrmActivity } from "../hooks/useDeal";
@@ -60,7 +61,6 @@ import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { formatDate, formatDateTime, formatMoney } from "@corely/web-shared/shared/lib/formatters";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const AT_RISK_IDLE_DAYS = 10;
 
 const DATE_RANGE_OPTIONS = ["today", "7d", "30d", "quarter"] as const;
 type DateRangeKey = (typeof DATE_RANGE_OPTIONS)[number];
@@ -332,13 +332,13 @@ export default function CrmDashboardPage() {
 
   const todayWork = React.useMemo(() => {
     return activitiesWithDueDate
-      .filter(({ dueDate }) => dueDate >= startOfToday && dueDate < endOfToday)
+      .filter(({ dueDate }) => isActivityToday(dueDate, now))
       .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
-  }, [activitiesWithDueDate, startOfToday, endOfToday]);
+  }, [activitiesWithDueDate, now]);
 
   const overdueWork = React.useMemo(() => {
     return activitiesWithDueDate
-      .filter(({ dueDate }) => dueDate < now)
+      .filter(({ dueDate }) => isPastActivityDeadline(dueDate, now))
       .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
   }, [activitiesWithDueDate, now]);
 
@@ -405,10 +405,7 @@ export default function CrmDashboardPage() {
         }
 
         const lastActivity = latestActivityByDeal.get(deal.id);
-        if (
-          hasActivityHistory &&
-          (!lastActivity || now.getTime() - lastActivity.getTime() > AT_RISK_IDLE_DAYS * DAY_MS)
-        ) {
+        if (hasActivityHistory && (!lastActivity || isInactiveSince(lastActivity, now))) {
           reasons.push("no_recent_activity");
         }
 
@@ -963,7 +960,11 @@ export default function CrmDashboardPage() {
               <div className={cn("flex items-center justify-between", dashboardInsetClass)}>
                 <p className="text-sm">{uiCopy("2-create-pipeline-stages")}</p>
                 <Button variant="outline" size="sm" asChild>
-                  <Link to="/crm/deals">{uiCopy("open-pipeline")}</Link>
+                  <Link
+                    to={`/crm/deals?${new URLSearchParams({ view: "board", pipeline: pipelineFilter })}`}
+                  >
+                    {uiCopy("open-pipeline")}
+                  </Link>
                 </Button>
               </div>
               <div className={cn("flex items-center justify-between", dashboardInsetClass)}>
@@ -1185,7 +1186,11 @@ export default function CrmDashboardPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Button variant="ghost" size="sm" asChild>
-                  <Link to="/crm/deals">{uiCopy("open-pipeline")}</Link>
+                  <Link
+                    to={`/crm/deals?${new URLSearchParams({ view: "board", pipeline: pipelineFilter })}`}
+                  >
+                    {uiCopy("open-pipeline")}
+                  </Link>
                 </Button>
                 <Button variant="outline" size="sm" asChild>
                   <Link to="/crm/deals/new">{uiCopy("create-deal")}</Link>

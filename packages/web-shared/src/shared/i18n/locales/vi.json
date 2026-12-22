@@ -3861,6 +3861,7 @@
       "message": "Tin nhắn",
       "quickNote": "Ghi chú nhanh",
       "stages": {
+        "discovery": "Tìm hiểu nhu cầu",
         "lead": "Tiềm năng",
         "qualified": "Đủ điều kiện",
         "proposal": "Báo giá",
@@ -4312,6 +4313,22 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "card": {
+        "customer": "Khách hàng",
+        "owner": "Phụ trách",
+        "ownerUnavailable": "Không khả dụng",
+        "unassigned": "Chưa phân công",
+        "amount": "Giá trị cơ hội",
+        "close": "Ngày chốt dự kiến",
+        "closePassed": "Đã qua ngày chốt dự kiến",
+        "followUp": "Hoạt động tiếp theo",
+        "overdue": "Quá hạn",
+        "today": "Đến hạn hôm nay",
+        "scheduled": "Sắp tới",
+        "unscheduled": "Chưa lên lịch hoạt động",
+        "unavailable": "Không xem được hoạt động",
+        "inactive": "Không có hoạt động gần đây trong phạm vi được xem"
+      },
       "savedViewUnavailable": "Không xem được chế độ đã lưu",
       "noMatches": "Không có cơ hội phù hợp với bộ lọc đã chọn.",
       "filtered": "Đang hiển thị các cơ hội phù hợp với bộ lọc đã chọn.",

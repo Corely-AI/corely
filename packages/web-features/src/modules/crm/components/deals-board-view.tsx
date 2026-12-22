@@ -18,6 +18,7 @@ import type { DealDto, DealTableFilters, PipelineStage } from "@corely/contracts
 import { StageColumn, StageColumnSkeleton } from "./stage-column";
 import { DealKanbanCard } from "./deal-kanban-card";
 import { useDealBoard } from "../hooks/use-deal-board";
+import { useDealBoardSignals } from "../hooks/use-deal-board-signals";
 import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Briefcase, Plus } from "lucide-react";
@@ -49,6 +50,7 @@ export function DealsBoardView({
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
   const board = useDealBoard(pipelineId, filters);
+  const cardContext = useDealBoardSignals(pipelineId, board.query.data?.pages ?? []);
   const deals = board.deals;
   const { mutate: updateStage } = board.move;
 
@@ -229,6 +231,7 @@ export function DealsBoardView({
             key={stage.id}
             stage={stage}
             deals={dealsByStage[stage.id] ?? []}
+            cardContext={cardContext}
             canManage={canManage && !board.move.isPending}
             newDealPath={newDealPath}
             showTotals={board.totals.isSuccess}
@@ -279,7 +282,9 @@ export function DealsBoardView({
 
       {/* Drag overlay: floating ghost card */}
       <DragOverlay>
-        {activeDeal ? <DealKanbanCard deal={activeDeal} isDragging /> : null}
+        {activeDeal ? (
+          <DealKanbanCard deal={activeDeal} cardContext={cardContext} isDragging />
+        ) : null}
       </DragOverlay>
     </DndContext>
   );

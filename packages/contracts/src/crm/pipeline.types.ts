@@ -66,6 +66,7 @@ export const DealPipelineSchema = PipelineConfigSchema.extend({
   description: z.string().nullable(),
   version: z.number().int().nonnegative(),
   isArchived: z.boolean(),
+  usesDefaultStages: z.literal(true).optional(),
 });
 
 export const ListDealPipelinesOutputSchema = z.object({
@@ -106,7 +107,7 @@ export type UpdateDealPipeline = z.infer<typeof UpdateDealPipelineSchema>;
 
 // Default pipeline stages for new tenants
 export const DEFAULT_PIPELINE_STAGES: PipelineStage[] = [
-  { id: "lead", name: "Lead", orderIndex: 0, isClosedStage: false },
+  { id: "lead", name: "Discovery", orderIndex: 0, isClosedStage: false },
   { id: "qualified", name: "Qualified", orderIndex: 1, isClosedStage: false },
   { id: "proposal", name: "Proposal", orderIndex: 2, isClosedStage: false },
   { id: "negotiation", name: "Negotiation", orderIndex: 3, isClosedStage: false },

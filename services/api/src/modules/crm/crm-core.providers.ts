@@ -13,6 +13,7 @@ import {
   DealTransitionService,
 } from "./application/services/deal-transition.service";
 import { DealBoardService } from "./application/services/deal-board.service";
+import { DealBoardSignalsService } from "./application/services/deal-board-signals.service";
 import { DealViewsService } from "./application/services/deal-views.service";
 import { DealCellEditService } from "./application/services/deal-cell-edit.service";
 import { DEAL_VIEW_REPO } from "./application/ports/deal-view-repository.port";
@@ -102,6 +103,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   DealCellEditService,
   { provide: DEAL_VIEW_REPO, useClass: PrismaDealViewRepoAdapter },
   DealBoardService,
+  DealBoardSignalsService,
   CrmIdentityQueryService,
   { provide: CHANNEL_REGISTRY_QUERY, useClass: PrismaChannelRegistryQuery },
   ChannelCatalogService,
