@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveDealView, useDealViewPreference } from "./use-deal-view-preference";
+import { clearClientLocalData } from "@corely/web-shared/lib/clear-local-data";
 
 const scope = vi.hoisted(() => ({ userId: "rep-a", workspaceId: "workspace-a" }));
 vi.mock("@corely/web-shared/lib/auth-provider", () => ({
@@ -54,5 +55,15 @@ describe("Deal view preference", () => {
     } finally {
       storage.mockRestore();
     }
+  });
+
+  it("keeps the view preference through sign-out cleanup without retaining session data", async () => {
+    const { result, rerender } = renderHook(() => useDealViewPreference(new URLSearchParams()));
+    act(() => result.current.rememberView("list"));
+    localStorage.setItem("corely:test-session-cache", "synthetic");
+    await clearClientLocalData();
+    expect(localStorage.getItem("corely:test-session-cache")).toBeNull();
+    rerender();
+    expect(result.current.view).toBe("list");
   });
 });

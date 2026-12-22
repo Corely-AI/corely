@@ -23,7 +23,7 @@ export function useDealViewPreference(params: URLSearchParams) {
   const { activeWorkspaceId } = useWorkspace();
   const key =
     user?.userId && activeWorkspaceId
-      ? `corely:crm-deal-view:${JSON.stringify([user.userId, activeWorkspaceId])}`
+      ? `crm-deals-view-v1:${JSON.stringify([user.userId, activeWorkspaceId])}`
       : undefined;
   let preference: string | null = null;
   try {

@@ -2,7 +2,7 @@
 
 ## Tracking and outcome
 
-[Issue #844](https://github.com/Corely-AI/corely/issues/844) is part of [#838](https://github.com/Corely-AI/corely/issues/838). Branch `844-deals-board-default` targets `development`.
+[Issue #844](https://github.com/Corely-AI/corely/issues/844) is part of [#838](https://github.com/Corely-AI/corely/issues/838). [PR #858](https://github.com/Corely-AI/corely/pull/858) targets `development` from `844-deals-board-default`.
 
 The Deals route opens Board by default. Picking a view saves it within the current user and workspace on that browser. Explicit view parameters take precedence, and legacy table query links still open List. Dashboard pipeline links open Board for the selected pipeline. The selected view and route parameters follow users between the pipeline, detail and create screens.
 
@@ -12,7 +12,7 @@ The Deals route opens Board by default. Picking a view saves it within the curre
 
 | Check                                                    | Result                                                                                                                                                                                                                                   |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CRM feature Vitest suites                                | 44 existing tests and 3 new preference tests passed.                                                                                                                                                                                     |
+| CRM feature Vitest suites                                | 44 existing tests and 4 new preference tests passed, including retention through sign-out cleanup.                                                                                                                                       |
 | PostgreSQL multiple-pipelines suite                      | 6 passed, including the built-in label and saved legacy stage.                                                                                                                                                                           |
 | Web-features typecheck, API build and architecture check | Passed.                                                                                                                                                                                                                                  |
 | Signed-in Chromium E2E                                   | Passed fresh Board, explicit List and Board, keyboard/touch, remembered List, Dashboard entry, detail return, create navigation and browser back. Used a host Vite frontend with the current API build and a disposable Docker database. |
