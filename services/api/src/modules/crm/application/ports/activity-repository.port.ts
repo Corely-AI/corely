@@ -64,6 +64,11 @@ export type TimelineResult = {
 };
 
 export interface ActivityRepoPort {
+  dealBoardActivity(
+    tenantId: string,
+    dealIds: string[],
+    canReadParties: boolean
+  ): Promise<{ dealId: string; subject: string; dueAt: Date | null; lastAt: Date }[]>;
   lock(tenantId: string, activityId: string, tx: TransactionContext): Promise<void>;
   findById(
     tenantId: string,

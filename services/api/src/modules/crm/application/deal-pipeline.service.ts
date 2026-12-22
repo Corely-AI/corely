@@ -255,11 +255,9 @@ export class DealPipelineService {
 
   private async getDefault(tenantId: string, tx?: TransactionContext): Promise<DealPipeline> {
     const saved = await this.deals.findPipeline(tenantId, tx);
+    const configuredStages = saved?.stages.length ? saved.stages : undefined;
     const stages = new Map(
-      (saved?.stages.length ? saved.stages : DEFAULT_PIPELINE_STAGES).map((stage) => [
-        stage.id,
-        stage,
-      ])
+      (configuredStages ?? DEFAULT_PIPELINE_STAGES).map((stage) => [stage.id, stage])
     );
     for (const outcome of DEFAULT_PIPELINE_STAGES.filter((stage) => stage.isClosedStage)) {
       stages.set(outcome.id, { ...(stages.get(outcome.id) ?? outcome), isClosedStage: true });
@@ -270,6 +268,7 @@ export class DealPipelineService {
       description: null,
       version: 0,
       isArchived: false,
+      ...(configuredStages ? {} : { usesDefaultStages: true }),
       stages: [...stages.values()].sort((a, b) => a.orderIndex - b.orderIndex),
     };
   }

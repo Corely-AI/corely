@@ -36,11 +36,31 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
   });
   const organization = (label: string) => context.organization(label);
 
+  it.each([
+    ["First call", "legacy-first-call"],
+    ["Discovery", "legacy-discovery"],
+  ])("keeps the saved legacy stage name %s", async (name, tenant) => {
+    const { auth, tenantId } = await organization(tenant);
+    await db.client.pipelineConfig.create({
+      data: {
+        tenantId,
+        stagesJson: JSON.stringify([{ id: "lead", name, orderIndex: 0, isClosedStage: false }]),
+      },
+    });
+    const response = await request(app.getHttpServer())
+      .get("/crm/pipelines/default")
+      .set(auth)
+      .expect(200);
+    expect(response.body.stages[0]).toMatchObject({ id: "lead", name });
+    expect(response.body.usesDefaultStages).toBeUndefined();
+  });
+
   it("isolates pipelines and grants administration separately from managing deals", async () => {
     const { auth, tenantId, membershipId } = await organization("retail");
     const foreign = await organization("other");
     const api = request(app.getHttpServer());
     const legacy = await api.get("/crm/deals/pipeline").set(auth).expect(200);
+    expect(legacy.body.stages[0]).toMatchObject({ id: "lead", name: "Discovery" });
     expect(legacy.body.stages.map(({ id }: { id: string }) => id)).toEqual([
       "lead",
       "qualified",
@@ -61,7 +81,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
       .send({ ...retail, name: "Different" })
       .expect(409);
     expect((await api.get("/crm/pipelines").set(auth).expect(200)).body.items).toMatchObject([
-      { id: DEFAULT_DEAL_PIPELINE_ID, version: 0 },
+      { id: DEFAULT_DEAL_PIPELINE_ID, version: 0, usesDefaultStages: true },
       { id: pipelineId, version: 1 },
     ]);
     await api.get(`/crm/pipelines/${pipelineId}`).set(foreign.auth).expect(404);
@@ -342,6 +362,7 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
         title: `Board deal ${index}`,
         stageId: "lead",
         pipelineId: "default",
+        ownerUserId: "board-filter-owner",
         boardPosition: index,
         currency: index < 100 ? "EUR" : "USD",
         amountCents: 10000,
@@ -379,6 +400,25 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
         ],
       },
     ]);
+    const filter = {
+      q: "bOaRd DeAl",
+      stageId: "lead",
+      status: "OPEN",
+      ownerUserId: "board-filter-owner",
+    };
+    const filteredTotals = () =>
+      api.get("/crm/deals/board-totals").set(auth).query(filter).expect(200);
+    expect((await filteredTotals()).body.stages).toEqual(totals.body.stages);
+    expect(
+      (
+        await api
+          .get("/crm/deals/board-totals")
+          .set(auth)
+          .query({ ...filter, q: "%" })
+          .expect(200)
+      ).body.stages
+    ).toEqual([]);
+    await api.get("/crm/deals/board-totals").set(auth).query({ status: "invalid" }).expect(400);
     const input = {
       stageId: "lead",
       beforeDealId: "board-000",
@@ -486,6 +526,16 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
     expect(qualified.body.items.map((row: { id: string }) => row.id)).toEqual([
       "board-existing-qualified",
       "board-011",
+    ]);
+    expect((await filteredTotals()).body.stages).toEqual([
+      {
+        stageId: "lead",
+        count: 101,
+        currencies: [
+          { currency: "EUR", amountCents: 990000, weightedAmountCents: 247500 },
+          { currency: "USD", amountCents: 20000, weightedAmountCents: 5000 },
+        ],
+      },
     ]);
   });
 });

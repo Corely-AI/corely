@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -13,7 +15,9 @@ import {
 import type { Request } from "express";
 import {
   ReorderDealSchema,
+  DealBoardSignalsInputSchema,
   DealPipelineIdSchema,
+  DealTableFiltersSchema,
   DEFAULT_DEAL_PIPELINE_ID,
   CreateDealInputSchema,
   UpdateDealInputSchema,
@@ -26,6 +30,7 @@ import {
 } from "@corely/contracts";
 import { CrmApplication } from "../../application/crm.application";
 import { DealBoardService } from "../../application/services/deal-board.service";
+import { DealBoardSignalsService } from "../../application/services/deal-board-signals.service";
 import { DealPipelineService } from "../../application/deal-pipeline.service";
 import {
   buildUseCaseContext,
@@ -52,7 +57,8 @@ export class DealsHttpController {
   constructor(
     private readonly app: CrmApplication,
     private readonly pipeline: DealPipelineService,
-    private readonly board: DealBoardService
+    private readonly board: DealBoardService,
+    private readonly signals: DealBoardSignalsService
   ) {}
 
   @Post()
@@ -133,17 +139,39 @@ export class DealsHttpController {
 
   @Get("board-totals")
   @RequirePermission("crm.deals.read")
-  getBoardTotals(@Query("pipelineId") pipelineId: string | undefined, @Req() req: Request) {
-    return this.board.totals(
-      DealPipelineIdSchema.parse(pipelineId ?? DEFAULT_DEAL_PIPELINE_ID),
-      buildUseCaseContext(req)
-    );
+  getBoardTotals(@Query() query: Record<string, unknown>, @Req() req: Request) {
+    const pipeline = DealPipelineIdSchema.safeParse(query.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID);
+    const filters = DealTableFiltersSchema.safeParse({
+      q: query.q,
+      status: query.status,
+      stageId: query.stageId,
+      ownerUserId: query.ownerUserId,
+    });
+    if (!pipeline.success || !filters.success) {
+      throw new BadRequestException("Invalid deal board criteria.");
+    }
+    return this.board.totals(pipeline.data, filters.data, buildUseCaseContext(req));
   }
 
   @Post(":id/reorder")
   @RequirePermission("crm.deals.manage")
   reorder(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     return this.board.reorder(id, ReorderDealSchema.parse(body), buildUseCaseContext(req));
+  }
+
+  @Post("board-signals")
+  @HttpCode(200)
+  @RequirePermission("crm.deals.read")
+  getBoardSignals(@Body() body: unknown, @Req() req: Request) {
+    const { tenantId } = buildUseCaseContext(req);
+    const input = DealBoardSignalsInputSchema.safeParse(body);
+    if (!input.success) {
+      throw new BadRequestException("Choose up to 100 deals from a pipeline.");
+    }
+    return this.signals.read(tenantId, input.data, {
+      parties: hasAuthorizedPermission(req, "party.customers.read"),
+      activities: hasAuthorizedPermission(req, "crm.activities.read"),
+    });
   }
 
   @Get(":id")

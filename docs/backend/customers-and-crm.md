@@ -181,19 +181,26 @@ after closing its open deals. Archived pipelines remain available for viewing or
 
 ## Deal tables and saved views
 
-The Deals list has cursor paging, title search, status/stage filters, typed sorting and visible-column
-selection. Filters, sorting, columns and paging remain in the URL. The board retains its manual
-ordering and pipeline scope. Editing a table cell refreshes table, board and detail caches.
+The Deals list has cursor paging, typed sorting and visible-column selection. List and Board share
+title search and owner, status and stage filters. Filters and the pipeline remain in the URL when
+switching views. Board retains manual order and uses the same filter criteria for its full stage
+counts, currency totals and weighted amounts. Editing a table cell refreshes table, board and
+detail data.
+
+With filters applied, moving a card into another open stage appends it to that stage. Clear filters
+to reorder within a stage. This preserves the relative order of deals hidden by the filters.
+Deploy the filtered totals endpoint before deploying the Backoffice controls. When an older API does
+not confirm that it applied the filters, the board withholds those totals.
 
 Use the edit button beside an open deal's title, amount, probability or expected close date.
 Enter submits; Escape cancels and restores focus. Amount editing uses integer cents in the deal's
 currency. Empty numeric/date values clear those fields. Title editing is also available on detail
 headers. Stale versions return a conflict, and failed edits keep their input for an explicit retry.
 
-Users with `crm.deals.read` can save personal table views. Shared views are visible to other users
+Users with `crm.deals.read` can save personal views from List or Board. Shared views are visible to other users
 with CRM read access in the same tenant; creating, updating or deleting them additionally requires
 `crm.views.manage`. View visibility follows CRM's tenant-wide record scope. Selecting a view applies
-its saved query and columns. Editing the current table and choosing **Update view** saves the changes;
+its saved query and List presentation. Editing the current view and choosing **Update view** saves the changes;
 **Save as new view** creates a separate personal or shared entry. Hiding a column changes presentation.
 
 Views use existing extension storage with schema version 1 and stable field IDs. Each scope holds

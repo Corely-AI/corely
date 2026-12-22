@@ -3850,6 +3850,7 @@
       "message": "Nachricht",
       "quickNote": "Schnellnotiz",
       "stages": {
+        "discovery": "Bedarfsanalyse",
         "lead": "Lead",
         "qualified": "Qualifiziert",
         "proposal": "Angebot",
@@ -4301,6 +4302,28 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "card": {
+        "customer": "Kunde",
+        "owner": "Verantwortlich",
+        "ownerUnavailable": "Nicht verfügbar",
+        "unassigned": "Nicht zugewiesen",
+        "amount": "Dealwert",
+        "close": "Erwarteter Abschluss",
+        "closePassed": "Erwartetes Abschlussdatum verstrichen",
+        "followUp": "Nächste Aktivität",
+        "overdue": "Überfällig",
+        "today": "Heute fällig",
+        "scheduled": "Anstehend",
+        "unscheduled": "Keine geplante Aktivität",
+        "unavailable": "Aktivität nicht verfügbar",
+        "inactive": "Keine kürzliche sichtbare Aktivität"
+      },
+      "savedViewUnavailable": "Gespeicherte Ansicht nicht verfügbar",
+      "noMatches": "Keine Deals entsprechen den ausgewählten Filtern.",
+      "filtered": "Nur Deals anzeigen, die den ausgewählten Filtern entsprechen.",
+      "filteredMove": "Verschobene Karten landen am Ende der Zielphase. Entfernen Sie die Filter, um Karten innerhalb einer Phase neu zu sortieren.",
+      "ownerUnavailable": "Verantwortliche Person nicht verfügbar",
+      "clearFilters": "Filter zurücksetzen",
       "email": "E-Mail",
       "scheduleActivity": "Aktivität planen",
       "chooseRecipient": "Wählen Sie den Kontakt, der diese E-Mail erhalten soll.",
@@ -8964,7 +8987,7 @@
       "list-view": "Listenansicht",
       "list": "Liste",
       "board-view": "Board-Ansicht",
-      "board": "Vorstand",
+      "board": "Board",
       "failed-to-load-deals": "Angebote konnten nicht geladen werden.",
       "try-again": "Versuchen Sie es erneut"
     },
