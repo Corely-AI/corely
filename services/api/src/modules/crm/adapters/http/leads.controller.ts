@@ -5,6 +5,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -16,8 +17,9 @@ import { CreateLeadUseCase } from "../../application/use-cases/create-lead/creat
 import { ConvertLeadUseCase } from "../../application/use-cases/convert-lead/convert-lead.usecase";
 import { ListLeadsUseCase } from "../../application/use-cases/list-leads/list-leads.usecase";
 import { GetLeadUseCase } from "../../application/use-cases/get-lead/get-lead.usecase";
-import { LeadLinksService } from "../../application/services/lead-links.service";
+import { LeadEditingService } from "../../application/services/lead-editing.service";
 import {
+  UpdateLeadFieldsSchema,
   UpdateLeadLinksSchema,
   UpdateLeadStatusSchema,
   CreateLeadInputSchema,
@@ -42,7 +44,7 @@ import { EntitlementGuard, RequireApp } from "../../../platform/public";
 export class LeadsController {
   constructor(
     private readonly statuses: LeadStatusService,
-    private readonly links: LeadLinksService,
+    private readonly editing: LeadEditingService,
     private readonly createLead: CreateLeadUseCase,
     private readonly convertLead: ConvertLeadUseCase,
     private readonly listLeads: ListLeadsUseCase,
@@ -70,10 +72,24 @@ export class LeadsController {
     return this.statuses.manual(buildUseCaseContext(req), id, UpdateLeadStatusSchema.parse(body));
   }
 
+  @Patch(":id")
+  @RequirePermission("crm.deals.manage")
+  updateFields(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
+    return this.editing.updateFields(
+      id,
+      UpdateLeadFieldsSchema.parse(body),
+      buildUseCaseContext(req)
+    );
+  }
+
   @Post(":id/links")
   @RequirePermission("crm.deals.manage", "party.customers.read")
   updateLinks(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) {
-    return this.links.update(id, UpdateLeadLinksSchema.parse(body), buildUseCaseContext(req));
+    return this.editing.updateLinks(
+      id,
+      UpdateLeadLinksSchema.parse(body),
+      buildUseCaseContext(req)
+    );
   }
   @Get("history/:partyId")
   @RequirePermission("crm.deals.read", "party.customers.read")
@@ -82,7 +98,7 @@ export class LeadsController {
     if (!ctx.tenantId) {
       throw new ForbiddenException();
     }
-    return this.links.history(ctx.tenantId, id);
+    return this.editing.history(ctx.tenantId, id);
   }
   @Post([":id/convert", ":id/convert-with-deal"])
   @RequirePermission("crm.deals.manage", "party.customers.read")
