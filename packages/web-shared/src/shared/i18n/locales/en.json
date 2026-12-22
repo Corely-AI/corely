@@ -4410,6 +4410,21 @@
       "WON": "Won",
       "LOST": "Lost"
     },
+    "leadReply": {
+      "action": "Review reply",
+      "generate": "Generate preview",
+      "help": "Preview one confirmed reply on this lead. Review any suggested response before sending.",
+      "source": "Reply source",
+      "openSource": "Open reply source",
+      "freshness": "Checked {{checked}}. Preview expires {{expires}}.",
+      "summary": "AI summary",
+      "confidence": "Model confidence {{confidence}}. Verify details against the source.",
+      "suggestion": "Suggested follow-up draft",
+      "editDraft": "Edit reply draft",
+      "stale": "This preview is no longer current. Review the latest authorized reply again.",
+      "unavailable": "No reply preview is available.",
+      "manual": "You can still use Email, Log call, or Schedule follow-up on the card when permitted."
+    },
     "conversion": {
       "resultHelp": "The lead is now closed. Open a linked record or return to the board.",
       "backToBoard": "Back to board",

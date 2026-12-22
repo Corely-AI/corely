@@ -4385,6 +4385,21 @@
       "WON": "Thành công",
       "LOST": "Thất bại"
     },
+    "leadReply": {
+      "action": "Xem phản hồi",
+      "generate": "Tạo bản xem trước",
+      "help": "Xem trước một phản hồi đã xác nhận cho khách hàng tiềm năng này. Hãy xem lại nội dung gợi ý trước khi gửi.",
+      "source": "Nguồn phản hồi",
+      "openSource": "Mở nguồn phản hồi",
+      "freshness": "Đã kiểm tra lúc {{checked}}. Bản xem trước hết hạn lúc {{expires}}.",
+      "summary": "Tóm tắt bằng AI",
+      "confidence": "Độ tin cậy của mô hình {{confidence}}. Hãy đối chiếu chi tiết với nguồn.",
+      "suggestion": "Bản nháp phản hồi đề xuất",
+      "editDraft": "Chỉnh sửa bản nháp phản hồi",
+      "stale": "Bản xem trước đã cũ. Hãy xem lại phản hồi mới nhất mà bạn có quyền truy cập.",
+      "unavailable": "Chưa có bản xem trước phản hồi.",
+      "manual": "Bạn vẫn có thể gửi email, ghi nhật ký cuộc gọi hoặc lên lịch theo dõi từ thẻ nếu có quyền."
+    },
     "conversion": {
       "resultHelp": "Lead đã được đóng. Bạn có thể mở bản ghi liên kết hoặc quay lại bảng.",
       "backToBoard": "Quay lại bảng",

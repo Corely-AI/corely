@@ -9,6 +9,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
+- [Lead reply assist](./tasks/843-lead-reply-assist.md) — authorized reply previews and reviewed follow-up drafts.
 - [Lead card conversion](./tasks/842-lead-card-conversion.md) — convert an inquiry from the board with an optional deal.
 - [Lead card actions](./tasks/841-lead-card-actions.md) — email, call logging and follow-up scheduling.
 - [Lead board follow-up filters](./tasks/840-lead-follow-up-filters.md) — card signals, filter behavior and signed-in Backoffice evidence.

@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import type {
   LeadBoardActivity,
   LeadBoardSignalsPort,
+  LeadReplySource,
 } from "../../application/ports/lead-board-signals.port";
 
 import {
@@ -19,6 +20,24 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
     private readonly prisma: PrismaService,
     @Inject(CRM_NO_REPLY_REMINDER_PORT) private readonly reminders: CrmNoReplyReminderPort
   ) {}
+
+  async latestReply(tenantId: string, workspaceId: string, leadId: string) {
+    const [row] = await this.prisma.$queryRaw<LeadReplySource[]>`
+      SELECT a.id AS "activityId", a.metadata->>'crmOutreachMailboxId' AS "mailboxId",
+        a.metadata->>'crmOutreachMessageId' AS "messageId", a."activityDate" AS "activityAt",
+        l.status, l."linkVersion", l."updatedAt" AS "leadUpdatedAt"
+      FROM crm."Activity" a
+      INNER JOIN crm."Lead" l ON l.id = a."leadId" AND l."tenantId" = a."tenantId"
+      WHERE ${this.outreachScope(tenantId, workspaceId, true)}
+        AND a."leadId" = ${leadId}
+        AND a.direction = 'INBOUND'
+        AND a."providerKey" = 'crm-mail-outreach'
+        AND a."recordSource" = 'INTEGRATION'
+      ORDER BY a."activityDate" DESC, a.id DESC
+      LIMIT 1
+    `;
+    return row ?? null;
+  }
 
   followUps(tenantId: string, canReadParties: boolean) {
     return this.prisma.$queryRaw<{ leadId: string; dueAt: Date | null }[]>`
@@ -46,7 +65,9 @@ export class PrismaLeadBoardSignalsAdapter implements LeadBoardSignalsPort {
     canReadParties: boolean,
     mailboxIds: string[]
   ) {
-    if (!mailboxIds.length) return [];
+    if (!mailboxIds.length) {
+      return [];
+    }
     const readableMailboxes = Prisma.join(mailboxIds);
     const rows = await this.prisma.$queryRaw<OutreachRow[]>`
       SELECT DISTINCT ON (a."leadId", a.direction)

@@ -21,6 +21,7 @@ import {
   CrmNoReplyReminderHoursSchema,
   type CrmMailRecordTarget,
   type CrmMailDeliveryReceipt,
+  type LeadReplyPreviewProof,
 } from "@corely/contracts";
 import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
 import { useCrmScopeSignal } from "../hooks/use-crm-favorites";
@@ -32,6 +33,8 @@ export function CrmMailComposer({
   recipientPartyId,
   replyActivityId,
   replySubject,
+  initialText,
+  leadReplyPreview,
   onRecorded,
   onBusyChange,
   onDraftChange,
@@ -44,6 +47,8 @@ export function CrmMailComposer({
   recipientPartyId?: string;
   replyActivityId?: string;
   replySubject?: string;
+  initialText?: string;
+  leadReplyPreview?: LeadReplyPreviewProof;
   onRecorded: () => void;
   onBusyChange?: (busy: boolean) => void;
   onDraftChange?: (hasDraft: boolean) => void;
@@ -54,7 +59,7 @@ export function CrmMailComposer({
     signal = useCrmScopeSignal();
   const [to, setTo] = useState(recipient ?? ""),
     [subject, setSubject] = useState(replySubject ?? ""),
-    [text, setText] = useState("");
+    [text, setText] = useState(initialText ?? "");
   const [reminderHours, setReminderHours] = useState("");
   const defaultParty = recipientPartyId
     ? { type: "party" as const, id: recipientPartyId }
@@ -72,6 +77,7 @@ export function CrmMailComposer({
     mailboxId,
     target,
     replyActivityId,
+    leadReplyPreview,
     recipientPartyId: recipientParty?.id,
     noReplyReminderHours: reminderHours
       ? CrmNoReplyReminderHoursSchema.parse(Number(reminderHours))
@@ -119,8 +125,12 @@ export function CrmMailComposer({
     to !== (prefill.recipient ?? "") ||
     recipientParty?.id !== prefill.recipientPartyId;
   useEffect(() => {
-    if (busy || hasDraft) return;
-    if (prefill.recipient === recipient && prefill.recipientPartyId === recipientPartyId) return;
+    if (busy || hasDraft) {
+      return;
+    }
+    if (prefill.recipient === recipient && prefill.recipientPartyId === recipientPartyId) {
+      return;
+    }
     setPrefill({ recipient, recipientPartyId });
     setTo(recipient ?? "");
     setRecipientParty(recipientPartyId ? { type: "party", id: recipientPartyId } : undefined);
@@ -153,7 +163,9 @@ export function CrmMailComposer({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!mailboxUnavailable && !receipt && !busy) review.mutate();
+            if (!mailboxUnavailable && !receipt && !busy) {
+              review.mutate();
+            }
           }}
         >
           <div className="space-y-2">
@@ -307,7 +319,9 @@ export function CrmMailComposer({
                   variant="accent"
                   disabled={busy || mailboxUnavailable}
                   onClick={() => {
-                    if (mailboxUnavailable || busy) return;
+                    if (mailboxUnavailable || busy) {
+                      return;
+                    }
                     setAttempted(true);
                     onRecoveryChange?.(true);
                     send.mutate();

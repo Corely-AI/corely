@@ -286,6 +286,10 @@ export class EnvService {
     return this.config.CRM_AI_ENABLED;
   }
 
+  get CRM_LEAD_REPLY_ASSIST_ENABLED(): boolean {
+    return this.config.CRM_LEAD_REPLY_ASSIST_ENABLED;
+  }
+
   get CRM_AI_V2_ANALYTICS_ENABLED(): boolean {
     return this.config.CRM_AI_V2_ANALYTICS_ENABLED;
   }

@@ -1,5 +1,7 @@
 import {
   ShareCrmMailMessageResultSchema,
+  LeadReplyPreviewSchema,
+  type LeadReplyPreviewProof,
   CrmMailMessageDtoSchema,
   type ShareCrmMailMessage,
   CrmMailboxPolicyViewSchema,
@@ -21,6 +23,15 @@ const request = (path: string, method: string, body?: unknown, signal?: AbortSig
   );
 const path = (id: string) => "/" + encodeURIComponent(id);
 export const crmMailApi = {
+  async leadReplyPreview(leadId: string, language: string, signal?: AbortSignal) {
+    return LeadReplyPreviewSchema.parse(
+      await request("/lead-reply" + path(leadId) + "/preview", "POST", { language }, signal)
+    );
+  },
+  async verifyLeadReply(leadId: string, proof: LeadReplyPreviewProof, signal?: AbortSignal) {
+    await request("/lead-reply" + path(leadId) + "/verify", "POST", proof, signal);
+    return true;
+  },
   async outreach(activityId: string, signal?: AbortSignal) {
     return CrmMailMessageDtoSchema.parse(
       await request("/outreach" + path(activityId), "GET", undefined, signal)

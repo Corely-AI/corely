@@ -2,6 +2,8 @@ import { Body, Controller, Get, Param, Post, Put, Req, UseGuards } from "@nestjs
 import type { Request } from "express";
 import {
   CreateCrmMailboxInputSchema,
+  LeadReplyPreviewInputSchema,
+  LeadReplyPreviewProofSchema,
   SetCrmMailboxPolicySchema,
   GetCrmMailDeliverySchema,
   ShareCrmMailMessageSchema,
@@ -19,6 +21,7 @@ import {
 import { AllowSurfaces } from "@/shared/surface";
 import { EntitlementGuard, RequireApp } from "../../../platform/public";
 import { buildUseCaseContext, mapResultToHttp } from "../../../../shared/http/usecase-mappers";
+import { LeadReplyPreviewService } from "../../application/services/lead-reply-preview.service";
 import { LeadBoardSignalsService } from "../../application/services/lead-board-signals.service";
 import { MailboxSharingService } from "../../application/services/mailbox-sharing.service";
 import { MailboxQueriesService } from "../../application/services/mailbox-queries.service";
@@ -37,6 +40,7 @@ export class CrmMailboxesController {
     private readonly policies: MailboxPolicyService,
     private readonly deliveries: MailDeliveryService,
     private readonly leadBoard: LeadBoardSignalsService,
+    private readonly leadReply: LeadReplyPreviewService,
     private readonly queries: MailboxQueriesService,
     private readonly sharing: MailboxSharingService
   ) {}
@@ -60,6 +64,38 @@ export class CrmMailboxesController {
       hasAuthorizedPermission(req, "party.customers.read")
     );
   }
+  @Post("lead-reply/:leadId/preview")
+  @RequirePermission(
+    "crm.deals.read",
+    "crm.activities.read",
+    "crm.mail.read",
+    "party.customers.read"
+  )
+  previewLeadReply(@Param("leadId") leadId: string, @Body() body: unknown, @Req() req: Request) {
+    const { language } = LeadReplyPreviewInputSchema.parse(body);
+    return this.leadReply.preview(buildUseCaseContext(req), leadId, language);
+  }
+
+  @Post("lead-reply/:leadId/verify")
+  @RequirePermission(
+    "crm.deals.read",
+    "crm.activities.read",
+    "crm.mail.read",
+    "party.customers.read"
+  )
+  async verifyLeadReply(
+    @Param("leadId") leadId: string,
+    @Body() body: unknown,
+    @Req() req: Request
+  ) {
+    await this.leadReply.verify(
+      buildUseCaseContext(req),
+      leadId,
+      LeadReplyPreviewProofSchema.parse(body)
+    );
+    return { valid: true };
+  }
+
   @Get("outreach/:activityId")
   @RequirePermission("crm.mail.read", "crm.activities.read")
   outreachMessage(@Param("activityId") activityId: string, @Req() req: Request) {
