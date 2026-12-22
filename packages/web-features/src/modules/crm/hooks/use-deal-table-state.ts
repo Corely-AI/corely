@@ -1,16 +1,22 @@
 import { useSearchParams } from "react-router-dom";
-import { DealPipelineIdSchema, DealTableStateSchema, type DealTableState } from "@corely/contracts";
+import {
+  DealPipelineIdSchema,
+  DealTableFiltersSchema,
+  DealTableStateSchema,
+  type DealTableState,
+} from "@corely/contracts";
 
 export function useDealTableState(pipelineId: string, view?: "list" | "board") {
   const [params, setParams] = useSearchParams();
+  const filters = {
+    ...(params.get("q") ? { q: params.get("q") } : {}),
+    ...(params.get("status") ? { status: params.get("status") } : {}),
+    ...(params.get("stage") ? { stageId: params.get("stage") } : {}),
+    ...(params.get("owner") ? { ownerUserId: params.get("owner") } : {}),
+  };
   const parsed = DealTableStateSchema.safeParse({
     pipelineId,
-    filters: {
-      ...(params.get("q") ? { q: params.get("q") } : {}),
-      ...(params.get("status") ? { status: params.get("status") } : {}),
-      ...(params.get("stage") ? { stageId: params.get("stage") } : {}),
-      ...(params.get("owner") ? { ownerUserId: params.get("owner") } : {}),
-    },
+    filters,
     ...(params.has("sort") ? { sortBy: params.get("sort") } : {}),
     ...(params.has("direction") ? { sortDirection: params.get("direction") } : {}),
     ...(params.has("columns") ? { columns: params.get("columns")!.split(",") } : {}),
@@ -19,6 +25,7 @@ export function useDealTableState(pipelineId: string, view?: "list" | "board") {
     ? parsed.data
     : DealTableStateSchema.parse({
         pipelineId: DealPipelineIdSchema.optional().catch(undefined).parse(pipelineId),
+        filters: DealTableFiltersSchema.catch({}).parse(filters),
       });
   function update(next: DealTableState, viewId?: string) {
     setParams(

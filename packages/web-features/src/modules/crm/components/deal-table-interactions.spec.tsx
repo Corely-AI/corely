@@ -51,6 +51,23 @@ describe("CRM deal table", () => {
     list.mockReset().mockResolvedValue([]);
   });
 
+  it("keeps valid filters when the URL contains unsupported list settings", () => {
+    function FilterFixture() {
+      const { state } = useDealTableState("partners", "board");
+      return <output aria-label="filters">{JSON.stringify(state.filters)}</output>;
+    }
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/crm/deals?view=board&q=renewal&status=OPEN&sort=unsupported&columns=legacy",
+        ]}
+      >
+        <FilterFixture />
+      </MemoryRouter>
+    );
+    expect(screen.getByLabelText("filters")).toHaveTextContent('{"q":"renewal","status":"OPEN"}');
+  });
+
   it.each([false, true])("keeps later filter changes during a save: %s", async (changeFilter) => {
     let completeSave!: (view: DealSavedView) => void;
     save.mockImplementationOnce(
