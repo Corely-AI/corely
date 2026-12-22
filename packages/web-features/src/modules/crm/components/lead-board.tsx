@@ -25,6 +25,14 @@ import {
 } from "@corely/contracts";
 import { Badge, Card, CardContent } from "@corely/ui";
 
+export function restoreLeadActionFocus(leadId: string, action: "email" | "call" | "follow-up") {
+  const button = document
+    .getElementById("crm-lead-actions-" + leadId)
+    ?.querySelector<HTMLButtonElement>(`[data-lead-action="${action}"]`);
+  const target = button ?? document.querySelector<HTMLElement>('[data-testid="crm-leads-header"]');
+  target?.focus({ preventScroll: true });
+}
+
 export const activeLeadStatuses = ["NEW", "CONTACTED", "CONNECTED", "QUALIFIED"] as const;
 const movableStatuses = LeadStatusSchema.exclude(["CONVERTED"]);
 export type LeadMove = UpdateLeadStatus & { id: string };

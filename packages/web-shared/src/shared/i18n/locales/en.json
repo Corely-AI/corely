@@ -9012,6 +9012,13 @@
       "contact-info": "Contact Info"
     },
     "crm-lead-board": {
+      "mailRecovery": "Finish recording the delivery or use New message to discard this attempt before closing.",
+      "mailboxUnavailable": "The selected mailbox is unavailable. Retry access or use New message to discard the draft.",
+      "mailboxDraftLocked": "Start a new message to change mailboxes.",
+      "emailAction": "Email",
+      "logCall": "Log call",
+      "logCallHelp": "Record notes about the call for this inquiry.",
+      "callNotes": "Call notes",
       "signalsLoading": "Loading follow-up and reply data",
       "signalsError": "Follow-up and reply data could not be loaded.",
       "filtersPaused": "Some selected filters are paused while their data is unavailable.",

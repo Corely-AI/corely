@@ -8959,6 +8959,13 @@
       "contact-info": "Kontaktinformationen"
     },
     "crm-lead-board": {
+      "mailRecovery": "Schließen Sie die Erfassung ab oder verwerfen Sie diesen Versuch über Neue Nachricht, bevor Sie schließen.",
+      "mailboxUnavailable": "Das ausgewählte Postfach ist nicht verfügbar. Prüfen Sie den Zugriff erneut oder verwerfen Sie den Entwurf über Neue Nachricht.",
+      "mailboxDraftLocked": "Beginnen Sie eine neue Nachricht, um das Postfach zu wechseln.",
+      "emailAction": "E-Mail",
+      "logCall": "Anruf protokollieren",
+      "logCallHelp": "Erfassen Sie Notizen zum Anruf für diese Anfrage.",
+      "callNotes": "Anrufnotizen",
       "signalsLoading": "Wiedervorlagen und Antworten werden geladen",
       "signalsError": "Wiedervorlagen und Antworten konnten nicht geladen werden.",
       "filtersPaused": "Einige ausgewählte Filter sind pausiert, solange ihre Daten fehlen.",

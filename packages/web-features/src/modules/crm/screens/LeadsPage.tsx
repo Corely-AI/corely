@@ -1,9 +1,9 @@
 import { CrmExportDialog } from "../components/crm-export-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LeadStatusSchema, type LeadDto, type LeadStatus } from "@corely/contracts";
 import { normalizeError } from "@corely/api-client";
-import { ImportError, ImportSelect } from "../components/crm-import-ui";
+import { ImportError, ImportSelect, useImportRequestKey } from "../components/crm-import-ui";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,10 +13,16 @@ import { Button, Card, CardContent, LoadingSkeleton } from "@corely/ui";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { EmptyState } from "@corely/web-shared/shared/components/EmptyState";
 import { LeadCard } from "../components/LeadCard";
-import { activeLeadStatuses, type LeadMove } from "../components/lead-board";
+import {
+  activeLeadStatuses,
+  restoreLeadActionFocus,
+  type LeadMove,
+} from "../components/lead-board";
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
+import { LeadBoardEmail } from "../components/lead-board-email";
+import { CrmOutreachFollowUp } from "../components/crm-outreach-follow-up";
 import { LeadBoardFollowUps } from "../components/lead-board-follow-ups";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
 
@@ -53,6 +59,29 @@ export default function LeadsPage() {
 
   const activityRead = hasPermission(permissions.data?.permissions, "crm.activities.read");
   const mailRead = hasPermission(permissions.data?.permissions, "crm.mail.read");
+  const grants = permissions.data?.permissions;
+  const canLogActivity = ["crm.deals.read", "crm.activities.manage"].every((permission) =>
+    hasPermission(grants, permission)
+  );
+  const canReadParty = hasPermission(grants, "party.customers.read");
+  const canEmail =
+    canLogActivity && activityRead && canReadParty && hasPermission(grants, "crm.mail.send");
+  const [action, setAction] = useState<{
+    kind: "email" | "call" | "follow-up";
+    lead: LeadDto;
+    scope: string;
+  }>();
+  const scope = JSON.stringify(key());
+  const activityRequestKeys = useImportRequestKey();
+  const activeAction =
+    view === "board" &&
+    action?.scope === scope &&
+    (action.kind === "email" ? canEmail : canLogActivity)
+      ? action
+      : undefined;
+  useEffect(() => {
+    if (action && !activeAction) setAction(undefined);
+  }, [action, activeAction]);
   const signals = useQuery({
     queryKey: key("lead-board-signals", mailRead),
     queryFn: () => crmApi.getLeadBoardSignals(),
@@ -121,7 +150,7 @@ export default function LeadsPage() {
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-leads-page">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 text-foreground" data-testid="crm-leads-header">
+        <h1 className="text-h1 text-foreground" data-testid="crm-leads-header" tabIndex={-1}>
           {uiCopy("leads")}
         </h1>
         <div className="flex flex-wrap items-center gap-3">
@@ -191,6 +220,20 @@ export default function LeadsPage() {
           {t("ui.crm-lead-board.showClosed")}
         </label>
       )}
+      {activeAction?.kind === "email" && (
+        <LeadBoardEmail lead={activeAction.lead} onClose={() => setAction(undefined)} />
+      )}
+      {activeAction && activeAction.kind !== "email" && (
+        <CrmOutreachFollowUp
+          call={activeAction.kind === "call"}
+          target={{ type: "lead", id: activeAction.lead.id }}
+          personId={canReadParty ? activeAction.lead.personId : null}
+          onClose={() => setAction(undefined)}
+          requestKeys={activityRequestKeys}
+          requestScope={scope}
+          restoreFocus={() => restoreLeadActionFocus(activeAction.lead.id, activeAction.kind)}
+        />
+      )}
       {move.isError && (
         <ImportError
           error={move.error}
@@ -251,6 +294,41 @@ export default function LeadsPage() {
           updateFilters={updateFilters}
           leads={leadList}
           showClosed={showClosed}
+          renderActions={(lead) =>
+            canLogActivity && lead.status !== "CONVERTED" && lead.status !== "DISQUALIFIED" ? (
+              <div id={`crm-lead-actions-${lead.id}`} className="flex flex-wrap gap-2">
+                {canEmail && (lead.email || lead.personId) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    data-lead-action="email"
+                    onClick={() => setAction({ kind: "email", lead, scope })}
+                  >
+                    {t("ui.crm-lead-board.emailAction")}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  data-lead-action="call"
+                  onClick={() => setAction({ kind: "call", lead, scope })}
+                >
+                  {t("ui.crm-lead-board.logCall")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  data-lead-action="follow-up"
+                  onClick={() => setAction({ kind: "follow-up", lead, scope })}
+                >
+                  {t("crm.outreach.followUp")}
+                </Button>
+              </div>
+            ) : null
+          }
           canMove={canManage && !move.isPending}
           onMove={move.mutate}
           search={location.search}

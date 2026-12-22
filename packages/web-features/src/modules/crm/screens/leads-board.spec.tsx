@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   update: vi.fn(),
   signals: vi.fn(),
+  createActivity: vi.fn(),
+  activityManage: false,
   manage: true,
   activityRead: false,
 }));
@@ -25,9 +27,11 @@ vi.mock("@corely/web-shared/lib/crm-api", () => ({
     listLeads: mocks.list,
     updateLeadStatus: mocks.update,
     getLeadBoardSignals: mocks.signals,
+    createActivity: mocks.createActivity,
   },
 }));
 vi.mock("@corely/web-shared/shared/lib/permissions", () => ({
+  useEffectivePermissions: () => ({ data: { permissions: ["crm.activities.manage"] } }),
   hasPermission: (permissions: string[] | undefined, permission: string) =>
     permissions?.includes(permission) ?? false,
 }));
@@ -39,6 +43,7 @@ vi.mock("../hooks/use-crm-favorites", () => ({
         permissions: [
           "crm.deals.read",
           ...(mocks.manage ? ["crm.deals.manage"] : []),
+          ...(mocks.activityManage ? ["crm.activities.manage"] : []),
           ...(mocks.activityRead ? ["crm.activities.read", "crm.mail.read"] : []),
         ],
       },
@@ -52,7 +57,8 @@ vi.mock("../components/crm-export-dialog", () => ({ CrmExportDialog: () => null 
 vi.mock("../components/LeadCard", () => ({
   LeadCard: ({ lead }: { lead: LeadDto }) => <p>{lead.title}</p>,
 }));
-vi.mock("../components/crm-import-ui", () => ({
+vi.mock("../components/crm-import-ui", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../components/crm-import-ui")>()),
   ImportError: () => <p role="alert">Status update failed</p>,
   ImportSelect: ({
     id,
@@ -116,7 +122,7 @@ function LocationControls() {
 
 function renderPage(path = "/crm/leads?view=board") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <LocationControls />
@@ -124,6 +130,7 @@ function renderPage(path = "/crm/leads?view=board") {
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return { ...page, client };
 }
 
 const column = (status: string) => within(screen.getByTestId(`crm-lead-board-column-${status}`));
@@ -133,6 +140,7 @@ describe("Leads board", () => {
     vi.resetAllMocks();
     mocks.manage = true;
     mocks.activityRead = false;
+    mocks.activityManage = false;
     const records = [
       lead("a", "Website enquiry", "NEW"),
       lead("b", "Renewal enquiry", "CONTACTED"),
@@ -140,6 +148,39 @@ describe("Leads board", () => {
       lead("d", "Closed enquiry", "DISQUALIFIED"),
     ];
     mocks.list.mockResolvedValue(records);
+  });
+
+  it("keeps the call draft through a column move and reuses a failed request key after reopening", async () => {
+    mocks.activityManage = true;
+    mocks.createActivity
+      .mockRejectedValueOnce(new Error("Response lost"))
+      .mockResolvedValueOnce({});
+    const { client } = renderPage();
+    const card = await screen.findByTestId("crm-lead-board-card-a");
+    fireEvent.click(within(card).getByRole("button", { name: "ui.crm-lead-board.logCall" }));
+    const notes = () => screen.getByRole("textbox", { name: "ui.crm-lead-board.callNotes" });
+    fireEvent.change(notes(), { target: { value: "Synthetic call note  " } });
+    act(() => {
+      client.setQueryData(
+        ["test-workspace", "leads", undefined],
+        [lead("a", "Website enquiry", "CONTACTED")]
+      );
+    });
+    expect(notes()).toHaveValue("Synthetic call note  ");
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await within(screen.getByRole("dialog")).findByRole("alert");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(
+      within(await screen.findByTestId("crm-lead-board-card-a")).getByRole("button", {
+        name: "ui.crm-lead-board.logCall",
+      })
+    );
+    fireEvent.change(notes(), { target: { value: "Synthetic call note" } });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() => expect(mocks.createActivity).toHaveBeenCalledTimes(2));
+    expect(mocks.createActivity.mock.calls[0][0]).toMatchObject({ leadId: "a", type: "CALL" });
+    expect(mocks.createActivity.mock.calls[1][0]).toEqual(mocks.createActivity.mock.calls[0][0]);
   });
 
   it("keeps inquiries separate, hides closed leads and restores the board on browser back", async () => {
