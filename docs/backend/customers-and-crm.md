@@ -77,6 +77,10 @@ Creating a person inline saves the shared contact immediately, even if the inqui
 Unlinked intake and older records without a title remain supported.
 
 - `POST /crm/leads` accepts optional `title`, `personId`, `companyId` and a UUID `idempotencyKey`.
+- `PATCH /crm/leads/:id` updates selected fields on an open lead with `crm.deals.manage`.
+  Send the current `linkVersion`, a UUID `idempotencyKey`, and a `fields` object containing
+  one or more of `title`, `firstName`, `lastName`, `email`, `phone`, and `companyName`.
+  Omitted fields and existing links are preserved. See [the CLI lead workflow](corely-cli.md#edit-a-lead-and-add-a-timeline-note).
 - `POST /crm/leads/:id/links` updates the title and any supplied links on an open lead.
   Omitted links remain unchanged. Send null to clear a field, the current `linkVersion` and a UUID `idempotencyKey`. Refresh after a conflict.
   Linking requires deal management and Party read access. Inline creation also requires Party management.
