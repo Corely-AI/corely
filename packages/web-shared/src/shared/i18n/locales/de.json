@@ -3850,6 +3850,7 @@
       "message": "Nachricht",
       "quickNote": "Schnellnotiz",
       "stages": {
+        "discovery": "Bedarfsanalyse",
         "lead": "Lead",
         "qualified": "Qualifiziert",
         "proposal": "Angebot",

@@ -963,7 +963,11 @@ export default function CrmDashboardPage() {
               <div className={cn("flex items-center justify-between", dashboardInsetClass)}>
                 <p className="text-sm">{uiCopy("2-create-pipeline-stages")}</p>
                 <Button variant="outline" size="sm" asChild>
-                  <Link to="/crm/deals">{uiCopy("open-pipeline")}</Link>
+                  <Link
+                    to={`/crm/deals?${new URLSearchParams({ view: "board", pipeline: pipelineFilter })}`}
+                  >
+                    {uiCopy("open-pipeline")}
+                  </Link>
                 </Button>
               </div>
               <div className={cn("flex items-center justify-between", dashboardInsetClass)}>
@@ -1185,7 +1189,11 @@ export default function CrmDashboardPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Button variant="ghost" size="sm" asChild>
-                  <Link to="/crm/deals">{uiCopy("open-pipeline")}</Link>
+                  <Link
+                    to={`/crm/deals?${new URLSearchParams({ view: "board", pipeline: pipelineFilter })}`}
+                  >
+                    {uiCopy("open-pipeline")}
+                  </Link>
                 </Button>
                 <Button variant="outline" size="sm" asChild>
                   <Link to="/crm/deals/new">{uiCopy("create-deal")}</Link>

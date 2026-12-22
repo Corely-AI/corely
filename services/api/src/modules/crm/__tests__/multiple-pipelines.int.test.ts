@@ -36,11 +36,29 @@ describe("Named CRM pipelines (PostgreSQL)", () => {
   });
   const organization = (label: string) => context.organization(label);
 
+  it("keeps the name of the first stage on a saved legacy pipeline", async () => {
+    const { auth, tenantId } = await organization("legacy-stage");
+    await db.client.pipelineConfig.create({
+      data: {
+        tenantId,
+        stagesJson: JSON.stringify([
+          { id: "lead", name: "First call", orderIndex: 0, isClosedStage: false },
+        ]),
+      },
+    });
+    const response = await request(app.getHttpServer())
+      .get("/crm/deals/pipeline")
+      .set(auth)
+      .expect(200);
+    expect(response.body.stages[0]).toMatchObject({ id: "lead", name: "First call" });
+  });
+
   it("isolates pipelines and grants administration separately from managing deals", async () => {
     const { auth, tenantId, membershipId } = await organization("retail");
     const foreign = await organization("other");
     const api = request(app.getHttpServer());
     const legacy = await api.get("/crm/deals/pipeline").set(auth).expect(200);
+    expect(legacy.body.stages[0]).toMatchObject({ id: "lead", name: "Discovery" });
     expect(legacy.body.stages.map(({ id }: { id: string }) => id)).toEqual([
       "lead",
       "qualified",

@@ -3,7 +3,9 @@ import { hasPermission, useEffectivePermissions } from "@corely/web-shared/share
 import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { dealRoute } from "../deal-navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
@@ -62,6 +64,7 @@ export default function DealDetailPage() {
   const { t, i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const [detailsEditing, setDetailsEditing] = useState(false);
   const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>("ALL");
   const [timelineChannels, setTimelineChannels] = useState<string[]>([]);
@@ -104,9 +107,7 @@ export default function DealDetailPage() {
 
   const { data: deal, isLoading, isError, refetch } = useDeal(id);
   const stages = usePipelineStages(deal?.pipelineId);
-  const dealsPath = deal?.pipelineId
-    ? `/crm/deals?pipeline=${encodeURIComponent(deal.pipelineId)}`
-    : "/crm/deals";
+  const dealsPath = dealRoute("/crm/deals", search, search.get("pipeline") ?? deal?.pipelineId);
   const {
     data: timelineData,
     isLoading: timelineLoading,
@@ -615,7 +616,13 @@ export default function DealDetailPage() {
       className="p-4 sm:p-6 lg:p-8 space-y-6 animate-fade-in motion-reduce:animate-none"
       data-testid="crm-deal-detail-page"
     >
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button asChild variant="ghost" size="sm">
+          <Link to={dealsPath}>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            {t("crm.deals.backToDeals")}
+          </Link>
+        </Button>
         <CrmOutreachLink target={{ type: "deal", id: deal.id }} email={party?.email} />
       </div>
       <DealDetailMainContent

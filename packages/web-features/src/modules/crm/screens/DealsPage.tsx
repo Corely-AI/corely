@@ -16,8 +16,8 @@ import { useDealsList } from "../hooks/use-deals-list";
 import { useDealPipelines } from "../hooks/use-deal-pipeline";
 import { DealPipelineDialog } from "../components/deal-pipeline-dialog";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
-
-type ViewMode = "list" | "board";
+import { useDealViewPreference, type DealView } from "../hooks/use-deal-view-preference";
+import { dealRoute } from "../deal-navigation";
 
 export default function DealsPage() {
   const uiCopy = useUiCopy("ui.crm-dealspage");
@@ -39,17 +39,13 @@ export default function DealsPage() {
     !!pipeline && !pipeline.isArchived && hasPermission(access?.permissions, "crm.deals.manage");
   const canConfigure = hasPermission(access?.permissions, "crm.pipelines.manage");
 
-  const view: ViewMode = searchParams.get("view") === "board" ? "board" : "list";
+  const { view, rememberView } = useDealViewPreference(searchParams);
 
-  function setView(next: ViewMode) {
-    setSearchParams(
-      (prev) => {
-        const updated = new URLSearchParams(prev);
-        updated.set("view", next);
-        return updated;
-      },
-      { replace: true }
-    );
+  function setView(next: DealView) {
+    rememberView(next);
+    const updated = new URLSearchParams(searchParams);
+    updated.set("view", next);
+    setSearchParams(updated);
   }
 
   function selectPipeline(id: string) {
@@ -84,11 +80,14 @@ export default function DealsPage() {
       : { pageSize: 100, pipelineId };
   const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
   const deals = dealsData?.deals ?? [];
-  const stages = pipeline?.stages ?? [];
-  const newDealPath =
-    pipelineId === DEFAULT_DEAL_PIPELINE_ID
-      ? "/crm/deals/new"
-      : `/crm/deals/new?pipeline=${encodeURIComponent(pipelineId)}`;
+  const stages = (pipeline?.stages ?? []).map((stage) =>
+    stage.id === "lead" && stage.name === "Discovery"
+      ? { ...stage, name: t("crm.deals.stages.discovery") }
+      : stage
+  );
+  const returnParams = new URLSearchParams(searchParams);
+  returnParams.set("view", view);
+  const newDealPath = dealRoute("/crm/deals/new", returnParams, pipelineId);
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-deals-page">
@@ -263,6 +262,7 @@ export default function DealsPage() {
           cursor={table.cursor}
           nextCursor={dealsData?.nextCursor}
           onPage={table.page}
+          detailSearch={returnParams}
         />
       )}
       {dialog && (
