@@ -3850,6 +3850,7 @@
       "message": "Nachricht",
       "quickNote": "Schnellnotiz",
       "stages": {
+        "discovery": "Bedarfsanalyse",
         "lead": "Lead",
         "qualified": "Qualifiziert",
         "proposal": "Angebot",
@@ -8976,7 +8977,7 @@
       "list-view": "Listenansicht",
       "list": "Liste",
       "board-view": "Board-Ansicht",
-      "board": "Vorstand",
+      "board": "Board",
       "failed-to-load-deals": "Angebote konnten nicht geladen werden.",
       "try-again": "Versuchen Sie es erneut"
     },

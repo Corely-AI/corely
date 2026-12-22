@@ -3861,6 +3861,7 @@
       "message": "Tin nhắn",
       "quickNote": "Ghi chú nhanh",
       "stages": {
+        "discovery": "Tìm hiểu nhu cầu",
         "lead": "Tiềm năng",
         "qualified": "Đủ điều kiện",
         "proposal": "Báo giá",

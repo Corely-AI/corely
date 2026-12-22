@@ -1,6 +1,7 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { dealRoute } from "../deal-navigation";
 import { useTranslation } from "react-i18next";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -33,7 +34,10 @@ const DealKanbanCardContent: FC<
   const uiCopy = useUiCopy("ui.crm-deal-kanban-card");
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const path = `/crm/deals/${deal.id}`;
+  const [search] = useSearchParams();
+  const returnParams = new URLSearchParams(search);
+  returnParams.set("view", "board");
+  const path = dealRoute(`/crm/deals/${deal.id}`, returnParams, deal.pipelineId);
 
   const style = {
     transform: CSS.Transform.toString(drag?.transform ?? null),

@@ -16,6 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { DealEditableCell } from "./deal-editable-cell";
 import { DealStatusBadge } from "./DealStatusBadge";
+import { dealRoute } from "../deal-navigation";
 
 export function DealsTable({
   deals,
@@ -26,6 +27,7 @@ export function DealsTable({
   nextCursor,
   cursor,
   onPage,
+  detailSearch,
 }: {
   deals: DealDto[];
   isLoading: boolean;
@@ -35,6 +37,7 @@ export function DealsTable({
   nextCursor?: string;
   cursor?: string;
   onPage: (cursor?: string) => void;
+  detailSearch?: URLSearchParams;
 }) {
   const { t, i18n } = useTranslation();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -55,7 +58,7 @@ export function DealsTable({
           <Link
             className="block max-w-64 truncate underline underline-offset-2"
             title={deal.title}
-            to={`/crm/deals/${deal.id}`}
+            to={dealRoute(`/crm/deals/${deal.id}`, detailSearch ?? new URLSearchParams())}
           >
             {deal.title}
           </Link>

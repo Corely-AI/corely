@@ -3886,6 +3886,7 @@
       "message": "Message",
       "quickNote": "Quick Note",
       "stages": {
+        "discovery": "Discovery",
         "lead": "Lead",
         "qualified": "Qualified",
         "proposal": "Proposal",
