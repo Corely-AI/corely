@@ -217,9 +217,71 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(email).toBeFocused();
+
+  const sendRoute = "**/crm/mailboxes/board-mailbox/send";
+  const statusRoute = "**/crm/mailboxes/board-mailbox/delivery-status";
+  await page.route(sendRoute, (route) =>
+    route.fulfill({ status: 500, json: { title: "Synthetic recording failure" } })
+  );
+  await page.route(statusRoute, (route) =>
+    route.fulfill({
+      json: {
+        id: "1".repeat(64),
+        state: "ACCEPTED",
+        version: 2,
+        providerKind: "resend",
+        createdAt: stamp,
+        expiresAt: stamp,
+        firstAttemptAt: stamp,
+        acceptedAt: stamp,
+        attempts: 1,
+        messageId: null,
+        canRetry: true,
+      },
+    })
+  );
+  await email.click();
+  await page.locator("#mail-subject").fill("Synthetic recovery");
+  await page.locator("#mail-body").fill("Check recording recovery.");
+  await page.getByRole("button", { name: "Review email", exact: true }).click();
+  const firstSend = page.waitForRequest((req) => req.url().endsWith("/board-mailbox/send"));
+  await page.getByRole("button", { name: "Approve and send", exact: true }).click();
+  const sendIntent = (await firstSend).postDataJSON();
+  await expect(page.getByRole("button", { name: "Finish recording", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "New email", exact: true })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("lead-card-mail-recovery.png"),
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "View review and status", exact: true }).click();
+  const retrySend = page.waitForRequest((req) => req.url().endsWith("/board-mailbox/send"));
+  await page.getByRole("button", { name: "Finish recording", exact: true }).click();
+  expect((await retrySend).postDataJSON()).toMatchObject({
+    idempotencyKey: sendIntent.idempotencyKey,
+  });
+  await expect(page.getByRole("button", { name: "Finish recording", exact: true })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "New message", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "New message" })
+    .getByRole("button", { name: "Clear and start new", exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: "New message" })).toHaveCount(0);
+  await page
+    .getByRole("dialog", { name: "New email", exact: true })
+    .getByRole("button", { name: "Close", exact: true })
+    .first()
+    .click();
+  await expect(email).toBeFocused();
   await page.unroute(mailboxRoute);
   await page.unroute(reviewRoute);
-  await expect(email).toBeFocused();
+  await page.unroute(sendRoute);
+  await page.unroute(statusRoute);
   await call.click();
   await page.getByRole("textbox", { name: "Call notes" }).fill("Discarded note");
   await page.keyboard.press("Escape");

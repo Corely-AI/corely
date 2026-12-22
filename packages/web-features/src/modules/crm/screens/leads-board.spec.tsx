@@ -159,14 +159,14 @@ describe("Leads board", () => {
     const card = await screen.findByTestId("crm-lead-board-card-a");
     fireEvent.click(within(card).getByRole("button", { name: "ui.crm-lead-board.logCall" }));
     const notes = () => screen.getByRole("textbox", { name: "ui.crm-lead-board.callNotes" });
-    fireEvent.change(notes(), { target: { value: "Synthetic call note" } });
+    fireEvent.change(notes(), { target: { value: "Synthetic call note  " } });
     act(() => {
       client.setQueryData(
         ["test-workspace", "leads", undefined],
         [lead("a", "Website enquiry", "CONTACTED")]
       );
     });
-    expect(notes()).toHaveValue("Synthetic call note");
+    expect(notes()).toHaveValue("Synthetic call note  ");
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await within(screen.getByRole("dialog")).findByRole("alert");
     fireEvent.keyDown(document, { key: "Escape" });

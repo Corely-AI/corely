@@ -9012,6 +9012,8 @@
       "contact-info": "Contact Info"
     },
     "crm-lead-board": {
+      "mailRecovery": "Finish recording the delivery or use New message to discard this attempt before closing.",
+      "mailboxUnavailable": "The selected mailbox is unavailable. Retry access or use New message to discard the draft.",
       "mailboxDraftLocked": "Start a new message to change mailboxes.",
       "emailAction": "Email",
       "logCall": "Log call",

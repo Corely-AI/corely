@@ -46,11 +46,11 @@ export function CrmOutreachFollowUp({
   const [time, setTime] = useState("");
   const label = t(call ? "ui.crm-lead-board.logCall" : "crm.outreach.followUp");
   const create = useMutation({
-    mutationFn: (intent: string) =>
+    mutationFn: ({ intent, value }: { intent: string; value: string }) =>
       crmApi.createActivity({
         type: call ? "CALL" : "TASK",
         subject: label,
-        ...(call ? { body: time.trim() } : { dueAt: new Date(time).toISOString() }),
+        ...(call ? { body: value } : { dueAt: value }),
         ...(personId ? { partyId: personId } : {}),
         ...(target.type === "lead"
           ? { leadId: target.id }
@@ -59,7 +59,7 @@ export function CrmOutreachFollowUp({
             : { partyId: target.id }),
         idempotencyKey: requests.get(intent),
       }),
-    onSuccess: (_result, intent) => {
+    onSuccess: (_result, { intent }) => {
       requests.forget(intent);
       void client.invalidateQueries();
     },
@@ -114,7 +114,11 @@ export function CrmOutreachFollowUp({
             event.preventDefault();
             if (submitting.current || create.isSuccess || !time.trim()) return;
             submitting.current = true;
-            create.mutate(JSON.stringify([requestScope, target, call, personId, label, time]));
+            const value = call ? time.trim() : new Date(time).toISOString();
+            create.mutate({
+              value,
+              intent: JSON.stringify([requestScope, target, call, personId, label, value]),
+            });
           }}
         >
           <Label htmlFor={id}>

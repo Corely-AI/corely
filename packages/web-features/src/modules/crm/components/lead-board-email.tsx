@@ -27,6 +27,7 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
+  const [needsRecovery, setNeedsRecovery] = useState(false);
   const boxes = useQuery({
     queryKey: key("mailboxes", "accessible"),
     queryFn: ({ signal }) => crmMailApi.list(false, signal),
@@ -47,14 +48,18 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
   const available = boxes.data?.items.filter((box) => box.canSend) ?? [];
   const defaultMailboxId = available[0]?.id;
   useEffect(() => {
-    if (!selected && defaultMailboxId) setSelected(defaultMailboxId);
-  }, [selected, defaultMailboxId]);
+    if (!busy && !hasDraft && !needsRecovery && !available.some(({ id }) => id === selected)) {
+      setSelected(defaultMailboxId ?? "");
+    }
+  }, [available, busy, defaultMailboxId, hasDraft, needsRecovery, selected]);
   const mailbox = available.find(({ id }) => id === selected);
+  const keepComposer = !!selected && (!!mailbox || busy || hasDraft || needsRecovery);
+  const canClose = !busy && !needsRecovery;
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && canClose) onClose();
       }}
     >
       <DialogContent
@@ -74,20 +79,29 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
               t("ui.crm-leadcard.unnamed-lead")}
           </DialogDescription>
         </DialogHeader>
-        {boxes.isPending || (lead.personId && person.isPending) ? (
+        {boxes.isError && <ImportError error={boxes.error} retry={() => void boxes.refetch()} />}
+        {person.isError && <ImportError error={person.error} retry={() => void person.refetch()} />}
+        {needsRecovery && <p role="status">{t("ui.crm-lead-board.mailRecovery")}</p>}
+        {!keepComposer && (boxes.isPending || (lead.personId && person.isPending)) ? (
           <LoadingSkeleton variant="detail" label={t("common.loading")} />
-        ) : boxes.isError ? (
-          <ImportError error={boxes.error} retry={() => void boxes.refetch()} />
-        ) : !mailbox ? (
-          <p role="status">{t("crm.mail.emptyHelp")}</p>
+        ) : !keepComposer ? (
+          !boxes.isError && <p role="status">{t("crm.mail.emptyHelp")}</p>
         ) : (
           <>
-            {available.length > 1 && (
+            {!mailbox && (
+              <div role="status" className="space-y-2">
+                <p>{t("ui.crm-lead-board.mailboxUnavailable")}</p>
+                <Button type="button" variant="outline" onClick={() => void boxes.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
+            {mailbox && available.length > 1 && (
               <div className="space-y-2">
                 <Label htmlFor={mailboxField}>{t("crm.mail.mailbox")}</Label>
                 <select
                   id={mailboxField}
-                  disabled={busy || hasDraft}
+                  disabled={busy || hasDraft || needsRecovery}
                   aria-describedby={hasDraft ? mailboxField + "-hint" : undefined}
                   value={mailbox.id}
                   onChange={(event) => setSelected(event.target.value)}
@@ -107,8 +121,10 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
               </div>
             )}
             <CrmMailComposer
-              key={mailbox.id}
-              mailboxId={mailbox.id}
+              key={selected}
+              mailboxId={selected}
+              mailboxUnavailable={!mailbox}
+              onRecoveryChange={setNeedsRecovery}
               target={{ type: "lead", id: lead.id }}
               recipient={recipient}
               recipientPartyId={recipientPartyId}
@@ -118,7 +134,7 @@ export function LeadBoardEmail({ lead, onClose }: { lead: LeadDto; onClose: () =
             />
           </>
         )}
-        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+        <Button type="button" variant="outline" disabled={!canClose} onClick={onClose}>
           {t("common.close")}
         </Button>
       </DialogContent>

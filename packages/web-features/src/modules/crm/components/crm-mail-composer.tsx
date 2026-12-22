@@ -35,6 +35,8 @@ export function CrmMailComposer({
   onRecorded,
   onBusyChange,
   onDraftChange,
+  onRecoveryChange,
+  mailboxUnavailable = false,
 }: {
   mailboxId: string;
   target?: CrmMailRecordTarget;
@@ -45,6 +47,8 @@ export function CrmMailComposer({
   onRecorded: () => void;
   onBusyChange?: (busy: boolean) => void;
   onDraftChange?: (hasDraft: boolean) => void;
+  onRecoveryChange?: (needsRecovery: boolean) => void;
+  mailboxUnavailable?: boolean;
 }) {
   const { t } = useTranslation(),
     signal = useCrmScopeSignal();
@@ -58,6 +62,8 @@ export function CrmMailComposer({
   const [recipientParty, setRecipientParty] = useState<CrmMailRecordTarget | undefined>(
     defaultParty
   );
+  const [prefill, setPrefill] = useState({ recipient, recipientPartyId });
+  const [attempted, setAttempted] = useState(false);
   const [nonce, setNonce] = useState(() => crypto.randomUUID());
   const [receipt, setReceipt] = useState<CrmMailDeliveryReceipt>(),
     [open, setOpen] = useState(false),
@@ -99,17 +105,31 @@ export function CrmMailComposer({
     onError: () => status.mutate(),
   });
   const busy = review.isPending || send.isPending || status.isPending;
-  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
+  const needsRecovery = attempted && receipt?.state !== "RECORDED";
+  useEffect(() => onRecoveryChange?.(needsRecovery), [needsRecovery, onRecoveryChange]);
   const hasDraft =
     !!receipt ||
     !!text ||
     !!reminderHours ||
     subject !== (replySubject ?? "") ||
-    to !== (recipient ?? "") ||
-    recipientParty?.id !== recipientPartyId;
+    to !== (prefill.recipient ?? "") ||
+    recipientParty?.id !== prefill.recipientPartyId;
+  useEffect(() => {
+    if (busy || hasDraft) return;
+    if (prefill.recipient === recipient && prefill.recipientPartyId === recipientPartyId) return;
+    setPrefill({ recipient, recipientPartyId });
+    setTo(recipient ?? "");
+    setRecipientParty(recipientPartyId ? { type: "party", id: recipientPartyId } : undefined);
+  }, [busy, hasDraft, prefill, recipient, recipientPartyId]);
   useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
   const reset = () => {
     setReceipt(undefined);
+    setAttempted(false);
+    setPrefill({ recipient, recipientPartyId });
     setNonce(crypto.randomUUID());
     setOpen(false);
     setRestart(false);
@@ -133,7 +153,7 @@ export function CrmMailComposer({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            review.mutate();
+            if (!mailboxUnavailable && !receipt && !busy) review.mutate();
           }}
         >
           <div className="space-y-2">
@@ -211,7 +231,7 @@ export function CrmMailComposer({
           {review.isError && <ImportError error={review.error} />}
           <div className="flex flex-wrap gap-2">
             {!receipt ? (
-              <Button type="submit" variant="accent" disabled={busy}>
+              <Button type="submit" variant="accent" disabled={busy || mailboxUnavailable}>
                 {t("crm.mail.review")}
               </Button>
             ) : (
@@ -223,7 +243,7 @@ export function CrmMailComposer({
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => (receipt?.attempts ? setRestart(true) : reset())}
+              onClick={() => (needsRecovery || receipt?.attempts ? setRestart(true) : reset())}
             >
               {t("crm.mail.newMessage")}
             </Button>
@@ -283,7 +303,16 @@ export function CrmMailComposer({
             {status.isError && <ImportError error={status.error} />}
             <div className="flex flex-wrap gap-2">
               {receipt?.canRetry && (
-                <Button variant="accent" disabled={busy} onClick={() => send.mutate()}>
+                <Button
+                  variant="accent"
+                  disabled={busy || mailboxUnavailable}
+                  onClick={() => {
+                    if (mailboxUnavailable || busy) return;
+                    setAttempted(true);
+                    onRecoveryChange?.(true);
+                    send.mutate();
+                  }}
+                >
                   {t(
                     receipt.state === "PREPARED"
                       ? "crm.mail.approveSend"

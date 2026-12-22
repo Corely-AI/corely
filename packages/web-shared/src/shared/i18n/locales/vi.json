@@ -8970,6 +8970,8 @@
       "contact-info": "Thông tin liên hệ"
     },
     "crm-lead-board": {
+      "mailRecovery": "Hoàn tất ghi nhận hoặc dùng Tin nhắn mới để bỏ lần gửi này trước khi đóng.",
+      "mailboxUnavailable": "Hộp thư đã chọn không khả dụng. Hãy thử lại quyền truy cập hoặc dùng Tin nhắn mới để bỏ bản nháp.",
       "mailboxDraftLocked": "Tạo thư mới để đổi hộp thư.",
       "emailAction": "Email",
       "logCall": "Ghi cuộc gọi",
