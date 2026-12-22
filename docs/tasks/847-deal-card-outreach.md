@@ -15,5 +15,6 @@ The 44 CRM feature unit tests, web package typecheck and architecture check pass
 - [Saved call on desktop, 1440 × 900](./847-assets/deal-card-call-desktop.png)
 - [Scheduled activity on phone, 390 × 844](./847-assets/deal-card-schedule-phone.png)
 - [Email review on phone before approval](./847-assets/deal-card-email-review-phone.png)
+- [Selected company contact in the approval screen, 390 × 844](./847-assets/deal-card-company-review-phone.png)
 - [German board on phone](./847-assets/deal-card-outreach-phone-de.png)
 - [Vietnamese board on phone](./847-assets/deal-card-outreach-phone-vi.png)
