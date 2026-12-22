@@ -27,6 +27,7 @@ export const DealTableFiltersSchema = z
     ownerUserId: z.string().trim().min(1).max(100).optional(),
   })
   .strict();
+export type DealTableFilters = z.infer<typeof DealTableFiltersSchema>;
 export const DealTableStateSchema = z
   .object({
     schemaVersion: z.literal(1).default(1),

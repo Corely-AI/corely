@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -14,6 +15,7 @@ import type { Request } from "express";
 import {
   ReorderDealSchema,
   DealPipelineIdSchema,
+  DealTableFiltersSchema,
   DEFAULT_DEAL_PIPELINE_ID,
   CreateDealInputSchema,
   UpdateDealInputSchema,
@@ -133,11 +135,18 @@ export class DealsHttpController {
 
   @Get("board-totals")
   @RequirePermission("crm.deals.read")
-  getBoardTotals(@Query("pipelineId") pipelineId: string | undefined, @Req() req: Request) {
-    return this.board.totals(
-      DealPipelineIdSchema.parse(pipelineId ?? DEFAULT_DEAL_PIPELINE_ID),
-      buildUseCaseContext(req)
-    );
+  getBoardTotals(@Query() query: Record<string, unknown>, @Req() req: Request) {
+    const pipeline = DealPipelineIdSchema.safeParse(query.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID);
+    const filters = DealTableFiltersSchema.safeParse({
+      q: query.q,
+      status: query.status,
+      stageId: query.stageId,
+      ownerUserId: query.ownerUserId,
+    });
+    if (!pipeline.success || !filters.success) {
+      throw new BadRequestException("Invalid deal board criteria.");
+    }
+    return this.board.totals(pipeline.data, filters.data, buildUseCaseContext(req));
   }
 
   @Post(":id/reorder")

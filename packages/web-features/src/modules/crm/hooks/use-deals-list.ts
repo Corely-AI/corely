@@ -12,10 +12,11 @@ export type DealsListParams = Omit<ListDealsInput, "limit" | "status"> & {
 export const dealsListQueryKey = (params?: DealsListParams, workspaceId?: string | null) =>
   workspaceQueryKeys.deals.list(params, workspaceId);
 
-export function useDealsList(params?: DealsListParams) {
+export function useDealsList(params?: DealsListParams, enabled = true) {
   const { activeWorkspaceId } = useWorkspace();
   return useQuery<{ deals: DealDto[]; nextCursor?: string }>({
     queryKey: dealsListQueryKey(params, activeWorkspaceId),
+    enabled,
     meta: { persist: false },
     queryFn: () =>
       crmApi.listDeals({

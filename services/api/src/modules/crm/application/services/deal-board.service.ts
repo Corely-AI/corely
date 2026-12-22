@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { type ReorderDeal } from "@corely/contracts";
+import type { DealTableFilters, ReorderDeal } from "@corely/contracts";
 import {
   AUDIT_PORT,
   OUTBOX_PORT,
@@ -28,9 +28,9 @@ export class DealBoardService {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
-  async totals(pipelineId: string, ctx: UseCaseContext) {
+  async totals(pipelineId: string, filters: DealTableFilters, ctx: UseCaseContext) {
     await this.pipelines.getById(ctx.tenantId, pipelineId);
-    return this.deals.boardTotals(ctx.tenantId, pipelineId);
+    return this.deals.boardTotals(ctx.tenantId, pipelineId, filters);
   }
   async reorder(dealId: string, input: ReorderDeal, ctx: UseCaseContext) {
     const { idempotencyKey, ...fields } = input;

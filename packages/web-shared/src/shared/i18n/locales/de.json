@@ -4301,6 +4301,11 @@
       "customize": "Ansicht anpassen"
     },
     "board": {
+      "noMatches": "Keine Deals entsprechen den ausgewählten Filtern.",
+      "filtered": "Nur Deals anzeigen, die den ausgewählten Filtern entsprechen.",
+      "filteredMove": "Verschobene Karten landen am Ende der Zielphase. Entfernen Sie die Filter, um Karten innerhalb einer Phase neu zu sortieren.",
+      "ownerUnavailable": "Verantwortliche Person nicht verfügbar",
+      "clearFilters": "Filter zurücksetzen",
       "totalsUnavailable": "Die Summen der Übersicht sind nicht verfügbar.",
       "weighted": "Gewichtet {{amount}}",
       "addDealIn": "Deal in {{stage}} hinzufügen"

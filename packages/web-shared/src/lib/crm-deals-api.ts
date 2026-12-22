@@ -3,6 +3,7 @@ import type {
   EditDealCell,
   ListDealsInput,
   DealBoardTotals,
+  DealTableFilters,
   ReorderDeal,
   CreateDealPipeline,
   DealPipeline,
@@ -26,11 +27,18 @@ export const crmDealsApi = {
     return unwrapDealResponse(await apiClient.post<unknown>(`/crm/deals/${id}/edit-cell`, input));
   },
 
-  async getBoardTotals(pipelineId: string): Promise<DealBoardTotals> {
+  async getBoardTotals(
+    pipelineId: string,
+    filters: DealTableFilters = {}
+  ): Promise<DealBoardTotals> {
+    const query = new URLSearchParams({ pipelineId });
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) {
+        query.set(key, value);
+      }
+    }
     return DealBoardTotalsSchema.parse(
-      await apiClient.get<unknown>(
-        `/crm/deals/board-totals?pipelineId=${encodeURIComponent(pipelineId)}`
-      )
+      await apiClient.get<unknown>(`/crm/deals/board-totals?${query}`)
     );
   },
 

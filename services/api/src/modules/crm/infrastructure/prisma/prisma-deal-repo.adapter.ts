@@ -1,4 +1,4 @@
-import { readDealRows } from "./prisma-deal-list";
+import { escapeDealSearch, readDealRows } from "./prisma-deal-list";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma, type Deal } from "@prisma/client";
@@ -14,6 +14,7 @@ import {
   PipelineConfigSchema,
   PipelineStageSchema,
   type DealPipeline,
+  type DealTableFilters,
 } from "@corely/contracts";
 import { DealAggregate } from "../../domain/deal.aggregate";
 import type {
@@ -237,7 +238,8 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     return { items: rows.map(toAggregate), nextCursor };
   }
 
-  async boardTotals(tenantId: string, pipelineId: string) {
+  async boardTotals(tenantId: string, pipelineId: string, filters: DealTableFilters) {
+    const search = escapeDealSearch(filters.q);
     const rows = await this.prisma.$queryRaw<
       {
         stageId: string;
@@ -251,6 +253,10 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
         coalesce(sum("amountCents"), 0)::text AS amount,
         coalesce(sum("amountCents"::numeric * coalesce(probability, 0) / 100), 0)::text AS weighted
       FROM crm."Deal" WHERE "tenantId" = ${tenantId} AND "pipelineId" = ${pipelineId}
+        ${filters.stageId ? Prisma.sql`AND "stageId" = ${filters.stageId}` : Prisma.empty}
+        ${filters.ownerUserId ? Prisma.sql`AND "ownerUserId" = ${filters.ownerUserId}` : Prisma.empty}
+        ${filters.status ? Prisma.sql`AND status = ${filters.status}::crm."DealStatus"` : Prisma.empty}
+        ${search ? Prisma.sql`AND title ILIKE ${"%" + search + "%"}` : Prisma.empty}
       GROUP BY "stageId", currency ORDER BY "stageId", currency
     `;
     const grouped = new Map<
