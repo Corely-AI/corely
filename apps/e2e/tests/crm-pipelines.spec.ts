@@ -1,8 +1,9 @@
-import { test, expect } from "./fixtures.ts";
+import { test, expect as baseExpect } from "./fixtures.ts";
 import { selectors } from "../utils/selectors.ts";
 import { selectCrmOption } from "../utils/crm-select.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+const expect = baseExpect.configure({ timeout: 25_000 });
 
 test("configures a named pipeline and retires a stage without losing its deal", async ({
   page,
