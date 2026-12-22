@@ -9012,6 +9012,10 @@
       "contact-info": "Contact Info"
     },
     "crm-lead-board": {
+      "emailAction": "Email",
+      "logCall": "Log call",
+      "logCallHelp": "Record notes about the call for this inquiry.",
+      "callNotes": "Call notes",
       "signalsLoading": "Loading follow-up and reply data",
       "signalsError": "Follow-up and reply data could not be loaded.",
       "filtersPaused": "Some selected filters are paused while their data is unavailable.",

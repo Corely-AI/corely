@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -29,16 +29,20 @@ export function CrmMailComposer({
   mailboxId,
   target,
   recipient,
+  recipientPartyId,
   replyActivityId,
   replySubject,
   onRecorded,
+  onBusyChange,
 }: {
   mailboxId: string;
   target?: CrmMailRecordTarget;
   recipient?: string;
+  recipientPartyId?: string;
   replyActivityId?: string;
   replySubject?: string;
   onRecorded: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useTranslation(),
     signal = useCrmScopeSignal();
@@ -46,7 +50,12 @@ export function CrmMailComposer({
     [subject, setSubject] = useState(replySubject ?? ""),
     [text, setText] = useState("");
   const [reminderHours, setReminderHours] = useState("");
-  const [recipientParty, setRecipientParty] = useState<CrmMailRecordTarget>();
+  const defaultParty = recipientPartyId
+    ? { type: "party" as const, id: recipientPartyId }
+    : undefined;
+  const [recipientParty, setRecipientParty] = useState<CrmMailRecordTarget | undefined>(
+    defaultParty
+  );
   const [nonce, setNonce] = useState(() => crypto.randomUUID());
   const [receipt, setReceipt] = useState<CrmMailDeliveryReceipt>(),
     [open, setOpen] = useState(false),
@@ -88,13 +97,14 @@ export function CrmMailComposer({
     onError: () => status.mutate(),
   });
   const busy = review.isPending || send.isPending || status.isPending;
+  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
   const reset = () => {
     setReceipt(undefined);
     setNonce(crypto.randomUUID());
     setOpen(false);
     setRestart(false);
     setTo(recipient ?? "");
-    setRecipientParty(undefined);
+    setRecipientParty(defaultParty);
     setReminderHours("");
     setSubject(replySubject ?? "");
     setText("");

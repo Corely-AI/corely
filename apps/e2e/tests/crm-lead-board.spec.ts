@@ -31,10 +31,10 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
     Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
     "X-Workspace-Id": localStorage.getItem("corely-active-workspace") ?? "",
   }));
-  async function createLead(title: string, companyName: string) {
+  async function createLead(title: string, companyName: string, email?: string) {
     const response = await request.post(`${apiUrl}/crm/leads`, {
       headers,
-      data: { title, companyName },
+      data: { title, companyName, email },
     });
     expect(response.ok()).toBe(true);
     return ((await response.json()) as { lead: LeadDto }).lead;
@@ -45,7 +45,7 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
     await createLead("Intake inquiry " + (index + 1), "Harbor Studio");
   }
   const renewal = await createLead("Renewal inquiry", "Canal Books");
-  const website = await createLead("Website inquiry", "Canal Books");
+  const website = await createLead("Website inquiry", "Canal Books", "customer@example.test");
   const taskResponse = await request.post(`${apiUrl}/crm/activities`, {
     headers,
     data: {
@@ -134,6 +134,116 @@ test("moves inquiries through the signed-in Lead board and reconciles stale chan
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(column("NEW").getByRole("link")).toHaveCount(10);
   await expect(card(closed)).toHaveCount(0);
+  const actions = card(website);
+  const call = actions.getByRole("button", { name: "Log call", exact: true });
+  const email = actions.getByRole("button", { name: "Email", exact: true });
+  const followUp = actions.getByRole("button", { name: "Schedule follow-up", exact: true });
+  const timeline = async () => {
+    const response = await request.get(`${apiUrl}/crm/timeline/lead/${website.id}`, { headers });
+    expect(response.ok()).toBe(true);
+    return ((await response.json()) as { items: { subject: string }[] }).items;
+  };
+  const mailboxRoute = "**/crm/mailboxes/accessible";
+  const reviewRoute = "**/crm/mailboxes/board-mailbox/review";
+  const stamp = new Date().toISOString();
+  await page.route(mailboxRoute, (route) =>
+    route.fulfill({
+      json: {
+        hasMore: false,
+        items: [
+          {
+            id: "board-mailbox",
+            tenantId: testData.tenant.id,
+            workspaceId: headers["X-Workspace-Id"],
+            integrationConnectionId: "board-connection",
+            providerKind: "resend",
+            address: "desk@example.test",
+            createdAt: stamp,
+            updatedAt: stamp,
+            canRead: false,
+            canSend: true,
+          },
+        ],
+      },
+    })
+  );
+  await page.route(reviewRoute, (route) =>
+    route.fulfill({
+      json: {
+        id: "1".repeat(64),
+        state: "PREPARED",
+        version: 1,
+        providerKind: "resend",
+        createdAt: stamp,
+        expiresAt: stamp,
+        firstAttemptAt: null,
+        acceptedAt: null,
+        attempts: 0,
+        messageId: null,
+        canRetry: true,
+      },
+    })
+  );
+  await email.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("Website inquiry");
+  await expect(page.locator("#mail-to")).toHaveValue("customer@example.test");
+  await page.locator("#mail-subject").fill("Website inquiry follow-up");
+  await page.locator("#mail-body").fill("Checking in on the website inquiry.");
+  const emailReview = page.waitForRequest((request) =>
+    request.url().endsWith("/board-mailbox/review")
+  );
+  await page.getByRole("button", { name: "Review email", exact: true }).click();
+  expect((await emailReview).postDataJSON()).toMatchObject({
+    target: { type: "lead", id: website.id },
+    to: ["customer@example.test"],
+  });
+  await expect(page.getByRole("dialog", { name: "Review email", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Review email", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.unroute(mailboxRoute);
+  await page.unroute(reviewRoute);
+  await expect(email).toBeFocused();
+  await call.click();
+  await page.getByRole("textbox", { name: "Call notes" }).fill("Discarded note");
+  await page.keyboard.press("Escape");
+  await expect(call).toBeFocused();
+  expect(await timeline()).toHaveLength(0);
+
+  await call.click();
+  let dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("textbox", { name: "Call notes" })
+    .fill("Asked about the pricing timeline.");
+  await page.screenshot({
+    path: testInfo.outputPath("lead-card-log-call.png"),
+    animations: "disabled",
+  });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("Activity created successfully");
+  await page.keyboard.press("Escape");
+  await expect(call).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await followUp.click();
+  dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Due date and time").fill("2099-01-02T10:00");
+  await page.screenshot({
+    path: testInfo.outputPath("lead-card-follow-up-phone.png"),
+    animations: "disabled",
+  });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("Activity created successfully");
+  await page.keyboard.press("Escape");
+  await expect(followUp).toBeFocused();
+  expect((await timeline()).map(({ subject }) => subject).sort()).toEqual([
+    "Log call",
+    "Schedule follow-up",
+  ]);
+  await expect(actions).toContainText("2099");
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   const showClosed = page.getByRole("checkbox", { name: "Show closed leads" });
   await showClosed.click();
   await expect(showClosed).toBeChecked();

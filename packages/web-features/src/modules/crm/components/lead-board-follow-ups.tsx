@@ -48,6 +48,7 @@ type Props = {
   canMove: boolean;
   onMove: (move: LeadMove) => void;
   search: string;
+  renderActions?: (lead: LeadDto) => React.ReactNode;
 };
 
 export function LeadBoardFollowUps({
@@ -59,6 +60,7 @@ export function LeadBoardFollowUps({
   ownerNames,
   params,
   updateFilters,
+  renderActions,
   ...board
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -198,54 +200,57 @@ export function LeadBoardFollowUps({
           const state = followUpState(dueAt, now);
           const person = [lead.firstName, lead.lastName].filter(Boolean).join(" ");
           return (
-            <dl className="space-y-1 break-words text-xs text-muted-foreground">
-              {person && (lead.title || lead.companyName) && (
+            <>
+              <dl className="space-y-1 break-words text-xs text-muted-foreground">
+                {person && (lead.title || lead.companyName) && (
+                  <div>
+                    <dt className="sr-only">{copy("person")}</dt>
+                    <dd>{person}</dd>
+                  </div>
+                )}
                 <div>
-                  <dt className="sr-only">{copy("person")}</dt>
-                  <dd>{person}</dd>
+                  <dt className="inline font-medium">{copy("owner")} </dt>
+                  <dd className="inline">
+                    {lead.ownerUserId ? ownerLabel(lead.ownerUserId) : copy("unassigned")}
+                  </dd>
                 </div>
-              )}
-              <div>
-                <dt className="inline font-medium">{copy("owner")} </dt>
-                <dd className="inline">
-                  {lead.ownerUserId ? ownerLabel(lead.ownerUserId) : copy("unassigned")}
-                </dd>
-              </div>
-              <div>
-                <dt className="inline font-medium">{copy("source")} </dt>
-                <dd className="inline">{sourceLabel(lead.source)}</dd>
-              </div>
-              <div>
-                <dt className="inline font-medium">{copy("lastContact")} </dt>
-                <dd className="inline">{date(contact?.at)}</dd>
-              </div>
-              <div>
-                <dt className="inline font-medium">{copy("lastReply")} </dt>
-                <dd className="inline">{date(reply)}</dd>
-              </div>
-              <div>
-                <dt className="inline font-medium">{copy("followUp")} </dt>
-                <dd
-                  className={
-                    state === "overdue"
-                      ? "inline font-semibold text-danger"
-                      : state === "today"
-                        ? "inline font-semibold text-warning"
-                        : "inline"
-                  }
-                >
-                  {signals?.canReadFollowUps ? copy(state) : copy("unavailable")}
-                  {dueAt && " · " + date(dueAt)}
-                </dd>
-              </div>
-              <div>
-                <dd>
-                  {awaitingReply(lead)
-                    ? copy("waiting")
-                    : (!reply || (contact && reply < contact.at)) && copy("replyUnknown")}
-                </dd>
-              </div>
-            </dl>
+                <div>
+                  <dt className="inline font-medium">{copy("source")} </dt>
+                  <dd className="inline">{sourceLabel(lead.source)}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">{copy("lastContact")} </dt>
+                  <dd className="inline">{date(contact?.at)}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">{copy("lastReply")} </dt>
+                  <dd className="inline">{date(reply)}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">{copy("followUp")} </dt>
+                  <dd
+                    className={
+                      state === "overdue"
+                        ? "inline font-semibold text-danger"
+                        : state === "today"
+                          ? "inline font-semibold text-warning"
+                          : "inline"
+                    }
+                  >
+                    {signals?.canReadFollowUps ? copy(state) : copy("unavailable")}
+                    {dueAt && " · " + date(dueAt)}
+                  </dd>
+                </div>
+                <div>
+                  <dd>
+                    {awaitingReply(lead)
+                      ? copy("waiting")
+                      : (!reply || (contact && reply < contact.at)) && copy("replyUnknown")}
+                  </dd>
+                </div>
+              </dl>
+              {renderActions?.(lead)}
+            </>
           );
         }}
       />

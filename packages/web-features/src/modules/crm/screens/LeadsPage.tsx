@@ -17,6 +17,8 @@ import { activeLeadStatuses, type LeadMove } from "../components/lead-board";
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useCrmIdentityContext } from "../hooks/use-crm-identities";
 
+import { LeadBoardEmail } from "../components/lead-board-email";
+import { CrmOutreachFollowUp } from "../components/crm-outreach-follow-up";
 import { LeadBoardFollowUps } from "../components/lead-board-follow-ups";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
 
@@ -53,6 +55,16 @@ export default function LeadsPage() {
 
   const activityRead = hasPermission(permissions.data?.permissions, "crm.activities.read");
   const mailRead = hasPermission(permissions.data?.permissions, "crm.mail.read");
+  const grants = permissions.data?.permissions;
+  const canLogActivity = ["crm.deals.read", "crm.activities.manage"].every((permission) =>
+    hasPermission(grants, permission)
+  );
+  const canReadParty = hasPermission(grants, "party.customers.read");
+  const canEmail =
+    canLogActivity && activityRead && canReadParty && hasPermission(grants, "crm.mail.send");
+  const [email, setEmail] = useState<{ lead: LeadDto; scope: string }>();
+  const scope = JSON.stringify(key());
+  const emailLead = canEmail && email?.scope === scope ? email.lead : undefined;
   const signals = useQuery({
     queryKey: key("lead-board-signals", mailRead),
     queryFn: () => crmApi.getLeadBoardSignals(),
@@ -121,7 +133,7 @@ export default function LeadsPage() {
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-leads-page">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1 text-foreground" data-testid="crm-leads-header">
+        <h1 className="text-h1 text-foreground" data-testid="crm-leads-header" tabIndex={-1}>
           {uiCopy("leads")}
         </h1>
         <div className="flex flex-wrap items-center gap-3">
@@ -191,6 +203,9 @@ export default function LeadsPage() {
           {t("ui.crm-lead-board.showClosed")}
         </label>
       )}
+      {view === "board" && emailLead && (
+        <LeadBoardEmail lead={emailLead} onClose={() => setEmail(undefined)} />
+      )}
       {move.isError && (
         <ImportError
           error={move.error}
@@ -251,6 +266,32 @@ export default function LeadsPage() {
           updateFilters={updateFilters}
           leads={leadList}
           showClosed={showClosed}
+          renderActions={(lead) =>
+            canLogActivity && lead.status !== "CONVERTED" && lead.status !== "DISQUALIFIED" ? (
+              <div id={`crm-lead-actions-${lead.id}`} className="flex flex-wrap gap-2">
+                {canEmail && (lead.email || lead.personId) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    data-lead-email
+                    onClick={() => setEmail({ lead, scope })}
+                  >
+                    {t("ui.crm-lead-board.emailAction")}
+                  </Button>
+                )}
+                <CrmOutreachFollowUp
+                  call
+                  target={{ type: "lead", id: lead.id }}
+                  personId={canReadParty ? lead.personId : null}
+                />
+                <CrmOutreachFollowUp
+                  target={{ type: "lead", id: lead.id }}
+                  personId={canReadParty ? lead.personId : null}
+                />
+              </div>
+            ) : null
+          }
           canMove={canManage && !move.isPending}
           onMove={move.mutate}
           search={location.search}
