@@ -1,5 +1,5 @@
 import { CrmNoReplyReminderService } from "./application/services/crm-no-reply-reminder.service";
-import { LeadLinksService } from "./application/services/lead-links.service";
+import { LeadEditingService } from "./application/services/lead-editing.service";
 import { CHANNEL_REGISTRY_QUERY } from "./application/ports/channel-registry-query.port";
 import { PrismaChannelRegistryQuery } from "./infrastructure/prisma/prisma-channel-registry-query.adapter";
 import { CRM_ACTIVITY_COMMAND_PROVIDERS } from "./crm-activity-command.providers";
@@ -220,7 +220,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   {
     provide: CreateLeadUseCase,
     useFactory: (
-      links: LeadLinksService,
+      editing: LeadEditingService,
       leadRepo: PrismaLeadRepoAdapter,
       clock: ClockPort,
       idGen: IdGeneratorPort,
@@ -228,7 +228,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       outbox: OutboxPort
     ) =>
       new CreateLeadUseCase({
-        links,
+        editing,
         leadRepo,
         clock,
         idGenerator: idGen,
@@ -237,7 +237,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
         outbox,
       }),
     inject: [
-      LeadLinksService,
+      LeadEditingService,
       LEAD_REPO_PORT,
       CLOCK_PORT_TOKEN,
       ID_GENERATOR_TOKEN,
@@ -282,7 +282,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       CrmNoReplyReminderService,
     ],
   },
-  LeadLinksService,
+  LeadEditingService,
   ListLeadsUseCase,
   GetLeadUseCase,
   {

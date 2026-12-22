@@ -65,15 +65,15 @@ the pnpm version pinned in the repository. Sign in with an npm account
 authorized to publish `corely-cli`. Complete npm's browser authentication and
 2FA prompts when requested.
 
-From the monorepo root, build and pack the CLI. Replace `0.1.0` in the
-commands below with the version in `apps/cli/package.json` for later releases.
+From the monorepo root, build and pack the version in `apps/cli/package.json`.
 
 ```sh
 pnpm --filter 'corely-cli...' install --frozen-lockfile
 pnpm --filter @corely/contracts build
 pnpm --filter corely-cli build
 pnpm --filter corely-cli pack --pack-destination "$PWD"
-npm publish ./corely-cli-0.1.0.tgz --dry-run
+cli_version=$(node -p "require('./apps/cli/package.json').version")
+npm publish "./corely-cli-${cli_version}.tgz" --dry-run
 ```
 
 Inspect the dry-run listing for the executable under `dist/`, `dist/LICENSE`,
@@ -83,8 +83,8 @@ and run `corely --version` and `corely --help` before publishing.
 ```sh
 npm login --registry https://registry.npmjs.org/
 npm whoami --registry https://registry.npmjs.org/
-npm publish ./corely-cli-0.1.0.tgz
-npm view corely-cli@0.1.0 version dist.integrity --registry https://registry.npmjs.org/
+npm publish "./corely-cli-${cli_version}.tgz"
+npm view "corely-cli@${cli_version}" version dist.integrity --registry https://registry.npmjs.org/
 ```
 
 Verify installation by name in a clean environment. Record the source commit,
@@ -138,8 +138,8 @@ for permissions, supported matching strategies, and retention.
 
 ## CRM records
 
-Every user-facing CRM API route has a CLI action, so you can list, read, create, update, and
-act on accounts, people and companies (`identities`), leads, deals, pipelines, saved deal views,
+The CLI supports commands for accounts, people and companies (`identities`), leads, deals,
+pipelines, saved deal views,
 activities, notes, meetings (`calendar`), communications, mailboxes, sequences, custom fields,
 exports, favorites, search, reports, and CRM AI tools. Run `corely crm --help` for the full list.
 Contact filters, segments, suppressions, and batch email have [dedicated
@@ -170,7 +170,7 @@ API's reason.
 Some actions are deduplicated by the API: creating deals, activities, and people or companies,
 moving a deal's stage, and every action whose body takes an `idempotencyKey` (meetings, custom
 fields, exports, merges, notes, favorites, pipelines, saved views, board edits, import
-resume or cancel, and mailbox review, send, share, and policy changes). For these, the CLI sends the `X-Idempotency-Key` header and fills in the
+resume or cancel, lead field and link changes, and mailbox review, send, share, and policy changes). For these, the CLI sends the `X-Idempotency-Key` header and fills in the
 body's `idempotencyKey` where required. It uses `--idempotency-key`, otherwise the `idempotencyKey` in
 `--data`, otherwise a generated key that it prints to stderr before sending. Rerun with the same
 key and request body if the response is lost. Keys can contain 1–128 letters, digits, or
@@ -197,6 +197,48 @@ The API accepts CLI sessions only on CRM controllers that opt in with `CliSessio
 `app.corely.one` ingress forwards `/sso/cli/crm/*` paths made of plain segments to the API's
 `/crm/*` routes. It forwards no cookies and no browser origin. Webhooks and internal sequence
 runners are not available to the CLI.
+
+### Edit a lead and add a timeline note
+
+These commands require Corely CLI 0.2.0 or later and an instance running the
+lead editing API. Run `corely --version` to check your install and
+`corely crm leads --help` to see lead and timeline actions.
+
+Fetch the lead first. Use its `linkVersion` for an edit and read it again before
+the next edit. Replace the sample versions, status, title, and IDs below with the
+values from your workspace.
+
+```sh
+corely crm leads get <lead-id> --workspace demo-crm --json
+corely crm leads update <lead-id> --workspace demo-crm \
+  --data '{"linkVersion":0,"fields":{"firstName":"Avery","email":"avery@example.test","companyName":"Acme"}}'
+
+corely crm leads get <lead-id> --workspace demo-crm --json
+corely crm identities list --workspace demo-crm --query kind=ORGANIZATION --query q=Acme
+corely crm leads update-links <lead-id> --workspace demo-crm \
+  --data '{"linkVersion":1,"title":"Current inquiry title","companyId":"<company-id>"}'
+corely crm leads update-status <lead-id> --workspace demo-crm \
+  --data '{"expectedStatus":"NEW","status":"QUALIFIED"}'
+
+corely crm activities create --workspace demo-crm \
+  --data '{"type":"NOTE","leadId":"<lead-id>","subject":"Enrichment","body":"Verified the company name."}'
+corely crm leads get <lead-id> --workspace demo-crm --json
+corely crm timeline get lead <lead-id> --workspace demo-crm --query filter=NOTE --json
+```
+
+`leads update` accepts `title`, `firstName`, `lastName`, `email`, `phone`, and
+`companyName` in `fields`. Omit a field to keep its value or send `null` to clear it.
+`companyName` is free text. Use `update-links` to attach an existing company or person.
+Copy the current `title` into that request, using `null` if the lead has no title. Omit
+`personId` or `companyId` to keep that link, or pass `null` to unlink it.
+
+Field and link edits apply to open leads. Both use a UUID retry key, which the
+CLI generates if you omit it. If a request conflicts, fetch the lead, review the
+current fields, links and status, and use a fresh key for the revised edit.
+Lead edits and status changes need `crm.deals.manage`. Linking also needs
+`party.customers.read`. Adding a timeline note needs `crm.activities.manage`
+and `crm.deals.read`. Reading the timeline needs `crm.activities.read` and
+`crm.deals.read`.
 
 ### Email a customer
 
