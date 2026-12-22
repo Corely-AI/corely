@@ -61,6 +61,31 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
       throw new ConflictError("Lead changed. Reload before saving.");
     }
   }
+  async changeStatus(
+    tenantId: string,
+    id: string,
+    expected: LeadStatus,
+    status: LeadStatus,
+    at: Date,
+    tx: TransactionContext,
+    reason: "manual" | "outreach_accepted" | "human_reply"
+  ) {
+    const { count } = await getPrismaClient(this.prisma, tx).lead.updateMany({
+      where: {
+        tenantId,
+        id,
+        status: expected,
+        ...(reason === "outreach_accepted" ? { firstOutreachAt: null } : {}),
+      },
+      data: {
+        status,
+        ...(reason === "outreach_accepted" ? { firstOutreachAt: at } : {}),
+        updatedAt: at,
+      },
+    });
+    return count === 1;
+  }
+
   async history(tenantId: string, ids: string[]) {
     const id = { in: ids };
     const [leads, deals] = await Promise.all([
@@ -148,10 +173,9 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
     tx?: TransactionContext
   ): Promise<void> {
     await getPrismaClient(this.prisma, tx).lead.updateMany({
-      where: { id, tenantId },
+      where: { id, tenantId, OR: [{ lastRepliedAt: null }, { lastRepliedAt: { lt: repliedAt } }] },
       data: {
         lastRepliedAt: repliedAt,
-        updatedAt: repliedAt,
       },
     });
   }

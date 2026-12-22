@@ -1,16 +1,19 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { ForbiddenError, type UseCaseContext } from "@corely/kernel";
+import { NotFoundError, ForbiddenError, type UseCaseContext } from "@corely/kernel";
 import { ListCrmMailboxesSchema, ListCrmMailboxMessagesSchema } from "@corely/contracts";
-import { CrmJobAccessService } from "../../../crm";
+import { CrmJobAccessService, CrmMailboxOutreachService } from "../../../crm";
 import {
   CRM_MAILBOX_REPOSITORY_PORT,
   type CrmMailboxRepositoryPort,
 } from "../ports/crm-mailbox-repository.port";
+import { CrmMailboxReplyService } from "./crm-mailbox-reply.service";
 import { MailboxPolicyService } from "./mailbox-policy.service";
 @Injectable()
 export class MailboxQueriesService {
   constructor(
     private readonly access: CrmJobAccessService,
+    private readonly outreach: CrmMailboxOutreachService,
+    private readonly replies: CrmMailboxReplyService,
     private readonly policies: MailboxPolicyService,
     @Inject(CRM_MAILBOX_REPOSITORY_PORT) private readonly mailboxes: CrmMailboxRepositoryPort
   ) {}
@@ -49,6 +52,26 @@ export class MailboxQueriesService {
     }
     return ListCrmMailboxesSchema.parse({ items: visible, hasMore: manage && rows.length > 100 });
   }
+  async outreachMessage(ctx: UseCaseContext, activityId: string) {
+    const { mailboxId, messageId } = await this.outreach.messageReference(ctx, activityId);
+    const policy = await this.policies.assert(ctx, mailboxId, "read");
+    const message = await this.mailboxes.findMessageById(
+      ctx.tenantId,
+      ctx.workspaceId,
+      mailboxId,
+      messageId
+    );
+    if (!message) {
+      throw new NotFoundError("Outreach email not found");
+    }
+    const replySubject = await this.replies.subject(ctx, message);
+    const fresh = await this.policies.assert(ctx, mailboxId, "read");
+    if (fresh.version !== policy.version) {
+      throw new ForbiddenError("Mailbox access changed");
+    }
+    return { ...message, bcc: [], replySubject };
+  }
+
   async messages(ctx: UseCaseContext, mailboxId: string) {
     const policy = await this.policies.assert(ctx, mailboxId, "read");
     const rows = await this.mailboxes.listMessages(ctx.tenantId, ctx.workspaceId, mailboxId);

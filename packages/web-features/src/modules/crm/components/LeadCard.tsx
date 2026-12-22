@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CrmFieldsDialog } from "./crm-fields-dialog";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { type LeadDto } from "@corely/contracts";
@@ -16,6 +17,7 @@ const statusColors: Record<string, string> = {
 };
 
 export function LeadCard({ lead, onClick }: LeadCardProps) {
+  const { t } = useTranslation();
   const uiCopy = useUiCopy("ui.crm-leadcard");
   const statusColor = statusColors[lead.status] || "bg-muted text-foreground";
 
@@ -41,7 +43,7 @@ export function LeadCard({ lead, onClick }: LeadCardProps) {
             )}
           </div>
           <span className={`px-2 py-1 rounded-full text-xs font-medium uppercase ${statusColor}`}>
-            {lead.status}
+            {t("crm.outreach.status." + lead.status)}
           </span>
         </div>
 

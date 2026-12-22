@@ -37,6 +37,12 @@ export class CreateCommunicationDraftUseCase extends BaseUseCase<
   }
 
   protected validate(input: CreateCommunicationDraftInput): CreateCommunicationDraftInput {
+    if (
+      input.providerKey?.startsWith("crm-mail-") ||
+      Object.keys(input.metadata ?? {}).some((key) => key.startsWith("crmOutreach"))
+    ) {
+      throw new ValidationError("Use the mailbox send command");
+    }
     if (!input.channelKey) {
       throw new ValidationError("channelKey is required");
     }

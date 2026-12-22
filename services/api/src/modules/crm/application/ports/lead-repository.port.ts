@@ -1,4 +1,4 @@
-import type { CrmSalesHistory } from "@corely/contracts";
+import type { CrmSalesHistory, LeadStatus } from "@corely/contracts";
 import type { LeadAggregate } from "../../domain/lead.aggregate";
 import type { TransactionContext } from "@corely/kernel";
 
@@ -20,6 +20,15 @@ export interface LeadRepoPort {
     repliedAt: Date,
     tx?: TransactionContext
   ): Promise<void>;
+  changeStatus(
+    tenantId: string,
+    id: string,
+    expected: LeadStatus,
+    status: LeadStatus,
+    at: Date,
+    tx: TransactionContext,
+    reason: "manual" | "outreach_accepted" | "human_reply"
+  ): Promise<boolean>;
   list(tenantId: string, filters?: ListLeadsFilters): Promise<LeadAggregate[]>;
   listPage(
     tenantId: string,

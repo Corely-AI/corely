@@ -62,6 +62,7 @@ export interface PartyQueryPort {
     roles: readonly PartyRoleType[],
     tx?: TransactionContext
   ): Promise<boolean>;
+  findPeopleByEmail(tenantId: string, email: string, tx?: TransactionContext): Promise<string[]>;
   hasMatchingEmail(tenantId: string, email: string, tx?: TransactionContext): Promise<boolean>;
   getSalesIdentity(
     tenantId: string,

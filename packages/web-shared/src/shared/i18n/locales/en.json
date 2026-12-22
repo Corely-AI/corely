@@ -3420,6 +3420,42 @@
     }
   },
   "crm": {
+    "outreach": {
+      "reminderHours": "Remind me after (hours)",
+      "reminderHelp": "Optional. Receive an in-app reminder if this lead has not replied.",
+      "reminderReview_one": "Notify me after {{count}} hour without a reply.",
+      "reminderReview_other": "Notify me after {{count}} hours without a reply.",
+      "sentBy": "Sent by {{name}}",
+      "reply": "Reply",
+      "replyUnavailable": "This reply is unavailable. Check your access to the original mailbox.",
+      "followUp": "Schedule follow-up",
+      "followUpHelp": "Set a due date for a CRM follow-up task.",
+      "dueAt": "Due date and time",
+      "leadStatus": "Lead status",
+      "status": {
+        "NEW": "New",
+        "CONTACTED": "Contacted",
+        "CONNECTED": "Connected",
+        "QUALIFIED": "Qualified",
+        "DISQUALIFIED": "Disqualified",
+        "CONVERTED": "Converted"
+      },
+      "recipientContact": "Recipient contact",
+      "recordHelp": "Sending from a CRM record records the outreach on its timeline.",
+      "email": "Outbound email",
+      "accepted": "Accepted by provider",
+      "private": "Email details are restricted by mailbox access.",
+      "from": "From",
+      "view": "View email",
+      "preview": "Email preview",
+      "noPreview": "A preview is unavailable.",
+      "inbound": "Email reply",
+      "delivered": "Delivered",
+      "failed": "Delivery failed",
+      "logged": "Received",
+      "syncReplies": "Reply tracking uses mailbox sync.",
+      "resendInbound": "This Resend mailbox sends email. Reply tracking requires a receiving integration."
+    },
     "audience": {
       "filters": "Contact filters",
       "tags": "Tags",

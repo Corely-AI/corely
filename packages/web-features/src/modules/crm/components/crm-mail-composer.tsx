@@ -16,28 +16,49 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@corely/ui";
-import type { CrmMailDeliveryReceipt } from "@corely/contracts";
+import { CrmRecordPicker } from "./crm-record-picker";
+import {
+  CrmNoReplyReminderHoursSchema,
+  type CrmMailRecordTarget,
+  type CrmMailDeliveryReceipt,
+} from "@corely/contracts";
 import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
 import { useCrmScopeSignal } from "../hooks/use-crm-favorites";
 import { ImportError } from "./crm-import-ui";
 export function CrmMailComposer({
   mailboxId,
+  target,
+  recipient,
+  replyActivityId,
+  replySubject,
   onRecorded,
 }: {
   mailboxId: string;
+  target?: CrmMailRecordTarget;
+  recipient?: string;
+  replyActivityId?: string;
+  replySubject?: string;
   onRecorded: () => void;
 }) {
   const { t } = useTranslation(),
     signal = useCrmScopeSignal();
-  const [to, setTo] = useState(""),
-    [subject, setSubject] = useState(""),
+  const [to, setTo] = useState(recipient ?? ""),
+    [subject, setSubject] = useState(replySubject ?? ""),
     [text, setText] = useState("");
+  const [reminderHours, setReminderHours] = useState("");
+  const [recipientParty, setRecipientParty] = useState<CrmMailRecordTarget>();
   const [nonce, setNonce] = useState(() => crypto.randomUUID());
   const [receipt, setReceipt] = useState<CrmMailDeliveryReceipt>(),
     [open, setOpen] = useState(false),
     [restart, setRestart] = useState(false);
   const input = () => ({
     mailboxId,
+    target,
+    replyActivityId,
+    recipientPartyId: recipientParty?.id,
+    noReplyReminderHours: reminderHours
+      ? CrmNoReplyReminderHoursSchema.parse(Number(reminderHours))
+      : undefined,
     to: to.split(/[\s,;]+/).filter(Boolean),
     subject: subject.trim(),
     text,
@@ -72,8 +93,10 @@ export function CrmMailComposer({
     setNonce(crypto.randomUUID());
     setOpen(false);
     setRestart(false);
-    setTo("");
-    setSubject("");
+    setTo(recipient ?? "");
+    setRecipientParty(undefined);
+    setReminderHours("");
+    setSubject(replySubject ?? "");
     setText("");
     review.reset();
     send.reset();
@@ -82,7 +105,7 @@ export function CrmMailComposer({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("crm.mail.compose")}</CardTitle>
+        <CardTitle>{t(replyActivityId ? "crm.outreach.reply" : "crm.mail.compose")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">{t("crm.mail.draftHelp")}</p>
@@ -101,6 +124,7 @@ export function CrmMailComposer({
               multiple
               required
               value={to}
+              readOnly={!!replyActivityId}
               onChange={(event) => setTo(event.target.value)}
               disabled={!!receipt || busy}
             />
@@ -112,6 +136,7 @@ export function CrmMailComposer({
               required
               maxLength={300}
               value={subject}
+              readOnly={!!replyActivityId}
               onChange={(event) => setSubject(event.target.value)}
               disabled={!!receipt || busy}
             />
@@ -128,6 +153,38 @@ export function CrmMailComposer({
               disabled={!!receipt || busy}
             />
           </div>
+          {target && target.type !== "party" && (
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">{t("crm.outreach.recipientContact")}</legend>
+              <CrmRecordPicker
+                peopleOnly
+                value={recipientParty}
+                onChange={setRecipientParty}
+                onClear={() => setRecipientParty(undefined)}
+                disabled={!!receipt || busy}
+              />
+            </fieldset>
+          )}
+          {target?.type === "lead" && (
+            <div className="space-y-2">
+              <Label htmlFor="mail-reminder-hours">{t("crm.outreach.reminderHours")}</Label>
+              <Input
+                id="mail-reminder-hours"
+                type="number"
+                min={CrmNoReplyReminderHoursSchema.minValue ?? 1}
+                max={CrmNoReplyReminderHoursSchema.maxValue ?? 720}
+                step={1}
+                inputMode="numeric"
+                value={reminderHours}
+                onChange={(event) => setReminderHours(event.target.value)}
+                disabled={!!receipt || busy}
+                aria-describedby="mail-reminder-help"
+              />
+              <p id="mail-reminder-help" className="text-sm text-muted-foreground">
+                {t("crm.outreach.reminderHelp")}
+              </p>
+            </div>
+          )}
           {review.isError && <ImportError error={review.error} />}
           <div className="flex flex-wrap gap-2">
             {!receipt ? (
@@ -178,6 +235,12 @@ export function CrmMailComposer({
                 <dt className="text-muted-foreground">{t("crm.mail.body")}</dt>
                 <dd className="whitespace-pre-wrap">{text}</dd>
               </div>
+              {reminderHours && (
+                <div>
+                  <dt className="text-muted-foreground">{t("crm.outreach.reminderHours")}</dt>
+                  <dd>{t("crm.outreach.reminderReview", { count: Number(reminderHours) })}</dd>
+                </div>
+              )}
             </dl>
             {receipt && (
               <div role="status" className="rounded-lg border bg-muted p-3 space-y-2 text-sm">

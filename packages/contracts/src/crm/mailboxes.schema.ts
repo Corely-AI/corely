@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CrmNoReplyReminderHoursSchema } from "./no-reply-reminder.schema";
 import { CrmMailDeliveryReceiptSchema } from "./mail-delivery.schema";
 import { IntegrationKindSchema } from "../integrations";
 
@@ -47,6 +48,7 @@ export const CrmMailMessageDtoSchema = z.object({
   bcc: z.array(EmailAddressSchema),
   snippet: z.string().nullable().optional(),
   bodyPreview: z.string().nullable().optional(),
+  replySubject: z.string().optional(),
   sentAt: z.string().nullable().optional(),
   receivedAt: z.string().nullable().optional(),
   createdAt: z.string(),
@@ -82,8 +84,19 @@ export const CreateCrmMailboxOutputSchema = z.object({
 });
 export type CreateCrmMailboxOutput = z.infer<typeof CreateCrmMailboxOutputSchema>;
 
+export const CrmMailRecordTargetSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("party"), id: z.string().min(1) }).strict(),
+  z.object({ type: z.literal("lead"), id: z.string().min(1) }).strict(),
+  z.object({ type: z.literal("deal"), id: z.string().min(1) }).strict(),
+]);
+export type CrmMailRecordTarget = z.infer<typeof CrmMailRecordTargetSchema>;
+
 export const SendCrmMailboxMessageInputSchema = z.object({
   mailboxId: z.string(),
+  target: CrmMailRecordTargetSchema.optional(),
+  replyActivityId: z.string().min(1).optional(),
+  noReplyReminderHours: CrmNoReplyReminderHoursSchema.optional(),
+  recipientPartyId: z.string().min(1).optional(),
   to: z.array(z.string().email()).min(1).max(50),
   cc: z.array(z.string().email()).max(50).optional(),
   bcc: z.array(z.string().email()).max(50).optional(),
@@ -108,11 +121,7 @@ export type SendCrmMailboxMessageOutput = z.infer<typeof SendCrmMailboxMessageOu
 
 export const ShareCrmMailMessageSchema = z
   .object({
-    target: z.discriminatedUnion("type", [
-      z.object({ type: z.literal("party"), id: z.string().min(1) }).strict(),
-      z.object({ type: z.literal("lead"), id: z.string().min(1) }).strict(),
-      z.object({ type: z.literal("deal"), id: z.string().min(1) }).strict(),
-    ]),
+    target: CrmMailRecordTargetSchema,
     confirmed: z.literal(true),
     idempotencyKey: z.string().min(1).max(200),
   })

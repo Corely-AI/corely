@@ -4,7 +4,7 @@ import type { ImportTestContext } from "../../crm/__tests__/crm-import-test-cont
 export async function createMailboxFixture(
   t: ImportTestContext,
   label: string,
-  kind: "resend" | "google_gmail" = "resend"
+  kind: "resend" | "google_gmail" | "microsoft_graph_mail" = "resend"
 ) {
   const owner = await t.org(label);
   const connection = (

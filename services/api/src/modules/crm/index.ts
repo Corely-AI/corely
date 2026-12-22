@@ -6,3 +6,9 @@ export { CrmReviewedFollowUpService } from "./application/services/crm-reviewed-
 export { CrmSharedCommunicationService } from "./application/services/crm-shared-communication.service";
 export { CrmJobAccessService } from "./application/services/crm-job-access.service";
 export { CrmAudienceService } from "./application/services/crm-audience.service";
+export { CrmMailboxOutreachService } from "./application/services/crm-mailbox-outreach.service";
+export { CrmNoReplyReminderService } from "./application/services/crm-no-reply-reminder.service";
+export type {
+  CrmNoReplyReminder,
+  CrmNoReplyMailboxRefresh,
+} from "./application/ports/crm-no-reply-reminder.port";

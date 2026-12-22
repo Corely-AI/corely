@@ -1,3 +1,6 @@
+import { CrmMailboxReplyService } from "./application/services/crm-mailbox-reply.service";
+import { ResendOutreachRepliesService } from "./application/services/resend-outreach-replies.service";
+import { OutreachDeliveryEventsService } from "./application/services/outreach-delivery-events.service";
 import { MailboxSharingService } from "./application/services/mailbox-sharing.service";
 import { MailboxQueriesService } from "./application/services/mailbox-queries.service";
 import { Module } from "@nestjs/common";
@@ -44,6 +47,9 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
   ],
   controllers: [CrmMailboxesController, CrmMailBatchesController, CrmMailPublicController],
   providers: [
+    OutreachDeliveryEventsService,
+    ResendOutreachRepliesService,
+    CrmMailboxReplyService,
     MailboxPolicyService,
     MailboxQueriesService,
     MailboxSharingService,
@@ -84,6 +90,6 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
       inject: [CreateCrmMailboxUseCase, SendCrmMailboxMessageUseCase, SyncCrmMailboxUseCase],
     },
   ],
-  exports: [CrmMailApplication, MailBatchService],
+  exports: [CrmMailApplication, MailBatchService, SyncCrmMailboxUseCase],
 })
 export class CrmMailModule {}

@@ -228,7 +228,10 @@ export const DealDetailMainContent: React.FC<DealDetailMainContentProps> = ({
                               {t("common.retry")}
                             </Button>
                           )}
-                          <TimelineView items={timelineItems} />
+                          <TimelineView
+                            target={{ type: "deal", id: deal.id }}
+                            items={timelineItems}
+                          />
                           {timelineHasMore && (
                             <Button
                               variant="outline"

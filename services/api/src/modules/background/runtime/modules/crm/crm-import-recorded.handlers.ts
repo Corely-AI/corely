@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { CrmImportDestinationSchema, CrmImportCountsSchema } from "@corely/contracts";
+import {
+  CrmImportDestinationSchema,
+  CrmImportCountsSchema,
+  LeadStatusSchema,
+} from "@corely/contracts";
 import type { EventHandler, OutboxEvent } from "../outbox/event-handler.interface";
 const schemas = {
   "crm.import.row.applied": z.object({
@@ -21,6 +25,16 @@ const schemas = {
     counts: CrmImportCountsSchema,
   }),
   "crm.lead.created": z.object({ leadId: z.string().min(1) }),
+  "crm.lead.status.changed": z.object({
+    leadId: z.string().min(1),
+    workspaceId: z.string().min(1).optional(),
+    actorUserId: z.string().min(1).nullable(),
+    from: LeadStatusSchema,
+    to: LeadStatusSchema,
+    reason: z.enum(["manual", "outreach_accepted", "human_reply"]),
+    changedAt: z.string().datetime(),
+    sourceMessageId: z.string().min(1).nullable(),
+  }),
   "party.company.changed": z.object({
     personId: z.string().min(1),
     companyId: z.string().min(1).nullable(),
@@ -37,7 +51,7 @@ class RecordedImportFact implements EventHandler {
       event.eventType !== this.eventType ||
       !schemas[this.eventType].safeParse(event.payload).success
     ) {
-      throw new InvalidImportFact("Invalid CRM import lifecycle fact");
+      throw new InvalidImportFact("Invalid CRM recorded fact");
     }
     // Acknowledge recorded facts without external messages. Workflow consumers require explicit registration.
   }

@@ -58,6 +58,7 @@ export class ListActivitiesUseCase extends BaseUseCase<ListActivitiesInput, List
     await this.links.assertValid(ctx.tenantId, input);
     const filters = {
       recordAccess,
+      workspaceId: ctx.workspaceId,
       leadId: input.leadId,
       partyId: input.partyId,
       partyIds: input.partyId ? await this.links.groupIds(ctx.tenantId, input.partyId) : undefined,

@@ -55,6 +55,11 @@ export interface NormalizedEmailAddress {
 export interface NormalizedEmailMessage {
   externalId: string;
   threadId?: string | null;
+  replyKind?: "human" | "automated";
+  replyToExternalId?: string;
+  deliveryFailure?: { originalExternalId: string; recipients: string[] };
+  internetMessageId?: string;
+  replyAddresses?: string[];
   from?: NormalizedEmailAddress | null;
   to: NormalizedEmailAddress[];
   cc: NormalizedEmailAddress[];
@@ -69,4 +74,5 @@ export interface NormalizedEmailMessage {
 export interface EmailSyncResult {
   messages: NormalizedEmailMessage[];
   cursor?: string | null;
+  hasMore?: boolean;
 }

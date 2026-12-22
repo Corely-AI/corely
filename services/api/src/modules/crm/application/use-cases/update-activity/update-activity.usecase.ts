@@ -42,10 +42,21 @@ export class UpdateActivityUseCase extends BaseUseCase<UpdateActivityInput, Upda
     ctx: UseCaseContext
   ): Promise<Result<UpdateActivityOutput, UseCaseError>> {
     const activity = await this.activityRepo.findById(ctx.tenantId, input.activityId);
-    if (!activity) {
+    if (
+      !activity ||
+      (activity.metadata?.crmOutreachWorkspaceId &&
+        activity.metadata.crmOutreachWorkspaceId !== ctx.workspaceId)
+    ) {
       return err(new NotFoundError(`Activity ${input.activityId} not found`));
     }
 
+    if (
+      activity.metadata?.crmOutreachWorkspaceId ||
+      Object.keys(input.metadata ?? {}).some((key) => key.startsWith("crmOutreach")) ||
+      input.providerKey?.startsWith("crm-mail-")
+    ) {
+      throw new ValidationError("Mailbox outreach is managed by the mailbox");
+    }
     if (
       activity.metadata?.crmCalendarManaged === true ||
       (input.metadata && Object.keys(input.metadata).some((key) => key.startsWith("crmCalendar")))

@@ -8,6 +8,8 @@ import {
   MAIL_BATCH_REPOSITORY,
   type MailBatchRepositoryPort,
 } from "../ports/mail-batch-repository.port";
+import { ResendOutreachRepliesService } from "./resend-outreach-replies.service";
+import { OutreachDeliveryEventsService } from "./outreach-delivery-events.service";
 import { UnsubscribeLinkService } from "./unsubscribe-link.service";
 
 const tagValue = z.string().regex(/^[A-Za-z0-9_-]{1,256}$/);
@@ -15,6 +17,7 @@ const ResendEventSchema = z.object({
   type: z.string(),
   data: z.object({
     email_id: z.string().min(1).max(255),
+    message_id: z.string().min(1).max(1000).optional(),
     to: z.array(z.string()).max(100).catch([]),
     bounce: z.object({ type: z.string().optional() }).passthrough().optional().catch(undefined),
     tags: z
@@ -22,6 +25,7 @@ const ResendEventSchema = z.object({
         crm_tenant: tagValue.optional(),
         crm_workspace: tagValue.optional(),
         crm_batch_recipient: tagValue.optional(),
+        crm_outreach: z.literal("true").optional(),
       })
       .passthrough()
       .nullish()
@@ -51,6 +55,8 @@ export class MailAudienceEventsService {
   constructor(
     private readonly audience: CrmAudienceService,
     private readonly links: UnsubscribeLinkService,
+    private readonly delivery: OutreachDeliveryEventsService,
+    private readonly replies: ResendOutreachRepliesService,
     @Inject(MAIL_BATCH_REPOSITORY) private readonly batches: MailBatchRepositoryPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
@@ -91,10 +97,37 @@ export class MailAudienceEventsService {
   /** Handles a signature-verified Resend event. Events for other mail are ignored. */
   async recordResendEvent(verified: unknown): Promise<"recorded" | "ignored"> {
     const parsed = ResendEventSchema.safeParse(verified);
-    if (!parsed.success || !Object.hasOwn(transitions, parsed.data.type)) {
+    if (!parsed.success) {
       return "ignored";
     }
     const { type, data } = parsed.data;
+    if (type === "email.received") {
+      return this.replies.record(data.email_id, data.to);
+    }
+    const result = await this.recordDelivery(type, data);
+    if (
+      data.tags?.crm_outreach &&
+      data.tags.crm_tenant &&
+      data.tags.crm_workspace &&
+      data.message_id &&
+      (type === "email.sent" || type === "email.delivered" || type === "email.bounced")
+    ) {
+      const scope = { tenantId: data.tags.crm_tenant, workspaceId: data.tags.crm_workspace };
+      const pending = await this.uow.withinTransaction((tx) =>
+        this.delivery.bindReply(scope, data.message_id!, data.email_id, tx)
+      );
+      await this.replies.replay(scope, pending);
+    }
+    return result;
+  }
+
+  private async recordDelivery(
+    type: z.infer<typeof ResendEventSchema>["type"],
+    data: z.infer<typeof ResendEventSchema>["data"]
+  ): Promise<"recorded" | "ignored"> {
+    if (!Object.hasOwn(transitions, type)) {
+      return "ignored";
+    }
     const transition = transitions[type];
     const suppression =
       type === "email.complained"
@@ -135,8 +168,24 @@ export class MailAudienceEventsService {
     // tells us which address bounced.
     const tenantId = data.tags?.crm_tenant,
       workspaceId = data.tags?.crm_workspace;
+    const outreach =
+      data.tags?.crm_outreach &&
+      tenantId &&
+      workspaceId &&
+      (type === "email.delivered" || type === "email.bounced");
+    if (outreach) {
+      await this.uow.withinTransaction((tx) =>
+        this.delivery.record(
+          { tenantId, workspaceId },
+          data.email_id,
+          type === "email.delivered" ? "DELIVERED" : "FAILED",
+          this.clock.now(),
+          tx
+        )
+      );
+    }
     if (!suppression || !tenantId || !workspaceId || data.to.length !== 1) {
-      return "ignored";
+      return outreach ? "recorded" : "ignored";
     }
     const email = z.string().email().safeParse(data.to[0].trim());
     if (!email.success) {

@@ -112,7 +112,12 @@ export class GetDealAiRecommendationsUseCase extends BaseUseCase<
       }
     }
 
-    const healthContext = await this.analytics.buildHealthContext(ctx.tenantId, input.dealId, now);
+    const healthContext = await this.analytics.buildHealthContext(
+      ctx.tenantId,
+      input.dealId,
+      now,
+      ctx.workspaceId
+    );
     const pipeline = await this.pipeline.getById(
       ctx.tenantId,
       healthContext.deal.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID

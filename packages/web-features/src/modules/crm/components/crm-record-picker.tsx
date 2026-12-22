@@ -11,11 +11,15 @@ type Target = ShareCrmMailMessage["target"];
 export function CrmRecordPicker({
   value,
   onChange,
+  onClear,
   disabled = false,
+  peopleOnly = false,
 }: {
   value?: Target;
   onChange: (value: Target) => void;
+  onClear?: () => void;
   disabled?: boolean;
+  peopleOnly?: boolean;
 }) {
   const { t } = useTranslation(),
     { key } = useCrmSearchScope(),
@@ -23,8 +27,12 @@ export function CrmRecordPicker({
   const [query, setQuery] = useState(""),
     [title, setTitle] = useState("");
   const results = useQuery({
-    queryKey: key("record-picker", query),
-    queryFn: ({ signal }) => crmSearchApi.search({ q: query.trim(), limit: 20 }, signal),
+    queryKey: key("record-picker", query, peopleOnly),
+    queryFn: ({ signal }) =>
+      crmSearchApi.search(
+        { q: query.trim(), limit: 20, ...(peopleOnly ? { type: "PEOPLE" } : {}) },
+        signal
+      ),
     enabled: query.trim().length >= 2 && !disabled,
     meta: { persist: false },
   });
@@ -55,6 +63,9 @@ export function CrmRecordPicker({
   const targets =
     results.data?.items.flatMap<{ target: Target; title: string }>((hit) => {
       const target = hit.target;
+      if (peopleOnly && target.type !== "PEOPLE") {
+        return [];
+      }
       if (target.type === "PEOPLE" || target.type === "COMPANIES") {
         return [{ target: { type: "party" as const, id: target.id }, title: hit.title }];
       }
@@ -99,6 +110,11 @@ export function CrmRecordPicker({
         disabled={disabled || results.isFetching}
         options={options}
         onChange={(next) => {
+          if (!next && onClear) {
+            setTitle("");
+            onClear();
+            return;
+          }
           const row = targets.find((row) => JSON.stringify(row.target) === next);
           if (row) {
             setTitle(row.title);

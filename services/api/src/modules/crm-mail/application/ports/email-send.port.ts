@@ -22,6 +22,8 @@ export interface EmailSendPort {
       text?: string;
       from?: string;
       replyTo?: string;
+      replyMessageId?: string;
+      replyThreadId?: string;
       idempotencyKey?: string;
       expectedConnectionFingerprint?: string;
       /** Extra message headers, such as List-Unsubscribe. Providers that refuse them drop them. */
@@ -30,7 +32,7 @@ export interface EmailSendPort {
       tags?: Array<{ name: string; value: string }>;
     },
     options?: EmailSendOptions
-  ): Promise<{ providerMessageId?: string }>;
+  ): Promise<{ providerMessageId?: string; providerThreadId?: string }>;
 }
 
 export const CRM_EMAIL_SEND_PORT = "crm-mail/email-send-port";

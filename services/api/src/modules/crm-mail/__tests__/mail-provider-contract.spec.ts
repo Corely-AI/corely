@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResendMailClient } from "@corely/integrations-resend";
+import { GoogleGmailClient } from "@corely/integrations-google-gmail";
 import { MicrosoftGraphMailClient } from "@corely/integrations-microsoft-graph-mail";
 import { IntegrationConnectionResolverService } from "../../integrations/application/services/integration-connection-resolver.service";
 import { IntegrationsEmailProviderService } from "../../integrations/infrastructure/providers/integrations-email-provider.service";
@@ -93,6 +94,51 @@ describe("Mail provider transport contracts", () => {
     ).toEqual({});
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("uses the Gmail thread and RFC reply headers in the approved send", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ id: "sent-reply", threadId: "thread" }), { status: 200 })
+      );
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      new GoogleGmailClient().sendMail({
+        accessToken: "synthetic",
+        subject: "Re: outreach",
+        to: ["customer@example.test"],
+        text: "Synthetic body",
+        threadId: "thread",
+        headers: {
+          "In-Reply-To": "<original@example.test>",
+          References: "<original@example.test>",
+        },
+      })
+    ).resolves.toEqual({ providerMessageId: "sent-reply", providerThreadId: "thread" });
+    const body = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(body.threadId).toBe("thread");
+    expect(Buffer.from(body.raw, "base64url").toString("utf8")).toContain(
+      "In-Reply-To: <original@example.test>"
+    );
+  });
+
+  it("uses the Outlook reply transport with the explicitly approved recipient", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    await new MicrosoftGraphMailClient().sendMail({
+      accessToken: "synthetic",
+      subject: "Re: outreach",
+      to: ["customer@example.test"],
+      text: "Synthetic body",
+      replyToId: "message-id",
+    });
+    expect(fetch.mock.calls[0][0]).toBe(
+      "https://graph.microsoft.com/v1.0/me/messages/message-id/reply"
+    );
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
+      message: { toRecipients: [{ emailAddress: { address: "customer@example.test" } }] },
+    });
+  });
+
   it("keeps configured Resend credentials on the provider origin", async () => {
     const fetch = vi
       .fn()

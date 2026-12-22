@@ -1,5 +1,6 @@
 import {
   ShareCrmMailMessageResultSchema,
+  CrmMailMessageDtoSchema,
   type ShareCrmMailMessage,
   CrmMailboxPolicyViewSchema,
   CrmMailDeliveryReceiptSchema,
@@ -20,6 +21,11 @@ const request = (path: string, method: string, body?: unknown, signal?: AbortSig
   );
 const path = (id: string) => "/" + encodeURIComponent(id);
 export const crmMailApi = {
+  async outreach(activityId: string, signal?: AbortSignal) {
+    return CrmMailMessageDtoSchema.parse(
+      await request("/outreach" + path(activityId), "GET", undefined, signal)
+    );
+  },
   async share(id: string, messageId: string, input: ShareCrmMailMessage, signal?: AbortSignal) {
     return ShareCrmMailMessageResultSchema.parse(
       await request(

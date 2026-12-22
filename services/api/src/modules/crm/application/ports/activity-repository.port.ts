@@ -9,6 +9,7 @@ import {
 } from "../../domain/activity.entity";
 
 export type ListActivitiesFilters = {
+  workspaceId?: string;
   recordAccess?: { deals: boolean; parties: boolean };
   pinned?: boolean;
   leadId?: string;
@@ -86,7 +87,8 @@ export interface ActivityRepoPort {
     includeRelatedDeals?: boolean,
     includePartyRecords?: boolean,
     filter?: CrmTimelineFilter,
-    partyIds?: string[]
+    partyIds?: string[],
+    workspaceId?: string
   ): Promise<TimelineResult>;
   lastCommunicationWebhookAt(
     tenantId: string,

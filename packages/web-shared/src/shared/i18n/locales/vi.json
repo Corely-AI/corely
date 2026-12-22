@@ -3395,6 +3395,42 @@
     }
   },
   "crm": {
+    "outreach": {
+      "reminderHours": "Nhắc tôi sau (giờ)",
+      "reminderHelp": "Tùy chọn. Nhận lời nhắc trong ứng dụng nếu khách hàng tiềm năng chưa phản hồi.",
+      "reminderReview_one": "Nhắc tôi sau {{count}} giờ nếu chưa có phản hồi.",
+      "reminderReview_other": "Nhắc tôi sau {{count}} giờ nếu chưa có phản hồi.",
+      "sentBy": "Người gửi: {{name}}",
+      "reply": "Trả lời",
+      "replyUnavailable": "Không thể trả lời email này. Hãy kiểm tra quyền truy cập hộp thư gốc.",
+      "followUp": "Lên lịch theo dõi",
+      "followUpHelp": "Đặt thời hạn cho công việc theo dõi trong CRM.",
+      "dueAt": "Ngày và giờ đến hạn",
+      "leadStatus": "Trạng thái khách hàng tiềm năng",
+      "status": {
+        "NEW": "Mới",
+        "CONTACTED": "Đã liên hệ",
+        "CONNECTED": "Đã phản hồi",
+        "QUALIFIED": "Đủ điều kiện",
+        "DISQUALIFIED": "Không đủ điều kiện",
+        "CONVERTED": "Đã chuyển đổi"
+      },
+      "recipientContact": "Người liên hệ nhận thư",
+      "recordHelp": "Email gửi từ bản ghi CRM sẽ xuất hiện trong dòng thời gian của bản ghi.",
+      "email": "Email gửi đi",
+      "accepted": "Nhà cung cấp đã chấp nhận",
+      "private": "Chi tiết email được bảo vệ bởi quyền truy cập hộp thư.",
+      "from": "Từ",
+      "view": "Xem email",
+      "preview": "Bản xem trước email",
+      "noPreview": "Không có bản xem trước.",
+      "inbound": "Email phản hồi",
+      "delivered": "Đã giao",
+      "failed": "Giao thư thất bại",
+      "logged": "Đã nhận",
+      "syncReplies": "Phản hồi được theo dõi khi đồng bộ hộp thư.",
+      "resendInbound": "Hộp thư Resend này chỉ gửi email. Cần tích hợp nhận thư để theo dõi phản hồi."
+    },
     "audience": {
       "filters": "Bộ lọc liên hệ",
       "tags": "Thẻ",
