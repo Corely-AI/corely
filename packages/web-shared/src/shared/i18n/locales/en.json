@@ -4354,6 +4354,12 @@
         "unavailable": "Activity unavailable",
         "inactive": "No recent visible activity"
       },
+      "savedViewUnavailable": "Saved view unavailable",
+      "noMatches": "No deals match the selected filters.",
+      "filtered": "Showing deals that match the selected filters.",
+      "filteredMove": "Moving a filtered card places it at the end of the destination stage. Clear filters to reorder within a stage.",
+      "ownerUnavailable": "Owner unavailable",
+      "clearFilters": "Clear filters",
       "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}",
       "addDealIn": "Add deal in {{stage}}"

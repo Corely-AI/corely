@@ -14,10 +14,9 @@ import {
   closestCorners,
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import type { DealDto, PipelineStage } from "@corely/contracts";
+import type { DealDto, DealTableFilters, PipelineStage } from "@corely/contracts";
 import { StageColumn, StageColumnSkeleton } from "./stage-column";
 import { DealKanbanCard } from "./deal-kanban-card";
-import type { DealsListParams } from "../hooks/use-deals-list";
 import { useDealBoard } from "../hooks/use-deal-board";
 import { useDealBoardSignals } from "../hooks/use-deal-board-signals";
 import { DEFAULT_DEAL_PIPELINE_ID } from "@corely/contracts";
@@ -26,13 +25,13 @@ import { Briefcase, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 interface DealsBoardViewProps {
-  deals: DealDto[];
   stages: PipelineStage[];
   canManage: boolean;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
-  listParams?: DealsListParams;
+  pipelineId?: string;
+  filters?: DealTableFilters;
   newDealPath?: string;
 }
 
@@ -42,15 +41,15 @@ export function DealsBoardView({
   isLoading = false,
   isError = false,
   onRetry,
-  listParams,
+  pipelineId = DEFAULT_DEAL_PIPELINE_ID,
+  filters,
   newDealPath = "/crm/deals/new",
 }: DealsBoardViewProps) {
   const { t } = useTranslation();
   const uiCopy = useUiCopy("ui.crm-deals-board-view");
   const navigate = useNavigate();
   const [activeDeal, setActiveDeal] = useState<DealDto | null>(null);
-  const pipelineId = listParams?.pipelineId ?? DEFAULT_DEAL_PIPELINE_ID;
-  const board = useDealBoard(pipelineId);
+  const board = useDealBoard(pipelineId, filters);
   const cardContext = useDealBoardSignals(pipelineId, board.query.data?.pages ?? []);
   const deals = board.deals;
   const { mutate: updateStage } = board.move;
@@ -121,6 +120,9 @@ export function DealsBoardView({
     if (boardStages.get(targetStageId)?.isClosedStage !== false) {
       return;
     }
+    if (board.isFiltered && draggedDeal.stageId === targetStageId) {
+      return;
+    }
 
     const stageDeals = dealsByStage[targetStageId] ?? [];
     const movingDown =
@@ -133,8 +135,8 @@ export function DealsBoardView({
       dealId: draggedDeal.id,
       stageId: targetStageId,
       expectedVersion: draggedDeal.version ?? 0,
-      beforeDealId: isOverStage || movingDown ? null : String(over.id),
-      ...(movingDown ? { afterDealId: String(over.id) } : {}),
+      beforeDealId: board.isFiltered || isOverStage || movingDown ? null : String(over.id),
+      ...(movingDown && !board.isFiltered ? { afterDealId: String(over.id) } : {}),
       idempotencyKey: crypto.randomUUID(),
     });
   }
@@ -178,7 +180,7 @@ export function DealsBoardView({
   }
 
   // ── Empty state ────────────────────────────────────────────────────────────
-  if (deals.length === 0) {
+  if (deals.length === 0 && !board.isFiltered) {
     return (
       <div
         className="flex flex-col items-center justify-center py-20 gap-4 text-muted-foreground"
@@ -211,6 +213,15 @@ export function DealsBoardView({
       onDragCancel={() => setActiveDeal(null)}
       onDragEnd={handleDragEnd}
     >
+      {board.isFiltered && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {deals.length === 0
+            ? t("crm.board.noMatches")
+            : canManage
+              ? t("crm.board.filteredMove")
+              : t("crm.board.filtered")}
+        </p>
+      )}
       <div
         className="flex gap-4 overflow-x-auto pb-4 px-1 h-[calc(100vh-200px)] items-start"
         data-testid="crm-deals-board"
@@ -245,11 +256,21 @@ export function DealsBoardView({
         </div>
       )}
       {board.query.isFetchNextPageError && (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {uiCopy("failed-to-load-deals")}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-muted-foreground">
+            {uiCopy("failed-to-load-deals")}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={board.query.isFetching}
+            onClick={() => void board.query.refetch()}
+          >
+            {uiCopy("try-again")}
+          </Button>
+        </div>
       )}
-      {board.query.hasNextPage && (
+      {board.query.hasNextPage && !board.query.isFetchNextPageError && (
         <Button
           variant="outline"
           disabled={board.query.isFetchingNextPage}

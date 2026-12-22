@@ -35,6 +35,7 @@ export const ReorderDealSchema = z
 export type ReorderDeal = z.infer<typeof ReorderDealSchema>;
 
 export const DealBoardTotalsSchema = z.object({
+  filtered: z.literal(true).optional(),
   stages: z.array(
     z.object({
       stageId: z.string(),

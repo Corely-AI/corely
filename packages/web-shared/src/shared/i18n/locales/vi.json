@@ -4329,6 +4329,12 @@
         "unavailable": "Không xem được hoạt động",
         "inactive": "Không có hoạt động gần đây trong phạm vi được xem"
       },
+      "savedViewUnavailable": "Không xem được chế độ đã lưu",
+      "noMatches": "Không có cơ hội phù hợp với bộ lọc đã chọn.",
+      "filtered": "Đang hiển thị các cơ hội phù hợp với bộ lọc đã chọn.",
+      "filteredMove": "Thẻ được chuyển sẽ nằm cuối giai đoạn đích. Xóa bộ lọc để sắp xếp lại các thẻ trong cùng giai đoạn.",
+      "ownerUnavailable": "Không xác định được người phụ trách",
+      "clearFilters": "Xóa bộ lọc",
       "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
       "weighted": "Giá trị theo xác suất {{amount}}",
       "addDealIn": "Thêm cơ hội vào {{stage}}"

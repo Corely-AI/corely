@@ -3,6 +3,7 @@ import type { TransactionContext } from "@corely/kernel";
 import type {
   DealBoardTotals,
   DealPipeline,
+  DealTableFilters,
   ListDealsInput,
   PipelineConfig,
   ReorderDeal,
@@ -35,6 +36,11 @@ export interface DealRepoPort {
     dealIds: string[]
   ): Promise<{ id: string; partyId: string; companyId: string | null }[]>;
   boardTotals(tenantId: string, pipelineId: string): Promise<DealBoardTotals>;
+  boardTotals(
+    tenantId: string,
+    pipelineId: string,
+    filters: DealTableFilters
+  ): Promise<DealBoardTotals>;
   reorder(
     tenantId: string,
     dealId: string,

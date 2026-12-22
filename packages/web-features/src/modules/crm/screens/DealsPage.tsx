@@ -76,7 +76,7 @@ export default function DealsPage() {
     );
   }
 
-  const table = useDealTableState(pipelineId);
+  const table = useDealTableState(pipelineId, view);
   const listParams =
     view === "list"
       ? {
@@ -88,7 +88,12 @@ export default function DealsPage() {
           cursor: table.cursor,
         }
       : { pageSize: 100, pipelineId };
-  const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
+  const {
+    data: dealsData,
+    isLoading,
+    isError,
+    refetch,
+  } = useDealsList(listParams, view === "list");
   const deals = dealsData?.deals ?? [];
   const stages = (pipeline?.stages ?? []).map((stage) =>
     pipeline?.usesDefaultStages && stage.id === "lead"
@@ -215,26 +220,22 @@ export default function DealsPage() {
         </div>
       )}
 
-      {view === "list" && (
-        <DealTableToolbar
-          state={table.state}
-          onChange={table.update}
-          selectedId={table.savedViewId}
-          stages={stages}
-        />
-      )}
+      <DealTableToolbar
+        state={table.state}
+        onChange={table.update}
+        selectedId={table.savedViewId}
+        stages={stages}
+        board={view === "board"}
+      />
       {view === "board" ? (
         <DealsBoardView
-          deals={deals}
           stages={stages}
           canManage={canManage}
-          isLoading={isLoading || pipelines.isPending}
-          isError={isError || pipelines.isError}
-          onRetry={() => {
-            void pipelines.refetch();
-            void refetch();
-          }}
-          listParams={listParams}
+          isLoading={pipelines.isPending}
+          isError={pipelines.isError}
+          onRetry={() => void pipelines.refetch()}
+          pipelineId={pipelineId}
+          filters={table.state.filters}
           newDealPath={newDealPath}
         />
       ) : isError ? (
