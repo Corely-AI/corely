@@ -3281,6 +3281,7 @@
       "quickNote": "Nota veloce",
       "stages": {
         "lead": "Piombo",
+        "discovery": "Analisi delle esigenze",
         "qualified": "Qualificato",
         "proposal": "Proposta",
         "negotiation": "Negoziazione",

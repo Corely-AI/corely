@@ -30,7 +30,7 @@ it("returns the earliest authorized scheduled activity for each deal in a scoped
     .send({ displayName: "Canal Books" })
     .expect(201);
   const partyId = String(customer.body.id);
-  const titles = ["Renewal", "Expansion"];
+  const titles = ["Renewal", "Expansion", "Unrequested deal"];
   const [renewalId, expansionId] = await Promise.all(
     titles.map(async (title) => {
       const deal = await api.post("/crm/deals").set(rep.auth).send({ title, partyId }).expect(201);
@@ -63,6 +63,7 @@ it("returns the earliest authorized scheduled activity for each deal in a scoped
   const read = (auth: typeof rep.auth, dealIds = [renewalId, expansionId]) =>
     api.post("/crm/deals/board-signals").set(auth).send({ pipelineId: "default", dealIds });
   const result = await read(rep.auth).expect(200);
+  expect(result.body.items).toHaveLength(2);
   expect(result.body.items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({

@@ -13,11 +13,12 @@ import {
   NotFoundError,
   ConflictError,
 } from "@corely/kernel";
-import type { UpdateLeadLinks, CreateLeadInput } from "@corely/contracts";
+import { CLOSED_LEAD_STATUSES } from "@corely/contracts";
+import type { UpdateLeadFields, UpdateLeadLinks, CreateLeadInput } from "@corely/contracts";
 import { PARTY_QUERY_PORT, type PartyQueryPort } from "../../../party/public";
 import { LEAD_REPO_PORT, type LeadRepoPort } from "../ports/lead-repository.port";
 @Injectable()
-export class LeadLinksService {
+export class LeadEditingService {
   constructor(
     @Inject(PARTY_QUERY_PORT) private parties: PartyQueryPort,
     @Inject(LEAD_REPO_PORT) private repo: LeadRepoPort,
@@ -62,23 +63,13 @@ export class LeadLinksService {
       createHash("sha256").update(JSON.stringify(input)).digest("hex")
     );
   }
-  async update(id: string, input: UpdateLeadLinks, ctx: UseCaseContext) {
+  async updateLinks(id: string, input: UpdateLeadLinks, ctx: UseCaseContext) {
     const tenantId = ctx.tenantId;
     if (!tenantId) {
       throw new ValidationError("Tenant required");
     }
     return this.run(ctx, "crm.lead.links", input.idempotencyKey, { id, input }, async (tx) => {
-      const lead = await this.repo.findById(tenantId, id, tx);
-      if (!lead) {
-        throw new NotFoundError("Lead not found");
-      }
-      if (
-        lead.status === "CONVERTED" ||
-        lead.status === "DISQUALIFIED" ||
-        lead.linkVersion !== input.linkVersion
-      ) {
-        throw new ConflictError("Lead changed. Reload before editing.");
-      }
+      const lead = await this.getEditableLead(tenantId, id, input.linkVersion, tx);
       await this.validate(tenantId, input, tx);
       const { personId = lead.personId, companyId = lead.companyId, title } = input;
       Object.assign(lead, { personId, companyId, title, updatedAt: new Date() });
@@ -105,5 +96,64 @@ export class LeadLinksService {
       );
       return { id };
     });
+  }
+
+  async updateFields(id: string, input: UpdateLeadFields, ctx: UseCaseContext) {
+    const { tenantId } = ctx;
+    return this.run(
+      ctx,
+      "crm.lead.fields.updated",
+      input.idempotencyKey,
+      { id, input },
+      async (tx) => {
+        const lead = await this.getEditableLead(tenantId, id, input.linkVersion, tx);
+        await this.repo.updateFields(tenantId, lead, input.fields, tx);
+        const payload = {
+          leadId: id,
+          workspaceId: ctx.workspaceId,
+          fields: Object.keys(input.fields),
+        };
+        await this.audit.log(
+          {
+            tenantId,
+            userId: ctx.userId ?? "system",
+            action: "crm.lead.fields.updated",
+            entityType: "crm.lead",
+            entityId: id,
+            metadata: payload,
+          },
+          tx
+        );
+        await this.outbox.enqueue(
+          {
+            tenantId,
+            eventType: "crm.lead.fields.updated",
+            payload,
+            correlationId: ctx.correlationId,
+          },
+          tx
+        );
+        return { id, linkVersion: input.linkVersion + 1 };
+      }
+    );
+  }
+
+  private async getEditableLead(
+    tenantId: string,
+    id: string,
+    linkVersion: number,
+    tx: TransactionContext
+  ) {
+    const lead = await this.repo.findById(tenantId, id, tx);
+    if (!lead) {
+      throw new NotFoundError("Lead not found");
+    }
+    if (CLOSED_LEAD_STATUSES.some((status) => status === lead.status)) {
+      throw new ConflictError("Closed leads cannot be edited.");
+    }
+    if (lead.linkVersion !== linkVersion) {
+      throw new ConflictError("Lead changed. Reload before editing.");
+    }
+    return lead;
   }
 }

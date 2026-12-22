@@ -369,15 +369,20 @@ export default function CrmDashboardPage() {
   const stageNameById = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const stage of pipeline?.stages ?? []) {
-      map.set(stage.id, stage.name);
+      map.set(
+        stage.id,
+        pipeline?.usesDefaultStages && stage.id === "lead"
+          ? t("crm.deals.stages.discovery")
+          : stage.name
+      );
     }
     return map;
-  }, [pipeline]);
+  }, [pipeline, t]);
 
   const pipelineByStage = React.useMemo(() => {
-    const stageBuckets = (pipeline?.stages ?? []).map((stage) => ({
-      stageId: stage.id,
-      stageName: stage.name,
+    const stageBuckets = Array.from(stageNameById, ([stageId, stageName]) => ({
+      stageId,
+      stageName,
       count: 0,
       valueCents: 0,
     }));
@@ -392,7 +397,7 @@ export default function CrmDashboardPage() {
     }
 
     return stageBuckets;
-  }, [filteredDeals, pipeline]);
+  }, [filteredDeals, stageNameById]);
 
   const atRiskDeals = React.useMemo(() => {
     return filteredDeals
@@ -832,9 +837,9 @@ export default function CrmDashboardPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ALL">{uiCopy("stage-all")}</SelectItem>
-                  {pipeline?.stages.map((stage) => (
-                    <SelectItem key={stage.id} value={stage.id}>
-                      {stage.name}
+                  {Array.from(stageNameById, ([stageId, stageName]) => (
+                    <SelectItem key={stageId} value={stageId}>
+                      {stageName}
                     </SelectItem>
                   ))}
                 </SelectContent>

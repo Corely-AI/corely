@@ -1,15 +1,25 @@
 import { act, renderHook } from "@testing-library/react";
 import { DealDtoSchema } from "@corely/contracts";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { useDealBoardOutreach } from "./use-deal-board-outreach";
 
+const grants = vi.hoisted(() => ({ allowed: [] as string[], denied: [], allowAll: false }));
 vi.mock("./use-crm-favorites", () => ({
   useCrmSearchScope: () => ({
     key: (...parts: string[]) => ["workspace", ...parts],
-    permissions: { data: { permissions: [] } },
+    permissions: { data: { permissions: grants } },
   }),
 }));
-vi.mock("@corely/web-shared/shared/lib/permissions", () => ({ hasPermission: () => true }));
+
+beforeEach(() => {
+  grants.allowed = [
+    "crm.deals.read",
+    "crm.activities.manage",
+    "crm.activities.read",
+    "crm.mail.send",
+    "party.customers.read",
+  ];
+});
 
 const deal = DealDtoSchema.parse({
   id: "deal",
@@ -31,6 +41,22 @@ const deal = DealDtoSchema.parse({
   lostReason: null,
   createdAt: "2026-02-01T00:00:00.000Z",
   updatedAt: "2026-02-01T00:00:00.000Z",
+});
+
+it("allows activity shortcuts without deal editing and keeps archived pipelines read-only", () => {
+  grants.allowed = ["crm.deals.read", "crm.activities.manage"];
+  const { result, rerender } = renderHook(
+    ({ active }) => useDealBoardOutreach("default", [deal], active),
+    { initialProps: { active: true } }
+  );
+
+  expect(result.current.canLog).toBe(true);
+  expect(result.current.canEmail).toBe(false);
+  act(() => result.current.open(deal, "schedule"));
+  expect(result.current.action?.kind).toBe("schedule");
+  rerender({ active: false });
+  expect(result.current.canLog).toBe(false);
+  expect(result.current.action).toBeUndefined();
 });
 
 it.each(["partyId", "companyId"] as const)("dismisses email after %s changes", (field) => {

@@ -461,3 +461,53 @@ test("covers every route in help and keeps paths under the CRM API", () => {
     }
   }
 });
+
+test("sends a partial edit and a company link with UUID retry keys", async (t) => {
+  const stderr = quiet(t);
+  const { calls, api } = recorder();
+  const edit = { linkVersion: 3, fields: { companyName: "Acme", phone: null } };
+  const link = { linkVersion: 4, title: "Inquiry", companyId: "company-1" };
+  for (const [action, payload] of [
+    ["update", edit],
+    ["update-links", link],
+  ] as const) {
+    const options = { workspace, data: JSON.stringify(payload) };
+    const args = ["crm", "leads", action, "lead-1"];
+    const command = parseCrmCommand(args, options);
+    await runCrmCommand(command, options, workspace, api);
+    const key = calls.at(-1)?.options?.idempotencyKey as string;
+    assert.match(key, /^[0-9a-f-]{36}$/);
+    assert.match(stderr(), new RegExp(`--idempotency-key ${key}`));
+    assert.deepEqual(calls.at(-1)?.options?.body, { ...payload, idempotencyKey: key });
+    assert.throws(
+      () => parseCrmCommand(args, { ...options, "idempotency-key": "invalid" }),
+      /UUID/
+    );
+  }
+  assert.deepEqual(
+    calls.map(({ path, options }) => [path, options?.method]),
+    [
+      ["crm/leads/lead-1", "PATCH"],
+      ["crm/leads/lead-1/links", "POST"],
+    ]
+  );
+});
+
+test("changes lead status with the expected status and advertises lead notes in help", async () => {
+  const { calls, api } = recorder();
+  const body = { expectedStatus: "NEW", status: "QUALIFIED" };
+  const options = { workspace, data: JSON.stringify(body) };
+  const command = parseCrmCommand(["crm", "leads", "update-status", "lead-1"], options);
+  await runCrmCommand(command, options, workspace, api);
+  assert.deepEqual(calls, [
+    {
+      path: "crm/leads/lead-1/status",
+      options: { method: "POST", body, retry: { maxAttempts: 1 } },
+    },
+  ]);
+  const leadHelp = crmHelp(true);
+  assert.match(leadHelp, /crm leads update-links/);
+  assert.match(leadHelp, /crm activities create[^\n]*\n[^\n]*lead note: type "NOTE", leadId/);
+  assert.match(leadHelp, /crm timeline get/);
+  assert.doesNotMatch(leadHelp, /crm deals list/);
+});

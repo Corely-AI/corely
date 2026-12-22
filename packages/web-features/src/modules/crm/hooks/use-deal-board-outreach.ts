@@ -6,12 +6,16 @@ import { useImportRequestKey } from "../components/crm-import-ui";
 
 export type DealBoardAction = "email" | "call" | "schedule";
 
-export function useDealBoardOutreach(pipelineId: string, deals: DealDto[], canManage: boolean) {
+export function useDealBoardOutreach(
+  pipelineId: string,
+  deals: DealDto[],
+  isPipelineActive: boolean
+) {
   const { key, permissions } = useCrmSearchScope();
   const scope = JSON.stringify(key("deal-board-outreach", pipelineId));
   const grants = permissions.data?.permissions;
   const canLog =
-    canManage &&
+    isPipelineActive &&
     ["crm.deals.read", "crm.activities.manage"].every((permission) =>
       hasPermission(grants, permission)
     );

@@ -32,6 +32,7 @@ import { useNavigate } from "react-router-dom";
 interface DealsBoardViewProps {
   stages: PipelineStage[];
   canManage: boolean;
+  isPipelineActive: boolean;
   isLoading?: boolean;
   isError?: boolean;
   onRetry?: () => void;
@@ -43,6 +44,7 @@ interface DealsBoardViewProps {
 export function DealsBoardView({
   stages,
   canManage,
+  isPipelineActive,
   isLoading = false,
   isError = false,
   onRetry,
@@ -57,7 +59,7 @@ export function DealsBoardView({
   const board = useDealBoard(pipelineId, filters);
   const cardContext = useDealBoardSignals(pipelineId, board.query.data?.pages ?? []);
   const deals = board.deals;
-  const outreach = useDealBoardOutreach(pipelineId, deals, canManage);
+  const outreach = useDealBoardOutreach(pipelineId, deals, isPipelineActive);
   const action = outreach.action;
   const restoreActionFocus = () => {
     if (action) {
@@ -263,6 +265,8 @@ export function DealsBoardView({
         className="flex gap-4 overflow-x-auto pb-4 px-1 h-[calc(100vh-200px)] items-start"
         data-testid="crm-deals-board"
         id="crm-deals-board-region"
+        role="region"
+        aria-label={t("ui.crm-dealspage.board-view")}
         tabIndex={-1}
       >
         {[...boardStages.values()].map((stage) => (
