@@ -370,6 +370,8 @@ on. A new package under `packages/` needs no Dockerfile change once the app list
 
 Files outside `packages/` and the app itself are not in the image unless the Dockerfile copies them.
 `Dockerfile.web` copies `assets/` because the shared layout imports the app icons from there.
+The web image runs `vite build` once, so an import that cannot be resolved fails the image build
+instead of leaving a blank page.
 
 Dependencies are installed before the source is copied, so only a change to a `package.json`, the
 lockfile, `pnpm-workspace.yaml`, `.npmrc` or `patches/` reinstalls them.
