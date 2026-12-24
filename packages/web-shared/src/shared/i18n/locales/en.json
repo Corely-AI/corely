@@ -3197,6 +3197,7 @@
       "missingResetToken": "Reset token is missing",
       "requestFailed": "Unable to send reset link",
       "resetFailed": "Unable to reset password",
+      "emailTaken": "This email is already registered. Please sign in.",
       "signupFailed": "Failed to create account",
       "networkError": "Network error. Please check if the server is running."
     }

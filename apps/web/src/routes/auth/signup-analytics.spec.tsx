@@ -30,10 +30,10 @@ function open(path: string) {
 }
 
 // auth-client rejects with an error it has already normalized.
-const failure = (status: number) =>
+const failure = (status: number, code = "Synthetic") =>
   new ApiError({
     status,
-    code: "Synthetic",
+    code,
     detail: "private-canary",
     message: "private-canary",
     isNetworkError: status === 0,
@@ -115,7 +115,8 @@ it("drops an unknown source and survives blocked analytics", () => {
 
 it.each([
   { error: undefined, last: "signup_completed", reason: undefined },
-  { error: failure(409), last: "signup_error", reason: "email_taken" },
+  { error: failure(409, "conflict"), last: "signup_error", reason: "email_taken" },
+  { error: failure(409, "Common:Conflict"), last: "signup_error", reason: "other" },
   { error: failure(0), last: "signup_error", reason: "network" },
   { error: failure(500), last: "signup_error", reason: "other" },
 ])("follows the form to $last ($reason) without form values", async ({ error, last, reason }) => {
@@ -146,5 +147,7 @@ it.each([
   );
   expect(events()[1].properties.reason).toBe("validation");
   expect(events()[4].properties.reason).toBe(reason);
+  const showsEmailTaken = /emailTaken|already registered/.test(container.textContent ?? "");
+  expect(showsEmailTaken).toBe(reason === "email_taken");
   expect(JSON.stringify(events())).not.toContain("canary");
 });

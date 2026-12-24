@@ -2929,6 +2929,7 @@
       "missingResetToken": "Manca il token di reimpostazione",
       "requestFailed": "Impossibile inviare il collegamento di reimpostazione",
       "resetFailed": "Impossibile reimpostare la password",
+      "emailTaken": "Questa email è già registrata. Effettua l'accesso.",
       "signupFailed": "Impossibile creare l'account",
       "networkError": "Errore di rete. Controlla se il server è in esecuzione."
     }

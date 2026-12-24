@@ -3161,6 +3161,7 @@
       "loginFailed": "Ungültige E-Mail-Adresse oder Passwort",
       "passwordLength": "Passwort muss mindestens 6 Zeichen lang sein",
       "requestFailed": "Reset-Link konnte nicht gesendet werden",
+      "emailTaken": "Diese E-Mail-Adresse ist bereits registriert. Bitte melden Sie sich an.",
       "signupFailed": "Konto konnte nicht erstellt werden",
       "networkError": "Netzwerkfehler. Bitte überprüfen Sie, ob der Server läuft."
     }

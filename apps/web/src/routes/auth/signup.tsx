@@ -72,14 +72,18 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
       trackSignup("signup_completed");
     } catch (err) {
       const apiError = normalizeError(err);
+      // The API hides conflict details. Other conflicts, such as a database race, use another code.
+      const emailTaken = apiError.status === 409 && apiError.code === "conflict";
       countSignup(surface, apiError.isNetworkError ? "network_error" : "response_error");
       trackSignup(
         "signup_error",
-        apiError.isNetworkError ? "network" : apiError.status === 409 ? "email_taken" : "other"
+        apiError.isNetworkError ? "network" : emailTaken ? "email_taken" : "other"
       );
       const message = apiError.isNetworkError
         ? t("auth.errors.networkError")
-        : apiError.detail || t("auth.errors.signupFailed");
+        : emailTaken
+          ? t("auth.errors.emailTaken")
+          : apiError.detail || t("auth.errors.signupFailed");
       setError(message);
       return;
     } finally {

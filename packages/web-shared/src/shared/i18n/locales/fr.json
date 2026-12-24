@@ -2929,6 +2929,7 @@
       "missingResetToken": "Le jeton de réinitialisation est manquant",
       "requestFailed": "Impossible d'envoyer le lien de réinitialisation",
       "resetFailed": "Impossible de réinitialiser le mot de passe",
+      "emailTaken": "Cet e-mail est déjà enregistré. Veuillez vous connecter.",
       "signupFailed": "Échec de la création du compte",
       "networkError": "Erreur réseau. Veuillez vérifier si le serveur est en cours d'exécution."
     }
