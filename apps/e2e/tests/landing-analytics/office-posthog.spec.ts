@@ -301,6 +301,12 @@ test("consenting again on the same page records a view for the new visit", async
   await page.getByRole("button", { name: settings }).click();
   await page.getByRole("button", { name: "Allow analytics" }).click();
   await expect.poll(() => names(traffic)).toEqual(["homepage_view", "homepage_view"]);
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  // Both releases read their own key, so a rollback keeps the decline.
+  for (const key of [consentKey, officeConsentKey]) {
+    expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBe("declined");
+  }
   const [first, second] = traffic.events.map(({ properties }) => properties.distinct_id);
   expect(second).not.toBe(first);
 });
@@ -320,13 +326,20 @@ test("a decline from a tab running the earlier release wins until analytics is a
   await expect
     .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
     .toBeNull();
+  // The carousel may have shown the promotion before the decline. Nothing may follow it.
+  const beforeDecline = names(traffic);
+  await officeTab(page).click();
   await page.reload();
   await expect(page.getByRole("button", { name: settings })).toBeVisible();
-  expect(names(traffic)).toEqual(["homepage_view"]);
+  await officeTab(page).click();
+  await page.waitForTimeout(500);
+  expect(names(traffic)).toEqual(beforeDecline);
 
   await page.getByRole("button", { name: settings }).click();
   await page.getByRole("button", { name: "Allow analytics" }).click();
-  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "homepage_view"]);
+  await expect
+    .poll(() => names(traffic).filter((name) => name === "homepage_view"))
+    .toHaveLength(2);
 });
 
 for (const [earlier, asked] of [

@@ -18,14 +18,19 @@ export type SignupErrorReason = "validation" | "email_taken" | "network" | "othe
 // Kept in memory only. Reloading or closing the page ends measurement.
 let visit: { id: string; src?: SignupSource } | undefined;
 
-/** Take the consented visit handed over by the landing site and clear it from the address bar. */
+const landingSite = "https://corely.one/";
+
+/**
+ * Take the consented visit handed over by the landing site and clear it from the address bar.
+ * Only that site adds a visit, and only after consent. A shared or made-up link does not count.
+ */
 export function receiveSignupVisit() {
   const { hash, pathname, search } = window.location;
   if (!hash.startsWith(visitFragmentPrefix)) {
     return;
   }
   window.history.replaceState(window.history.state, "", pathname + search);
-  const id = readVisitFragment(hash);
+  const id = document.referrer.startsWith(landingSite) ? readVisitFragment(hash) : undefined;
   const src = new URLSearchParams(search).get("src");
   visit = id ? { id, src: signupSources.find((source) => source === src) } : undefined;
 }

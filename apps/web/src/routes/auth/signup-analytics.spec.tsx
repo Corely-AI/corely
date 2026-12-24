@@ -24,7 +24,8 @@ vi.mock("@corely/ui", () => ({
 const visit = "0f0f0f0f-1111-4222-8333-444444444444";
 const send = vi.fn();
 
-function open(path: string) {
+function open(path: string, referrer = "https://corely.one/") {
+  vi.spyOn(document, "referrer", "get").mockReturnValue(referrer);
   window.history.replaceState(null, "", path);
   receiveSignupVisit();
 }
@@ -90,6 +91,16 @@ it.each(["/auth/signup?src=hero", "/auth/signup?src=hero#visit=someone@example.o
   "sends nothing for %s",
   (path) => {
     open(path);
+    trackSignup("signup_form_view");
+    expect(window.location.hash).toBe("");
+    expect(send).not.toHaveBeenCalled();
+  }
+);
+
+it.each(["", "https://corely.one.example.org/", "https://example.org/"])(
+  "ignores a visit in a link opened from '%s' instead of the landing site",
+  (referrer) => {
+    open(`/auth/signup?src=hero#visit=${visit}`, referrer);
     trackSignup("signup_form_view");
     expect(window.location.hash).toBe("");
     expect(send).not.toHaveBeenCalled();

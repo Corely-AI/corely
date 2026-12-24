@@ -86,6 +86,9 @@ export function setAnalyticsChoice(next: AnalyticsChoice) {
   try {
     if (next === "accepted") {
       localStorage.removeItem(officeConsentKey);
+    } else {
+      // The earlier release must also see this decline if the site is rolled back.
+      localStorage.setItem(officeConsentKey, next);
     }
     localStorage.setItem(consentKey, next);
   } catch {
