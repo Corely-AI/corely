@@ -22,11 +22,15 @@ function parseChoice(value: string | null) {
 
 function storedChoice() {
   try {
-    // A tab still running the earlier release writes the old key, so its decline wins.
-    if (localStorage.getItem(officeConsentKey) === "declined") {
-      return "declined";
+    // Accepting here removes the old key, so a value there was written later by a tab still
+    // running the earlier release. Its decline wins. Its acceptance covers Office only, and may
+    // follow a decline, so ask again.
+    const earlier = parseChoice(localStorage.getItem(officeConsentKey));
+    const current = parseChoice(localStorage.getItem(consentKey));
+    if (earlier) {
+      return earlier === "declined" || current === "declined" ? "declined" : undefined;
     }
-    return parseChoice(localStorage.getItem(consentKey));
+    return current;
   } catch {
     return undefined;
   }

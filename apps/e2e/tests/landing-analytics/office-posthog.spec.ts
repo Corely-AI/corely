@@ -342,6 +342,44 @@ test("a decline from a tab running the earlier release wins until analytics is a
     .toHaveLength(2);
 });
 
+for (const reload of [false, true]) {
+  test(`an Office-only choice in an earlier tab never revives a withdrawn visit${reload ? " after a reload" : ""}`, async ({
+    page,
+    context,
+    traffic,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Allow analytics" }).click();
+    await expect.poll(() => names(traffic)).toContain("homepage_view");
+    if (reload) {
+      // No tab of this release is open to see the choices being made.
+      await page.goto("about:blank");
+    }
+    const sent = traffic.events.length;
+    const earlierTab = await context.newPage();
+    await earlierTab.goto("/robots.txt");
+    await earlierTab.evaluate((key) => {
+      localStorage.setItem(key, "declined");
+      localStorage.setItem(key, "accepted");
+    }, officeConsentKey);
+    if (reload) {
+      await page.goto("/");
+    }
+    const allow = page.getByRole("button", { name: "Allow analytics" });
+    await expect(allow).toBeVisible();
+    const signup = page.locator('header [data-account="signup"]');
+    const opened = await recordAccountLinks(page);
+    await signup.click();
+    expect(await opened()).toEqual(["https://app.corely.one/auth/signup?src=header&lang=en"]);
+    expect(traffic.events).toHaveLength(sent);
+
+    await allow.click();
+    await expect
+      .poll(() => names(traffic).filter((name) => name === "homepage_view"))
+      .toHaveLength(2);
+  });
+}
+
 for (const [earlier, asked] of [
   ["accepted", true],
   ["declined", false],
