@@ -23,6 +23,11 @@ export function normalizeError(error: unknown): ApiError {
 
   // Handle HttpError with ProblemDetails body
   if (error instanceof HttpError) {
+    // No status means no response. The body is then the thrown error, not an API error body.
+    if (error.status === null) {
+      return networkErrorToApiError(error);
+    }
+
     const body = error.body;
 
     // Check if body is ProblemDetails
@@ -33,11 +38,6 @@ export function normalizeError(error: unknown): ApiError {
     // Handle legacy error format { error: string, message: string }
     if (isLegacyErrorBody(body)) {
       return legacyErrorToApiError(body, error);
-    }
-
-    // Handle network/client errors (null status)
-    if (error.status === null) {
-      return networkErrorToApiError(error);
     }
 
     // Handle generic HTTP error

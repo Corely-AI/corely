@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { HttpError } from "../../http/request.js";
+import { describe, expect, it, vi } from "vitest";
+import { HttpError, request } from "../../http/request.js";
 import { normalizeError } from "../normalize-error.js";
 import { ApiError } from "../api-error.js";
 
@@ -254,6 +254,24 @@ describe("ApiError convenience methods", () => {
     expect(networkError.isRetryable()).toBe(true);
     expect(serviceUnavailable.isRetryable()).toBe(true);
     expect(badRequest.isRetryable()).toBe(false);
+  });
+
+  it("reports a lost connection from the request layer as a network error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const thrown = await request({
+      url: "https://api.example.test/auth/signup",
+      method: "POST",
+      body: {},
+      retry: { maxAttempts: 1 },
+    }).catch((error: unknown) => error);
+    vi.unstubAllGlobals();
+
+    expect(thrown).toBeInstanceOf(HttpError);
+    expect(normalizeError(thrown)).toMatchObject({
+      status: 0,
+      code: "Common:NetworkError",
+      isNetworkError: true,
+    });
   });
 
   it("keeps an already normalized error so a second call does not report a network error", () => {
