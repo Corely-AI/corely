@@ -7,7 +7,9 @@ import {
   type ListTenantsRepoQuery,
   type ListTenantsRepoResult,
   TenantRepositoryPort,
+  TenantSlugTakenError,
 } from "../../application/ports/tenant-repository.port";
+import { isUniqueConstraintErrorOn } from "../../../../shared/infrastructure/database-errors";
 
 /**
  * Prisma Tenant Repository Implementation
@@ -17,17 +19,24 @@ export class PrismaTenantRepository implements TenantRepositoryPort {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async create(tenant: Tenant, tx?: TransactionContext): Promise<Tenant> {
-    const data = await getPrismaClient(this.prisma, tx).tenant.create({
-      data: {
-        id: tenant.getId(),
-        name: tenant.getName(),
-        slug: tenant.getSlug(),
-        status: tenant.getStatus(),
-        createdAt: tenant.getCreatedAt(),
-      },
-    });
+    try {
+      const data = await getPrismaClient(this.prisma, tx).tenant.create({
+        data: {
+          id: tenant.getId(),
+          name: tenant.getName(),
+          slug: tenant.getSlug(),
+          status: tenant.getStatus(),
+          createdAt: tenant.getCreatedAt(),
+        },
+      });
 
-    return Tenant.restore(data);
+      return Tenant.restore(data);
+    } catch (error) {
+      if (isUniqueConstraintErrorOn(error, "slug")) {
+        throw new TenantSlugTakenError();
+      }
+      throw error;
+    }
   }
 
   async findById(id: string): Promise<Tenant | null> {

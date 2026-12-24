@@ -13,7 +13,8 @@ import { MockIdempotencyStoragePort } from "@shared/testkit/mocks/mock-idempoten
 import { FakeIdGenerator } from "@shared/testkit/fakes/fake-id-generator";
 import { FakeClock } from "@shared/testkit/fakes/fake-clock";
 import { buildSignUpInput } from "../../../testkit/builders/build-signup-input";
-import { ValidationError } from "@shared/errors/domain-errors";
+import { ConflictError, ValidationError } from "@shared/errors/domain-errors";
+import { TenantSlugTakenError } from "../../ports/tenant-repository.port";
 import { FakeTenantRoleSeeder } from "../../../testkit/fakes/fake-tenant-role-seeder";
 
 let useCase: SignUpUseCase;
@@ -93,5 +94,50 @@ describe("SignUpUseCase", () => {
     expect(userRepo.users).toHaveLength(0);
     expect(audit.entries).toHaveLength(0);
     expect(provisionSignupApps).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Acme Team", "acme-team"],
+    ["  Acme \t &  Team  ", "acme-team"],
+    ["sales\\support", "salessupport"],
+    [`${"a".repeat(49)} team`, "a".repeat(49)],
+  ])("derives the slug for %j", async (tenantName, slug) => {
+    await useCase.execute(buildSignUpInput({ tenantName }));
+
+    expect(tenantRepo.tenants[0]?.getSlug()).toBe(slug);
+  });
+
+  it("uses an ID-based slug when the name has no usable characters", async () => {
+    await useCase.execute(buildSignUpInput({ tenantName: "山田 太郎" }));
+
+    expect(tenantRepo.tenants[0]?.getSlug()).toMatch(/^tenant-/);
+  });
+
+  it("retries with another slug when the slug is taken during the insert", async () => {
+    const create = vi.spyOn(tenantRepo, "create").mockRejectedValueOnce(new TenantSlugTakenError());
+
+    const result = await useCase.execute(buildSignUpInput({ tenantName: "Acme Team" }));
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(tenantRepo.tenants).toHaveLength(1);
+    expect(tenantRepo.tenants[0]?.getId()).toBe(result.tenantId);
+    expect(tenantRepo.tenants[0]?.getSlug()).toMatch(/^acme-team-.+/);
+  });
+
+  it("stops after three slug conflicts", async () => {
+    const create = vi.spyOn(tenantRepo, "create").mockRejectedValue(new TenantSlugTakenError());
+
+    await expect(useCase.execute(buildSignUpInput())).rejects.toBeInstanceOf(ConflictError);
+
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(userRepo.users).toHaveLength(0);
+  });
+
+  it("does not retry other failures", async () => {
+    const create = vi.spyOn(tenantRepo, "create").mockRejectedValue(new Error("unavailable"));
+
+    await expect(useCase.execute(buildSignUpInput())).rejects.toThrow("unavailable");
+
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

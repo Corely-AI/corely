@@ -1,6 +1,14 @@
 import type { TransactionContext } from "@corely/kernel";
 import { type Tenant } from "../../domain/entities/tenant.entity";
 import type { TenantStatus } from "@corely/contracts";
+import { ConflictError } from "../../../../shared/errors/domain-errors";
+
+/** Another tenant already uses the slug, possibly inserted since it was last checked. */
+export class TenantSlugTakenError extends ConflictError {
+  constructor() {
+    super("Tenant slug is already in use");
+  }
+}
 
 export interface ListTenantsRepoQuery {
   q?: string;
@@ -21,6 +29,7 @@ export interface ListTenantsRepoResult {
 export interface TenantRepositoryPort {
   /**
    * Create a new tenant
+   * @throws TenantSlugTakenError when the slug is already in use
    */
   create(tenant: Tenant, tx?: TransactionContext): Promise<Tenant>;
 

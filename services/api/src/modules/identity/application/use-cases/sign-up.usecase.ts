@@ -11,9 +11,14 @@ import {
   MembershipCreatedEvent,
 } from "../../domain/events/identity.events";
 import { TenantRoleSeederService } from "../services/tenant-role-seeder.service";
-import { type UserRepositoryPort, USER_REPOSITORY_TOKEN } from "../ports/user-repository.port";
+import {
+  type UserRepositoryPort,
+  USER_REPOSITORY_TOKEN,
+  UserEmailTakenError,
+} from "../ports/user-repository.port";
 import {
   type TenantRepositoryPort,
+  TenantSlugTakenError,
   TENANT_REPOSITORY_TOKEN,
 } from "../ports/tenant-repository.port";
 import {
@@ -48,7 +53,7 @@ import {
   ID_GENERATOR_TOKEN,
 } from "../../../../shared/ports/id-generator.port";
 import { type RequestContext } from "../../../../shared/context/request-context";
-import { ConflictError, ValidationError } from "../../../../shared/errors/domain-errors";
+import { ValidationError } from "../../../../shared/errors/domain-errors";
 
 export interface SignUpInput {
   email: string;
@@ -70,6 +75,8 @@ export interface SignUpOutput {
 }
 
 const SIGN_UP_ACTION = "identity.sign_up";
+const MAX_SIGN_UP_ATTEMPTS = 3;
+const MAX_SLUG_LENGTH = 50;
 
 @Injectable()
 export class SignUpUseCase {
@@ -103,18 +110,48 @@ export class SignUpUseCase {
     const email = Email.create(input.email);
     const password = Password.create(input.password);
 
-    const existingUser = await this.userRepo.findByEmail(email.getValue());
-    if (existingUser) {
-      throw new ConflictError("User with this email already exists");
-    }
-
-    const tenantId = this.idGenerator.newId();
-    const slug = await this.resolveUniqueTenantSlug(input.tenantName, tenantId);
-
-    const tenant = Tenant.create(tenantId, input.tenantName, slug);
-    const userId = this.idGenerator.newId();
+    await this.assertEmailAvailable(email);
     const passwordHash = await this.passwordHasher.hash(password.getValue());
-    const user = User.create(userId, email, passwordHash, input.userName || null);
+
+    for (let attempt = 1; ; attempt += 1) {
+      const tenantId = this.idGenerator.newId();
+      // A lost race means others want the same slug now. Use an ID suffix so that
+      // the losers do not compete again for the next number.
+      const slug =
+        attempt === 1
+          ? await this.resolveUniqueTenantSlug(input.tenantName, tenantId)
+          : `${this.baseSlug(input.tenantName, tenantId)}-${tenantId.slice(-8)}`;
+      const tenant = Tenant.create(tenantId, input.tenantName, slug);
+      const user = User.create(
+        this.idGenerator.newId(),
+        email,
+        passwordHash,
+        input.userName || null
+      );
+
+      try {
+        return await this.createAccount(input, tenant, user);
+      } catch (error) {
+        if (!(error instanceof TenantSlugTakenError) || attempt >= MAX_SIGN_UP_ATTEMPTS) {
+          throw error;
+        }
+        // The signup that took the slug may have used this email.
+        await this.assertEmailAvailable(email);
+      }
+    }
+  }
+
+  private async assertEmailAvailable(email: Email): Promise<void> {
+    if (await this.userRepo.findByEmail(email.getValue())) {
+      throw new UserEmailTakenError();
+    }
+  }
+
+  /** Creates every signup record in one transaction, so a failed attempt leaves nothing behind. */
+  private createAccount(input: SignUpInput, tenant: Tenant, user: User): Promise<SignUpOutput> {
+    const tenantId = tenant.getId();
+    const userId = user.getId();
+    const email = user.getEmail().getValue();
 
     return this.uow.withinTransaction(async (tx) => {
       await this.tenantRepo.create(tenant, tx);
@@ -128,7 +165,7 @@ export class SignUpUseCase {
 
       const accessToken = this.tokenService.generateAccessToken({
         userId,
-        email: email.getValue(),
+        email,
         tenantId,
         roleIds: [ownerRole],
       });
@@ -160,7 +197,7 @@ export class SignUpUseCase {
 
       const response: SignUpOutput = {
         userId,
-        email: email.getValue(),
+        email,
         tenantId,
         tenantName: input.tenantName,
         membershipId,
@@ -194,21 +231,25 @@ export class SignUpUseCase {
     return name
       .toLowerCase()
       .trim()
-      .replace(/[^a-z0-9\\s-]/g, "")
-      .replace(/\\s+/g, "-")
-      .replace(/-+/g, "-")
-      .substring(0, 50);
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/[\s-]+/g, "-")
+      .replace(/^-/, "")
+      .substring(0, MAX_SLUG_LENGTH)
+      .replace(/-$/, "");
+  }
+
+  private baseSlug(name: string, tenantId: string): string {
+    return this.generateSlug(name) || `tenant-${tenantId.slice(-6)}`;
   }
 
   private async resolveUniqueTenantSlug(name: string, tenantId: string): Promise<string> {
-    const baseSlug = this.generateSlug(name);
-    const fallbackSlug = baseSlug || `tenant-${tenantId.slice(-6)}`;
-    let candidate = fallbackSlug;
+    const baseSlug = this.baseSlug(name, tenantId);
+    let candidate = baseSlug;
     let suffix = 1;
 
     while (await this.tenantRepo.findBySlug(candidate)) {
       suffix += 1;
-      candidate = `${fallbackSlug}-${suffix}`;
+      candidate = `${baseSlug}-${suffix}`;
     }
 
     return candidate;
