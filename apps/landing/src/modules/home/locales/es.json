@@ -324,7 +324,7 @@
   "See how it works": "Ver cómo funciona (en inglés)",
   "Analytics preferences": "Preferencias de analítica",
   "Optional analytics": "Analítica opcional",
-  "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime.": "Si das tu permiso, Corely usa PostHog EU para medir las visitas y los clics en los enlaces de Corely Office. Puedes usar el sitio con cualquiera de las dos opciones y cambiar tu elección en cualquier momento.",
+  "With your permission, Corely uses PostHog EU to measure visits, link clicks and signup steps. You can use the site either way and change your choice anytime.": "Si das tu permiso, Corely usa PostHog EU para medir las visitas, los clics en enlaces y los pasos del registro. Puedes usar el sitio con cualquiera de las dos opciones y cambiar tu elección en cualquier momento.",
   "Decline analytics": "Rechazar la analítica",
   "Allow analytics": "Permitir la analítica",
   "Coaching": "Coaching",

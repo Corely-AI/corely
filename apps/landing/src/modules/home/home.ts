@@ -1,5 +1,6 @@
 import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
-import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { currentVisit, observeView, trackLandingEvent } from "@/shared/lib/landing-analytics";
+import { visitFragment } from "@corely/web-shared/lib/signup-funnel.ts";
 import { countSignup } from "@corely/web-shared/lib/signup-metrics.ts";
 import { accountUrl, trackAccountClick } from "./account-links";
 import { officeService } from "../office";
@@ -88,6 +89,18 @@ document.addEventListener("click", (event) => {
     trackAccountClick(link, window);
     if (link.dataset.account === "signup") {
       countSignup("landing", "signup_click");
+      trackLandingEvent("signup_cta_click", {
+        locale: document.documentElement.lang,
+        placement: new URL(link.href).searchParams.get("src") ?? undefined,
+      });
+      const visit = currentVisit();
+      if (visit) {
+        link.hash = visitFragment(visit);
+        // Only this navigation carries the visit. A copied or later link must not.
+        setTimeout(() => {
+          link.hash = "";
+        });
+      }
     }
   }
 });
@@ -104,7 +117,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-app]"))
     }
     const isBooking = appId === "booking";
     const signup = isBooking
-      ? `<a data-account="signup" class="btn btn-primary" href="${accountUrl("coach")}">Create account ${icon("arrow", "small")}</a>`
+      ? `<a data-account="signup" class="btn btn-primary" href="${accountUrl("signup", "coach")}">Create account ${icon("arrow", "small")}</a>`
       : "";
     showContent(
       `${appSymbol(appId)}
@@ -225,7 +238,7 @@ const renderGrowth = wireTabs("growth", (key) => {
   growthPanel.innerHTML = `<h3>${preview.title}</h3><ul class="growth-list">${preview.items
     .map((item) => `<li>${icon("check")}<span>${item}</span></li>`)
     .join("")}</ul>
-    <a class="btn btn-primary" data-account="signup" href="${accountUrl("team_size")}">Create account</a>`;
+    <a class="btn btn-primary" data-account="signup" href="${accountUrl("signup", "team_size")}">Create account</a>`;
   localizeHomeCopy(growthPanel);
 });
 
@@ -350,7 +363,7 @@ function updateOfficeLinks() {
 }
 for (const link of officeLinks) {
   link.addEventListener("click", () =>
-    trackOfficeEvent("office_promo_click", {
+    trackLandingEvent("office_promo_click", {
       locale: document.documentElement.lang,
       placement: link.dataset.officeLink,
     })
@@ -359,7 +372,7 @@ for (const link of officeLinks) {
 
 const updatePreferenceCopy = mountAnalyticsPreferences();
 const officeSlideLink = document.querySelector<HTMLElement>('[data-office-link="hero"]');
-let watchingOfficeSlide = false;
+let watchingViews = false;
 const updateHeroSlider = mountHeroSlider();
 initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () => {
   setMenuOpen(!mobileNav.hidden);
@@ -371,17 +384,20 @@ initializeHomeLanguage(requireElement("home-language", HTMLSelectElement), () =>
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-account]")) {
     const src = new URL(link.href).searchParams.get("src");
     if (src) {
-      link.href = accountUrl(src);
+      link.href = accountUrl(link.dataset.account === "signup" ? "signup" : "signin", src);
     }
   }
   updatePreferenceCopy?.(homeCopy);
-  if (officeSlideLink && !watchingOfficeSlide) {
-    watchingOfficeSlide = true;
-    observeOfficeView(
-      officeSlideLink,
-      "office_promo_view",
-      () => ({ locale: document.documentElement.lang, placement: "hero" }),
-      officeSlideLink.closest<HTMLElement>(".hero-slide") ?? undefined
-    );
+  if (!watchingViews) {
+    watchingViews = true;
+    observeView(document.body, "homepage_view", () => ({ locale: document.documentElement.lang }));
+    if (officeSlideLink) {
+      observeView(
+        officeSlideLink,
+        "office_promo_view",
+        () => ({ locale: document.documentElement.lang, placement: "hero" }),
+        officeSlideLink.closest<HTMLElement>(".hero-slide") ?? undefined
+      );
+    }
   }
 });

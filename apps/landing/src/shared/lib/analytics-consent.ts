@@ -1,16 +1,13 @@
+import { readPostHogConfig } from "@corely/web-shared/lib/signup-funnel.ts";
+
 export type AnalyticsChoice = "accepted" | "declined";
 
-export const consentKey = "corely-landing-analytics-choice";
+export const consentKey = "corely-landing-analytics-choice-v2";
+// Covered Office only. An earlier decline still applies; an earlier acceptance is asked again.
+const officeConsentKey = "corely-landing-analytics-choice";
 const sessionKey = "corely-landing-analytics-session";
-const euHost = "https://eu.i.posthog.com";
 
-const token = import.meta.env.VITE_LANDING_POSTHOG_EU_PROJECT_TOKEN?.trim();
-export const analyticsConfig =
-  import.meta.env.VITE_LANDING_POSTHOG_APPROVED === "true" &&
-  import.meta.env.VITE_LANDING_POSTHOG_HOST === euHost &&
-  /^phc_[A-Za-z0-9]{20,}$/.test(token ?? "")
-    ? { token, host: euHost }
-    : undefined;
+export const analyticsConfig = readPostHogConfig();
 
 export function analyticsAvailable() {
   // The beacon transport avoids the SDK's retry queue on network failure.
@@ -25,7 +22,11 @@ function parseChoice(value: string | null) {
 
 function storedChoice() {
   try {
-    return parseChoice(localStorage.getItem(consentKey));
+    const stored = parseChoice(localStorage.getItem(consentKey));
+    if (stored) {
+      return stored;
+    }
+    return localStorage.getItem(officeConsentKey) === "declined" ? "declined" : undefined;
   } catch {
     return undefined;
   }

@@ -4,7 +4,8 @@ import { expect, test as base, type Page, type Route } from "@playwright/test";
 
 const token = "phc_OnlySyntheticLandingTestingKey01";
 const settings = "Analytics preferences";
-const consentKey = "corely-landing-analytics-choice";
+const consentKey = "corely-landing-analytics-choice-v2";
+const officeConsentKey = "corely-landing-analytics-choice";
 const sessionKey = "corely-landing-analytics-session";
 const chunk = /\/landing-assets\/posthog-[^/]+\.js(?:\?|$)/;
 const posthogHost = /(?:^|\.)posthog\.com$/;
@@ -142,14 +143,14 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
   await expect
     .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
     .toBeTruthy();
-  expect(names(traffic)).toEqual([]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
   await officeTab(page).click();
-  await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "office_promo_view"]);
 
   await page.locator('[data-office-link="hero"]').click();
   await expect
     .poll(() => names(traffic))
-    .toEqual(["office_promo_view", "office_promo_click", "office_detail_view"]);
+    .toEqual(["homepage_view", "office_promo_view", "office_promo_click", "office_detail_view"]);
   const isMonthlyPreview = (await page.locator(".office-monthly-preview").count()) > 0;
   if (!isMonthlyPreview) {
     await page.locator('[data-office-track="office_contact_start"]').click();
@@ -167,6 +168,7 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
   await expect
     .poll(() => names(traffic))
     .toEqual([
+      "homepage_view",
       "office_promo_view",
       "office_promo_click",
       "office_detail_view",
@@ -206,13 +208,88 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
       expect(properties).toMatchObject({ placement: "hero", offer: "monthly" });
     }
   }
-  expect(traffic.events[0].properties.placement).toBe("hero");
-  expect(traffic.events[2].properties.placement).toBe("page");
+  expect(traffic.events[0].properties.placement).toBeUndefined();
+  expect(traffic.events[1].properties.placement).toBe("hero");
+  expect(traffic.events[3].properties.placement).toBe("page");
   expect(
     JSON.stringify({ events: traffic.events, urls: traffic.requests, referrers: traffic.referrers })
   ).not.toContain("canary");
   expect(await page.evaluate(() => document.cookie)).not.toContain("ph_");
 });
+
+// Record the address each account link would open without leaving the page.
+async function recordAccountLinks(page: Page) {
+  await page.evaluate(() => {
+    const opened: string[] = [];
+    Object.assign(window, { opened });
+    window.addEventListener("click", (event) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (link?.dataset.account) {
+        event.preventDefault();
+        opened.push(link.href);
+      }
+    });
+  });
+  return () => page.evaluate(() => Reflect.get(window, "opened") as string[]);
+}
+
+test("only a consented signup click hands the visit to the app", async ({ page, traffic }) => {
+  await page.goto("/");
+  const opened = await recordAccountLinks(page);
+  const header = page.locator("header");
+  const signup = header.locator('[data-account="signup"]');
+  const signin = header.locator('[data-account="signin"]');
+  const plain = "https://app.corely.one/auth/signup?src=header&lang=en";
+  await signup.click();
+  expect(await opened()).toEqual([plain]);
+  expect(traffic.requests).toEqual([]);
+
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+  const visit = traffic.events[0].properties.distinct_id;
+  await signup.click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
+  expect(traffic.events[1].properties).toMatchObject({
+    locale: "en",
+    placement: "header",
+    distinct_id: visit,
+  });
+  await expect(signup).toHaveAttribute("href", plain);
+  await signin.click();
+  expect(await opened()).toEqual([
+    plain,
+    `${plain}#visit=${visit}`,
+    "https://app.corely.one/?src=header&lang=en",
+  ]);
+
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  await signup.click();
+  expect((await opened()).at(-1)).toBe(plain);
+  expect(names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
+});
+
+for (const [earlier, asked] of [
+  ["accepted", true],
+  ["declined", false],
+] as const) {
+  test(`an earlier Office-only choice of ${earlier} is ${asked ? "asked again" : "kept"}`, async ({
+    page,
+    traffic,
+  }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
+      officeConsentKey,
+      earlier,
+    ] as const);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: settings })).toBeVisible({ visible: !asked });
+    await expect(page.getByRole("button", { name: "Allow analytics" })).toBeVisible({
+      visible: asked,
+    });
+    expect(traffic.requests).toEqual([]);
+    expect(traffic.sdkChunks).toEqual([]);
+  });
+}
 
 test("a hero view waits until the consented visitor can actually see the promotion", async ({
   page,
@@ -229,15 +306,15 @@ test("a hero view waits until the consented visitor can actually see the promoti
   await expect
     .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
     .toBeTruthy();
-  expect(traffic.events).toEqual([]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
   await hero.scrollIntoViewIfNeeded();
-  await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "office_promo_view"]);
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
   );
   await expect(hero).not.toBeInViewport();
   await hero.scrollIntoViewIfNeeded();
-  expect(names(traffic)).toEqual(["office_promo_view"]);
+  expect(names(traffic)).toEqual(["homepage_view", "office_promo_view"]);
 });
 
 test("direct Office visits wait until the page is in the foreground", async ({ page, traffic }) => {
@@ -406,7 +483,7 @@ const privacyJourneys = [
     locale: "en",
     office: "/office",
     link: "Privacy",
-    notice: "Optional Corely Office analytics",
+    notice: "Optional website analytics",
     preferencesLabel: "Analytics preferences",
     decline: "Decline analytics",
   },
@@ -414,7 +491,7 @@ const privacyJourneys = [
     locale: "de",
     office: "/de/corely-office",
     link: "Privatsphäre",
-    notice: "Optionale Webanalyse für Corely Office",
+    notice: "Optionale Webanalyse",
     preferencesLabel: "Analytics-Einstellungen",
     decline: "Analyse ablehnen",
   },
@@ -422,7 +499,7 @@ const privacyJourneys = [
     locale: "vi",
     office: "/vi/corely-office",
     link: "Quyền riêng tư",
-    notice: "Phân tích tùy chọn cho Corely Office",
+    notice: "Phân tích trang web tùy chọn",
     preferencesLabel: "Cài đặt phân tích",
     decline: "Từ chối phân tích",
   },

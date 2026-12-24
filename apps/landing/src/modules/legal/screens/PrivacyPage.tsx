@@ -77,7 +77,7 @@ export function PrivacyPage() {
                 We count homepage visits, Booking previews and signup clicks to check whether the
                 signup flow works. Our app also counts form views, attempts, errors and
                 confirmations. These counters send only the surface and step to Corely, without form
-                contents, cookies or visitor identifiers. We do not link visits across pages. Your
+                contents, cookies or visitor identifiers, and do not link visits across pages. Your
                 browser can disable these counters with Do Not Track or Global Privacy Control.
               </p>
             </section>

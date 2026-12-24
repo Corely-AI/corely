@@ -1,5 +1,6 @@
 import type { PostHog } from "posthog-js/dist/module.no-external.js";
 import { corelyLocales } from "@corely/contracts/localization";
+import { signupSources } from "@corely/web-shared/lib/signup-funnel.ts";
 import {
   analyticsAvailable,
   analyticsConfig,
@@ -8,7 +9,9 @@ import {
   startAnalyticsSession,
 } from "./analytics-consent";
 
-const officeEvents = [
+const landingEvents = [
+  "homepage_view",
+  "signup_cta_click",
   "office_promo_view",
   "office_promo_click",
   "office_detail_view",
@@ -17,12 +20,11 @@ const officeEvents = [
   "office_whatsapp_click",
 ] as const;
 // office_inquiry_accepted is reserved for a future confirmed server submission.
-type OfficeEventName = (typeof officeEvents)[number];
-const eventNames = new Set<string>(officeEvents);
-const placements = new Set([
-  "hero",
+type LandingEventName = (typeof landingEvents)[number];
+const eventNames = new Set<string>(landingEvents);
+const placements = new Set<string>([
+  ...signupSources,
   "nav",
-  "footer",
   "page",
   "contact",
   "contact-address",
@@ -34,11 +36,11 @@ const placements = new Set([
 const offers = new Set(["monthly", "setup", "unsure"]);
 const locales = new Set<string>(corelyLocales);
 
-export function isOfficeEvent(name: string) {
+export function isLandingEvent(name: string) {
   return eventNames.has(name);
 }
 
-export function officeProperties(details: Record<string, unknown>) {
+export function landingProperties(details: Record<string, unknown>) {
   const values: Record<string, string> = {};
   for (const [key, allowed] of [
     ["locale", locales],
@@ -91,18 +93,23 @@ function updateAnalytics() {
     });
 }
 
-export function trackOfficeEvent(
-  name: OfficeEventName,
+export function trackLandingEvent(
+  name: LandingEventName,
   details: { locale?: string; placement?: string; offer?: string }
 ) {
-  if (!client || !activeSession || getAnalyticsChoice() !== "accepted" || !isOfficeEvent(name)) {
+  if (!client || !activeSession || getAnalyticsChoice() !== "accepted" || !isLandingEvent(name)) {
     return false;
   }
   // Actions before consent or SDK readiness are discarded. Nothing is replayed.
-  return Boolean(client.capture(name, officeProperties(details)));
+  return Boolean(client.capture(name, landingProperties(details)));
 }
 
-let watchingOfficeConsent = false;
+/** The consented visit to hand to the app, or undefined when nothing is being measured. */
+export function currentVisit() {
+  return client && getAnalyticsChoice() === "accepted" ? activeSession : undefined;
+}
+
+let watchingConsent = false;
 
 function heroIsVisible(target: HTMLElement) {
   const { top, right, bottom, left, width, height } = target.getBoundingClientRect();
@@ -111,10 +118,10 @@ function heroIsVisible(target: HTMLElement) {
   return width * height > 0 && (visibleWidth * visibleHeight) / (width * height) >= 0.6;
 }
 
-export function observeOfficeView(
+export function observeView(
   target: HTMLElement,
-  name: "office_promo_view" | "office_detail_view",
-  getDetails: () => { locale: string; placement: "hero" | "page" },
+  name: "homepage_view" | "office_promo_view" | "office_detail_view",
+  getDetails: () => { locale: string; placement?: "hero" | "page" },
   visibilityBoundary?: HTMLElement
 ) {
   if (!analyticsAvailable()) {
@@ -122,7 +129,7 @@ export function observeOfficeView(
   }
 
   let recorded = false;
-  let intersects = name === "office_detail_view";
+  let intersects = name !== "office_promo_view";
   function reportView() {
     if (
       !recorded &&
@@ -132,7 +139,7 @@ export function observeOfficeView(
       visibilityBoundary?.getAttribute("aria-hidden") !== "true" &&
       (name !== "office_promo_view" || heroIsVisible(target))
     ) {
-      recorded = trackOfficeEvent(name, getDetails());
+      recorded = trackLandingEvent(name, getDetails());
       if (recorded) {
         observer?.disconnect();
         visibilityObserver?.disconnect();
@@ -167,8 +174,8 @@ export function observeOfficeView(
   observer?.observe(target);
   document.addEventListener("visibilitychange", reportView);
   readyListeners.add(reportView);
-  if (!watchingOfficeConsent) {
-    watchingOfficeConsent = true;
+  if (!watchingConsent) {
+    watchingConsent = true;
     onAnalyticsChoice(updateAnalytics);
     updateAnalytics();
   } else {

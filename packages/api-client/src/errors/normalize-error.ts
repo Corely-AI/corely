@@ -12,9 +12,15 @@ type ApiErrorOptions = ConstructorParameters<typeof ApiError>[0];
  * - ProblemDetails responses from backend
  * - Legacy/non-standard error responses
  * - Network errors
+ * - Errors that were already normalized
  * - Unknown errors
  */
 export function normalizeError(error: unknown): ApiError {
+  // Clients such as auth-client normalize before rethrowing. Keep the original status and detail.
+  if (error instanceof ApiError) {
+    return error;
+  }
+
   // Handle HttpError with ProblemDetails body
   if (error instanceof HttpError) {
     const body = error.body;

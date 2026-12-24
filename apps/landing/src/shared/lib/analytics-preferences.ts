@@ -59,7 +59,7 @@ export function mountAnalyticsPreferences({
     settings.textContent = translate("Analytics preferences");
     title.textContent = translate("Optional analytics");
     explanation.textContent = translate(
-      "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime."
+      "With your permission, Corely uses PostHog EU to measure visits, link clicks and signup steps. You can use the site either way and change your choice anytime."
     );
     const noticeLocale = officeAnalyticsNoticeLocale(dock.lang);
     const query = noticeLocale === "en" ? "" : `?lang=${noticeLocale}`;

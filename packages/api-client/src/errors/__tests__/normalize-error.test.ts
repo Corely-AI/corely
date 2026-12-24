@@ -255,4 +255,20 @@ describe("ApiError convenience methods", () => {
     expect(serviceUnavailable.isRetryable()).toBe(true);
     expect(badRequest.isRetryable()).toBe(false);
   });
+
+  it("keeps an already normalized error so a second call does not report a network error", () => {
+    const first = normalizeError(
+      new HttpError("Conflict", 409, {
+        type: "https://errors.example/Conflict",
+        title: "Conflict",
+        status: 409,
+        detail: "User with this email already exists",
+        instance: "/auth/signup",
+        code: "Common:Conflict",
+        traceId: "trace",
+      })
+    );
+    expect(normalizeError(first)).toBe(first);
+    expect(first).toMatchObject({ status: 409, isNetworkError: false });
+  });
 });

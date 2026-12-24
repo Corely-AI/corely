@@ -982,9 +982,6 @@ importers:
       pdfjs-dist:
         specifier: 6.5.438
         version: 6.5.438
-      posthog-js:
-        specifier: ^1.335.2
-        version: 1.335.2
       react:
         specifier: 'catalog:'
         version: 18.3.1
