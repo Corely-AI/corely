@@ -128,23 +128,20 @@ export function observeView(
     return;
   }
 
-  let recorded = false;
+  // One view per visit. Consenting again on the same page starts a new visit.
+  let recordedVisit: string | undefined;
   let intersects = name !== "office_promo_view";
   function reportView() {
     if (
-      !recorded &&
+      recordedVisit !== activeSession &&
       document.visibilityState === "visible" &&
       intersects &&
       target.isConnected &&
       visibilityBoundary?.getAttribute("aria-hidden") !== "true" &&
       (name !== "office_promo_view" || heroIsVisible(target))
     ) {
-      recorded = trackLandingEvent(name, getDetails());
-      if (recorded) {
-        observer?.disconnect();
-        visibilityObserver?.disconnect();
-        document.removeEventListener("visibilitychange", reportView);
-        readyListeners.delete(reportView);
+      if (trackLandingEvent(name, getDetails())) {
+        recordedVisit = activeSession;
       }
     }
   }

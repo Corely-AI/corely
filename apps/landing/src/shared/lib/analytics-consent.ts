@@ -22,11 +22,11 @@ function parseChoice(value: string | null) {
 
 function storedChoice() {
   try {
-    const stored = parseChoice(localStorage.getItem(consentKey));
-    if (stored) {
-      return stored;
+    // A tab still running the earlier release writes the old key, so its decline wins.
+    if (localStorage.getItem(officeConsentKey) === "declined") {
+      return "declined";
     }
-    return localStorage.getItem(officeConsentKey) === "declined" ? "declined" : undefined;
+    return parseChoice(localStorage.getItem(consentKey));
   } catch {
     return undefined;
   }
@@ -65,6 +65,8 @@ function watchChoice() {
       const next = parseChoice(event.newValue);
       // Process queued withdrawals even if a later write has already restored consent.
       applyChoice(next === "accepted" ? storedChoice() : next);
+    } else if (event.storageArea === localStorage && event.key === officeConsentKey) {
+      applyChoice(event.newValue === "declined" ? "declined" : storedChoice());
     }
   });
   window.addEventListener("pageshow", (event) => {
@@ -82,6 +84,9 @@ export function getAnalyticsChoice() {
 export function setAnalyticsChoice(next: AnalyticsChoice) {
   watchChoice();
   try {
+    if (next === "accepted") {
+      localStorage.removeItem(officeConsentKey);
+    }
     localStorage.setItem(consentKey, next);
   } catch {
     // When storage is unavailable, the explicit choice applies to this page.

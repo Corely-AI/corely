@@ -10,15 +10,15 @@ Two independent measurements cover the path from corely.one to a new account.
 
 ## Consented PostHog funnel
 
-| Step | Event               | Site    | Sent when                                     | Properties                |
-| ---- | ------------------- | ------- | --------------------------------------------- | ------------------------- |
-| 1    | `homepage_view`     | Landing | Homepage in the foreground, once per visit    | `locale`                  |
-| 2    | `signup_cta_click`  | Landing | A Create account link is clicked              | `locale`, `placement`     |
-| 3    | `signup_form_view`  | App     | The signup form opens                         | `locale`, `src`           |
-| 4    | `signup_form_start` | App     | First input in the form                       | `locale`, `src`           |
-| 5    | `signup_submit`     | App     | The form passes local checks and is sent      | `locale`, `src`           |
-| 6    | `signup_completed`  | App     | The account exists and the session has loaded | `locale`, `src`           |
-| –    | `signup_error`      | App     | An attempt fails                              | `locale`, `src`, `reason` |
+| Step | Event               | Site    | Sent when                                                | Properties                |
+| ---- | ------------------- | ------- | -------------------------------------------------------- | ------------------------- |
+| 1    | `homepage_view`     | Landing | Homepage in the foreground, once per visit and page load | `locale`                  |
+| 2    | `signup_cta_click`  | Landing | A Create account link is clicked                         | `locale`, `placement`     |
+| 3    | `signup_form_view`  | App     | The signup form opens                                    | `locale`, `src`           |
+| 4    | `signup_form_start` | App     | First input in the form                                  | `locale`, `src`           |
+| 5    | `signup_submit`     | App     | The form passes local checks and is sent                 | `locale`, `src`           |
+| 6    | `signup_completed`  | App     | The account exists and the session has loaded            | `locale`, `src`           |
+| –    | `signup_error`      | App     | An attempt fails                                         | `locale`, `src`, `reason` |
 
 `placement` and `src` use the same values: `header`, `hero`, `coach`, `team_size`, `closing` and `footer`. `reason` is `validation`, `email_taken`, `network` or `other`. Never add names, emails, URLs, error text or account identifiers.
 

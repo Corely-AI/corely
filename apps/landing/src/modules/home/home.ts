@@ -80,7 +80,7 @@ function showContent(markup: string, trigger: HTMLElement) {
 
 const repository = "https://github.com/Corely-AI/corely";
 countSignup("landing", "landing_view");
-document.addEventListener("click", (event) => {
+function handleAccountLink(event: MouseEvent) {
   if (!(event.target instanceof Element)) {
     return;
   }
@@ -102,6 +102,13 @@ document.addEventListener("click", (event) => {
         });
       }
     }
+  }
+}
+document.addEventListener("click", handleAccountLink);
+// Opening a link in a new tab with the middle button fires auxclick instead of click.
+document.addEventListener("auxclick", (event) => {
+  if (event.button === 1) {
+    handleAccountLink(event);
   }
 });
 

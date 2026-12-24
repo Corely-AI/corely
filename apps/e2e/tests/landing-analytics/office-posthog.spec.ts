@@ -269,6 +269,66 @@ test("only a consented signup click hands the visit to the app", async ({ page, 
   expect(names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
 });
 
+test("opening signup with the middle button hands the visit to the new tab", async ({
+  page,
+  context,
+  traffic,
+}) => {
+  await context.route("https://app.corely.one/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>App</title>" })
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+  const opened = context.waitForEvent("page");
+  await page.locator('header [data-account="signup"]').click({ button: "middle" });
+  const app = await opened;
+  await expect(app).toHaveURL(
+    `https://app.corely.one/auth/signup?src=header&lang=en#visit=${traffic.events[0].properties.distinct_id}`
+  );
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
+});
+
+test("consenting again on the same page records a view for the new visit", async ({
+  page,
+  traffic,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "homepage_view"]);
+  const [first, second] = traffic.events.map(({ properties }) => properties.distinct_id);
+  expect(second).not.toBe(first);
+});
+
+test("a decline from a tab running the earlier release wins until analytics is allowed again", async ({
+  page,
+  context,
+  traffic,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+
+  const earlierTab = await context.newPage();
+  await earlierTab.goto("/robots.txt");
+  await earlierTab.evaluate((key) => localStorage.setItem(key, "declined"), officeConsentKey);
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeNull();
+  await page.reload();
+  await expect(page.getByRole("button", { name: settings })).toBeVisible();
+  expect(names(traffic)).toEqual(["homepage_view"]);
+
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "homepage_view"]);
+});
+
 for (const [earlier, asked] of [
   ["accepted", true],
   ["declined", false],
@@ -431,8 +491,11 @@ test("queued withdrawal and re-acceptance rotate the Office session", async ({ p
   await expect.poll(sessionId).not.toBe(firstId);
   await expect.poll(sessionId).toBeTruthy();
   await clickContact(page, '[data-office-track="office_email_click"]');
-  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", "office_email_click"]);
+  await expect
+    .poll(() => names(traffic))
+    .toEqual(["office_detail_view", "office_detail_view", "office_email_click"]);
   expect(traffic.events[1].properties.distinct_id).toBe(await sessionId());
+  expect(traffic.events[2].properties.distinct_id).toBe(await sessionId());
 });
 
 test("blocked ingestion does not retry and Office contact options remain usable", async ({
