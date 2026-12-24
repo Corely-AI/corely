@@ -95,6 +95,7 @@
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
+    "@corely/tailwind-preset": "workspace:*",
     "@corely/vite-config": "workspace:*",
     "@eslint/js": "catalog:",
     "@tailwindcss/typography": "catalog:",

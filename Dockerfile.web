@@ -25,6 +25,11 @@ COPY apps/web ./apps/web
 # Build the workspace packages that web depends on (source-only packages are skipped)
 RUN pnpm --filter "@corely/web^..." build
 
+# Fail here if any import cannot be resolved. The dev server would still start and
+# answer 200, but show a blank page. The output is not used.
+RUN cd apps/web && node_modules/.bin/vite build --minify false --logLevel error --outDir /tmp/web-check \
+ && rm -rf /tmp/web-check
+
 # Expose Vite dev server port
 EXPOSE 8080
 
