@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.20
 # Simple single-stage image for the Web frontend.
 FROM node:22-alpine
 
@@ -5,43 +6,24 @@ RUN corepack enable pnpm
 
 WORKDIR /app
 
-# Workspace manifests (keeps install cache-friendly)
+# Install inputs only, so source changes reuse the install layer below.
+# Every package manifest is matched by pattern: pnpm silently skips the dependencies
+# of a workspace package whose package.json is missing, so do not list them by hand.
 COPY .npmrc pnpm-workspace.yaml pnpm-lock.yaml package.json ./
-COPY apps/web/package.json ./apps/web/
-COPY packages/booking-ui/package.json ./packages/booking-ui/
-COPY packages/issues-ui/package.json ./packages/issues-ui/
-COPY packages/sales-ui/package.json ./packages/sales-ui/
-COPY packages/tasks-ui/package.json ./packages/tasks-ui/
-COPY packages/people-ui/package.json ./packages/people-ui/
-COPY packages/crm-ui/package.json ./packages/crm-ui/
-COPY packages/expenses-ui/package.json ./packages/expenses-ui/
-COPY packages/customers-ui/package.json ./packages/customers-ui/
-COPY packages/invoices-ui/package.json ./packages/invoices-ui/
-COPY packages/contracts/package.json ./packages/contracts/
-COPY packages/api-client/package.json ./packages/api-client/
-COPY packages/offline-core/package.json ./packages/offline-core/
-COPY packages/offline-web/package.json ./packages/offline-web/
-COPY packages/tooling/tsconfig/package.json ./packages/tooling/tsconfig/
-COPY packages/tooling/vite-config/package.json ./packages/tooling/vite-config/
-COPY packages/tooling/tailwind-preset/package.json ./packages/tooling/tailwind-preset/
+COPY patches ./patches
+COPY --parents packages/**/package.json apps/web/package.json ./
 
-# Install all workspace deps
-# Using shamefully-hoist for compatibility
-RUN pnpm install --frozen-lockfile --recursive
+# Install the root tools, the web app and every workspace package it depends on
+RUN pnpm install --frozen-lockfile --filter corely --filter "@corely/web..."
 
-# Copy source
+# Copy source. The app icons in assets/ are imported by packages/web-shared.
 COPY tsconfig.base.json tsconfig.web.json ./
-COPY packages/tooling/tsconfig/*.json ./packages/tooling/tsconfig/
+COPY assets ./assets
 COPY packages ./packages
 COPY apps/web ./apps/web
 
-# Build packages that web depends on
-# Note: @corely/api-client is source-only (no build needed)
-# Build vite-config directly with tsdown from root node_modules
-RUN cd packages/tooling/vite-config && /app/node_modules/.bin/tsdown \
- && cd /app && pnpm --filter @corely/contracts build \
- && pnpm --filter @corely/offline-core build \
- && pnpm --filter @corely/offline-web build
+# Build the workspace packages that web depends on (source-only packages are skipped)
+RUN pnpm --filter "@corely/web^..." build
 
 # Expose Vite dev server port
 EXPOSE 8080

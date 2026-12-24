@@ -60,22 +60,8 @@ storage_check='const fromStorage = require("node:module").createRequire("/app/pa
 docker run --rm --network none --entrypoint node "$api_image" -e "$storage_check"
 ```
 
-If the Dockerfile builds but the storage probe fails with `MODULE_NOT_FOUND` for those AWS SDK
-packages, reinstall the API workspace dependency closure after the complete sources are in place.
-This is how the previous production image recovered the missing runtime links. Retest the final
-image before pushing it.
-
-```bash
-runtime_image="$api_repository:$release_sha-runtime"
-docker build --platform linux/amd64 --file - --build-arg "BASE_IMAGE=$api_image" \
-  --tag "$runtime_image" . <<'DOCKERFILE'
-ARG BASE_IMAGE
-FROM ${BASE_IMAGE}
-RUN pnpm --filter @corely/api... install --frozen-lockfile
-DOCKERFILE
-api_image="$runtime_image"
-docker run --rm --network none --entrypoint node "$api_image" -e "$storage_check"
-```
+Stop if the storage probe fails with `MODULE_NOT_FOUND`: the image is missing runtime dependencies
+and the API will not start. Fix `Dockerfile.api` and rebuild instead of patching the image.
 
 ```bash
 gcloud auth configure-docker "$registry" --quiet

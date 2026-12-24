@@ -6,7 +6,7 @@ Complete Docker Compose setup for Corely monorepo with two deployment profiles.
 
 ## Prerequisites
 
-- **Docker** >= 20.10
+- **Docker** >= 23.0 (the Dockerfiles need BuildKit)
 - **Docker Compose** >= 2.0
 - **Node** >= 22.19.0 (for local development without Docker)
 - **pnpm** >= 10.26.0 (for local development without Docker)
@@ -365,7 +365,14 @@ All services are configured with hot-reload in development:
 
 ### Building Packages
 
-The Dockerfiles automatically build shared packages (`@corely/contracts`, `@corely/domain`, `@corely/data`).
+`Dockerfile.web` and `Dockerfile.api` install and build whatever workspace packages the app depends
+on. A new package under `packages/` needs no Dockerfile change once the app lists it as a dependency.
+
+Files outside `packages/` and the app itself are not in the image unless the Dockerfile copies them.
+`Dockerfile.web` copies `assets/` because the shared layout imports the app icons from there.
+
+Dependencies are installed before the source is copied, so only a change to a `package.json`, the
+lockfile, `pnpm-workspace.yaml`, `.npmrc` or `patches/` reinstalls them.
 
 ### Testing
 
