@@ -15,7 +15,7 @@ import { User } from "../../../domain/entities/user.entity";
 import { Email } from "../../../domain/value-objects/email.vo";
 import { Membership } from "../../../domain/entities/membership.entity";
 import { Tenant } from "../../../domain/entities/tenant.entity";
-import { ForbiddenError, UnauthorizedError } from "@shared/errors/domain-errors";
+import { ForbiddenError, UnauthorizedError, ValidationError } from "@shared/errors/domain-errors";
 
 let useCase: SignInUseCase;
 let userRepo: FakeUserRepository;
@@ -75,6 +75,15 @@ describe("SignInUseCase", () => {
     );
     expect(refreshTokenRepo.tokens).toHaveLength(0);
   });
+
+  it.each(["", "user", "a@b", "user name@example.com"])(
+    "rejects the malformed email %j",
+    async (email) => {
+      await expect(useCase.execute(buildSignInInput({ email }))).rejects.toBeInstanceOf(
+        ValidationError
+      );
+    }
+  );
 
   describe("requests that share an idempotency key", () => {
     // Clients may still send this field. It does not affect the result.

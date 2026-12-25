@@ -73,8 +73,10 @@ export class SignInUseCase {
   ) {}
 
   async execute(input: SignInInput): Promise<SignInOutput> {
-    this.validate(input);
-    const email = Email.create(input.email);
+    const email = this.parseEmail(input.email);
+    if (!input.password) {
+      throw new ValidationError("Password is required");
+    }
     const user = await this.userRepo.findByEmail(email.getValue());
     if (!user) {
       throw new UnauthorizedError("Invalid email or password");
@@ -162,12 +164,11 @@ export class SignInUseCase {
     };
   }
 
-  private validate(input: SignInInput) {
-    if (!input.email || !input.email.includes("@")) {
+  private parseEmail(email: string): Email {
+    try {
+      return Email.create(email);
+    } catch {
       throw new ValidationError("Invalid email");
-    }
-    if (!input.password) {
-      throw new ValidationError("Password is required");
     }
   }
 

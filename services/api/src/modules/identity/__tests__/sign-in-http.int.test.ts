@@ -146,6 +146,10 @@ describe("POST /auth/login with a shared idempotency key (Postgres)", () => {
     expectRejected(await signIn("access-change", email), 403);
   });
 
+  it("reports a malformed email as a client error", async () => {
+    expectRejected(await signIn("malformed", "a@b"), 400);
+  });
+
   it("does not save sign-in responses", async () => {
     const email = "not-saved@example.test";
     await createAccount(email);
