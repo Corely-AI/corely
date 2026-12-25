@@ -171,7 +171,6 @@ export class AuthController {
 
     const result = await this.signInUseCase.execute({
       ...input,
-      idempotencyKey: input.idempotencyKey,
       context: buildRequestContext({
         tenantId: input.tenantId ?? undefined,
         actorUserId: undefined,

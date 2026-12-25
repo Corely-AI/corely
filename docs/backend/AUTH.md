@@ -12,7 +12,7 @@ The Identity context owns all authentication, authorization, and user management
 
 - **Domain-Driven Design (DDD)**: Domain models, value objects, and events
 - **Hexagonal Architecture**: Ports (interfaces) separate domain from infrastructure
-- **Idempotency**: All write operations are idempotent
+- **Idempotency**: Operations such as signup accept an idempotency key, so that a client can retry them safely
 - **Outbox Pattern**: Domain events are persisted to Outbox for eventual consistency
 - **Audit Logging**: All security-relevant actions are logged
 
@@ -157,6 +157,11 @@ Authenticates a user.
 ```
 
 If user has multiple tenants and no tenantId provided, memberships are returned for user to choose.
+
+**Repeated requests:**
+
+- Every request checks the email, password, memberships and tenant status, and each successful request creates its own session.
+- Sign-in does not use idempotency keys. An `idempotencyKey` field or `X-Idempotency-Key` header has no effect.
 
 ---
 
