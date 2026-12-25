@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PostgresTestDb, createTestDb, stopSharedContainer } from "@corely/testkit";
 import { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { TenantEntitlementsService } from "../../platform-entitlements";
 import { EnableAppUseCase } from "../../platform/public";
@@ -24,6 +25,15 @@ import {
   PASSWORD_RESET_EMAIL_PORT,
   type PasswordResetEmailPort,
 } from "../application/ports/password-reset-email.port";
+import {
+  TENANT_REPOSITORY_TOKEN,
+  type TenantRepositoryPort,
+} from "../application/ports/tenant-repository.port";
+import {
+  USER_REPOSITORY_TOKEN,
+  type UserRepositoryPort,
+} from "../application/ports/user-repository.port";
+import { ConflictError } from "../../../shared/errors/domain-errors";
 import { buildSignUpInput } from "../testkit/builders/build-signup-input";
 
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
@@ -107,7 +117,7 @@ describe("Organization provisioning integration (Postgres)", () => {
     });
     expect(tenant).not.toBeNull();
     expect(tenant?.name).toBe("Test Company");
-    expect(tenant?.slug).toBe("testcompany");
+    expect(tenant?.slug).toBe("test-company");
 
     // Verify membership was created
     const membership = await prisma.membership.findUnique({
@@ -315,7 +325,7 @@ describe("Organization provisioning integration (Postgres)", () => {
       fail.mockRestore();
     }
 
-    expect(await prisma.tenant.findUnique({ where: { slug: "rollbacksignup" } })).toBeNull();
+    expect(await prisma.tenant.findUnique({ where: { slug: "rollback-signup" } })).toBeNull();
     expect(await prisma.user.findUnique({ where: { email: input.email } })).toBeNull();
     const retry = await useCase.execute(input);
     const installed = await prisma.tenantAppInstall.findMany({
@@ -431,7 +441,196 @@ describe("Organization provisioning integration (Postgres)", () => {
     });
 
     expect(tenants).toHaveLength(2);
-    expect(tenants[0]?.slug).toBe("acmeteam");
-    expect(tenants[1]?.slug).toBe("acmeteam-2");
+    expect(tenants[0]?.slug).toBe("acme-team");
+    expect(tenants[1]?.slug).toBe("acme-team-2");
+  });
+
+  describe("concurrent signups", () => {
+    /** Holds every signup at `method` until all of them have read the same state. */
+    const alignFirstReads = <K extends string>(
+      repo: Record<K, (value: string, tx?: TransactionContext) => Promise<unknown>>,
+      method: K,
+      count: number
+    ) => {
+      const original = repo[method].bind(repo);
+      let arrived = 0;
+      let release = () => {};
+      const allArrived = new Promise<void>((resolve) => (release = resolve));
+      const spy = vi.spyOn(repo as Record<string, typeof original>, method);
+      spy.mockImplementation(async (value, tx) => {
+        const result = await original(value, tx);
+        arrived += 1;
+        if (arrived === count) {
+          release();
+        }
+        await allArrived;
+        return result;
+      });
+      return spy;
+    };
+
+    const countSignUpRecords = async () => ({
+      tenants: await prisma.tenant.count(),
+      users: await prisma.user.count(),
+      memberships: await prisma.membership.count(),
+      refreshTokens: await prisma.refreshToken.count(),
+      audits: await prisma.auditLog.count({ where: { action: "identity.sign_up" } }),
+      idempotencyKeys: await prisma.idempotencyKey.count({
+        where: { actionKey: "identity.sign_up" },
+      }),
+      tenantEvents: await prisma.outboxEvent.count({
+        where: { eventType: "identity.tenant.created" },
+      }),
+    });
+    type SignUpRecords = Awaited<ReturnType<typeof countSignUpRecords>>;
+    // `db.reset()` keeps identity records, so compare with the counts before the test.
+    const withAccounts = (before: SignUpRecords, accounts: number) =>
+      Object.fromEntries(Object.entries(before).map(([key, value]) => [key, value + accounts]));
+
+    it("gives every same-name signup its own tenant and slug", async () => {
+      const count = 5;
+      const before = await countSignUpRecords();
+      const reads = alignFirstReads(
+        module.get<TenantRepositoryPort>(TENANT_REPOSITORY_TOKEN),
+        "findBySlug",
+        count
+      );
+      try {
+        const results = await Promise.allSettled(
+          Array.from({ length: count }, (_, index) =>
+            useCase.execute(
+              buildSignUpInput({
+                email: `same-name-${index}@example.test`,
+                tenantName: "Jane Doe",
+                idempotencyKey: `same-name-${index}`,
+              })
+            )
+          )
+        );
+
+        expect(results.filter(({ status }) => status === "rejected")).toEqual([]);
+        const tenantIds = results.flatMap((result) =>
+          result.status === "fulfilled" ? [result.value.tenantId] : []
+        );
+        const tenants = await prisma.tenant.findMany({ where: { id: { in: tenantIds } } });
+        const slugs = tenants.map(({ slug }) => slug);
+        expect(new Set(slugs).size).toBe(count);
+        expect(slugs.filter((slug) => slug === "jane-doe")).toHaveLength(1);
+        expect(slugs.every((slug) => /^jane-doe(-[0-9a-f]{8})?$/.test(slug))).toBe(true);
+        // Exactly one set of records per account: lost attempts left nothing behind.
+        expect(await countSignUpRecords()).toEqual(withAccounts(before, count));
+      } finally {
+        reads.mockRestore();
+      }
+    });
+
+    it.each([
+      ["the same name", ["Kim Lee", "Kim Lee", "Kim Lee"]],
+      ["different names", ["Ana Lee", "Ben Lee", "Cem Lee"]],
+    ])("creates one account for a duplicate email with %s", async (label, names) => {
+      const email = `duplicate-${label.replaceAll(" ", "-")}@example.test`;
+      const before = await countSignUpRecords();
+      const reads = alignFirstReads(
+        module.get<UserRepositoryPort>(USER_REPOSITORY_TOKEN),
+        "findByEmail",
+        names.length
+      );
+      try {
+        const results = await Promise.allSettled(
+          names.map((tenantName, index) =>
+            useCase.execute(
+              buildSignUpInput({ email, tenantName, idempotencyKey: `${email}-${index}` })
+            )
+          )
+        );
+
+        const rejected = results.filter((result) => result.status === "rejected");
+        expect(rejected).toHaveLength(names.length - 1);
+        for (const { reason } of rejected) {
+          expect(reason).toBeInstanceOf(ConflictError);
+          expect(reason).toMatchObject({
+            code: "conflict",
+            message: "User with this email already exists",
+          });
+        }
+        expect(await countSignUpRecords()).toEqual(withAccounts(before, 1));
+      } finally {
+        reads.mockRestore();
+      }
+    });
+
+    it("keeps one saved response when different requests share a key", async () => {
+      const inputs = ["first", "second"].map((name) =>
+        buildSignUpInput({
+          email: `shared-key-${name}@example.test`,
+          tenantName: "Shared Key",
+          idempotencyKey: "shared-key",
+        })
+      );
+      const before = await countSignUpRecords();
+      const reads = alignFirstReads(
+        module.get<TenantRepositoryPort>(TENANT_REPOSITORY_TOKEN),
+        "findBySlug",
+        inputs.length
+      );
+      try {
+        const results = await Promise.allSettled(inputs.map((input) => useCase.execute(input)));
+
+        const winner = results.findIndex(({ status }) => status === "fulfilled");
+        const [created, other] = [results[winner], results[1 - winner]];
+        expect(other).toMatchObject({
+          status: "rejected",
+          reason: { code: "idempotency_key_reused" },
+        });
+        expect(await countSignUpRecords()).toEqual(withAccounts(before, 1));
+        expect(await useCase.execute(inputs[winner])).toEqual(
+          created?.status === "fulfilled" && created.value
+        );
+      } finally {
+        reads.mockRestore();
+      }
+    });
+
+    it("returns one account and one response for identical requests", async () => {
+      const input = buildSignUpInput({
+        email: "identical@example.test",
+        tenantName: "Identical",
+        idempotencyKey: "identical",
+      });
+      const before = await countSignUpRecords();
+      const reads = alignFirstReads(
+        module.get<TenantRepositoryPort>(TENANT_REPOSITORY_TOKEN),
+        "findBySlug",
+        3
+      );
+      try {
+        const [first, ...others] = await Promise.all(
+          Array.from({ length: 3 }, () => useCase.execute(input))
+        );
+
+        expect(others).toEqual([first, first]);
+        expect(await countSignUpRecords()).toEqual(withAccounts(before, 1));
+      } finally {
+        reads.mockRestore();
+      }
+    });
+  });
+
+  it.each([
+    ["another email", { email: "replay-other@example.test" }],
+    ["a wrong password", { password: "different-password" }],
+  ])("does not replay a saved signup for %s", async (label, change) => {
+    const input = buildSignUpInput({
+      email: `replay-${label.replaceAll(" ", "-")}@example.test`,
+      idempotencyKey: `replay-${label}`,
+    });
+    const created = await useCase.execute(input);
+
+    await expect(useCase.execute({ ...input, ...change })).rejects.toMatchObject({
+      code: "idempotency_key_reused",
+    });
+    expect(await useCase.execute({ ...input, email: ` ${input.email.toUpperCase()} ` })).toEqual(
+      created
+    );
   });
 });

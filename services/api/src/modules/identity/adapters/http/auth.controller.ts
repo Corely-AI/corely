@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { ContextAwareRequest } from "../../../../shared/request-context";
 import {
   Controller,
@@ -139,7 +140,8 @@ export class AuthController {
     const result = await this.signUpUseCase.execute({
       ...input,
       tenantName,
-      idempotencyKey: idempotencyKey ?? input.idempotencyKey ?? "default",
+      // Without a key, the request is not a retry of any other request.
+      idempotencyKey: idempotencyKey?.trim() || input.idempotencyKey?.trim() || randomUUID(),
       context: buildRequestContext({
         requestId: req?.headers["x-request-id"] as string | undefined,
         tenantId: undefined,
