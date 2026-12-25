@@ -6,7 +6,6 @@ export const buildSignInInput = (overrides: Partial<SignInInput> = {}): SignInIn
     email: "user@example.com",
     password: "password123",
     tenantId: undefined,
-    idempotencyKey: "signin-1",
     context: buildRequestContext({ tenantId: overrides.tenantId, actorUserId: undefined }),
     ...overrides,
   };
