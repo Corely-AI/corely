@@ -11,9 +11,14 @@ import {
   MembershipCreatedEvent,
 } from "../../domain/events/identity.events";
 import { TenantRoleSeederService } from "../services/tenant-role-seeder.service";
-import { type UserRepositoryPort, USER_REPOSITORY_TOKEN } from "../ports/user-repository.port";
+import {
+  type UserRepositoryPort,
+  USER_REPOSITORY_TOKEN,
+  UserEmailTakenError,
+} from "../ports/user-repository.port";
 import {
   type TenantRepositoryPort,
+  TenantSlugTakenError,
   TENANT_REPOSITORY_TOKEN,
 } from "../ports/tenant-repository.port";
 import {
@@ -69,7 +74,16 @@ export interface SignUpOutput {
   refreshToken: string;
 }
 
+/** The key already belongs to a signup with another email or password. */
+export class SignUpKeyReusedError extends ConflictError {
+  constructor() {
+    super("Idempotency key was used for a different signup", "idempotency_key_reused");
+  }
+}
+
 const SIGN_UP_ACTION = "identity.sign_up";
+const MAX_SIGN_UP_ATTEMPTS = 3;
+const MAX_SLUG_LENGTH = 50;
 
 @Injectable()
 export class SignUpUseCase {
@@ -83,7 +97,9 @@ export class SignUpUseCase {
     private readonly refreshTokenRepo: RefreshTokenRepositoryPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(AUDIT_PORT_TOKEN) private readonly audit: AuditPort,
-    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN) private readonly idempotency: IdempotencyStoragePort,
+    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN)
+    private readonly idempotency: IdempotencyStoragePort &
+      Required<Pick<IdempotencyStoragePort, "lock">>,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(TenantRoleSeederService)
@@ -93,30 +109,81 @@ export class SignUpUseCase {
   ) {}
 
   async execute(input: SignUpInput): Promise<SignUpOutput> {
-    const cached = await this.idempotency.get(SIGN_UP_ACTION, null, input.idempotencyKey);
-    if (cached) {
-      return cached.body as SignUpOutput;
-    }
-
     this.validate(input);
 
     const email = Email.create(input.email);
     const password = Password.create(input.password);
 
-    const existingUser = await this.userRepo.findByEmail(email.getValue());
-    if (existingUser) {
-      throw new ConflictError("User with this email already exists");
+    const saved = await this.findSavedSignUp(input, email);
+    if (saved) {
+      return saved;
     }
 
-    const tenantId = this.idGenerator.newId();
-    const slug = await this.resolveUniqueTenantSlug(input.tenantName, tenantId);
-
-    const tenant = Tenant.create(tenantId, input.tenantName, slug);
-    const userId = this.idGenerator.newId();
     const passwordHash = await this.passwordHasher.hash(password.getValue());
-    const user = User.create(userId, email, passwordHash, input.userName || null);
+
+    for (let attempt = 1; ; attempt += 1) {
+      const tenantId = this.idGenerator.newId();
+      // A lost race means others want the same slug now. Use an ID suffix so that
+      // the losers do not compete again for the next number.
+      const slug =
+        attempt === 1
+          ? await this.resolveUniqueTenantSlug(input.tenantName, tenantId)
+          : `${this.baseSlug(input.tenantName, tenantId)}-${tenantId.slice(-8)}`;
+      const tenant = Tenant.create(tenantId, input.tenantName, slug);
+      const user = User.create(
+        this.idGenerator.newId(),
+        email,
+        passwordHash,
+        input.userName || null
+      );
+
+      try {
+        return await this.createAccount(input, tenant, user);
+      } catch (error) {
+        if (!(error instanceof TenantSlugTakenError) || attempt >= MAX_SIGN_UP_ATTEMPTS) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  /** Returns the response saved for this key, but only to a repeat of the same signup. */
+  private async findSavedSignUp(
+    input: SignUpInput,
+    email: Email,
+    tx?: TransactionContext
+  ): Promise<SignUpOutput | null> {
+    const record = await this.idempotency.get(SIGN_UP_ACTION, null, input.idempotencyKey, tx);
+    if (!record) {
+      return null;
+    }
+    const saved = record.body as SignUpOutput;
+    const user =
+      saved.email === email.getValue() ? await this.userRepo.findById(saved.userId, tx) : null;
+    if (!user || !(await this.passwordHasher.verify(input.password, user.getPasswordHash()))) {
+      throw new SignUpKeyReusedError();
+    }
+    return saved;
+  }
+
+  /** Creates every signup record in one transaction, so a failed attempt leaves nothing behind. */
+  private createAccount(input: SignUpInput, tenant: Tenant, user: User): Promise<SignUpOutput> {
+    const tenantId = tenant.getId();
+    const userId = user.getId();
+    const email = user.getEmail().getValue();
 
     return this.uow.withinTransaction(async (tx) => {
+      // Requests with the same key run one at a time. The first saves its response in
+      // this transaction, and the others find it here before they create anything.
+      await this.idempotency.lock(SIGN_UP_ACTION, null, input.idempotencyKey, tx);
+      const saved = await this.findSavedSignUp(input, user.getEmail(), tx);
+      if (saved) {
+        return saved;
+      }
+      if (await this.userRepo.findByEmail(email, tx)) {
+        throw new UserEmailTakenError();
+      }
+
       await this.tenantRepo.create(tenant, tx);
       await this.userRepo.create(user, tx);
 
@@ -128,7 +195,7 @@ export class SignUpUseCase {
 
       const accessToken = this.tokenService.generateAccessToken({
         userId,
-        email: email.getValue(),
+        email,
         tenantId,
         roleIds: [ownerRole],
       });
@@ -160,7 +227,7 @@ export class SignUpUseCase {
 
       const response: SignUpOutput = {
         userId,
-        email: email.getValue(),
+        email,
         tenantId,
         tenantName: input.tenantName,
         membershipId,
@@ -194,21 +261,25 @@ export class SignUpUseCase {
     return name
       .toLowerCase()
       .trim()
-      .replace(/[^a-z0-9\\s-]/g, "")
-      .replace(/\\s+/g, "-")
-      .replace(/-+/g, "-")
-      .substring(0, 50);
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/[\s-]+/g, "-")
+      .replace(/^-/, "")
+      .substring(0, MAX_SLUG_LENGTH)
+      .replace(/-$/, "");
+  }
+
+  private baseSlug(name: string, tenantId: string): string {
+    return this.generateSlug(name) || `tenant-${tenantId.slice(-6)}`;
   }
 
   private async resolveUniqueTenantSlug(name: string, tenantId: string): Promise<string> {
-    const baseSlug = this.generateSlug(name);
-    const fallbackSlug = baseSlug || `tenant-${tenantId.slice(-6)}`;
-    let candidate = fallbackSlug;
+    const baseSlug = this.baseSlug(name, tenantId);
+    let candidate = baseSlug;
     let suffix = 1;
 
     while (await this.tenantRepo.findBySlug(candidate)) {
       suffix += 1;
-      candidate = `${fallbackSlug}-${suffix}`;
+      candidate = `${baseSlug}-${suffix}`;
     }
 
     return candidate;

@@ -116,7 +116,10 @@ Creates a new user and tenant.
 **Idempotency:**
 
 - Header: `X-Idempotency-Key: <unique-key>`
-- Returns cached response if called with same key within 24 hours
+- Repeating a signup with the same key, email and password returns the saved response, also when the requests run at the same time.
+- Using the key with another email or password returns `409` with code `idempotency_key_reused`.
+- A request without a key is treated as a new signup.
+- An email that is already registered returns `409` with code `conflict`.
 
 ---
 

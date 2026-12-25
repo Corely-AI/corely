@@ -9,7 +9,7 @@ export class PrismaIdempotencyStorageAdapter implements IdempotencyStoragePort {
 
   async lock(
     actionKey: string,
-    tenantId: string,
+    tenantId: string | null,
     key: string,
     tx: TransactionContext
   ): Promise<void> {

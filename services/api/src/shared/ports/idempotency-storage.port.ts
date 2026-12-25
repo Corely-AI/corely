@@ -6,7 +6,13 @@ export interface StoredResponse {
 }
 
 export interface IdempotencyStoragePort {
-  lock?(actionKey: string, tenantId: string, key: string, tx: TransactionContext): Promise<void>;
+  /** Holds the key until the transaction ends, so that one request at a time can use it. */
+  lock?(
+    actionKey: string,
+    tenantId: string | null,
+    key: string,
+    tx: TransactionContext
+  ): Promise<void>;
   get(
     actionKey: string,
     tenantId: string | null,
