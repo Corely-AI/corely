@@ -16,10 +16,6 @@ import {
 import { type OutboxPort, OUTBOX_PORT } from "@corely/kernel";
 import { type AuditPort, AUDIT_PORT_TOKEN } from "../ports/audit.port";
 import {
-  type IdempotencyStoragePort,
-  IDEMPOTENCY_STORAGE_PORT_TOKEN,
-} from "../../../../shared/ports/idempotency-storage.port";
-import {
   type TenantRepositoryPort,
   TENANT_REPOSITORY_TOKEN,
 } from "../ports/tenant-repository.port";
@@ -39,7 +35,6 @@ export interface SignInInput {
   email: string;
   password: string;
   tenantId?: string;
-  idempotencyKey?: string;
   context: RequestContext;
 }
 
@@ -57,8 +52,10 @@ export interface SignInOutput {
   }>;
 }
 
-const SIGN_IN_ACTION = "identity.sign_in";
-
+/**
+ * Signs a user in. Every request is checked against the current account state and
+ * creates its own session, so there is no saved response to return for a repeat.
+ */
 @Injectable()
 export class SignInUseCase {
   constructor(
@@ -71,22 +68,15 @@ export class SignInUseCase {
     private readonly refreshTokenRepo: RefreshTokenRepositoryPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(AUDIT_PORT_TOKEN) private readonly audit: AuditPort,
-    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN) private readonly idempotency: IdempotencyStoragePort,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
   async execute(input: SignInInput): Promise<SignInOutput> {
-    const key = input.idempotencyKey;
-    if (key) {
-      const cached = await this.idempotency.get(SIGN_IN_ACTION, input.tenantId ?? null, key);
-      if (cached) {
-        return cached.body as SignInOutput;
-      }
+    const email = this.parseEmail(input.email);
+    if (!input.password) {
+      throw new ValidationError("Password is required");
     }
-
-    this.validate(input);
-    const email = Email.create(input.email);
     const user = await this.userRepo.findByEmail(email.getValue());
     if (!user) {
       throw new UnauthorizedError("Invalid email or password");
@@ -164,7 +154,7 @@ export class SignInUseCase {
       context: input.context,
     });
 
-    const response: SignInOutput = {
+    return {
       userId: user.getId(),
       partyId: user.getPartyId(),
       email: email.getValue(),
@@ -172,19 +162,13 @@ export class SignInUseCase {
       accessToken,
       refreshToken,
     };
-
-    if (key) {
-      await this.idempotency.store(SIGN_IN_ACTION, input.tenantId ?? null, key, { body: response });
-    }
-    return response;
   }
 
-  private validate(input: SignInInput) {
-    if (!input.email || !input.email.includes("@")) {
+  private parseEmail(email: string): Email {
+    try {
+      return Email.create(email);
+    } catch {
       throw new ValidationError("Invalid email");
-    }
-    if (!input.password) {
-      throw new ValidationError("Password is required");
     }
   }
 

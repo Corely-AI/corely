@@ -14,7 +14,6 @@ export class SignInDto {
   email: string;
   password: string;
   tenantId?: string | null;
-  idempotencyKey?: string;
 }
 
 export class RefreshTokenDto {
