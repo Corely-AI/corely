@@ -393,7 +393,7 @@ for (const [earlier, asked] of [
       earlier,
     ] as const);
     await page.goto("/");
-    await expect(page.getByRole("button", { name: settings })).toBeVisible({ visible: !asked });
+    await expect(page.getByRole("button", { name: settings })).toBeVisible();
     await expect(page.getByRole("button", { name: "Allow analytics" })).toBeVisible({
       visible: asked,
     });
@@ -635,7 +635,7 @@ for (const { locale, office, link, notice, preferencesLabel, decline } of privac
     const search = locale === "en" ? "" : `?lang=${locale}`;
     await expect(page).toHaveURL(new URL(`/privacy${search}#office-analytics`, page.url()).href);
     await expect(page.getByRole("heading", { name: notice })).toBeFocused();
-    const reopen = preferences.getByRole("button", { name: preferencesLabel });
+    const reopen = page.locator("footer").getByRole("button", { name: preferencesLabel });
     await expect(reopen).toHaveAttribute("aria-expanded", "false");
     if (locale === "vi") {
       await capture(page, "posthog-privacy-vi-phone.jpg");
@@ -654,11 +654,11 @@ test("analytics preferences follow client-side privacy navigation and browser ba
 }) => {
   await page.goto("/privacy?lang=vi");
   const preferences = page.locator(".analytics-preferences");
-  const vietnamese = preferences.getByRole("button", { name: "Cài đặt phân tích" });
+  const vietnamese = page.locator("footer").getByRole("button", { name: "Cài đặt phân tích" });
   await expect(vietnamese).toBeVisible();
   await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
   await expect(page).toHaveURL(/\/privacy$/);
-  await preferences.getByRole("button", { name: settings }).click();
+  await page.locator("footer").getByRole("button", { name: settings }).click();
   await expect(preferences.getByRole("link", { name: "Privacy" })).toHaveAttribute(
     "href",
     "/privacy#office-analytics"
@@ -697,8 +697,8 @@ test("localized preference controls work with keyboard and fit a narrow viewport
   await expect(decline).toBeVisible();
   await decline.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Cài đặt phân tích" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(page.locator(".analytics-preferences")).toBeHidden();
+  await page.locator("footer").getByRole("button", { name: "Cài đặt phân tích" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Phân tích tùy chọn" })).toBeFocused();
   await expect(decline).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
@@ -709,6 +709,40 @@ test("localized preference controls work with keyboard and fit a narrow viewport
   await expect(page.getByRole("button", { name: "Analyse erlauben" })).toBeVisible();
   await capture(page, "posthog-home-de-desktop.jpg");
 });
+
+for (const [path, label] of [
+  ["/?lang=en", settings],
+  ["/office", settings],
+  ["/vi/so-tay", "Cài đặt phân tích"],
+  ["/crm", settings],
+] as const) {
+  for (const width of [390, 1440]) {
+    test(`${path} keeps the choice in the footer and nothing floating at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(path);
+      const dock = page.locator(".analytics-preferences");
+      const reopen = page.locator("footer").getByRole("button", { name: label });
+      if (path !== "/crm") {
+        await dock.locator('[data-choice="accepted"]').click();
+        expect(await page.evaluate(() => window.scrollY)).toBeLessThan(844);
+      }
+      await expect(dock).toBeHidden();
+      await expect(reopen).not.toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+      await reopen.click();
+      await expect(dock).toBeInViewport({ ratio: 1 });
+      await capture(page, `footer-open${path.replace(/\W+/g, "-")}-${width}.jpg`);
+      await dock.locator('[data-choice="declined"]').click();
+      await expect(dock).toBeHidden();
+      await expect(reopen).toBeFocused();
+      await capture(page, `footer-closed${path.replace(/\W+/g, "-")}-${width}.jpg`);
+      expect(await page.evaluate((key) => localStorage.getItem(key), consentKey)).toBe("declined");
+    });
+  }
+}
 
 async function capture(page: Page, filename: string) {
   const directory = process.env.LANDING_POSTHOG_SCREENSHOTS_DIR;

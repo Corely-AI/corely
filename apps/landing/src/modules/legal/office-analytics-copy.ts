@@ -7,7 +7,7 @@ export const officeAnalyticsCopy = {
     retention:
       "The project keeps events for three months and deletes older events in monthly batches. Event backups typically expire after about two weeks.",
     choice:
-      "Your browser saves your choice in local storage. To withdraw at any time, open Analytics preferences and choose Decline analytics. This clears the tab’s analytics identifier and stops future collection on this site. On a signup form you have already opened, reload or close the page to stop. Earlier events follow the same retention schedule. You can use the site, create an account and contact Corely either way.",
+      "Your browser saves your choice in local storage. To withdraw at any time, open Analytics preferences at the bottom of the page and choose Decline analytics. This clears the tab’s analytics identifier and stops future collection on this site. On a signup form you have already opened, reload or close the page to stop. Earlier events follow the same retention schedule. You can use the site, create an account and contact Corely either way.",
     basis:
       "The legal basis is your consent under Article 6(1)(a) GDPR and § 25(1) TDDDG for analytics storage and access on your device.",
   },
@@ -19,7 +19,7 @@ export const officeAnalyticsCopy = {
     retention:
       "Das Projekt speichert Ereignisse drei Monate lang und löscht ältere Ereignisse in monatlichen Intervallen. Sicherungskopien der Ereignisdaten laufen üblicherweise nach etwa zwei Wochen ab.",
     choice:
-      "Ihr Browser speichert Ihre Auswahl lokal. Sie können Ihre Einwilligung jederzeit widerrufen, indem Sie in den Analytics-Einstellungen „Analyse ablehnen“ wählen. Dadurch wird die Analysekennung dieses Tabs gelöscht und die weitere Erfassung auf dieser Website beendet. Haben Sie das Registrierungsformular bereits geöffnet, laden Sie die Seite neu oder schließen Sie sie, um die Erfassung dort zu beenden. Für bereits erfasste Ereignisse gilt weiterhin die genannte Speicherdauer. Sie können die Website nutzen, ein Konto erstellen und Corely kontaktieren, unabhängig von Ihrer Auswahl.",
+      "Ihr Browser speichert Ihre Auswahl lokal. Sie können Ihre Einwilligung jederzeit widerrufen, indem Sie unten auf der Seite in den Analytics-Einstellungen „Analyse ablehnen“ wählen. Dadurch wird die Analysekennung dieses Tabs gelöscht und die weitere Erfassung auf dieser Website beendet. Haben Sie das Registrierungsformular bereits geöffnet, laden Sie die Seite neu oder schließen Sie sie, um die Erfassung dort zu beenden. Für bereits erfasste Ereignisse gilt weiterhin die genannte Speicherdauer. Sie können die Website nutzen, ein Konto erstellen und Corely kontaktieren, unabhängig von Ihrer Auswahl.",
     basis:
       "Rechtsgrundlage ist Ihre Einwilligung nach Art. 6 Abs. 1 Buchstabe a DSGVO und nach § 25 Abs. 1 TDDDG für das Speichern von und den Zugriff auf Analysedaten auf Ihrem Gerät.",
   },
@@ -31,7 +31,7 @@ export const officeAnalyticsCopy = {
     retention:
       "Dự án lưu dữ liệu sự kiện trong ba tháng và xóa dữ liệu cũ theo đợt hằng tháng. Bản sao lưu dữ liệu sự kiện thường hết hạn sau khoảng hai tuần.",
     choice:
-      "Trình duyệt lưu lựa chọn của bạn trên thiết bị. Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách mở Cài đặt phân tích và chọn Từ chối phân tích. Thao tác này xóa mã phân tích của tab và dừng thu thập sự kiện mới trên trang web này. Nếu bạn đã mở biểu mẫu đăng ký, hãy tải lại hoặc đóng trang đó để dừng. Dữ liệu đã thu thập vẫn theo thời hạn lưu nêu trên. Bạn vẫn có thể sử dụng trang web, tạo tài khoản và liên hệ Corely dù chọn phương án nào.",
+      "Trình duyệt lưu lựa chọn của bạn trên thiết bị. Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách mở Cài đặt phân tích ở cuối trang và chọn Từ chối phân tích. Thao tác này xóa mã phân tích của tab và dừng thu thập sự kiện mới trên trang web này. Nếu bạn đã mở biểu mẫu đăng ký, hãy tải lại hoặc đóng trang đó để dừng. Dữ liệu đã thu thập vẫn theo thời hạn lưu nêu trên. Bạn vẫn có thể sử dụng trang web, tạo tài khoản và liên hệ Corely dù chọn phương án nào.",
     basis:
       "Căn cứ pháp lý là sự đồng ý của bạn theo Điều 6(1)(a) GDPR và theo § 25(1) TDDDG đối với việc lưu trữ và truy cập dữ liệu phân tích trên thiết bị của bạn.",
   },

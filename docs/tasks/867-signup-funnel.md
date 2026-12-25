@@ -26,3 +26,5 @@ Not checked: ingestion in the real EU project and Firefox.
 - [Signup opened from Create account, German, 1440 px](./867-assets/signup-desktop-de.png)
 - [Homepage, signup and email-taken error in Vietnamese, and lost connection in English, 390 px](./867-assets/journey-phone.png)
 - [Privacy notice, Vietnamese, 390 px](./867-assets/privacy-phone-vi.jpg)
+- [Analytics preferences in the footer, English, 1440 px](./867-assets/footer-setting-desktop.png)
+- [Footer after a choice and reopened on the homepage, then Office, handbook and CRM, 390 px](./867-assets/footer-setting-phone.png)

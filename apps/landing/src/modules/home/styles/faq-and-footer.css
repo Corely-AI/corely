@@ -174,10 +174,14 @@ footer {
   font-size: 9px;
   color: var(--muted);
 }
-.footer-bottom a {
+.footer-bottom a,
+.footer-bottom .analytics-settings {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.footer-legal a + a {
+.footer-legal {
+  font-size: 12px;
+}
+.footer-legal > * + * {
   margin-inline-start: 16px;
 }
