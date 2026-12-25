@@ -111,7 +111,8 @@ recipients are marked failed instead, because a resend could duplicate the messa
   the `crm_tenant`/`crm_workspace` tags identify the workspace, and only messages with one
   recipient are suppressed, because the event does not say which address bounced.
 - Gmail and Microsoft 365 do not send delivery webhooks; their bounces arrive as inbound mail
-  and are not processed automatically.
+  and are not processed automatically. Corely does not read Gmail accounts connected by signing
+  in, so their bounces stay in Gmail.
 
 ## Web and CLI
 

@@ -334,6 +334,15 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
       where: { id: row.id },
       data: { secretEncrypted: expired.secretEncrypted },
     });
+    // Gmail sign-in is send-only: sync is refused before any token refresh or Google request.
+    const provider = t.module.get(IntegrationsEmailProviderService);
+    server.duringRefresh = async () => {
+      throw new Error("Sync must not refresh a send-only Gmail connection");
+    };
+    await expect(
+      provider.sync({ tenantId: owner.tenantId, connectionId: row.id })
+    ).rejects.toMatchObject({ message: "This Gmail connection only sends mail" });
+
     server.duringRefresh = async () => {
       await t.db.client.integrationConnection.update({
         where: { id: row.id },
@@ -341,9 +350,13 @@ describe("CRM mail OAuth callback (PostgreSQL)", () => {
       });
     };
     await expect(
-      t.module
-        .get(IntegrationsEmailProviderService)
-        .sync({ tenantId: owner.tenantId, connectionId: row.id })
+      provider.send({
+        tenantId: owner.tenantId,
+        connectionId: row.id,
+        to: ["contact@example.test"],
+        subject: "Synthetic email",
+        text: "Synthetic content",
+      })
     ).rejects.toMatchObject({ message: "The mail connection is inactive" });
 
     // Another tenant cannot disconnect it; the owner can, which voids mailbox approval.

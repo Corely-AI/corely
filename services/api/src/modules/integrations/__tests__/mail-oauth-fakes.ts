@@ -18,7 +18,7 @@ export function fakeMailOAuthEnv(overrides: Partial<Record<string, string>> = {}
 }
 
 const GOOGLE_SCOPES =
-  "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly";
+  "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.send";
 const MICROSOFT_SCOPES = "openid email profile User.Read Mail.Send Mail.Read";
 
 export interface RecordedRequest {

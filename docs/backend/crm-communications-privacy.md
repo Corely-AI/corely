@@ -42,8 +42,8 @@ own configuration); neither path changed.
    Backoffice sends a bearer token, which a browser redirect cannot carry, so the route returns
    the consent URL and the page navigates to it. `connectionId` is sent only to reconnect a
    connection that is active or `invalid`; after a disconnect any account may sign in. Scopes:
-   Gmail `gmail.send` and `gmail.readonly`; Microsoft Graph `Mail.Send`, `Mail.Read`,
-   `User.Read` and `offline_access`, plus `openid email`. Google is asked for offline access with
+   Gmail `gmail.send` only; Microsoft Graph `Mail.Send`, `Mail.Read`, `User.Read` and
+   `offline_access`; both also `openid email`. Google is asked for offline access with
    fresh consent so that it returns a refresh token.
 2. The `state` parameter is sealed with AES-256-GCM under a key derived from
    `INTEGRATIONS_SECRET_KEY` (falling back to `JWT_SECRET`) with its own label. It binds the flow
@@ -60,7 +60,7 @@ own configuration); neither path changed.
    exchanged only when the signed-in caller is the user who started the flow, in the same tenant
    and workspace, and `browserProof` hashes to the state's binding; otherwise the result is
    `session_mismatch`. A consent link forwarded to someone else therefore cannot store their
-   mailbox in the starter's workspace. The route then requires the send and read scopes and a
+   mailbox in the starter's workspace. The route then requires the scopes above (for Gmail, only send) and a
    refresh token and reads the account address from Google's userinfo or Graph `/me`. Access
    token, refresh token, expiry, granted scopes and the new credential ID are stored encrypted
    through `IntegrationSecretsService`; the config records `accountAddress`, the same
@@ -91,6 +91,14 @@ own configuration); neither path changed.
    `oauthDisconnectedAt` and writes an `integrations.mail_oauth.disconnected` audit entry.
    Corely does not call the provider's revocation endpoint; users can also revoke access in
    their Google or Microsoft account.
+
+**Gmail only sends.** Google's review of the OAuth app did not accept `gmail.readonly`, so
+Gmail accounts connected by signing in are never read
+(`mailConnectionReadsInbox` in `mail-oauth-credentials.ts`). Mailbox sync is refused before any
+Google request, also for accounts that granted read access earlier. Replies and bounces stay in
+Gmail. The CRM hides "Sync messages", and `readsInbox` is `false` in the mailbox list. An access
+token entered by hand through the generic connection API comes from the tenant's own Google app
+and keeps sync.
 
 The sign-in keys (`accountAddress`, `oauthCredentialId`, `oauthConnectedAt`, `oauthScopes`,
 `oauthDisconnectedAt`) are written only by this flow: the generic connection create and update
@@ -150,8 +158,10 @@ A matched human reply, a tracked bounce, a recipient opt-out or suppression, or 
 or disqualification cancels the pending reminder. At delivery time, Corely rechecks the lead,
 owner access, and email permission before creating one in-app notification. Each reminder points
 to the lead and contains no mailbox content. Resend reports bounces through the signed webhook.
-Gmail and Microsoft 365 reminders require mailbox read access and approved history that covers
-the send. When a reminder is due, Corely checks the approved mailbox for replies and structured
+A Gmail account connected by signing in cannot be checked for replies, so its reminders arrive
+when due even if the contact answered; a sender can set one without mailbox read access.
+Microsoft 365 reminders, and Gmail reminders on hand-entered tokens, require mailbox read access
+and approved history that covers the send. When a reminder is due, Corely checks the approved mailbox for replies and structured
 non-delivery reports received since the send. The scan uses a separate window from interactive
 sync. It saves page progress in the next reminder job and schedules a delayed retry when the
 mailbox is unavailable. After resuming, it also checks mail that arrived while the scan was
@@ -166,7 +176,8 @@ in progress. The notification waits for the full check to finish.
   Send-only connections continue to record acceptance and configured delivery events.
   See [Resend webhook message IDs](https://resend.com/changelog/message-id-for-sent-emails)
   and [receiving requirements](https://resend.com/docs/api-reference/emails/retrieve-received-email).
-- **Gmail:** An approved Gmail read connection and mailbox sync are needed for reply detection.
+- **Gmail:** Accounts connected by signing in have no reply or bounce detection (see above). For
+  a hand-entered token with read access, mailbox sync is needed for reply detection.
   Corely uses the reply header to find a unique sent message in the same mailbox and verifies
   that the reply came from an original recipient. Ambiguous references and messages marked as
   automated are skipped. A qualifying reply advances a Contacted lead to Connected. For a bounce,

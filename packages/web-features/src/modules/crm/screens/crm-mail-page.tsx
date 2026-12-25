@@ -123,7 +123,7 @@ function MailContent() {
                   options={boxes.data!.items.map((row) => ({ value: row.id, label: row.address }))}
                 />
               </div>
-              {mailbox.canRead && mailbox.providerKind !== "resend" && (
+              {mailbox.canRead && mailbox.readsInbox && (
                 <Button variant="outline" disabled={sync.isPending} onClick={() => sync.mutate()}>
                   {t("crm.mail.sync")}
                 </Button>
@@ -140,9 +140,7 @@ function MailContent() {
                   icon={Mail}
                   title={t("crm.mail.noMessages")}
                   description={t(
-                    mailbox.providerKind === "resend"
-                      ? "crm.mail.outgoingHelp"
-                      : "crm.mail.noMessagesHelp"
+                    mailbox.readsInbox ? "crm.mail.noMessagesHelp" : "crm.mail.outgoingHelp"
                   )}
                 />
               ) : (
@@ -209,7 +207,9 @@ function MailContent() {
                   {t(
                     mailbox.providerKind === "resend"
                       ? "crm.outreach.resendInbound"
-                      : "crm.outreach.syncReplies"
+                      : mailbox.readsInbox
+                        ? "crm.outreach.syncReplies"
+                        : "crm.outreach.sendOnlyReplies"
                   )}
                 </p>
               </div>

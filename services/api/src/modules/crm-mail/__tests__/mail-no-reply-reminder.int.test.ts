@@ -214,6 +214,71 @@ describe("CRM no-reply reminders", () => {
     expect(await x.reminder()).toMatchObject({ sentAt: syncSince, status: "PENDING" });
   });
 
+  it("sends and reminds without reading a Gmail account connected by signing in", async () => {
+    const x = await fixture("send-only-gmail", "google_gmail");
+    const listed = async () =>
+      (await t.api.get("/crm/mailboxes/accessible").set(x.owner.auth).expect(200)).body.items[0];
+    expect(await listed()).toMatchObject({ canRead: true, readsInbox: true });
+    await t.db.client.integrationConnection.updateMany({
+      where: { tenantId: x.owner.tenantId, kind: "GOOGLE_GMAIL" },
+      data: {
+        configJson: {
+          accountAddress: "owner@example.test",
+          oauthScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+        },
+      },
+    });
+    const policy = CrmMailboxPolicyViewSchema.parse(
+      (
+        await t.api
+          .get(x.path + "/policy")
+          .set(x.owner.auth)
+          .expect(200)
+      ).body
+    );
+    await t.api
+      .put(x.path + "/policy")
+      .set(x.owner.auth)
+      .send({
+        expectedVersion: policy.version,
+        connectionVersion: policy.connectionVersion,
+        confirmed: true,
+        idempotencyKey: "send-only",
+        enabled: true,
+        readerUserIds: [x.owner.userId],
+        senderUserIds: [x.owner.userId],
+        blockedRecipients: [],
+        allowRecordSharing: false,
+        // Would block a reminder on a mailbox that is read.
+        syncSince: new Date(x.acceptedAt.getTime() + 60_000).toISOString(),
+      })
+      .expect(200);
+    expect(await listed()).toMatchObject({ canRead: true, canSend: true, readsInbox: false });
+
+    const gmail = vi.spyOn(GoogleGmailClient.prototype, "syncMailbox");
+    await t.api
+      .post(x.path + "/sync")
+      .set(x.owner.auth)
+      .send({})
+      .expect(400);
+
+    await t.api
+      .post(x.path + "/send")
+      .set(x.owner.auth)
+      .send(x.data)
+      .expect(201);
+    const reminder = await x.reminder();
+    x.clock.mockReturnValue(reminder!.dueAt);
+    await x.deliver(reminder!.messageId);
+    expect(await x.notifications()).toBe(1);
+    expect(gmail).not.toHaveBeenCalled();
+    const signals = await t.api
+      .get("/crm/mailboxes/lead-board-signals")
+      .set(x.owner.auth)
+      .expect(200);
+    expect(signals.body.outreach).toMatchObject([{ kind: "contact", awaitingReply: false }]);
+  });
+
   function failNextRecording() {
     const repository = t.module.get<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT);
     return vi

@@ -195,15 +195,15 @@ export class MailDeliveryService {
   }
   private async assertReminderHistory(
     ctx: UseCaseContext,
-    mailboxId: string,
-    providerKind: string,
+    mailbox: CrmMailboxRecord,
     now: Date,
     tx: TransactionContext
   ) {
-    if (providerKind === "resend") {
+    // Send-only connections have no received mail to check when the reminder is due.
+    if (!(await this.policies.readsInbox(ctx.tenantId, mailbox.integrationConnectionId))) {
       return;
     }
-    const policy = await this.policies.assert(ctx, mailboxId, "read", tx);
+    const policy = await this.policies.assert(ctx, mailbox.id, "read", tx);
     if (policy.syncSince && Date.parse(policy.syncSince) > now.getTime()) {
       throw new ForbiddenError("The approved mailbox history does not cover this reminder");
     }
@@ -225,13 +225,7 @@ export class MailDeliveryService {
           throw new ConflictError("This review belongs to a different message");
         }
         if (reviewing && input.noReplyReminderHours !== undefined && current.state === "PREPARED") {
-          await this.assertReminderHistory(
-            ctx,
-            mailbox.id,
-            mailbox.providerKind,
-            this.clock.now(),
-            tx
-          );
+          await this.assertReminderHistory(ctx, mailbox, this.clock.now(), tx);
         }
         return current;
       }
@@ -247,7 +241,7 @@ export class MailDeliveryService {
       const now = this.clock.now();
       if (input.noReplyReminderHours !== undefined && outreach?.leadId) {
         await this.reminders.assertCanSchedule(ctx, outreach.leadId, tx);
-        await this.assertReminderHistory(ctx, mailbox.id, mailbox.providerKind, now, tx);
+        await this.assertReminderHistory(ctx, mailbox, now, tx);
       }
       const receipt: StoredMailDeliveryReceipt = {
         id,
@@ -364,7 +358,7 @@ export class MailDeliveryService {
         );
         if (input.noReplyReminderHours !== undefined && links.leadId) {
           await this.reminders.assertCanSchedule(ctx, links.leadId, tx);
-          await this.assertReminderHistory(ctx, owner.mailboxId, current.providerKind, now, tx);
+          await this.assertReminderHistory(ctx, await this.mailbox(ctx, owner.mailboxId), now, tx);
         }
         if (stableDigest(links) !== stableDigest(current.outreach)) {
           throw new ConflictError("CRM recipient or record changed; review the message again");

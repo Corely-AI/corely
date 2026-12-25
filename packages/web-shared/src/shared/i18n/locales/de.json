@@ -3419,6 +3419,7 @@
       "failed": "Zustellung fehlgeschlagen",
       "logged": "Empfangen",
       "syncReplies": "Antworten werden bei der Postfachsynchronisierung erfasst.",
+      "sendOnlyReplies": "Dieses Gmail-Postfach sendet nur E-Mails. Antworten bleiben in Gmail. Corely kann sie nicht erfassen, daher kommt eine Erinnerung auch dann, wenn der Kontakt geantwortet hat.",
       "resendInbound": "Dieses Resend-Postfach versendet E-Mails. Für Antworten ist eine Empfangsintegration erforderlich."
     },
     "audience": {
@@ -4026,7 +4027,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "E-Mail-Anbieter",
-      "providerHelp": "Wählen Sie, wie CRM-E-Mails gesendet werden. Gmail und Microsoft 365 synchronisieren auch empfangene E-Mails.",
+      "providerHelp": "Wählen Sie, wie CRM-E-Mails gesendet werden. Microsoft 365 synchronisiert auch empfangene E-Mails, Gmail sendet nur.",
       "providerConnected": "Verbunden",
       "providerNeedsReconnect": "Erneut verbinden",
       "providerNotSetUp": "Nicht eingerichtet",
@@ -4043,6 +4044,7 @@
       "disconnect": "Trennen",
       "disconnectConfirm": "Dieses Konto trennen? Corely löscht die gespeicherten Tokens. Postfächer darauf senden und synchronisieren nicht mehr, bis Sie es erneut verbinden und den Postfachzugriff prüfen.",
       "oauthPrivacy": "Corely speichert die {{provider}}-Tokens verschlüsselt und fragt nur nach Senden und Lesen von E-Mails. Sie können den Zugriff auch in Ihren {{provider}}-Kontoeinstellungen widerrufen.",
+      "oauthPrivacySendOnly": "Corely speichert die {{provider}}-Tokens verschlüsselt und fragt nur nach dem Senden von E-Mails. Ihr Postfach liest Corely nicht. Sie können den Zugriff auch in Ihren {{provider}}-Kontoeinstellungen widerrufen.",
       "oauthCompleting": "Die Anmeldung bei {{provider}} wird abgeschlossen…",
       "oauthResult": {
         "connected": "{{provider}}-Konto verbunden. Prüfen Sie den Postfachzugriff, bevor es jemand nutzt.",
@@ -4050,6 +4052,7 @@
         "expired": "Die {{provider}}-Anmeldung ist abgelaufen oder wurde bereits verwendet. Beginnen Sie erneut.",
         "forbidden": "Sie können in diesem Arbeitsbereich keine Verbindungen mehr verwalten, daher wurde das {{provider}}-Konto nicht verbunden.",
         "missing_scope": "Erlauben Sie Corely auf der {{provider}}-Zustimmungsseite, E-Mails zu senden und zu lesen, und verbinden Sie dann erneut.",
+        "missing_send_scope": "Erlauben Sie Corely auf der {{provider}}-Zustimmungsseite, E-Mails zu senden, und verbinden Sie dann erneut.",
         "account_mismatch": "Sie haben sich mit einem anderen Konto angemeldet. Verbinden Sie das Konto, zu dem diese Verbindung gehört, oder trennen Sie sie zuerst.",
         "session_mismatch": "Schließen Sie die Anmeldung im selben Browser-Tab, mit demselben Konto und im selben Workspace ab, in dem sie begonnen wurde. Starten Sie sie hier erneut.",
         "failed": "{{provider}} konnte nicht verbunden werden. Versuchen Sie es erneut."

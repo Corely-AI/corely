@@ -39,7 +39,8 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
     @Inject(CRM_MAILBOX_REPOSITORY_PORT)
     private readonly repository: CrmMailboxRepositoryPort,
     @Inject(CRM_EMAIL_INBOX_PORT) private readonly inbox: EmailInboxPort,
-    @Inject(MailboxPolicyService) private readonly policy: Pick<MailboxPolicyService, "assert">,
+    @Inject(MailboxPolicyService)
+    private readonly policy: Pick<MailboxPolicyService, "assert" | "readsInbox">,
     @Inject(CrmMailboxOutreachService)
     private readonly outreach: Pick<CrmMailboxOutreachService, "recordReply" | "recordBounce">,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
@@ -80,7 +81,8 @@ export class SyncCrmMailboxUseCase extends BaseUseCase<SyncCrmMailboxInput, Sync
       if (!mailbox || mailbox.workspaceId !== workspaceId) {
         throw new NotFoundError("The outreach mailbox is unavailable");
       }
-      if (mailbox.providerKind === "resend") {
+      // A send-only connection has no received mail to scan for a reply.
+      if (!(await this.policy.readsInbox(tenantId, mailbox.integrationConnectionId))) {
         return { status: "complete", scanCompleted: false };
       }
 

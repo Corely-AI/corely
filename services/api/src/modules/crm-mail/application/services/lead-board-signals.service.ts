@@ -88,9 +88,7 @@ export class LeadBoardSignalsService {
         if (status !== "SENT" && status !== "DELIVERED") return [];
         const reply = replies.get(leadId);
         const scanCoversOutreach =
-          (policy.providerKind === "google_gmail" ||
-            policy.providerKind === "microsoft_graph_mail") &&
-          (!policy.syncSince || Date.parse(policy.syncSince) <= at.getTime());
+          policy.readsInbox && (!policy.syncSince || Date.parse(policy.syncSince) <= at.getTime());
         return [
           {
             leadId,

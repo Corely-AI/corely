@@ -3456,7 +3456,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Fournisseur d'e-mail",
-      "providerHelp": "Choisissez comment les e-mails du CRM sont envoyés. Gmail et Microsoft 365 synchronisent aussi les e-mails reçus.",
+      "providerHelp": "Choisissez comment les e-mails du CRM sont envoyés. Microsoft 365 synchronise aussi les e-mails reçus ; Gmail envoie uniquement.",
       "providerConnected": "Connecté",
       "providerNeedsReconnect": "Reconnexion requise",
       "providerNotSetUp": "Non configuré",
@@ -3473,6 +3473,7 @@
       "disconnect": "Déconnecter",
       "disconnectConfirm": "Déconnecter ce compte ? Corely supprime ses jetons enregistrés. Les boîtes aux lettres associées cessent d'envoyer et de synchroniser jusqu'à ce que vous le reconnectiez et vérifiiez leur accès.",
       "oauthPrivacy": "Corely stocke les jetons {{provider}} chiffrés et ne demande que l'envoi et la lecture des e-mails. Vous pouvez aussi révoquer l'accès dans les paramètres de votre compte {{provider}}.",
+      "oauthPrivacySendOnly": "Corely stocke les jetons {{provider}} chiffrés et ne demande que l'envoi d'e-mails. Il ne lit pas votre boîte aux lettres. Vous pouvez aussi révoquer l'accès dans les paramètres de votre compte {{provider}}.",
       "oauthCompleting": "Finalisation de la connexion {{provider}}…",
       "oauthResult": {
         "connected": "Compte {{provider}} connecté. Vérifiez l'accès à la boîte aux lettres avant toute utilisation.",
@@ -3480,6 +3481,7 @@
         "expired": "La connexion {{provider}} a expiré ou a déjà été utilisée. Recommencez.",
         "forbidden": "Vous ne pouvez plus gérer les connexions de cet espace de travail ; le compte {{provider}} n'a pas été connecté.",
         "missing_scope": "Autorisez Corely à envoyer et lire les e-mails sur l'écran de consentement {{provider}}, puis reconnectez.",
+        "missing_send_scope": "Autorisez Corely à envoyer des e-mails sur l'écran de consentement {{provider}}, puis reconnectez.",
         "account_mismatch": "Vous vous êtes connecté avec un autre compte. Reconnectez le compte auquel appartient cette connexion, ou déconnectez-la d'abord.",
         "session_mismatch": "Terminez la connexion dans le même onglet, avec le même compte et dans le même espace de travail que ceux où elle a commencé. Recommencez depuis cette page.",
         "failed": "Impossible de connecter {{provider}}. Réessayez."
