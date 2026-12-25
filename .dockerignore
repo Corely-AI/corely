@@ -8,8 +8,8 @@
 .git
 .gitignore
 
-# Ignore node_modules (will be installed fresh)
-node_modules
+# Ignore node_modules at every level (will be installed fresh)
+**/node_modules
 
 # Ignore build artifacts (we rebuild in Docker)
 build
