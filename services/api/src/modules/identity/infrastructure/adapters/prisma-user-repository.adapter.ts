@@ -2,7 +2,11 @@ import { Injectable, Inject } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { TransactionContext } from "@corely/kernel";
 import { User } from "../../domain/entities/user.entity";
-import { UserRepositoryPort } from "../../application/ports/user-repository.port";
+import {
+  UserEmailTakenError,
+  UserRepositoryPort,
+} from "../../application/ports/user-repository.port";
+import { isUniqueConstraintErrorOn } from "../../../../shared/infrastructure/database-errors";
 
 /**
  * Prisma User Repository Implementation
@@ -15,19 +19,26 @@ export class PrismaUserRepository implements UserRepositoryPort {
   async create(user: User, tx?: TransactionContext): Promise<User> {
     const client = getPrismaClient(this.prisma, tx as any);
 
-    const data = await client.user.create({
-      data: {
-        id: user.getId(),
-        email: user.getEmail().getValue(),
-        name: user.getName(),
-        passwordHash: user.getPasswordHash(),
-        status: user.getStatus(),
-        partyId: user.getPartyId(),
-        createdAt: user.getCreatedAt(),
-      },
-    });
+    try {
+      const data = await client.user.create({
+        data: {
+          id: user.getId(),
+          email: user.getEmail().getValue(),
+          name: user.getName(),
+          passwordHash: user.getPasswordHash(),
+          status: user.getStatus(),
+          partyId: user.getPartyId(),
+          createdAt: user.getCreatedAt(),
+        },
+      });
 
-    return User.restore(data);
+      return User.restore(data);
+    } catch (error) {
+      if (isUniqueConstraintErrorOn(error, "email")) {
+        throw new UserEmailTakenError();
+      }
+      throw error;
+    }
   }
 
   async findById(id: string, tx?: TransactionContext): Promise<User | null> {

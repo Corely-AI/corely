@@ -3172,6 +3172,7 @@
       "missingResetToken": "Thiếu mã đặt lại",
       "requestFailed": "Không thể gửi liên kết đặt lại",
       "resetFailed": "Không thể đặt lại mật khẩu",
+      "emailTaken": "Email này đã được đăng ký. Vui lòng đăng nhập.",
       "signupFailed": "Không thể tạo tài khoản",
       "networkError": "Lỗi kết nối mạng. Vui lòng kiểm tra lại máy chủ."
     }
@@ -3429,6 +3430,7 @@
       "failed": "Giao thư thất bại",
       "logged": "Đã nhận",
       "syncReplies": "Phản hồi được theo dõi khi đồng bộ hộp thư.",
+      "sendOnlyReplies": "Hộp thư Gmail này chỉ gửi email. Phản hồi nằm trong Gmail nên Corely không thể theo dõi, và lời nhắc vẫn đến dù khách đã trả lời.",
       "resendInbound": "Hộp thư Resend này chỉ gửi email. Cần tích hợp nhận thư để theo dõi phản hồi."
     },
     "audience": {
@@ -3861,6 +3863,7 @@
       "message": "Tin nhắn",
       "quickNote": "Ghi chú nhanh",
       "stages": {
+        "discovery": "Tìm hiểu nhu cầu",
         "lead": "Tiềm năng",
         "qualified": "Đủ điều kiện",
         "proposal": "Báo giá",
@@ -4035,7 +4038,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Nhà cung cấp email",
-      "providerHelp": "Chọn cách gửi email CRM. Gmail và Microsoft 365 cũng đồng bộ thư đến.",
+      "providerHelp": "Chọn cách gửi email CRM. Microsoft 365 cũng đồng bộ thư đến; Gmail chỉ gửi thư.",
       "providerConnected": "Đã kết nối",
       "providerNeedsReconnect": "Cần kết nối lại",
       "providerNotSetUp": "Chưa thiết lập",
@@ -4052,6 +4055,7 @@
       "disconnect": "Ngắt kết nối",
       "disconnectConfirm": "Ngắt kết nối tài khoản này? Corely sẽ xóa các token đã lưu. Các hộp thư dùng tài khoản này sẽ ngừng gửi và đồng bộ cho đến khi bạn kết nối lại và xem lại quyền truy cập.",
       "oauthPrivacy": "Corely lưu token {{provider}} ở dạng mã hóa và chỉ xin quyền gửi và đọc thư. Bạn cũng có thể thu hồi quyền trong cài đặt tài khoản {{provider}}.",
+      "oauthPrivacySendOnly": "Corely lưu token {{provider}} ở dạng mã hóa và chỉ xin quyền gửi thư. Corely không đọc hộp thư của bạn. Bạn cũng có thể thu hồi quyền trong cài đặt tài khoản {{provider}}.",
       "oauthCompleting": "Đang hoàn tất đăng nhập {{provider}}…",
       "oauthResult": {
         "connected": "Đã kết nối tài khoản {{provider}}. Hãy xem lại quyền truy cập hộp thư trước khi sử dụng.",
@@ -4059,6 +4063,7 @@
         "expired": "Phiên đăng nhập {{provider}} đã hết hạn hoặc đã được dùng. Hãy bắt đầu lại.",
         "forbidden": "Bạn không còn quyền quản lý kết nối trong không gian làm việc này nên tài khoản {{provider}} chưa được kết nối.",
         "missing_scope": "Hãy cho phép Corely gửi và đọc thư trên màn hình đồng ý của {{provider}}, rồi kết nối lại.",
+        "missing_send_scope": "Hãy cho phép Corely gửi thư trên màn hình đồng ý của {{provider}}, rồi kết nối lại.",
         "account_mismatch": "Bạn đã đăng nhập bằng tài khoản khác. Hãy kết nối lại đúng tài khoản của kết nối này hoặc ngắt kết nối trước.",
         "session_mismatch": "Hãy hoàn tất đăng nhập trên cùng thẻ trình duyệt, cùng tài khoản và cùng không gian làm việc đã bắt đầu. Bắt đầu lại từ đây.",
         "failed": "Không thể kết nối {{provider}}. Hãy thử lại."
@@ -4312,6 +4317,73 @@
       "customize": "Tùy chỉnh chế độ xem"
     },
     "board": {
+      "guidance": {
+        "open": "Vì sao cần chú ý",
+        "title": "Gợi ý cho cơ hội",
+        "dealCreated": "Ngày tạo cơ hội",
+        "inactiveSinceCreation": "Cơ hội này được tạo hơn 10 ngày trước và chưa có hoạt động có thể xem.",
+        "lastActivity": "Hoạt động gần nhất có thể xem",
+        "followUpDue": "Hạn theo dõi tiếp theo",
+        "noDate": "Không có dữ liệu",
+        "overdue": "Lần theo dõi tiếp theo đã quá hạn.",
+        "inactive": "Hoạt động gần nhất có thể xem đã cách hơn 10 ngày.",
+        "uncertainty": "CRM chỉ hiển thị hoạt động đã ghi nhận mà bạn có quyền xem. Công việc gần đây có thể chưa được ghi nhận và các mốc này không cho biết lý do chậm trễ.",
+        "requestFailed": "Không tải được dữ liệu hiện tại. Hãy mở cơ hội hoặc thao tác thủ công.",
+        "disabled": "Gợi ý AI đang tắt trong không gian làm việc này.",
+        "unavailable": "Chưa có gợi ý. Bạn vẫn có thể theo dõi thủ công.",
+        "insufficientEvidence": "Hoạt động có thể xem chưa đủ để gợi ý.",
+        "hasFollowUp": "Hãy kiểm tra hoạt động đã lên lịch trước khi lên lịch theo dõi mới.",
+        "readOnly": "Bạn có thể xem dữ liệu và mở cơ hội.",
+        "suggested": "Công việc đề xuất: {{subject}}",
+        "reviewDraft": "Xem bản nháp công việc",
+        "actions": {
+          "checkIn": "Hỏi thăm về cơ hội",
+          "confirmNextStep": "Xác nhận bước tiếp theo",
+          "confirmCloseDate": "Xác nhận ngày chốt dự kiến"
+        }
+      },
+      "appearance": {
+        "groupBy": "Nhóm cơ hội theo",
+        "stage": "Theo giai đoạn",
+        "owner": "Theo người phụ trách",
+        "customize": "Tùy chỉnh thẻ",
+        "help": "Hiện, ẩn và sắp xếp các trường trên thẻ. Tên cơ hội luôn hiển thị.",
+        "moveUp": "Đưa {{field}} lên",
+        "moveDown": "Đưa {{field}} xuống",
+        "preview": "Xem trước thẻ",
+        "reset": "Khôi phục mặc định",
+        "moreCards": "Tải thêm cơ hội để xem thẻ trong nhóm này.",
+        "ownerReadOnly": "Có thể kéo thẻ trong chế độ theo giai đoạn."
+      },
+      "card": {
+        "customer": "Khách hàng",
+        "owner": "Phụ trách",
+        "ownerUnavailable": "Không khả dụng",
+        "unassigned": "Chưa phân công",
+        "amount": "Giá trị cơ hội",
+        "close": "Ngày chốt dự kiến",
+        "closePassed": "Đã qua ngày chốt dự kiến",
+        "followUp": "Hoạt động tiếp theo",
+        "overdue": "Quá hạn",
+        "today": "Đến hạn hôm nay",
+        "scheduled": "Sắp tới",
+        "unscheduled": "Chưa lên lịch hoạt động",
+        "unavailable": "Không xem được hoạt động",
+        "inactive": "Không có hoạt động gần đây trong phạm vi được xem"
+      },
+      "savedViewUnavailable": "Không xem được chế độ đã lưu",
+      "noMatches": "Không có cơ hội phù hợp với bộ lọc đã chọn.",
+      "filtered": "Đang hiển thị các cơ hội phù hợp với bộ lọc đã chọn.",
+      "filteredMove": "Thẻ được chuyển sẽ nằm cuối giai đoạn đích. Xóa bộ lọc để sắp xếp lại các thẻ trong cùng giai đoạn.",
+      "ownerUnavailable": "Không xác định được người phụ trách",
+      "clearFilters": "Xóa bộ lọc",
+      "email": "Email",
+      "scheduleActivity": "Lên lịch hoạt động",
+      "chooseRecipient": "Chọn người liên hệ sẽ nhận email này.",
+      "recipientHasNoEmail": "Người liên hệ này chưa có địa chỉ email.",
+      "lossReason": "Lý do thất bại",
+      "confirmOutcome": "Xác nhận kết quả cho {{title}}.",
+      "outcomeStale": "Cơ hội này đã thay đổi. Hãy đóng rồi mở lại hộp thoại để xem thông tin hiện tại.",
       "totalsUnavailable": "Chưa tải được số liệu tổng hợp của bảng.",
       "weighted": "Giá trị theo xác suất {{amount}}",
       "addDealIn": "Thêm cơ hội vào {{stage}}"

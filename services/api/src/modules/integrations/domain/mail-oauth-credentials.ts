@@ -1,4 +1,8 @@
-import type { MailOAuthProvider } from "@corely/contracts";
+import {
+  mailOAuthAccountAddress,
+  type IntegrationKind,
+  type MailOAuthProvider,
+} from "@corely/contracts";
 
 /**
  * Tokens of a mail account connected by OAuth, stored encrypted as the connection secret.
@@ -37,17 +41,10 @@ export const MAIL_OAUTH_SCOPES: Record<
   MailOAuthProvider,
   { request: readonly string[]; required: readonly string[] }
 > = {
+  // Send only: Google's review of the OAuth app did not accept `gmail.readonly` (#873).
   google_gmail: {
-    request: [
-      "openid",
-      "email",
-      "https://www.googleapis.com/auth/gmail.send",
-      "https://www.googleapis.com/auth/gmail.readonly",
-    ],
-    required: [
-      "https://www.googleapis.com/auth/gmail.send",
-      "https://www.googleapis.com/auth/gmail.readonly",
-    ],
+    request: ["openid", "email", "https://www.googleapis.com/auth/gmail.send"],
+    required: ["https://www.googleapis.com/auth/gmail.send"],
   },
   microsoft_graph_mail: {
     request: [
@@ -61,6 +58,21 @@ export const MAIL_OAUTH_SCOPES: Record<
     required: [`${GRAPH}Mail.Send`, `${GRAPH}Mail.Read`],
   },
 };
+
+/**
+ * Whether Corely may read the mailbox behind a connection. A Gmail account connected by signing in
+ * only sends, even if it granted read access before `gmail.readonly` was dropped. An access token
+ * entered by hand comes from the tenant's own Google app and keeps its access.
+ */
+export function mailConnectionReadsInbox(
+  kind: IntegrationKind,
+  config: Record<string, unknown>
+): boolean {
+  if (kind === "google_gmail") {
+    return mailOAuthAccountAddress(config) === null;
+  }
+  return kind === "microsoft_graph_mail";
+}
 
 function normalizeScope(provider: MailOAuthProvider, scope: string): string {
   const value = scope.trim();

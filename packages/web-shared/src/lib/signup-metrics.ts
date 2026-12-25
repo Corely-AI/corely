@@ -38,7 +38,7 @@ export function countSignup(surface: SignupMetric["surface"], stage: SignupMetri
 }
 
 // One submit can fire one invalid event per failing field in the same turn.
-export function invalidAttempt(surface: SignupMetric["surface"]) {
+export function invalidAttempt(surface: SignupMetric["surface"], onAttempt?: () => void) {
   let pending = false;
   return () => {
     if (pending) {
@@ -50,5 +50,6 @@ export function invalidAttempt(surface: SignupMetric["surface"]) {
       pending = false;
     }, 0);
     countSignup(surface, "validation_error");
+    onAttempt?.();
   };
 }

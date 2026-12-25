@@ -53,23 +53,33 @@ export function CrmFollowUpReview({
   dealId,
   close,
   refresh,
+  initialSubject,
+  origin = "report",
+  restoreFocus,
 }: {
   dealId: string;
   close: () => void;
   refresh: () => void;
+  initialSubject?: string;
+  origin?: "report" | "board";
+  restoreFocus?: () => void;
 }) {
   const { t } = useTranslation(),
     signal = useCrmScopeSignal();
-  const [subject, setSubject] = useState(t("crm.reports.defaultSubject")),
+  const [subject, setSubject] = useState(initialSubject ?? t("crm.reports.defaultSubject")),
     [due, setDue] = useState("");
   const [proposal, setProposal] = useState<CrmFollowUpProposal>();
   const review = useMutation({
     mutationFn: () =>
-      crmReportsApi.review({ dealId, subject, dueAt: new Date(due).toISOString() }, signal()),
+      crmReportsApi.review(
+        { dealId, subject, dueAt: new Date(due).toISOString() },
+        signal(),
+        origin
+      ),
     onSuccess: setProposal,
   });
   const apply = useMutation({
-    mutationFn: () => crmReportsApi.apply(proposal!, signal()),
+    mutationFn: () => crmReportsApi.apply(proposal!, signal(), origin),
     onSuccess: refresh,
   });
   const busy = review.isPending || apply.isPending;
@@ -82,7 +92,17 @@ export function CrmFollowUpReview({
         }
       }}
     >
-      <DialogContent closeLabel={t("common.close")}>
+      <DialogContent
+        closeLabel={t("common.close")}
+        onCloseAutoFocus={
+          restoreFocus
+            ? (event) => {
+                event.preventDefault();
+                restoreFocus();
+              }
+            : undefined
+        }
+      >
         <DialogHeader>
           <DialogTitle>{t("crm.reports.review")}</DialogTitle>
           <DialogDescription>{t("crm.reports.manualHelp")}</DialogDescription>

@@ -240,7 +240,9 @@ describe("SyncCrmMailboxUseCase (integration)", () => {
           blockedRecipients: [],
           allowRecordSharing: false,
           syncSince: null,
+          readsInbox: true,
         }),
+        readsInbox: async () => true,
       },
       { recordReply: async () => {}, recordBounce: async () => {} },
       { now: () => new Date() }

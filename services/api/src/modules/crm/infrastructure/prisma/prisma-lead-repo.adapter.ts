@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { ConflictError, ValidationError, type TransactionContext } from "@corely/kernel";
-import { CLOSED_LEAD_STATUSES, LeadStatusSchema } from "@corely/contracts";
+import { CLOSED_LEAD_STATUSES, LeadStatusSchema, type LeadFieldPatch } from "@corely/contracts";
 import type { Lead, Prisma } from "@prisma/client";
 import { LeadAggregate, LeadStatus, LeadSource } from "../../domain/lead.aggregate";
 import { LeadRepoPort, ListLeadsFilters } from "../../application/ports/lead-repository.port";
@@ -61,6 +61,27 @@ export class PrismaLeadRepoAdapter implements LeadRepoPort {
       throw new ConflictError("Lead changed. Reload before saving.");
     }
   }
+
+  async updateFields(
+    tenantId: string,
+    lead: LeadAggregate,
+    fields: LeadFieldPatch,
+    tx: TransactionContext
+  ): Promise<void> {
+    const { count } = await getPrismaClient(this.prisma, tx).lead.updateMany({
+      where: {
+        tenantId,
+        id: lead.id,
+        status: lead.status,
+        linkVersion: lead.linkVersion ?? 0,
+      },
+      data: { ...fields, linkVersion: { increment: 1 } },
+    });
+    if (count !== 1) {
+      throw new ConflictError("Lead changed. Reload before editing.");
+    }
+  }
+
   async changeStatus(
     tenantId: string,
     id: string,

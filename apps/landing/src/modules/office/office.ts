@@ -1,5 +1,5 @@
 import { mountAnalyticsPreferences } from "@/shared/lib/analytics-preferences";
-import { observeOfficeView, trackOfficeEvent } from "@/shared/lib/landing-analytics";
+import { observeView, trackLandingEvent } from "@/shared/lib/landing-analytics";
 import { mountOfficeVideo } from "./office-video";
 
 // Enhance the static page with video playback, copying and measurement.
@@ -21,7 +21,7 @@ if (updatePreferenceCopy && locale !== "en") {
 }
 const officePage = document.querySelector<HTMLElement>("main");
 if (officePage) {
-  observeOfficeView(officePage, "office_detail_view", () => ({ locale, placement: "page" }));
+  observeView(officePage, "office_detail_view", () => ({ locale, placement: "page" }));
 }
 
 document.addEventListener("click", (event) => {
@@ -36,7 +36,7 @@ document.addEventListener("click", (event) => {
     name === "office_email_click" ||
     name === "office_whatsapp_click"
   ) {
-    trackOfficeEvent(name, {
+    trackLandingEvent(name, {
       locale,
       placement: trigger.dataset.officePlacement,
       offer: trigger.dataset.officeOffer,

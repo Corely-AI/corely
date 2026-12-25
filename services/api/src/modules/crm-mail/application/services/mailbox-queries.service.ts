@@ -44,7 +44,13 @@ export class MailboxQueriesService {
       if (!manage && !canRead && !canSend) {
         continue;
       }
-      visible.push({ ...row, syncCursor: undefined, canRead, canSend });
+      visible.push({
+        ...row,
+        syncCursor: undefined,
+        canRead,
+        canSend,
+        readsInbox: await this.policies.readsInbox(ctx.tenantId, row.integrationConnectionId),
+      });
     }
     await this.access.assert(ctx, ["crm.deals.read"]);
     if (manage) {

@@ -16,8 +16,8 @@ import { useDealsList } from "../hooks/use-deals-list";
 import { useDealPipelines } from "../hooks/use-deal-pipeline";
 import { DealPipelineDialog } from "../components/deal-pipeline-dialog";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
-
-type ViewMode = "list" | "board";
+import { useDealViewPreference, type DealView } from "../hooks/use-deal-view-preference";
+import { dealRoute } from "../deal-navigation";
 
 export default function DealsPage() {
   const uiCopy = useUiCopy("ui.crm-dealspage");
@@ -35,21 +35,26 @@ export default function DealsPage() {
     pipelines.data?.find(({ id }) => id === requestedPipeline) ??
     pipelines.data?.find(({ id }) => id === DEFAULT_DEAL_PIPELINE_ID);
   const pipelineId = pipeline?.id ?? requestedPipeline;
-  const canManage =
-    !!pipeline && !pipeline.isArchived && hasPermission(access?.permissions, "crm.deals.manage");
+  const isPipelineActive = !!pipeline && !pipeline.isArchived;
+  const canManage = isPipelineActive && hasPermission(access?.permissions, "crm.deals.manage");
   const canConfigure = hasPermission(access?.permissions, "crm.pipelines.manage");
 
-  const view: ViewMode = searchParams.get("view") === "board" ? "board" : "list";
+  const { view, rememberView } = useDealViewPreference(searchParams);
 
-  function setView(next: ViewMode) {
-    setSearchParams(
-      (prev) => {
-        const updated = new URLSearchParams(prev);
-        updated.set("view", next);
-        return updated;
-      },
-      { replace: true }
-    );
+  function setView(next: DealView) {
+    if (next === view) {
+      rememberView(next);
+      return;
+    }
+    const updated = new URLSearchParams(searchParams);
+    if (updated.get("view") !== view) {
+      // Preserve the current entry before changing the preference used by implicit URLs.
+      updated.set("view", view);
+      setSearchParams(updated, { replace: true });
+    }
+    rememberView(next);
+    updated.set("view", next);
+    setSearchParams(updated);
   }
 
   function selectPipeline(id: string) {
@@ -64,13 +69,14 @@ export default function DealsPage() {
         updated.delete("cursor");
         updated.delete("stage");
         updated.delete("savedView");
+        updated.set("view", view);
         return updated;
       },
       { replace: true }
     );
   }
 
-  const table = useDealTableState(pipelineId);
+  const table = useDealTableState(pipelineId, view);
   const listParams =
     view === "list"
       ? {
@@ -82,13 +88,21 @@ export default function DealsPage() {
           cursor: table.cursor,
         }
       : { pageSize: 100, pipelineId };
-  const { data: dealsData, isLoading, isError, refetch } = useDealsList(listParams);
+  const {
+    data: dealsData,
+    isLoading,
+    isError,
+    refetch,
+  } = useDealsList(listParams, view === "list");
   const deals = dealsData?.deals ?? [];
-  const stages = pipeline?.stages ?? [];
-  const newDealPath =
-    pipelineId === DEFAULT_DEAL_PIPELINE_ID
-      ? "/crm/deals/new"
-      : `/crm/deals/new?pipeline=${encodeURIComponent(pipelineId)}`;
+  const stages = (pipeline?.stages ?? []).map((stage) =>
+    pipeline?.usesDefaultStages && stage.id === "lead"
+      ? { ...stage, name: t("crm.deals.stages.discovery") }
+      : stage
+  );
+  const returnParams = new URLSearchParams(searchParams);
+  returnParams.set("view", view);
+  const newDealPath = dealRoute("/crm/deals/new", returnParams, pipelineId);
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in" data-testid="crm-deals-page">
@@ -206,26 +220,23 @@ export default function DealsPage() {
         </div>
       )}
 
-      {view === "list" && (
-        <DealTableToolbar
-          state={table.state}
-          onChange={table.update}
-          selectedId={table.savedViewId}
-          stages={stages}
-        />
-      )}
+      <DealTableToolbar
+        state={table.state}
+        onChange={table.update}
+        selectedId={table.savedViewId}
+        stages={stages}
+        board={view === "board"}
+      />
       {view === "board" ? (
         <DealsBoardView
-          deals={deals}
           stages={stages}
           canManage={canManage}
-          isLoading={isLoading || pipelines.isPending}
-          isError={isError || pipelines.isError}
-          onRetry={() => {
-            void pipelines.refetch();
-            void refetch();
-          }}
-          listParams={listParams}
+          isPipelineActive={isPipelineActive}
+          isLoading={pipelines.isPending}
+          isError={pipelines.isError}
+          onRetry={() => void pipelines.refetch()}
+          pipelineId={pipelineId}
+          filters={table.state.filters}
           newDealPath={newDealPath}
         />
       ) : isError ? (
@@ -263,6 +274,7 @@ export default function DealsPage() {
           cursor={table.cursor}
           nextCursor={dealsData?.nextCursor}
           onPage={table.page}
+          detailSearch={returnParams}
         />
       )}
       {dialog && (

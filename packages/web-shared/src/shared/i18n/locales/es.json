@@ -2929,6 +2929,7 @@
       "missingResetToken": "Falta el token de reinicio",
       "requestFailed": "No se puede enviar el enlace de reinicio",
       "resetFailed": "No se puede restablecer la contraseña",
+      "emailTaken": "Este correo ya está registrado. Inicie sesión.",
       "signupFailed": "No se pudo crear la cuenta",
       "networkError": "Error de red. Compruebe si el servidor se está ejecutando."
     }
@@ -3281,6 +3282,7 @@
       "quickNote": "Nota rápida",
       "stages": {
         "lead": "plomo",
+        "discovery": "Análisis de necesidades",
         "qualified": "Calificado",
         "proposal": "Propuesta",
         "negotiation": "Negociación",
@@ -3454,7 +3456,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Proveedor de correo",
-      "providerHelp": "Elige cómo se envía el correo del CRM. Gmail y Microsoft 365 también sincronizan el correo recibido.",
+      "providerHelp": "Elige cómo se envía el correo del CRM. Microsoft 365 también sincroniza el correo recibido; Gmail solo envía.",
       "providerConnected": "Conectado",
       "providerNeedsReconnect": "Requiere reconexión",
       "providerNotSetUp": "Sin configurar",
@@ -3471,6 +3473,7 @@
       "disconnect": "Desconectar",
       "disconnectConfirm": "¿Desconectar esta cuenta? Corely elimina sus tokens guardados. Los buzones que la usan dejan de enviar y sincronizar hasta que la vuelvas a conectar y revises el acceso al buzón.",
       "oauthPrivacy": "Corely guarda los tokens de {{provider}} cifrados y solo pide enviar y leer correo. También puedes revocar el acceso en la configuración de tu cuenta de {{provider}}.",
+      "oauthPrivacySendOnly": "Corely guarda cifrados los tokens de {{provider}} y solo pide permiso para enviar correo. No lee tu buzón. También puedes revocar el acceso en la configuración de tu cuenta de {{provider}}.",
       "oauthCompleting": "Finalizando el inicio de sesión de {{provider}}…",
       "oauthResult": {
         "connected": "Cuenta de {{provider}} conectada. Revisa el acceso al buzón antes de que alguien la use.",
@@ -3478,6 +3481,7 @@
         "expired": "El inicio de sesión de {{provider}} caducó o ya se usó. Empieza de nuevo.",
         "forbidden": "Ya no puedes gestionar conexiones en este espacio de trabajo, así que la cuenta de {{provider}} no se conectó.",
         "missing_scope": "Permite a Corely enviar y leer correo en la pantalla de consentimiento de {{provider}} y vuelve a conectar.",
+        "missing_send_scope": "Permite a Corely enviar correo en la pantalla de consentimiento de {{provider}} y vuelve a conectar.",
         "account_mismatch": "Iniciaste sesión con otra cuenta. Reconecta con la cuenta a la que pertenece esta conexión o desconéctala primero.",
         "session_mismatch": "Termina el inicio de sesión en la misma pestaña del navegador, cuenta y espacio de trabajo en que se inició. Vuelve a empezar desde aquí.",
         "failed": "No se pudo conectar {{provider}}. Inténtalo de nuevo."

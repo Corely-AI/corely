@@ -58,6 +58,7 @@ export function CrmMailboxAccess({
     },
   });
   const id = selected || list.data?.items[0]?.id || "";
+  const mailbox = list.data?.items.find((row) => row.id === id);
   const policy = useQuery({
     queryKey: key("mail-policy", id),
     queryFn: ({ signal }) => crmMailApi.policy(id, signal),
@@ -108,6 +109,8 @@ export function CrmMailboxAccess({
           <PolicyForm
             key={id + ":" + policy.data.version + ":" + policy.data.connectionVersion}
             policy={policy.data}
+            // Resend mailboxes can receive through its webhook; a send-only Gmail account cannot.
+            receives={!mailbox || mailbox.readsInbox || mailbox.providerKind === "resend"}
           />
         )}
         <Button asChild variant="outline">
@@ -117,7 +120,7 @@ export function CrmMailboxAccess({
     </Card>
   );
 }
-function PolicyForm({ policy }: { policy: CrmMailboxPolicyView }) {
+function PolicyForm({ policy, receives }: { policy: CrmMailboxPolicyView; receives: boolean }) {
   const { t } = useTranslation(),
     { user } = useAuth(),
     { activeWorkspaceId } = useWorkspace();
@@ -222,17 +225,19 @@ function PolicyForm({ policy }: { policy: CrmMailboxPolicyView }) {
         />
         <p className="text-xs text-muted-foreground">{t("crm.mail.blockedHelp")}</p>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="sync-since">{t("crm.mail.syncSince")}</Label>
-        <Input
-          id="sync-since"
-          className="[color-scheme:light] dark:[color-scheme:dark]"
-          type="date"
-          value={since}
-          onChange={(event) => setSince(event.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">{t("crm.mail.syncSinceHelp")}</p>
-      </div>
+      {receives && (
+        <div className="space-y-2">
+          <Label htmlFor="sync-since">{t("crm.mail.syncSince")}</Label>
+          <Input
+            id="sync-since"
+            className="[color-scheme:light] dark:[color-scheme:dark]"
+            type="date"
+            value={since}
+            onChange={(event) => setSince(event.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">{t("crm.mail.syncSinceHelp")}</p>
+        </div>
+      )}
       <MailCheck label={t("crm.mail.consent")} checked={confirmed} onChange={setConfirmed} />
       {save.isError && <ImportError error={save.error} />}
       <Button

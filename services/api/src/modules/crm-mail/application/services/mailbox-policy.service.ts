@@ -78,12 +78,17 @@ export class MailboxPolicyService {
       updatedAt: entity.toDto().updatedAt,
       status: connection.status,
       kind: connection.kind,
+      readsInbox: this.connections.readsInbox(entity),
       fingerprint: this.connections.fingerprint(entity),
       binding: stableDigest({
         connectionVersion: this.connections.fingerprint(entity),
         address: mailbox.address.toLowerCase(),
       }),
     };
+  }
+  /** Whether received mail can be read through a mailbox's connection; false means it only sends. */
+  async readsInbox(tenantId: string, connectionId: string): Promise<boolean> {
+    return this.connections.readsInbox(await this.connections.describeById(tenantId, connectionId));
   }
   private async mailbox(ctx: UseCaseContext, mailboxId: string) {
     const row = await this.mailboxes.findMailboxById(ctx.tenantId, mailboxId);
@@ -131,7 +136,13 @@ export class MailboxPolicyService {
     mailboxId: string,
     capability: Capability,
     tx?: TransactionContext
-  ): Promise<CrmMailboxPolicy & { connectionFingerprint?: string; providerKind: string }> {
+  ): Promise<
+    CrmMailboxPolicy & {
+      connectionFingerprint?: string;
+      providerKind: string;
+      readsInbox: boolean;
+    }
+  > {
     const actor = await this.access.assert(
       ctx,
       [
@@ -158,6 +169,7 @@ export class MailboxPolicyService {
       ...this.publicPolicy(policy),
       connectionFingerprint: connection.fingerprint,
       providerKind: mailbox.providerKind,
+      readsInbox: connection.readsInbox,
     };
   }
   async set(ctx: UseCaseContext, mailboxId: string, raw: SetCrmMailboxPolicy) {

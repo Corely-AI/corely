@@ -1,8 +1,16 @@
-export function accountUrl(src: string, lang = document.documentElement.lang) {
-  return "https://app.corely.one/?" + new URLSearchParams({ src, lang });
+type AccountAction = "signin" | "signup";
+
+/** "Create account" opens the form directly. "Sign in" uses the single app entry. */
+export function accountUrl(
+  action: AccountAction,
+  src: string,
+  lang = document.documentElement.lang
+) {
+  const path = action === "signup" ? "auth/signup" : "";
+  return `https://app.corely.one/${path}?${new URLSearchParams({ src, lang })}`;
 }
 
-// Keep placement local. The shared signup metric accepts coarse counters only.
+// The first-party signup counters accept coarse stages only, without placement.
 export function trackAccountClick(
   link: Pick<HTMLAnchorElement, "href" | "dataset">,
   target: EventTarget

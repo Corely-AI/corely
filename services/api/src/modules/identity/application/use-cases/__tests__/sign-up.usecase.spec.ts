@@ -13,7 +13,8 @@ import { MockIdempotencyStoragePort } from "@shared/testkit/mocks/mock-idempoten
 import { FakeIdGenerator } from "@shared/testkit/fakes/fake-id-generator";
 import { FakeClock } from "@shared/testkit/fakes/fake-clock";
 import { buildSignUpInput } from "../../../testkit/builders/build-signup-input";
-import { ValidationError } from "@shared/errors/domain-errors";
+import { ConflictError, ValidationError } from "@shared/errors/domain-errors";
+import { TenantSlugTakenError } from "../../ports/tenant-repository.port";
 import { FakeTenantRoleSeeder } from "../../../testkit/fakes/fake-tenant-role-seeder";
 
 let useCase: SignUpUseCase;
@@ -86,6 +87,55 @@ describe("SignUpUseCase", () => {
     expect(outbox.events.length).toBeGreaterThan(0);
   });
 
+  it("replays for the same email in another format", async () => {
+    const input = buildSignUpInput({ email: "user@example.com" });
+    const first = await useCase.execute(input);
+
+    expect(await useCase.execute({ ...input, email: " USER@example.com " })).toEqual(first);
+  });
+
+  it.each([
+    ["another email", { email: "other@example.com" }],
+    ["a wrong password", { password: "different-password" }],
+  ])("rejects a used key with %s", async (_, change) => {
+    const input = buildSignUpInput();
+    await useCase.execute(input);
+
+    const error = await useCase.execute({ ...input, ...change }).catch((reason) => reason);
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error.code).toBe("idempotency_key_reused");
+    expect(userRepo.users).toHaveLength(1);
+  });
+
+  it("replays a signup that was saved after the first lookup", async () => {
+    const input = buildSignUpInput();
+    const first = await useCase.execute(input);
+    const lock = vi.spyOn(idempotency, "lock");
+    vi.spyOn(idempotency, "get").mockResolvedValueOnce(null);
+
+    expect(await useCase.execute(input)).toEqual(first);
+    expect(lock).toHaveBeenCalledWith("identity.sign_up", null, input.idempotencyKey, transaction);
+    expect(userRepo.users).toHaveLength(1);
+    expect(tenantRepo.tenants).toHaveLength(1);
+  });
+
+  it("checks the key again when a slug conflict starts another attempt", async () => {
+    const winner = buildSignUpInput();
+    const other = buildSignUpInput({ email: "other@example.com" });
+    vi.spyOn(tenantRepo, "create").mockImplementationOnce(async () => {
+      // The other request loses the slug, and this one commits before it tries again.
+      await useCase.execute(winner);
+      throw new TenantSlugTakenError();
+    });
+
+    await expect(useCase.execute(other)).rejects.toMatchObject({
+      code: "idempotency_key_reused",
+    });
+    expect(userRepo.users.map((user) => user.getEmail().getValue())).toEqual([winner.email]);
+    expect((await useCase.execute(winner)).email).toBe(winner.email);
+  });
+
   it("rejects invalid email", async () => {
     await expect(
       useCase.execute(buildSignUpInput({ email: "bad", idempotencyKey: "v1" }))
@@ -93,5 +143,50 @@ describe("SignUpUseCase", () => {
     expect(userRepo.users).toHaveLength(0);
     expect(audit.entries).toHaveLength(0);
     expect(provisionSignupApps).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Acme Team", "acme-team"],
+    ["  Acme \t &  Team  ", "acme-team"],
+    ["sales\\support", "salessupport"],
+    [`${"a".repeat(49)} team`, "a".repeat(49)],
+  ])("derives the slug for %j", async (tenantName, slug) => {
+    await useCase.execute(buildSignUpInput({ tenantName }));
+
+    expect(tenantRepo.tenants[0]?.getSlug()).toBe(slug);
+  });
+
+  it("uses an ID-based slug when the name has no usable characters", async () => {
+    await useCase.execute(buildSignUpInput({ tenantName: "山田 太郎" }));
+
+    expect(tenantRepo.tenants[0]?.getSlug()).toMatch(/^tenant-/);
+  });
+
+  it("retries with another slug when the slug is taken during the insert", async () => {
+    const create = vi.spyOn(tenantRepo, "create").mockRejectedValueOnce(new TenantSlugTakenError());
+
+    const result = await useCase.execute(buildSignUpInput({ tenantName: "Acme Team" }));
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(tenantRepo.tenants).toHaveLength(1);
+    expect(tenantRepo.tenants[0]?.getId()).toBe(result.tenantId);
+    expect(tenantRepo.tenants[0]?.getSlug()).toMatch(/^acme-team-.+/);
+  });
+
+  it("stops after three slug conflicts", async () => {
+    const create = vi.spyOn(tenantRepo, "create").mockRejectedValue(new TenantSlugTakenError());
+
+    await expect(useCase.execute(buildSignUpInput())).rejects.toBeInstanceOf(ConflictError);
+
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(userRepo.users).toHaveLength(0);
+  });
+
+  it("does not retry other failures", async () => {
+    const create = vi.spyOn(tenantRepo, "create").mockRejectedValue(new Error("unavailable"));
+
+    await expect(useCase.execute(buildSignUpInput())).rejects.toThrow("unavailable");
+
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

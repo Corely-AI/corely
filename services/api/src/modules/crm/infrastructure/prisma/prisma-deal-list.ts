@@ -4,6 +4,8 @@ import { Prisma, type Deal } from "@prisma/client";
 import { ValidationError } from "@corely/kernel";
 import type { ListDealsFilters } from "../../application/ports/deal-repository.port";
 
+export const escapeDealSearch = (q?: string) => q?.replace(/[\\%_]/g, "\\$&");
+
 export async function readDealRows(
   prisma: PrismaService,
   tenantId: string,
@@ -11,7 +13,7 @@ export async function readDealRows(
   pageSize: number,
   cursor?: string
 ) {
-  const search = filters.q?.replace(/[\\%_]/g, "\\$&");
+  const search = escapeDealSearch(filters.q);
   const where: Prisma.DealWhereInput = {
     tenantId,
     ...(filters.partyIds

@@ -9,6 +9,7 @@ import {
 import { IntegrationSecretsService } from "../../infrastructure/secrets/integration-secrets.service";
 import { PlatformMailCredentialsService } from "../../infrastructure/providers/platform-mail-credentials.service";
 import { mailOAuthCredentialId, usesPlatformMailCredentials } from "@corely/contracts";
+import { mailConnectionReadsInbox } from "../../domain/mail-oauth-credentials";
 import type { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 
 export interface ResolvedIntegrationConnection {
@@ -66,6 +67,11 @@ export class IntegrationConnectionResolverService {
       return value.kind === "resend" && this.platformMail.allows(value.tenantId);
     }
     return !!value.secretEncrypted;
+  }
+  /** Whether Corely may read received mail through this connection; false means it only sends. */
+  readsInbox(entity: IntegrationConnectionEntity): boolean {
+    const { kind, config } = entity.toObject();
+    return mailConnectionReadsInbox(kind, config);
   }
   async describeById(tenantId: string, connectionId: string): Promise<IntegrationConnectionEntity> {
     const connection = await this.repository.findById(tenantId, connectionId);

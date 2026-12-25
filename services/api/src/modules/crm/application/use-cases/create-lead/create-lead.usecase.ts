@@ -17,9 +17,9 @@ import { CreateLeadInput, CreateLeadOutput } from "@corely/contracts";
 import { LeadAggregate, LeadSource } from "../../../domain/lead.aggregate";
 import type { LeadRepoPort } from "../../ports/lead-repository.port";
 
-import type { LeadLinksService } from "../../services/lead-links.service";
+import type { LeadEditingService } from "../../services/lead-editing.service";
 type Deps = {
-  links: LeadLinksService;
+  editing: LeadEditingService;
   clock: ClockPort;
   idGenerator: IdGeneratorPort;
   logger: LoggerPort;
@@ -49,7 +49,7 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
     }
 
     if (!ctx.transaction) {
-      return this.deps.links.run(
+      return this.deps.editing.run(
         ctx,
         "crm.lead.create",
         input.idempotencyKey ?? this.deps.idGenerator.newId(),
@@ -57,7 +57,7 @@ export class CreateLeadUseCase extends BaseUseCase<CreateLeadInput, CreateLeadOu
         (tx) => this.handle(input, { ...ctx, transaction: tx })
       );
     }
-    await this.deps.links.validate(ctx.tenantId, input, ctx.transaction);
+    await this.deps.editing.validate(ctx.tenantId, input, ctx.transaction);
     const txArgs = [ctx.transaction] as const;
     const now = this.deps.clock.now();
     const lead = LeadAggregate.create({

@@ -1,5 +1,7 @@
 import {
   CrmOperationalReportSchema,
+  DealBoardGuidanceSchema,
+  type DealBoardGuidanceInput,
   CrmFollowUpProposalSchema,
   CrmFollowUpResultSchema,
   CrmFollowUpRuleSchema,
@@ -20,14 +22,37 @@ export const crmReportsApi = {
       await request("/operational?" + new URLSearchParams(query), "GET", undefined, signal)
     );
   },
-  async review(input: { dealId: string; subject: string; dueAt: string }, signal?: AbortSignal) {
-    return CrmFollowUpProposalSchema.parse(
-      await request("/follow-ups/review", "POST", input, signal)
+  async boardGuidance(input: DealBoardGuidanceInput, signal?: AbortSignal) {
+    return DealBoardGuidanceSchema.parse(
+      await request("/deal-board/guidance", "POST", input, signal)
     );
   },
-  async apply(proposal: CrmFollowUpProposal, signal?: AbortSignal) {
+  async review(
+    input: { dealId: string; subject: string; dueAt: string },
+    signal?: AbortSignal,
+    origin: "report" | "board" = "report"
+  ) {
+    return CrmFollowUpProposalSchema.parse(
+      await request(
+        (origin === "board" ? "/deal-board" : "") + "/follow-ups/review",
+        "POST",
+        input,
+        signal
+      )
+    );
+  },
+  async apply(
+    proposal: CrmFollowUpProposal,
+    signal?: AbortSignal,
+    origin: "report" | "board" = "report"
+  ) {
     return CrmFollowUpResultSchema.parse(
-      await request("/follow-ups/apply", "POST", { proposal, confirmed: true }, signal)
+      await request(
+        (origin === "board" ? "/deal-board" : "") + "/follow-ups/apply",
+        "POST",
+        { proposal, confirmed: true },
+        signal
+      )
     );
   },
   async rule(signal?: AbortSignal) {

@@ -1,4 +1,4 @@
-import { readDealRows } from "./prisma-deal-list";
+import { escapeDealSearch, readDealRows } from "./prisma-deal-list";
 import { Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma, type Deal } from "@prisma/client";
@@ -14,6 +14,7 @@ import {
   PipelineConfigSchema,
   PipelineStageSchema,
   type DealPipeline,
+  type DealTableFilters,
 } from "@corely/contracts";
 import { DealAggregate } from "../../domain/deal.aggregate";
 import type {
@@ -65,6 +66,13 @@ const dealFields = (deal: DealAggregate) => ({
 @Injectable()
 export class PrismaDealRepoAdapter implements DealRepoPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  findBoardCardRecords(tenantId: string, pipelineId: string, dealIds: string[]) {
+    return this.prisma.deal.findMany({
+      where: { tenantId, pipelineId, id: { in: dealIds } },
+      select: { id: true, partyId: true, companyId: true },
+    });
+  }
 
   async findPipeline(tenantId: string, tx?: TransactionContext) {
     const record = await getPrismaClient(this.prisma, tx).pipelineConfig.findUnique({
@@ -237,26 +245,55 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
     return { items: rows.map(toAggregate), nextCursor };
   }
 
-  async boardTotals(tenantId: string, pipelineId: string) {
+  async boardTotals(tenantId: string, pipelineId: string, filters: DealTableFilters = {}) {
+    const groups = await this.groupedBoardTotals<string>(
+      tenantId,
+      pipelineId,
+      filters,
+      Prisma.sql`"stageId"`
+    );
+    return { stages: groups.map(([stageId, totals]) => ({ stageId, ...totals })) };
+  }
+
+  async boardOwnerTotals(tenantId: string, pipelineId: string, filters: DealTableFilters) {
+    const groups = await this.groupedBoardTotals<string | null>(
+      tenantId,
+      pipelineId,
+      filters,
+      Prisma.sql`"ownerUserId"`
+    );
+    return { owners: groups.map(([ownerUserId, totals]) => ({ ownerUserId, ...totals })) };
+  }
+
+  private async groupedBoardTotals<GroupId extends string | null>(
+    tenantId: string,
+    pipelineId: string,
+    filters: DealTableFilters,
+    groupingColumn: Prisma.Sql
+  ) {
+    const search = escapeDealSearch(filters.q);
     const rows = await this.prisma.$queryRaw<
       {
-        stageId: string;
+        groupId: GroupId;
         currency: string;
         count: bigint;
         amount: string;
         weighted: string;
       }[]
     >`
-      SELECT "stageId", currency, count(*) AS count,
+      SELECT ${groupingColumn} AS "groupId", currency, count(*) AS count,
         coalesce(sum("amountCents"), 0)::text AS amount,
         coalesce(sum("amountCents"::numeric * coalesce(probability, 0) / 100), 0)::text AS weighted
       FROM crm."Deal" WHERE "tenantId" = ${tenantId} AND "pipelineId" = ${pipelineId}
-      GROUP BY "stageId", currency ORDER BY "stageId", currency
+        ${filters.stageId ? Prisma.sql`AND "stageId" = ${filters.stageId}` : Prisma.empty}
+        ${filters.ownerUserId ? Prisma.sql`AND "ownerUserId" = ${filters.ownerUserId}` : Prisma.empty}
+        ${filters.status ? Prisma.sql`AND status = ${filters.status}::crm."DealStatus"` : Prisma.empty}
+        ${search ? Prisma.sql`AND title ILIKE ${"%" + search + "%"}` : Prisma.empty}
+      GROUP BY ${groupingColumn}, currency ORDER BY ${groupingColumn}, currency
     `;
     const grouped = new Map<
-      string,
+      GroupId,
       {
-        stageId: string;
         count: number;
         currencies: {
           currency: string;
@@ -266,16 +303,16 @@ export class PrismaDealRepoAdapter implements DealRepoPort {
       }
     >();
     for (const row of rows) {
-      const stage = grouped.get(row.stageId) ?? { stageId: row.stageId, count: 0, currencies: [] };
-      stage.count += Number(row.count);
-      stage.currencies.push({
+      const group = grouped.get(row.groupId) ?? { count: 0, currencies: [] };
+      group.count += Number(row.count);
+      group.currencies.push({
         currency: row.currency,
         amountCents: Number(row.amount),
         weightedAmountCents: Number(row.weighted),
       });
-      grouped.set(row.stageId, stage);
+      grouped.set(row.groupId, group);
     }
-    return { stages: [...grouped.values()] };
+    return [...grouped];
   }
 
   async reorder(

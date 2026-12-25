@@ -2934,6 +2934,7 @@
       "missingResetToken": "Brak tokena resetowania",
       "requestFailed": "Nie można wysłać linku resetującego",
       "resetFailed": "Nie można zresetować hasła",
+      "emailTaken": "Ten adres e-mail jest już zarejestrowany. Zaloguj się.",
       "signupFailed": "Nie udało się utworzyć konta",
       "networkError": "Błąd sieci. Proszę sprawdzić czy serwer działa."
     }
@@ -3286,6 +3287,7 @@
       "quickNote": "Szybka notatka",
       "stages": {
         "lead": "Ołów",
+        "discovery": "Rozpoznanie potrzeb",
         "qualified": "Wykwalifikowany",
         "proposal": "Propozycja",
         "negotiation": "Negocjacje",
@@ -3459,7 +3461,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Dostawca poczty",
-      "providerHelp": "Wybierz, jak wysyłana jest poczta CRM. Gmail i Microsoft 365 synchronizują też odebraną pocztę.",
+      "providerHelp": "Wybierz sposób wysyłania poczty CRM. Microsoft 365 synchronizuje też odebraną pocztę, a Gmail tylko wysyła.",
       "providerConnected": "Połączono",
       "providerNeedsReconnect": "Wymaga ponownego połączenia",
       "providerNotSetUp": "Nieskonfigurowany",
@@ -3476,6 +3478,7 @@
       "disconnect": "Rozłącz",
       "disconnectConfirm": "Rozłączyć to konto? Corely usunie zapisane tokeny. Skrzynki na nim przestaną wysyłać i synchronizować, dopóki nie połączysz go ponownie i nie sprawdzisz dostępu.",
       "oauthPrivacy": "Corely przechowuje tokeny {{provider}} w postaci zaszyfrowanej i prosi tylko o wysyłanie i czytanie poczty. Dostęp możesz też cofnąć w ustawieniach konta {{provider}}.",
+      "oauthPrivacySendOnly": "Corely przechowuje tokeny {{provider}} w postaci zaszyfrowanej i prosi tylko o wysyłanie poczty. Nie czyta Twojej skrzynki. Dostęp możesz też cofnąć w ustawieniach konta {{provider}}.",
       "oauthCompleting": "Kończenie logowania do {{provider}}…",
       "oauthResult": {
         "connected": "Połączono konto {{provider}}. Sprawdź dostęp do skrzynki, zanim ktoś z niej skorzysta.",
@@ -3483,6 +3486,7 @@
         "expired": "Logowanie do {{provider}} wygasło lub zostało już użyte. Zacznij od nowa.",
         "forbidden": "Nie możesz już zarządzać połączeniami w tym obszarze roboczym, więc konto {{provider}} nie zostało połączone.",
         "missing_scope": "Zezwól Corely na wysyłanie i czytanie poczty na ekranie zgody {{provider}}, a następnie połącz ponownie.",
+        "missing_send_scope": "Zezwól Corely na wysyłanie poczty na ekranie zgody {{provider}}, a następnie połącz ponownie.",
         "account_mismatch": "Zalogowano się na inne konto. Połącz konto, do którego należy to połączenie, lub najpierw je rozłącz.",
         "session_mismatch": "Dokończ logowanie w tej samej karcie przeglądarki, na tym samym koncie i w tym samym obszarze roboczym, w których zostało rozpoczęte. Zacznij ponownie stąd.",
         "failed": "Nie udało się połączyć {{provider}}. Spróbuj ponownie."

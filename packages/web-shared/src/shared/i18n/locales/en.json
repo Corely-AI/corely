@@ -3197,6 +3197,7 @@
       "missingResetToken": "Reset token is missing",
       "requestFailed": "Unable to send reset link",
       "resetFailed": "Unable to reset password",
+      "emailTaken": "This email is already registered. Please sign in.",
       "signupFailed": "Failed to create account",
       "networkError": "Network error. Please check if the server is running."
     }
@@ -3454,6 +3455,7 @@
       "failed": "Delivery failed",
       "logged": "Received",
       "syncReplies": "Reply tracking uses mailbox sync.",
+      "sendOnlyReplies": "This Gmail mailbox only sends email. Replies stay in Gmail, so Corely cannot track them and a no-reply reminder arrives even if the contact answered.",
       "resendInbound": "This Resend mailbox sends email. Reply tracking requires a receiving integration."
     },
     "audience": {
@@ -3886,6 +3888,7 @@
       "message": "Message",
       "quickNote": "Quick Note",
       "stages": {
+        "discovery": "Discovery",
         "lead": "Lead",
         "qualified": "Qualified",
         "proposal": "Proposal",
@@ -4060,7 +4063,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Email provider",
-      "providerHelp": "Choose how CRM mail is sent. Gmail and Microsoft 365 also sync received mail.",
+      "providerHelp": "Choose how CRM mail is sent. Microsoft 365 also syncs received mail; Gmail only sends.",
       "providerConnected": "Connected",
       "providerNeedsReconnect": "Reconnect required",
       "providerNotSetUp": "Not set up",
@@ -4077,6 +4080,7 @@
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect this account? Corely deletes its stored tokens. Mailboxes on it stop sending and syncing until you connect it again and review mailbox access.",
       "oauthPrivacy": "Corely stores the {{provider}} tokens encrypted and asks only to send and read mail. You can also revoke access in your {{provider}} account settings.",
+      "oauthPrivacySendOnly": "Corely stores the {{provider}} tokens encrypted and asks only to send mail. It does not read your mailbox. You can also revoke access in your {{provider}} account settings.",
       "oauthCompleting": "Finishing the {{provider}} sign-in…",
       "oauthResult": {
         "connected": "{{provider}} account connected. Review mailbox access before anyone uses it.",
@@ -4084,6 +4088,7 @@
         "expired": "The {{provider}} sign-in expired or was already used. Start again.",
         "forbidden": "You can no longer manage connections in this workspace, so the {{provider}} account was not connected.",
         "missing_scope": "Allow Corely to send and read mail on the {{provider}} consent screen, then connect again.",
+        "missing_send_scope": "Allow Corely to send mail on the {{provider}} consent screen, then connect again.",
         "account_mismatch": "You signed in to a different account. Reconnect with the account this connection belongs to, or disconnect it first.",
         "session_mismatch": "Finish signing in from the same browser tab, account and workspace that started it. Start again from here.",
         "failed": "{{provider}} could not be connected. Try again."
@@ -4337,6 +4342,73 @@
       "customize": "Customize view"
     },
     "board": {
+      "guidance": {
+        "open": "Why attention is needed",
+        "title": "Deal guidance",
+        "dealCreated": "Deal created",
+        "inactiveSinceCreation": "This deal was created more than 10 days ago and has no visible activity.",
+        "lastActivity": "Last visible activity",
+        "followUpDue": "Next follow-up due",
+        "noDate": "Unavailable",
+        "overdue": "The next visible follow-up is overdue.",
+        "inactive": "The last visible activity was more than 10 days ago.",
+        "uncertainty": "CRM only shows recorded activity you can access. Recent work may be missing, and these dates do not explain why the deal slowed.",
+        "requestFailed": "The current evidence could not be loaded. Open the deal or use a manual action.",
+        "disabled": "AI guidance is disabled for this workspace.",
+        "unavailable": "The suggestion is unavailable. You can still follow up manually.",
+        "insufficientEvidence": "The visible activity does not support a follow-up suggestion.",
+        "hasFollowUp": "Review the scheduled activity before planning another follow-up.",
+        "readOnly": "You can review the evidence and open the deal.",
+        "suggested": "Suggested task: {{subject}}",
+        "reviewDraft": "Review draft task",
+        "actions": {
+          "checkIn": "Check in about the deal",
+          "confirmNextStep": "Confirm the next step",
+          "confirmCloseDate": "Confirm the expected close date"
+        }
+      },
+      "appearance": {
+        "groupBy": "Group deals by",
+        "stage": "By stage",
+        "owner": "By owner",
+        "customize": "Customize cards",
+        "help": "Show, hide and reorder the fields on your cards. The deal title is always visible.",
+        "moveUp": "Move {{field}} up",
+        "moveDown": "Move {{field}} down",
+        "preview": "Card preview",
+        "reset": "Reset to defaults",
+        "moreCards": "Load more deals to see cards in this group.",
+        "ownerReadOnly": "Drag is available in stage view."
+      },
+      "card": {
+        "customer": "Customer",
+        "owner": "Owner",
+        "ownerUnavailable": "Unavailable",
+        "unassigned": "Unassigned",
+        "amount": "Deal value",
+        "close": "Expected close",
+        "closePassed": "Expected close date passed",
+        "followUp": "Next activity",
+        "overdue": "Overdue",
+        "today": "Due today",
+        "scheduled": "Upcoming",
+        "unscheduled": "No scheduled activity",
+        "unavailable": "Activity unavailable",
+        "inactive": "No recent visible activity"
+      },
+      "savedViewUnavailable": "Saved view unavailable",
+      "noMatches": "No deals match the selected filters.",
+      "filtered": "Showing deals that match the selected filters.",
+      "filteredMove": "Moving a filtered card places it at the end of the destination stage. Clear filters to reorder within a stage.",
+      "ownerUnavailable": "Owner unavailable",
+      "clearFilters": "Clear filters",
+      "email": "Email",
+      "scheduleActivity": "Schedule activity",
+      "chooseRecipient": "Choose the contact who should receive this email.",
+      "recipientHasNoEmail": "This contact has no email address.",
+      "lossReason": "Loss reason",
+      "confirmOutcome": "Confirm the outcome for {{title}}.",
+      "outcomeStale": "This deal changed. Close this dialog and reopen it to review the current deal.",
       "totalsUnavailable": "Board totals are unavailable.",
       "weighted": "Weighted {{amount}}",
       "addDealIn": "Add deal in {{stage}}"

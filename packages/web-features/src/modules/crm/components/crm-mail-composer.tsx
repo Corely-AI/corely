@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -24,7 +24,8 @@ import {
   type LeadReplyPreviewProof,
 } from "@corely/contracts";
 import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
-import { useCrmScopeSignal } from "../hooks/use-crm-favorites";
+import { crmIdentitiesApi } from "@corely/web-shared/lib/crm-identities-api";
+import { useCrmScopeSignal, useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { ImportError } from "./crm-import-ui";
 export function CrmMailComposer({
   mailboxId,
@@ -41,6 +42,7 @@ export function CrmMailComposer({
   onDraftChange,
   onRecoveryChange,
   mailboxUnavailable = false,
+  requireRecipientParty = false,
 }: {
   mailboxId: string;
   target?: CrmMailRecordTarget;
@@ -56,9 +58,11 @@ export function CrmMailComposer({
   onDraftChange?: (hasDraft: boolean) => void;
   onRecoveryChange?: (needsRecovery: boolean) => void;
   mailboxUnavailable?: boolean;
+  requireRecipientParty?: boolean;
 }) {
   const { t } = useTranslation(),
     signal = useCrmScopeSignal();
+  const { key } = useCrmSearchScope();
   const [to, setTo] = useState(recipient ?? ""),
     [subject, setSubject] = useState(replySubject ?? ""),
     [text, setText] = useState(initialText ?? "");
@@ -69,6 +73,18 @@ export function CrmMailComposer({
   const [recipientParty, setRecipientParty] = useState<CrmMailRecordTarget | undefined>(
     defaultParty
   );
+  const contact = useQuery({
+    queryKey: key("board-outreach-recipient", recipientParty?.id),
+    queryFn: () => crmIdentitiesApi.get(recipientParty?.id ?? ""),
+    enabled: requireRecipientParty && !!recipientParty?.id,
+    meta: { persist: false },
+    retry: false,
+  });
+  const address = requireRecipientParty ? (contact.isError ? "" : (contact.data?.email ?? "")) : to;
+  const linkedRecipient =
+    target?.type === "deal" && address.trim().toLowerCase() === recipient?.trim().toLowerCase()
+      ? recipientPartyId
+      : undefined;
   const [prefill, setPrefill] = useState({ recipient, recipientPartyId });
   const [attempted, setAttempted] = useState(false);
   const [nonce, setNonce] = useState(() => crypto.randomUUID());
@@ -80,18 +96,24 @@ export function CrmMailComposer({
     target,
     replyActivityId,
     leadReplyPreview,
-    recipientPartyId: recipientParty?.id,
+    recipientPartyId: recipientParty?.id ?? linkedRecipient,
     noReplyReminderHours: reminderHours
       ? CrmNoReplyReminderHoursSchema.parse(Number(reminderHours))
       : undefined,
-    to: to.split(/[\s,;]+/).filter(Boolean),
+    to: address.split(/[\s,;]+/).filter(Boolean),
     subject: subject.trim(),
     text,
     idempotencyKey: nonce,
   });
+  const [reviewedDraft, setReviewedDraft] = useState<ReturnType<typeof input>>();
+  const displayedAddress = reviewedDraft?.to.join(", ") ?? address;
   const review = useMutation({
-    mutationFn: () => crmMailApi.review(input(), signal()),
-    onSuccess: (result) => {
+    mutationFn: async () => {
+      const draft = input();
+      return { result: await crmMailApi.review(draft, signal()), draft };
+    },
+    onSuccess: ({ result, draft }) => {
+      setReviewedDraft(draft);
       setReceipt(result);
       setOpen(true);
     },
@@ -106,10 +128,13 @@ export function CrmMailComposer({
     },
   });
   const send = useMutation({
-    mutationFn: async () => {
-      const delivery = { ...input(), approved: true, expectedReceiptVersion: receipt?.version };
-      if (leadReplyPreview && receipt?.state === "ACCEPTED") {
-        return crmMailApi.finishLeadReply({ ...delivery, leadReplyPreview }, signal());
+    mutationFn: async (draft: ReturnType<typeof input>) => {
+      const delivery = { ...draft, approved: true, expectedReceiptVersion: receipt?.version };
+      if (draft.leadReplyPreview && receipt?.state === "ACCEPTED") {
+        return crmMailApi.finishLeadReply(
+          { ...delivery, leadReplyPreview: draft.leadReplyPreview },
+          signal()
+        );
       }
       return (await crmMailApi.send(delivery, signal())).receipt;
     },
@@ -147,6 +172,7 @@ export function CrmMailComposer({
   useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
   const reset = () => {
     setReceipt(undefined);
+    setReviewedDraft(undefined);
     setAttempted(false);
     setPrefill({ recipient, recipientPartyId });
     setNonce(crypto.randomUUID());
@@ -195,8 +221,8 @@ export function CrmMailComposer({
             <p role="alert">{t("crm.leadReply.recoveryUnavailable")}</p>
           )}
           <div className="flex flex-wrap gap-2">
-            {receipt?.state === "ACCEPTED" && (
-              <Button disabled={busy || status.isError} onClick={() => send.mutate()}>
+            {receipt?.state === "ACCEPTED" && reviewedDraft && (
+              <Button disabled={busy || status.isError} onClick={() => send.mutate(reviewedDraft)}>
                 {t("crm.mail.finishRecording")}
               </Button>
             )}
@@ -225,7 +251,12 @@ export function CrmMailComposer({
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!mailboxUnavailable && !receipt && !busy) {
+            if (
+              !mailboxUnavailable &&
+              !receipt &&
+              !busy &&
+              (!requireRecipientParty || address.trim())
+            ) {
               review.mutate();
             }
           }}
@@ -237,8 +268,8 @@ export function CrmMailComposer({
               type="email"
               multiple
               required
-              value={to}
-              readOnly={!!replyActivityId}
+              value={displayedAddress}
+              readOnly={!!replyActivityId || requireRecipientParty}
               onChange={(event) => {
                 setTo(event.target.value);
                 setRecipientParty(undefined);
@@ -280,6 +311,15 @@ export function CrmMailComposer({
                 onClear={() => setRecipientParty(undefined)}
                 disabled={!!receipt || busy}
               />
+              {requireRecipientParty && !recipientParty && (
+                <p className="text-sm text-muted-foreground">{t("crm.board.chooseRecipient")}</p>
+              )}
+              {requireRecipientParty && contact.isError && <ImportError error={contact.error} />}
+              {requireRecipientParty && contact.isSuccess && !address && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t("crm.board.recipientHasNoEmail")}
+                </p>
+              )}
             </fieldset>
           )}
           {target?.type === "lead" && (
@@ -305,7 +345,11 @@ export function CrmMailComposer({
           {review.isError && <ImportError error={review.error} />}
           <div className="flex flex-wrap gap-2">
             {!receipt ? (
-              <Button type="submit" variant="accent" disabled={busy || mailboxUnavailable}>
+              <Button
+                type="submit"
+                variant="accent"
+                disabled={busy || mailboxUnavailable || (requireRecipientParty && !address.trim())}
+              >
                 {t("crm.mail.review")}
               </Button>
             ) : (
@@ -342,7 +386,7 @@ export function CrmMailComposer({
             <dl className="space-y-3 break-words text-sm">
               <div>
                 <dt className="text-muted-foreground">{t("crm.mail.to")}</dt>
-                <dd>{to}</dd>
+                <dd>{displayedAddress}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">{t("crm.mail.subject")}</dt>
@@ -376,7 +420,7 @@ export function CrmMailComposer({
             {send.isError && <ImportError error={send.error} />}
             {status.isError && <ImportError error={status.error} />}
             <div className="flex flex-wrap gap-2">
-              {receipt?.canRetry && (
+              {receipt?.canRetry && reviewedDraft && (
                 <Button
                   variant="accent"
                   disabled={busy || mailboxUnavailable}
@@ -386,7 +430,7 @@ export function CrmMailComposer({
                     }
                     setAttempted(true);
                     onRecoveryChange?.(true);
-                    send.mutate();
+                    send.mutate(reviewedDraft);
                   }}
                 >
                   {t(

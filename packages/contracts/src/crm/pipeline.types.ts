@@ -34,22 +34,24 @@ export const ReorderDealSchema = z
   });
 export type ReorderDeal = z.infer<typeof ReorderDealSchema>;
 
-export const DealBoardTotalsSchema = z.object({
-  stages: z.array(
-    z.object({
-      stageId: z.string(),
-      count: z.number().int().nonnegative(),
-      currencies: z.array(
-        z.object({
-          currency: z.string(),
-          amountCents: z.number(),
-          weightedAmountCents: z.number(),
-        })
-      ),
-    })
+const DealBoardColumnTotalsSchema = z.object({
+  count: z.number().int().nonnegative(),
+  currencies: z.array(
+    z.object({ currency: z.string(), amountCents: z.number(), weightedAmountCents: z.number() })
   ),
 });
+
+export const DealBoardTotalsSchema = z.object({
+  filtered: z.literal(true).optional(),
+  stages: z.array(DealBoardColumnTotalsSchema.extend({ stageId: z.string() })),
+});
 export type DealBoardTotals = z.infer<typeof DealBoardTotalsSchema>;
+
+export const DealBoardOwnerTotalsSchema = z.object({
+  filtered: z.literal(true).optional(),
+  owners: z.array(DealBoardColumnTotalsSchema.extend({ ownerUserId: z.string().nullable() })),
+});
+export type DealBoardOwnerTotals = z.infer<typeof DealBoardOwnerTotalsSchema>;
 
 export const DEFAULT_DEAL_PIPELINE_ID = "default";
 export const CRM_PIPELINE_CONFLICT_CODES = {
@@ -65,6 +67,7 @@ export const DealPipelineSchema = PipelineConfigSchema.extend({
   description: z.string().nullable(),
   version: z.number().int().nonnegative(),
   isArchived: z.boolean(),
+  usesDefaultStages: z.literal(true).optional(),
 });
 
 export const ListDealPipelinesOutputSchema = z.object({
@@ -105,7 +108,7 @@ export type UpdateDealPipeline = z.infer<typeof UpdateDealPipelineSchema>;
 
 // Default pipeline stages for new tenants
 export const DEFAULT_PIPELINE_STAGES: PipelineStage[] = [
-  { id: "lead", name: "Lead", orderIndex: 0, isClosedStage: false },
+  { id: "lead", name: "Discovery", orderIndex: 0, isClosedStage: false },
   { id: "qualified", name: "Qualified", orderIndex: 1, isClosedStage: false },
   { id: "proposal", name: "Proposal", orderIndex: 2, isClosedStage: false },
   { id: "negotiation", name: "Negotiation", orderIndex: 3, isClosedStage: false },

@@ -11,6 +11,7 @@ export type CrmReportData = Omit<
   "sourceVersion" | "pipelineName" | "pipelineVersion"
 >;
 export interface CrmReportQueryPort {
+  hasOpenFollowUp(tenantId: string, dealId: string): Promise<boolean>;
   report(tenantId: string, query: CrmReportQuery, asOf: Date): Promise<CrmReportData>;
   source(
     tenantId: string,

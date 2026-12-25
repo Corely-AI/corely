@@ -45,8 +45,14 @@
   font-weight: 600;
 }
 
+.handbook-footer .analytics-settings {
+  min-height: 44px;
+  font-weight: 600;
+}
+
 .handbook-nav nav a:hover,
-.handbook-footer nav a:hover {
+.handbook-footer nav a:hover,
+.handbook-footer .analytics-settings:hover {
   text-decoration: underline;
 }
 

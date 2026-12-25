@@ -180,7 +180,11 @@ function SettingsContent() {
       <div className="max-w-3xl space-y-6 p-4 sm:p-6">
         {oauthReturn.provider &&
           (oauthResult ? (
-            <OAuthResultNotice result={oauthResult} provider={labels[oauthReturn.provider]} />
+            <OAuthResultNotice
+              result={oauthResult}
+              kind={oauthReturn.provider}
+              provider={labels[oauthReturn.provider]}
+            />
           ) : oauthReturn.ticket ? (
             <p role="status" className="rounded-md border border-border p-3 text-sm">
               {t("crm.emailSettings.oauthCompleting", { provider: labels[oauthReturn.provider] })}
@@ -270,8 +274,18 @@ function SettingsContent() {
   );
 }
 
-function OAuthResultNotice({ result, provider }: { result: MailOAuthResult; provider: string }) {
+function OAuthResultNotice({
+  result,
+  kind,
+  provider,
+}: {
+  result: MailOAuthResult;
+  kind: MailOAuthProvider;
+  provider: string;
+}) {
   const { t } = useTranslation();
+  const message =
+    result === "missing_scope" && kind === "google_gmail" ? "missing_send_scope" : result;
   const ok = result === "connected";
   return (
     <p
@@ -281,7 +295,7 @@ function OAuthResultNotice({ result, provider }: { result: MailOAuthResult; prov
         (ok ? "border-border" : "border-destructive/50 text-destructive")
       }
     >
-      {t("crm.emailSettings.oauthResult." + result, { provider })}
+      {t("crm.emailSettings.oauthResult." + message, { provider })}
     </p>
   );
 }
@@ -422,7 +436,12 @@ function OAuthAccount({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        {t("crm.emailSettings.oauthPrivacy", { provider: label })}
+        {t(
+          kind === "google_gmail"
+            ? "crm.emailSettings.oauthPrivacySendOnly"
+            : "crm.emailSettings.oauthPrivacy",
+          { provider: label }
+        )}
       </p>
     </div>
   );

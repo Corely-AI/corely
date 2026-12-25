@@ -4,7 +4,8 @@ import { expect, test as base, type Page, type Route } from "@playwright/test";
 
 const token = "phc_OnlySyntheticLandingTestingKey01";
 const settings = "Analytics preferences";
-const consentKey = "corely-landing-analytics-choice";
+const consentKey = "corely-landing-analytics-choice-v2";
+const officeConsentKey = "corely-landing-analytics-choice";
 const sessionKey = "corely-landing-analytics-session";
 const chunk = /\/landing-assets\/posthog-[^/]+\.js(?:\?|$)/;
 const posthogHost = /(?:^|\.)posthog\.com$/;
@@ -142,14 +143,14 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
   await expect
     .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
     .toBeTruthy();
-  expect(names(traffic)).toEqual([]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
   await officeTab(page).click();
-  await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "office_promo_view"]);
 
   await page.locator('[data-office-link="hero"]').click();
   await expect
     .poll(() => names(traffic))
-    .toEqual(["office_promo_view", "office_promo_click", "office_detail_view"]);
+    .toEqual(["homepage_view", "office_promo_view", "office_promo_click", "office_detail_view"]);
   const isMonthlyPreview = (await page.locator(".office-monthly-preview").count()) > 0;
   if (!isMonthlyPreview) {
     await page.locator('[data-office-track="office_contact_start"]').click();
@@ -167,6 +168,7 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
   await expect
     .poll(() => names(traffic))
     .toEqual([
+      "homepage_view",
       "office_promo_view",
       "office_promo_click",
       "office_detail_view",
@@ -206,13 +208,199 @@ test("consenting measures both funnels with a tab ID and only allowlisted outbou
       expect(properties).toMatchObject({ placement: "hero", offer: "monthly" });
     }
   }
-  expect(traffic.events[0].properties.placement).toBe("hero");
-  expect(traffic.events[2].properties.placement).toBe("page");
+  expect(traffic.events[0].properties.placement).toBeUndefined();
+  expect(traffic.events[1].properties.placement).toBe("hero");
+  expect(traffic.events[3].properties.placement).toBe("page");
   expect(
     JSON.stringify({ events: traffic.events, urls: traffic.requests, referrers: traffic.referrers })
   ).not.toContain("canary");
   expect(await page.evaluate(() => document.cookie)).not.toContain("ph_");
 });
+
+// Record the address each account link would open without leaving the page.
+async function recordAccountLinks(page: Page) {
+  await page.evaluate(() => {
+    const opened: string[] = [];
+    Object.assign(window, { opened });
+    window.addEventListener("click", (event) => {
+      const link = event.target instanceof Element ? event.target.closest("a") : null;
+      if (link?.dataset.account) {
+        event.preventDefault();
+        opened.push(link.href);
+      }
+    });
+  });
+  return () => page.evaluate(() => Reflect.get(window, "opened") as string[]);
+}
+
+test("only a consented signup click hands the visit to the app", async ({ page, traffic }) => {
+  await page.goto("/");
+  const opened = await recordAccountLinks(page);
+  const header = page.locator("header");
+  const signup = header.locator('[data-account="signup"]');
+  const signin = header.locator('[data-account="signin"]');
+  const plain = "https://app.corely.one/auth/signup?src=header&lang=en";
+  await signup.click();
+  expect(await opened()).toEqual([plain]);
+  expect(traffic.requests).toEqual([]);
+
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+  const visit = traffic.events[0].properties.distinct_id;
+  await signup.click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
+  expect(traffic.events[1].properties).toMatchObject({
+    locale: "en",
+    placement: "header",
+    distinct_id: visit,
+  });
+  await expect(signup).toHaveAttribute("href", plain);
+  await signin.click();
+  expect(await opened()).toEqual([
+    plain,
+    `${plain}#visit=${visit}`,
+    "https://app.corely.one/?src=header&lang=en",
+  ]);
+
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  await signup.click();
+  expect((await opened()).at(-1)).toBe(plain);
+  expect(names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
+});
+
+test("opening signup with the middle button hands the visit to the new tab", async ({
+  page,
+  context,
+  traffic,
+}) => {
+  await context.route("https://app.corely.one/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>App</title>" })
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+  const opened = context.waitForEvent("page");
+  await page.locator('header [data-account="signup"]').click({ button: "middle" });
+  const app = await opened;
+  await expect(app).toHaveURL(
+    `https://app.corely.one/auth/signup?src=header&lang=en#visit=${traffic.events[0].properties.distinct_id}`
+  );
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "signup_cta_click"]);
+});
+
+test("consenting again on the same page records a view for the new visit", async ({
+  page,
+  traffic,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "homepage_view"]);
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Decline analytics" }).click();
+  // Both releases read their own key, so a rollback keeps the decline.
+  for (const key of [consentKey, officeConsentKey]) {
+    expect(await page.evaluate((name) => localStorage.getItem(name), key)).toBe("declined");
+  }
+  const [first, second] = traffic.events.map(({ properties }) => properties.distinct_id);
+  expect(second).not.toBe(first);
+});
+
+test("a decline from a tab running the earlier release wins until analytics is allowed again", async ({
+  page,
+  context,
+  traffic,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
+
+  const earlierTab = await context.newPage();
+  await earlierTab.goto("/robots.txt");
+  await earlierTab.evaluate((key) => localStorage.setItem(key, "declined"), officeConsentKey);
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
+    .toBeNull();
+  // The carousel may have shown the promotion before the decline. Nothing may follow it.
+  const beforeDecline = names(traffic);
+  await officeTab(page).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: settings })).toBeVisible();
+  await officeTab(page).click();
+  await page.waitForTimeout(500);
+  expect(names(traffic)).toEqual(beforeDecline);
+
+  await page.getByRole("button", { name: settings }).click();
+  await page.getByRole("button", { name: "Allow analytics" }).click();
+  await expect
+    .poll(() => names(traffic).filter((name) => name === "homepage_view"))
+    .toHaveLength(2);
+});
+
+for (const reload of [false, true]) {
+  test(`an Office-only choice in an earlier tab never revives a withdrawn visit${reload ? " after a reload" : ""}`, async ({
+    page,
+    context,
+    traffic,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Allow analytics" }).click();
+    await expect.poll(() => names(traffic)).toContain("homepage_view");
+    if (reload) {
+      // No tab of this release is open to see the choices being made.
+      await page.goto("about:blank");
+    }
+    const sent = traffic.events.length;
+    const earlierTab = await context.newPage();
+    await earlierTab.goto("/robots.txt");
+    await earlierTab.evaluate((key) => {
+      localStorage.setItem(key, "declined");
+      localStorage.setItem(key, "accepted");
+    }, officeConsentKey);
+    if (reload) {
+      await page.goto("/");
+    }
+    const allow = page.getByRole("button", { name: "Allow analytics" });
+    await expect(allow).toBeVisible();
+    const signup = page.locator('header [data-account="signup"]');
+    const opened = await recordAccountLinks(page);
+    await signup.click();
+    expect(await opened()).toEqual(["https://app.corely.one/auth/signup?src=header&lang=en"]);
+    expect(traffic.events).toHaveLength(sent);
+
+    await allow.click();
+    await expect
+      .poll(() => names(traffic).filter((name) => name === "homepage_view"))
+      .toHaveLength(2);
+  });
+}
+
+for (const [earlier, asked] of [
+  ["accepted", true],
+  ["declined", false],
+] as const) {
+  test(`an earlier Office-only choice of ${earlier} is ${asked ? "asked again" : "kept"}`, async ({
+    page,
+    traffic,
+  }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
+      officeConsentKey,
+      earlier,
+    ] as const);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: settings })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Allow analytics" })).toBeVisible({
+      visible: asked,
+    });
+    expect(traffic.requests).toEqual([]);
+    expect(traffic.sdkChunks).toEqual([]);
+  });
+}
 
 test("a hero view waits until the consented visitor can actually see the promotion", async ({
   page,
@@ -229,15 +417,15 @@ test("a hero view waits until the consented visitor can actually see the promoti
   await expect
     .poll(() => page.evaluate((key) => sessionStorage.getItem(key), sessionKey))
     .toBeTruthy();
-  expect(traffic.events).toEqual([]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view"]);
   await hero.scrollIntoViewIfNeeded();
-  await expect.poll(() => names(traffic)).toEqual(["office_promo_view"]);
+  await expect.poll(() => names(traffic)).toEqual(["homepage_view", "office_promo_view"]);
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" })
   );
   await expect(hero).not.toBeInViewport();
   await hero.scrollIntoViewIfNeeded();
-  expect(names(traffic)).toEqual(["office_promo_view"]);
+  expect(names(traffic)).toEqual(["homepage_view", "office_promo_view"]);
 });
 
 test("direct Office visits wait until the page is in the foreground", async ({ page, traffic }) => {
@@ -354,8 +542,11 @@ test("queued withdrawal and re-acceptance rotate the Office session", async ({ p
   await expect.poll(sessionId).not.toBe(firstId);
   await expect.poll(sessionId).toBeTruthy();
   await clickContact(page, '[data-office-track="office_email_click"]');
-  await expect.poll(() => names(traffic)).toEqual(["office_detail_view", "office_email_click"]);
+  await expect
+    .poll(() => names(traffic))
+    .toEqual(["office_detail_view", "office_detail_view", "office_email_click"]);
   expect(traffic.events[1].properties.distinct_id).toBe(await sessionId());
+  expect(traffic.events[2].properties.distinct_id).toBe(await sessionId());
 });
 
 test("blocked ingestion does not retry and Office contact options remain usable", async ({
@@ -406,7 +597,7 @@ const privacyJourneys = [
     locale: "en",
     office: "/office",
     link: "Privacy",
-    notice: "Optional Corely Office analytics",
+    notice: "Optional website analytics",
     preferencesLabel: "Analytics preferences",
     decline: "Decline analytics",
   },
@@ -414,7 +605,7 @@ const privacyJourneys = [
     locale: "de",
     office: "/de/corely-office",
     link: "Privatsphäre",
-    notice: "Optionale Webanalyse für Corely Office",
+    notice: "Optionale Webanalyse",
     preferencesLabel: "Analytics-Einstellungen",
     decline: "Analyse ablehnen",
   },
@@ -422,7 +613,7 @@ const privacyJourneys = [
     locale: "vi",
     office: "/vi/corely-office",
     link: "Quyền riêng tư",
-    notice: "Phân tích tùy chọn cho Corely Office",
+    notice: "Phân tích trang web tùy chọn",
     preferencesLabel: "Cài đặt phân tích",
     decline: "Từ chối phân tích",
   },
@@ -444,7 +635,7 @@ for (const { locale, office, link, notice, preferencesLabel, decline } of privac
     const search = locale === "en" ? "" : `?lang=${locale}`;
     await expect(page).toHaveURL(new URL(`/privacy${search}#office-analytics`, page.url()).href);
     await expect(page.getByRole("heading", { name: notice })).toBeFocused();
-    const reopen = preferences.getByRole("button", { name: preferencesLabel });
+    const reopen = page.locator("footer").getByRole("button", { name: preferencesLabel });
     await expect(reopen).toHaveAttribute("aria-expanded", "false");
     if (locale === "vi") {
       await capture(page, "posthog-privacy-vi-phone.jpg");
@@ -463,11 +654,11 @@ test("analytics preferences follow client-side privacy navigation and browser ba
 }) => {
   await page.goto("/privacy?lang=vi");
   const preferences = page.locator(".analytics-preferences");
-  const vietnamese = preferences.getByRole("button", { name: "Cài đặt phân tích" });
+  const vietnamese = page.locator("footer").getByRole("button", { name: "Cài đặt phân tích" });
   await expect(vietnamese).toBeVisible();
   await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
   await expect(page).toHaveURL(/\/privacy$/);
-  await preferences.getByRole("button", { name: settings }).click();
+  await page.locator("footer").getByRole("button", { name: settings }).click();
   await expect(preferences.getByRole("link", { name: "Privacy" })).toHaveAttribute(
     "href",
     "/privacy#office-analytics"
@@ -506,8 +697,8 @@ test("localized preference controls work with keyboard and fit a narrow viewport
   await expect(decline).toBeVisible();
   await decline.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Cài đặt phân tích" })).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(page.locator(".analytics-preferences")).toBeHidden();
+  await page.locator("footer").getByRole("button", { name: "Cài đặt phân tích" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Phân tích tùy chọn" })).toBeFocused();
   await expect(decline).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
@@ -518,6 +709,40 @@ test("localized preference controls work with keyboard and fit a narrow viewport
   await expect(page.getByRole("button", { name: "Analyse erlauben" })).toBeVisible();
   await capture(page, "posthog-home-de-desktop.jpg");
 });
+
+for (const [path, label] of [
+  ["/?lang=en", settings],
+  ["/office", settings],
+  ["/vi/so-tay", "Cài đặt phân tích"],
+  ["/crm", settings],
+] as const) {
+  for (const width of [390, 1440]) {
+    test(`${path} keeps the choice in the footer and nothing floating at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(path);
+      const dock = page.locator(".analytics-preferences");
+      const reopen = page.locator("footer").getByRole("button", { name: label });
+      if (path !== "/crm") {
+        await dock.locator('[data-choice="accepted"]').click();
+        expect(await page.evaluate(() => window.scrollY)).toBeLessThan(844);
+      }
+      await expect(dock).toBeHidden();
+      await expect(reopen).not.toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+
+      await reopen.click();
+      await expect(dock).toBeInViewport({ ratio: 1 });
+      await capture(page, `footer-open${path.replace(/\W+/g, "-")}-${width}.jpg`);
+      await dock.locator('[data-choice="declined"]').click();
+      await expect(dock).toBeHidden();
+      await expect(reopen).toBeFocused();
+      await capture(page, `footer-closed${path.replace(/\W+/g, "-")}-${width}.jpg`);
+      expect(await page.evaluate((key) => localStorage.getItem(key), consentKey)).toBe("declined");
+    });
+  }
+}
 
 async function capture(page: Page, filename: string) {
   const directory = process.env.LANDING_POSTHOG_SCREENSHOTS_DIR;

@@ -8,30 +8,51 @@ import {
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { normalizeError } from "@corely/api-client";
-import type { DealDto, ReorderDeal } from "@corely/contracts";
+import type { DealDto, DealTableFilters, ReorderDeal } from "@corely/contracts";
 import { crmApi } from "@corely/web-shared/lib/crm-api";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { workspaceQueryKeys } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 
 type BoardPage = { deals: DealDto[]; nextCursor?: string };
 
-export function useDealBoard(pipelineId: string) {
+export function useDealBoard(
+  pipelineId: string,
+  filters: DealTableFilters = {},
+  groupBy: "stage" | "owner" = "stage"
+) {
   const { activeWorkspaceId } = useWorkspace();
   const client = useQueryClient();
   const { t } = useTranslation();
-  const key = workspaceQueryKeys.deals.list({ pipelineId, board: true }, activeWorkspaceId);
+  const isFiltered = Object.values(filters).some(Boolean);
+  const key = workspaceQueryKeys.deals.list(
+    { pipelineId, board: true, ...(isFiltered ? { filters } : {}) },
+    activeWorkspaceId
+  );
   const totalsKey = [...key, "totals"];
   const query = useInfiniteQuery({
     queryKey: key,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      crmApi.listDeals({ pipelineId, boardOrder: true, pageSize: 100, cursor: pageParam }),
+      crmApi.listDeals({
+        ...filters,
+        pipelineId,
+        boardOrder: true,
+        pageSize: 100,
+        cursor: pageParam,
+      }),
     getNextPageParam: (last) => last.nextCursor,
     meta: { persist: false },
   });
   const totals = useQuery({
     queryKey: totalsKey,
-    queryFn: () => crmApi.getBoardTotals(pipelineId),
+    queryFn: () => crmApi.getBoardTotals(pipelineId, filters),
+    enabled: groupBy === "stage",
+    meta: { persist: false },
+  });
+  const ownerTotals = useQuery({
+    queryKey: [...totalsKey, "owner"],
+    queryFn: () => crmApi.getBoardOwnerTotals(pipelineId, filters),
+    enabled: groupBy === "owner",
     meta: { persist: false },
   });
   const move = useMutation({
@@ -43,7 +64,7 @@ export function useDealBoard(pipelineId: string) {
       if (previous) {
         const all = previous.pages.flatMap((page) => page.deals);
         const deal = all.find((item) => item.id === dealId);
-        if (deal) {
+        if (deal && !isFiltered) {
           const reordered = all.filter((item) => item.id !== dealId);
           const anchorId = afterDealId ?? beforeDealId;
           const index =
@@ -62,7 +83,12 @@ export function useDealBoard(pipelineId: string) {
           }
         }
       }
-      return { key, previous, activeWorkspaceId };
+      return {
+        key,
+        previous: isFiltered ? undefined : previous,
+        activeWorkspaceId,
+        stageFilter: filters.stageId,
+      };
     },
     onError: (error, _input, context) => {
       if (context?.previous) {
@@ -78,7 +104,13 @@ export function useDealBoard(pipelineId: string) {
             ...data,
             pages: data.pages.map((page) => ({
               ...page,
-              deals: page.deals.map((deal) => (deal.id === savedDeal.id ? savedDeal : deal)),
+              deals: page.deals.flatMap((deal) =>
+                deal.id !== savedDeal.id
+                  ? [deal]
+                  : context.stageFilter && context.stageFilter !== savedDeal.stageId
+                    ? []
+                    : [savedDeal]
+              ),
             })),
           }
       );
@@ -91,5 +123,12 @@ export function useDealBoard(pipelineId: string) {
       ]);
     },
   });
-  return { query, totals, move, deals: query.data?.pages.flatMap((page) => page.deals) ?? [] };
+  return {
+    query,
+    totals,
+    ownerTotals,
+    move,
+    isFiltered,
+    deals: query.data?.pages.flatMap((page) => page.deals) ?? [],
+  };
 }

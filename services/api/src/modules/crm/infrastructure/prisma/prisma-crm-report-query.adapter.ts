@@ -29,9 +29,20 @@ const safe = (value: bigint) => {
   }
   return number;
 };
+const openFollowUp = Prisma.sql`"type"='TASK' AND "status"='OPEN'`;
+
 @Injectable()
 export class PrismaCrmReportQueryAdapter implements CrmReportQueryPort {
   constructor(private readonly prisma: PrismaService) {}
+  async hasOpenFollowUp(tenantId: string, dealId: string) {
+    const [row] = await this.prisma.$queryRaw<Array<{ exists: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1 FROM crm."Activity"
+        WHERE "tenantId"=${tenantId} AND "dealId"=${dealId} AND ${openFollowUp}
+      )
+    `;
+    return row.exists;
+  }
   async source(
     tenantId: string,
     dealId: string,
@@ -66,7 +77,7 @@ export class PrismaCrmReportQueryAdapter implements CrmReportQueryPort {
       Array<{ count: bigint; open: bigint; last: Date | null; revision: string | null }>
     >`
       SELECT COUNT(*) AS count,
-        COUNT(*) FILTER (WHERE "type"='TASK' AND "status"='OPEN') AS open,
+        COUNT(*) FILTER (WHERE ${openFollowUp}) AS open,
         MAX(GREATEST("createdAt", COALESCE("activityDate","createdAt"))) FILTER (WHERE COALESCE("activityDate","createdAt") <= ${asOf}) AS last,
         bit_xor(hashtextextended(concat_ws('|',"id","type","status","updatedAt"::text,"dueAt"::text,"activityDate"::text),0))::text AS revision
       FROM crm."Activity" WHERE "tenantId"=${tenantId} AND "dealId"=${dealId}

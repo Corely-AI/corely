@@ -1,21 +1,29 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
 import type { DealBoardTotals, DealDto, PipelineStage } from "@corely/contracts";
 import { DealKanbanCard } from "./deal-kanban-card";
+import type { useDealBoardSignals } from "../hooks/use-deal-board-signals";
+import type { DealBoardOutcome } from "./deal-board-outcome-dialog";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Button } from "@corely/ui";
+import { formatMoney } from "@corely/web-shared/shared/lib/formatters";
+import type { DealBoardCardField } from "../hooks/use-deal-board-appearance";
 
 interface StageColumnProps {
   stage: PipelineStage;
   deals: DealDto[];
+  cardContext: ReturnType<typeof useDealBoardSignals>;
+  fields?: readonly DealBoardCardField[];
   canManage: boolean;
   newDealPath: string;
   showTotals: boolean;
   totals?: DealBoardTotals["stages"][number];
+  renderActions?: (deal: DealDto) => ReactNode;
+  onOutcome: (deal: DealDto, outcome: DealBoardOutcome) => void;
 }
 
 function CardSkeleton() {
@@ -39,6 +47,24 @@ export function StageColumnSkeleton() {
       </div>
     </div>
   );
+}
+
+export function DealBoardCurrencyTotals({
+  currencies,
+}: {
+  currencies?: DealBoardTotals["stages"][number]["currencies"];
+}) {
+  const { t, i18n } = useTranslation();
+  return currencies?.map(({ currency, amountCents, weightedAmountCents }) => (
+    <div key={currency} className="space-y-1 px-3 text-xs text-muted-foreground">
+      <div>{formatMoney(amountCents, i18n.language, currency)}</div>
+      <div>
+        {t("crm.board.weighted", {
+          amount: formatMoney(weightedAmountCents, i18n.language, currency),
+        })}
+      </div>
+    </div>
+  ));
 }
 
 // Stage colour theming
@@ -81,23 +107,25 @@ function getStageColor(stageId: string) {
 export const StageColumn: FC<StageColumnProps> = ({
   stage,
   deals,
+  cardContext,
+  fields,
   canManage,
   newDealPath,
   showTotals,
   totals,
+  renderActions,
+  onOutcome,
 }) => {
   const uiCopy = useUiCopy("ui.crm-stage-column");
   const navigate = useNavigate();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const canDrop = canManage && !stage.isClosedStage;
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id, disabled: !canDrop });
+  const acceptsOutcome = canManage && (stage.id === "won" || stage.id === "lost");
+  const { setNodeRef, isOver } = useDroppable({
+    id: stage.id,
+    disabled: !canDrop && !acceptsOutcome,
+  });
   const colors = getStageColor(stage.id);
-
-  const money = (currency: string, cents: number) =>
-    new Intl.NumberFormat(i18n.language, {
-      style: "currency",
-      currency,
-    }).format(cents / 100);
 
   const dealIds = deals.map((d) => d.id);
 
@@ -127,14 +155,7 @@ export const StageColumn: FC<StageColumnProps> = ({
         </div>
       </div>
 
-      {totals?.currencies.map((total) => (
-        <div key={total.currency} className="px-3 text-xs text-muted-foreground space-y-1">
-          <div>{money(total.currency, total.amountCents)}</div>
-          <div>
-            {t("crm.board.weighted", { amount: money(total.currency, total.weightedAmountCents) })}
-          </div>
-        </div>
-      ))}
+      <DealBoardCurrencyTotals currencies={totals?.currencies} />
       {/* Droppable column body */}
       <div
         ref={setNodeRef}
@@ -153,7 +174,11 @@ export const StageColumn: FC<StageColumnProps> = ({
               <DealKanbanCard
                 key={deal.id}
                 deal={deal}
+                cardContext={cardContext}
+                fields={fields}
+                actions={deal.status === "OPEN" ? renderActions?.(deal) : undefined}
                 canMove={canManage && deal.status === "OPEN"}
+                onOutcome={canDrop && deal.status === "OPEN" ? onOutcome : undefined}
               />
             ))
           )}

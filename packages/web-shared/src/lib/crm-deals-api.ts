@@ -3,6 +3,8 @@ import type {
   EditDealCell,
   ListDealsInput,
   DealBoardTotals,
+  DealBoardSignalsInput,
+  DealTableFilters,
   ReorderDeal,
   CreateDealPipeline,
   DealPipeline,
@@ -15,23 +17,59 @@ import type {
 import {
   DealPipelineSchema,
   DealBoardTotalsSchema,
+  DealBoardOwnerTotalsSchema,
+  DealBoardSignalsOutputSchema,
   ListDealPipelinesOutputSchema,
   PipelineConfigSchema,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { unwrapDealResponse } from "./crm-api.utils";
 
+function boardTotalsQuery(pipelineId: string, filters: DealTableFilters) {
+  const query = new URLSearchParams({ pipelineId });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) {
+      query.set(key, value);
+    }
+  }
+  return query;
+}
+
 export const crmDealsApi = {
+  async getDealBoardSignals(input: DealBoardSignalsInput) {
+    return DealBoardSignalsOutputSchema.parse(
+      await apiClient.post<unknown>("/crm/deals/board-signals", input)
+    );
+  },
+
   async editDealCell(id: string, input: EditDealCell): Promise<DealDto> {
     return unwrapDealResponse(await apiClient.post<unknown>(`/crm/deals/${id}/edit-cell`, input));
   },
 
-  async getBoardTotals(pipelineId: string): Promise<DealBoardTotals> {
-    return DealBoardTotalsSchema.parse(
-      await apiClient.get<unknown>(
-        `/crm/deals/board-totals?pipelineId=${encodeURIComponent(pipelineId)}`
-      )
+  async getBoardTotals(
+    pipelineId: string,
+    filters: DealTableFilters = {}
+  ): Promise<DealBoardTotals> {
+    const query = boardTotalsQuery(pipelineId, filters);
+    const totals = DealBoardTotalsSchema.parse(
+      await apiClient.get<unknown>(`/crm/deals/board-totals?${query}`)
     );
+    if (Object.values(filters).some(Boolean) && !totals.filtered) {
+      throw new Error("Filtered deal totals are unavailable.");
+    }
+    return totals;
+  },
+
+  async getBoardOwnerTotals(pipelineId: string, filters: DealTableFilters) {
+    const query = boardTotalsQuery(pipelineId, filters);
+    query.set("groupBy", "owner");
+    const totals = DealBoardOwnerTotalsSchema.parse(
+      await apiClient.get<unknown>(`/crm/deals/board-totals?${query}`)
+    );
+    if (Object.values(filters).some(Boolean) && !totals.filtered) {
+      throw new Error("Filtered deal totals are unavailable.");
+    }
+    return totals;
   },
 
   async reorderDeal(id: string, input: ReorderDeal): Promise<DealDto> {

@@ -9,6 +9,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Shared workspace experience](./menu/FREELANCER_COMPANY_MODE.md) — solo and team configuration
 
+- [Deal card signals](./tasks/845-deal-card-signals.md) — customer and owner context, close dates, follow-up status, and verification.
 - [Lead reply assist](./tasks/843-lead-reply-assist.md) — authorized reply previews and reviewed follow-up drafts.
 - [Lead card conversion](./tasks/842-lead-card-conversion.md) — convert an inquiry from the board with an optional deal.
 - [Lead card actions](./tasks/841-lead-card-actions.md) — email, call logging and follow-up scheduling.
@@ -87,6 +88,7 @@ Design and implementation of the AI features.
 Backend specific documentation.
 
 - [Customers and CRM](./backend/customers-and-crm.md) — People, Companies, duplicate merges, bulk People actions, open lead links, lead board, sales history, conversion, notes, timelines, pipelines, table views, shared identity, permissions, and self-hosted reconciliation
+- [CRM deal board filters](./tasks/846-deal-board-filters.md) — shared filters, per-currency totals and browser evidence.
 - [CRM CSV imports](./backend/crm-imports.md) — private mapped previews, confirmed background execution, row recovery and retention.
 - [CRM CSV exports](./backend/crm-exports.md) — authorized bounded queries, private downloads, retries and retention.
 - [CRM export delivery](./tasks/623-crm-csv-export.md) — implementation checks and responsive brand evidence.
@@ -259,7 +261,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM commands, and cash-bookkeeping agent grants.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM lead editing and timeline notes, and cash-bookkeeping agent grants.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)
@@ -288,7 +290,9 @@ General developer guides and references.
 - [Native signing ownership](decisions/ADR-0005-native-sign.md)
 - [CRM epic review branch](tasks/611-crm-epic-review.md) — consolidated PR heads, merge verification and combined review against development.
 - [CRM capability baseline](features/crm/crm-feature-audit.md), [license review](features/crm/crm-license-audit.md), and [source reuse](features/crm/crm-source-reuse.md).
+- [Deals board personalization](tasks/849-deal-board-personalization.md)
 - [CRM delivery evidence](features/crm/crm-delivery-evidence.md) — ticket outcomes, consolidated PRs, verification and remaining release gates.
 - [CRM installation and recovery](backend/crm-recovery.md) — checked-in migrations, backup/restore and callback retry limits.
 - [CRM access verification](backend/crm-access-verification.md) — current account/grants, canonical identities, service callbacks and verified recipient routing.
+- [Deals board guidance and reviewed tasks](tasks/850-deal-board-guidance.md)
 - [CRM operational report and reviewed follow-ups](backend/crm-operational-report.md) — metric definitions, exact approval, opt-in rules and verification limits.

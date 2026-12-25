@@ -118,6 +118,12 @@
 .office-footer-links > a:hover {
   color: var(--cyan-dark);
 }
+.office-footer-links .analytics-settings {
+  min-height: 44px;
+  color: #3f4f64;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .office-footer-languages {
   flex-basis: 100%;
   margin-left: -12px;

@@ -2,6 +2,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { DealDtoSchema, DealTableStateSchema, type DealSavedView } from "@corely/contracts";
+import { withWorkspace } from "@corely/web-shared/shared/workspaces/workspace-query-keys";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDealTableState } from "../hooks/use-deal-table-state";
@@ -49,6 +50,39 @@ describe("CRM deal table", () => {
     sessionStorage.clear();
     save.mockReset();
     list.mockReset().mockResolvedValue([]);
+  });
+
+  it("keeps valid filters when the URL contains unsupported list settings", () => {
+    function FilterFixture() {
+      const { state } = useDealTableState("partners", "board");
+      return <output aria-label="filters">{JSON.stringify(state.filters)}</output>;
+    }
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/crm/deals?view=board&q=renewal&status=OPEN&sort=unsupported&columns=legacy",
+        ]}
+      >
+        <FilterFixture />
+      </MemoryRouter>
+    );
+    expect(screen.getByLabelText("filters")).toHaveTextContent('{"q":"renewal","status":"OPEN"}');
+  });
+
+  it("shows the active owner filter when the member has no name", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(withWorkspace(["crm", "deal-filter-owners"], "test"), {
+      members: [{ userId: "owner", name: null, email: "owner@example.test" }],
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/crm/deals?view=board&owner=owner"]}>
+          <ToolbarFixture />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText("owner@example.test")).toBeVisible();
   });
 
   it.each([false, true])("keeps later filter changes during a save: %s", async (changeFilter) => {

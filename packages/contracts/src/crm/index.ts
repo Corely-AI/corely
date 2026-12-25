@@ -1,6 +1,8 @@
 // Core types
 export * from "./party.types";
 export * from "./deal.types";
+export * from "./deal-board-signals.schema";
+export * from "./deal-board-guidance.schema";
 export * from "./activity.types";
 export * from "./pipeline.types";
 export * from "./channel.types";

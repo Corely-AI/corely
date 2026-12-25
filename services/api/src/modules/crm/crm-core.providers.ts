@@ -1,5 +1,5 @@
 import { CrmNoReplyReminderService } from "./application/services/crm-no-reply-reminder.service";
-import { LeadLinksService } from "./application/services/lead-links.service";
+import { LeadEditingService } from "./application/services/lead-editing.service";
 import { CHANNEL_REGISTRY_QUERY } from "./application/ports/channel-registry-query.port";
 import { PrismaChannelRegistryQuery } from "./infrastructure/prisma/prisma-channel-registry-query.adapter";
 import { CRM_ACTIVITY_COMMAND_PROVIDERS } from "./crm-activity-command.providers";
@@ -13,6 +13,7 @@ import {
   DealTransitionService,
 } from "./application/services/deal-transition.service";
 import { DealBoardService } from "./application/services/deal-board.service";
+import { DealBoardSignalsService } from "./application/services/deal-board-signals.service";
 import { DealViewsService } from "./application/services/deal-views.service";
 import { DealCellEditService } from "./application/services/deal-cell-edit.service";
 import { DEAL_VIEW_REPO } from "./application/ports/deal-view-repository.port";
@@ -102,6 +103,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   DealCellEditService,
   { provide: DEAL_VIEW_REPO, useClass: PrismaDealViewRepoAdapter },
   DealBoardService,
+  DealBoardSignalsService,
   CrmIdentityQueryService,
   { provide: CHANNEL_REGISTRY_QUERY, useClass: PrismaChannelRegistryQuery },
   ChannelCatalogService,
@@ -220,7 +222,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
   {
     provide: CreateLeadUseCase,
     useFactory: (
-      links: LeadLinksService,
+      editing: LeadEditingService,
       leadRepo: PrismaLeadRepoAdapter,
       clock: ClockPort,
       idGen: IdGeneratorPort,
@@ -228,7 +230,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       outbox: OutboxPort
     ) =>
       new CreateLeadUseCase({
-        links,
+        editing,
         leadRepo,
         clock,
         idGenerator: idGen,
@@ -237,7 +239,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
         outbox,
       }),
     inject: [
-      LeadLinksService,
+      LeadEditingService,
       LEAD_REPO_PORT,
       CLOCK_PORT_TOKEN,
       ID_GENERATOR_TOKEN,
@@ -282,7 +284,7 @@ export const CRM_CORE_PROVIDERS: Provider[] = [
       CrmNoReplyReminderService,
     ],
   },
-  LeadLinksService,
+  LeadEditingService,
   ListLeadsUseCase,
   GetLeadUseCase,
   {
