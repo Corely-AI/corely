@@ -3455,6 +3455,7 @@
       "failed": "Delivery failed",
       "logged": "Received",
       "syncReplies": "Reply tracking uses mailbox sync.",
+      "sendOnlyReplies": "This Gmail mailbox only sends email. Replies stay in Gmail, so Corely cannot track them and a no-reply reminder arrives even if the contact answered.",
       "resendInbound": "This Resend mailbox sends email. Reply tracking requires a receiving integration."
     },
     "audience": {
@@ -4062,7 +4063,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Email provider",
-      "providerHelp": "Choose how CRM mail is sent. Gmail and Microsoft 365 also sync received mail.",
+      "providerHelp": "Choose how CRM mail is sent. Microsoft 365 also syncs received mail; Gmail only sends.",
       "providerConnected": "Connected",
       "providerNeedsReconnect": "Reconnect required",
       "providerNotSetUp": "Not set up",
@@ -4079,6 +4080,7 @@
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect this account? Corely deletes its stored tokens. Mailboxes on it stop sending and syncing until you connect it again and review mailbox access.",
       "oauthPrivacy": "Corely stores the {{provider}} tokens encrypted and asks only to send and read mail. You can also revoke access in your {{provider}} account settings.",
+      "oauthPrivacySendOnly": "Corely stores the {{provider}} tokens encrypted and asks only to send mail. It does not read your mailbox. You can also revoke access in your {{provider}} account settings.",
       "oauthCompleting": "Finishing the {{provider}} sign-in…",
       "oauthResult": {
         "connected": "{{provider}} account connected. Review mailbox access before anyone uses it.",
@@ -4086,6 +4088,7 @@
         "expired": "The {{provider}} sign-in expired or was already used. Start again.",
         "forbidden": "You can no longer manage connections in this workspace, so the {{provider}} account was not connected.",
         "missing_scope": "Allow Corely to send and read mail on the {{provider}} consent screen, then connect again.",
+        "missing_send_scope": "Allow Corely to send mail on the {{provider}} consent screen, then connect again.",
         "account_mismatch": "You signed in to a different account. Reconnect with the account this connection belongs to, or disconnect it first.",
         "session_mismatch": "Finish signing in from the same browser tab, account and workspace that started it. Start again from here.",
         "failed": "{{provider}} could not be connected. Try again."

@@ -251,7 +251,8 @@ settings** and turn on **Use Corely's email configuration**. No other tenant see
 and the API rejects it for them when a connection is saved and again on every send.
 Connections are set up in Backoffice; the CLI does not manage them. To use Gmail or Microsoft
 365, choose the provider in **CRM Email settings**, select **Connect**, and sign in with the
-account the mailbox should send from; then add the mailbox and approve its access. Access
+account the mailbox should send from; then add the mailbox and approve its access. A Gmail
+account connected this way only sends, so syncing its mailbox fails. Access
 tokens refresh automatically and keep that approval. If the provider revokes consent, sending
 fails with `Integrations:ReconnectRequired` until someone reconnects the same account in
 Backoffice and reviews mailbox access again. The server operator configures the Google and

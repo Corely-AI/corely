@@ -8,6 +8,7 @@ import { IntegrationProviderRegistryService } from "../../application/services/i
 import { usesPlatformMailCredentials } from "@corely/contracts";
 import { PlatformMailCredentialsService } from "./platform-mail-credentials.service";
 import { MailOAuthTokenService } from "../../application/services/mail-oauth-token.service";
+import { mailConnectionReadsInbox } from "../../domain/mail-oauth-credentials";
 import type { IntegrationConnectionEntity } from "../../domain/integration-connection.entity";
 
 export interface MailSendHooks {
@@ -170,6 +171,9 @@ export class IntegrationsEmailProviderService {
 
     if (kind === "resend") {
       throw new ValidationError("Resend does not support mailbox sync in this integration");
+    }
+    if (!mailConnectionReadsInbox(kind, resolved.connection.toObject().config)) {
+      throw new ValidationError("This Gmail connection only sends mail");
     }
 
     const accessToken = await this.freshAccessToken(

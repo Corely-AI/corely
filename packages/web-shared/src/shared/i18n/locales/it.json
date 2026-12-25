@@ -3456,7 +3456,7 @@
         "microsoft_graph_mail": "Microsoft 365"
       },
       "providerTitle": "Provider email",
-      "providerHelp": "Scegli come inviare le email del CRM. Gmail e Microsoft 365 sincronizzano anche la posta ricevuta.",
+      "providerHelp": "Scegli come inviare le email del CRM. Microsoft 365 sincronizza anche la posta ricevuta; Gmail invia soltanto.",
       "providerConnected": "Connesso",
       "providerNeedsReconnect": "Riconnessione necessaria",
       "providerNotSetUp": "Non configurato",
@@ -3473,6 +3473,7 @@
       "disconnect": "Scollega",
       "disconnectConfirm": "Scollegare questo account? Corely elimina i token salvati. Le caselle che lo usano smettono di inviare e sincronizzare finché non lo ricolleghi e verifichi l'accesso.",
       "oauthPrivacy": "Corely conserva i token {{provider}} cifrati e chiede solo di inviare e leggere email. Puoi anche revocare l'accesso nelle impostazioni del tuo account {{provider}}.",
+      "oauthPrivacySendOnly": "Corely conserva cifrati i token di {{provider}} e chiede solo di inviare email. Non legge la tua casella. Puoi anche revocare l'accesso nelle impostazioni del tuo account {{provider}}.",
       "oauthCompleting": "Completamento dell'accesso a {{provider}}…",
       "oauthResult": {
         "connected": "Account {{provider}} collegato. Verifica l'accesso alla casella prima che qualcuno la usi.",
@@ -3480,6 +3481,7 @@
         "expired": "L'accesso a {{provider}} è scaduto o è già stato usato. Ricomincia.",
         "forbidden": "Non puoi più gestire le connessioni in questo spazio di lavoro, quindi l'account {{provider}} non è stato collegato.",
         "missing_scope": "Consenti a Corely di inviare e leggere email nella schermata di consenso di {{provider}}, poi ricollega.",
+        "missing_send_scope": "Consenti a Corely di inviare email nella schermata di consenso di {{provider}}, poi ricollega.",
         "account_mismatch": "Hai effettuato l'accesso con un altro account. Ricollega l'account a cui appartiene questa connessione o scollegala prima.",
         "session_mismatch": "Completa l'accesso nella stessa scheda del browser, con lo stesso account e nello stesso workspace in cui è iniziato. Ricomincia da qui.",
         "failed": "Impossibile collegare {{provider}}. Riprova."

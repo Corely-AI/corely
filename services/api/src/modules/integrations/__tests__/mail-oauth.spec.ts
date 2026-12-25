@@ -5,6 +5,7 @@ import type { IntegrationConnectionStatus, IntegrationKind } from "@corely/contr
 import type { ClockPort } from "../../../shared/ports/clock.port";
 import { IntegrationConnectionEntity } from "../domain/integration-connection.entity";
 import {
+  mailConnectionReadsInbox,
   missingMailScopes,
   parseStoredMailOAuthTokens,
   serializeMailOAuthTokens,
@@ -241,8 +242,9 @@ describe("mail OAuth provider adapter", () => {
       access_type: "offline",
       prompt: "consent",
     });
-    expect(google.searchParams.get("scope")).toContain("gmail.send");
-    expect(google.searchParams.get("scope")).toContain("gmail.readonly");
+    expect(google.searchParams.get("scope")).toBe(
+      "openid email https://www.googleapis.com/auth/gmail.send"
+    );
     const microsoft = new URL(
       provider.authorizationUrl("microsoft_graph_mail", {
         state: "s",
@@ -292,7 +294,22 @@ describe("mail OAuth provider adapter", () => {
     );
     expect(
       missingMailScopes("google_gmail", ["https://www.googleapis.com/auth/gmail.send"])
-    ).toEqual(["https://www.googleapis.com/auth/gmail.readonly"]);
+    ).toEqual([]);
+    expect(missingMailScopes("google_gmail", ["openid"])).toEqual([
+      "https://www.googleapis.com/auth/gmail.send",
+    ]);
+  });
+
+  it("never reads a Gmail account connected by signing in", () => {
+    // Accounts connected before the read scope was dropped still carry it.
+    const signedIn = {
+      accountAddress: "owner@example.test",
+      oauthScopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+    };
+    expect(mailConnectionReadsInbox("google_gmail", signedIn)).toBe(false);
+    expect(mailConnectionReadsInbox("google_gmail", {})).toBe(true);
+    expect(mailConnectionReadsInbox("microsoft_graph_mail", signedIn)).toBe(true);
+    expect(mailConnectionReadsInbox("resend", {})).toBe(false);
   });
 });
 
@@ -339,7 +356,7 @@ describe("mail OAuth callback", () => {
     ).toEqual({ result: "expired" });
 
     const narrow = setup();
-    narrow.server.grantedScopes = "openid https://www.googleapis.com/auth/gmail.send";
+    narrow.server.grantedScopes = "openid https://www.googleapis.com/auth/userinfo.email";
     expect((await connect(narrow)).result).toBe("missing_scope");
     expect(narrow.repository.rows.size).toBe(0);
 

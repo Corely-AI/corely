@@ -63,8 +63,8 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       },
       {
         label: "Read your email",
-        scopes: "Gmail gmail.readonly, Microsoft Mail.Read",
-        text: "Corely syncs your mail into CRM so that replies from your contacts appear next to your CRM work. A sync runs when an authorized member starts it. For each message, Corely stores the sender, recipients, subject, dates, message and conversation IDs, and the short preview text that Google or Microsoft provides. Corely does not download full message bodies or attachments. For Gmail, Corely reads messages across the mailbox except Spam and Trash. For Microsoft 365, it reads the Inbox.",
+        scopes: "Microsoft Mail.Read, Microsoft 365 only",
+        text: "Corely syncs your Microsoft 365 mail into CRM so that replies from your contacts appear next to your CRM work. A sync runs when an authorized member starts it. For each message, Corely stores the sender, recipients, subject, dates, message and conversation IDs, and the short preview text that Microsoft provides. Corely does not download full message bodies or attachments, and it reads only the Inbox. Corely does not ask to read Gmail and does not read messages in a Gmail account you connect by signing in with Google.",
       },
       {
         label: "Your account email address",
@@ -74,11 +74,11 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       {
         label: "Access and refresh tokens",
         scopes: "Gmail offline access, Microsoft offline_access",
-        text: "Google and Microsoft give Corely tokens so it can send and sync within these permissions without you signing in each time. Corely stores the tokens, their expiry time and the permissions you granted.",
+        text: "Google and Microsoft give Corely tokens so it can send, and for Microsoft 365 also sync, within these permissions without you signing in each time. Corely stores the tokens, their expiry time and the permissions you granted.",
       },
     ],
     storage:
-      "Corely stores the tokens encrypted (AES-256-GCM) in its database and uses them only on its servers to send and sync mail for that mailbox. Synced messages stay in your workspace. In CRM, only members that a mailbox manager approves for that mailbox can read it or send from it.",
+      "Corely stores the tokens encrypted (AES-256-GCM) in its database and uses them only on its servers to send mail and, for Microsoft 365, sync mail for that mailbox. Synced messages stay in your workspace. In CRM, only members that a mailbox manager approves for that mailbox can read it or send from it.",
     sharing:
       "A synced message is added to a CRM contact, deal or lead only when a member with access chooses to share it and confirms. Corely then copies its subject and preview into that record’s activity timeline.",
     ai: "CRM AI features, such as deal insights, drafted follow-up messages and Copilot follow-up suggestions, can use a record’s activity timeline. If your workspace uses them on a record that holds a shared email, Corely sends that email’s subject and preview to its AI model provider to generate the feature’s result. Synced mail that has not been shared is not given to AI features.",
@@ -121,8 +121,8 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       },
       {
         label: "Ihre E-Mails lesen",
-        scopes: "Gmail gmail.readonly, Microsoft Mail.Read",
-        text: "Corely synchronisiert Ihre E-Mails ins CRM, damit Antworten Ihrer Kontakte neben Ihrer CRM-Arbeit erscheinen. Eine Synchronisierung läuft, wenn ein berechtigtes Mitglied sie startet. Für jede Nachricht speichert Corely Absender, Empfänger, Betreff, Zeitpunkte, Nachrichten- und Konversations-IDs sowie den kurzen Vorschautext, den Google oder Microsoft bereitstellt. Corely lädt keine vollständigen Nachrichtentexte oder Anhänge herunter. Bei Gmail liest Corely Nachrichten im gesamten Postfach außer Spam und Papierkorb, bei Microsoft 365 den Posteingang.",
+        scopes: "Microsoft Mail.Read, nur Microsoft 365",
+        text: "Corely synchronisiert Ihre Microsoft-365-E-Mails ins CRM, damit Antworten Ihrer Kontakte neben Ihrer CRM-Arbeit erscheinen. Eine Synchronisierung läuft, wenn ein berechtigtes Mitglied sie startet. Für jede Nachricht speichert Corely Absender, Empfänger, Betreff, Zeitpunkte, Nachrichten- und Konversations-IDs sowie den kurzen Vorschautext, den Microsoft bereitstellt. Corely lädt keine vollständigen Nachrichtentexte oder Anhänge herunter und liest nur den Posteingang. Für Gmail fragt Corely keine Leseberechtigung an und liest keine Nachrichten in einem Gmail-Konto, das Sie über die Google-Anmeldung verbinden.",
       },
       {
         label: "Die E-Mail-Adresse Ihres Kontos",
@@ -132,11 +132,11 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       {
         label: "Zugriffs- und Aktualisierungstoken",
         scopes: "Gmail Offline-Zugriff, Microsoft offline_access",
-        text: "Google und Microsoft stellen Corely Token aus, damit Corely im Rahmen dieser Berechtigungen senden und synchronisieren kann, ohne dass Sie sich jedes Mal anmelden. Corely speichert die Token, ihren Ablaufzeitpunkt und die erteilten Berechtigungen.",
+        text: "Google und Microsoft stellen Corely Token aus, damit Corely im Rahmen dieser Berechtigungen senden und bei Microsoft 365 auch synchronisieren kann, ohne dass Sie sich jedes Mal anmelden. Corely speichert die Token, ihren Ablaufzeitpunkt und die erteilten Berechtigungen.",
       },
     ],
     storage:
-      "Corely speichert die Token verschlüsselt (AES-256-GCM) in seiner Datenbank und verwendet sie nur auf seinen Servern, um für dieses Postfach zu senden und zu synchronisieren. Synchronisierte Nachrichten bleiben in Ihrem Workspace. Im CRM können nur Mitglieder, die eine Postfachverwaltung für dieses Postfach freigibt, es lesen oder daraus senden.",
+      "Corely speichert die Token verschlüsselt (AES-256-GCM) in seiner Datenbank und verwendet sie nur auf seinen Servern, um für dieses Postfach zu senden und bei Microsoft 365 auch zu synchronisieren. Synchronisierte Nachrichten bleiben in Ihrem Workspace. Im CRM können nur Mitglieder, die eine Postfachverwaltung für dieses Postfach freigibt, es lesen oder daraus senden.",
     sharing:
       "Eine synchronisierte Nachricht wird einem CRM-Kontakt, -Deal oder -Lead nur hinzugefügt, wenn ein Mitglied mit Zugriff sie teilt und dies bestätigt. Corely kopiert dann Betreff und Vorschau in die Aktivitätenchronik dieses Datensatzes.",
     ai: "CRM-KI-Funktionen wie Deal-Einblicke, entworfene Folgenachrichten und Folgevorschläge des Copilot können die Aktivitätenchronik eines Datensatzes verwenden. Nutzt Ihr Workspace sie für einen Datensatz mit einer geteilten E-Mail, sendet Corely Betreff und Vorschau dieser E-Mail an seinen KI-Modellanbieter, um das Ergebnis der Funktion zu erzeugen. Nicht geteilte synchronisierte E-Mails erhalten KI-Funktionen nicht.",
@@ -184,8 +184,8 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       },
       {
         label: "Đọc email của bạn",
-        scopes: "Gmail gmail.readonly, Microsoft Mail.Read",
-        text: "Corely đồng bộ email vào CRM để thư trả lời của khách hàng hiển thị cùng công việc CRM của bạn. Việc đồng bộ chạy khi một thành viên được cấp quyền bắt đầu. Với mỗi thư, Corely lưu người gửi, người nhận, tiêu đề, thời điểm, mã thư và mã cuộc hội thoại, cùng đoạn xem trước ngắn do Google hoặc Microsoft cung cấp. Corely không tải toàn bộ nội dung thư hoặc tệp đính kèm. Với Gmail, Corely đọc thư trong toàn bộ hộp thư, trừ Thư rác và Thùng rác. Với Microsoft 365, Corely đọc Hộp thư đến.",
+        scopes: "Microsoft Mail.Read, chỉ Microsoft 365",
+        text: "Corely đồng bộ email Microsoft 365 vào CRM để thư trả lời của khách hàng hiển thị cùng công việc CRM của bạn. Việc đồng bộ chạy khi một thành viên được cấp quyền bắt đầu. Với mỗi thư, Corely lưu người gửi, người nhận, tiêu đề, thời điểm, mã thư và mã cuộc hội thoại, cùng đoạn xem trước ngắn do Microsoft cung cấp. Corely không tải toàn bộ nội dung thư hoặc tệp đính kèm và chỉ đọc Hộp thư đến. Corely không xin quyền đọc Gmail và không đọc thư trong tài khoản Gmail mà bạn kết nối bằng cách đăng nhập với Google.",
       },
       {
         label: "Địa chỉ email của tài khoản",
@@ -195,11 +195,11 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       {
         label: "Mã truy cập và mã làm mới",
         scopes: "Gmail truy cập ngoại tuyến, Microsoft offline_access",
-        text: "Google và Microsoft cấp cho Corely các mã (token) để Corely gửi và đồng bộ trong phạm vi các quyền này mà bạn không phải đăng nhập lại mỗi lần. Corely lưu các mã, thời điểm hết hạn và các quyền bạn đã cấp.",
+        text: "Google và Microsoft cấp cho Corely các mã (token) để Corely gửi thư, và với Microsoft 365 cả đồng bộ thư, trong phạm vi các quyền này mà bạn không phải đăng nhập lại mỗi lần. Corely lưu các mã, thời điểm hết hạn và các quyền bạn đã cấp.",
       },
     ],
     storage:
-      "Corely lưu các mã ở dạng mã hóa (AES-256-GCM) trong cơ sở dữ liệu và chỉ dùng chúng trên máy chủ của Corely để gửi và đồng bộ thư cho hộp thư đó. Thư đã đồng bộ nằm trong workspace của bạn. Trong CRM, chỉ thành viên được người quản lý hộp thư phê duyệt mới có thể đọc hoặc gửi thư từ hộp thư đó.",
+      "Corely lưu các mã ở dạng mã hóa (AES-256-GCM) trong cơ sở dữ liệu và chỉ dùng chúng trên máy chủ của Corely để gửi thư và, với Microsoft 365, đồng bộ thư cho hộp thư đó. Thư đã đồng bộ nằm trong workspace của bạn. Trong CRM, chỉ thành viên được người quản lý hộp thư phê duyệt mới có thể đọc hoặc gửi thư từ hộp thư đó.",
     sharing:
       "Một thư đã đồng bộ chỉ được thêm vào liên hệ, cơ hội bán hàng (deal) hoặc khách hàng tiềm năng (lead) trong CRM khi một thành viên có quyền chọn chia sẻ và xác nhận. Khi đó Corely sao chép tiêu đề và đoạn xem trước vào dòng thời gian hoạt động của bản ghi đó.",
     ai: "Các tính năng AI của CRM, như phân tích deal, thư theo dõi được soạn sẵn và gợi ý theo dõi của Copilot, có thể dùng dòng thời gian hoạt động của bản ghi. Nếu workspace của bạn dùng các tính năng này trên một bản ghi có email đã chia sẻ, Corely gửi tiêu đề và đoạn xem trước của email đó đến nhà cung cấp mô hình AI mà Corely sử dụng để tạo kết quả của tính năng. Thư đã đồng bộ nhưng chưa chia sẻ không được đưa vào các tính năng AI.",

@@ -62,6 +62,8 @@ export const ListCrmMailboxesSchema = z.object({
       CrmMailboxDtoSchema.omit({ syncCursor: true }).extend({
         canRead: z.boolean(),
         canSend: z.boolean(),
+        /** False when the connection only sends, so there is no received mail to sync. */
+        readsInbox: z.boolean().default(true),
       })
     )
     .max(100),
