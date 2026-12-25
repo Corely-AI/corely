@@ -53,7 +53,7 @@ import {
   ID_GENERATOR_TOKEN,
 } from "../../../../shared/ports/id-generator.port";
 import { type RequestContext } from "../../../../shared/context/request-context";
-import { ValidationError } from "../../../../shared/errors/domain-errors";
+import { ConflictError, ValidationError } from "../../../../shared/errors/domain-errors";
 
 export interface SignUpInput {
   email: string;
@@ -74,6 +74,13 @@ export interface SignUpOutput {
   refreshToken: string;
 }
 
+/** The key already belongs to a signup with another email or password. */
+export class SignUpKeyReusedError extends ConflictError {
+  constructor() {
+    super("Idempotency key was used for a different signup", "idempotency_key_reused");
+  }
+}
+
 const SIGN_UP_ACTION = "identity.sign_up";
 const MAX_SIGN_UP_ATTEMPTS = 3;
 const MAX_SLUG_LENGTH = 50;
@@ -90,7 +97,9 @@ export class SignUpUseCase {
     private readonly refreshTokenRepo: RefreshTokenRepositoryPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(AUDIT_PORT_TOKEN) private readonly audit: AuditPort,
-    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN) private readonly idempotency: IdempotencyStoragePort,
+    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN)
+    private readonly idempotency: IdempotencyStoragePort &
+      Required<Pick<IdempotencyStoragePort, "lock">>,
     @Inject(ID_GENERATOR_TOKEN) private readonly idGenerator: IdGeneratorPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(TenantRoleSeederService)
@@ -100,17 +109,16 @@ export class SignUpUseCase {
   ) {}
 
   async execute(input: SignUpInput): Promise<SignUpOutput> {
-    const cached = await this.idempotency.get(SIGN_UP_ACTION, null, input.idempotencyKey);
-    if (cached) {
-      return cached.body as SignUpOutput;
-    }
-
     this.validate(input);
 
     const email = Email.create(input.email);
     const password = Password.create(input.password);
 
-    await this.assertEmailAvailable(email);
+    const saved = await this.findSavedSignUp(input, email);
+    if (saved) {
+      return saved;
+    }
+
     const passwordHash = await this.passwordHasher.hash(password.getValue());
 
     for (let attempt = 1; ; attempt += 1) {
@@ -135,16 +143,27 @@ export class SignUpUseCase {
         if (!(error instanceof TenantSlugTakenError) || attempt >= MAX_SIGN_UP_ATTEMPTS) {
           throw error;
         }
-        // The signup that took the slug may have used this email.
-        await this.assertEmailAvailable(email);
       }
     }
   }
 
-  private async assertEmailAvailable(email: Email): Promise<void> {
-    if (await this.userRepo.findByEmail(email.getValue())) {
-      throw new UserEmailTakenError();
+  /** Returns the response saved for this key, but only to a repeat of the same signup. */
+  private async findSavedSignUp(
+    input: SignUpInput,
+    email: Email,
+    tx?: TransactionContext
+  ): Promise<SignUpOutput | null> {
+    const record = await this.idempotency.get(SIGN_UP_ACTION, null, input.idempotencyKey, tx);
+    if (!record) {
+      return null;
     }
+    const saved = record.body as SignUpOutput;
+    const user =
+      saved.email === email.getValue() ? await this.userRepo.findById(saved.userId, tx) : null;
+    if (!user || !(await this.passwordHasher.verify(input.password, user.getPasswordHash()))) {
+      throw new SignUpKeyReusedError();
+    }
+    return saved;
   }
 
   /** Creates every signup record in one transaction, so a failed attempt leaves nothing behind. */
@@ -154,6 +173,17 @@ export class SignUpUseCase {
     const email = user.getEmail().getValue();
 
     return this.uow.withinTransaction(async (tx) => {
+      // Requests with the same key run one at a time. The first saves its response in
+      // this transaction, and the others find it here before they create anything.
+      await this.idempotency.lock(SIGN_UP_ACTION, null, input.idempotencyKey, tx);
+      const saved = await this.findSavedSignUp(input, user.getEmail(), tx);
+      if (saved) {
+        return saved;
+      }
+      if (await this.userRepo.findByEmail(email, tx)) {
+        throw new UserEmailTakenError();
+      }
+
       await this.tenantRepo.create(tenant, tx);
       await this.userRepo.create(user, tx);
 

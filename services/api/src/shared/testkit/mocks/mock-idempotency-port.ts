@@ -6,6 +6,8 @@ import {
 export class MockIdempotencyStoragePort implements IdempotencyStoragePort {
   private readonly records = new Map<string, StoredResponse>();
 
+  async lock(): Promise<void> {}
+
   async get(
     actionKey: string,
     tenantId: string | null,

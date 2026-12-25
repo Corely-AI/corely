@@ -31,8 +31,8 @@ export class NotFoundError extends DomainError {
 }
 
 export class ConflictError extends DomainError {
-  constructor(message = "Conflict") {
-    super(message, "conflict");
+  constructor(message = "Conflict", code = "conflict") {
+    super(message, code);
   }
 }
 

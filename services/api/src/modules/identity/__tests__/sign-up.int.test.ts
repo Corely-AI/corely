@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type PostgresTestDb, createTestDb, stopSharedContainer } from "@corely/testkit";
 import { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { TenantEntitlementsService } from "../../platform-entitlements";
 import { EnableAppUseCase } from "../../platform/public";
@@ -447,7 +448,7 @@ describe("Organization provisioning integration (Postgres)", () => {
   describe("concurrent signups", () => {
     /** Holds every signup at `method` until all of them have read the same state. */
     const alignFirstReads = <K extends string>(
-      repo: Record<K, (value: string) => Promise<unknown>>,
+      repo: Record<K, (value: string, tx?: TransactionContext) => Promise<unknown>>,
       method: K,
       count: number
     ) => {
@@ -456,8 +457,8 @@ describe("Organization provisioning integration (Postgres)", () => {
       let release = () => {};
       const allArrived = new Promise<void>((resolve) => (release = resolve));
       const spy = vi.spyOn(repo as Record<string, typeof original>, method);
-      spy.mockImplementation(async (value) => {
-        const result = await original(value);
+      spy.mockImplementation(async (value, tx) => {
+        const result = await original(value, tx);
         arrived += 1;
         if (arrived === count) {
           release();
@@ -557,5 +558,79 @@ describe("Organization provisioning integration (Postgres)", () => {
         reads.mockRestore();
       }
     });
+
+    it("keeps one saved response when different requests share a key", async () => {
+      const inputs = ["first", "second"].map((name) =>
+        buildSignUpInput({
+          email: `shared-key-${name}@example.test`,
+          tenantName: "Shared Key",
+          idempotencyKey: "shared-key",
+        })
+      );
+      const before = await countSignUpRecords();
+      const reads = alignFirstReads(
+        module.get<TenantRepositoryPort>(TENANT_REPOSITORY_TOKEN),
+        "findBySlug",
+        inputs.length
+      );
+      try {
+        const results = await Promise.allSettled(inputs.map((input) => useCase.execute(input)));
+
+        const winner = results.findIndex(({ status }) => status === "fulfilled");
+        const [created, other] = [results[winner], results[1 - winner]];
+        expect(other).toMatchObject({
+          status: "rejected",
+          reason: { code: "idempotency_key_reused" },
+        });
+        expect(await countSignUpRecords()).toEqual(withAccounts(before, 1));
+        expect(await useCase.execute(inputs[winner])).toEqual(
+          created?.status === "fulfilled" && created.value
+        );
+      } finally {
+        reads.mockRestore();
+      }
+    });
+
+    it("returns one account and one response for identical requests", async () => {
+      const input = buildSignUpInput({
+        email: "identical@example.test",
+        tenantName: "Identical",
+        idempotencyKey: "identical",
+      });
+      const before = await countSignUpRecords();
+      const reads = alignFirstReads(
+        module.get<TenantRepositoryPort>(TENANT_REPOSITORY_TOKEN),
+        "findBySlug",
+        3
+      );
+      try {
+        const [first, ...others] = await Promise.all(
+          Array.from({ length: 3 }, () => useCase.execute(input))
+        );
+
+        expect(others).toEqual([first, first]);
+        expect(await countSignUpRecords()).toEqual(withAccounts(before, 1));
+      } finally {
+        reads.mockRestore();
+      }
+    });
+  });
+
+  it.each([
+    ["another email", { email: "replay-other@example.test" }],
+    ["a wrong password", { password: "different-password" }],
+  ])("does not replay a saved signup for %s", async (label, change) => {
+    const input = buildSignUpInput({
+      email: `replay-${label.replaceAll(" ", "-")}@example.test`,
+      idempotencyKey: `replay-${label}`,
+    });
+    const created = await useCase.execute(input);
+
+    await expect(useCase.execute({ ...input, ...change })).rejects.toMatchObject({
+      code: "idempotency_key_reused",
+    });
+    expect(await useCase.execute({ ...input, email: ` ${input.email.toUpperCase()} ` })).toEqual(
+      created
+    );
   });
 });
