@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { footerNav, siteConfig } from "@/shared/lib/site";
 import { Logo } from "@/shared/components/Logo";
+import { placeAnalyticsSettings } from "@/shared/lib/analytics-preferences";
 
 export function SiteFooter() {
   return (
@@ -64,6 +65,11 @@ export function SiteFooter() {
                 {item.label}
               </Link>
             ))}
+            <span
+              ref={placeAnalyticsSettings}
+              data-analytics-settings
+              className="block text-muted-foreground hover:text-foreground"
+            />
           </div>
         </div>
         <div className="flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">

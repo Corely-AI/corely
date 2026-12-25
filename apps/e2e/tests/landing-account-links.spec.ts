@@ -6,6 +6,8 @@ for (const [lang, width] of [
 ] as const) {
   test(`account links in ${lang} at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 });
+    // Keep the hero carousel on the slide under test.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/*", (route) => {
       const host = new URL(route.request().url()).hostname;
       return ["127.0.0.1", "localhost"].includes(host) ? route.continue() : route.abort();
@@ -33,7 +35,10 @@ for (const [lang, width] of [
     const signin = lang === "de" ? "Anmelden" : "Sign in";
     async function verify(container: Locator, src: string, login = false) {
       const link = container.getByRole("link", { name: login ? signin : signup, exact: true });
-      await expect(link).toHaveAttribute("href", `https://app.corely.one/?src=${src}&lang=${lang}`);
+      await expect(link).toHaveAttribute(
+        "href",
+        `https://app.corely.one/${login ? "" : "auth/signup"}?src=${src}&lang=${lang}`
+      );
       if (src === "header") {
         await expect(link).toBeInViewport({ ratio: 1 });
         expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -54,8 +59,9 @@ for (const [lang, width] of [
     });
     await verify(page.locator("header"), "header", true);
     await verify(page.locator("header"), "header");
-    await verify(page.locator(".hero-actions"), "hero");
-    const hero = page.locator(".hero-actions");
+    await page.locator('[aria-controls="hero-slide-apps"]').click();
+    const hero = page.locator("#hero-slide-apps .hero-actions");
+    await verify(hero, "hero");
     await expect(hero.locator('[href="#apps"]')).toHaveText(
       lang === "de" ? "Apps ansehen" : "See the apps"
     );

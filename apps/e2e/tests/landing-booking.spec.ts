@@ -5,7 +5,7 @@ for (const scenario of [
   { lang: "de", width: 390, trigger: "Terminbuchung entdecken", label: "Konto erstellen" },
 ]) {
   test(`Booking offers direct signup in ${scenario.lang}`, async ({ page }, testInfo) => {
-    const signupUrl = `https://app.corely.one/?src=coach&lang=${scenario.lang}`;
+    const signupUrl = `https://app.corely.one/auth/signup?src=coach&lang=${scenario.lang}`;
     await page.setViewportSize({ width: scenario.width, height: 844 });
     // Assert the navigation without contacting the account service.
     await page.route("https://app.corely.one/**", (route) =>

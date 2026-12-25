@@ -2,6 +2,7 @@ import { getReturnPath } from "@/app/router/return-path";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { countSignup, invalidAttempt } from "@corely/web-shared/lib/signup-metrics";
 import { useLocation, useNavigate, Link } from "react-router-dom";
+import { trackSignup } from "./signup-analytics";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth-provider";
 import { Button } from "@corely/ui";
@@ -18,14 +19,25 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
   const navigate = useNavigate();
   const { state, pathname } = useLocation();
   const surface = pathname === "/cash/signup" ? "cash" : "web";
-  const invalid = useMemo(() => invalidAttempt(surface), [surface]);
+  const invalid = useMemo(
+    () => invalidAttempt(surface, () => trackSignup("signup_error", "validation")),
+    [surface]
+  );
   const viewed = useRef<string | null>(null);
   useEffect(() => {
     if (viewed.current !== surface) {
       countSignup(surface, "form_view");
+      trackSignup("signup_form_view");
     }
     viewed.current = surface;
   }, [surface]);
+  const started = useRef(false);
+  const handleFirstInput = () => {
+    if (!started.current) {
+      started.current = true;
+      trackSignup("signup_form_start");
+    }
+  };
   const { signup } = useAuth();
 
   const [fullName, setFullName] = useState("");
@@ -49,6 +61,7 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
 
     try {
       countSignup(surface, "submitted");
+      trackSignup("signup_submit");
       await signup({
         fullName: fullName.trim() || undefined,
         email,
@@ -56,12 +69,21 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
       });
 
       countSignup(surface, "confirmed");
+      trackSignup("signup_completed");
     } catch (err) {
       const apiError = normalizeError(err);
+      // The API hides conflict details. Other conflicts, such as a database race, use another code.
+      const emailTaken = apiError.status === 409 && apiError.code === "conflict";
       countSignup(surface, apiError.isNetworkError ? "network_error" : "response_error");
+      trackSignup(
+        "signup_error",
+        apiError.isNetworkError ? "network" : emailTaken ? "email_taken" : "other"
+      );
       const message = apiError.isNetworkError
         ? t("auth.errors.networkError")
-        : apiError.detail || t("auth.errors.signupFailed");
+        : emailTaken
+          ? t("auth.errors.emailTaken")
+          : apiError.detail || t("auth.errors.signupFailed");
       setError(message);
       return;
     } finally {
@@ -90,7 +112,12 @@ export const SignupPage = ({ defaultPath = "/" }: { defaultPath?: string }) => {
               </h2>
             </div>
 
-            <form className="space-y-4" onInvalidCapture={invalid} onSubmit={handleSubmit}>
+            <form
+              className="space-y-4"
+              onInput={handleFirstInput}
+              onInvalidCapture={invalid}
+              onSubmit={handleSubmit}
+            >
               {displayError && (
                 <div className="rounded-md bg-destructive/10 p-3">
                   <p className="text-sm text-destructive text-center">{displayError}</p>

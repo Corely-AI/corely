@@ -11,8 +11,25 @@
   color: var(--ink, hsl(var(--foreground, 222 47% 11%)));
 }
 
-.analytics-preferences [hidden] {
+.analytics-preferences[hidden],
+[data-analytics-settings]:empty {
   display: none;
+}
+
+.analytics-settings {
+  min-height: 24px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+.analytics-settings:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 
 .analytics-choices {

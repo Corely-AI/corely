@@ -14,6 +14,19 @@ export function officeAnalyticsNoticeLocale(locale: string | null) {
   return locale === "de" || locale === "vi" ? locale : "en";
 }
 
+// The dock shows only while choosing. This button stays in the page footer to change the choice.
+const settings = document.createElement("button");
+settings.type = "button";
+settings.className = "analytics-settings";
+settings.setAttribute("aria-controls", "analytics-choices");
+
+/** Client-rendered footers pass their slot once it exists. */
+export function placeAnalyticsSettings(slot: Element | null) {
+  if (slot && analyticsAvailable()) {
+    slot.append(settings);
+  }
+}
+
 export function mountAnalyticsPreferences({
   promptBeforeChoice = true,
   container = document.body,
@@ -26,8 +39,7 @@ export function mountAnalyticsPreferences({
   dock.className = "analytics-preferences";
   dock.lang = "en";
   dock.innerHTML = `
-    <button class="analytics-settings" type="button" aria-controls="analytics-choices" aria-expanded="false"></button>
-    <section id="analytics-choices" class="analytics-choices" aria-labelledby="analytics-title" hidden>
+    <section id="analytics-choices" class="analytics-choices" aria-labelledby="analytics-title">
       <h2 id="analytics-title" tabindex="-1"></h2>
       <p><span class="analytics-explanation"></span> <a class="analytics-privacy"></a></p>
       <div class="analytics-actions">
@@ -36,30 +48,40 @@ export function mountAnalyticsPreferences({
       </div>
     </section>
   `;
-  const settings = dock.querySelector<HTMLButtonElement>(".analytics-settings");
   const panel = dock.querySelector<HTMLElement>(".analytics-choices");
   const title = dock.querySelector<HTMLElement>("#analytics-title");
   const explanation = dock.querySelector<HTMLElement>(".analytics-explanation");
   const privacy = dock.querySelector<HTMLAnchorElement>(".analytics-privacy");
   const decline = dock.querySelector<HTMLButtonElement>('[data-choice="declined"]');
   const accept = dock.querySelector<HTMLButtonElement>('[data-choice="accepted"]');
-  if (!settings || !panel || !title || !explanation || !privacy || !decline || !accept) {
+  if (!panel || !title || !explanation || !privacy || !decline || !accept) {
     return;
   }
   container.append(dock);
+  placeAnalyticsSettings(document.querySelector("[data-analytics-settings]"));
+  let openedFromFooter = false;
   let translate: Translator = (source) => source;
 
   function setOpen(open: boolean) {
     settings.setAttribute("aria-expanded", String(open));
-    settings.hidden = open;
-    panel.hidden = !open;
+    dock.hidden = !open;
+  }
+
+  function close() {
+    setOpen(false);
+    // Leave the reader where they are after the first prompt.
+    if (openedFromFooter) {
+      openedFromFooter = false;
+      settings.focus();
+    }
   }
 
   function renderCopy() {
+    settings.lang = dock.lang;
     settings.textContent = translate("Analytics preferences");
     title.textContent = translate("Optional analytics");
     explanation.textContent = translate(
-      "With your permission, Corely uses PostHog EU to measure Office views and link clicks. You can use the site either way and change your choice anytime."
+      "With your permission, Corely uses PostHog EU to measure visits, link clicks and signup steps. You can use the site either way and change your choice anytime."
     );
     const noticeLocale = officeAnalyticsNoticeLocale(dock.lang);
     const query = noticeLocale === "en" ? "" : `?lang=${noticeLocale}`;
@@ -74,21 +96,22 @@ export function mountAnalyticsPreferences({
   }
 
   settings.addEventListener("click", () => {
+    openedFromFooter = true;
+    // Open beside the footer even when the first prompt was placed inside the page.
+    document.body.append(dock);
     setOpen(true);
     title.focus();
   });
   panel.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      setOpen(false);
-      settings.focus();
+      close();
     }
   });
   for (const button of [decline, accept]) {
     button.addEventListener("click", () => {
       setAnalyticsChoice(button === accept ? "accepted" : "declined");
-      setOpen(false);
-      settings.focus();
+      close();
     });
   }
 

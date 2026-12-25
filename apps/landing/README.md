@@ -47,7 +47,7 @@ Open [the Vietnamese preview](http://127.0.0.1:4181/vi/corely-office), [German](
 
 Before publishing the monthly offer, verify the responsible provider’s authority and the included bookkeeping scope, the starting package and volume, VAT basis, and availability across Germany. Confirm the customer document channel, human review and owner-controlled handover in practice. Confirm someone monitors the Office inbox and WhatsApp. The documented Requests workflow is for Backoffice staff.
 
-**Analytics.** Optional Office measurement requires visitor consent and an explicitly approved EU project. See the [PostHog owner checklist and review procedure](docs/office-posthog.md) for the event contract, local testing and dashboard setup.
+**Analytics.** Optional homepage, signup and Office measurement requires visitor consent and an explicitly approved EU project. See the [PostHog owner checklist and review procedure](docs/office-posthog.md) for the event contract, local testing and dashboard setup.
 
 ### Test both Office builds locally
 

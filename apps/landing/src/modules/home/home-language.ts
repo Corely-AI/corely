@@ -40,7 +40,7 @@ function collectCopy(root: HTMLElement): CopyBinding[] {
     acceptNode: (node) =>
       node.textContent?.trim() &&
       !node.parentElement?.closest(
-        "svg, script, style, noscript, .home-language, .analytics-preferences"
+        "svg, script, style, noscript, .home-language, .analytics-preferences, .analytics-settings"
       )
         ? NodeFilter.FILTER_ACCEPT
         : NodeFilter.FILTER_REJECT,

@@ -55,7 +55,7 @@
 .office-reading-width {
   max-width: 864px;
 }
-.office-consent:not(:empty) {
+.office-consent:has(.analytics-preferences:not([hidden])) {
   padding-block: 18px;
 }
 .office-consent .analytics-preferences {

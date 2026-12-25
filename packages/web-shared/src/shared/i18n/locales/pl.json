@@ -2934,6 +2934,7 @@
       "missingResetToken": "Brak tokena resetowania",
       "requestFailed": "Nie można wysłać linku resetującego",
       "resetFailed": "Nie można zresetować hasła",
+      "emailTaken": "Ten adres e-mail jest już zarejestrowany. Zaloguj się.",
       "signupFailed": "Nie udało się utworzyć konta",
       "networkError": "Błąd sieci. Proszę sprawdzić czy serwer działa."
     }

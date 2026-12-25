@@ -2929,6 +2929,7 @@
       "missingResetToken": "Falta el token de reinicio",
       "requestFailed": "No se puede enviar el enlace de reinicio",
       "resetFailed": "No se puede restablecer la contraseña",
+      "emailTaken": "Este correo ya está registrado. Inicie sesión.",
       "signupFailed": "No se pudo crear la cuenta",
       "networkError": "Error de red. Compruebe si el servidor se está ejecutando."
     }

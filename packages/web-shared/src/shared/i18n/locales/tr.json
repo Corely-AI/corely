@@ -2924,6 +2924,7 @@
       "missingResetToken": "Sıfırlama jetonu eksik",
       "requestFailed": "Sıfırlama bağlantısı gönderilemiyor",
       "resetFailed": "Şifre sıfırlanamıyor",
+      "emailTaken": "Bu e-posta adresi zaten kayıtlı. Lütfen giriş yapın.",
       "signupFailed": "Hesap oluşturulamadı",
       "networkError": "Ağ hatası. Lütfen sunucunun çalışıp çalışmadığını kontrol edin."
     }

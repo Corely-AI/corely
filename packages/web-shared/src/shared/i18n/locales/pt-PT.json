@@ -2929,6 +2929,7 @@
       "missingResetToken": "O token de reposição está em falta",
       "requestFailed": "Não foi possível enviar o link de redefinição",
       "resetFailed": "Não foi possível redefinir a palavra-passe",
+      "emailTaken": "Este e-mail já está registado. Inicie sessão.",
       "signupFailed": "Falha ao criar conta",
       "networkError": "Erro de rede. Verifique se o servidor está a funcionar."
     }

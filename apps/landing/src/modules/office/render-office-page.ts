@@ -611,6 +611,7 @@ function body(locale: OfficeLocale, copy: OfficePageCopy, monthly?: MonthlyOffic
           ${locale === "vi" ? '<a href="/vi/so-tay">Sổ tay chủ tiệm tại Đức</a>' : ""}
           <a href="/privacy">${escapeHtml(footer.privacy)}</a>
           <a href="/terms">${escapeHtml(footer.terms)}</a>
+          <span data-analytics-settings></span>
           ${monthly ? mailLink(copy, locale, interest, "office-footer-email", copy.contactEmail, "footer") : `<a href="mailto:${email}" data-office-track="office_email_click" data-office-placement="footer" data-office-offer="unsure" data-office-locale="${locale}">${email}</a>`}
           ${whatsappLink(copy, locale, `WhatsApp ${officeService.whatsapp.display}`, "footer", undefined, interest)}
           <p class="office-languages office-footer-languages">${languageLinks(locale)}</p>

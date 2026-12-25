@@ -1,5 +1,4 @@
 import React, { useMemo } from "react";
-import { PostHogProvider } from "@corely/web-shared/shared/lib/posthog";
 import { SonnerToaster, Toaster, TooltipProvider } from "@corely/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { computeBackoffDelayMs, defaultRetryPolicy } from "@corely/api-client";
@@ -30,13 +29,11 @@ export const Providers = ({ children }: { children: React.ReactNode }) => {
         <WorkspaceProvider>
           <WorkspaceConfigProvider>
             <OfflineProvider queryClient={queryClient}>
-              <PostHogProvider>
-                <TooltipProvider>
-                  {children}
-                  <Toaster />
-                  <SonnerToaster theme={resolvedTheme} />
-                </TooltipProvider>
-              </PostHogProvider>
+              <TooltipProvider>
+                {children}
+                <Toaster />
+                <SonnerToaster theme={resolvedTheme} />
+              </TooltipProvider>
             </OfflineProvider>
           </WorkspaceConfigProvider>
         </WorkspaceProvider>

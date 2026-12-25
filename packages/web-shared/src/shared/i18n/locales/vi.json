@@ -3172,6 +3172,7 @@
       "missingResetToken": "Thiếu mã đặt lại",
       "requestFailed": "Không thể gửi liên kết đặt lại",
       "resetFailed": "Không thể đặt lại mật khẩu",
+      "emailTaken": "Email này đã được đăng ký. Vui lòng đăng nhập.",
       "signupFailed": "Không thể tạo tài khoản",
       "networkError": "Lỗi kết nối mạng. Vui lòng kiểm tra lại máy chủ."
     }

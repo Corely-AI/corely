@@ -1,6 +1,6 @@
 import type { BeforeSendFn, PostHogConfig } from "posthog-js";
 import posthog from "posthog-js/dist/module.no-external.js";
-import { isOfficeEvent, officeProperties } from "./landing-analytics";
+import { isLandingEvent, landingProperties } from "./landing-analytics";
 
 export function initializePostHog(
   { token, host }: { token: string; host: string },
@@ -8,7 +8,7 @@ export function initializePostHog(
 ) {
   const beforeSend: BeforeSendFn = (event) => {
     const session = approvedSession();
-    if (!session || !event || !isOfficeEvent(event.event)) {
+    if (!session || !event || !isLandingEvent(event.event)) {
       return null;
     }
     // Rebuild the payload instead of filtering known SDK fields. A future SDK field
@@ -18,7 +18,7 @@ export function initializePostHog(
       uuid: event.uuid,
       timestamp: event.timestamp,
       properties: {
-        ...officeProperties(event.properties),
+        ...landingProperties(event.properties),
         token,
         distinct_id: session,
         $process_person_profile: false,
