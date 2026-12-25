@@ -322,6 +322,8 @@ function OAuthAccount({
     meta: { persist: false },
   });
   const configured = providers.data?.providers.find((row) => row.kind === kind)?.configured;
+  // Gmail sign-in never reads the mailbox, so its messages must not mention syncing.
+  const sendOnly = kind === "google_gmail";
   const address = mailOAuthAccountAddress(connection?.config);
   const connected = connection?.status === "active" && connection.hasSecret;
   const start = useMutation({
@@ -379,7 +381,12 @@ function OAuthAccount({
       )}
       {connection?.status === "invalid" && (
         <p role="alert" className="text-sm text-destructive">
-          {t("crm.emailSettings.reconnectHelp", { provider: label })}
+          {t(
+            sendOnly
+              ? "crm.emailSettings.reconnectHelpSendOnly"
+              : "crm.emailSettings.reconnectHelp",
+            { provider: label }
+          )}
         </p>
       )}
       {!configured && (
@@ -391,7 +398,14 @@ function OAuthAccount({
       {disconnect.isError && <ImportError error={disconnect.error} />}
       {confirming && connection ? (
         <div className="space-y-3 rounded-md border border-border p-3" role="group">
-          <p className="text-sm">{t("crm.emailSettings.disconnectConfirm", { provider: label })}</p>
+          <p className="text-sm">
+            {t(
+              sendOnly
+                ? "crm.emailSettings.disconnectConfirmSendOnly"
+                : "crm.emailSettings.disconnectConfirm",
+              { provider: label }
+            )}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="destructive"
@@ -436,12 +450,9 @@ function OAuthAccount({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        {t(
-          kind === "google_gmail"
-            ? "crm.emailSettings.oauthPrivacySendOnly"
-            : "crm.emailSettings.oauthPrivacy",
-          { provider: label }
-        )}
+        {t(sendOnly ? "crm.emailSettings.oauthPrivacySendOnly" : "crm.emailSettings.oauthPrivacy", {
+          provider: label,
+        })}
       </p>
     </div>
   );
