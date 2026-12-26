@@ -21,9 +21,15 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
 
   stage(
     owner: ExpenseReceiptDocumentOwner,
-    input: { filename: string; contentType: string; bytes: Buffer }
+    input: { filename: string; contentType: string; bytes: Buffer },
+    attemptId?: string
   ) {
-    return this.originals.stage({ ...owner, id: owner.receiptId }, input, "receipt-originals");
+    return this.originals.stage(
+      { ...owner, id: owner.receiptId },
+      input,
+      "receipt-originals",
+      attemptId
+    );
   }
 
   register(
@@ -61,6 +67,14 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
         prefix: this.originals.directory({ ...owner, id: owner.receiptId }, "receipt-originals"),
       });
     }
+  }
+
+  discardUnregisteredAttempt(owner: ExpenseReceiptDocumentOwner, attemptId: string) {
+    return this.originals.discardUnregisteredAttempt(
+      { ...owner, id: owner.receiptId },
+      "receipt-originals",
+      attemptId
+    );
   }
 
   downloadUrl(owner: ExpenseReceiptDocumentOwner) {

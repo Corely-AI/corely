@@ -210,6 +210,11 @@ describe("Expense receipt upload (PostgreSQL)", () => {
     const stored = storage.objects.size;
     const count = await drafts();
     const tooLarge = Buffer.concat([pdf, Buffer.alloc(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES)]);
+    // One byte over the limit encodes to the same base64 length as a file at the limit.
+    const oneByteOver = Buffer.concat([
+      pdf,
+      Buffer.alloc(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES + 1 - pdf.length),
+    ]);
 
     for (const body of [
       file(pdf, { contentType: "image/png" }),
@@ -218,6 +223,7 @@ describe("Expense receipt upload (PostgreSQL)", () => {
       file(pdf, { base64: "" }),
       file(pdf, { base64: "not base64!" }),
       file(tooLarge),
+      file(oneByteOver),
       file(pdf, { idempotencyKey: "" }),
       file(pdf, { tenantId: foreign.tenantId }),
     ]) {
@@ -226,6 +232,48 @@ describe("Expense receipt upload (PostgreSQL)", () => {
 
     expect(storage.objects.size).toBe(stored);
     expect(await drafts()).toBe(count);
+  });
+
+  it("accepts a file of exactly the size limit", async () => {
+    const atLimit = Buffer.concat([
+      pdf,
+      Buffer.alloc(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES - pdf.length),
+    ]);
+    const response = await upload(writer.headers, file(atLimit, { fileName: "limit.pdf" }));
+    expect(response.status).toBe(201);
+    const stored = await db.client.file.findFirstOrThrow({
+      where: { tenantId, objectKey: { contains: response.body.id } },
+    });
+    expect(stored.sizeBytes).toBe(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES);
+  });
+
+  it("keeps the original of a retry that succeeds while another attempt fails", async () => {
+    const stored = storage.objects.size;
+    const count = await drafts();
+    const body = file(Buffer.concat([pdf, Buffer.from("overlapping retry")]), {
+      fileName: "retry.pdf",
+    });
+    const failure = vi
+      .spyOn(module.get<AuditPort>(AUDIT_PORT, { strict: false }), "log")
+      .mockRejectedValueOnce(new Error("Synthetic audit failure"));
+    let responses;
+    try {
+      responses = await Promise.all([upload(writer.headers, body), upload(writer.headers, body)]);
+    } finally {
+      failure.mockRestore();
+    }
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 500]);
+    const draft = responses.find(({ status }) => status === 201)?.body;
+
+    // The failed attempt removed only its own copy. The recorded draft keeps its original.
+    const original = await db.client.file.findFirstOrThrow({
+      where: { tenantId, objectKey: { contains: draft.id } },
+    });
+    expect(storage.objects.has(original.objectKey)).toBe(true);
+    expect(storage.objects.size).toBe(stored + 1);
+    expect(await drafts()).toBe(count + 1);
+    expect((await upload(writer.headers, body).expect(201)).body).toEqual(draft);
+    expect(storage.objects.size).toBe(stored + 1);
   });
 
   it("removes the stored original when the draft cannot be recorded", async () => {
