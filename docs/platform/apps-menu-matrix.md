@@ -27,6 +27,24 @@ Apps with no staff web items (for example `portal`) are excluded.
   - then `order` ascending
   - then `defaultLabel`/`labelKey` as stable tie-breaks
 
+### Sections inside an app group
+
+The sidebar can show a heading above the first item of a `section` inside an app group. Only
+sections registered in `packages/web-shared/src/shared/workspaces/navigation-labels.ts` get a
+heading; every other section renders as before. The collapsed sidebar shows a divider instead.
+Headings follow the resolved item order, so give the items of one section adjacent `order` values.
+
+CRM is the only app that uses this so far:
+
+| Section        | Heading        | Items (in order)                                                    |
+| -------------- | -------------- | ------------------------------------------------------------------- |
+| `crm`          | none           | `crm-dashboard`, `crm-search`, `crm-favorites`, `crm-assistant`     |
+| `crm-pipeline` | Pipeline       | `crm-leads`, `crm-deals`, `crm-activities`, `crm-calendar`          |
+| `crm-contacts` | Contacts       | `crm-people`, `crm-companies`, `crm-segments`                       |
+| `crm-outreach` | Outreach       | `crm-mail`, `crm-sequences`, `crm-mail-batches`, `crm-suppressions` |
+| `crm-data`     | Reports & data | `crm-reports`, `crm-imports`, `crm-exports`                         |
+| `crm-settings` | Settings       | `crm-email-settings`, `crm-templates-settings`                      |
+
 ### Settings-last detection
 
 An item is treated as settings when one of the following is true:
@@ -46,7 +64,7 @@ An item is treated as settings when one of the following is true:
 | `catalog`         | Catalog             | `catalog-items -> /catalog/items`                                                                                                                                                                                     |
 | `classes`         | Classes             | `teacher-dashboard -> /dashboard/teacher`; `students -> /students`; `classes-groups -> /class-groups`; `classes-sessions -> /sessions`; `classes-billing -> /billing`                                                 |
 | `cms`             | CMS                 | `cms-posts -> /cms/posts`; `cms-comments -> /cms/comments`                                                                                                                                                            |
-| `crm`             | CRM                 | `crm-deals -> /crm/deals`; `crm-activities -> /crm/activities`                                                                                                                                                        |
+| `crm`             | CRM                 | 20 items in six sections; see [Sections inside an app group](#sections-inside-an-app-group)                                                                                                                           |
 | `core`            | Core                | `dashboard -> /dashboard`                                                                                                                                                                                             |
 | `expenses`        | Expenses            | `expenses -> /expenses`                                                                                                                                                                                               |
 | `invoices`        | Invoices            | `invoices -> /invoices`                                                                                                                                                                                               |

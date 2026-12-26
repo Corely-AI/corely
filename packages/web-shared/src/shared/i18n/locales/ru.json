@@ -509,6 +509,13 @@
       "education": "Образование",
       "other": "Другое"
     },
+    "sections": {
+      "crmPipeline": "Воронка продаж",
+      "crmContacts": "Контакты",
+      "crmOutreach": "Коммуникации",
+      "crmData": "Отчеты и данные",
+      "crmSettings": "Настройки"
+    },
     "customers": "Клиенты",
     "students": "Студенты",
     "salesQuotes": "Котировки продаж",

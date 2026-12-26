@@ -509,6 +509,13 @@
       "education": "Eğitim",
       "other": "Diğer"
     },
+    "sections": {
+      "crmPipeline": "Satış süreci",
+      "crmContacts": "Kişiler",
+      "crmOutreach": "İletişim",
+      "crmData": "Raporlar ve veriler",
+      "crmSettings": "Ayarlar"
+    },
     "customers": "Müşteriler",
     "students": "Öğrenciler",
     "salesQuotes": "Satış Teklifleri",

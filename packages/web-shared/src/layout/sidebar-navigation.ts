@@ -39,6 +39,22 @@ export function resolveCurrentSidebarDestination<T extends SidebarDestination>(
   return current;
 }
 
+/**
+ * Find the heading to show above each item of an app group: the label key of the item's section
+ * where a labelled section starts, otherwise undefined. Follows the server order, so a tenant
+ * order override that splits a section repeats its heading instead of moving items.
+ */
+export function resolveSidebarSectionHeadings(
+  items: ReadonlyArray<{ section?: string }>,
+  resolveLabelKey: (section: string) => string | undefined
+): Array<string | undefined> {
+  return items.map((item, index) =>
+    !item.section || item.section === items[index - 1]?.section
+      ? undefined
+      : resolveLabelKey(item.section)
+  );
+}
+
 /** Resolve the menu links available to both the sidebar and navigation commands. */
 export function filterSidebarNavigation(
   groups: WorkspaceNavigationGroup[],

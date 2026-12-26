@@ -511,6 +511,13 @@
       "education": "Giáo dục",
       "other": "Khác"
     },
+    "sections": {
+      "crmPipeline": "Quy trình bán hàng",
+      "crmContacts": "Liên hệ",
+      "crmOutreach": "Tiếp cận",
+      "crmData": "Báo cáo & dữ liệu",
+      "crmSettings": "Cài đặt"
+    },
     "customers": "Khách hàng",
     "students": "Học viên",
     "salesQuotes": "Báo giá",

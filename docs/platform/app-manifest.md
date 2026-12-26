@@ -199,6 +199,10 @@ Menu section/category.
 - `admin` - Settings, users, integrations
 - `settings` - Module-specific settings
 
+The staff web sidebar groups items by app. A section only gets its own heading inside the app
+group when it is registered in `navigation-labels.ts`; see the
+[apps menu matrix](apps-menu-matrix.md#sections-inside-an-app-group).
+
 #### labelKey & defaultLabel (required)
 
 - `labelKey`: i18n translation key (e.g., `"nav.invoices"`)
