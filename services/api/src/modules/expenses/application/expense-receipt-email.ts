@@ -42,6 +42,12 @@ export type ReceiptSubmission = {
   category: string;
 };
 type IncomingEmail = { id: string; to: string[]; attachments: InboundAttachment[] };
+export type ReceiptUpload = {
+  fileName: string;
+  contentType: string;
+  bytes: Buffer;
+  idempotencyKey: string;
+};
 
 type Deps = {
   store: ExpenseReceiptDraftStore;
@@ -178,6 +184,74 @@ export class ExpenseReceiptEmail {
       await this.deps.store.save(actor, next, tx);
       return next;
     });
+  }
+
+  /** Adds a receipt the signed-in member supplies directly. It becomes their own draft. */
+  async upload(actor: ReceiptActor, input: ReceiptUpload): Promise<ExpenseReceiptDraft> {
+    if (!actor.canWrite) {
+      throw new ForbiddenError("Expense write permission required");
+    }
+    const file = describeReceiptAttachment(
+      { id: "upload", filename: input.fileName, content_type: input.contentType },
+      "receipt"
+    );
+    if (!file || !input.bytes.length || !matchesReceiptAttachment(file.contentType, input.bytes)) {
+      throw new ValidationError("Upload a PDF, JPEG or PNG receipt whose contents match its type");
+    }
+    // The key and the contents identify one upload. A retry returns the draft it already made.
+    const contents = createHash("sha256").update(input.bytes).digest("hex");
+    const id =
+      EMAILED_EXPENSE_PREFIX +
+      createHash("sha256")
+        .update(
+          JSON.stringify([
+            actor.tenantId,
+            actor.workspaceId,
+            "upload",
+            actor.userId,
+            input.idempotencyKey,
+            contents,
+          ])
+        )
+        .digest("hex");
+    const existing = await this.deps.store.find(actor, id);
+    if (existing) {
+      return this.requireVisible(actor, existing);
+    }
+    const owner = { tenantId: actor.tenantId, workspaceId: actor.workspaceId, receiptId: id };
+    const document = await this.deps.documents.stage(owner, { ...file, bytes: input.bytes });
+    try {
+      await this.deps.unitOfWork.withinTransaction(async (tx) => {
+        const created = await this.deps.store.create(
+          actor,
+          {
+            ...blankFields,
+            id,
+            filename: file.filename,
+            receivedAt: new Date().toISOString(),
+            claimantUserId: actor.userId,
+            submittedExpenseId: null,
+          },
+          tx
+        );
+        if (created) {
+          await this.deps.documents.register(owner, document, tx);
+          await this.audit(actor, "expense.receipt.uploaded", id, tx, {
+            contentType: file.contentType,
+            sizeBytes: input.bytes.length,
+          });
+        }
+      });
+    } catch (error) {
+      await this.deps.documents.discardUnregistered(owner).catch(() => {
+        this.deps.log.warn("Expense receipt upload cleanup failed", {
+          workspaceId: actor.workspaceId,
+          receiptId: id,
+        });
+      });
+      throw error;
+    }
+    return this.requireVisible(actor, await this.deps.store.find(actor, id));
   }
 
   async receive(email: IncomingEmail): Promise<boolean> {

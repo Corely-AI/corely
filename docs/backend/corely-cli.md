@@ -194,7 +194,8 @@ closing deals, and cancelling meetings, imports, or exports. Downloads
 (`exports download`, `imports errors`, `notes download`) need
 `--output` and never overwrite an existing file.
 
-The API accepts CLI sessions only on CRM controllers that opt in with `CliSessionGuard`. The
+The API accepts CLI sessions only on controllers that opt in with `CliSessionGuard`: the CRM
+controllers and the [expense receipt inbox](#expense-receipts). The
 `app.corely.one` ingress forwards `/sso/cli/crm/*` paths made of plain segments to the API's
 `/crm/*` routes. It forwards no cookies and no browser origin. Webhooks and internal sequence
 runners are not available to the CLI.
@@ -354,6 +355,37 @@ generated key that the CLI prints to stderr before sending, and report `OUTCOME_
 that key when Corely does not confirm the result. Rerun with the same key and flags. A rerun of
 `batches send` without a key stops when the batch is no longer a draft. `batches preview` is
 never retried automatically.
+
+## Expense receipts
+
+These commands require Corely CLI 0.3.0 or later and an instance running the receipt upload
+API and ingress route. Each requires `--workspace <id-or-slug>` and supports `--json`.
+
+```sh
+corely expenses receipts upload ./parking.pdf --workspace demo-team
+corely expenses receipts list --workspace demo-team
+```
+
+`upload` adds one PDF, JPEG or PNG file of at most 3 MiB to the signed-in member's
+[receipt inbox](./incoming-expense-receipts.md) as their own draft. The member needs
+`expenses.read` and `expenses.write` in the workspace. Email forwarding does not have to be
+enabled. Corely checks that the file contents match its type and stores the original in
+private Documents storage. Forward larger receipts by email.
+
+The command prints the draft's ID and state. Open **Expenses → Emailed receipts** in
+Backoffice to fill in the merchant, date, amount, currency and category, and to submit the
+expense. `list` shows the receipts in the member's inbox with their state, including drafts
+that arrived by email. Workspace reviewers also see unassigned shared receipts. Pass the
+returned `nextCursor` with `--cursor` for the next page.
+
+The CLI prints a generated `--upload-key` to stderr before sending, including in `--json`
+mode. Rerun with the same key and file if an upload fails or its response is lost. The same
+key and file return the draft already created. The CLI waits up to 60 seconds and the
+`app.corely.one` ingress up to 55 seconds for an upload.
+
+The `app.corely.one` ingress forwards `/sso/cli/expense-receipts` to the API's
+`/expense-receipts` collection route. Receipt settings, assignment, editing and submission
+are not available to the CLI.
 
 ## Agent grants
 

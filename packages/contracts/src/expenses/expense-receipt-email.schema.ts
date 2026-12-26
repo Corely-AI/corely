@@ -41,9 +41,31 @@ export const UpdateExpenseReceiptDraftSchema = ExpenseReceiptDraftFieldsSchema.e
   submit: z.boolean().default(false),
 });
 
+/** Direct uploads travel as base64 JSON, so they are smaller than emailed receipts. */
+export const EXPENSE_RECEIPT_UPLOAD_MAX_BYTES = 3 * 1024 * 1024;
+export const ExpenseReceiptContentTypeSchema = z.enum([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+]);
+export const UploadExpenseReceiptSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(255),
+    contentType: ExpenseReceiptContentTypeSchema,
+    base64: z
+      .string()
+      .min(1)
+      .max(Math.ceil(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    idempotencyKey: z.string().min(1).max(128),
+  })
+  .strict();
+
 export type ExpenseReceiptEmailSettings = z.infer<typeof ExpenseReceiptEmailSettingsSchema>;
 export type ExpenseReceiptDraft = z.infer<typeof ExpenseReceiptDraftSchema>;
 export type ExpenseReceiptDraftFields = z.infer<typeof ExpenseReceiptDraftFieldsSchema>;
 export type ListExpenseReceiptDrafts = z.infer<typeof ListExpenseReceiptDraftsSchema>;
+export type ExpenseReceiptContentType = z.infer<typeof ExpenseReceiptContentTypeSchema>;
+export type UploadExpenseReceipt = z.infer<typeof UploadExpenseReceiptSchema>;
 
 export const EMAILED_EXPENSE_PREFIX = "email-receipt-";

@@ -20,11 +20,14 @@ export const config = {
 const requestHeaders = ["accept", "authorization", "content-type", "cookie", "origin"];
 // CLI CRM traffic: plain path segments only (no dots or escapes), so it cannot leave /crm.
 // The API still requires a CLI session, workspace selection, permissions and app entitlement.
-const cliCrmPath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6})$/;
+// For expense receipts only the collection route is forwarded: upload and list.
+const cliResourcePath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts)$/;
+const cliReceiptsPath = "/expense-receipts";
 // CRM AI routes call the model synchronously, so they get a longer upstream timeout.
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
 const upstreamTimeoutMs = 10_000;
+// Also used for receipt uploads, which carry a file of up to 3 MiB.
 const aiUpstreamTimeoutMs = 55_000;
 const responseHeaders = [
   "content-security-policy",
@@ -65,8 +68,12 @@ export default async function middleware(request) {
     "x-corely-sso-origin": CORELY_APP_ORIGIN,
     "x-corely-sso-proxy-key": proxyKey,
   });
-  const crmRoute = cliCrmPath.exec(url.pathname)?.[1];
-  const forwardedHeaders = crmRoute
+  const resourceRoute = cliResourcePath.exec(url.pathname)?.[1];
+  const slowRoute =
+    resourceRoute === cliReceiptsPath
+      ? request.method === "POST"
+      : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute);
+  const forwardedHeaders = resourceRoute
     ? [
         "accept",
         "authorization",
@@ -84,7 +91,7 @@ export default async function middleware(request) {
   }
 
   const target = new URL(CORELY_API_ORIGIN);
-  target.pathname = crmRoute ?? url.pathname;
+  target.pathname = resourceRoute ?? url.pathname;
   target.search = url.search;
   /** @type {RequestInit & { duplex: "half" }} */
   const options = {
@@ -95,9 +102,7 @@ export default async function middleware(request) {
     redirect: "manual",
     signal: AbortSignal.any([
       request.signal,
-      AbortSignal.timeout(
-        crmRoute && cliCrmAiPath.test(crmRoute) ? aiUpstreamTimeoutMs : upstreamTimeoutMs
-      ),
+      AbortSignal.timeout(slowRoute ? aiUpstreamTimeoutMs : upstreamTimeoutMs),
     ]),
   };
   try {
