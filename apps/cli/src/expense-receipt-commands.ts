@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname } from "node:path";
-import type { RequestOptions } from "@corely/api-client";
+import { HttpError, type RequestOptions } from "@corely/api-client";
 import {
   EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
   ExpenseReceiptDraftSchema,
@@ -11,6 +11,7 @@ import {
   type ExpenseReceiptDraft,
 } from "@corely/contracts";
 import { CliError } from "./errors";
+import { uploadKeyHint, uploadKeyPattern } from "./upload-key";
 
 type Options = { workspace?: string; "upload-key"?: string; cursor?: string };
 type ReceiptApi = (path: string, options?: Omit<RequestOptions, "url">) => Promise<unknown>;
@@ -79,6 +80,10 @@ export function parseExpenseReceiptCommand(positionals: string[], options: Optio
   if (action === "upload" && options.cursor !== undefined) {
     return usage("--cursor is unavailable for expenses receipts upload.");
   }
+  // Checked before sign-in and any request, so a bad key never reaches the network.
+  if (options["upload-key"] !== undefined && !uploadKeyPattern.test(options["upload-key"])) {
+    return usage(uploadKeyHint);
+  }
   if (!options.workspace?.trim()) {
     return usage("Select the target explicitly with --workspace <id-or-slug>.");
   }
@@ -112,16 +117,31 @@ export async function runExpenseReceiptCommand(
     idempotencyKey: key,
   });
   if (!body.success) {
-    return usage("Invalid filename or --upload-key.");
+    return usage("Use a receipt filename of at most 255 characters.");
   }
   if (options["upload-key"] === undefined) {
     process.stderr.write(`Upload retry key: --upload-key ${key}\n`);
   }
-  const result = await api(receiptPath, {
-    method: "POST",
-    body: body.data,
-    idempotencyKey: key,
-    signal: AbortSignal.timeout(uploadTimeoutMs),
-  });
+  let result: unknown;
+  try {
+    result = await api(receiptPath, {
+      method: "POST",
+      body: body.data,
+      idempotencyKey: key,
+      signal: AbortSignal.timeout(uploadTimeoutMs),
+      // One attempt per run. An automatic retry would share this timeout and could overlap an
+      // upload that Corely is still storing. The user reruns with the key instead.
+      retry: { maxAttempts: 1 },
+    });
+  } catch (error) {
+    // No status means no answer arrived. A gateway status means the ingress gave up waiting.
+    if (error instanceof HttpError && [null, 502, 503, 504].includes(error.status)) {
+      throw new CliError(
+        "UPSTREAM_UNAVAILABLE",
+        `Corely did not confirm the upload in time. Rerun with --upload-key ${key} so the receipt is not added twice.`
+      );
+    }
+    throw error;
+  }
   return summary(ExpenseReceiptDraftSchema.parse(result));
 }

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { HttpError } from "@corely/api-client";
 import { EXPENSE_RECEIPT_UPLOAD_MAX_BYTES } from "@corely/contracts";
 import { CliError } from "./errors";
 import { parseExpenseReceiptCommand, runExpenseReceiptCommand } from "./expense-receipt-commands";
@@ -53,6 +54,8 @@ test("uploads a receipt as base64 with its type, a retry key and a longer timeou
     assert.equal(path, "expense-receipts");
     assert.equal(request?.method, "POST");
     assert.ok(request?.signal instanceof AbortSignal);
+    // The timeout covers one attempt, so the request must not be retried automatically.
+    assert.deepEqual(request?.retry, { maxAttempts: 1 });
     const body = request?.body as Record<string, string>;
     assert.deepEqual(
       { ...body, idempotencyKey: undefined },
@@ -92,6 +95,53 @@ test("reuses a supplied upload key without printing a new one", async (t) => {
     return draft;
   });
   assert.equal(stderr(), "");
+});
+
+test("names the retry key when Corely does not confirm an upload in time", async (t) => {
+  const file = await fixture(t, "slow.pdf", "%PDF-1.7\n");
+  silenceStderr(t);
+  const options = { workspace, "upload-key": "retry-key-2" };
+  const command = parseExpenseReceiptCommand(["expenses", "receipts", "upload", file], options);
+  const unconfirmed = (error: unknown) =>
+    error instanceof CliError &&
+    error.code === "UPSTREAM_UNAVAILABLE" &&
+    error.message.includes("--upload-key retry-key-2");
+
+  for (const status of [null, 502, 503, 504]) {
+    await assert.rejects(
+      runExpenseReceiptCommand(command, options, async () => {
+        throw new HttpError("The operation was aborted due to timeout", status);
+      }),
+      unconfirmed
+    );
+  }
+  // Other failures keep their own error for the caller to report.
+  const denied = new HttpError("Forbidden", 403);
+  await assert.rejects(
+    runExpenseReceiptCommand(command, options, async () => {
+      throw denied;
+    }),
+    (error: unknown) => error === denied
+  );
+});
+
+test("rejects upload keys that cannot travel as an HTTP header", () => {
+  for (const key of ["h\u00f3a-\u0111\u01a1n-1", "two words", "line\nbreak", "", "k".repeat(129)]) {
+    assert.throws(
+      () =>
+        parseExpenseReceiptCommand(["expenses", "receipts", "upload", "a.pdf"], {
+          workspace,
+          "upload-key": key,
+        }),
+      usage(/--upload-key of 1 to 128 letters/)
+    );
+  }
+  for (const key of ["retry-key-1", "2026-12:batch_7.a", "k".repeat(128)]) {
+    parseExpenseReceiptCommand(["expenses", "receipts", "upload", "a.pdf"], {
+      workspace,
+      "upload-key": key,
+    });
+  }
 });
 
 test("rejects unsupported, empty and oversized files before contacting Corely", async (t) => {

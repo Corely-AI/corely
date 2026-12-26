@@ -60,7 +60,8 @@ export const UploadExpenseReceiptSchema = z
       .min(1)
       .max(Math.ceil(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES / 3) * 4)
       .regex(/^[A-Za-z0-9+/]+={0,2}$/),
-    idempotencyKey: z.string().min(1).max(128),
+    // Clients also send the key as an HTTP header, so it is limited to header-safe characters.
+    idempotencyKey: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
   })
   .strict();
 

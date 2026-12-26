@@ -195,7 +195,7 @@ closing deals, and cancelling meetings, imports, or exports. Downloads
 `--output` and never overwrite an existing file.
 
 The API accepts CLI sessions only on controllers that opt in with `CliSessionGuard`: the CRM
-controllers and the [expense receipt inbox](#expense-receipts). The
+controllers and the two [expense receipt](#expense-receipts) routes for upload and list. The
 `app.corely.one` ingress forwards `/sso/cli/crm/*` paths made of plain segments to the API's
 `/crm/*` routes. It forwards no cookies and no browser origin. Webhooks and internal sequence
 runners are not available to the CLI.
@@ -380,12 +380,16 @@ returned `nextCursor` with `--cursor` for the next page.
 
 The CLI prints a generated `--upload-key` to stderr before sending, including in `--json`
 mode. Rerun with the same key and file if an upload fails or its response is lost. The same
-key and file return the draft already created. The CLI waits up to 60 seconds and the
-`app.corely.one` ingress up to 55 seconds for an upload.
+key and file return the draft already created. A key has 1 to 128 letters, digits, dots,
+underscores, colons or hyphens. The CLI waits up to 60 seconds and the `app.corely.one`
+ingress up to 55 seconds for an upload. The CLI sends an upload once and does not retry it
+automatically. If no answer arrives in time, it reports `UPSTREAM_UNAVAILABLE` and names the
+key to rerun with.
 
 The `app.corely.one` ingress forwards `/sso/cli/expense-receipts` to the API's
-`/expense-receipts` collection route. Receipt settings, assignment, editing and submission
-are not available to the CLI.
+`/expense-receipts` collection route. The API accepts a CLI session only on that route's
+upload and list. Receipt settings, single receipts, originals, assignment, editing and
+submission reject CLI sessions.
 
 ## Agent grants
 

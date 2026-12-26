@@ -15,14 +15,21 @@ import { ExpenseReceiptEmail } from "./application/expense-receipt-email";
 import { expensePermissions } from "./application/expense-receipt-permissions";
 import { CreateExpenseUseCase } from "./application/use-cases/create-expense.usecase";
 import { TransitionExpenseUseCase } from "./application/use-cases/transition-expense.usecase";
+import { ExpenseReceiptCollectionController } from "./http/expense-receipt-collection.controller";
 import { ExpenseReceiptEmailController } from "./http/expense-receipt-email.controller";
+import { ExpenseReceiptAccess } from "./http/expense-receipt-http";
 import { ExpenseReceiptWebhookController } from "./http/expense-receipt-webhook.controller";
 import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma-expense-receipt-draft-store";
 
 @Module({
   imports: [DataModule, DocumentsModule, IdentityModule, WorkspacesModule, ExpensesModule],
-  controllers: [ExpenseReceiptEmailController, ExpenseReceiptWebhookController],
+  controllers: [
+    ExpenseReceiptCollectionController,
+    ExpenseReceiptEmailController,
+    ExpenseReceiptWebhookController,
+  ],
   providers: [
+    ExpenseReceiptAccess,
     PrismaExpenseReceiptDraftStore,
     ResendAttachmentAdapter,
     {
