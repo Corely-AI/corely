@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import {
   createServer,
   defineConfig,
@@ -233,7 +233,6 @@ function vercelRoutes(): Plugin {
 
   function mount(
     middlewares: Connect.Server,
-    root: string,
     renderNotFound: (url: string) => string | Promise<string>
   ) {
     middlewares.use((request, response, next) => {
@@ -260,7 +259,7 @@ function vercelRoutes(): Plugin {
       middlewares.use(async (request, response, next) => {
         const url = request.url ?? "/";
         const pathname = url.split("?", 1)[0];
-        if (pathname.endsWith(".html") && existsSync(path.join(root, pathname))) {
+        if (pages.includes(pathname.slice(1))) {
           return next();
         }
         try {
@@ -278,15 +277,13 @@ function vercelRoutes(): Plugin {
     name: "vercel-routes",
     configureServer(server) {
       const template = path.resolve(__dirname, "404.html");
-      return mount(server.middlewares, __dirname, (url) =>
+      return mount(server.middlewares, (url) =>
         server.transformIndexHtml("/404.html", readFileSync(template, "utf8"), url)
       );
     },
     configurePreviewServer(server) {
       const outDir = path.resolve(server.config.root, server.config.build.outDir);
-      return mount(server.middlewares, outDir, () =>
-        readFileSync(path.join(outDir, "404.html"), "utf8")
-      );
+      return mount(server.middlewares, () => readFileSync(path.join(outDir, "404.html"), "utf8"));
     },
   };
 }

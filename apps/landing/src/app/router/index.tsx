@@ -55,17 +55,18 @@ export const AppRoutes = ({ updatePreferenceCopy }: RouterProps) => (
   <>
     <AnalyticsPreferenceLocale updatePreferenceCopy={updatePreferenceCopy} />
     <ScrollToTop />
+    {/* Paths match case-sensitively, as they do on the server. */}
     <Routes>
       <Route element={<AppShell />}>
-        <Route path="/freelancer" element={<FreelancerPage />} />
-        <Route path="/company" element={<CompanyPage />} />
-        <Route path="/crm" element={<CrmPage />} />
-        <Route path="/coaching" element={<CoachingPage />} />
-        <Route path="/developers" element={<DevelopersPage />} />
-        <Route path="/privacy" element={<PrivacyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route path="/blog" element={<BlogPage />} />
-        <Route path="/blog/:slug" element={<BlogPostPage />} />
+        <Route caseSensitive path="/freelancer" element={<FreelancerPage />} />
+        <Route caseSensitive path="/company" element={<CompanyPage />} />
+        <Route caseSensitive path="/crm" element={<CrmPage />} />
+        <Route caseSensitive path="/coaching" element={<CoachingPage />} />
+        <Route caseSensitive path="/developers" element={<DevelopersPage />} />
+        <Route caseSensitive path="/privacy" element={<PrivacyPage />} />
+        <Route caseSensitive path="/terms" element={<TermsPage />} />
+        <Route caseSensitive path="/blog" element={<BlogPage />} />
+        <Route caseSensitive path="/blog/:slug" element={<BlogPostPage />} />
         <Route
           path="/guides/time-tracking-and-invoicing-for-freelancers"
           element={<Navigate to="/blog/time-tracking-and-invoicing-for-freelancers" replace />}

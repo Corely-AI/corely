@@ -101,8 +101,12 @@ test("unknown URLs return a readable 404 page", async ({ request, page }) => {
   }
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/this-page-does-not-exist");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page does not exist.");
+  // Paths are case-sensitive on the server, so React must not show a page for them either.
+  for (const path of ["/CRM", "/Blog", "/this-page-does-not-exist"]) {
+    const response = await page.goto(path, { waitUntil: "networkidle" });
+    expect(response?.status(), path).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page does not exist.");
+  }
   await page.getByRole("link", { name: "Back to home" }).click();
   await expect(page).toHaveURL(/\/$/);
   expect(errors).toEqual([]);
