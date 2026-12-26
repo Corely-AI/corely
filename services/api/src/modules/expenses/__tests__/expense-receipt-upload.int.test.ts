@@ -225,6 +225,9 @@ describe("Expense receipt upload (PostgreSQL)", () => {
       file(tooLarge),
       file(oneByteOver),
       file(pdf, { idempotencyKey: "" }),
+      // Keys also travel as an HTTP header, so they are limited to header-safe characters.
+      file(pdf, { idempotencyKey: "h\u00f3a-\u0111\u01a1n-1" }),
+      file(pdf, { idempotencyKey: "two words" }),
       file(pdf, { tenantId: foreign.tenantId }),
     ]) {
       await upload(writer.headers, body).expect(400);
@@ -324,6 +327,24 @@ describe("Expense receipt upload (PostgreSQL)", () => {
         file(pdf)
       ).expect(403);
       await upload({ ...cli, [HEADER_WORKSPACE_ID]: "" }, file(pdf)).expect(400);
+
+      // Only upload and list accept a CLI session. Every other receipt route rejects it,
+      // even through the trusted ingress, without resolving the CLI token.
+      authenticate.mockClear();
+      const id = created.body.id;
+      for (const [method, path] of [
+        ["get", "/expense-receipts/settings"],
+        ["patch", "/expense-receipts/settings"],
+        ["post", "/expense-receipts/settings/personal-address"],
+        ["get", `/expense-receipts/${id}`],
+        ["get", `/expense-receipts/${id}/original`],
+        ["patch", `/expense-receipts/${id}`],
+        ["post", `/expense-receipts/${id}/assignment`],
+      ] as const) {
+        await api()[method](path).set(cli).send({}).expect(401);
+      }
+      expect(authenticate).not.toHaveBeenCalled();
+      await api().get(`/expense-receipts/${id}`).set(writer.headers).expect(200);
 
       authenticate.mockResolvedValue(reader.userId);
       await upload(cli, file(pdf)).expect(403);
