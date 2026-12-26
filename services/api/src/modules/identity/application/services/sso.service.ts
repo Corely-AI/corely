@@ -128,7 +128,10 @@ export class SsoService {
     return { redirectTo: `${this.registrations.loginOrigin}/sso/authorize?request=${id}` };
   }
 
-  cliConsent(requestId: string, centralHandle: string | undefined): Promise<{ csrfToken: string }>;
+  cliConsent(
+    requestId: string,
+    centralHandle: string | undefined
+  ): Promise<{ csrfToken: string; callbackOrigin: string }>;
   cliConsent(
     requestId: string,
     centralHandle: string | undefined,
@@ -146,7 +149,10 @@ export class SsoService {
     }
     const binding = `${transaction.environment}:cli-consent:${requestId}`;
     if (csrfToken === undefined) {
-      return { csrfToken: this.crypto.csrf(centralHandle, binding) };
+      return {
+        csrfToken: this.crypto.csrf(centralHandle, binding),
+        callbackOrigin: transaction.origin,
+      };
     }
     this.checkCsrf(centralHandle, csrfToken, binding);
     return { redirectTo: await this.issue(transaction, family, false, now) };
