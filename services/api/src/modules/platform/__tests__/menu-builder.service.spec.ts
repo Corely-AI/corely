@@ -5,6 +5,7 @@ import { TenantEntitlementService } from "../application/services/tenant-entitle
 import { TenantEntitlement } from "../domain/entitlement.aggregate";
 import type { AppRegistryPort } from "../application/ports/app-registry.port";
 import type { TenantMenuOverrideRepositoryPort } from "../application/ports/tenant-menu-override-repository.port";
+import { crmAppManifest } from "../../crm/crm.manifest";
 
 const createMenuItem = (overrides: Partial<MenuContribution>): MenuContribution => ({
   id: "item-1",
@@ -444,5 +445,44 @@ describe("MenuBuilderService", () => {
     });
 
     expect(result.groups.map((group) => group.appId)).toEqual(["core", "expenses", "workspaces"]);
+  });
+
+  it("keeps each CRM menu section together, with settings last", async () => {
+    manifests["crm"] = crmAppManifest;
+    vi.mocked(entitlementService.getTenantEntitlement).mockResolvedValue(
+      new TenantEntitlement("tenant-1", new Set(["crm", "ai-copilot"]), new Set())
+    );
+
+    const result = await service.build({
+      tenantId: "tenant-1",
+      userId: "user-1",
+      permissions: new Set(crmAppManifest.menu.flatMap((item) => item.requiresPermissions ?? [])),
+      scope: "web",
+      surfaceId: "crm",
+    });
+
+    expect(result.items.map((item) => `${item.section}/${item.id}`)).toEqual([
+      "crm/crm-dashboard",
+      "crm/crm-search",
+      "crm/crm-favorites",
+      "crm/crm-assistant",
+      "crm-pipeline/crm-leads",
+      "crm-pipeline/crm-deals",
+      "crm-pipeline/crm-activities",
+      "crm-pipeline/crm-calendar",
+      "crm-contacts/crm-people",
+      "crm-contacts/crm-companies",
+      "crm-contacts/crm-segments",
+      "crm-outreach/crm-mail",
+      "crm-outreach/crm-sequences",
+      "crm-outreach/crm-mail-batches",
+      "crm-outreach/crm-suppressions",
+      "crm-data/crm-reports",
+      "crm-data/crm-imports",
+      "crm-data/crm-exports",
+      "crm-settings/crm-email-settings",
+      "crm-settings/crm-templates-settings",
+    ]);
+    expect(new Set(result.items.map((item) => item.order)).size).toBe(result.items.length);
   });
 });

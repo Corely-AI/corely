@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CrmImportMappingSchema } from "@corely/contracts";
 import { parseCrmImportCommand, runCrmImportCommand } from "./crm-import-commands";
+import { CliError } from "./errors";
 
 const workspace = "test-workspace";
 const id = "crm-import-" + "a".repeat(32);
@@ -63,6 +64,29 @@ test("reports the generated upload retry key to stderr before an upload can fail
   } finally {
     diagnostic.mock.restore();
   }
+});
+
+test("rejects an upload key that cannot travel as an HTTP header", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "corely-crm-cli-"));
+  const file = join(directory, "people.csv");
+  await writeFile(file, "displayName,email\nBuyer,buyer@example.test\n");
+  t.after(async () => {
+    await unlink(file);
+    await rmdir(directory);
+  });
+  const options = { workspace, "upload-key": "h\u00f3a-\u0111\u01a1n-1" };
+
+  await assert.rejects(
+    runCrmImportCommand(
+      parseCrmImportCommand(["crm", "imports", "upload", file], options),
+      options,
+      async () => assert.fail("The API must not be called.")
+    ),
+    (error: unknown) =>
+      error instanceof CliError &&
+      error.code === "USAGE" &&
+      /--upload-key of 1 to 128 letters/.test(error.message)
+  );
 });
 
 test("reuses a READY preview for the same mapping after its response is lost", async () => {

@@ -20,6 +20,11 @@ import {
 import { crmHelp, parseCrmCommand, runCrmCommand } from "./crm-commands";
 import { parseCrmImportCommand, runCrmImportCommand } from "./crm-import-commands";
 import { CliError, crmApiProblem, terminalLabel } from "./errors";
+import {
+  expenseReceiptHelp,
+  parseExpenseReceiptCommand,
+  runExpenseReceiptCommand,
+} from "./expense-receipt-commands";
 
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
@@ -51,6 +56,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
     [--output <file>] [--idempotency-key <key>] [--yes]
   Run corely crm --help to list every resource and action.
   CSV imports use the dedicated corely crm imports commands above.
+
+${expenseReceiptHelp}
 
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
@@ -273,9 +280,11 @@ async function run() {
   const audience = isCrmAudienceCommand(positionals)
     ? parseCrmAudienceCommand(positionals, values)
     : undefined;
+  const receipts =
+    positionals[0] === "expenses" ? parseExpenseReceiptCommand(positionals, values) : undefined;
   if (!audience) {
     for (const key of crmAudienceOnlyFlags) {
-      if (values[key] !== undefined) {
+      if (values[key] !== undefined && !(receipts && key === "cursor")) {
         throw new CliError(
           "USAGE",
           `--${key} is only for corely crm contacts, segments, suppressions and batches commands.`
@@ -299,6 +308,18 @@ async function run() {
     positionals[0] === "crm" && !legacyImport && !audience
       ? parseCrmCommand(positionals, values)
       : undefined;
+  if (receipts) {
+    for (const key of ["data", "query", "output", "idempotency-key", "yes"] as const) {
+      if (values[key] !== undefined) {
+        throw new CliError("USAGE", `--${key} is unavailable for expenses receipts commands.`);
+      }
+    }
+    for (const key of legacyImportOptions) {
+      if (key !== "upload-key" && values[key] !== undefined) {
+        throw new CliError("USAGE", `--${key} is only for corely crm imports commands.`);
+      }
+    }
+  }
   if (crmRecord) {
     for (const key of legacyImportOptions) {
       if (values[key] !== undefined) {
@@ -310,11 +331,19 @@ async function run() {
     !crm &&
     !crmRecord &&
     !audience &&
+    !receipts &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
   }
-  if (!crm && !crmRecord && !audience && values.workspace !== undefined && command !== "whoami") {
+  if (
+    !crm &&
+    !crmRecord &&
+    !audience &&
+    !receipts &&
+    values.workspace !== undefined &&
+    command !== "whoami"
+  ) {
     throw new CliError("USAGE", "--workspace is supported by whoami.");
   }
   if (command === "auth login" && (json || !process.stdin.isTTY || !process.stderr.isTTY)) {
@@ -384,6 +413,19 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
+  if (receipts) {
+    const result = await runExpenseReceiptCommand(receipts, values, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
+    emit(scoped, JSON.stringify(scoped, null, 2));
+    return;
+  }
   if (audience) {
     const result = await runCrmAudienceCommand(audience, values, (path, options) =>
       api(origin, path, {
@@ -437,10 +479,13 @@ try {
           : new CliError("AUTH_REQUIRED", "Sign-in expired. Run corely auth login again.")
         : error.status === 403
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
-          : (commandGroup === "crm" || commandGroup === "operations") &&
+          : (commandGroup === "crm" ||
+                commandGroup === "operations" ||
+                commandGroup === "expenses") &&
               [400, 404, 409, 422].includes(error.status ?? 0)
             ? crmApiProblem(error.status ?? 0, error.body)
-            : commandGroup === "crm" && [502, 503, 504].includes(error.status ?? 0)
+            : (commandGroup === "crm" || commandGroup === "expenses") &&
+                [502, 503, 504].includes(error.status ?? 0)
               ? new CliError(
                   "UPSTREAM_UNAVAILABLE",
                   "Corely did not answer in time. Try again in a moment."

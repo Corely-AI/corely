@@ -1,6 +1,6 @@
 # Corely CLI
 
-Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, and manage scoped agent access.
+Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, add expense receipts, and manage scoped agent access.
 
 ## Install
 
@@ -36,5 +36,10 @@ Your instance must have CLI sign-in enabled. See the [Corely CLI guide](https://
 Run `corely crm leads --help` for lead commands and timeline notes. See the
 [lead editing walkthrough](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#edit-a-lead-and-add-a-timeline-note)
 for a complete example and server requirements.
+
+Run `corely expenses receipts upload <file> --workspace <id-or-slug>` to add a PDF, JPEG
+or PNG receipt to your receipt inbox. This requires Corely CLI 0.3.0 or later. See
+[expense receipts](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#expense-receipts)
+for limits and server requirements.
 
 The [source code](https://github.com/Corely-AI/corely/tree/development/apps/cli) is available in the Corely repository. The CLI is licensed under AGPL-3.0-only. The license text ships in `dist/LICENSE`.

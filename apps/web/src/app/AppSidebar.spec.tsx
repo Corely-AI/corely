@@ -334,6 +334,46 @@ describe("AppSidebar", () => {
     expect(screen.queryAllByRole("link", { name: "Invoice timer" })).toHaveLength(visible ? 1 : 0);
   });
 
+  it.each([false, true])("separates labelled menu sections (collapsed: %s)", (collapsed) => {
+    const item = (id: string, section: string) => ({
+      id,
+      section,
+      label: id,
+      route: `/crm/${id}`,
+      icon: "Users",
+    });
+    navigationGroupsState = [
+      {
+        id: "crm",
+        defaultLabel: "CRM",
+        items: [
+          item("crm-dashboard", "crm"),
+          item("crm-leads", "crm-pipeline"),
+          item("crm-deals", "crm-pipeline"),
+          item("crm-people", "crm-contacts"),
+        ],
+      },
+    ];
+
+    render(
+      <MemoryRouter initialEntries={["/crm"]}>
+        <AppSidebar collapsed={collapsed} />
+      </MemoryRouter>
+    );
+
+    const sidebar = screen.getByTestId("sidebar-nav");
+    const headings = Array.from(sidebar.querySelectorAll("[data-testid^='nav-section-']"));
+    expect(headings.map((heading) => heading.textContent)).toEqual(
+      collapsed ? [] : ["nav.sections.crmPipeline", "nav.sections.crmContacts"]
+    );
+    expect(within(sidebar).queryAllByRole("separator")).toHaveLength(collapsed ? 2 : 0);
+    if (!collapsed) {
+      // The heading sits directly above the first item of its section.
+      expect(headings[0].nextElementSibling).toBe(screen.getByTestId("nav-crm-leads"));
+      expect(headings[1].nextElementSibling).toBe(screen.getByTestId("nav-crm-people"));
+    }
+  });
+
   it("hides platform admin links outside the platform surface", () => {
     surfaceIdState = "crm";
     tenantPermissionState = { canRead: true, canManage: true };

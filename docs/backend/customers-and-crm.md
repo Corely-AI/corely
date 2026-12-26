@@ -280,7 +280,10 @@ alias columns when rolling back the application; do not remove source records or
 
 The Backoffice app directory shows Customers and CRM to authorized users after new-organization
 onboarding. CRM routes and the CRM surface show only the CRM menu group; dependency apps do not
-contribute their menus. The Invoice Time shortcut is hidden in CRM. The shared All apps link
+contribute their menus. The CRM group is split into an unlabelled overview followed by Pipeline,
+Contacts, Outreach, Reports & data and Settings sections; the
+[apps menu matrix](../platform/apps-menu-matrix.md#sections-inside-an-app-group) lists the items in
+each. The Invoice Time shortcut is hidden in CRM. The shared All apps link
 remains available to switch to Customers or another authorized app. Customer and supplier routes
 retain their own menu context on the Backoffice surface. Invoice and Booking selectors keep using
 Party without adding CRM navigation. App-specific navigation does not change backend permissions.
