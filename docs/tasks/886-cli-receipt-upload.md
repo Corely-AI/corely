@@ -35,7 +35,7 @@ Checked on `065de33b3` plus this change, Windows 11, Node 22.21.1, Docker 29.9.2
 
 ## Review follow-up
 
-Fixes from a code review after [PR #887](https://github.com/Corely-AI/corely/pull/887) merged, on branch `886-cli-receipt-review-fixes` from `development` at `67517f9c6`.
+Fixes from a code review after [PR #887](https://github.com/Corely-AI/corely/pull/887) merged, tracked in [issue #889](https://github.com/Corely-AI/corely/issues/889). Branch `886-cli-receipt-review-fixes` targets `development` at `67517f9c6`. The branch was pushed before the ticket existed, so it carries the number of the original ticket.
 
 - The CLI sends an upload once. Before, three automatic attempts shared one 60-second timeout, so a slow upload ended with a misleading sign-in error and a retry could overlap the first attempt. A missing answer or a 502, 503 or 504 now reports `UPSTREAM_UNAVAILABLE` with the key to rerun with.
 - Upload keys are limited to 1 to 128 letters, digits, dots, underscores, colons or hyphens, in `UploadExpenseReceiptSchema` and in the CLI. The key also travels as an HTTP header, and other characters made every attempt fail before sending. The CLI applies the same check to `corely crm imports upload`; the CRM import contract is unchanged.
