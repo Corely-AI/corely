@@ -33,10 +33,25 @@ native review.
 | ESLint and Prettier on the changed files                                                    | Zero errors. The API test file is ignored by ESLint. |
 | `pnpm arch:check`                                                                           | No findings for the changed files.                   |
 
+A browser run used the API and web dev servers from this branch on separate ports, with disposable
+Docker PostgreSQL and Redis and the checked-in migrations. A temporary Playwright script seeded a
+synthetic tenant through the test harness, enabled CRM and the Assistant, signed in and opened
+`/crm`. The sidebar listed all 20 links in the intended order under the five headings, showed five
+dividers when collapsed, and showed translated headings after switching to German. The script and
+the disposable services were removed afterwards.
+
 Not run: the full unit, integration and E2E suites.
 
 ## UI/UX evidence
 
-None yet. The sidebar was not opened in a browser: the local Docker stack that was running
-belonged to another worktree and held the ports the E2E stack needs. Screenshots of the expanded
-and collapsed sidebar and the mobile drawer are required before a PR leaves Draft.
+Chromium, dark theme, synthetic workspace:
+
+- [CRM dashboard with the sidebar at 1440 × 900](885-assets/crm-desktop.png)
+- Expanded sidebar at 1440 × 1200: [top](885-assets/crm-sidebar-expanded.png) and
+  [scrolled to the end](885-assets/crm-sidebar-expanded-end.png)
+- [Collapsed sidebar with section dividers](885-assets/crm-sidebar-collapsed.png)
+- [Navigation drawer at 390 × 844](885-assets/crm-sidebar-mobile.png)
+- [German headings](885-assets/crm-sidebar-de.png)
+
+At 1440 × 900 the 20 links do not fit and the sidebar scrolls, as it did before. The light theme
+and the other eight locales were not opened.
