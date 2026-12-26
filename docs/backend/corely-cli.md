@@ -366,7 +366,7 @@ corely expenses receipts upload ./parking.pdf --workspace demo-team
 corely expenses receipts list --workspace demo-team
 ```
 
-`upload` adds one PDF, JPEG or PNG file of at most 3 MiB to the signed-in member's
+`upload` adds one PDF, JPEG or PNG file of at most 2 MiB to the signed-in member's
 [receipt inbox](./incoming-expense-receipts.md) as their own draft. The member needs
 `expenses.read` and `expenses.write` in the workspace. Email forwarding does not have to be
 enabled. Corely checks that the file contents match its type and stores the original in

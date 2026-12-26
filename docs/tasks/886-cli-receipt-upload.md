@@ -14,7 +14,7 @@ Expenses already owns receipt drafts. `ExpenseReceiptEmail` gains an `upload` me
 - `POST /expense-receipts` takes base64 JSON (`UploadExpenseReceiptSchema` in `packages/contracts`). The draft is assigned to the uploader, so it follows the existing claimant visibility, completion and submission rules. Upload requires `expenses.read` and `expenses.write` and does not depend on the email forwarding setting.
 - The draft ID derives from the tenant, workspace, user, upload key and file hash. A retry with the same key and file returns the existing draft. A failed write removes the staged original after checking that no document was registered.
 - `ExpenseReceiptEmailController` opts into `CliSessionGuard`, as the CRM controllers do. The `app.corely.one` ingress forwards only `/sso/cli/expense-receipts`, so settings, assignment, editing and submission stay unreachable from the CLI.
-- Direct uploads are limited to 3 MiB because they travel as JSON through the ingress. Email intake keeps its 10 MiB limit. Uploads use the 55-second ingress timeout and a 60-second CLI timeout.
+- Direct uploads are limited to 2 MiB because they travel as base64 JSON through the ingress. Vercel documents a 4 MB request body limit for Routing Middleware, and a 2 MiB file encodes to about 2.8 MB. Email intake keeps its 10 MiB limit. Uploads use the 55-second ingress timeout and a 60-second CLI timeout.
 - CLI: `corely expenses receipts upload <file>` and `corely expenses receipts list`, version 0.3.0.
 
 ## Verification
@@ -41,4 +41,4 @@ Not applicable to Backoffice: no screen changes. Uploaded drafts appear in the e
 
 - Deploy the API and the `apps/web` ingress before publishing CLI 0.3.0. Against an older instance the command fails with a request error and stores nothing.
 - No configuration or data changes. Rollback is a redeploy of the previous API and ingress. Drafts already uploaded stay in the inbox.
-- The 3 MiB limit assumes the ingress host accepts a JSON body of about 4.2 MB. Confirm this on the production host during release.
+- The 2 MiB limit follows the documented 4 MB body limit of the ingress host. It was not exercised on the production host. Upload a file close to 2 MiB during release.

@@ -14,7 +14,7 @@ A member with `expenses.read` and `expenses.write` can add a receipt without ema
 corely expenses receipts upload ./parking.pdf --workspace workspacexyz
 ```
 
-`POST /expense-receipts` accepts one PDF, JPEG or PNG of at most 3 MiB as base64 JSON. The upload becomes a draft assigned to the uploader and follows the same completion, submission and original-access rules as an emailed receipt. It works when email forwarding is disabled. A retry with the same key and file returns the existing draft. See the [Corely CLI guide](./corely-cli.md#expense-receipts) for the commands and the ingress route.
+`POST /expense-receipts` accepts one PDF, JPEG or PNG of at most 2 MiB as base64 JSON. The upload becomes a draft assigned to the uploader and follows the same completion, submission and original-access rules as an emailed receipt. It works when email forwarding is disabled. A retry with the same key and file returns the existing draft. See the [Corely CLI guide](./corely-cli.md#expense-receipts) for the commands and the ingress route.
 
 ## Provider setup
 

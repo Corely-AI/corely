@@ -27,7 +27,7 @@ const cliReceiptsPath = "/expense-receipts";
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
 const upstreamTimeoutMs = 10_000;
-// Also used for receipt uploads, which carry a file of up to 3 MiB.
+// Also used for receipt uploads, which carry a file of up to 2 MiB.
 const aiUpstreamTimeoutMs = 55_000;
 const responseHeaders = [
   "content-security-policy",

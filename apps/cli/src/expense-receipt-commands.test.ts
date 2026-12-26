@@ -106,7 +106,7 @@ test("rejects unsupported, empty and oversized files before contacting Corely", 
   await assert.rejects(run(await fixture(t, "empty.pdf", "")), usage(/nonempty receipt file/));
   await assert.rejects(
     run(await fixture(t, "large.png", Buffer.alloc(EXPENSE_RECEIPT_UPLOAD_MAX_BYTES + 1))),
-    usage(/at most 3145728 bytes/)
+    usage(/at most 2097152 bytes/)
   );
   await assert.rejects(run(join(tmpdir(), "corely-missing-receipt.pdf")), usage(/readable/));
 });

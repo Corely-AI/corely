@@ -41,8 +41,11 @@ export const UpdateExpenseReceiptDraftSchema = ExpenseReceiptDraftFieldsSchema.e
   submit: z.boolean().default(false),
 });
 
-/** Direct uploads travel as base64 JSON, so they are smaller than emailed receipts. */
-export const EXPENSE_RECEIPT_UPLOAD_MAX_BYTES = 3 * 1024 * 1024;
+/**
+ * Direct uploads travel as base64 JSON through the CLI ingress, whose host limits request
+ * bodies to 4 MB. A 2 MiB file encodes to about 2.8 MB.
+ */
+export const EXPENSE_RECEIPT_UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
 export const ExpenseReceiptContentTypeSchema = z.enum([
   "application/pdf",
   "image/jpeg",
