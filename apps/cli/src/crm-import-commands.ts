@@ -15,7 +15,7 @@ import {
   type CrmImportJob,
 } from "@corely/contracts";
 import { CliError } from "./errors";
-import { uploadKeyHint, uploadKeyPattern } from "./upload-key";
+import { crmUploadKeyHint, crmUploadKeyPattern } from "./upload-key";
 
 type Options = {
   workspace?: string;
@@ -164,8 +164,8 @@ export async function runCrmImportCommand(
       }
       const bytes = await readInput(arg, csvMaxBytes, "CSV");
       const key = options["upload-key"] ?? randomUUID();
-      if (!uploadKeyPattern.test(key)) {
-        return usage(uploadKeyHint);
+      if (!crmUploadKeyPattern.test(key)) {
+        return usage(crmUploadKeyHint);
       }
       const body = CrmImportUploadSchema.safeParse({
         destination: destination.data,

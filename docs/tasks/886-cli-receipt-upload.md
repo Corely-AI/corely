@@ -51,6 +51,16 @@ Checked on `67517f9c6` plus the follow-up, Windows 11, Node 22.21.1, Docker 29.9
 | `pnpm --filter corely-cli build`, then an upload with `--upload-key "hóa đơn"`                                                           | Exit code 2 with a JSON usage error before any request.                                                                                                                                                                                         |
 | Upload against a deployed instance                                                                                                       | Not run. `app.corely.one` does not have this API or ingress route yet.                                                                                                                                                                          |
 
+### Release review
+
+Fixes from the review of the promotion [PR #893](https://github.com/Corely-AI/corely/pull/893), tracked with the release in [issue #892](https://github.com/Corely-AI/corely/issues/892), on branch `892-cli-upload-review-fixes`.
+
+- `corely crm imports upload` again accepts every key an earlier CLI version could send, such as `batch/1`. It rejects only keys that cannot travel as a header. The narrower alphabet applies to receipt uploads only.
+- A receipt upload whose accepted response cannot be read, for example a timeout while the body arrives, now reports `UPSTREAM_UNAVAILABLE` with the key, like a missing answer.
+- Not changed: a staged original can stay in private storage if the API process stops between storing it and recording the draft. Removing such copies needs a scheduled cleanup and its own ticket.
+
+The five CLI test files pass (52 tests) with the CLI typecheck, ESLint and Prettier on the changed files.
+
 ## UI/UX evidence
 
 Not applicable to Backoffice: no screen changes. Uploaded drafts appear in the existing **Expenses → Emailed receipts** inbox, whose label still refers to email.

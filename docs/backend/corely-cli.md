@@ -114,6 +114,7 @@ final counts when status becomes `COMPLETED` or `PARTIAL`. Use `rows --offset` w
 `nextOffset` to inspect additional row results. Use `list` to recover an import ID. Before sending
 an upload, the CLI prints any generated `--upload-key` to stderr, including in `--json` mode.
 Reuse that key with the same file and options if an upload fails or its response is lost.
+An import key has 1 to 128 characters, without line breaks or characters outside Latin-1.
 Running `preview` again with the same mapping reuses an in-progress or ready preview.
 All subcommands support `--json`.
 
@@ -383,8 +384,8 @@ mode. Rerun with the same key and file if an upload fails or its response is los
 key and file return the draft already created. A key has 1 to 128 letters, digits, dots,
 underscores, colons or hyphens. The CLI waits up to 60 seconds and the `app.corely.one`
 ingress up to 55 seconds for an upload. The CLI sends an upload once and does not retry it
-automatically. If no answer arrives in time, it reports `UPSTREAM_UNAVAILABLE` and names the
-key to rerun with.
+automatically. If no answer arrives in time, or the answer cannot be read completely, it
+reports `UPSTREAM_UNAVAILABLE` and names the key to rerun with.
 
 The `app.corely.one` ingress forwards `/sso/cli/expense-receipts` to the API's
 `/expense-receipts` collection route. The API accepts a CLI session only on that route's
