@@ -115,6 +115,19 @@ test("names the retry key when Corely does not confirm an upload in time", async
       unconfirmed
     );
   }
+  // An accepted response whose body cannot be read is unconfirmed too.
+  for (const failure of [
+    new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+    new TypeError("terminated"),
+    new SyntaxError("Unexpected end of JSON input"),
+  ]) {
+    await assert.rejects(
+      runExpenseReceiptCommand(command, options, async () => {
+        throw failure;
+      }),
+      unconfirmed
+    );
+  }
   // Other failures keep their own error for the caller to report.
   const denied = new HttpError("Forbidden", 403);
   await assert.rejects(

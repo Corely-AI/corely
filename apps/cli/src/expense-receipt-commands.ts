@@ -135,7 +135,15 @@ export async function runExpenseReceiptCommand(
     });
   } catch (error) {
     // No status means no answer arrived. A gateway status means the ingress gave up waiting.
-    if (error instanceof HttpError && [null, 502, 503, 504].includes(error.status)) {
+    // The HTTP client does not wrap a failure to read an accepted response, such as a timeout
+    // or a dropped connection while the body arrives. Corely may have stored that upload too.
+    const unconfirmed =
+      error instanceof HttpError
+        ? [null, 502, 503, 504].includes(error.status)
+        : error instanceof DOMException ||
+          error instanceof TypeError ||
+          error instanceof SyntaxError;
+    if (unconfirmed) {
       throw new CliError(
         "UPSTREAM_UNAVAILABLE",
         `Corely did not confirm the upload in time. Rerun with --upload-key ${key} so the receipt is not added twice.`

@@ -74,19 +74,37 @@ test("rejects an upload key that cannot travel as an HTTP header", async (t) => 
     await unlink(file);
     await rmdir(directory);
   });
-  const options = { workspace, "upload-key": "h\u00f3a-\u0111\u01a1n-1" };
-
-  await assert.rejects(
-    runCrmImportCommand(
+  const upload = (key: string, api: Parameters<typeof runCrmImportCommand>[2]) => {
+    const options = { workspace, "upload-key": key };
+    return runCrmImportCommand(
       parseCrmImportCommand(["crm", "imports", "upload", file], options),
       options,
-      async () => assert.fail("The API must not be called.")
-    ),
-    (error: unknown) =>
-      error instanceof CliError &&
-      error.code === "USAGE" &&
-      /--upload-key of 1 to 128 letters/.test(error.message)
-  );
+      api
+    );
+  };
+
+  for (const key of ["h\u00f3a-\u0111\u01a1n-1", "line\nbreak", "k".repeat(129)]) {
+    await assert.rejects(
+      upload(key, async () => assert.fail("The API must not be called.")),
+      (error: unknown) =>
+        error instanceof CliError &&
+        error.code === "USAGE" &&
+        /--upload-key of 1 to 128 characters/.test(error.message)
+    );
+  }
+
+  // Keys an earlier CLI version accepted keep identifying the same import.
+  for (const key of ["batch/1", "March import #2", "caf\u00e9"]) {
+    let sent: string | undefined;
+    await assert.rejects(
+      upload(key, async (_path, request) => {
+        sent = request?.idempotencyKey;
+        throw new Error("Stop after the request.");
+      }),
+      /Stop after the request/
+    );
+    assert.equal(sent, key);
+  }
 });
 
 test("reuses a READY preview for the same mapping after its response is lost", async () => {
