@@ -509,6 +509,13 @@
       "education": "Edukacja",
       "other": "Inne"
     },
+    "sections": {
+      "crmPipeline": "Lejek sprzedaży",
+      "crmContacts": "Kontakty",
+      "crmOutreach": "Komunikacja",
+      "crmData": "Raporty i dane",
+      "crmSettings": "Ustawienia"
+    },
     "customers": "Klienci",
     "students": "Studenci",
     "salesQuotes": "Cytaty sprzedażowe",

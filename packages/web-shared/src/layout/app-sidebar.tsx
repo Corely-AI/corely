@@ -33,11 +33,16 @@ import { useWorkspaceConfig } from "@corely/web-shared/shared/workspaces/workspa
 import {
   resolveNavigationGroupLabelKey,
   resolveNavigationItemLabelKey,
+  resolveNavigationSectionLabelKey,
 } from "@corely/web-shared/shared/workspaces/navigation-labels";
 import { useCanManageTenants, useCanReadTenants } from "@corely/web-shared/shared/lib/permissions";
 import { getDocsUrlForPath } from "@corely/web-shared/shared/lib/docs-url";
 import { useSurfaceId } from "@corely/web-shared/shared/surface";
-import { filterSidebarNavigation, resolveCurrentSidebarDestination } from "./sidebar-navigation";
+import {
+  filterSidebarNavigation,
+  resolveCurrentSidebarDestination,
+  resolveSidebarSectionHeadings,
+} from "./sidebar-navigation";
 
 export type WorkspaceSwitcherMode = "always" | "multi" | "hidden";
 
@@ -134,10 +139,21 @@ export function AppSidebar({
   const unknownLabel = t("common.unknown");
   const { pathname, hash } = useLocation();
   const docsUrl = getDocsUrlForPath(pathname, i18n.language);
-  const groupsWithChildren = resolvedGroups.map((group) => ({
-    ...group,
-    entries: group.items.map((item) => ({ item, children: getNavigationChildren?.(item) ?? [] })),
-  }));
+  const groupsWithChildren = resolvedGroups.map((group) => {
+    const sectionHeadings = resolveSidebarSectionHeadings(
+      group.items,
+      resolveNavigationSectionLabelKey
+    );
+    return {
+      ...group,
+      entries: group.items.map((item, index) => ({
+        item,
+        children: getNavigationChildren?.(item) ?? [],
+        sectionLabelKey: sectionHeadings[index],
+        startsGroup: index === 0,
+      })),
+    };
+  });
   const platformLinks = [
     {
       id: "platform-tenants",
@@ -234,7 +250,7 @@ export function AppSidebar({
                       })()}
                     </div>
                   )}
-                  {group.entries.map(({ item, children }) => {
+                  {group.entries.map(({ item, children, sectionLabelKey, startsGroup }) => {
                     const Icon = getIconByName(item.icon);
                     const openInNewTab =
                       item.id === "booking-public-page" || item.route === "/booking/public-page";
@@ -247,6 +263,20 @@ export function AppSidebar({
                       (collapsed && children.some((child) => child === currentDestination));
                     return (
                       <React.Fragment key={item.id}>
+                        {sectionLabelKey && !collapsed && (
+                          <div
+                            data-testid={`nav-section-${item.section}`}
+                            className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground"
+                          >
+                            {t(sectionLabelKey)}
+                          </div>
+                        )}
+                        {sectionLabelKey && collapsed && !startsGroup && (
+                          <div
+                            role="separator"
+                            className="mx-2 my-2 border-t border-sidebar-border"
+                          />
+                        )}
                         <Link
                           to={item.route || "#"}
                           target={openInNewTab ? "_blank" : undefined}
