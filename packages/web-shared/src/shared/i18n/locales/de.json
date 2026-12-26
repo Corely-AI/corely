@@ -511,6 +511,13 @@
       "education": "Bildung",
       "other": "Sonstiges"
     },
+    "sections": {
+      "crmPipeline": "Pipeline",
+      "crmContacts": "Kontakte",
+      "crmOutreach": "Kundenansprache",
+      "crmData": "Berichte & Daten",
+      "crmSettings": "Einstellungen"
+    },
     "customers": "Kunden",
     "students": "Schüler",
     "salesQuotes": "Angebote",

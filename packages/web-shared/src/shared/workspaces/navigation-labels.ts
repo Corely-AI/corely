@@ -15,6 +15,15 @@ const NAV_GROUP_KEY_BY_ID: Record<string, string> = {
   other: "nav.groups.other",
 };
 
+// Sections listed here get a heading inside their app group; other sections stay unlabelled.
+const NAV_SECTION_KEY_BY_ID: Record<string, string> = {
+  "crm-pipeline": "nav.sections.crmPipeline",
+  "crm-contacts": "nav.sections.crmContacts",
+  "crm-outreach": "nav.sections.crmOutreach",
+  "crm-data": "nav.sections.crmData",
+  "crm-settings": "nav.sections.crmSettings",
+};
+
 const NAV_ITEM_KEY_BY_ID: Record<string, string> = {
   dashboard: "nav.dashboard",
   "cash-dashboard": "nav.dashboard",
@@ -178,6 +187,11 @@ export const resolveNavigationItemLabelKey = (
 
   return NAV_ITEM_KEY_BY_ENGLISH_LABEL[normalizeLabel(item.label)];
 };
+
+export const resolveNavigationSectionLabelKey = (section: string): string | undefined =>
+  Object.prototype.hasOwnProperty.call(NAV_SECTION_KEY_BY_ID, section)
+    ? NAV_SECTION_KEY_BY_ID[section]
+    : undefined;
 
 export const resolveNavigationGroupLabelKey = (
   group: Pick<WorkspaceNavigationGroup, "id" | "labelKey" | "defaultLabel">

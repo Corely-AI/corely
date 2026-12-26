@@ -55,6 +55,9 @@ import {
   LifeBuoy,
   RefreshCw,
   FileDown,
+  FileUp,
+  UserPlus,
+  BarChart3,
 } from "lucide-react";
 
 /**
@@ -117,6 +120,9 @@ export const iconMap: Record<string, LucideIcon> = {
   LifeBuoy,
   RefreshCw,
   FileDown,
+  FileUp,
+  UserPlus,
+  BarChart3,
 };
 
 /**
