@@ -1,5 +1,9 @@
-import { createHash, createHmac } from "node:crypto";
-import type { ExpenseReceiptDraft, ExpenseReceiptDraftFields } from "@corely/contracts";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import {
+  EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
+  type ExpenseReceiptDraft,
+  type ExpenseReceiptDraftFields,
+} from "@corely/contracts";
 import {
   ForbiddenError,
   NotFoundError,
@@ -42,6 +46,12 @@ export type ReceiptSubmission = {
   category: string;
 };
 type IncomingEmail = { id: string; to: string[]; attachments: InboundAttachment[] };
+export type ReceiptUpload = {
+  fileName: string;
+  contentType: string;
+  bytes: Buffer;
+  idempotencyKey: string;
+};
 
 type Deps = {
   store: ExpenseReceiptDraftStore;
@@ -178,6 +188,93 @@ export class ExpenseReceiptEmail {
       await this.deps.store.save(actor, next, tx);
       return next;
     });
+  }
+
+  /** Adds a receipt the signed-in member supplies directly. It becomes their own draft. */
+  async upload(actor: ReceiptActor, input: ReceiptUpload): Promise<ExpenseReceiptDraft> {
+    if (!actor.canWrite) {
+      throw new ForbiddenError("Expense write permission required");
+    }
+    const file = describeReceiptAttachment(
+      { id: "upload", filename: input.fileName, content_type: input.contentType },
+      "receipt"
+    );
+    if (!file || !input.bytes.length || !matchesReceiptAttachment(file.contentType, input.bytes)) {
+      throw new ValidationError("Upload a PDF, JPEG or PNG receipt whose contents match its type");
+    }
+    if (input.bytes.length > EXPENSE_RECEIPT_UPLOAD_MAX_BYTES) {
+      throw new ValidationError(
+        `Upload a receipt of at most ${EXPENSE_RECEIPT_UPLOAD_MAX_BYTES} bytes`
+      );
+    }
+    // The key and the contents identify one upload. A retry returns the draft it already made.
+    const contents = createHash("sha256").update(input.bytes).digest("hex");
+    const id =
+      EMAILED_EXPENSE_PREFIX +
+      createHash("sha256")
+        .update(
+          JSON.stringify([
+            actor.tenantId,
+            actor.workspaceId,
+            "upload",
+            actor.userId,
+            input.idempotencyKey,
+            contents,
+          ])
+        )
+        .digest("hex");
+    const existing = await this.deps.store.find(actor, id);
+    if (existing) {
+      return this.requireVisible(actor, existing);
+    }
+    const owner = { tenantId: actor.tenantId, workspaceId: actor.workspaceId, receiptId: id };
+    // Overlapping retries share this receipt ID. Each stages under its own attempt, so cleaning
+    // up one attempt cannot remove the original another attempt registers.
+    const attemptId = randomUUID();
+    const discardAttempt = () =>
+      this.deps.documents.discardUnregisteredAttempt(owner, attemptId).catch(() => {
+        this.deps.log.warn("Expense receipt upload cleanup failed", {
+          workspaceId: actor.workspaceId,
+          receiptId: id,
+        });
+      });
+    const document = await this.deps.documents.stage(
+      owner,
+      { ...file, bytes: input.bytes },
+      attemptId
+    );
+    let created = false;
+    try {
+      await this.deps.unitOfWork.withinTransaction(async (tx) => {
+        created = await this.deps.store.create(
+          actor,
+          {
+            ...blankFields,
+            id,
+            filename: file.filename,
+            receivedAt: new Date().toISOString(),
+            claimantUserId: actor.userId,
+            submittedExpenseId: null,
+          },
+          tx
+        );
+        if (created) {
+          await this.deps.documents.register(owner, document, tx);
+          await this.audit(actor, "expense.receipt.uploaded", id, tx, {
+            contentType: file.contentType,
+            sizeBytes: input.bytes.length,
+          });
+        }
+      });
+    } catch (error) {
+      await discardAttempt();
+      throw error;
+    }
+    if (!created) {
+      // Another attempt recorded this receipt first. Its original stays; this copy is unused.
+      await discardAttempt();
+    }
+    return this.requireVisible(actor, await this.deps.store.find(actor, id));
   }
 
   async receive(email: IncomingEmail): Promise<boolean> {

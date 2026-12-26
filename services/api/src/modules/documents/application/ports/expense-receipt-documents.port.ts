@@ -8,9 +8,11 @@ export type ExpenseReceiptDocumentOwner = {
 };
 
 export interface ExpenseReceiptDocumentsPort {
+  /** Pass an attempt ID when attempts for one receipt can overlap. Each then stores its own object. */
   stage(
     owner: ExpenseReceiptDocumentOwner,
-    input: { filename: string; contentType: string; bytes: Buffer }
+    input: { filename: string; contentType: string; bytes: Buffer },
+    attemptId?: string
   ): Promise<StagedVendorBillDocument>;
   register(
     owner: ExpenseReceiptDocumentOwner,
@@ -20,6 +22,8 @@ export interface ExpenseReceiptDocumentsPort {
   /** The stored original, for server-side reading. */
   read(owner: ExpenseReceiptDocumentOwner): Promise<Buffer | null>;
   discardUnregistered(owner: ExpenseReceiptDocumentOwner): Promise<void>;
+  /** Removes only what this attempt staged, and only if no document registered it. */
+  discardUnregisteredAttempt(owner: ExpenseReceiptDocumentOwner, attemptId: string): Promise<void>;
   downloadUrl(owner: ExpenseReceiptDocumentOwner): Promise<{ url: string } | null>;
 }
 

@@ -211,6 +211,74 @@ describe("Corely production CLI sign-in ingress", () => {
     }
   });
 
+  it("routes CLI receipt uploads and lists to the receipt inbox collection only", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const calls: { url: string; method?: string; headers: Headers }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL, options: RequestInit) => {
+        calls.push({
+          url: url.href,
+          method: options.method,
+          headers: new Headers(options.headers),
+        });
+        return Response.json({});
+      })
+    );
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const headers = {
+      authorization: "Bearer cli-fixture",
+      "content-type": "application/json",
+      "x-idempotency-key": "upload-key-1",
+      "x-tenant-id": "test-tenant",
+      "x-workspace-id": "test-workspace",
+      origin: "https://attacker.example",
+      cookie: "test-cookie=browser-session",
+    };
+    try {
+      await middleware(
+        new Request(`${origin}/sso/cli/expense-receipts`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ fileName: "receipt.pdf" }),
+        })
+      );
+      expect(timeout).toHaveBeenLastCalledWith(55_000);
+      await middleware(new Request(`${origin}/sso/cli/expense-receipts?after=cursor`, { headers }));
+      expect(timeout).toHaveBeenLastCalledWith(10_000);
+      for (const path of [
+        "/sso/cli/expense-receipts/settings",
+        "/sso/cli/expense-receipts/resend",
+        "/sso/cli/expense-receipts/receipt-1/assignment",
+        "/sso/cli/expense-receiptsx",
+        "/sso/cli/expenses",
+      ]) {
+        await middleware(new Request(`${origin}${path}`, { headers }));
+      }
+    } finally {
+      timeout.mockRestore();
+    }
+
+    expect(calls.map(({ url, method }) => [method, url])).toEqual([
+      ["POST", "https://api.corely.one/expense-receipts"],
+      ["GET", "https://api.corely.one/expense-receipts?after=cursor"],
+      // Other receipt routes stay under /sso/cli, where only the SSO controllers live.
+      ["GET", "https://api.corely.one/sso/cli/expense-receipts/settings"],
+      ["GET", "https://api.corely.one/sso/cli/expense-receipts/resend"],
+      ["GET", "https://api.corely.one/sso/cli/expense-receipts/receipt-1/assignment"],
+      ["GET", "https://api.corely.one/sso/cli/expense-receiptsx"],
+      ["GET", "https://api.corely.one/sso/cli/expenses"],
+    ]);
+    const [upload] = calls;
+    expect(upload.headers.get("authorization")).toBe("Bearer cli-fixture");
+    expect(upload.headers.get("x-idempotency-key")).toBe("upload-key-1");
+    expect(upload.headers.get("x-tenant-id")).toBe("test-tenant");
+    expect(upload.headers.get("x-workspace-id")).toBe("test-workspace");
+    expect(upload.headers.get("x-corely-sso-proxy-key")).toBe(proxyKey);
+    expect(upload.headers.get("cookie")).toBeNull();
+    expect(upload.headers.get("origin")).toBeNull();
+  });
+
   it("never rewrites CLI paths that could leave the CRM routes", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const targets: string[] = [];

@@ -17,9 +17,11 @@ import {
   AssignExpenseReceiptSchema,
   SetExpenseReceiptEmailSchema,
   UpdateExpenseReceiptDraftSchema,
+  UploadExpenseReceiptSchema,
 } from "@corely/contracts";
 import { UseCaseError } from "@corely/kernel";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../identity/adapters/http/cli-session.guard";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import {
@@ -30,8 +32,10 @@ import { toHttpException } from "../../../shared/http/usecase-error.mapper";
 import { ExpenseReceiptEmail } from "../application/expense-receipt-email";
 import { expensePermissions } from "../application/expense-receipt-permissions";
 
+// CliSessionGuard lets a Corely CLI session reach this controller through the trusted ingress.
+// The ingress forwards only the collection route, so the CLI can upload and list receipts.
 @Controller("expense-receipts")
-@UseGuards(AuthGuard)
+@UseGuards(CliSessionGuard, AuthGuard)
 export class ExpenseReceiptEmailController {
   constructor(
     private readonly receipts: ExpenseReceiptEmail,
@@ -64,6 +68,20 @@ export class ExpenseReceiptEmailController {
   @Header("Cache-Control", "no-store")
   async list(@Req() req: ContextAwareRequest, @Query("after") after?: string) {
     return this.receipts.list((await this.actor(req)).actor, after);
+  }
+
+  @Post()
+  @Header("Cache-Control", "no-store")
+  async upload(@Req() req: ContextAwareRequest, @Body() body: unknown) {
+    const { actor } = await this.actor(req);
+    const { fileName, contentType, base64, idempotencyKey } = this.parse(
+      UploadExpenseReceiptSchema,
+      body
+    );
+    const bytes = Buffer.from(base64, "base64");
+    return this.run(() =>
+      this.receipts.upload(actor, { fileName, contentType, bytes, idempotencyKey })
+    );
   }
 
   @Get(":id")
