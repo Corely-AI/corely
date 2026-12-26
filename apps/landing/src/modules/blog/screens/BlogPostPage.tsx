@@ -23,7 +23,7 @@ export function BlogPostPage() {
         title={post ? `${post.title} | Corely Blog` : "Corely Blog"}
         description={post?.excerpt || post?.contentText.slice(0, 160) || "Corely posts and guides."}
         canonicalPath={canonicalPath}
-        ogImage={image}
+        image={image ? { url: image } : undefined}
         type="article"
         noIndex={!post}
       />

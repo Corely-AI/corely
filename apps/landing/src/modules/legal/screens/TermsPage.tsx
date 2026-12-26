@@ -1,15 +1,11 @@
 import { Seo } from "@/shared/seo/Seo";
+import { pageMetadata } from "@/shared/seo/pages";
 import { Container } from "@/shared/components/Container";
 
 export function TermsPage() {
   return (
     <>
-      <Seo
-        title="Corely Terms of Service"
-        description="Terms for using the public Corely website, guides, and product previews."
-        canonicalPath="/terms"
-        noIndex
-      />
+      <Seo {...pageMetadata["/terms"]} />
       <section className="py-16">
         <Container>
           <article className="max-w-3xl space-y-8">

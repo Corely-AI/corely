@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
+import { pageMetadata } from "@/shared/seo/pages";
 import { Container } from "@/shared/components/Container";
+import { useHydrated } from "@/shared/lib/use-hydrated";
 import {
   officeAnalyticsNoticeId,
   officeAnalyticsNoticeLocale,
@@ -36,7 +38,10 @@ function PolicyParagraph({ text }: { text: PolicyText }) {
 
 export function PrivacyPage() {
   const { hash, search } = useLocation();
-  const analyticsLocale = officeAnalyticsNoticeLocale(new URLSearchParams(search).get("lang"));
+  const hydrated = useHydrated();
+  const analyticsLocale = officeAnalyticsNoticeLocale(
+    hydrated ? new URLSearchParams(search).get("lang") : null
+  );
   const analytics = officeAnalyticsCopy[analyticsLocale];
   const mail = connectedMailboxesCopy[analyticsLocale];
   const analyticsHeading = useRef<HTMLHeadingElement>(null);
@@ -51,16 +56,12 @@ export function PrivacyPage() {
           : null;
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "start" });
-  }, [hash]);
+    // The text above a heading changes length with its language.
+  }, [hash, analyticsLocale]);
 
   return (
     <>
-      <Seo
-        title="Corely Privacy Policy"
-        description="How Corely handles website contact details and usage data, and Gmail and Microsoft 365 data from mailboxes connected to Corely CRM."
-        canonicalPath="/privacy"
-        noIndex
-      />
+      <Seo {...pageMetadata["/privacy"]} />
       <section className="py-16">
         <Container>
           <article className="max-w-3xl space-y-8">

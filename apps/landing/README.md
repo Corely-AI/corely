@@ -1,12 +1,21 @@
 # Corely Landing App
 
-A Vite marketing site for Corely. The homepage and Fieldnotes guides use static HTML. Other marketing and legal routes render through React Router.
+A Vite marketing site for Corely. Every public page except the blog is complete HTML before JavaScript runs. The homepage and Fieldnotes guides are static HTML. The other marketing and legal routes are React pages that the build renders to HTML.
+
+## React pages
+
+`/crm`, `/coaching`, `/freelancer`, `/company`, `/developers`, `/privacy`, `/terms` and the 404 page are React components. The `prerender-react-pages` Vite plugin renders them through `src/entry-server.tsx`, in development and in the build, and `src/main.tsx` hydrates the result. The HTML files in the app root are placeholders.
+
+- Edit titles, descriptions, canonical paths, share images and `noIndex` in `src/shared/seo/pages.ts`. The HTML and the browser read the same entry.
+- The first render has to match the HTML. Use `useHydrated()` for content that depends on the query string, saved choices or browser language. Avoid `window` and `document` during render.
+- To add a page, add its route, its `pages.ts` entry, a placeholder file listed in `reactPages` in `vite.config.ts`, its rewrite and aliases in `vercel.json`, and its path in `scripts/check-seo.test.mjs`. Add indexable pages to the sitemap.
+- `/blog` and `/blog/:slug` still share the empty `blog.html` shell and load posts in the browser.
 
 ## CRM introduction
 
 `/crm` introduces the CRM workflows with real screenshots from a synthetic local workspace. The page uses the shared marketing shell and request-access email flow. It is English, like the existing secondary marketing pages; homepage discovery text is included in all existing homepage locale catalogs.
 
-Edit `src/modules/crm/screens/crm-page.tsx` for visible copy and `crm.html` for the metadata served before JavaScript runs. Keep their titles, descriptions, canonical URL and social image aligned. The screenshot assets live under `assets/public/crm/` and are served at `/crm/*.png`, outside the existing `/assets` proxy. See the [implementation and visual evidence](../../docs/tasks/656-crm-website-introduction.md).
+Edit `src/modules/crm/screens/crm-page.tsx` for visible copy and `src/shared/seo/pages.ts` for metadata. The screenshot assets live under `assets/public/crm/` and are served at `/crm/*.png`, outside the existing `/assets` proxy. See the [implementation and visual evidence](../../docs/tasks/656-crm-website-introduction.md).
 
 ## Coaching introduction
 
@@ -14,7 +23,7 @@ Edit `src/modules/crm/screens/crm-page.tsx` for visible copy and `crm.html` for 
 
 The homepage hero is a three-slide slider (connected apps, coaching, CRM), driven by `src/modules/home/hero-slider.ts`. Slide images are real app screens with example data in `assets/public/hero/`. Autoplay pauses on hover and focus, stops when a visitor picks a slide and is off with reduced motion. Only the first slide may hold the `h1`. Keep its claims aligned with the implemented module; list requested but unbuilt capabilities as "Not available yet".
 
-The page is translated into all ten Corely locales. Edit copy in `src/modules/coaching/copy/{locale}.ts` (typed by `CoachingCopy` in `coaching-copy.ts`) and metadata in `coaching.html`. Language comes from `?lang=`, then the saved homepage language, then the browser. The picker saves the choice. New homepage strings go in every catalog under `src/modules/home/locales/`. See the [implementation and visual evidence](../../docs/tasks/773-coaching-landing.md).
+The page is translated into all ten Corely locales. Edit copy in `src/modules/coaching/copy/{locale}.ts` (typed by `CoachingCopy` in `coaching-copy.ts`). The English title and description come from `src/shared/seo/pages.ts`. The HTML response is English; the browser then switches the language. Language comes from `?lang=`, then the saved homepage language, then the browser. The picker saves the choice. New homepage strings go in every catalog under `src/modules/home/locales/`. See the [implementation and visual evidence](../../docs/tasks/773-coaching-landing.md).
 
 ## Corely Office service pages
 
@@ -93,7 +102,7 @@ The previous freelancer invoicing guide URL temporarily redirects to `/blog/time
 
 Publish Vietnamese handbook articles in **CMS → Posts** under the configured editorial workspace with the exact tag `so-tay-chu-tiem-vi`. The page reads the latest six from the public CMS and links to their existing blog permalinks. Lead each article with the direct answer, write a useful excerpt, and include relevant official sources and effective dates. Update the featured notice in the static page when a more relevant development supersedes it and refresh the social card when its copy changes.
 
-Before release, verify a published and tagged article anonymously through both the list and permalink, along with the handbook's canonical URL and social image. Add the handbook to the static sitemap once the public URL serves the guide. The handbook tools and sourced featured notice are available independently of the feed.
+Before release, verify a published and tagged article anonymously through both the list and permalink, along with the handbook's canonical URL and social image. The handbook tools and sourced featured notice are available independently of the feed.
 
 ## Local development
 
@@ -135,13 +144,13 @@ vercel deploy --prod --skip-domain --archive=tgz --yes --scope soloroute \
   --meta "corelyReleaseCommit=$(git rev-parse HEAD)" --meta corelySurface=landing
 ```
 
-Verify the Ready deployment's SHA and that production still serves the recorded deployment. On the staged URL, open and refresh `/`, `/crm`, `/privacy`, the three Office URLs, `/vi/so-tay`, `/blog` and a published article. Check page content because an HTML fallback can also return HTTP 200. Follow the handbook feed to a Vietnamese post and back. Check the Office and handbook redirects and the temporary freelancer guide redirect.
+Verify the Ready deployment's SHA and that production still serves the recorded deployment. On the staged URL, open and refresh `/`, `/crm`, `/privacy`, the three Office URLs, `/vi/so-tay`, `/blog` and a published article. Check page content as well as the status. Confirm that `/this-page-does-not-exist` and `/llms.txt` return 404 and that `/crm/` and `/crm.html` redirect to `/crm`. Follow the handbook feed to a Vietnamese post and back. Check the Office and handbook redirects and the temporary freelancer guide redirect.
 
 After verification, run `vercel promote <verified-deployment-url> --scope soloroute`. Recheck both domains, the path-preserving www redirect, the routes and the automatic domain assignment setting. For rollback, restore the recorded working deployment using Vercel's [Instant Rollback](https://vercel.com/docs/instant-rollback). A deployment rollback leaves CMS settings and published posts unchanged.
 
 ## Vercel routing note
 
-`index.html` serves `/`. The `/crm` route uses `crm.html` with dedicated link-preview metadata and the React CRM page. The three Office URLs and `/vi/so-tay` map to their HTML files before the catch-all. Vercel maps the Fieldnotes URLs to their HTML files in `guides/` and sends remaining marketing, blog and legal routes to `secondary-pages.html`. Vite development and preview serve the same landing routes. The hosted configuration also defines proxy rewrites for `/web`, `/vi/nails` and `/docs`.
+`index.html` serves `/`. Each React page, the three Office URLs, `/vi/so-tay` and the Fieldnotes URLs have an explicit rewrite to their HTML file. `/blog` and `/blog/:slug` map to `blog.html`. There is no catch-all: Vercel answers every other path with `404.html` and status 404, so a new route needs a rewrite. Trailing-slash and `.html` variants redirect once to the clean URL. An unknown blog slug still returns 200 because the post is looked up in the browser. Vite development and preview read the local redirects and rewrites from `vercel.json` and serve the same 404 page; the proxies exist only on Vercel. The hosted configuration also defines proxy rewrites for `/web`, `/vi/nails` and `/docs`.
 
 ## Homepage languages
 
@@ -154,5 +163,5 @@ When editing homepage copy, update the corresponding entries in `src/modules/hom
 - Use the [Google Search Console runbook](docs/google-search-console.md) for DNS verification, final sitemap submission, URL Inspection, reporting, and the offline `check:seo` and landing browser commands.
 - Edit the homepage metadata and FAQ in `index.html`. Vite inserts the homepage sections from `src/modules/home/sections/` in both development and production. Homepage styles and interactions are in `src/modules/home/`.
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
-- For React routes, edit the `Seo` component usage inside each page module. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
+- For React routes, edit `src/shared/seo/pages.ts`. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
 - Maintain the approved canonical URLs in `assets/public/sitemap.xml`. Keep legal pages, editorial drafts, aliases and routes awaiting public content out of the list. The crawler policy and canonical sitemap URL live in `assets/public/robots.txt`.

@@ -8,6 +8,18 @@
       "destination": "/blog/time-tracking-and-invoicing-for-freelancers",
       "permanent": false
     },
+    { "source": "/index.html", "destination": "/", "permanent": true },
+    {
+      "source": "/:page(crm|coaching|freelancer|company|developers|privacy|terms|blog)/",
+      "destination": "/:page",
+      "permanent": true
+    },
+    {
+      "source": "/:page(crm|coaching|freelancer|company|developers|privacy|terms|blog).html",
+      "destination": "/:page",
+      "permanent": true
+    },
+    { "source": "/blog/:slug/", "destination": "/blog/:slug", "permanent": true },
     { "source": "/office/", "destination": "/office", "permanent": true },
     { "source": "/office.html", "destination": "/office", "permanent": true },
     { "source": "/vi/corely-office/", "destination": "/vi/corely-office", "permanent": true },
@@ -21,6 +33,13 @@
     { "source": "/", "destination": "/index.html" },
     { "source": "/crm", "destination": "/crm.html" },
     { "source": "/coaching", "destination": "/coaching.html" },
+    { "source": "/freelancer", "destination": "/freelancer.html" },
+    { "source": "/company", "destination": "/company.html" },
+    { "source": "/developers", "destination": "/developers.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/blog", "destination": "/blog.html" },
+    { "source": "/blog/:slug", "destination": "/blog.html" },
     { "source": "/office", "destination": "/office.html" },
     { "source": "/vi/corely-office", "destination": "/vi/corely-office.html" },
     { "source": "/vi/so-tay", "destination": "/vi/so-tay.html" },
@@ -38,7 +57,6 @@
     {
       "source": "/guides/:slug(from-spreadsheets-to-connected-workflows|self-hosting-business-apps-checklist|customer-details-to-invoice-draft)",
       "destination": "/guides/:slug.html"
-    },
-    { "source": "/(.*)", "destination": "/secondary-pages.html" }
+    }
   ]
 }

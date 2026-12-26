@@ -50,8 +50,9 @@ function AnalyticsPreferenceLocale({ updatePreferenceCopy }: RouterProps) {
   return null;
 }
 
-export const Router = ({ updatePreferenceCopy }: RouterProps) => (
-  <BrowserRouter>
+/** Every page, without a router: the browser and the HTML build each bring their own. */
+export const AppRoutes = ({ updatePreferenceCopy }: RouterProps) => (
+  <>
     <AnalyticsPreferenceLocale updatePreferenceCopy={updatePreferenceCopy} />
     <ScrollToTop />
     <Routes>
@@ -73,5 +74,11 @@ export const Router = ({ updatePreferenceCopy }: RouterProps) => (
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
+  </>
+);
+
+export const Router = (props: RouterProps) => (
+  <BrowserRouter>
+    <AppRoutes {...props} />
   </BrowserRouter>
 );

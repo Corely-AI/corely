@@ -1,43 +1,26 @@
 import { useEffect } from "react";
-import { siteConfig } from "@/shared/lib/site";
+import { headTags, type PageMetadata } from "./head-tags";
 
-interface SeoProps {
-  title: string;
-  description: string;
-  canonicalPath?: string;
-  ogImage?: string;
-  type?: string;
-  noIndex?: boolean;
-}
-
-function setMetaTag({
-  name,
-  property,
-  content,
-}: {
-  name?: string;
-  property?: string;
-  content: string;
-}) {
-  const selector = name ? `meta[name="${name}"]` : `meta[property="${property}"]`;
-  let element = document.head.querySelector(selector) as HTMLMetaElement | null;
-
+function setMetaTag(attribute: "name" | "property", key: string, content: string | undefined) {
+  let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+  if (!content) {
+    element?.remove();
+    return;
+  }
   if (!element) {
     element = document.createElement("meta");
-    if (name) {
-      element.setAttribute("name", name);
-    }
-    if (property) {
-      element.setAttribute("property", property);
-    }
+    element.setAttribute(attribute, key);
     document.head.appendChild(element);
   }
-
   element.setAttribute("content", content);
 }
 
-function setCanonical(url: string) {
-  let link = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+function setCanonical(url: string | undefined) {
+  let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!url) {
+    link?.remove();
+    return;
+  }
   if (!link) {
     link = document.createElement("link");
     link.setAttribute("rel", "canonical");
@@ -46,38 +29,19 @@ function setCanonical(url: string) {
   link.setAttribute("href", url);
 }
 
-export function Seo({
-  title,
-  description,
-  canonicalPath,
-  ogImage = "/og-corely.png",
-  type = "website",
-  noIndex = false,
-}: SeoProps) {
+/** Keeps the head current while React navigates. The HTML response already carries the same tags. */
+export function Seo(metadata: PageMetadata) {
   useEffect(() => {
-    const canonicalUrl = new URL(
-      canonicalPath ?? window.location.pathname,
-      siteConfig.siteUrl
-    ).toString();
-
+    const { title, canonical, names, properties } = headTags(metadata);
     document.title = title;
-    setMetaTag({ name: "description", content: description });
-    setMetaTag({ name: "author", content: siteConfig.name });
-    setMetaTag({ name: "robots", content: noIndex ? "noindex, nofollow" : "index, follow" });
-
-    setMetaTag({ property: "og:title", content: title });
-    setMetaTag({ property: "og:description", content: description });
-    setMetaTag({ property: "og:type", content: type });
-    setMetaTag({ property: "og:image", content: ogImage });
-    setMetaTag({ property: "og:url", content: canonicalUrl });
-
-    setMetaTag({ name: "twitter:card", content: "summary_large_image" });
-    setMetaTag({ name: "twitter:title", content: title });
-    setMetaTag({ name: "twitter:description", content: description });
-    setMetaTag({ name: "twitter:image", content: ogImage });
-
-    setCanonical(canonicalUrl);
-  }, [title, description, canonicalPath, ogImage, type, noIndex]);
+    setCanonical(canonical);
+    for (const [key, content] of Object.entries(names)) {
+      setMetaTag("name", key, content);
+    }
+    for (const [key, content] of Object.entries(properties)) {
+      setMetaTag("property", key, content);
+    }
+  });
 
   return null;
 }
