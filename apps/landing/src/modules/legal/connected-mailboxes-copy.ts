@@ -2,7 +2,8 @@
  * Privacy disclosure for Gmail and Microsoft 365 mailboxes connected to Corely CRM by OAuth.
  * Every statement follows the implementation in `services/api/src/modules/integrations`
  * (mail OAuth scopes, encrypted tokens, Disconnect) and `services/api/src/modules/crm-mail`
- * (metadata and preview sync, sharing into CRM records). Update both together.
+ * (metadata and preview sync, sharing into CRM records), and the production setup: Supabase
+ * Postgres, Google Secret Manager, the AI providers and Langfuse. Update them together.
  */
 export const connectedMailboxesNoticeId = "connected-mailboxes";
 
@@ -31,8 +32,12 @@ export interface ConnectedMailboxesCopy {
   storage: string;
   sharing: string;
   ai: string;
+  aiProviders: string;
   commitmentsLead: string;
   commitments: readonly string[];
+  securityHeading: string;
+  securityLead: string;
+  security: ReadonlyArray<{ label: string; text: string }>;
   /** Translation of the Limited Use sentence; English renders `googleLimitedUseStatement`. */
   limitedUse: PolicyText | null;
   revokeHeading: string;
@@ -78,19 +83,53 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       },
     ],
     storage:
-      "Corely stores the tokens encrypted (AES-256-GCM) in its database and uses them only on its servers to send mail and, for Microsoft 365, sync mail for that mailbox. Synced messages stay in your workspace. In CRM, only members that a mailbox manager approves for that mailbox can read it or send from it.",
+      "Corely stores the tokens encrypted (AES-256-GCM) in its database and uses them only on its servers to send mail and, for Microsoft 365, sync mail for that mailbox. Synced messages, and the records of emails sent from CRM, stay in your workspace. In CRM, only members that a mailbox manager approves for that mailbox can read it or send from it.",
     sharing:
-      "A synced message is added to a CRM contact, deal or lead only when a member with access chooses to share it and confirms. Corely then copies its subject and preview into that record’s activity timeline.",
-    ai: "CRM AI features, such as deal insights, drafted follow-up messages and Copilot follow-up suggestions, can use a record’s activity timeline. If your workspace uses them on a record that holds a shared email, Corely sends that email’s subject and preview to its AI model provider to generate the feature’s result. Synced mail that has not been shared is not given to AI features.",
+      "A synced or sent message’s content is added to a CRM contact, deal or lead only when a member with access chooses to share it and confirms. Corely then copies its subject and preview into that record’s activity timeline.",
+    ai: "CRM AI features, such as deal insights, drafted follow-up messages and Copilot follow-up suggestions, can use a record’s activity timeline. If your workspace uses them on a record that holds a shared email, Corely sends that email’s subject and preview to its AI model provider to generate the feature’s result. Mail that has not been shared is not given to AI features.",
+    aiProviders:
+      "These features use AI models from OpenAI and Anthropic through their business APIs. Corely does not allow either provider to train models on this data. Corely also logs Copilot conversations with Langfuse, hosted in the EU, to find and fix errors. Those logs can contain text that Copilot took from a shared email.",
     commitmentsLead: "For data received from Google or Microsoft through a connected mailbox:",
     commitments: [
       "Corely does not use it for advertising.",
       "Corely does not sell it.",
       "Corely does not use it to develop, improve or train generalized artificial intelligence or machine learning models.",
       "Corely staff do not read it, except with your consent (for example, when you ask for support with a specific message), when needed for security purposes such as investigating abuse, or when the law requires it.",
-      "Corely shares it only with service providers that run the features described here, such as hosting and the AI model provider, or when the law requires it.",
+      "Corely shares it only with service providers that run the features described here, such as the hosting, AI and logging providers, or when the law requires it.",
     ],
     limitedUse: null,
+    securityHeading: "How Corely protects this data",
+    securityLead: "These measures apply to data from connected Google and Microsoft accounts:",
+    security: [
+      {
+        label: "In transit",
+        text: "Data is encrypted with TLS between your browser and Corely, and between Corely and Google, Microsoft and the AI and logging providers. The connection to Corely’s database is also encrypted, and Corely checks the database server’s certificate.",
+      },
+      {
+        label: "At rest",
+        text: "The database and its backups are encrypted with AES-256 by Corely’s database provider, Supabase. Corely encrypts access and refresh tokens a second time before storing them. The key for that is kept in a separate secret manager, not in the database.",
+      },
+      {
+        label: "Sign-in",
+        text: "You sign in on Google’s or Microsoft’s own page, so Corely never sees your password. Tokens stay on Corely’s servers and are not sent to your browser.",
+      },
+      {
+        label: "Access in Corely",
+        text: "Each request is checked against your workspace and your permissions. A mailbox manager decides who can read a mailbox or send from it, and must approve this again if the connection changes.",
+      },
+      {
+        label: "Records of activity",
+        text: "Corely records in an audit log when a mailbox is connected or disconnected, when access to it changes, and when email is sent from it.",
+      },
+      {
+        label: "Staff access",
+        text: "Only Corely staff who operate the service can access production systems, and the limits on reading your data listed above apply to them.",
+      },
+      {
+        label: "Incidents",
+        text: "If a security incident affects your data, Corely investigates it and informs you and the authorities as the law requires.",
+      },
+    ],
     revokeHeading: "Disconnecting and revoking access",
     revoke: [
       "To disconnect a mailbox, open Email Settings in Corely CRM and choose Disconnect. Corely deletes the stored tokens and stops sending and syncing for that mailbox. Disconnecting does not remove Corely from your Google or Microsoft account, so you can also revoke access there: for Google at ",
@@ -136,10 +175,12 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       },
     ],
     storage:
-      "Corely speichert die Token verschlüsselt (AES-256-GCM) in seiner Datenbank und verwendet sie nur auf seinen Servern, um für dieses Postfach zu senden und bei Microsoft 365 auch zu synchronisieren. Synchronisierte Nachrichten bleiben in Ihrem Workspace. Im CRM können nur Mitglieder, die eine Postfachverwaltung für dieses Postfach freigibt, es lesen oder daraus senden.",
+      "Corely speichert die Token verschlüsselt (AES-256-GCM) in seiner Datenbank und verwendet sie nur auf seinen Servern, um für dieses Postfach zu senden und bei Microsoft 365 auch zu synchronisieren. Synchronisierte Nachrichten und die Einträge zu E-Mails, die aus dem CRM gesendet wurden, bleiben in Ihrem Workspace. Im CRM können nur Mitglieder, die eine Postfachverwaltung für dieses Postfach freigibt, es lesen oder daraus senden.",
     sharing:
-      "Eine synchronisierte Nachricht wird einem CRM-Kontakt, -Deal oder -Lead nur hinzugefügt, wenn ein Mitglied mit Zugriff sie teilt und dies bestätigt. Corely kopiert dann Betreff und Vorschau in die Aktivitätenchronik dieses Datensatzes.",
-    ai: "CRM-KI-Funktionen wie Deal-Einblicke, entworfene Folgenachrichten und Folgevorschläge des Copilot können die Aktivitätenchronik eines Datensatzes verwenden. Nutzt Ihr Workspace sie für einen Datensatz mit einer geteilten E-Mail, sendet Corely Betreff und Vorschau dieser E-Mail an seinen KI-Modellanbieter, um das Ergebnis der Funktion zu erzeugen. Nicht geteilte synchronisierte E-Mails erhalten KI-Funktionen nicht.",
+      "Der Inhalt einer synchronisierten oder gesendeten Nachricht wird einem CRM-Kontakt, -Deal oder -Lead nur hinzugefügt, wenn ein Mitglied mit Zugriff sie teilt und dies bestätigt. Corely kopiert dann Betreff und Vorschau in die Aktivitätenchronik dieses Datensatzes.",
+    ai: "CRM-KI-Funktionen wie Deal-Einblicke, entworfene Folgenachrichten und Folgevorschläge des Copilot können die Aktivitätenchronik eines Datensatzes verwenden. Nutzt Ihr Workspace sie für einen Datensatz mit einer geteilten E-Mail, sendet Corely Betreff und Vorschau dieser E-Mail an seinen KI-Modellanbieter, um das Ergebnis der Funktion zu erzeugen. Nicht geteilte E-Mails erhalten KI-Funktionen nicht.",
+    aiProviders:
+      "Diese Funktionen nutzen KI-Modelle von OpenAI und Anthropic über deren Programmierschnittstellen (APIs) für Unternehmen. Corely erlaubt keinem der beiden Anbieter, Modelle mit diesen Daten zu trainieren. Außerdem protokolliert Corely Copilot-Unterhaltungen bei Langfuse, gehostet in der EU, um Fehler zu finden und zu beheben. Diese Protokolle können Text enthalten, den Copilot aus einer geteilten E-Mail übernommen hat.",
     commitmentsLead:
       "Für Daten, die Corely über ein verbundenes Postfach von Google oder Microsoft erhält, gilt:",
     commitments: [
@@ -147,12 +188,44 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       "Corely verkauft sie nicht.",
       "Corely verwendet sie nicht, um allgemeine Modelle für künstliche Intelligenz oder maschinelles Lernen zu entwickeln, zu verbessern oder zu trainieren.",
       "Mitarbeitende von Corely lesen sie nicht, außer mit Ihrer Einwilligung (zum Beispiel, wenn Sie um Unterstützung zu einer bestimmten Nachricht bitten), wenn es aus Sicherheitsgründen nötig ist, etwa zur Untersuchung von Missbrauch, oder wenn das Gesetz es verlangt.",
-      "Corely gibt sie nur an Dienstleister weiter, die die hier beschriebenen Funktionen betreiben, etwa Hosting und den KI-Modellanbieter, oder wenn das Gesetz es verlangt.",
+      "Corely gibt sie nur an Dienstleister weiter, die die hier beschriebenen Funktionen betreiben, etwa die Anbieter für Hosting, KI und Protokollierung, oder wenn das Gesetz es verlangt.",
     ],
     limitedUse: [
       "Die Nutzung und Übertragung von Informationen, die Corely über Google-APIs erhält, an andere Apps erfolgt gemäß der ",
       { href: googleUserDataPolicyUrl, label: googleLimitedUseStatement.policy },
       ", einschließlich der Anforderungen an die eingeschränkte Nutzung (Limited Use). Maßgeblich ist der englische Wortlaut:",
+    ],
+    securityHeading: "Wie Corely diese Daten schützt",
+    securityLead: "Diese Maßnahmen gelten für Daten aus verbundenen Google- und Microsoft-Konten:",
+    security: [
+      {
+        label: "Bei der Übertragung",
+        text: "Daten werden zwischen Ihrem Browser und Corely sowie zwischen Corely und Google, Microsoft und den Anbietern für KI und Protokollierung mit TLS verschlüsselt. Auch die Verbindung zur Datenbank von Corely ist verschlüsselt, und Corely prüft das Zertifikat des Datenbankservers.",
+      },
+      {
+        label: "Bei der Speicherung",
+        text: "Die Datenbank und ihre Sicherungen werden vom Datenbankanbieter Supabase mit AES-256 verschlüsselt. Zugriffs- und Aktualisierungstoken verschlüsselt Corely vor dem Speichern zusätzlich selbst. Der Schlüssel dafür liegt in einer getrennten Verwaltung für geheime Schlüssel, nicht in der Datenbank.",
+      },
+      {
+        label: "Anmeldung",
+        text: "Sie melden sich auf der eigenen Seite von Google oder Microsoft an. Corely sieht Ihr Passwort daher nie. Token bleiben auf den Servern von Corely und werden nicht an Ihren Browser gesendet.",
+      },
+      {
+        label: "Zugriff in Corely",
+        text: "Jede Anfrage wird anhand Ihres Workspace und Ihrer Berechtigungen geprüft. Eine Postfachverwaltung entscheidet, wer ein Postfach lesen oder daraus senden darf, und muss dies erneut freigeben, wenn sich die Verbindung ändert.",
+      },
+      {
+        label: "Protokollierung",
+        text: "Corely hält in einem Prüfprotokoll fest, wann ein Postfach verbunden oder getrennt wird, wann sich der Zugriff darauf ändert und wann daraus E-Mails gesendet werden.",
+      },
+      {
+        label: "Zugriff durch Mitarbeitende",
+        text: "Nur Mitarbeitende von Corely, die den Dienst betreiben, haben Zugriff auf die Produktivsysteme. Für sie gelten die oben genannten Grenzen beim Lesen Ihrer Daten.",
+      },
+      {
+        label: "Sicherheitsvorfälle",
+        text: "Betrifft ein Sicherheitsvorfall Ihre Daten, untersucht Corely ihn und informiert Sie und die Behörden, wie es das Gesetz verlangt.",
+      },
     ],
     revokeHeading: "Verbindung trennen und Zugriff widerrufen",
     revoke: [
@@ -199,22 +272,57 @@ export const connectedMailboxesCopy: Record<"en" | "de" | "vi", ConnectedMailbox
       },
     ],
     storage:
-      "Corely lưu các mã ở dạng mã hóa (AES-256-GCM) trong cơ sở dữ liệu và chỉ dùng chúng trên máy chủ của Corely để gửi thư và, với Microsoft 365, đồng bộ thư cho hộp thư đó. Thư đã đồng bộ nằm trong workspace của bạn. Trong CRM, chỉ thành viên được người quản lý hộp thư phê duyệt mới có thể đọc hoặc gửi thư từ hộp thư đó.",
+      "Corely lưu các mã ở dạng mã hóa (AES-256-GCM) trong cơ sở dữ liệu và chỉ dùng chúng trên máy chủ của Corely để gửi thư và, với Microsoft 365, đồng bộ thư cho hộp thư đó. Thư đã đồng bộ và bản ghi về các email gửi từ CRM nằm trong workspace của bạn. Trong CRM, chỉ thành viên được người quản lý hộp thư phê duyệt mới có thể đọc hoặc gửi thư từ hộp thư đó.",
     sharing:
-      "Một thư đã đồng bộ chỉ được thêm vào liên hệ, cơ hội bán hàng (deal) hoặc khách hàng tiềm năng (lead) trong CRM khi một thành viên có quyền chọn chia sẻ và xác nhận. Khi đó Corely sao chép tiêu đề và đoạn xem trước vào dòng thời gian hoạt động của bản ghi đó.",
-    ai: "Các tính năng AI của CRM, như phân tích deal, thư theo dõi được soạn sẵn và gợi ý theo dõi của Copilot, có thể dùng dòng thời gian hoạt động của bản ghi. Nếu workspace của bạn dùng các tính năng này trên một bản ghi có email đã chia sẻ, Corely gửi tiêu đề và đoạn xem trước của email đó đến nhà cung cấp mô hình AI mà Corely sử dụng để tạo kết quả của tính năng. Thư đã đồng bộ nhưng chưa chia sẻ không được đưa vào các tính năng AI.",
+      "Nội dung của một thư đã đồng bộ hoặc đã gửi chỉ được thêm vào liên hệ, cơ hội bán hàng (deal) hoặc khách hàng tiềm năng (lead) trong CRM khi một thành viên có quyền chọn chia sẻ và xác nhận. Khi đó Corely sao chép tiêu đề và đoạn xem trước vào dòng thời gian hoạt động của bản ghi đó.",
+    ai: "Các tính năng AI của CRM, như phân tích deal, thư theo dõi được soạn sẵn và gợi ý theo dõi của Copilot, có thể dùng dòng thời gian hoạt động của bản ghi. Nếu workspace của bạn dùng các tính năng này trên một bản ghi có email đã chia sẻ, Corely gửi tiêu đề và đoạn xem trước của email đó đến nhà cung cấp mô hình AI mà Corely sử dụng để tạo kết quả của tính năng. Thư chưa được chia sẻ không được đưa vào các tính năng AI.",
+    aiProviders:
+      "Các tính năng này dùng mô hình AI của OpenAI và Anthropic qua API dành cho doanh nghiệp. Corely không cho phép hai nhà cung cấp này huấn luyện mô hình bằng dữ liệu này. Corely cũng ghi nhật ký các cuộc trò chuyện với Copilot bằng Langfuse, lưu trữ tại EU, để tìm và sửa lỗi. Nhật ký này có thể chứa nội dung mà Copilot lấy từ một email đã chia sẻ.",
     commitmentsLead: "Với dữ liệu Corely nhận từ Google hoặc Microsoft qua hộp thư được kết nối:",
     commitments: [
       "Corely không dùng dữ liệu này cho quảng cáo.",
       "Corely không bán dữ liệu này.",
       "Corely không dùng dữ liệu này để phát triển, cải thiện hoặc huấn luyện các mô hình trí tuệ nhân tạo hay học máy tổng quát.",
       "Nhân viên Corely không đọc dữ liệu này, trừ khi bạn đồng ý (ví dụ khi bạn nhờ hỗ trợ về một thư cụ thể), khi cần cho mục đích bảo mật như điều tra hành vi lạm dụng, hoặc khi pháp luật yêu cầu.",
-      "Corely chỉ chia sẻ dữ liệu này với các nhà cung cấp dịch vụ vận hành những tính năng được mô tả ở đây, như dịch vụ lưu trữ và nhà cung cấp mô hình AI, hoặc khi pháp luật yêu cầu.",
+      "Corely chỉ chia sẻ dữ liệu này với các nhà cung cấp dịch vụ vận hành những tính năng được mô tả ở đây, như nhà cung cấp dịch vụ lưu trữ, AI và ghi nhật ký, hoặc khi pháp luật yêu cầu.",
     ],
     limitedUse: [
       "Việc Corely sử dụng và chuyển thông tin nhận được từ Google API sang bất kỳ ứng dụng nào khác sẽ tuân thủ ",
       { href: googleUserDataPolicyUrl, label: googleLimitedUseStatement.policy },
       ", bao gồm các yêu cầu về Sử dụng giới hạn (Limited Use). Bản tiếng Anh là bản chính thức:",
+    ],
+    securityHeading: "Corely bảo vệ dữ liệu này như thế nào",
+    securityLead:
+      "Các biện pháp sau áp dụng cho dữ liệu từ tài khoản Google và Microsoft được kết nối:",
+    security: [
+      {
+        label: "Khi truyền dữ liệu",
+        text: "Dữ liệu được mã hóa bằng TLS giữa trình duyệt của bạn và Corely, cũng như giữa Corely với Google, Microsoft và các nhà cung cấp AI và ghi nhật ký. Kết nối đến cơ sở dữ liệu của Corely cũng được mã hóa, và Corely kiểm tra chứng chỉ của máy chủ cơ sở dữ liệu.",
+      },
+      {
+        label: "Khi lưu trữ",
+        text: "Cơ sở dữ liệu và các bản sao lưu được nhà cung cấp cơ sở dữ liệu Supabase mã hóa bằng AES-256. Corely mã hóa thêm một lần nữa các mã truy cập và mã làm mới trước khi lưu. Khóa dùng cho việc này được giữ trong một hệ thống quản lý khóa bí mật riêng, không nằm trong cơ sở dữ liệu.",
+      },
+      {
+        label: "Đăng nhập",
+        text: "Bạn đăng nhập trên trang của chính Google hoặc Microsoft, nên Corely không bao giờ thấy mật khẩu của bạn. Các mã truy cập và mã làm mới ở lại trên máy chủ của Corely và không được gửi đến trình duyệt của bạn.",
+      },
+      {
+        label: "Quyền truy cập trong Corely",
+        text: "Mỗi yêu cầu đều được kiểm tra theo workspace và quyền của bạn. Người quản lý hộp thư quyết định ai được đọc hoặc gửi thư từ hộp thư, và phải phê duyệt lại nếu kết nối thay đổi.",
+      },
+      {
+        label: "Nhật ký hoạt động",
+        text: "Corely ghi vào nhật ký kiểm tra khi hộp thư được kết nối hoặc ngắt kết nối, khi quyền truy cập hộp thư thay đổi và khi email được gửi từ hộp thư đó.",
+      },
+      {
+        label: "Quyền truy cập của nhân viên",
+        text: "Chỉ nhân viên Corely vận hành dịch vụ mới có thể truy cập hệ thống đang hoạt động, và các giới hạn về việc đọc dữ liệu nêu trên áp dụng cho họ.",
+      },
+      {
+        label: "Sự cố bảo mật",
+        text: "Nếu một sự cố bảo mật ảnh hưởng đến dữ liệu của bạn, Corely sẽ điều tra và thông báo cho bạn cùng cơ quan chức năng theo quy định của pháp luật.",
+      },
     ],
     revokeHeading: "Ngắt kết nối và thu hồi quyền truy cập",
     revoke: [
