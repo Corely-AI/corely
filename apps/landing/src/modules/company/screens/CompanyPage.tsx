@@ -1,4 +1,5 @@
 import { Seo } from "@/shared/seo/Seo";
+import { pageMetadata } from "@/shared/seo/pages";
 import { Container } from "@/shared/components/Container";
 import { SectionHeading } from "@/shared/components/SectionHeading";
 import { Badge } from "@/shared/ui/badge";
@@ -8,11 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 export function CompanyPage() {
   return (
     <>
-      <Seo
-        title="Corely for companies - roles, approvals, audit"
-        description="Corely gives teams a shared workspace with roles, permissions, connected apps, and approval workflows."
-        canonicalPath="/company"
-      />
+      <Seo {...pageMetadata["/company"]} />
 
       <section className="py-16 md:py-24">
         <Container>

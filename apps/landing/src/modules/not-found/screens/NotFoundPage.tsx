@@ -1,16 +1,12 @@
 import { Seo } from "@/shared/seo/Seo";
+import { pageMetadata } from "@/shared/seo/pages";
 import { Container } from "@/shared/components/Container";
 import { buttonVariants } from "@/shared/ui/button";
 
 export function NotFoundPage() {
   return (
     <>
-      <Seo
-        title="Page not found - Corely"
-        description="The page you are looking for does not exist. Return to Corely home."
-        canonicalPath="/404"
-        noIndex
-      />
+      <Seo {...pageMetadata["/404"]} />
       <section className="py-24">
         <Container>
           <div className="space-y-6 text-center">

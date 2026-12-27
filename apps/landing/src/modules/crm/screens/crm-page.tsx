@@ -2,7 +2,7 @@ import { CalendarDays, ContactRound, ListFilter } from "lucide-react";
 import { Container } from "@/shared/components/Container";
 import { buttonVariants } from "@/shared/ui/button";
 import { Seo } from "@/shared/seo/Seo";
-import { siteConfig } from "@/shared/lib/site";
+import { pageMetadata } from "@/shared/seo/pages";
 
 const requestAccess = "mailto:hello@corely.one?subject=Corely%20CRM";
 const capabilities = [
@@ -71,12 +71,7 @@ function ProductScreenshot({
 export function CrmPage() {
   return (
     <>
-      <Seo
-        title="Corely CRM — Customer context. Clear next steps."
-        description="Meet Corely CRM: connected customer records, flexible deal pipelines, follow-ups and reporting. Explore real product screenshots and request access."
-        canonicalPath="/crm"
-        ogImage={new URL("/crm/pipeline.png", siteConfig.siteUrl).toString()}
-      />
+      <Seo {...pageMetadata["/crm"]} />
 
       <section className="pb-12 pt-12 md:pb-20 md:pt-20" aria-labelledby="crm-title">
         <Container>

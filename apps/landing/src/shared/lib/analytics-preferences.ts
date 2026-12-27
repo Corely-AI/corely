@@ -15,21 +15,29 @@ export function officeAnalyticsNoticeLocale(locale: string | null) {
 }
 
 // The dock shows only while choosing. This button stays in the page footer to change the choice.
-const settings = document.createElement("button");
-settings.type = "button";
-settings.className = "analytics-settings";
-settings.setAttribute("aria-controls", "analytics-choices");
+let settingsButton: HTMLButtonElement | undefined;
+
+function getSettingsButton() {
+  if (!settingsButton) {
+    settingsButton = document.createElement("button");
+    settingsButton.type = "button";
+    settingsButton.className = "analytics-settings";
+    settingsButton.setAttribute("aria-controls", "analytics-choices");
+  }
+  return settingsButton;
+}
 
 /** Client-rendered footers pass their slot once it exists. */
 export function placeAnalyticsSettings(slot: Element | null) {
   if (slot && analyticsAvailable()) {
-    slot.append(settings);
+    slot.append(getSettingsButton());
   }
 }
 
 export function mountAnalyticsPreferences({
   promptBeforeChoice = true,
   container = document.body,
+  settingsSlot = document.querySelector("[data-analytics-settings]"),
 } = {}) {
   if (!analyticsAvailable()) {
     return;
@@ -58,7 +66,8 @@ export function mountAnalyticsPreferences({
     return;
   }
   container.append(dock);
-  placeAnalyticsSettings(document.querySelector("[data-analytics-settings]"));
+  const settings = getSettingsButton();
+  placeAnalyticsSettings(settingsSlot);
   let openedFromFooter = false;
   let translate: Translator = (source) => source;
 

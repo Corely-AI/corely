@@ -73,7 +73,10 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <span>Copyright {new Date().getFullYear()} Corely. All rights reserved.</span>
+          {/* The HTML carries the year of the build. */}
+          <span suppressHydrationWarning>
+            Copyright {new Date().getFullYear()} Corely. All rights reserved.
+          </span>
           <span>Built in Europe with calm defaults.</span>
         </div>
       </div>
