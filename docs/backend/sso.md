@@ -49,6 +49,13 @@ Legacy bearer routes retain their existing contract.
   credentialed CORS, including case-insensitive route variants. Workspace-prefixed SSO aliases are
   rejected before the global workspace middleware can log or rewrite them. Every mutation
   requires exact Origin and bound CSRF. SameSite alone is insufficient.
+- The CLI consent page (`GET /sso/cli/consent`) is the only server-rendered form. It is
+  served with `Referrer-Policy: same-origin`: a form POST from a `no-referrer` document
+  carries `Origin: null`, which the exact-Origin check rejects, and `Origin: null` is never
+  accepted. Its `form-action` lists the sign-in origin and the CLI's own
+  `http://127.0.0.1:<port>` listener, because Chromium applies `form-action` to the redirect
+  that answers the submit. A proxy in front of the API must pass both headers through for
+  this page. Every other SSO response keeps `no-referrer`.
 - Direct ingress requires actual TLS and an exact registered Host. Forwarded
   host/proto are ignored. If a trusted proxy rewrites Host, it must strip client
   copies and set `x-corely-sso-origin` plus `x-corely-sso-proxy-key`; the API checks

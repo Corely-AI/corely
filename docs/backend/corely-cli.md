@@ -29,6 +29,12 @@ The production web middleware forwards `/sso/cli/*` and the central browser
 routes used by the handoff. `/login?request=…` renders the existing SSO screen.
 Ordinary `/login` redirects to `/auth/login`.
 
+When the browser already has a Corely session, sign-in skips the login screen and shows a
+confirmation page with a **Continue to Corely CLI** button. The API serves that page with
+`Referrer-Policy: same-origin` and a `form-action` that names the CLI's loopback listener.
+The middleware passes `same-origin` through from the API and keeps `no-referrer` on every
+other response. See [SSO limits and security controls](sso.md#limits-and-security-controls).
+
 After rolling out both surfaces, use `CORELY_URL=https://app.corely.one`
 for the commands below. Verify browser sign-in, return to the terminal, and an
 authenticated workspace list. In a CLI-only rollout, disable both SSO and CLI

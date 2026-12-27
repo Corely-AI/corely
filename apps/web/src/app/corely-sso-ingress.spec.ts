@@ -101,6 +101,39 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(response?.headers.get("location")).toBe(location);
     expect(response?.headers.getSetCookie()).toEqual([cookie]);
     expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(response?.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("passes the consent page's same-origin referrer policy through and no weaker value", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    // Under no-referrer the browser sends `Origin: null` on the consent form's POST,
+    // which the API rejects.
+    for (const [upstream, expected] of [
+      ["same-origin", "same-origin"],
+      ["no-referrer", "no-referrer"],
+      [null, "no-referrer"],
+      ["unsafe-url", "no-referrer"],
+      ["same-origin, unsafe-url", "no-referrer"],
+    ] as const) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => {
+          const headers = new Headers({ "content-type": "text/html; charset=utf-8" });
+          if (upstream !== null) {
+            headers.set("referrer-policy", upstream);
+          }
+          return new Response("<!doctype html><form method=post></form>", { headers });
+        })
+      );
+      const response = await middleware(
+        new Request(`${origin}/sso/cli/consent?request=example`, {
+          headers: { cookie: "__Host-corely-login=session" },
+        })
+      );
+      expect(response?.status, String(upstream)).toBe(200);
+      expect(response?.headers.get("referrer-policy"), String(upstream)).toBe(expected);
+      expect(response?.headers.get("cache-control")).toBe("no-store");
+    }
   });
 
   it("preserves the CLI bearer credential and an empty logout response", async () => {

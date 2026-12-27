@@ -76,11 +76,15 @@ export class SsoHttpSecurity {
   setCookie(res: Response, name: string, value: string, maxAge: number) {
     res.cookie(name, value, { secure: true, httpOnly: true, sameSite: "lax", path: "/", maxAge });
   }
-  headers(res: Response) {
+  /**
+   * `same-origin` is only for a server-rendered form that posts back to this origin: under
+   * `no-referrer` the browser sends `Origin: null` on that POST and `mutation` rejects it.
+   */
+  headers(res: Response, referrerPolicy: "no-referrer" | "same-origin" = "no-referrer") {
     res.set({
       "Cache-Control": "no-store",
       Pragma: "no-cache",
-      "Referrer-Policy": "no-referrer",
+      "Referrer-Policy": referrerPolicy,
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
     });
