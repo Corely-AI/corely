@@ -1,11 +1,10 @@
+import { pageMetadata } from "@/shared/seo/pages";
 import type { CoachingCopy } from "../coaching-copy";
 
+const { title, description } = pageMetadata["/coaching"];
+
 export const coachingEn: CoachingCopy = {
-  meta: {
-    title: "Corely for coaches — Paid, signed and prepared.",
-    description:
-      "Coaching sessions that are paid, signed and prepared before you meet. Stripe booking, contract signing, preparation and debrief questionnaires, and one record per client.",
-  },
+  meta: { title, description },
   hero: {
     eyebrow: "Corely for coaches",
     titleLine1: "Paid, signed and prepared.",

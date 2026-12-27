@@ -18,8 +18,19 @@ const sitemapPaths = [
   "/crm",
   "/coaching",
   ...Object.values(officeRoutes),
+  "/vi/so-tay",
   "/developers",
 ];
+const reactPaths = [
+  "/crm",
+  "/coaching",
+  "/freelancer",
+  "/company",
+  "/developers",
+  "/privacy",
+  "/terms",
+];
+const noIndexPaths = ["/privacy", "/terms"];
 const staticPages = [
   { path: "/", file: "index.html", locale: "en" },
   ...Object.entries(officeRoutes).map(([locale, path]) => ({
@@ -29,7 +40,15 @@ const staticPages = [
     office: true,
   })),
   { path: "/vi/so-tay", file: "vi/so-tay.html", locale: "vi" },
+  ...reactPaths.map((path) => ({
+    path,
+    file: path.slice(1) + ".html",
+    locale: "en",
+    react: true,
+    noIndex: noIndexPaths.includes(path),
+  })),
 ];
+const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
 const officeAlternates = Object.entries({ ...officeRoutes, "x-default": officeRoutes.en })
   .map(([locale, path]) => [locale, origin + path])
   .sort();
@@ -88,7 +107,7 @@ function checkNoIndexConflict(document, path) {
   }
 }
 
-function checkMetadataAndCanonical(document, path) {
+function checkMetadataAndCanonical(document, { path, noIndex }) {
   assert.equal(document.querySelectorAll("head title").length, 1, `${path} expected one title`);
   assert.ok(document.title.trim(), `${path} title is empty`);
   const descriptions = metaValues(document, "description");
@@ -98,13 +117,46 @@ function checkMetadataAndCanonical(document, path) {
     link.getAttribute("href")
   );
   assert.deepEqual(canonicals, [origin + path], `${path} expected one absolute self-canonical`);
-  checkNoIndexConflict(document, path);
+  if (noIndex) {
+    assert.deepEqual(metaValues(document, "robots"), ["noindex, nofollow"], `${path} robots`);
+  } else {
+    checkNoIndexConflict(document, path);
+  }
 }
 
-function checkStaticPage(html, { path, locale, office }) {
+function propertyValues(document, property) {
+  return [...document.querySelectorAll(`head meta[property="${property}"]`)].map((meta) =>
+    meta.getAttribute("content")
+  );
+}
+
+function checkShareTags(document, path) {
+  for (const [values, prefix] of [
+    [propertyValues, "og"],
+    [metaValues, "twitter"],
+  ]) {
+    assert.deepEqual(values(document, `${prefix}:title`), [document.title], `${path} ${prefix}`);
+    assert.deepEqual(
+      values(document, `${prefix}:description`),
+      metaValues(document, "description"),
+      `${path} ${prefix}:description`
+    );
+    const images = values(document, `${prefix}:image`);
+    assert.equal(images.length, 1, `${path} expected one ${prefix}:image`);
+    assert.ok(images[0].startsWith(origin + "/"), `${path} expected an absolute ${prefix}:image`);
+    readBuild(images[0].slice(origin.length + 1));
+  }
+}
+
+function checkStaticPage(html, page) {
+  const { path, locale, office, react } = page;
   const { document } = new JSDOM(html).window;
   assert.equal(document.documentElement.lang, locale, `${path} HTML language`);
-  checkMetadataAndCanonical(document, path);
+  checkMetadataAndCanonical(document, page);
+  if (react) {
+    checkShareTags(document, path);
+    assert.deepEqual(propertyValues(document, "og:url"), [origin + path], `${path} og:url`);
+  }
 
   const headings = [...document.querySelectorAll("body h1")];
   assert.equal(headings.length, 1, `${path} expected one h1`);
@@ -159,18 +211,38 @@ test("built robots.txt leaves landing pages and assets crawlable and advertises 
 });
 
 for (const page of staticPages) {
-  test(`${page.path} serves indexable HTML before JavaScript`, () => {
+  test(`${page.path} serves complete HTML before JavaScript`, () => {
     checkStaticPage(readBuild(page.file), page);
   });
 }
 
-test("initial React shells have no conflicting robots directives", () => {
-  const crm = new JSDOM(readBuild("crm.html")).window.document;
-  checkMetadataAndCanonical(crm, "/crm");
-  const coaching = new JSDOM(readBuild("coaching.html")).window.document;
-  checkMetadataAndCanonical(coaching, "/coaching");
-  const secondary = new JSDOM(readBuild("secondary-pages.html")).window.document;
-  checkNoIndexConflict(secondary, "/company, /developers, /freelancer shared shell");
+test("the shared blog shell leaves canonical and robots to the loaded post", () => {
+  const { document } = new JSDOM(readBuild("blog.html")).window;
+  assert.equal(document.querySelector('link[rel="canonical"]'), null);
+  assert.deepEqual(metaValues(document, "robots"), []);
+  checkShareTags(document, "/blog");
+});
+
+test("404.html tells visitors and crawlers that the page is missing", () => {
+  const { document } = new JSDOM(readBuild("404.html")).window;
+  assert.deepEqual(metaValues(document, "robots"), ["noindex, nofollow"]);
+  assert.equal(document.querySelector("h1").textContent, "This page does not exist.");
+});
+
+test("Vercel serves each known page from a built file and leaves other paths to 404.html", () => {
+  const files = new Map(vercel.rewrites.map((route) => [route.source, route.destination]));
+  for (const { path, file } of staticPages) {
+    assert.equal(files.get(path), `/${file}`, `${path} rewrite`);
+  }
+  for (const path of ["/blog", "/blog/:slug"]) {
+    assert.equal(files.get(path), "/blog.html", `${path} rewrite`);
+  }
+  for (const [source, destination] of files) {
+    if (destination.startsWith("/") && !destination.includes(":")) {
+      readBuild(destination.slice(1));
+    }
+    assert.doesNotMatch(source, /^\/(\(|:)/, `${source} would answer unknown URLs with a page`);
+  }
 });
 
 test("rejects a duplicate canonical URL", () => {

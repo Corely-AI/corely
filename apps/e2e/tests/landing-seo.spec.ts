@@ -2,14 +2,17 @@ import { expect, test } from "@playwright/test";
 
 const origin = "https://corely.one";
 
-for (const { path, heading, index } of [
+const reactPages = [
   { path: "/crm", heading: /Customer context/, index: true },
+  { path: "/coaching", heading: /Paid, signed and prepared/, index: true },
   { path: "/company", heading: /Company workflows/, index: true },
   { path: "/freelancer", heading: /Freelance finance/, index: true },
   { path: "/developers", heading: /Extend Corely/, index: true },
   { path: "/privacy", heading: "Privacy Policy", index: false },
   { path: "/terms", heading: "Terms of Service", index: false },
-]) {
+];
+
+for (const { path, heading, index } of reactPages) {
   test(`${path} renders its canonical and indexing intent`, async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
@@ -21,7 +24,109 @@ for (const { path, heading, index } of [
       index ? "index, follow" : "noindex, nofollow"
     );
   });
+
+  test(`${path} is complete without JavaScript and hydrates without errors`, async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const plain = await browser.newPage({ baseURL, javaScriptEnabled: false });
+    try {
+      await plain.goto(path);
+      await expect(plain.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+      await expect(plain.locator("h1")).toHaveCount(1);
+      await expect(plain.locator('head link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        origin + path
+      );
+    } finally {
+      await plain.close();
+    }
+
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    // React reports a mismatch between the HTML and the first render as a page error.
+    for (const url of [path, `${path}?lang=de`]) {
+      await page.goto(url);
+      await expect(page.locator("h1")).toHaveCount(1);
+      await page.getByRole("link", { name: "Terms", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Terms of Service");
+    }
+    expect(errors).toEqual([]);
+  });
 }
+
+test("the coaching and privacy pages switch from the English HTML to the requested language", async ({
+  page,
+}) => {
+  await page.goto("/coaching?lang=de");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await expect(page.getByRole("combobox")).toHaveValue("de");
+  await page.goto("/privacy?lang=vi#office-analytics");
+  const notice = page.locator("#office-analytics");
+  await expect(notice.locator("..")).toHaveAttribute("lang", "vi");
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport();
+});
+
+test("a direct link to a section keeps its place when React takes over", async ({ page }) => {
+  await page.goto("/crm#pipelines");
+  await page.getByRole("button", { name: "Toggle menu", includeHidden: true }).waitFor({
+    state: "attached",
+  });
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("#pipeline-title")).toBeInViewport();
+  await page
+    .getByRole("navigation", { name: "Primary navigation" })
+    .getByRole("link", { name: "Company", exact: true })
+    .click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("unknown URLs return a readable 404 page", async ({ request, page }) => {
+  for (const path of [
+    "/this-page-does-not-exist",
+    "/llms.txt",
+    "/.well-known/ard.json",
+    "/BingSiteAuth.xml",
+    "/feed.xml",
+    "/de",
+    "/secondary-pages.html",
+    "/guides/unknown",
+    "/blog/a/b",
+  ]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(404);
+    expect(await response.text(), path).toContain('name="robots" content="noindex, nofollow"');
+  }
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // Paths are case-sensitive on the server, so React must not show a page for them either.
+  for (const path of ["/CRM", "/Blog", "/this-page-does-not-exist"]) {
+    const response = await page.goto(path, { waitUntil: "networkidle" });
+    expect(response?.status(), path).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page does not exist.");
+  }
+  await page.getByRole("link", { name: "Back to home" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(errors).toEqual([]);
+});
+
+test("aliases redirect once to the clean URL and keep the query", async ({ request }) => {
+  for (const [alias, destination] of [
+    ["/index.html?lang=de", "/?lang=de"],
+    ...[...reactPages.map(({ path }) => path), "/blog", "/office"].flatMap((path) => [
+      [`${path}/?a=1`, `${path}?a=1`],
+      [`${path}.html`, path],
+    ]),
+    ["/blog/a-post/", "/blog/a-post"],
+  ]) {
+    const response = await request.get(alias, { maxRedirects: 0 });
+    expect(response.status(), alias).toBe(308);
+    expect(response.headers().location, alias).toBe(destination);
+    expect((await request.get(destination, { maxRedirects: 0 })).status(), destination).toBe(200);
+  }
+});
 
 for (const cms of [
   {
@@ -81,7 +186,8 @@ test("sitemap and robots are HTTP files, and the sitemap excludes unpublished an
   expect(sitemap.headers()["content-type"]).toMatch(/^(?:application|text)\/xml\b/);
   const xml = await sitemap.text();
   expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-  for (const path of ["/privacy", "/terms", "/blog", "/vi/so-tay"]) {
+  expect(xml).toContain(`<loc>${origin}/vi/so-tay</loc>`);
+  for (const path of ["/privacy", "/terms", "/blog"]) {
     expect(xml, path).not.toContain(`<loc>${origin}${path}</loc>`);
   }
 

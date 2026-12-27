@@ -30,6 +30,7 @@ export function SiteHeader() {
         >
           {primaryNav.map((item) => (
             <NavLink
+              caseSensitive
               key={item.href}
               to={item.href}
               className={({ isActive }) =>
@@ -81,6 +82,7 @@ export function SiteHeader() {
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
             {primaryNav.map((item) => (
               <NavLink
+                caseSensitive
                 key={item.href}
                 to={item.href}
                 className={({ isActive }) =>

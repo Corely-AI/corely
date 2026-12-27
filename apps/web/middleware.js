@@ -113,6 +113,11 @@ export default async function middleware(request) {
         headers.set(name, value);
       }
     }
+    // The API may relax the default only to same-origin, which its CLI consent page needs so
+    // the browser keeps the Origin header on the form's own POST. Other values stay no-referrer.
+    if (upstream.headers.get("referrer-policy") === "same-origin") {
+      headers.set("referrer-policy", "same-origin");
+    }
     for (const cookie of upstream.headers.getSetCookie()) {
       headers.append("set-cookie", cookie);
     }

@@ -1,4 +1,5 @@
 import { Seo } from "@/shared/seo/Seo";
+import { pageMetadata } from "@/shared/seo/pages";
 import { Container } from "@/shared/components/Container";
 import { SectionHeading } from "@/shared/components/SectionHeading";
 import { Badge } from "@/shared/ui/badge";
@@ -8,11 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 export function DevelopersPage() {
   return (
     <>
-      <Seo
-        title="Corely for developers - modular ERP architecture"
-        description="Corely is built for developers: modular bounded contexts, contracts-first types, ports and adapters, and reliable event workflows. Extend modules without breaking core workflows."
-        canonicalPath="/developers"
-      />
+      <Seo {...pageMetadata["/developers"]} />
 
       <section className="py-16 md:py-24">
         <Container>

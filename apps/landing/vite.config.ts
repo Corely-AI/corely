@@ -1,5 +1,12 @@
 import { readFileSync } from "node:fs";
-import { defineConfig, type Connect, type Plugin } from "vite";
+import {
+  createServer,
+  defineConfig,
+  type Connect,
+  type Plugin,
+  type ResolvedConfig,
+  type ViteDevServer,
+} from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { createBaseViteConfig } from "@corely/vite-config";
@@ -15,27 +22,79 @@ import {
   renderOfficePage,
 } from "./src/modules/office/render-office-page";
 
+// Every route React Router owns, plus the 404 page. The HTML entry files are placeholders.
+const reactPages = [
+  "404.html",
+  "blog.html",
+  "coaching.html",
+  "company.html",
+  "crm.html",
+  "developers.html",
+  "freelancer.html",
+  "privacy.html",
+  "terms.html",
+];
 const pages = [
   "index.html",
-  "secondary-pages.html",
-  "crm.html",
-  "coaching.html",
+  ...reactPages,
   "vi/so-tay.html",
   ...officeLocales.map((locale) => officeEntries[locale]),
   "guides/from-spreadsheets-to-connected-workflows.html",
   "guides/self-hosting-business-apps-checklist.html",
   "guides/customer-details-to-invoice-draft.html",
 ];
-const guidePages = new Set(pages.filter((page) => page.startsWith("guides/")));
-const staticRoutes = new Map<string, string>([
-  ["/crm", "/crm.html"],
-  ["/coaching", "/coaching.html"],
-  ["/vi/so-tay", "/vi/so-tay.html"],
-  ...officeLocales.map((locale): [string, string] => [
-    officeService.paths[locale],
-    `/${officeEntries[locale]}`,
-  ]),
-]);
+
+/** Renders the React pages to HTML, so they are complete before JavaScript runs. */
+function prerenderReactPages(): Plugin {
+  const routes = new Map(
+    reactPages.map((page) => [path.resolve(__dirname, page), `/${path.basename(page, ".html")}`])
+  );
+  let config: ResolvedConfig;
+  let server: ViteDevServer;
+
+  return {
+    name: "prerender-react-pages",
+    configResolved(resolved) {
+      config = resolved;
+    },
+    configureServer(devServer) {
+      server = devServer;
+    },
+    async buildStart() {
+      if (config.command !== "build") {
+        return;
+      }
+      // A build has no module server of its own. This one only evaluates the server entry.
+      server = await createServer({
+        configFile: false,
+        root: config.root,
+        mode: config.mode,
+        logLevel: "warn",
+        appType: "custom",
+        resolve: { alias: config.resolve.alias },
+        esbuild: { jsx: "automatic" },
+        optimizeDeps: { noDiscovery: true, include: [] },
+        server: { middlewareMode: true, hmr: false, watch: null },
+      });
+    },
+    async buildEnd() {
+      if (config.command === "build") {
+        await server.close();
+      }
+    },
+    transformIndexHtml: {
+      order: "pre",
+      async handler(html, context) {
+        const route = routes.get(path.resolve(context.filename));
+        if (!route) {
+          return html;
+        }
+        const { renderPage } = await server.ssrLoadModule("/src/entry-server.tsx");
+        return renderPage(route);
+      },
+    },
+  };
+}
 
 /** Renders the Corely Office pages from one shared template and copy source. */
 function officePages(preview: boolean): Plugin {
@@ -144,33 +203,88 @@ function landingSections(preview: boolean): Plugin {
   };
 }
 
-function secondaryPagesFallback(): Plugin {
-  function mount({ middlewares }: { middlewares: Connect.Server }) {
-    // Run after Vite resolves the static homepage and guides, before it serves HTML.
-    return () => {
-      middlewares.use((request, _response, next) => {
-        const pathname = request.url?.split("?", 1)[0].replace(/\/$/, "") ?? "";
-        const accept = request.headers.accept ?? "*/*";
-        if (
-          (request.method === "GET" || request.method === "HEAD") &&
-          (accept.includes("text/html") || accept.includes("*/*")) &&
-          pathname.startsWith("/") &&
-          (pathname.startsWith("/blog/") || !path.posix.extname(pathname))
-        ) {
-          const guide = `${pathname.slice(1)}.html`;
-          request.url =
-            staticRoutes.get(pathname) ??
-            (guidePages.has(guide) ? `/${guide}` : "/secondary-pages.html");
+type VercelRoute = { source: string; destination: string; permanent?: boolean };
+
+/** Compiles the `:name` and `:name(a|b)` sources that vercel.json uses for local pages. */
+function compileRoute({ source, destination, permanent }: VercelRoute) {
+  const pattern = source.replace(
+    /:(\w+)(?:\(([^)]+)\))?|\./g,
+    (_, name?: string, choices = "[^/]+") => (name ? `(?<${name}>${choices})` : "\\.")
+  );
+  const matcher = new RegExp(`^${pattern}$`);
+  return {
+    permanent,
+    resolve(pathname: string) {
+      const match = matcher.exec(pathname);
+      return match && destination.replace(/:(\w+)/g, (_, name) => match.groups?.[name] ?? "");
+    },
+  };
+}
+
+/** Serves the local routes, redirects and 404 page of vercel.json in dev and preview. */
+function vercelRoutes(): Plugin {
+  const config: { redirects: VercelRoute[]; rewrites: VercelRoute[] } = JSON.parse(
+    readFileSync(path.resolve(__dirname, "vercel.json"), "utf8")
+  );
+  const redirects = config.redirects.map(compileRoute);
+  const rewrites = config.rewrites
+    .filter(({ destination }) => destination.startsWith("/"))
+    .map(compileRoute);
+
+  function mount(
+    middlewares: Connect.Server,
+    renderNotFound: (url: string) => string | Promise<string>
+  ) {
+    middlewares.use((request, response, next) => {
+      const [, pathname, search] = /^([^?]*)(.*)$/s.exec(request.url ?? "/") ?? [];
+      for (const { permanent, resolve } of redirects) {
+        const location = resolve(pathname);
+        if (location) {
+          response.writeHead(permanent ? 308 : 307, { Location: location + search });
+          return response.end();
         }
-        next();
+      }
+      for (const { resolve } of rewrites) {
+        const file = resolve(pathname);
+        if (file) {
+          request.url = file + search;
+          break;
+        }
+      }
+      next();
+    });
+
+    // Runs after Vite has looked for a file, before it serves HTML.
+    return () => {
+      middlewares.use(async (request, response, next) => {
+        const url = request.url ?? "/";
+        const pathname = url.split("?", 1)[0];
+        if (pages.includes(pathname.slice(1))) {
+          return next();
+        }
+        try {
+          const html = await renderNotFound(url);
+          response.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+          response.end(html);
+        } catch (error) {
+          next(error);
+        }
       });
     };
   }
 
   return {
-    name: "secondary-pages-fallback",
-    configureServer: mount,
-    configurePreviewServer: mount,
+    name: "vercel-routes",
+    configureServer(server) {
+      const template = path.resolve(__dirname, "404.html");
+      return mount(server.middlewares, (url) =>
+        server.transformIndexHtml("/404.html", readFileSync(template, "utf8"), url)
+      );
+    },
+    configurePreviewServer(server) {
+      const outDir = path.resolve(server.config.root, server.config.build.outDir);
+      return mount(server.middlewares, () => readFileSync(path.join(outDir, "404.html"), "utf8"));
+    },
   };
 }
 
@@ -178,7 +292,13 @@ export default defineConfig(({ mode }) => {
   const preview = mode === officePreviewMode;
   const baseConfig = createBaseViteConfig({
     port: 8081,
-    plugins: [react(), landingSections(preview), officePages(preview), secondaryPagesFallback()],
+    plugins: [
+      react(),
+      landingSections(preview),
+      officePages(preview),
+      prerenderReactPages(),
+      vercelRoutes(),
+    ],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
       "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),

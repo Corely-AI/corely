@@ -28,6 +28,8 @@ import { SsoExceptionFilter } from "./sso-exception.filter";
 import { SSO_COOKIES, SsoHttpSecurity } from "./sso-http-security";
 
 const consentSchema = z.object({ request: SsoHandleSchema, csrfToken: SsoHandleSchema }).strict();
+// The only shape SsoService.startCli stores for a CLI transaction.
+const loopbackOrigin = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -67,14 +69,20 @@ export class CliSsoController {
   async showConsent(@Query("request") value: unknown, @Req() req: Request, @Res() res: Response) {
     this.security.origin(req, true);
     const request = parse(SsoHandleSchema, value);
-    const { csrfToken } = await this.sso.cliConsent(
+    const { csrfToken, callbackOrigin } = await this.sso.cliConsent(
       request,
       this.security.cookie(req, SSO_COOKIES.central)
     );
-    this.security.headers(res);
+    if (!loopbackOrigin.test(callbackOrigin)) {
+      throw new BadRequestException("Invalid CLI sign-in request");
+    }
+    // The form below posts to this origin, and acceptConsent requires the exact Origin header.
+    this.security.headers(res, "same-origin");
+    // Chromium also applies form-action to the redirect that answers the submit, so the CLI's
+    // own loopback listener is listed; without it the browser never reaches the CLI.
     res.set(
       "Content-Security-Policy",
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'"
+      `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${callbackOrigin}; base-uri 'none'`
     );
     // Both interpolations use the URL-safe alphabet validated or produced by Identity.
     res.type("html").send(`<!doctype html>

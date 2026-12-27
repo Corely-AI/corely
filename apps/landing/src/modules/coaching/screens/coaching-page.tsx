@@ -24,9 +24,10 @@ import {
   persistFocusedLocale,
 } from "@corely/web-shared/session/focused-locale.ts";
 import { Container } from "@/shared/components/Container";
+import { useHydrated } from "@/shared/lib/use-hydrated";
 import { buttonVariants } from "@/shared/ui/button";
 import { Seo } from "@/shared/seo/Seo";
-import { siteConfig } from "@/shared/lib/site";
+import { pageMetadata } from "@/shared/seo/pages";
 import { coachingEn, loadCoachingCopy, type CoachingCopy } from "../coaching-copy";
 
 const requestAccess = "mailto:hello@corely.one?subject=Corely%20for%20coaches";
@@ -44,6 +45,9 @@ const privacyIcons: LucideIcon[] = [FolderLock, Sparkles];
 const nextIcons: LucideIcon[] = [CalendarCheck, Users, Languages];
 
 function initialLocale(): CorelyLocale {
+  if (typeof window === "undefined") {
+    return "en";
+  }
   const hint = new URLSearchParams(window.location.search).get("lang");
   return normalizeCorelyLocale(hint) ?? loadFocusedLocale();
 }
@@ -54,6 +58,7 @@ function initialLocale(): CorelyLocale {
  * if loading fails, the picker returns to the language still on screen.
  */
 function useCoachingCopy() {
+  const hydrated = useHydrated();
   const [locale, setLocale] = useState<CorelyLocale>(initialLocale);
   const [copy, setCopy] = useState<CoachingCopy>(coachingEn);
   const shownLocale = useRef<CorelyLocale>("en");
@@ -98,7 +103,8 @@ function useCoachingCopy() {
     setLocale(next);
   };
 
-  return { locale, copy, changeLocale };
+  // The prerendered page and its picker are English.
+  return { locale: hydrated ? locale : "en", copy, changeLocale };
 }
 
 function LanguagePicker({
@@ -190,12 +196,7 @@ export function CoachingPage() {
 
   return (
     <>
-      <Seo
-        title={copy.meta.title}
-        description={copy.meta.description}
-        canonicalPath="/coaching"
-        ogImage={new URL("/og-corely.png", siteConfig.siteUrl).toString()}
-      />
+      <Seo {...pageMetadata["/coaching"]} {...copy.meta} />
 
       <section className="pb-12 pt-8 md:pb-20 md:pt-12" aria-labelledby="coaching-title">
         <Container>

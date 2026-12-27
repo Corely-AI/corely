@@ -100,6 +100,12 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI sign-in with isolated P
         .set("Cookie", centralCookie)
         .expect(200);
       expect(page.text).toContain("Continue to Corely CLI");
+      // Under no-referrer a browser would send `Origin: null` on the form POST.
+      expect(page.headers["referrer-policy"]).toBe("same-origin");
+      // Chromium applies form-action to the redirect that answers the form POST.
+      expect(page.headers["content-security-policy"]).toContain(
+        `form-action 'self' http://127.0.0.1:${port};`
+      );
       const csrfToken = /name="csrfToken" value="([^"]+)"/.exec(page.text)?.[1];
       const approve = () =>
         client
@@ -109,6 +115,7 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI sign-in with isolated P
           .type("form")
           .send({ request: id, csrfToken });
       await approve().set("Accept", "application/json").expect(401);
+      await approve().set("Origin", "null").set("Accept", "application/json").expect(401);
       const approved = await approve().set("Origin", origins.login).expect(303);
       const callback = new URL(approved.headers.location);
       expect(callback.origin).toBe(`http://127.0.0.1:${port}`);
