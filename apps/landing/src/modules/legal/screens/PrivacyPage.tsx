@@ -152,7 +152,7 @@ export function PrivacyPage() {
                   </div>
                 ))}
               </dl>
-              {[mail.storage, mail.sharing, mail.ai].map((text) => (
+              {[mail.storage, mail.sharing, mail.ai, mail.aiProviders].map((text) => (
                 <p className={paragraph} key={text}>
                   {text}
                 </p>
@@ -171,6 +171,16 @@ export function PrivacyPage() {
                 </a>
                 {googleLimitedUseStatement.after}
               </p>
+              <h3 className="pt-2 text-lg font-semibold">{mail.securityHeading}</h3>
+              <p className={paragraph}>{mail.securityLead}</p>
+              <dl className="space-y-3">
+                {mail.security.map((item) => (
+                  <div key={item.label}>
+                    <dt className="text-body font-medium text-foreground">{item.label}</dt>
+                    <dd className={paragraph}>{item.text}</dd>
+                  </div>
+                ))}
+              </dl>
               <h3 className="pt-2 text-lg font-semibold">{mail.revokeHeading}</h3>
               <PolicyParagraph text={mail.revoke} />
               <PolicyParagraph text={mail.retention} />
