@@ -19,6 +19,7 @@ import {
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 import { PrismaSupplierInvoiceRequestRepository } from "../infrastructure/adapters/prisma-supplier-invoice-request.repository";
+import { PrismaPurchaseOrderRepository } from "../infrastructure/adapters/prisma-purchase-order-repository.adapter";
 import { PrismaSupplierQueryAdapter } from "../infrastructure/adapters/prisma-supplier-query.adapter";
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 
@@ -412,6 +413,63 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         event.correlationId
       );
     }
+  });
+
+  it("sends a zero-total order and accepts the supplier's own priced invoice item", async () => {
+    const orders = new PrismaPurchaseOrderRepository(prisma);
+    const record = await createOrder("DRAFT", "EUR", 0, 1);
+    const order = await orders.findById(tenantId, record.id);
+    order!.replaceLineItems(
+      order!.lineItems.map((line) => ({ ...line, description: "", unitPriceUnset: true })),
+      now
+    );
+    expect(order!.totals.totalCents).toBe(0);
+    order!.approve(record.poNumber!, now, now);
+    await orders.save(tenantId, order!);
+    await requests.request(buyer, record.id, {
+      recipient: supplierEmail,
+      subject: "Enter your own invoice items",
+      message: "Add the items and prices for your invoice.",
+    });
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail });
+    await handler.composedHandler().handle(await eventFor(record.id));
+    const token = latestToken();
+    expect(await requests.review(token)).toMatchObject({
+      submitted: false,
+      currency: "EUR",
+      lineItems: [{ description: "", unitCostCents: 0, unitPriceUnset: true }],
+    });
+
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    await expect(
+      requests.submit(
+        SubmitSupplierInvoiceSchema.parse({
+          ...invoice(token, "TEST-ZERO-ORDER"),
+          details: {
+            legalName: "Example Supplier",
+            billingAddress: "1 Test Street",
+            billingEmail: supplierEmail,
+            payment: { method: "OTHER", instructions: "Test only" },
+          },
+          lineItems: [
+            { description: "Supplier-entered service", quantity: 2, unitCostCents: 1250 },
+          ],
+        }),
+        {
+          filename: "zero-order-test.pdf",
+          contentType: "application/pdf",
+          bytes: Buffer.from(await pdf.save()),
+        }
+      )
+    ).resolves.toEqual({ submitted: true });
+
+    const { request } = await requests.status(buyer, record.id);
+    const bill = await bills.findById(tenantId, request!.vendorBillId!, workspaceId);
+    expect(bill).toMatchObject({
+      lineItems: [{ description: "Supplier-entered service", quantity: 2, unitCostCents: 1250 }],
+      totals: { totalCents: 2500 },
+    });
   });
 
   it("queues one email and turns concurrent submissions into one workspace-scoped draft", async () => {
