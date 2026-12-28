@@ -7,6 +7,7 @@ const exportLabel: Record<string, string> = {
   de: "Als PDF exportieren",
   vi: "Xuất PDF",
 };
+const printOptions = { format: "A4", displayHeaderFooter: true } as const;
 
 test("exports the saved vendor bill without the Backoffice controls or unsaved edits", async ({
   page,
@@ -151,7 +152,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).not.toContainText("IBAN");
   await expect(printable).toContainText(wholeDong ? /150[.\s]000/ : /35[.,]00/);
 
-  await page.pdf({ path: info.outputPath("vendor-bill.pdf"), format: "A4" });
+  await page.pdf({ path: info.outputPath("vendor-bill.pdf"), ...printOptions });
   if (locale === "en") {
     bill.status = "VOID";
     bill.totals.taxCents = 500;
@@ -167,7 +168,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     await expect(printable).not.toContainText("00001234");
     await expect(printable).not.toContainText("Example Bank");
     await expect(printable).toContainText(bill.billNumber!);
-    await page.pdf({ path: info.outputPath("void-vendor-bill.pdf"), format: "A4" });
+    await page.pdf({ path: info.outputPath("void-vendor-bill.pdf"), ...printOptions });
 
     bill.status = "DRAFT";
     bill.lineItems = Array.from({ length: 42 }, (_, index) => ({
@@ -189,6 +190,6 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     await expect(printable.getByRole("cell", { name: "Recycled paper 42" })).toBeVisible({
       timeout: 25_000,
     });
-    await page.pdf({ path: info.outputPath("multipage-vendor-bill.pdf"), format: "A4" });
+    await page.pdf({ path: info.outputPath("multipage-vendor-bill.pdf"), ...printOptions });
   }
 });
