@@ -241,6 +241,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
     expect(sendEmail.mock.lastCall?.[0]).toMatchObject({
       subject,
+      fromName: "Example Buyer via Corely",
       text: expect.stringContaining("Please submit the development invoice."),
     });
     const token = latestToken();
@@ -360,6 +361,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     await receipt.handle({ ...receiptEvent, tenantId, payload });
     expect(sendEmail).toHaveBeenLastCalledWith({
       tenantId,
+      fromName: "Example Buyer via Corely",
       to: [supplierEmail],
       subject: "Invoice submission received",
       idempotencyKey: `supplier-invoice-receipt-${bill!.id}`,

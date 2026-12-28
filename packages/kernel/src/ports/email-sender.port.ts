@@ -7,6 +7,7 @@ export type EmailAttachment = {
 
 export type SendEmailRequest = {
   tenantId: string;
+  fromName?: string;
   to: string[];
   cc?: string[] | undefined;
   bcc?: string[] | undefined;

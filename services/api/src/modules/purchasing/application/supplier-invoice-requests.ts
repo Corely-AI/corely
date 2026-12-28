@@ -81,6 +81,8 @@ const ORDER_STATUSES = new Set<PurchaseOrderStatus>([
 ]);
 const emailSchema = z.string().email();
 const requestIdSchema = z.string().uuid();
+const senderName = (buyerName?: string) =>
+  buyerName?.trim() ? `${buyerName.trim()} via Corely` : "Corely";
 
 export class SupplierInvoiceRequests {
   private readonly logger = new Logger(SupplierInvoiceRequests.name);
@@ -220,7 +222,7 @@ export class SupplierInvoiceRequests {
   ): Promise<SupplierInvoiceSubmission> {
     const { token, ...invoice } = input;
     const initialRequest = await this.authenticatedRequest(token);
-    await this.activeOrder(initialRequest);
+    const { buyerName } = await this.activeOrder(initialRequest);
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify([
@@ -325,6 +327,7 @@ export class SupplierInvoiceRequests {
             dispatch: "outbox-only",
             payload: {
               requestId: request.id,
+              fromName: senderName(buyerName),
               ...renderSupplierInvoiceReceipt(input, order, document?.filename),
             },
           },
@@ -417,6 +420,7 @@ export class SupplierInvoiceRequests {
       link.hash = this.tokenFor(request);
       await sender.sendEmail({
         tenantId,
+        fromName: senderName(buyerName),
         to: [request.recipient],
         idempotencyKey: request.deliveryId,
         subject: request.emailSubject ?? "Invoice requested",
@@ -440,7 +444,17 @@ export class SupplierInvoiceRequests {
 
   async deliverReceipt(
     tenantId: string,
-    { requestId, ...body }: { requestId: string; text: string; html: string },
+    {
+      requestId,
+      fromName,
+      text,
+      html,
+    }: {
+      requestId: string;
+      fromName?: string;
+      text: string;
+      html: string;
+    },
     sender: EmailSenderPort
   ): Promise<void> {
     const request = await this.deps.requests.findById(requestId);
@@ -449,10 +463,12 @@ export class SupplierInvoiceRequests {
     }
     try {
       await sender.sendEmail({
-        ...body,
         tenantId,
+        fromName: fromName || "Corely",
         to: [request.recipient],
         subject: "Invoice submission received",
+        text,
+        html,
         idempotencyKey: `supplier-invoice-receipt-${requestId}`,
       });
     } catch {

@@ -13,6 +13,7 @@ import type { EventHandler, OutboxEvent } from "./event-handler.interface";
 const payloadSchema = z.object({ requestId: z.string().uuid(), deliveryId: z.string().uuid() });
 const receiptPayloadSchema = z.object({
   requestId: z.string().uuid(),
+  fromName: z.string().min(1).optional(),
   text: z.string().min(1),
   html: z.string().min(1),
 });
@@ -58,8 +59,12 @@ export class SupplierInvoiceRequestedHandler implements EventHandler {
         if (!tenantId) {
           throw new Error("Missing tenant for supplier invoice receipt");
         }
-        const { requestId, text, html } = receiptPayloadSchema.parse(payload);
-        await this.requests.deliverReceipt(tenantId, { requestId, text, html }, this.email);
+        const { requestId, fromName, text, html } = receiptPayloadSchema.parse(payload);
+        await this.requests.deliverReceipt(
+          tenantId,
+          { requestId, fromName, text, html },
+          this.email
+        );
       },
     };
   }

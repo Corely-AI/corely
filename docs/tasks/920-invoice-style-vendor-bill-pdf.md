@@ -13,6 +13,9 @@
   contains an HTML table and a plain-text summary. The existing background sender delivers it to
   the original invitation recipient. It uses a stable email idempotency key and masks account
   identifiers. The submitted original stays linked to the bill.
+- Requests and receipts set the display name to the buyer workspace's legal or display name
+  followed by **via Corely**. Receipts already queued without a name use **Corely**. Resend uses
+  the configured mailbox for both messages.
 - No new schema migration is required.
 
 ## Verification
@@ -30,3 +33,6 @@
   [voided](920-assets/void-vendor-bill-preview.png) A4 exports use synthetic data.
 - Checked that the 42-line export kept all lines, repeated the table heading, and kept the bank
   details with the payment instructions.
+- Four Resend transport tests checked the serialized From field with synthetic addresses. The
+  supplier invoice integration tests also checked the display name on invitations and receipts.
+  No live email was sent during validation.
