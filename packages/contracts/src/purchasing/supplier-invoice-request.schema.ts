@@ -72,6 +72,8 @@ export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
     buyerName: z.string(),
     orderReference: z.string(),
     currency: z.string(),
+    billingAddress: z.string().min(1).max(500).optional(),
+    vatId: z.string().min(1).max(60).optional(),
     billingEmail: z.string().email().optional(),
     supplierName: z.string().optional(),
     lineItems: z.array(SuggestedOrderLineSchema),

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Input, Label, Textarea } from "@corely/ui";
+import { Input, Label } from "@corely/ui";
 import type { SupplierInvoiceDetails } from "@corely/contracts";
 
 type PaymentMethod = SupplierInvoiceDetails["payment"]["method"];
@@ -38,10 +38,14 @@ function Field({
 
 export function SupplierBillingFields({
   supplierName,
+  billingAddress,
   billingEmail,
+  vatId,
 }: {
   supplierName?: string;
+  billingAddress?: string;
   billingEmail?: string;
+  vatId?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -54,12 +58,13 @@ export function SupplierBillingFields({
         defaultValue={supplierName}
         required
       />
-      <div className="space-y-1">
-        <Label htmlFor="billingAddress">
-          {t("purchasing.supplierInvoice.details.billingAddress")}
-        </Label>
-        <Textarea id="billingAddress" name="billingAddress" maxLength={500} required />
-      </div>
+      <Field
+        name="billingAddress"
+        label={t("purchasing.supplierInvoice.details.billingAddress")}
+        maxLength={500}
+        defaultValue={billingAddress}
+        required
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           name="billingEmail"
@@ -69,7 +74,12 @@ export function SupplierBillingFields({
           defaultValue={billingEmail}
           required
         />
-        <Field name="vatId" label={t("purchasing.supplierInvoice.details.vatId")} maxLength={60} />
+        <Field
+          name="vatId"
+          label={t("purchasing.supplierInvoice.details.vatId")}
+          maxLength={60}
+          defaultValue={vatId}
+        />
       </div>
     </section>
   );

@@ -60,7 +60,19 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         id: supplierPartyId,
         tenantId,
         displayName: "Example Supplier",
+        vatId: "DE123456789",
         roles: { create: { tenantId, role: "SUPPLIER" } },
+        addresses: {
+          create: {
+            tenantId,
+            type: "BILLING",
+            line1: "12 Example Street",
+            line2: "Building B\nFloor 2",
+            postalCode: "10115",
+            city: "Berlin",
+            country: "DE",
+          },
+        },
         contactPoints: {
           create: { tenantId, type: "EMAIL", value: supplierEmail, isPrimary: true },
         },
@@ -231,7 +243,12 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       text: expect.stringContaining("Please submit the development invoice."),
     });
     const token = latestToken();
-    expect(await requests.review(token)).toMatchObject({ billingEmail: supplierEmail });
+    expect(await requests.review(token)).toMatchObject({
+      supplierName: "Example Supplier",
+      billingEmail: supplierEmail,
+      billingAddress: "12 Example Street, Building B Floor 2, 10115 Berlin, DE",
+      vatId: "DE123456789",
+    });
     const oldDraft = await prisma.vendorBill.create({
       data: {
         tenantId,
@@ -383,6 +400,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       buyerName: "Example Buyer",
       supplierName: "Example Supplier",
       billingEmail: supplierEmail,
+      billingAddress: "12 Example Street, Building B Floor 2, 10115 Berlin, DE",
+      vatId: "DE123456789",
       orderReference: order.poNumber,
       currency: "EUR",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
