@@ -167,6 +167,11 @@ export function SupplierPaymentFields() {
               required
             />
             <Field
+              name="bankName"
+              label={t("purchasing.supplierInvoice.details.bankNameInput")}
+              maxLength={160}
+            />
+            <Field
               name="accountHolder"
               label={t("purchasing.supplierInvoice.details.accountHolder")}
               maxLength={160}

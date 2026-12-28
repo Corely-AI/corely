@@ -44,6 +44,7 @@ export function SubmittedSupplierInvoice({
     ...(payment.method === "OTHER"
       ? [[label("instructions"), payment.instructions]]
       : [
+          [label("bankName"), invoice.bankName],
           [label("bankCountry"), payment.bankCountry],
           [label("accountHolder"), payment.accountHolder],
           ...(payment.method === "IBAN"
@@ -66,18 +67,27 @@ export function SubmittedSupplierInvoice({
         </div>
       ));
   const listClass = print ? "vendor-bill-print__details" : "grid gap-3 sm:grid-cols-2";
+  const PaymentHeading = print ? "h2" : "h3";
+
+  if (print && !amountsDiffer && !showPayment) {
+    return null;
+  }
 
   return (
-    <section className="space-y-3">
-      <h2 className="font-semibold">{label("submittedTitle")}</h2>
-      <dl className={listClass}>{renderFields(fields)}</dl>
+    <section className={print ? "vendor-bill-print__submission" : "space-y-3"}>
+      {!print && (
+        <>
+          <h2 className="font-semibold">{label("submittedTitle")}</h2>
+          <dl className={listClass}>{renderFields(fields)}</dl>
+        </>
+      )}
       {amountsDiffer && <p className="text-sm font-medium">{label("amountMismatch")}</p>}
       {showPayment && (
-        <>
-          <h3 className="font-medium">{label("paymentTitle")}</h3>
+        <div className={print ? "vendor-bill-print__payment" : "space-y-3"}>
+          <PaymentHeading className="font-medium">{label("paymentTitle")}</PaymentHeading>
           <p className="text-sm">{label("verifyPayment")}</p>
           <dl className={listClass}>{renderFields(paymentFields)}</dl>
-        </>
+        </div>
       )}
     </section>
   );

@@ -27,7 +27,7 @@ const newLine = (line?: OrderLine): InvoiceLine => ({
   id: crypto.randomUUID(),
   description: line?.description ?? "",
   quantity: String(line?.quantity ?? 1),
-  unitPrice: line ? ((line.unitCostCents ?? 0) / 100).toFixed(2) : "",
+  unitPrice: !line || line.unitPriceUnset ? "" : (line.unitCostCents / 100).toFixed(2),
 });
 
 const post = (action: "review" | "submit", body: unknown, signal?: AbortSignal) =>
@@ -194,6 +194,7 @@ function InvoiceForm({
       billDate: form.get("billDate"),
       dueDate: form.get("dueDate"),
       notes: form.get("notes"),
+      bankName: method === "IBAN" || method === "LOCAL" ? value("bankName") : undefined,
       details: {
         legalName: value("legalName"),
         billingAddress: value("billingAddress"),

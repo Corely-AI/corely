@@ -5064,11 +5064,13 @@
         "paymentMethod": "Payment method",
         "methods": {
           "IBAN": "Bank transfer with IBAN",
-          "LOCAL": "Bank transfer with a local account",
+          "LOCAL": "Bank transfer",
           "OTHER": "Other payment method"
         },
         "instructions": "Payment instructions",
         "bankCountry": "Bank country",
+        "bankName": "Bank name",
+        "bankNameInput": "Bank name (optional)",
         "accountHolder": "Account holder",
         "iban": "IBAN",
         "accountNumber": "Account number",

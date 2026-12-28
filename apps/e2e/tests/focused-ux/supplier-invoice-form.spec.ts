@@ -116,7 +116,11 @@ test("submits a supplier invoice from an order with a blank line description", a
           : { billingAddress: "12 Example Street, 10115 Berlin, DE", vatId: "DE123456789" }),
         supplierName: "Example Supplier",
         billingEmail: "invitation@example.invalid",
-        lineItems: [{ description: "", quantity: 2, unitCostCents: 5000 }],
+        lineItems: [
+          { description: "", quantity: 2, unitCostCents: 5000 },
+          { description: "Support", quantity: 1, unitCostCents: 0, unitPriceUnset: true },
+          { description: "Included setup", quantity: 1, unitCostCents: 0 },
+        ],
       },
     })
   );
@@ -126,10 +130,12 @@ test("submits a supplier invoice from an order with a blank line description", a
     expect(body).toContain('"billingAddress":"24 Updated Street, 10115 Berlin, DE"');
     expect(body).not.toContain('"vatId"');
     expect(body).toContain('"method":"LOCAL"');
+    expect(body).toContain('"bankName":"Example Bank"');
     expect(body).toContain('"accountNumber":"00001234"');
     expect(body).toContain('"description":"Software development"');
     expect(body).toContain('"quantity":2');
     expect(body).toContain('"unitCostCents":5000');
+    expect(body).toContain('{"description":"Support","quantity":1,"unitCostCents":2750}');
     expect(body).toContain('filename="development.pdf"');
     if (reviewSwitch) {
       await deferred.promise;
@@ -148,11 +154,19 @@ test("submits a supplier invoice from an order with a blank line description", a
   await expect(vatId).toHaveValue("DE123456789");
   await page.screenshot({ path: info.outputPath("billing-prefill.png"), animations: "disabled" });
   await expect(email).toHaveValue("invitation@example.invalid", { timeout: 25_000 });
-  const description = page.getByLabel("Description", { exact: true });
+  const firstItem = page.getByRole("group", { name: "Item 1" });
+  const secondItem = page.getByRole("group", { name: "Item 2" });
+  const description = firstItem.getByLabel("Description", { exact: true });
   await expect(description).toHaveValue("");
   await expect(description).toHaveAttribute("required", "");
-  await expect(page.getByLabel("Quantity", { exact: true })).toHaveValue("2");
-  await expect(page.getByLabel("Unit price (EUR)", { exact: true })).toHaveValue("50.00");
+  await expect(firstItem.getByLabel("Quantity", { exact: true })).toHaveValue("2");
+  await expect(firstItem.getByLabel("Unit price (EUR)", { exact: true })).toHaveValue("50.00");
+  const supplierPrice = secondItem.getByLabel("Unit price (EUR)", { exact: true });
+  await expect(supplierPrice).toHaveValue("");
+  await expect(
+    page.getByRole("group", { name: "Item 3" }).getByLabel("Unit price (EUR)", { exact: true })
+  ).toHaveValue("0.00");
+  await supplierPrice.fill("27.50");
   await page.screenshot({
     path: info.outputPath("blank-order-line.png"),
     fullPage: true,
@@ -171,8 +185,12 @@ test("submits a supplier invoice from an order with a blank line description", a
     buffer: Buffer.from("Synthetic browser transport fixture"),
   });
   await expect(page.getByLabel("IBAN", { exact: true })).toBeVisible();
+  const bankName = page.getByLabel("Bank name (optional)");
+  await expect(bankName).toBeVisible();
   await page.getByLabel("Payment method").selectOption("LOCAL");
+  await expect(page.getByRole("option", { name: "Bank transfer", exact: true })).toBeAttached();
   await expect(page.getByLabel("IBAN", { exact: true })).toHaveCount(0);
+  await bankName.fill("Example Bank");
   await page.getByLabel("Bank country").fill("United States");
   await page.getByLabel("Account holder").fill("Example Supplier");
   await page.getByLabel("Account number").fill("00001234");

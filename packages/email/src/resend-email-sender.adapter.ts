@@ -11,6 +11,8 @@ export type ResendConfig = {
   replyTo?: string;
 };
 
+const displayNameControlCharacters = new RegExp("[\\p{Cc}\\p{Cf}]+", "gu");
+
 export class ResendEmailSenderAdapter implements EmailSenderPort {
   private readonly resend: Resend;
   private readonly fromAddress: string;
@@ -27,7 +29,7 @@ export class ResendEmailSenderAdapter implements EmailSenderPort {
 
   async sendEmail(request: SendEmailRequest): Promise<SendEmailResponse> {
     const emailOptions: any = {
-      from: this.fromAddress,
+      from: this.formatFrom(request.fromName),
       to: request.to,
       subject: request.subject,
       html: request.html,
@@ -73,5 +75,16 @@ export class ResendEmailSenderAdapter implements EmailSenderPort {
     }
 
     return { provider: "resend", providerMessageId: data.id };
+  }
+
+  private formatFrom(name?: string): string {
+    const displayName = name?.replace(displayNameControlCharacters, " ").trim();
+    if (!displayName) {
+      return this.fromAddress;
+    }
+
+    const mailbox = (this.fromAddress.match(/<([^<>]+)>\s*$/)?.[1] ?? this.fromAddress).trim();
+    const quotedName = displayName.replace(/["\\]/g, "\\$&");
+    return `"${quotedName}" <${mailbox}>`;
   }
 }

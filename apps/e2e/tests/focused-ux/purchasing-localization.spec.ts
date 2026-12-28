@@ -124,6 +124,7 @@ for (const locale of ["en", "de", "vi", "fr"] as const) {
       await page.getByRole("button", { name: expected.newOrder }).click();
       await expect(page.getByRole("heading", { name: expected.newOrder })).toBeVisible();
       await expect(page.getByRole("button", { name: expected.draft })).toBeVisible();
+      await expect(page.locator("#purchase-order-unit-cost-0")).toHaveValue("");
       await expect(page.locator("main")).not.toContainText(/purchasing\.[a-z]+\./i);
       await page.screenshot({
         path: info.outputPath("purchase-order-create.png"),

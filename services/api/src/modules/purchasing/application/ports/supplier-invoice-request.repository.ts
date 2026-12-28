@@ -25,7 +25,12 @@ export type SupplierInvoiceOrder = {
   status: PurchaseOrderStatus;
   supplierPartyId: string;
   currency: string;
-  lineItems: { description: string; quantity: number; unitCostCents: number }[];
+  lineItems: {
+    description: string;
+    quantity: number;
+    unitCostCents: number;
+    unitPriceUnset?: boolean;
+  }[];
 };
 
 export abstract class SupplierInvoiceRequestRepository {
