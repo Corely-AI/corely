@@ -205,8 +205,14 @@ export const ListTenantsInputSchema = ListQuerySchema.extend({
 });
 export type ListTenantsInput = z.infer<typeof ListTenantsInputSchema>;
 
+export const TenantListItemSchema = TenantDtoSchema.extend({
+  signupEmail: z.string().email().nullable().optional(),
+  workspaceNames: z.array(z.string()).optional(),
+});
+export type TenantListItem = z.infer<typeof TenantListItemSchema>;
+
 export const ListTenantsOutputSchema = z.object({
-  tenants: z.array(TenantDtoSchema),
+  tenants: z.array(TenantListItemSchema),
   pageInfo: PageInfoSchema.optional(),
 });
 export type ListTenantsOutput = z.infer<typeof ListTenantsOutputSchema>;

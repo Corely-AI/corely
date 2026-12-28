@@ -1,6 +1,6 @@
 import type { TransactionContext } from "@corely/kernel";
 import { Injectable, Inject } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Tenant } from "../../domain/entities/tenant.entity";
 import {
@@ -65,9 +65,19 @@ export class PrismaTenantRepository implements TenantRepositoryPort {
     const where: Prisma.TenantWhereInput = {};
 
     if (query.q) {
+      const signupMatches = await this.findSignupEmails(Prisma.sql`
+        strpos(lower(account.email), lower(${query.q})) > 0
+      `);
+      const matchedTenantIds = [
+        ...new Set([
+          ...signupMatches.map(({ tenantId }) => tenantId),
+          ...(query.workspaceMatchTenantIds ?? []),
+        ]),
+      ];
       where.OR = [
         { name: { contains: query.q, mode: "insensitive" } },
         { slug: { contains: query.q, mode: "insensitive" } },
+        { id: { in: matchedTenantIds } },
       ];
     }
 
@@ -89,17 +99,44 @@ export class PrismaTenantRepository implements TenantRepositoryPort {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.tenant.findMany({
         where,
-        orderBy,
+        orderBy: [orderBy, { id: "asc" }],
         skip,
         take,
       }),
       this.prisma.tenant.count({ where }),
     ]);
 
+    const signupRows = rows.length
+      ? await this.findSignupEmails(
+          Prisma.sql`origin."tenantId" IN (${Prisma.join(rows.map(({ id }) => id))})`
+        )
+      : [];
+
     return {
       items: rows.map((row) => Tenant.restore(row)),
+      signupEmails: new Map(signupRows.map(({ tenantId, email }) => [tenantId, email])),
       total,
     };
+  }
+
+  private findSignupEmails(filter: Prisma.Sql) {
+    // The signup transaction records the originating account. Conflicting audit actors
+    // or a missing original account leave the email unverified.
+    return this.prisma.$queryRaw<Array<{ tenantId: string; email: string }>>(Prisma.sql`
+      SELECT origin."tenantId", account.email
+      FROM (
+        SELECT "tenantId", min("actorUserId") AS "userId"
+        FROM "workflow"."AuditLog"
+        WHERE action = 'identity.sign_up'
+          AND entity = 'User'
+          AND "actorUserId" = "entityId"
+          AND "tenantId" IS NOT NULL
+        GROUP BY "tenantId"
+        HAVING count(DISTINCT "actorUserId") = 1
+      ) AS origin
+      JOIN "identity"."User" AS account ON account.id = origin."userId"
+      WHERE ${filter}
+    `);
   }
 
   async slugExists(slug: string): Promise<boolean> {

@@ -7556,6 +7556,11 @@
       "no-users-found": "Không tìm thấy người dùng nào."
     },
     "platform-tenant-management-tenantslistpage": {
+      "platform-tenant-name": "Đơn vị trên nền tảng",
+      "signup-email": "Email đăng ký",
+      "workspace-names": "Không gian làm việc:",
+      "no-signup-email": "Không có",
+      "tenant-search-placeholder": "Tìm theo đơn vị, slug, không gian làm việc hoặc email đăng ký",
       "failed-to-load-tenants": "Không thể tải đối tượng thuê. Vui lòng thử lại.",
       "plan": "kế hoạch",
       "active": "hoạt động",

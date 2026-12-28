@@ -56,7 +56,7 @@ describe("Platform tenants API (E2E)", () => {
     expect(res.status).toBe(403);
   });
 
-  it("creates a tenant for super admin", async () => {
+  it("only lets the host find an audited signup by its account or workspace name", async () => {
     const password = "SuperAdminPass123!";
     const passwordHash = await bcrypt.hash(password, 10);
 
@@ -75,6 +75,15 @@ describe("Platform tenants API (E2E)", () => {
         tenantId: null,
         roleId: role.id,
         permissionKey: PLATFORM_PERMISSION_KEYS.tenants.write,
+        effect: "ALLOW",
+      },
+    });
+
+    await prisma.rolePermissionGrant.create({
+      data: {
+        tenantId: null,
+        roleId: role.id,
+        permissionKey: PLATFORM_PERMISSION_KEYS.tenants.read,
         effect: "ALLOW",
       },
     });
@@ -106,5 +115,60 @@ describe("Platform tenants API (E2E)", () => {
     expect(res.status).toBe(201);
     expect(res.body.tenant?.name).toBe("New Tenant");
     expect(res.body.tenant?.slug).toBe("new-tenant");
+    const hostCreatedId = res.body.tenant.id as string;
+    await prisma.membership.create({
+      data: {
+        tenantId: hostCreatedId,
+        userId: user.id,
+        roleId: (
+          await prisma.role.findFirstOrThrow({
+            where: { tenantId: hostCreatedId, systemKey: "OWNER" },
+          })
+        ).id,
+      },
+    });
+
+    const signup = await request(server).post("/auth/signup").send({
+      email: "origin@example.test",
+      password: "Password123!",
+      userName: "Signup Owner",
+      tenantName: "Platform Company",
+    });
+    expect(signup.status).toBe(201);
+    const signupId = signup.body.tenantId as string;
+    const legalEntity = await prisma.legalEntity.create({
+      data: {
+        tenantId: signupId,
+        kind: "COMPANY",
+        legalName: "Platform Company",
+        countryCode: "DE",
+        currency: "EUR",
+      },
+    });
+    await prisma.workspace.create({
+      data: { tenantId: signupId, legalEntityId: legalEntity.id, name: "Customer Workspace" },
+    });
+
+    const list = (q: string, accessToken = token) =>
+      request(server)
+        .get("/platform/tenants")
+        .set("Authorization", `Bearer ${accessToken}`)
+        .query({ q });
+
+    for (const q of ["Customer Workspace", "ORIGIN@EXAMPLE.TEST"]) {
+      const found = await list(q).expect(200);
+      expect(found.body.tenants).toMatchObject([
+        {
+          id: signupId,
+          signupEmail: "origin@example.test",
+          workspaceNames: ["Customer Workspace"],
+        },
+      ]);
+    }
+    const hostCreated = await list("new-tenant").expect(200);
+    expect(hostCreated.body.tenants).toMatchObject([{ id: hostCreatedId, signupEmail: null }]);
+    const memberEmail = await list("superadmin@example.com").expect(200);
+    expect(memberEmail.body.tenants).toEqual([]);
+    await list("origin@example.test", signup.body.accessToken as string).expect(403);
   });
 });
