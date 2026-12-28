@@ -150,7 +150,7 @@ export default function VendorBillsPage() {
                   {t("purchasing.fields.dueDate")}
                 </th>
                 <th className="text-right text-sm font-medium text-muted-foreground px-4 py-3">
-                  {t("common.total")}
+                  {t("purchasing.vendorBills.amounts.total")}
                 </th>
                 {payable && (
                   <th className="text-right text-sm font-medium text-muted-foreground px-4 py-3">

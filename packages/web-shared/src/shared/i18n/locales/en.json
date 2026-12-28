@@ -5090,7 +5090,21 @@
       }
     },
     "purchaseOrders": {
-      "detailTitle": "Purchase order"
+      "detailTitle": "Purchase order",
+      "title": "Purchase orders",
+      "new": "New purchase order",
+      "aiCreate": "Create with AI",
+      "emptyTitle": "No purchase orders",
+      "emptyDescription": "Create a purchase order to get started.",
+      "columns": {
+        "number": "Order number"
+      },
+      "review": {
+        "title": "Review",
+        "description": "Review the order details before creating the draft.",
+        "creating": "Creating draft…",
+        "createDraft": "Create draft"
+      }
     },
     "vendorBills": {
       "amounts": {
@@ -5336,7 +5350,11 @@
       "promptBillLabel": "Extract Bill",
       "promptPo": "Draft a purchase order for 50 laptops from Dell",
       "promptPoLabel": "Draft PO",
-      "placeholder": "Ask the purchasing assistant anything..."
+      "placeholder": "Ask the purchasing assistant anything...",
+      "apply": "Apply",
+      "allow": "Allow",
+      "deny": "Deny",
+      "send": "Send"
     }
   },
   "workspace": {

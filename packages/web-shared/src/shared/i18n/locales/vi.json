@@ -5048,7 +5048,21 @@
       }
     },
     "purchaseOrders": {
-      "detailTitle": "Đơn mua hàng"
+      "detailTitle": "Đơn mua hàng",
+      "title": "Đơn mua hàng",
+      "new": "Tạo đơn mua hàng",
+      "aiCreate": "Tạo bằng AI",
+      "emptyTitle": "Chưa có đơn mua hàng",
+      "emptyDescription": "Tạo đơn mua hàng để bắt đầu.",
+      "columns": {
+        "number": "Số đơn hàng"
+      },
+      "review": {
+        "title": "Kiểm tra",
+        "description": "Kiểm tra thông tin đơn hàng trước khi tạo bản nháp.",
+        "creating": "Đang tạo bản nháp…",
+        "createDraft": "Tạo bản nháp"
+      }
     },
     "vendorBills": {
       "amounts": {
@@ -5111,7 +5125,7 @@
       "billDate": "Ngày hóa đơn",
       "dueDate": "Ngày đến hạn",
       "currency": "Tiền tệ",
-      "lineItems": "Các dòng hóa đơn"
+      "lineItems": "Các dòng chi tiết"
     },
     "actions": {
       "markSent": "Đánh dấu đã gửi",
@@ -5293,7 +5307,11 @@
       "promptBillLabel": "Trích xuất hóa đơn",
       "promptPo": "Soạn nháp đơn mua hàng cho 50 laptop từ Dell",
       "promptPoLabel": "Soạn PO",
-      "placeholder": "Hỏi trợ lý mua hàng bất cứ điều gì..."
+      "placeholder": "Hỏi trợ lý mua hàng bất cứ điều gì...",
+      "apply": "Áp dụng",
+      "allow": "Cho phép",
+      "deny": "Từ chối",
+      "send": "Gửi"
     }
   },
   "workspace": {
