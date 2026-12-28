@@ -6,6 +6,31 @@
   @page vendor-bill {
     size: A4;
     margin: 14mm 0;
+
+    /* Chromium uses these boxes instead of adding browser print headers and footers. */
+    @top-left {
+      content: "";
+    }
+
+    @top-center {
+      content: "";
+    }
+
+    @top-right {
+      content: "";
+    }
+
+    @bottom-left {
+      content: "";
+    }
+
+    @bottom-center {
+      content: "";
+    }
+
+    @bottom-right {
+      content: "";
+    }
   }
 
   @page vendor-bill:first {
