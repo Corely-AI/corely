@@ -5040,6 +5040,7 @@
       "detailTitle": "Bestellung"
     },
     "vendorBills": {
+      "exportPdf": "Als PDF exportieren",
       "amounts": {
         "total": "Gesamt",
         "totals": "Summen",

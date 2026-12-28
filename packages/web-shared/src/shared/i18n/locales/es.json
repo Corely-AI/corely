@@ -3731,6 +3731,7 @@
       "placeholder": "Pregúntale cualquier cosa al asistente de compras..."
     },
     "vendorBills": {
+      "exportPdf": "Exportar PDF",
       "correction": {
         "correctBill": "Corregir factura",
         "correctBillTitle": "Corregir factura contabilizada",

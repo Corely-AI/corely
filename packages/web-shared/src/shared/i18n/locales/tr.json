@@ -3726,6 +3726,7 @@
       "placeholder": "Satın alma asistanına her şeyi sorun..."
     },
     "vendorBills": {
+      "exportPdf": "PDF olarak dışa aktar",
       "correction": {
         "correctBill": "Faturayı düzelt",
         "correctBillTitle": "Kaydedilmiş faturayı düzelt",

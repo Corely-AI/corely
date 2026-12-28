@@ -3736,6 +3736,7 @@
       "placeholder": "Спросите продавца о чем угодно..."
     },
     "vendorBills": {
+      "exportPdf": "Экспортировать PDF",
       "correction": {
         "correctBill": "Исправить счёт",
         "correctBillTitle": "Исправить проведённый счёт",

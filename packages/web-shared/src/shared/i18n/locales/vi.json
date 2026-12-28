@@ -5051,6 +5051,7 @@
       "detailTitle": "Đơn mua hàng"
     },
     "vendorBills": {
+      "exportPdf": "Xuất PDF",
       "amounts": {
         "total": "Tổng cộng",
         "totals": "Tổng tiền",

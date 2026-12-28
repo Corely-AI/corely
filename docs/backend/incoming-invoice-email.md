@@ -11,6 +11,12 @@ The same file bytes uploaded again in the same workspace reopen the existing
 bill. The original is private, with a timed download link, and edits to captured
 bill identifiers, dates and totals are recorded in the audit history.
 
+## Export a bill as PDF
+
+On an individual vendor bill, select **Export PDF** and choose **Save as PDF**
+in the browser print dialog. The PDF contains the saved bill details. Use
+**Open original** to view the supplier attachment when the bill has one.
+
 ## Review suggestions
 
 On a draft, **Read XML fields** reads the supported invoice header paths locally.
