@@ -16,7 +16,10 @@
 - Requests and receipts set the display name to the buyer workspace's legal or display name
   followed by **via Corely**. Receipts already queued without a name use **Corely**. Resend uses
   the configured mailbox for both messages.
-- No new schema migration is required.
+- The additive purchase-order migration distinguishes a blank price from a deliberately entered
+  zero so that the supplier form can show each correctly. Existing prices retain their meaning.
+- A compatible outbox worker can reclaim a receipt that an older worker marked unhandled.
+  Receipt retries stop after 23 hours, within the provider's idempotency window.
 
 ## Verification
 

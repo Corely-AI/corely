@@ -22,6 +22,8 @@ const cleanupPayloadSchema = z.object({
   workspaceId: z.string().min(1),
   attemptId: z.string().uuid(),
 });
+// Resend retains idempotency keys for 24 hours. Leave margin for delivery time.
+const RECEIPT_RETRY_WINDOW_MS = 23 * 60 * 60 * 1000;
 
 @Injectable()
 export class SupplierInvoiceRequestedHandler implements EventHandler {
@@ -55,9 +57,15 @@ export class SupplierInvoiceRequestedHandler implements EventHandler {
   receiptHandler(): EventHandler {
     return {
       eventType: SUPPLIER_INVOICE_RECEIPT,
-      handle: async ({ tenantId, payload }) => {
+      recoverUnhandled: true,
+      handle: async ({ tenantId, payload, createdAt }) => {
         if (!tenantId) {
           throw new Error("Missing tenant for supplier invoice receipt");
+        }
+        if (!createdAt || Date.now() - createdAt.getTime() >= RECEIPT_RETRY_WINDOW_MS) {
+          throw Object.assign(new Error("Supplier invoice receipt delivery window expired"), {
+            retryable: false,
+          });
         }
         const { requestId, fromName, text, html } = receiptPayloadSchema.parse(payload);
         await this.requests.deliverReceipt(

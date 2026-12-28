@@ -29,6 +29,7 @@ export const toPurchaseOrderDto = (order: PurchaseOrderAggregate): PurchaseOrder
     description: item.description,
     quantity: item.quantity,
     unitCostCents: item.unitCostCents,
+    unitPriceUnset: item.unitPriceUnset,
     taxCode: item.taxCode ?? undefined,
     category: item.category ?? undefined,
     sortOrder: item.sortOrder ?? undefined,

@@ -148,7 +148,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         subtotalCents: totalCents,
         taxCents: 0,
         totalCents,
-        lines: { create: [{ description: "Service", quantity, unitCostCents }] },
+        lines: { create: [{ description: "Service", quantity, unitCostCents, sortOrder: 0 }] },
       },
     });
   }
@@ -357,8 +357,27 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     const emailCount = sendEmail.mock.calls.length;
     const payload = JSON.parse(receiptEvent.payloadJson);
     await receipt.handle({ ...receiptEvent, tenantId: randomUUID(), payload });
+    await expect(
+      receipt.handle({ ...receiptEvent, tenantId, payload, createdAt: new Date(0) })
+    ).rejects.toMatchObject({ retryable: false });
     expect(sendEmail).toHaveBeenCalledTimes(emailCount);
+    await prisma.outboxEvent.update({
+      where: { id: receiptEvent.id },
+      data: { status: "FAILED", lastError: "NO_HANDLER", attempts: 1 },
+    });
+    const repo = new OutboxRepository(prisma);
+    const claimed = await repo.claimPending({
+      limit: 30,
+      workerId: "receipt-compatible-worker",
+      leaseDurationMs: 1000,
+      recoverUnhandledEventTypes: [receipt.eventType],
+    });
+    expect(claimed.find(({ id }) => id === receiptEvent.id)).toMatchObject({
+      status: "PROCESSING",
+      attempts: 0,
+    });
     await receipt.handle({ ...receiptEvent, tenantId, payload });
+    await repo.markSent(receiptEvent.id, "receipt-compatible-worker");
     expect(sendEmail).toHaveBeenLastCalledWith({
       tenantId,
       fromName: "Example Buyer via Corely",
@@ -431,6 +450,25 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
 
     const token = latestToken();
     await expect(requests.review(token.slice(0, -1) + "!")).rejects.toMatchObject({ status: 404 });
+    await prisma.purchaseOrderLine.createMany({
+      data: [
+        {
+          purchaseOrderId: order.id,
+          description: "Included",
+          quantity: 1,
+          unitCostCents: 0,
+          sortOrder: 1,
+        },
+        {
+          purchaseOrderId: order.id,
+          description: "Price to be supplied",
+          quantity: 1,
+          unitCostCents: 0,
+          unitPriceUnset: true,
+          sortOrder: 2,
+        },
+      ],
+    });
     expect(await requests.review(token)).toEqual({
       submitted: false,
       buyerName: "Example Buyer",
@@ -440,7 +478,16 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       vatId: "DE123456789",
       orderReference: order.poNumber,
       currency: "EUR",
-      lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
+      lineItems: [
+        { description: "Service", quantity: 2, unitCostCents: 2500 },
+        { description: "Included", quantity: 1, unitCostCents: 0 },
+        {
+          description: "Price to be supplied",
+          quantity: 1,
+          unitCostCents: 0,
+          unitPriceUnset: true,
+        },
+      ],
     });
 
     const input = invoice(token, "INVOICE-603-1");

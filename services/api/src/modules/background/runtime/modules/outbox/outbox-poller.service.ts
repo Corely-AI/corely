@@ -153,6 +153,9 @@ export class OutboxPollerService implements Runner {
         limit: claimLimit,
         workerId: this.workerId,
         leaseDurationMs,
+        recoverUnhandledEventTypes: [...this.handlers.values()]
+          .filter((handler) => handler.recoverUnhandled)
+          .map((handler) => handler.eventType),
       });
       totalClaimed += events.length;
       if (events.length === 0) {
@@ -206,6 +209,7 @@ export class OutboxPollerService implements Runner {
       eventType: string;
       payload: unknown;
       correlationId?: string | null;
+      createdAt?: Date;
     }>;
     concurrency: number;
     leaseDurationMs: number;
@@ -257,6 +261,7 @@ export class OutboxPollerService implements Runner {
       eventType: string;
       payload: unknown;
       correlationId?: string | null;
+      createdAt?: Date;
     }
   ): Promise<EventResult> {
     const tenantId = event.tenantId ?? "";
@@ -307,6 +312,7 @@ export class OutboxPollerService implements Runner {
           eventType: event.eventType,
           payload: event.payload,
           correlationId: event.correlationId,
+          createdAt: event.createdAt,
         });
       } else {
         throw new UnknownOutboxEventTypeError(event.eventType);

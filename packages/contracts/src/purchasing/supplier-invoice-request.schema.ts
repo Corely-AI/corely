@@ -27,6 +27,7 @@ const SuggestedOrderLineSchema = PurchaseOrderLineItemSchema.pick({
   description: true,
   quantity: true,
   unitCostCents: true,
+  unitPriceUnset: true,
 }).strict();
 
 export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({

@@ -15,6 +15,7 @@ export const buildLineItems = (params: {
     description?: string;
     quantity?: number;
     unitCostCents?: number;
+    unitPriceUnset?: boolean;
     taxCode?: string;
     category?: string;
     sortOrder?: number;
@@ -25,6 +26,7 @@ export const buildLineItems = (params: {
     description: requireValue(item.description, "description"),
     quantity: requireValue(item.quantity, "quantity"),
     unitCostCents: requireValue(item.unitCostCents, "unitCostCents"),
+    unitPriceUnset: item.unitPriceUnset === true && item.unitCostCents === 0,
     taxCode: item.taxCode,
     category: item.category,
     sortOrder: item.sortOrder ?? idx,

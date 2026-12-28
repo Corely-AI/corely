@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { OutboxEvent as PrismaOutboxEvent } from "@prisma/client";
+import { Prisma, type OutboxEvent as PrismaOutboxEvent } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { getPrismaClient } from "../uow/prisma-unit-of-work.adapter";
 import type { TransactionContext } from "@corely/kernel";
@@ -16,6 +16,7 @@ export interface OutboxClaimOptions {
   limit: number;
   workerId: string;
   leaseDurationMs: number;
+  recoverUnhandledEventTypes?: readonly string[];
 }
 
 export interface OutboxQueueStats {
@@ -128,6 +129,13 @@ export class OutboxRepository {
   async claimPending(options: OutboxClaimOptions) {
     const now = new Date();
     const lockUntil = new Date(now.getTime() + Math.max(1, options.leaseDurationMs));
+    const recoverUnhandled = options.recoverUnhandledEventTypes?.length
+      ? Prisma.sql`OR (
+          e."status" = 'FAILED'
+          AND e."lastError" = 'NO_HANDLER'
+          AND e."eventType" IN (${Prisma.join(options.recoverUnhandledEventTypes)})
+        )`
+      : Prisma.empty;
 
     const claimed = await this.prisma.$transaction(async (tx) => {
       return tx.$queryRaw<PrismaOutboxEvent[]>`
@@ -144,6 +152,7 @@ export class OutboxRepository {
               AND e."lockedUntil" IS NOT NULL
               AND e."lockedUntil" < ${now}
             )
+            ${recoverUnhandled}
           )
           ORDER BY e."availableAt" ASC, e."createdAt" ASC
           LIMIT ${Math.max(1, options.limit)}
@@ -152,6 +161,8 @@ export class OutboxRepository {
         UPDATE "workflow"."OutboxEvent" e
         SET
           "status" = 'PROCESSING',
+          "attempts" = CASE WHEN e."status" = 'FAILED'
+            THEN GREATEST(e."attempts" - 1, 0) ELSE e."attempts" END,
           "lockedBy" = ${options.workerId},
           "lockedUntil" = ${lockUntil},
           "updatedAt" = ${now}

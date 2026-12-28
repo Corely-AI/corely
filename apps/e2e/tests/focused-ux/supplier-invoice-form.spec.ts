@@ -118,7 +118,8 @@ test("submits a supplier invoice from an order with a blank line description", a
         billingEmail: "invitation@example.invalid",
         lineItems: [
           { description: "", quantity: 2, unitCostCents: 5000 },
-          { description: "Support", quantity: 1, unitCostCents: 0 },
+          { description: "Support", quantity: 1, unitCostCents: 0, unitPriceUnset: true },
+          { description: "Included setup", quantity: 1, unitCostCents: 0 },
         ],
       },
     })
@@ -162,6 +163,9 @@ test("submits a supplier invoice from an order with a blank line description", a
   await expect(firstItem.getByLabel("Unit price (EUR)", { exact: true })).toHaveValue("50.00");
   const supplierPrice = secondItem.getByLabel("Unit price (EUR)", { exact: true });
   await expect(supplierPrice).toHaveValue("");
+  await expect(
+    page.getByRole("group", { name: "Item 3" }).getByLabel("Unit price (EUR)", { exact: true })
+  ).toHaveValue("0.00");
   await supplierPrice.fill("27.50");
   await page.screenshot({
     path: info.outputPath("blank-order-line.png"),

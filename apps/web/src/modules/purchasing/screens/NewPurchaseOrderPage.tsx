@@ -53,6 +53,7 @@ export default function NewPurchaseOrderPage() {
           description: item.description,
           quantity: Number(item.quantity),
           unitCostCents: Number(item.unitCostCents),
+          ...(item.unitCostCents === "" ? { unitPriceUnset: true } : {}),
         })),
       }),
     onSuccess: (po) => {
