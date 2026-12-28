@@ -89,7 +89,7 @@ export class PurchasingApi {
     input: SendSupplierInvoiceRequestInput
   ): Promise<SupplierInvoiceRequestStatus> {
     return apiClient.post(
-      `/purchasing/purchase-orders/${encodeURIComponent(orderId)}/invoice-request`,
+      `/purchasing/purchase-orders/${encodeURIComponent(orderId)}/invoice-request/send`,
       input,
       { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" }
     );

@@ -75,6 +75,7 @@ export type VendorBillProps = {
   amountScale?: 0 | null;
   pendingWholeDongBasis?: boolean;
   sourceFilename?: string | null;
+  supplierInvoiceOrigin?: { supplierPartyId: string; purchaseOrderId: string } | null;
   billNumber: string | null;
   internalBillRef?: string | null;
   status: VendorBillStatus;

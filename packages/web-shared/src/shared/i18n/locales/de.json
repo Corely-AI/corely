@@ -5058,6 +5058,7 @@
       "submit": "Rechnung einreichen",
       "submitting": "Rechnung wird eingereicht…",
       "success": "Ihre Rechnung wurde eingereicht. Der Käufer kann sie jetzt prüfen.",
+      "alreadySubmitted": "Für diese Anfrage liegt bereits eine Rechnung vor. Ihre Änderungen wurden nicht gespeichert.",
       "states": {
         "QUEUED": "E-Mail ist eingeplant.",
         "SENT": "E-Mail gesendet. Rechnung bis {{expiry}} ausstehend.",

@@ -5111,6 +5111,7 @@
       "submit": "Submit invoice",
       "submitting": "Submitting invoice…",
       "success": "Your invoice was submitted. The buyer can now review it.",
+      "alreadySubmitted": "An invoice is already on file for this request. Your changes were not saved.",
       "states": {
         "QUEUED": "Email queued.",
         "SENT": "Email sent. Awaiting invoice until {{expiry}}.",

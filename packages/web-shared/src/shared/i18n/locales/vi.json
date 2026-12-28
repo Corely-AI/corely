@@ -5069,6 +5069,7 @@
       "submit": "Gửi hóa đơn",
       "submitting": "Đang gửi hóa đơn…",
       "success": "Hóa đơn của bạn đã được gửi. Bên mua có thể kiểm tra ngay.",
+      "alreadySubmitted": "Yêu cầu này đã có hóa đơn. Các thay đổi của bạn chưa được lưu.",
       "states": {
         "QUEUED": "Email đang chờ gửi.",
         "SENT": "Đã gửi email. Chờ hóa đơn đến {{expiry}}.",

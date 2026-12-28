@@ -90,6 +90,21 @@ export class OutboxRepository {
     }));
   }
 
+  async hasFailedEvent(
+    {
+      tenantId,
+      eventType,
+      correlationId,
+    }: { tenantId: string; eventType: string; correlationId: string },
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    const event = await getPrismaClient(this.prisma, tx).outboxEvent.findFirst({
+      where: { tenantId, eventType, correlationId, status: "FAILED" },
+      select: { id: true },
+    });
+    return Boolean(event);
+  }
+
   async nextClaimableAt(): Promise<Date | null> {
     const [pending, processing] = await Promise.all([
       this.prisma.outboxEvent.findFirst({

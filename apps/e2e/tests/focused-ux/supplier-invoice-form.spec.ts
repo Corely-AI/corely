@@ -32,9 +32,12 @@ test("shows the vendor recipient and queues the reviewed invoice request", async
     (route) => route.fulfill({ json: { purchaseOrder: order } })
   );
   await page.route(
-    (url) => url.pathname === `/api${path}/invoice-request`,
+    (url) =>
+      url.pathname === `/api${path}/invoice-request` ||
+      url.pathname === `/api${path}/invoice-request/send`,
     async (route) => {
       if (route.request().method() === "POST") {
+        expect(new URL(route.request().url()).pathname).toBe(`/api${path}/invoice-request/send`);
         if (stale) {
           expect(route.request().postDataJSON().recipient).toBe(recipient);
           stale = false;
@@ -96,12 +99,17 @@ test("submits a supplier invoice with an editable billing email and local bank a
   await page.setViewportSize(
     info.project.name === "en" ? { width: 1440, height: 900 } : { width: 390, height: 844 }
   );
+  const token = `00000000-0000-4000-8000-000000000910.${"a".repeat(43)}`;
+  const nextToken = `00000000-0000-4000-8000-000000000911.${"b".repeat(43)}`;
+  const reviewSwitch = info.project.name === "en";
+  const alreadySubmitted = info.project.name === "de";
+  const deferred = Promise.withResolvers<void>();
   await page.route("**/public/supplier-invoice-requests/review", (route) =>
     route.fulfill({
       json: {
         submitted: false,
         buyerName: "Example Buyer",
-        orderReference: "PO-1042",
+        orderReference: route.request().postDataJSON().token === nextToken ? "PO-2042" : "PO-1042",
         currency: "EUR",
         supplierName: "Example Supplier",
         billingEmail: "invitation@example.invalid",
@@ -116,9 +124,13 @@ test("submits a supplier invoice with an editable billing email and local bank a
     expect(body).toContain('"method":"LOCAL"');
     expect(body).toContain('"accountNumber":"00001234"');
     expect(body).toContain('filename="development.pdf"');
-    await route.fulfill({ json: { submitted: true } });
+    if (reviewSwitch) {
+      await deferred.promise;
+    }
+    await route.fulfill({
+      json: { submitted: true, ...(alreadySubmitted ? { alreadySubmitted: true } : {}) },
+    });
   });
-  const token = `00000000-0000-4000-8000-000000000910.${"a".repeat(43)}`;
   await page.goto(`${origin}/supplier/invoice-request#${token}`);
   const email = page.getByLabel("Billing email");
   await expect(email).toHaveValue("invitation@example.invalid", { timeout: 25_000 });
@@ -144,6 +156,30 @@ test("submits a supplier invoice with an editable billing email and local bank a
     fullPage: true,
     animations: "disabled",
   });
-  await page.getByRole("button", { name: "Submit invoice" }).click();
-  await expect(page.getByRole("status")).toContainText("Your invoice was submitted");
+  const submitButton = page.getByRole("button", { name: "Submit invoice" });
+  if (reviewSwitch) {
+    const upload = page.waitForRequest("**/public/supplier-invoice-requests/submit");
+    await submitButton.click();
+    await upload;
+    await page.evaluate((linkToken) => {
+      window.location.hash = linkToken;
+    }, nextToken);
+    try {
+      await expect(page.getByText(/PO-2042/)).toBeVisible();
+    } finally {
+      deferred.resolve();
+    }
+    const response = await (await upload).response();
+    await response?.finished();
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    );
+    await expect(page.getByText(/PO-2042/)).toBeVisible();
+    await expect(submitButton).toBeVisible();
+  } else {
+    await submitButton.click();
+    await expect(page.getByRole("status")).toContainText(
+      alreadySubmitted ? "Your changes were not saved" : "Your invoice was submitted"
+    );
+  }
 });

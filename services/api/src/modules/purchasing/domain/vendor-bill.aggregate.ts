@@ -13,6 +13,7 @@ export class VendorBillAggregate {
   tenantId: string;
   readonly workspaceId: string | null;
   readonly sourceFilename: string | null;
+  readonly supplierInvoiceOrigin: VendorBillProps["supplierInvoiceOrigin"];
   billNumber: string | null;
   internalBillRef: string | null;
   status: VendorBillStatus;
@@ -44,6 +45,7 @@ export class VendorBillAggregate {
     this.tenantId = props.tenantId;
     this.workspaceId = props.workspaceId ?? null;
     this.sourceFilename = props.sourceFilename ?? null;
+    this.supplierInvoiceOrigin = props.supplierInvoiceOrigin;
     this.billNumber = props.billNumber;
     this.internalBillRef = props.internalBillRef ?? null;
     this.status = props.status;
@@ -140,6 +142,16 @@ export class VendorBillAggregate {
     now: Date
   ) {
     this.ensureDraft();
+    const origin = this.supplierInvoiceOrigin;
+    if (
+      origin &&
+      ((patch.supplierPartyId !== undefined && patch.supplierPartyId !== origin.supplierPartyId) ||
+        (patch.purchaseOrderId !== undefined && patch.purchaseOrderId !== origin.purchaseOrderId))
+    ) {
+      throw new ValidationError(
+        "A supplier-submitted bill must stay linked to its supplier and purchase order."
+      );
+    }
     if (patch.supplierPartyId !== undefined) {
       this.supplierPartyId = patch.supplierPartyId;
     }

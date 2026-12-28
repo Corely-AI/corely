@@ -65,6 +65,7 @@ export const VendorBillDtoSchema = z.object({
   internalBillRef: z.string().nullable().optional(),
   status: VendorBillStatusSchema,
   sourceFilename: z.string().optional(),
+  supplierLocked: z.boolean().optional(),
   supplierInvoiceDetails: SubmittedSupplierInvoiceSchema.optional(),
   supplierPartyId: z.string().nullable(),
   supplierName: z.string().optional(),

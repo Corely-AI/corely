@@ -11,6 +11,7 @@ export type SupplierInvoiceRequest = {
   recipient: string;
   emailSubject?: string | null;
   emailMessage?: string | null;
+  submissionFingerprint?: string | null;
   deliveryId: string;
   expiresAt: Date;
   deliveredAt: Date | null;
@@ -50,6 +51,7 @@ export abstract class SupplierInvoiceRequestRepository {
     request: SupplierInvoiceRequest,
     vendorBillId: string,
     completedWithOriginal: boolean,
+    submissionFingerprint: string,
     tx: TransactionContext
   ): Promise<void>;
 

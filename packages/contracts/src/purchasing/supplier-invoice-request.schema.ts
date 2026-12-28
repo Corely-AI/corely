@@ -53,8 +53,13 @@ export const SupplierInvoiceRequestStatusSchema = z.object({
   canRequest: z.boolean(),
 });
 
+export const SupplierInvoiceSubmissionSchema = z.object({
+  submitted: z.literal(true),
+  alreadySubmitted: z.literal(true).optional(),
+});
+
 export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
-  z.object({ submitted: z.literal(true) }),
+  SupplierInvoiceSubmissionSchema,
   z.object({
     submitted: z.literal(false),
     buyerName: z.string(),
@@ -69,3 +74,4 @@ export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
 export type SubmitSupplierInvoiceInput = z.infer<typeof SubmitSupplierInvoiceSchema>;
 export type SupplierInvoiceRequestStatus = z.infer<typeof SupplierInvoiceRequestStatusSchema>;
 export type SupplierInvoiceReview = z.infer<typeof SupplierInvoiceReviewSchema>;
+export type SupplierInvoiceSubmission = z.infer<typeof SupplierInvoiceSubmissionSchema>;

@@ -305,7 +305,11 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   ): Promise<VendorBillAggregate | null> {
     const data = await getPrismaClient(this.prisma, tx).vendorBill.findFirst({
       where: { id: vendorBillId, tenantId, ...workspaceScope(workspaceId) },
-      include: { lines: true, payments: true },
+      include: {
+        lines: true,
+        payments: true,
+        supplierInvoiceRequest: { select: { supplierPartyId: true, purchaseOrderId: true } },
+      },
     });
     if (!data) {
       return null;
@@ -344,6 +348,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       tenantId: data.tenantId,
       workspaceId: data.workspaceId,
       sourceFilename: data.sourceFilename,
+      supplierInvoiceOrigin: data.supplierInvoiceRequest,
       billNumber: data.billNumber ?? null,
       internalBillRef: data.internalBillRef ?? null,
       status: data.status,

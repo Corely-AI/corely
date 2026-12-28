@@ -22,6 +22,8 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     status: "DRAFT",
     supplierPartyId: "synthetic-supplier",
     supplierName: "Linden Paper Supply",
+    supplierLocked: true,
+    sourceFilename: "supplier-original.pdf",
     billDate: "2026-12-28",
     dueDate: "2027-01-11",
     currency: wholeDong ? "VND" : "EUR",
@@ -102,6 +104,8 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   const exportButton = page.getByRole("button", { name: exportLabel[locale], exact: true });
   await expect(exportButton).toBeVisible({ timeout: 25_000 });
   const notes = page.locator("#bill-notes");
+  await expect(page.locator("#bill-supplier")).toBeDisabled();
+  await expect(page.locator("#bill-supplier")).toHaveValue(bill.supplierName!);
   await expect(notes).toHaveValue(bill.notes!);
   await notes.fill("Unsaved edit.");
   await page.screenshot({ path: info.outputPath("bill-detail.png"), animations: "disabled" });
@@ -138,6 +142,10 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     await expect(printable.locator(".vendor-bill-print__void")).toHaveText("Void", {
       timeout: 25_000,
     });
+    await expect(printable).not.toContainText("Amount due");
+    await expect(printable).not.toContainText("Payment instructions");
+    await expect(printable).not.toContainText("00001234");
+    await expect(printable).toContainText(bill.billNumber!);
     await page.pdf({ path: info.outputPath("void-vendor-bill.pdf"), format: "A4" });
   }
 });

@@ -20,6 +20,7 @@ export function VendorBillPrint({
   const money = (value: number) =>
     formatVendorBillMoney(value, bill.currency, locale, bill.amountScale);
   const companyName = workspace?.legalName?.trim() || workspace?.name;
+  const isVoid = bill.status === "VOID";
   const companyEmail = workspace?.email?.trim();
   const address = workspace?.address;
   const companyAddress = [
@@ -42,7 +43,6 @@ export function VendorBillPrint({
     [t("purchasing.vendorBills.amounts.tax"), bill.totals.taxCents],
     [t("purchasing.vendorBills.amounts.total"), bill.totals.totalCents],
     [t("purchasing.vendorBills.amounts.paid"), bill.totals.paidCents],
-    [t("purchasing.vendorBills.amounts.due"), bill.totals.dueCents],
   ] as const;
 
   return createPortal(
@@ -54,9 +54,7 @@ export function VendorBillPrint({
           {companyAddress && <address>{companyAddress}</address>}
         </header>
       )}
-      {bill.status === "VOID" && (
-        <p className="vendor-bill-print__void">{t("purchasing.statuses.void")}</p>
-      )}
+      {isVoid && <p className="vendor-bill-print__void">{t("purchasing.statuses.void")}</p>}
 
       <dl className="vendor-bill-print__details">
         {fields.map(([label, value]) => (
@@ -98,6 +96,12 @@ export function VendorBillPrint({
             <dd>{money(value)}</dd>
           </div>
         ))}
+        {!isVoid && (
+          <div>
+            <dt>{t("purchasing.vendorBills.amounts.due")}</dt>
+            <dd>{money(bill.totals.dueCents)}</dd>
+          </div>
+        )}
       </dl>
 
       {bill.supplierInvoiceDetails && (
@@ -106,6 +110,7 @@ export function VendorBillPrint({
           billTotal={bill.totals.totalCents}
           billCurrency={bill.currency}
           billAmountScale={bill.amountScale}
+          showPayment={!isVoid}
           print
         />
       )}

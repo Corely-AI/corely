@@ -91,7 +91,7 @@ export default function VendorBillDetailPage() {
   const { data: suppliers } = useQuery({
     queryKey: ["bill-draft-suppliers", activeWorkspaceId, supplierSearch],
     queryFn: () => purchasingApi.listSuppliers({ search: supplierSearch || undefined }),
-    enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
+    enabled: Boolean(data?.sourceFilename && !data.supplierLocked && data.status === "DRAFT"),
   });
   const currencyCode = header.currency.trim().toUpperCase();
   const importedHeader = {
@@ -168,6 +168,9 @@ export default function VendorBillDetailPage() {
     onSuccess: (bill) => {
       queryClient.setQueryData(billQueryKey, {
         ...bill,
+        supplierName:
+          bill.supplierName ??
+          (bill.supplierPartyId === data?.supplierPartyId ? data?.supplierName : undefined),
         supplierInvoiceDetails:
           bill.supplierPartyId === data?.supplierPartyId ? data?.supplierInvoiceDetails : undefined,
       });
@@ -206,6 +209,9 @@ export default function VendorBillDetailPage() {
     onSuccess: (bill) => {
       queryClient.setQueryData(billQueryKey, {
         ...bill,
+        supplierName:
+          bill.supplierName ??
+          (bill.supplierPartyId === data?.supplierPartyId ? data?.supplierName : undefined),
         supplierInvoiceDetails:
           bill.supplierPartyId === data?.supplierPartyId ? data?.supplierInvoiceDetails : undefined,
       });
@@ -391,7 +397,7 @@ export default function VendorBillDetailPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="bill-supplier">{t("purchasing.fields.supplier")}</Label>
-                {importedDraft ? (
+                {importedDraft && !data.supplierLocked ? (
                   <>
                     <Input
                       aria-label={t("purchasing.invoiceEmail.searchSuppliers")}
@@ -420,7 +426,11 @@ export default function VendorBillDetailPage() {
                     </select>
                   </>
                 ) : (
-                  <Input id="bill-supplier" value={header.supplierPartyId} disabled />
+                  <Input
+                    id="bill-supplier"
+                    value={data.supplierName ?? header.supplierPartyId}
+                    disabled
+                  />
                 )}
               </div>
               <div className="space-y-2">

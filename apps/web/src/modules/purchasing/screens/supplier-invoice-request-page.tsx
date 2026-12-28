@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   SubmitSupplierInvoiceSchema,
   SupplierInvoiceReviewSchema,
+  SupplierInvoiceSubmissionSchema,
   type SubmitSupplierInvoiceInput,
   type SupplierInvoiceReview,
+  type SupplierInvoiceSubmission,
 } from "@corely/contracts";
 import { Button, Card, CardContent, Input, Label, LoadingSkeleton, Textarea } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
@@ -45,6 +47,7 @@ const minorAmount = (value: string) =>
 export default function SupplierInvoiceRequestPage() {
   const { t } = useTranslation();
   const [token, setToken] = useState(() => window.location.hash.slice(1));
+  const currentToken = useRef(token);
   const [review, setReview] = useState<SupplierInvoiceReview>();
   const [loadError, setLoadError] = useState<"unavailable" | "network">();
   const [attempt, setAttempt] = useState(0);
@@ -55,6 +58,7 @@ export default function SupplierInvoiceRequestPage() {
     const openLink = () => {
       const next = window.location.hash.slice(1);
       if (next) {
+        currentToken.current = next;
         setToken(next);
         setReview(undefined);
         setLoadError(undefined);
@@ -82,7 +86,10 @@ export default function SupplierInvoiceRequestPage() {
           setLoadError(response.status < 500 ? "unavailable" : "network");
           return;
         }
-        setReview(SupplierInvoiceReviewSchema.parse(await response.json()));
+        const nextReview = SupplierInvoiceReviewSchema.parse(await response.json());
+        if (!controller.signal.aborted && currentToken.current === token) {
+          setReview(nextReview);
+        }
       } catch {
         if (!controller.signal.aborted) {
           setLoadError("network");
@@ -122,10 +129,20 @@ export default function SupplierInvoiceRequestPage() {
               key={token}
               token={token}
               review={review}
-              onSubmitted={() => setReview({ submitted: true })}
+              onSubmitted={(submission) => {
+                if (currentToken.current === token) {
+                  setReview(submission);
+                }
+              }}
             />
           ) : (
-            <p role="status">{t("purchasing.supplierInvoice.success")}</p>
+            <p role="status">
+              {t(
+                "alreadySubmitted" in review && review.alreadySubmitted
+                  ? "purchasing.supplierInvoice.alreadySubmitted"
+                  : "purchasing.supplierInvoice.success"
+              )}
+            </p>
           )}
         </CardContent>
       </Card>
@@ -140,7 +157,7 @@ function InvoiceForm({
 }: {
   token: string;
   review: OpenInvoiceRequest;
-  onSubmitted: () => void;
+  onSubmitted: (submission: SupplierInvoiceSubmission) => void;
 }) {
   const { t } = useTranslation();
   const [lines, setLines] = useState(() =>
@@ -216,7 +233,7 @@ function InvoiceForm({
       upload.set("file", file);
       const response = await post("submit", upload);
       if (response.ok) {
-        onSubmitted();
+        onSubmitted(SupplierInvoiceSubmissionSchema.parse(await response.json()));
       } else {
         const failure =
           response.status === 409

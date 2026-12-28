@@ -48,18 +48,29 @@ export class ManageSupplierInvoiceRequestController {
   @Post()
   @Header("Cache-Control", "private, no-store")
   @RequirePermission("purchasing.write")
+  async sendLegacy(
+    @Req() req: ContextAwareRequest,
+    @Param("orderId") orderId: string,
+    @Body() body: unknown
+  ) {
+    const buyer = await this.authorize(req);
+    if (body && (typeof body !== "object" || Array.isArray(body) || Object.keys(body).length > 0)) {
+      throw new BadRequestException(
+        "Use the invoice request form to confirm the recipient and email."
+      );
+    }
+    return this.requests.request(buyer, orderId);
+  }
+
+  @Post("send")
+  @Header("Cache-Control", "private, no-store")
+  @RequirePermission("purchasing.write")
   async send(
     @Req() req: ContextAwareRequest,
     @Param("orderId") orderId: string,
     @Body() body: unknown
   ) {
     const buyer = await this.authorize(req);
-    if (
-      body === undefined ||
-      (body && typeof body === "object" && Object.keys(body).length === 0)
-    ) {
-      return this.requests.request(buyer, orderId);
-    }
     const input = SendSupplierInvoiceRequestSchema.safeParse(body);
     if (!input.success) {
       throw new BadRequestException("Check the invoice request email and try again.");

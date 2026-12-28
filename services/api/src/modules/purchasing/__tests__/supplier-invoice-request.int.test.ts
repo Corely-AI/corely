@@ -4,6 +4,7 @@ import { SubmitSupplierInvoiceSchema } from "@corely/contracts";
 import {
   PrismaAuditAdapter,
   PrismaOutboxAdapter,
+  OutboxRepository,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
@@ -12,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
 import {
   SUPPLIER_INVOICE_REQUESTED,
+  COMPOSED_SUPPLIER_INVOICE_REQUESTED,
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 import { PrismaSupplierInvoiceRequestRepository } from "../infrastructure/adapters/prisma-supplier-invoice-request.repository";
@@ -64,6 +66,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       },
     });
     now = new Date();
+    const outboxRepository = new OutboxRepository(prisma);
     requests = new SupplierInvoiceRequests({
       requests: new PrismaSupplierInvoiceRequestRepository(prisma),
       suppliers: new PrismaSupplierQueryAdapter(prisma),
@@ -84,6 +87,15 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         scope.tenantId === tenantId && scope.workspaceId === workspaceId,
       unitOfWork: new PrismaUnitOfWork(prisma),
       outbox: new PrismaOutboxAdapter(prisma),
+      composedDeliveryFailed: ({ tenantId, deliveryId }, tx) =>
+        outboxRepository.hasFailedEvent(
+          {
+            tenantId,
+            eventType: COMPOSED_SUPPLIER_INVOICE_REQUESTED,
+            correlationId: deliveryId,
+          },
+          tx
+        ),
       audit: new PrismaAuditAdapter(prisma),
       clock: { now: () => now },
       signingSecret: "test-signing-key",
@@ -132,7 +144,10 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       where: { purchaseOrderId: orderId },
     });
     const records = await prisma.outboxEvent.findMany({
-      where: { tenantId, eventType: SUPPLIER_INVOICE_REQUESTED },
+      where: {
+        tenantId,
+        eventType: { in: [SUPPLIER_INVOICE_REQUESTED, COMPOSED_SUPPLIER_INVOICE_REQUESTED] },
+      },
     });
     const events = records.map((event) => ({
       ...event,
@@ -158,6 +173,42 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       dueDate: "2027-01-02",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
     });
+
+  it("keeps composed requests on the evidence-collecting form when an older client retries", async () => {
+    const order = await createOrder();
+    const email = {
+      recipient: supplierEmail,
+      subject: "Development invoice",
+      message: "Please include your payment instructions.",
+    };
+    await requests.request(buyer, order.id, email);
+    const event = await eventFor(order.id);
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail }).composedHandler();
+    expect(event.eventType).toBe(handler.eventType);
+    await expect(
+      requests.request(buyer, order.id, { ...email, subject: "Different subject" })
+    ).rejects.toThrow("Another invoice request");
+    await prisma.outboxEvent.update({
+      where: { id: event.id },
+      data: { status: "FAILED", lastError: "NO_HANDLER" },
+    });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("DELIVERY_RETRY");
+    await expect(requests.request(buyer, order.id)).rejects.toThrow("Use the invoice request form");
+    expect(
+      await prisma.supplierInvoiceRequest.findUnique({
+        where: { purchaseOrderId: order.id },
+      })
+    ).toMatchObject({ emailSubject: email.subject, deliveryId: event.payload.deliveryId });
+    await requests.request(buyer, order.id, email);
+    const retry = await eventFor(order.id);
+    expect(retry.payload.deliveryId).not.toBe(event.payload.deliveryId);
+    await handler.handle(retry);
+    expect(sendEmail.mock.lastCall?.[0]).toMatchObject({
+      to: [email.recipient],
+      subject: email.subject,
+      text: expect.stringContaining(email.message),
+    });
+  });
 
   it("saves editable billing details, a local bank account, and the original exactly once", async () => {
     const order = await createOrder();
@@ -223,12 +274,40 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     };
     registerOriginal.mockClear();
     discardOriginal.mockClear();
-    await Promise.all([requests.submit(input, original), requests.submit(input, original)]);
+    const differentInput = SubmitSupplierInvoiceSchema.parse({
+      ...input,
+      details: { ...details, payment: { ...details.payment, accountNumber: "different" } },
+    });
+    const competing = await Promise.all([
+      requests.submit(input, original),
+      requests.submit(differentInput, { ...original, filename: "different.pdf" }),
+    ]);
+    expect(competing).toContainEqual({ submitted: true });
+    expect(competing).toContainEqual({ submitted: true, alreadySubmitted: true });
+    const firstWon = !competing[0].alreadySubmitted;
+    const acceptedInput = firstWon ? input : differentInput;
+    const acceptedOriginal = firstWon ? original : { ...original, filename: "different.pdf" };
+    await expect(requests.submit(acceptedInput, acceptedOriginal)).resolves.toEqual({
+      submitted: true,
+    });
     const { request } = await requests.status(buyer, order.id);
     const bill = await bills.findById(tenantId, request!.vendorBillId!, workspaceId);
-    expect(bill?.sourceFilename).toBe(original.filename);
+    expect(bill?.sourceFilename).toBe(acceptedOriginal.filename);
+    expect(bill?.supplierInvoiceOrigin).toEqual({ supplierPartyId, purchaseOrderId: order.id });
+    expect(() => bill!.updateHeader({ supplierPartyId: "different-supplier" }, now)).toThrow(
+      "must stay linked to its supplier and purchase order"
+    );
+    expect(() => bill!.updateHeader({ purchaseOrderId: null }, now)).toThrow(
+      "must stay linked to its supplier and purchase order"
+    );
+    await expect(
+      prisma.vendorBill.update({
+        where: { id: bill!.id },
+        data: { supplierPartyId: "different-supplier" },
+      })
+    ).rejects.toThrow("must stay linked to its supplier and purchase order");
     expect(await bills.findSupplierInvoiceDetails(tenantId, workspaceId, bill!.id)).toEqual({
-      details,
+      details: acceptedInput.details,
       supplierPartyId,
       currency: "EUR",
       netCents: 5000,

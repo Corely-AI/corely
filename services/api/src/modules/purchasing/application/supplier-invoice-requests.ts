@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -13,6 +13,7 @@ import type {
   SubmitSupplierInvoiceInput,
   SupplierInvoiceRequestStatus,
   SupplierInvoiceReview,
+  SupplierInvoiceSubmission,
 } from "@corely/contracts";
 import {
   parseLocalDate,
@@ -37,6 +38,7 @@ import { buildLineItems } from "./use-cases/purchasing-bill.helpers";
 import { validateVendorBillOriginal } from "./validate-vendor-bill-original";
 
 export const SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v1";
+export const COMPOSED_SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v2";
 
 type WorkspaceScope = { tenantId: string; workspaceId: string };
 type Buyer = WorkspaceScope & { userId: string };
@@ -53,6 +55,10 @@ type Dependencies = {
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
   outbox: OutboxPort;
+  composedDeliveryFailed: (
+    request: SupplierInvoiceRequest,
+    tx?: TransactionContext
+  ) => Promise<boolean>;
   audit: AuditPort;
   clock: ClockPort;
   signingSecret: string | undefined;
@@ -105,14 +111,26 @@ export class SupplierInvoiceRequests {
       const now = this.deps.clock.now();
       if (
         existing &&
-        (existing.vendorBillId || (existing.expiresAt > now && !existing.deliveryErrorAt))
+        (existing.vendorBillId ||
+          (existing.expiresAt > now && !(await this.deliveryNeedsRetry(existing, tx))))
       ) {
+        if (
+          email &&
+          (existing.recipient !== email.recipient ||
+            existing.emailSubject !== email.subject ||
+            existing.emailMessage !== email.message)
+        ) {
+          throw new ConflictException("Another invoice request already exists for this order.");
+        }
         return this.statusFor(buyer, existing, supplierEmail);
       }
       if (!supplierEmail) {
         throw new ConflictException(
           "Add a valid email address to the supplier before requesting an invoice."
         );
+      }
+      if (existing?.emailSubject && !email) {
+        throw new ConflictException("Use the invoice request form to send a new link.");
       }
       if (email && email.recipient !== supplierEmail) {
         throw new ConflictException(
@@ -140,8 +158,9 @@ export class SupplierInvoiceRequests {
       await this.deps.outbox.enqueue(
         {
           tenantId: buyer.tenantId,
-          eventType: SUPPLIER_INVOICE_REQUESTED,
+          eventType: email ? COMPOSED_SUPPLIER_INVOICE_REQUESTED : SUPPLIER_INVOICE_REQUESTED,
           payload: { requestId: request.id, deliveryId: request.deliveryId },
+          correlationId: email ? request.deliveryId : undefined,
         },
         tx
       );
@@ -184,11 +203,28 @@ export class SupplierInvoiceRequests {
   async submit(
     input: SubmitSupplierInvoiceInput,
     original?: { filename: string; contentType: string; bytes: Buffer }
-  ): Promise<{ submitted: true }> {
-    const initialRequest = await this.authenticatedRequest(input.token);
+  ): Promise<SupplierInvoiceSubmission> {
+    const { token, ...invoice } = input;
+    const initialRequest = await this.authenticatedRequest(token);
     await this.activeOrder(initialRequest);
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify([
+          invoice,
+          original && {
+            filename: original.filename,
+            contentType: original.contentType,
+            checksum: createHash("sha256").update(original.bytes).digest("hex"),
+          },
+        ])
+      )
+      .digest("hex");
+    const completed = (request: SupplierInvoiceRequest): SupplierInvoiceSubmission =>
+      request.submissionFingerprint === fingerprint
+        ? { submitted: true }
+        : { submitted: true, alreadySubmitted: true };
     if (initialRequest.vendorBillId) {
-      return { submitted: true };
+      return completed(initialRequest);
     }
     if (initialRequest.emailSubject && (!input.details || !original)) {
       throw new BadRequestException("Enter supplier details and attach the original invoice.");
@@ -207,10 +243,10 @@ export class SupplierInvoiceRequests {
           initialRequest.purchaseOrderId,
           tx
         );
-        const request = await this.authenticatedRequest(input.token, tx);
+        const request = await this.authenticatedRequest(token, tx);
         const order = await this.requestOrder(request, tx);
         if (request.vendorBillId) {
-          return { submitted: true };
+          return completed(request);
         }
         const wholeDong =
           order.currency === "VND" &&
@@ -256,6 +292,7 @@ export class SupplierInvoiceRequests {
           request,
           bill.id,
           Boolean(document && submittedDetails),
+          fingerprint,
           tx
         );
         await this.deps.audit.log(
@@ -343,12 +380,12 @@ export class SupplierInvoiceRequests {
     await this.deps.requests.recordDelivery(request, "sent", this.deps.clock.now());
   }
 
-  private statusFor(
+  private async statusFor(
     scope: WorkspaceScope,
     request: SupplierInvoiceRequest | null,
     supplierEmail: string | null,
     canceled = false
-  ): SupplierInvoiceRequestStatus {
+  ): Promise<SupplierInvoiceRequestStatus> {
     if (!request) {
       return { request: null, supplierEmail, canRequest: Boolean(supplierEmail) };
     }
@@ -364,7 +401,7 @@ export class SupplierInvoiceRequests {
       state = "EXPIRED";
     } else if (request.deliveredAt) {
       state = "SENT";
-    } else if (request.deliveryErrorAt) {
+    } else if (await this.deliveryNeedsRetry(request)) {
       state = "DELIVERY_RETRY";
     }
     return {
@@ -377,6 +414,14 @@ export class SupplierInvoiceRequests {
         vendorBillId: request.vendorBillId,
       },
     };
+  }
+
+  private async deliveryNeedsRetry(request: SupplierInvoiceRequest, tx?: TransactionContext) {
+    return Boolean(
+      !request.deliveredAt &&
+      (request.deliveryErrorAt ||
+        (request.emailSubject && (await this.deps.composedDeliveryFailed(request, tx))))
+    );
   }
 
   private inWorkspace(request: SupplierInvoiceRequest, scope: WorkspaceScope): boolean {
