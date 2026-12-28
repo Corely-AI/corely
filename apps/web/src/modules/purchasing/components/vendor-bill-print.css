@@ -40,6 +40,11 @@
     font-style: normal;
   }
 
+  .vendor-bill-print__void {
+    margin-bottom: 4mm;
+    font-weight: 650;
+  }
+
   .vendor-bill-print h2,
   .vendor-bill-print caption {
     font-weight: 650;

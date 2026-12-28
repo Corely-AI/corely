@@ -64,11 +64,12 @@ export class PrismaSupplierInvoiceRequestRepository extends SupplierInvoiceReque
   async markSubmitted(
     { id, tenantId, workspaceId }: SupplierInvoiceRequest,
     vendorBillId: string,
+    completedWithOriginal: boolean,
     tx: TransactionContext
   ): Promise<void> {
     const { count } = await getPrismaClient(this.prisma, tx).supplierInvoiceRequest.updateMany({
       where: { id, tenantId, workspaceId, vendorBillId: null },
-      data: { vendorBillId },
+      data: { vendorBillId, completedWithOriginal },
     });
     if (count !== 1) {
       throw new Error("Supplier invoice request changed during submission");

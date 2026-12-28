@@ -37,7 +37,7 @@ const addressId = /^[a-z0-9-]{1,56}$/;
 
 type Deps = {
   bills: VendorBillRepositoryPort;
-  documents: VendorBillDocumentsPort;
+  documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "downloadUrl">;
   settings: InvoiceEmailSettingsPort;
   findActiveTenant: (workspaceId: string) => Promise<string | null>;
   download: (emailId: string, attachmentId: string) => Promise<Buffer | null>;

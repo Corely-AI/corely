@@ -11,19 +11,23 @@
 
 ## Persistence
 
-The migration adds nullable invitation copy and a vendor bill snapshot. Purchase order locking, request expiry, private Documents storage and the transactional submission audit are reused. The snapshot is read only in the bill workspace and while the saved bill is linked to the submitting supplier.
+The migration adds nullable invitation copy, a vendor bill snapshot and a completion constraint for composed requests. Purchase order locking, request expiry, private Documents storage and the transactional submission audit are reused. Each upload attempt has its own storage prefix. Cleanup checks for a registered original before discarding an attempt. The snapshot is read only in the bill workspace and while the saved bill is linked to the submitting supplier.
 
 ## Verification
 
 - Prisma deployed all migrations to a fresh disposable Docker PostgreSQL database. The supplier invoice integration suite passed all five tests using a fake email sender and Documents port.
 - The Docker web and API builds passed. The isolated API returned 200 from its health endpoint, 400 for a malformed request and 404 for an unknown token sent as multipart data.
-- Web typecheck, architecture check and scoped formatting passed. Scoped ESLint reported no errors. The full API typecheck reports an unresolved `@ai-sdk/provider` import in the unrelated deterministic model registry.
+- The deterministic Copilot model now uses the installed AI SDK stream contract. Its regression verifies streamed text and a follow-up tool call using the preceding tool result.
+- Full API and web typechecks passed. Ten targeted Copilot tests and five supplier invoice integration tests passed. The integration suite verifies the completion constraint on a fresh Docker PostgreSQL database and isolates storage cleanup across concurrent attempts.
 - Nine Chromium checks passed against the Docker web app with mocked API transport. The buyer composer and supplier form were checked in English. PDF rendering was checked in English, German and Vietnamese. The supplier form was checked at 1440 × 900 and 390 × 844. The keyboard activates the composer and PDF export.
 - After the company header change, the Docker web build, web typecheck and all three PDF checks passed again. The tests verify the legal name, email and full address in the exported header.
+- The final Chromium checks cover refreshing a changed supplier email with the edited message intact and identify a voided bill in the PDF. Eight checks passed in the full run, and the English PDF check passed on its own after extending the cold-load assertion for the voided bill.
 
 ## UI evidence
 
 - [Email composer, English desktop](./910-assets/request-composer.png)
+- [Refresh action for a changed supplier email, English desktop](./910-assets/request-stale-recipient.png)
 - [Supplier form, English desktop](./910-assets/supplier-form-desktop.png)
 - [Supplier form, English mobile](./910-assets/supplier-form-mobile.png)
 - [Vendor bill PDF, English A4](./910-assets/pdf-preview.png)
+- [Voided vendor bill PDF, English A4](./910-assets/void-pdf-preview.png)

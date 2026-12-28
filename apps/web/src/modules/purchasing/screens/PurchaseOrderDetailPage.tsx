@@ -220,6 +220,7 @@ export default function PurchaseOrderDetailPage() {
 
         <div className="flex flex-col gap-4">
           <SupplierInvoiceRequestCard
+            key={data.id}
             orderId={data.id}
             orderStatus={data.status}
             orderReference={data.poNumber ?? data.id}

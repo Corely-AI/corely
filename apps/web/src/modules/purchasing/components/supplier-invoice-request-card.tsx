@@ -217,9 +217,25 @@ export function SupplierInvoiceRequestCard({
                       />
                     </div>
                     {send.isError && (
-                      <p role="alert" className="text-sm text-destructive">
-                        {t("purchasing.supplierInvoice.sendError")}
-                      </p>
+                      <div className="space-y-2">
+                        <p role="alert" className="text-sm text-destructive">
+                          {t("purchasing.supplierInvoice.sendError")}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={status.isFetching}
+                          onClick={() =>
+                            void status.refetch().then((result) => {
+                              if (result.isSuccess) {
+                                send.reset();
+                              }
+                            })
+                          }
+                        >
+                          {t("purchasing.supplierInvoice.retry")}
+                        </Button>
+                      </div>
                     )}
                     <DialogFooter>
                       <Button
@@ -230,7 +246,10 @@ export function SupplierInvoiceRequestCard({
                       >
                         {t("common.cancel")}
                       </Button>
-                      <Button type="submit" disabled={send.isPending}>
+                      <Button
+                        type="submit"
+                        disabled={send.isPending || status.isFetching || !status.data.canRequest}
+                      >
                         {t(
                           send.isPending
                             ? "purchasing.supplierInvoice.sending"

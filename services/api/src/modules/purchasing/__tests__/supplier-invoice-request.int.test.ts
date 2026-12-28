@@ -36,6 +36,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     providerMessageId: "fake-message",
   }));
   const registerOriginal = vi.fn();
+  const discardOriginal = vi.fn(async (_owner: { billId: string }, _attemptId: string) => {});
 
   beforeAll(async () => {
     const target = new URL(database!);
@@ -70,13 +71,14 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
       createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
       documents: {
-        stage: async (_owner, file) => ({
+        stage: async (_owner, file, attemptId) => ({
           filename: file.filename,
           contentType: file.contentType,
           sizeBytes: file.bytes.length,
-          objectKey: "test-invoice",
+          objectKey: `test-invoice/${attemptId}`,
         }),
         register: registerOriginal,
+        discardUnregisteredAttempt: discardOriginal,
       },
       wholeDongForVnd: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId,
@@ -172,6 +174,23 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     });
     const token = latestToken();
     expect(await requests.review(token)).toMatchObject({ billingEmail: supplierEmail });
+    const oldDraft = await prisma.vendorBill.create({
+      data: {
+        tenantId,
+        workspaceId,
+        subtotalCents: 0,
+        taxCents: 0,
+        totalCents: 0,
+        paidCents: 0,
+        dueCents: 0,
+      },
+    });
+    await expect(
+      prisma.supplierInvoiceRequest.update({
+        where: { purchaseOrderId: order.id },
+        data: { vendorBillId: oldDraft.id },
+      })
+    ).rejects.toThrow("SupplierInvoiceRequest_complete_submission_required");
     const base = invoice(token, `INV-${order.id}`);
     const details = {
       legalName: "Example Supplier",
@@ -203,6 +222,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       bytes: Buffer.from(await pdf.save()),
     };
     registerOriginal.mockClear();
+    discardOriginal.mockClear();
     await Promise.all([requests.submit(input, original), requests.submit(input, original)]);
     const { request } = await requests.status(buyer, order.id);
     const bill = await bills.findById(tenantId, request!.vendorBillId!, workspaceId);
@@ -217,6 +237,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       await bills.findSupplierInvoiceDetails(tenantId, otherWorkspace.workspaceId, bill!.id)
     ).toBeUndefined();
     expect(registerOriginal).toHaveBeenCalledTimes(1);
+    expect(discardOriginal).toHaveBeenCalledTimes(2);
+    expect(discardOriginal.mock.calls[0][1]).not.toBe(discardOriginal.mock.calls[1][1]);
   });
 
   it("queues one email and turns concurrent submissions into one workspace-scoped draft", async () => {

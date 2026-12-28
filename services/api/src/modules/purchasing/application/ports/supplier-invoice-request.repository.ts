@@ -49,6 +49,7 @@ export abstract class SupplierInvoiceRequestRepository {
   abstract markSubmitted(
     request: SupplierInvoiceRequest,
     vendorBillId: string,
+    completedWithOriginal: boolean,
     tx: TransactionContext
   ): Promise<void>;
 

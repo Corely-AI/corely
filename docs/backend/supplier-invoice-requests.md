@@ -6,6 +6,8 @@ The supplier opens a private link in the email. It expires after 14 days. The fo
 
 The buyer reviews the resulting draft and original under **Purchasing → Vendor bills**. **Export PDF** shows the buyer's company name, email and address from the workspace profile, followed by the bill, supplier submission and payment instructions. Supplier-declared VAT and totals remain visible alongside the recorded bill amounts. Finance reconciles any differences and independently verifies new or changed payment instructions before transferring funds outside Corely.
 
+The PDF identifies voided bills. Requests sent with the email composer require the supplier details and the original invoice before the app links a draft. If the API is rolled back, an older form cannot complete those requests. The supplier can retry the same link after the current API and form are restored, provided the link is still valid.
+
 If the link expires or the email fails to send, the buyer can send a new link. This replaces the previous link. A submitted request always points to the same draft. The link only grants access to its request, so suppliers should treat it as a credential.
 
 ## Deployment

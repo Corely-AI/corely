@@ -120,6 +120,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     "18 Example Avenue, Floor 2, 10115 Berlin, DE"
   );
   await expect(printable).toContainText(bill.billNumber!);
+  await expect(printable.locator(".vendor-bill-print__void")).toHaveCount(0);
   await expect(printable).toContainText(bill.supplierName!);
   await expect(printable).toContainText(bill.notes!);
   await expect(printable).not.toContainText("Unsaved edit.");
@@ -131,4 +132,12 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).toContainText(wholeDong ? /150[.\s]000/ : /35[.,]00/);
 
   await page.pdf({ path: info.outputPath("vendor-bill.pdf"), format: "A4" });
+  if (locale === "en") {
+    bill.status = "VOID";
+    await page.reload();
+    await expect(printable.locator(".vendor-bill-print__void")).toHaveText("Void", {
+      timeout: 25_000,
+    });
+    await page.pdf({ path: info.outputPath("void-vendor-bill.pdf"), format: "A4" });
+  }
 });

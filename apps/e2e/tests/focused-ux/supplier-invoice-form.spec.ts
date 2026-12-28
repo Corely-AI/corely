@@ -21,8 +21,10 @@ test("shows the vendor recipient and queues the reviewed invoice request", async
   };
   const path = `/purchasing/purchase-orders/${order.id}`;
   const recipient = "invitation@example.invalid";
+  const updatedRecipient = "billing@example.invalid";
   const subject = "December development invoice";
   let queued = false;
+  let stale = true;
   await legacyInvoiceTransport(context);
   await page.addInitScript(() => localStorage.setItem("Corely One ERP-language", "en"));
   await page.route(
@@ -33,8 +35,14 @@ test("shows the vendor recipient and queues the reviewed invoice request", async
     (url) => url.pathname === `/api${path}/invoice-request`,
     async (route) => {
       if (route.request().method() === "POST") {
+        if (stale) {
+          expect(route.request().postDataJSON().recipient).toBe(recipient);
+          stale = false;
+          await route.fulfill({ status: 409, json: { message: "Supplier email changed" } });
+          return;
+        }
         expect(route.request().postDataJSON()).toEqual({
-          recipient,
+          recipient: updatedRecipient,
           subject,
           message: "Please include your payment instructions.",
         });
@@ -42,11 +50,11 @@ test("shows the vendor recipient and queues the reviewed invoice request", async
       }
       await route.fulfill({
         json: {
-          supplierEmail: recipient,
+          supplierEmail: stale ? recipient : updatedRecipient,
           canRequest: !queued,
           request: queued
             ? {
-                recipient,
+                recipient: updatedRecipient,
                 state: "QUEUED",
                 expiresAt: "2027-01-15T00:00:00.000Z",
                 vendorBillId: null,
@@ -63,6 +71,18 @@ test("shows the vendor recipient and queues the reviewed invoice request", async
   await composer.getByLabel("Subject").fill(subject);
   await composer.getByLabel("Message").fill("Please include your payment instructions.");
   await page.screenshot({ path: info.outputPath("request-composer.png"), animations: "disabled" });
+  await composer.getByRole("button", { name: "Send invoice request" }).click();
+  await expect(composer.getByRole("alert")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("request-stale-recipient.png"),
+    animations: "disabled",
+  });
+  await composer.getByRole("button", { name: "Try again" }).click();
+  await expect(composer.getByLabel("To", { exact: true })).toHaveValue(updatedRecipient);
+  await expect(composer.getByLabel("Subject")).toHaveValue(subject);
+  await expect(composer.getByLabel("Message")).toHaveValue(
+    "Please include your payment instructions."
+  );
   await composer.getByRole("button", { name: "Send invoice request" }).click();
   await expect(composer).toHaveCount(0);
   await expect(page.getByText("Email queued.", { exact: true })).toBeVisible();

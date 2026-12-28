@@ -213,6 +213,7 @@ model PurchasingAccountMapping {
 }
 
 model SupplierInvoiceRequest {
+  completedWithOriginal Boolean @default(false)
   emailSubject    String?
   emailMessage    String?
   id              String    @id @db.Uuid

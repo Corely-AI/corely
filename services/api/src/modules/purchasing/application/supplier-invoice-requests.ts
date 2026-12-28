@@ -4,6 +4,7 @@ import {
   ConflictException,
   NotFoundException,
   ServiceUnavailableException,
+  Logger,
 } from "@nestjs/common";
 import type {
   PurchaseOrderStatus,
@@ -48,7 +49,7 @@ type Dependencies = {
     tx: TransactionContext,
     details?: SubmittedSupplierInvoice
   ) => Promise<boolean>;
-  documents: Pick<VendorBillDocumentsPort, "stage" | "register">;
+  documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
   outbox: OutboxPort;
@@ -71,6 +72,7 @@ const emailSchema = z.string().email();
 const requestIdSchema = z.string().uuid();
 
 export class SupplierInvoiceRequests {
+  private readonly logger = new Logger(SupplierInvoiceRequests.name);
   constructor(private readonly deps: Dependencies) {}
 
   async status(scope: WorkspaceScope, orderId: string): Promise<SupplierInvoiceRequestStatus> {
@@ -196,85 +198,100 @@ export class SupplierInvoiceRequests {
       workspaceId: initialRequest.workspaceId,
       billId: initialRequest.id,
     };
-    const document = original ? await this.stageOriginal(owner, original) : undefined;
-    return this.deps.unitOfWork.withinTransaction(async (tx) => {
-      await this.deps.requests.lockOrder(
-        initialRequest.tenantId,
-        initialRequest.purchaseOrderId,
-        tx
-      );
-      const request = await this.authenticatedRequest(input.token, tx);
-      const order = await this.requestOrder(request, tx);
-      if (request.vendorBillId) {
-        return { submitted: true };
-      }
-      const wholeDong =
-        order.currency === "VND" &&
-        input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
-        (await this.deps.wholeDongForVnd(request, tx));
-      const lineItems = wholeDong
-        ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
-        : input.lineItems;
-      const bill = VendorBillAggregate.createDraft({
-        id: owner.billId,
-        tenantId: request.tenantId,
-        workspaceId: request.workspaceId,
-        supplierPartyId: request.supplierPartyId,
-        purchaseOrderId: request.purchaseOrderId,
-        sourceFilename: document?.filename,
-        billNumber: input.billNumber,
-        billDate: parseLocalDate(input.billDate),
-        dueDate: parseLocalDate(input.dueDate),
-        currency: order.currency,
-        amountScale: wholeDong ? 0 : undefined,
-        notes: input.notes,
-        lineItems: buildLineItems({
-          idGenerator: { newId: randomUUID },
-          lineItems,
-        }),
-        now: this.deps.clock.now(),
-      });
-      const submittedDetails = input.details && {
-        details: input.details,
-        supplierPartyId: request.supplierPartyId,
-        currency: order.currency,
-        netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),
-      };
-      if (!(await this.deps.createBill(bill, tx, submittedDetails))) {
-        throw new ConflictException(
-          "An invoice with this number already exists. Contact the buyer."
+    const attemptId = original ? randomUUID() : undefined;
+    try {
+      const document = original ? await this.stageOriginal(owner, original, attemptId) : undefined;
+      return await this.deps.unitOfWork.withinTransaction(async (tx) => {
+        await this.deps.requests.lockOrder(
+          initialRequest.tenantId,
+          initialRequest.purchaseOrderId,
+          tx
         );
-      }
-      if (document) {
-        await this.deps.documents.register(owner, document, tx);
-      }
-      await this.deps.requests.markSubmitted(request, bill.id, tx);
-      await this.deps.audit.log(
-        {
+        const request = await this.authenticatedRequest(input.token, tx);
+        const order = await this.requestOrder(request, tx);
+        if (request.vendorBillId) {
+          return { submitted: true };
+        }
+        const wholeDong =
+          order.currency === "VND" &&
+          input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
+          (await this.deps.wholeDongForVnd(request, tx));
+        const lineItems = wholeDong
+          ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
+          : input.lineItems;
+        const bill = VendorBillAggregate.createDraft({
+          id: owner.billId,
           tenantId: request.tenantId,
-          userId: "system",
-          entityType: "VendorBill",
-          entityId: bill.id,
-          action: "purchasing.supplier-invoice.submitted",
-          metadata: {
-            workspaceId: request.workspaceId,
-            requestId: request.id,
-            requestedBy: request.requestedBy,
+          workspaceId: request.workspaceId,
+          supplierPartyId: request.supplierPartyId,
+          purchaseOrderId: request.purchaseOrderId,
+          sourceFilename: document?.filename,
+          billNumber: input.billNumber,
+          billDate: parseLocalDate(input.billDate),
+          dueDate: parseLocalDate(input.dueDate),
+          currency: order.currency,
+          amountScale: wholeDong ? 0 : undefined,
+          notes: input.notes,
+          lineItems: buildLineItems({
+            idGenerator: { newId: randomUUID },
+            lineItems,
+          }),
+          now: this.deps.clock.now(),
+        });
+        const submittedDetails = input.details && {
+          details: input.details,
+          supplierPartyId: request.supplierPartyId,
+          currency: order.currency,
+          netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),
+        };
+        if (!(await this.deps.createBill(bill, tx, submittedDetails))) {
+          throw new ConflictException(
+            "An invoice with this number already exists. Contact the buyer."
+          );
+        }
+        if (document) {
+          await this.deps.documents.register(owner, document, tx);
+        }
+        await this.deps.requests.markSubmitted(
+          request,
+          bill.id,
+          Boolean(document && submittedDetails),
+          tx
+        );
+        await this.deps.audit.log(
+          {
+            tenantId: request.tenantId,
+            userId: "system",
+            entityType: "VendorBill",
+            entityId: bill.id,
+            action: "purchasing.supplier-invoice.submitted",
+            metadata: {
+              workspaceId: request.workspaceId,
+              requestId: request.id,
+              requestedBy: request.requestedBy,
+            },
           },
-        },
-        tx
-      );
-      return { submitted: true };
-    });
+          tx
+        );
+        return { submitted: true };
+      });
+    } finally {
+      if (attemptId) {
+        await this.deps.documents.discardUnregisteredAttempt(owner, attemptId).catch(() => {
+          this.logger.warn("Could not clean up an unregistered supplier invoice upload");
+        });
+      }
+    }
   }
 
   private async stageOriginal(
     owner: Parameters<VendorBillDocumentsPort["stage"]>[0],
-    original: Parameters<VendorBillDocumentsPort["stage"]>[1]
+    original: Parameters<VendorBillDocumentsPort["stage"]>[1],
+    attemptId: string | undefined
   ) {
     try {
       const file = await validateVendorBillOriginal(original);
-      return await this.deps.documents.stage(owner, { ...file, bytes: original.bytes });
+      return await this.deps.documents.stage(owner, { ...file, bytes: original.bytes }, attemptId);
     } catch (error) {
       if (error instanceof ValidationError) {
         throw new BadRequestException(error.message);
