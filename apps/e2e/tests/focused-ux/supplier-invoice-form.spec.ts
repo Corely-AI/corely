@@ -184,6 +184,7 @@ test("submits a supplier invoice from an order with a blank line description", a
   const bankName = page.getByLabel("Bank name (optional)");
   await expect(bankName).toBeVisible();
   await page.getByLabel("Payment method").selectOption("LOCAL");
+  await expect(page.getByRole("option", { name: "Bank transfer", exact: true })).toBeAttached();
   await expect(page.getByLabel("IBAN", { exact: true })).toHaveCount(0);
   await bankName.fill("Example Bank");
   await page.getByLabel("Bank country").fill("United States");

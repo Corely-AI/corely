@@ -5011,7 +5011,7 @@
         "paymentMethod": "Zahlungsmethode",
         "methods": {
           "IBAN": "Überweisung mit IBAN",
-          "LOCAL": "Überweisung auf ein lokales Konto",
+          "LOCAL": "Banküberweisung",
           "OTHER": "Andere Zahlungsmethode"
         },
         "instructions": "Zahlungsanweisungen",

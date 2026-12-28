@@ -5064,7 +5064,7 @@
         "paymentMethod": "Payment method",
         "methods": {
           "IBAN": "Bank transfer with IBAN",
-          "LOCAL": "Bank transfer with a local account",
+          "LOCAL": "Bank transfer",
           "OTHER": "Other payment method"
         },
         "instructions": "Payment instructions",

@@ -5022,7 +5022,7 @@
         "paymentMethod": "Phương thức thanh toán",
         "methods": {
           "IBAN": "Chuyển khoản qua IBAN",
-          "LOCAL": "Chuyển khoản qua tài khoản địa phương",
+          "LOCAL": "Chuyển khoản ngân hàng",
           "OTHER": "Phương thức thanh toán khác"
         },
         "instructions": "Hướng dẫn thanh toán",
