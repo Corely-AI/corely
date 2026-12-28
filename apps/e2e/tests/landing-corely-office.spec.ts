@@ -210,9 +210,11 @@ test.describe("Corely Office service pages", () => {
       expect(json).not.toBeNull();
       const data = JSON.parse(json![1]) as { "@graph": { "@type": string; inLanguage?: string }[] };
       const types = data["@graph"].map((node) => node["@type"]);
-      expect(types).toEqual(["Organization", "Service", "WebPage"]);
+      expect(types).toEqual(["Organization", "WebSite", "Service", "WebPage"]);
       expect(types).not.toContain("Offer");
-      expect(data["@graph"][2].inLanguage).toBe(office.locale);
+      expect(data["@graph"].find((node) => node["@type"] === "WebPage")?.inLanguage).toBe(
+        office.locale
+      );
 
       const image = await request.get(`/office/corely-office-${office.locale}.png`);
       expect(image.status()).toBe(200);

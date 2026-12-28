@@ -32,7 +32,7 @@ export function createPublicCmsClient(baseUrl: string, clientHeaders?: HeadersIn
     async getBlogPost(
       slug: string,
       workspaceSlug?: string | null,
-      requestOptions?: { headers?: HeadersInit }
+      requestOptions?: { headers?: HeadersInit; signal?: AbortSignal }
     ) {
       const isDotSegment = slug === "." || slug === "..";
       const url = buildUrl({
@@ -45,6 +45,8 @@ export function createPublicCmsClient(baseUrl: string, clientHeaders?: HeadersIn
         url,
         headers: mergeHeaders(clientHeaders, requestOptions?.headers),
         credentials: "omit",
+        signal: requestOptions?.signal,
+        ...(requestOptions?.signal ? { retry: { maxAttempts: 1 } } : {}),
       });
       return GetPublicCmsPostOutputSchema.parse(data);
     },

@@ -1,21 +1,27 @@
+import { useContext } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
 import { Container } from "@/shared/components/Container";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { BlogResponseContext, blogPageNumber, blogPagePath } from "../blog-response";
 import { blogPostPath } from "../blog-permalink";
 import { landingBlogImage, listLandingBlogPosts, useBlogRequest } from "../cms-blog";
 
 export function BlogPage() {
-  const [query, setQuery] = useSearchParams();
-  const requestedPage = Number(query.get("page"));
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const { result, retry } = useBlogRequest(listLandingBlogPosts, page);
+  const [query] = useSearchParams();
+  const page = blogPageNumber(query);
+  const initial = useContext(BlogResponseContext);
+  const { result, retry } = useBlogRequest(
+    listLandingBlogPosts,
+    page,
+    initial && "page" in initial && initial.page === page ? initial.result : undefined
+  );
   return (
     <>
       <Seo
         title="Corely Blog"
         description="Corely updates and product notes."
-        canonicalPath="/blog"
+        canonicalPath={blogPagePath(page)}
         noIndex={result.kind !== "ready" || result.data.items.length === 0}
       />
       <section className="py-16">
@@ -24,7 +30,7 @@ export function BlogPage() {
           {result.kind === "loading" && (
             <>
               <span className="sr-only" role="status">
-                Loading posts…
+                Loading postsâ€¦
               </span>
               <div
                 aria-hidden="true"
@@ -77,17 +83,20 @@ export function BlogPage() {
               {(page > 1 || result.data.pageInfo.hasNextPage) && (
                 <nav aria-label="Blog pages" className="mt-8 flex gap-3">
                   {page > 1 && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setQuery(page === 2 ? {} : { page: String(page - 1) })}
+                    <Link
+                      className={buttonVariants({ variant: "outline" })}
+                      to={blogPagePath(page - 1)}
                     >
                       Previous
-                    </Button>
+                    </Link>
                   )}
                   {result.data.pageInfo.hasNextPage && (
-                    <Button variant="outline" onClick={() => setQuery({ page: String(page + 1) })}>
+                    <Link
+                      className={buttonVariants({ variant: "outline" })}
+                      to={blogPagePath(page + 1)}
+                    >
                       Next
-                    </Button>
+                    </Link>
                   )}
                 </nav>
               )}

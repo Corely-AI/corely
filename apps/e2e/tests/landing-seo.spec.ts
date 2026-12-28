@@ -124,7 +124,9 @@ test("aliases redirect once to the clean URL and keep the query", async ({ reque
     const response = await request.get(alias, { maxRedirects: 0 });
     expect(response.status(), alias).toBe(308);
     expect(response.headers().location, alias).toBe(destination);
-    expect((await request.get(destination, { maxRedirects: 0 })).status(), destination).toBe(200);
+    expect((await request.get(destination, { maxRedirects: 0 })).status(), destination).toBe(
+      destination === "/blog/a-post" ? 404 : 200
+    );
   }
 });
 
@@ -145,7 +147,8 @@ for (const cms of [
 ]) {
   test(`an ${cms.state} CMS blog stays noindex`, async ({ page }) => {
     await page.route("**/public/cms/posts?*", (route) => route.fulfill(cms.response));
-    await page.goto("/blog");
+    await page.goto("/crm");
+    await page.getByRole("navigation").getByRole("link", { name: "Blog", exact: true }).click();
     await expect(page.getByText(cms.message, { exact: true })).toBeVisible();
     await expect(page.locator('head link[rel="canonical"]')).toHaveAttribute(
       "href",
@@ -187,7 +190,8 @@ test("sitemap and robots are HTTP files, and the sitemap excludes unpublished an
   const xml = await sitemap.text();
   expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
   expect(xml).toContain(`<loc>${origin}/vi/so-tay</loc>`);
-  for (const path of ["/privacy", "/terms", "/blog"]) {
+  expect(xml).toContain(`<loc>${origin}/blog</loc>`);
+  for (const path of ["/privacy", "/terms"]) {
     expect(xml, path).not.toContain(`<loc>${origin}${path}</loc>`);
   }
 

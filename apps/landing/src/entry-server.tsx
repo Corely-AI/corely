@@ -1,3 +1,7 @@
+import { coachingAlternates, coachingRoute } from "./modules/coaching/coaching-routes";
+import { BlogResponseContext, type BlogResponse } from "./modules/blog/blog-response";
+import { safeJson, siteStructuredData } from "./shared/seo/site-structured-data";
+import { siteConfig } from "./shared/lib/site";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router-dom/server";
 import { AppRoutes } from "./app/router";
@@ -18,6 +22,18 @@ function renderHead(metadata: PageMetadata) {
       {Object.entries(properties).map(([property, content]) =>
         content ? <meta key={property} property={property} content={content} /> : null
       )}
+      {Object.entries(metadata.alternates ?? {}).map(([locale, path]) => (
+        <link
+          key={locale}
+          rel="alternate"
+          hrefLang={locale}
+          href={new URL(path, siteConfig.siteUrl).href}
+        />
+      ))}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJson(siteStructuredData()) }}
+      />
       <meta name="theme-color" content="#0f172a" />
       <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
       <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -28,26 +44,61 @@ function renderHead(metadata: PageMetadata) {
 }
 
 /** Returns the complete HTML document for one route. Called by the Vite build and dev server. */
-export function renderPage(route: string) {
+export function renderPage(
+  route: string,
+  input?: {
+    blog: BlogResponse;
+    metadata: PageMetadata;
+    language?: string;
+    structuredData?: unknown;
+  }
+) {
+  const coaching = coachingRoute(route);
   const metadata: PageMetadata | undefined =
-    route === "/blog" ? blogShellMetadata : pageMetadata[route as keyof typeof pageMetadata];
+    input?.metadata ??
+    (coaching
+      ? {
+          ...pageMetadata["/coaching"],
+          ...coaching.copy.meta,
+          canonicalPath: route,
+          alternates: coachingAlternates,
+        }
+      : route === "/blog"
+        ? blogShellMetadata
+        : pageMetadata[route as keyof typeof pageMetadata]);
   if (!metadata) {
     throw new Error(`No metadata for ${route} in src/shared/seo/pages.ts.`);
   }
-  // Posts come from the public CMS, so the blog starts as an empty root.
+  // The static blog entry gives Vite the client asset URLs for runtime rendering.
   const app =
-    route === "/blog"
+    route === "/blog" && !input
       ? ""
       : renderToString(
           <StaticRouter location={route}>
-            <AppRoutes />
+            <BlogResponseContext.Provider value={input?.blog ?? null}>
+              <AppRoutes />
+            </BlogResponseContext.Provider>
           </StaticRouter>
         );
   const html = renderToStaticMarkup(
-    <html lang="en">
+    <html lang={input?.language ?? coaching?.locale ?? "en"}>
       {renderHead(metadata)}
       <body>
         <div id="root" dangerouslySetInnerHTML={{ __html: app }} />
+        {input && (
+          <script
+            id="blog-response"
+            type="application/json"
+            dangerouslySetInnerHTML={{ __html: safeJson(input.blog) }}
+          />
+        )}
+        {input?.structuredData != null && (
+          <script
+            id="jsonld-blog-post"
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: safeJson(input.structuredData) }}
+          />
+        )}
         <script type="module" src="/src/main.tsx" />
       </body>
     </html>

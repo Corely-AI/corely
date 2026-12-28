@@ -1,31 +1,43 @@
+import { useContext, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Seo } from "@/shared/seo/Seo";
 import { JsonLd } from "@/shared/seo/JsonLd";
-import { siteConfig } from "@/shared/lib/site";
+import { blogPostMetadata } from "../blog-metadata";
 import { Container } from "@/shared/components/Container";
 import { Button } from "@/shared/ui/button";
+import { BlogResponseContext } from "../blog-response";
 import { blogPostPath, blogPostSlug } from "../blog-permalink";
-import { getLandingBlogPost, landingBlogImage, useBlogRequest } from "../cms-blog";
-import { vietnameseHandbookTag } from "../landing-cms";
+import { getLandingBlogPost, useBlogRequest } from "../cms-blog";
 
 export function BlogPostPage() {
   const { pathname, search } = useLocation();
   const slug = blogPostSlug(pathname, search);
-  const { result, retry } = useBlogRequest(getLandingBlogPost, slug);
+  const initial = useContext(BlogResponseContext);
+  const { result, retry } = useBlogRequest(
+    getLandingBlogPost,
+    slug,
+    initial && "slug" in initial && initial.slug === slug ? initial.result : undefined
+  );
   const post = result.kind === "ready" ? result.data : null;
-  const isHandbookPost = post?.tags?.includes(vietnameseHandbookTag) ?? false;
-  const canonicalPath = slug ? blogPostPath(slug) : "/blog";
-  const image = post?.coverImageFileId ? landingBlogImage(post.coverImageFileId) : undefined;
+  const metadata = post ? blogPostMetadata(post) : null;
+  const language = metadata?.language ?? "en";
+  useEffect(() => {
+    document.documentElement.lang = language;
+    return () => {
+      document.documentElement.lang = "en";
+    };
+  }, [language]);
 
   return (
     <section className="py-12 sm:py-16">
       <Seo
-        title={post ? `${post.title} | Corely Blog` : "Corely Blog"}
-        description={post?.excerpt || post?.contentText.slice(0, 160) || "Corely posts and guides."}
-        canonicalPath={canonicalPath}
-        image={image ? { url: image } : undefined}
-        type="article"
-        noIndex={!post}
+        {...(metadata?.meta ?? {
+          title: "Corely Blog",
+          description: "Corely posts and guides.",
+          canonicalPath: slug ? blogPostPath(slug) : "/blog",
+          type: "article",
+          noIndex: true,
+        })}
       />
       <Container>
         <div className="mx-auto max-w-3xl">
@@ -60,28 +72,12 @@ export function BlogPostPage() {
             </div>
           )}
           {post && (
-            <article className="mt-8 space-y-6" lang={isHandbookPost ? "vi" : undefined}>
-              {isHandbookPost && (
-                <>
-                  <JsonLd
-                    id="handbook-post"
-                    data={{
-                      "@context": "https://schema.org",
-                      "@type": "BlogPosting",
-                      headline: post.title,
-                      description: post.excerpt || undefined,
-                      mainEntityOfPage: new URL(canonicalPath, siteConfig.siteUrl).href,
-                      image,
-                      inLanguage: "vi",
-                      datePublished: post.publishedAt,
-                      dateModified: post.updatedAt,
-                      publisher: { "@type": "Organization", name: siteConfig.name },
-                    }}
-                  />
-                  <a className="text-sm font-semibold underline" href="/vi/so-tay">
-                    ← Sổ tay chủ tiệm tại Đức
-                  </a>
-                </>
+            <article className="mt-8 space-y-6" lang={language}>
+              {metadata && <JsonLd id="blog-post" data={metadata.structuredData} />}
+              {language === "vi" && (
+                <a className="text-sm font-semibold underline" href="/vi/so-tay">
+                  ← Sổ tay chủ tiệm tại Đức
+                </a>
               )}
               <h1 className="text-h1 break-words">{post.title}</h1>
               <div

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { coachingAlternates, coachingRoute } from "../coaching-routes";
 import type { LucideIcon } from "lucide-react";
 import {
   CalendarCheck,
@@ -59,9 +61,13 @@ function initialLocale(): CorelyLocale {
  */
 function useCoachingCopy() {
   const hydrated = useHydrated();
-  const [locale, setLocale] = useState<CorelyLocale>(initialLocale);
-  const [copy, setCopy] = useState<CoachingCopy>(coachingEn);
-  const shownLocale = useRef<CorelyLocale>("en");
+  const { pathname } = useLocation();
+  const route = coachingRoute(pathname) ?? coachingRoute("/coaching");
+  const [locale, setLocale] = useState<CorelyLocale>(() =>
+    route.locale === "en" ? initialLocale() : route.locale
+  );
+  const [copy, setCopy] = useState<CoachingCopy>(route.copy);
+  const shownLocale = useRef<CorelyLocale>(route.locale);
   const pickedLocale = useRef<CorelyLocale | null>(null);
 
   useEffect(() => {
@@ -99,12 +105,22 @@ function useCoachingCopy() {
   );
 
   const changeLocale = (next: CorelyLocale) => {
+    const target = coachingAlternates[next as keyof typeof coachingAlternates];
+    if (target && target !== pathname) {
+      persistFocusedLocale(next);
+      window.location.assign(target);
+      return;
+    }
     pickedLocale.current = next;
     setLocale(next);
   };
 
-  // The prerendered page and its picker are English.
-  return { locale: hydrated ? locale : "en", copy, changeLocale };
+  return {
+    locale: hydrated ? locale : route.locale,
+    copy,
+    changeLocale,
+    canonicalPath: coachingAlternates[route.locale],
+  };
 }
 
 function LanguagePicker({
@@ -191,17 +207,40 @@ function TimelinePreview({ copy }: { copy: CoachingCopy["preview"] }) {
 }
 
 export function CoachingPage() {
-  const { locale, copy, changeLocale } = useCoachingCopy();
+  const { locale, copy, changeLocale, canonicalPath } = useCoachingCopy();
   const { hero, workflow, privacy, next, faq, closing } = copy;
 
   return (
     <>
-      <Seo {...pageMetadata["/coaching"]} {...copy.meta} />
+      <Seo
+        {...pageMetadata["/coaching"]}
+        {...copy.meta}
+        canonicalPath={canonicalPath}
+        alternates={coachingAlternates}
+      />
 
       <section className="pb-12 pt-8 md:pb-20 md:pt-12" aria-labelledby="coaching-title">
         <Container>
           <div className="mb-8 flex justify-end md:mb-10">
-            <LanguagePicker locale={locale} onChange={changeLocale} />
+            <div className="space-y-2">
+              <LanguagePicker locale={locale} onChange={changeLocale} />
+              <div className="flex flex-wrap gap-3 text-xs">
+                {(["en", "de", "vi"] as const).map((language) => (
+                  <a
+                    className="underline"
+                    key={language}
+                    href={coachingAlternates[language]}
+                    lang={language}
+                    hrefLang={language}
+                    aria-current={
+                      canonicalPath === coachingAlternates[language] ? "page" : undefined
+                    }
+                  >
+                    {corelyLocaleDetails[language].name}
+                  </a>
+                ))}
+              </div>
+            </div>
           </div>
           <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-center lg:gap-16">
             <div>

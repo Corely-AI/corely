@@ -17,6 +17,9 @@ const sitemapPaths = [
   "/company",
   "/crm",
   "/coaching",
+  "/de/coaching",
+  "/vi/coaching",
+  "/blog",
   ...Object.values(officeRoutes),
   "/vi/so-tay",
   "/developers",
@@ -40,6 +43,8 @@ const staticPages = [
     office: true,
   })),
   { path: "/vi/so-tay", file: "vi/so-tay.html", locale: "vi" },
+  { path: "/de/coaching", file: "de/coaching.html", locale: "de", react: true },
+  { path: "/vi/coaching", file: "vi/coaching.html", locale: "vi", react: true },
   ...reactPaths.map((path) => ({
     path,
     file: path.slice(1) + ".html",
@@ -234,11 +239,15 @@ test("Vercel serves each known page from a built file and leaves other paths to 
   for (const { path, file } of staticPages) {
     assert.equal(files.get(path), `/${file}`, `${path} rewrite`);
   }
-  for (const path of ["/blog", "/blog/:slug"]) {
-    assert.equal(files.get(path), "/blog.html", `${path} rewrite`);
-  }
+  assert.equal(files.get("/blog"), "/api/blog");
+  assert.match(files.get("/blog/:slug"), /^\/api\/blog\?/);
+  assert.match(files.get("/sitemap.xml"), /^\/api\/blog\?/);
   for (const [source, destination] of files) {
-    if (destination.startsWith("/") && !destination.includes(":")) {
+    if (
+      destination.startsWith("/") &&
+      !destination.includes(":") &&
+      !destination.startsWith("/api/")
+    ) {
       readBuild(destination.slice(1));
     }
     assert.doesNotMatch(source, /^\/(\(|:)/, `${source} would answer unknown URLs with a page`);
