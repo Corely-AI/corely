@@ -6,7 +6,7 @@ The supplier opens a private link in the email. It expires after 14 days. The fo
 
 The buyer reviews the resulting draft and original under **Purchasing → Vendor bills**. **Export PDF** shows the buyer's company name, email and address from the workspace profile, followed by the bill, supplier submission and payment instructions. Supplier-declared VAT and totals remain visible alongside the recorded bill amounts. Finance reconciles any differences and independently verifies new or changed payment instructions before transferring funds outside Corely.
 
-The PDF identifies voided bills and omits payment instructions and the amount due. A supplier-submitted draft stays linked to the supplier and purchase order on the request. If another submission already won, the form tells the supplier when their changes were not saved.
+For voided bills, the PDF omits payment instructions and the amount due. A supplier-submitted draft stays linked to the supplier and purchase order on the request. If another submission already won, the form tells the supplier when their changes were not saved.
 
 The email composer uses its own send endpoint and delivery event so an older API or sender cannot substitute the default invitation. If an older sender rejects the event, the restored API shows the delivery as failed and the buyer can resend it. Composed requests require the supplier details and original invoice, including across rollback. The supplier can retry the same link after the current API and form are restored, provided the link is still valid.
 

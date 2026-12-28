@@ -54,7 +54,6 @@ export function VendorBillPrint({
           {companyAddress && <address>{companyAddress}</address>}
         </header>
       )}
-      {isVoid && <p className="vendor-bill-print__void">{t("purchasing.statuses.void")}</p>}
 
       <dl className="vendor-bill-print__details">
         {fields.map(([label, value]) => (

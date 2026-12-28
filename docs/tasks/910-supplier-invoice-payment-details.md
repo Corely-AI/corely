@@ -9,6 +9,7 @@
 - The saved bill and its PDF show the supplier submission and payment instructions. The PDF labels supplier-declared amounts and flags discrepancies with recorded bill amounts. The accountant executes payments in their banking workflow.
 - The PDF header uses the buyer's workspace company name, email and address.
 - The follow-up review hardened the handoff. Voided PDFs omit the payable amount and payment instructions. Supplier submissions stay bound to the originating supplier and purchase order, and a competing submission receives a different result from an exact replay.
+- The PDF omits the standalone void label above the bill reference.
 
 ## Persistence
 

@@ -124,7 +124,6 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     "18 Example Avenue, Floor 2, 10115 Berlin, DE"
   );
   await expect(printable).toContainText(bill.billNumber!);
-  await expect(printable.locator(".vendor-bill-print__void")).toHaveCount(0);
   await expect(printable).toContainText(bill.supplierName!);
   await expect(printable).toContainText(bill.notes!);
   await expect(printable).not.toContainText("Unsaved edit.");
@@ -139,10 +138,11 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   if (locale === "en") {
     bill.status = "VOID";
     await page.reload();
-    await expect(printable.locator(".vendor-bill-print__void")).toHaveText("Void", {
+    await expect(printable.getByText(bill.billNumber!, { exact: true })).toBeVisible({
       timeout: 25_000,
     });
     await expect(printable).not.toContainText("Amount due");
+    await expect(printable).not.toContainText(/\bVoid\b/);
     await expect(printable).not.toContainText("Payment instructions");
     await expect(printable).not.toContainText("00001234");
     await expect(printable).toContainText(bill.billNumber!);
