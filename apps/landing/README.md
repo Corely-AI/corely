@@ -1,6 +1,6 @@
 # Corely Landing App
 
-A Vite marketing site for Corely. Every public page except the blog is complete HTML before JavaScript runs. The homepage and Fieldnotes guides are static HTML. The other marketing and legal routes are React pages that the build renders to HTML.
+A Vite marketing site for Corely. Public pages serve complete HTML before JavaScript runs. The homepage and Fieldnotes guides are static HTML. The build renders the other marketing and legal routes, and the blog renders from the public CMS at request time.
 
 ## React pages
 
@@ -9,7 +9,7 @@ A Vite marketing site for Corely. Every public page except the blog is complete 
 - Edit titles, descriptions, canonical paths, share images and `noIndex` in `src/shared/seo/pages.ts`. The HTML and the browser read the same entry.
 - The first render has to match the HTML. Use `useHydrated()` for content that depends on the query string, saved choices or browser language. Avoid `window` and `document` during render.
 - To add a page, add its route, its `pages.ts` entry, a placeholder file listed in `reactPages` in `vite.config.ts`, its rewrite and aliases in `vercel.json`, and its path in `scripts/check-seo.test.mjs`. Add indexable pages to the sitemap.
-- `/blog` and `/blog/:slug` still share the empty `blog.html` shell and load posts in the browser.
+- `/blog` and `/blog/:slug` render published CMS content at request time. Unknown articles return 404.
 
 ## CRM introduction
 
@@ -23,7 +23,7 @@ Edit `src/modules/crm/screens/crm-page.tsx` for visible copy and `src/shared/seo
 
 The homepage hero is a three-slide slider (connected apps, coaching, CRM), driven by `src/modules/home/hero-slider.ts`. Slide images are real app screens with example data in `assets/public/hero/`. Autoplay pauses on hover and focus, stops when a visitor picks a slide and is off with reduced motion. Only the first slide may hold the `h1`. Keep its claims aligned with the implemented module; list requested but unbuilt capabilities as "Not available yet".
 
-The page is translated into all ten Corely locales. Edit copy in `src/modules/coaching/copy/{locale}.ts` (typed by `CoachingCopy` in `coaching-copy.ts`). The English title and description come from `src/shared/seo/pages.ts`. The HTML response is English; the browser then switches the language. Language comes from `?lang=`, then the saved homepage language, then the browser. The picker saves the choice. New homepage strings go in every catalog under `src/modules/home/locales/`. See the [implementation and visual evidence](../../docs/tasks/773-coaching-landing.md).
+The page is translated into all ten Corely locales. Edit copy in `src/modules/coaching/copy/{locale}.ts` (typed by `CoachingCopy` in `coaching-copy.ts`). German and Vietnamese have separate localized HTML at `/de/coaching` and `/vi/coaching`. The English URL still honors `?lang=` and saved language preferences in the browser. Other translations remain available through the language picker. New homepage strings go in every catalog under `src/modules/home/locales/`. See the [implementation and visual evidence](../../docs/tasks/773-coaching-landing.md).
 
 ## Corely Office service pages
 
@@ -150,7 +150,7 @@ After verification, run `vercel promote <verified-deployment-url> --scope soloro
 
 ## Vercel routing note
 
-`index.html` serves `/`. Each React page, the three Office URLs, `/vi/so-tay` and the Fieldnotes URLs have an explicit rewrite to their HTML file. `/blog` and `/blog/:slug` map to `blog.html`. There is no catch-all: Vercel answers every other path with `404.html` and status 404, so a new route needs a rewrite. Trailing-slash and `.html` variants redirect once to the clean URL. An unknown blog slug still returns 200 because the post is looked up in the browser. Vite development and preview read the local redirects and rewrites from `vercel.json` and serve the same 404 page; the proxies exist only on Vercel. The hosted configuration also defines proxy rewrites for `/web`, `/vi/nails` and `/docs`.
+`index.html` serves `/`. The marketing and legal pages, the three Office URLs, `/vi/so-tay` and the Fieldnotes URLs have explicit HTML rewrites. The blog and sitemap route to `api/blog.mjs`. Unknown paths use `404.html`, and the blog handler returns 404 for missing articles. Trailing-slash and `.html` variants redirect once to the clean URL. Vite development and preview use the local routes from `vercel.json`. Vercel also proxies `/web` and `/vi/nails`. The `/docs` route redirects to Mintlify.
 
 ## Homepage languages
 
@@ -165,3 +165,22 @@ When editing homepage copy, update the corresponding entries in `src/modules/hom
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
 - For React routes, edit `src/shared/seo/pages.ts`. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
 - Maintain the approved canonical URLs in `assets/public/sitemap.xml`. Keep legal pages, editorial drafts, aliases and routes awaiting public content out of the list. The crawler policy and canonical sitemap URL live in `assets/public/robots.txt`.
+
+### Blog and sitemap
+
+The landing Vercel project renders `/blog`, paginated index pages, and articles through
+`api/blog.mjs`. The build emits the server bundle in `server-dist` and the browser assets in
+`dist`. The function reads the existing published-only CMS API at request time. The CMS
+base URL and workspace still use `VITE_LANDING_CMS_API_URL` and
+`VITE_LANDING_CMS_WORKSPACE_SLUG`, with the existing production defaults. No CMS call runs
+during the build.
+
+Successful HTML and XML responses can stay in the shared cache for up to 60 seconds.
+Unpublished or unknown articles return 404. CMS outages return 503 with no shared cache.
+The sitemap merges the built route list with the published CMS entries and their update times.
+German and Vietnamese coaching are indexed at `/de/coaching` and `/vi/coaching`. The homepage
+and other coaching translations continue to use their existing browser language controls.
+
+Run `pnpm --filter @corely/landing build` and `pnpm --filter @corely/landing check:seo`.
+Then use the normal preview to check the blog, a published article, an unknown article,
+both coaching URLs and `/sitemap.xml` using ordinary HTTP requests without JavaScript.

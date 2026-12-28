@@ -10,7 +10,7 @@ export function SiteFooter() {
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div className="space-y-3">
             <Logo />
-            <p className="text-sm text-muted-foreground">{siteConfig.tagline}</p>
+            <p className="text-sm text-muted-foreground">{siteConfig.description}</p>
           </div>
           <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
             <span>AI-native ERP kernel</span>

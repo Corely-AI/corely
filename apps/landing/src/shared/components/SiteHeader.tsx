@@ -1,3 +1,4 @@
+import { siteConfig } from "@/shared/lib/site";
 import { useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Menu, X } from "lucide-react";
@@ -50,7 +51,7 @@ export function SiteHeader() {
               buttonVariants({ variant: "ghost", size: "sm" }),
               "hidden xl:inline-flex"
             )}
-            href="https://docs.corely.one"
+            href={siteConfig.social.docs}
           >
             Read docs
           </a>
@@ -99,7 +100,7 @@ export function SiteHeader() {
             <hr className="border-border" />
             <a
               className="flex min-h-11 items-center text-base font-medium text-muted-foreground hover:text-foreground"
-              href="https://docs.corely.one"
+              href={siteConfig.social.docs}
             >
               Read docs
             </a>

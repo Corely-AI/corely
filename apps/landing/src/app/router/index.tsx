@@ -62,6 +62,8 @@ export const AppRoutes = ({ updatePreferenceCopy }: RouterProps) => (
         <Route caseSensitive path="/company" element={<CompanyPage />} />
         <Route caseSensitive path="/crm" element={<CrmPage />} />
         <Route caseSensitive path="/coaching" element={<CoachingPage />} />
+        <Route caseSensitive path="/de/coaching" element={<CoachingPage />} />
+        <Route caseSensitive path="/vi/coaching" element={<CoachingPage />} />
         <Route caseSensitive path="/developers" element={<DevelopersPage />} />
         <Route caseSensitive path="/privacy" element={<PrivacyPage />} />
         <Route caseSensitive path="/terms" element={<TermsPage />} />

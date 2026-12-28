@@ -1,5 +1,10 @@
+import type * as BlogRuntime from "./src/blog-runtime";
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { siteConfig } from "./src/shared/lib/site";
+import { safeJson, siteStructuredData } from "./src/shared/seo/site-structured-data";
 import {
+  build,
   createServer,
   defineConfig,
   type Connect,
@@ -27,6 +32,8 @@ const reactPages = [
   "404.html",
   "blog.html",
   "coaching.html",
+  "de/coaching.html",
+  "vi/coaching.html",
   "company.html",
   "crm.html",
   "developers.html",
@@ -47,7 +54,7 @@ const pages = [
 /** Renders the React pages to HTML, so they are complete before JavaScript runs. */
 function prerenderReactPages(): Plugin {
   const routes = new Map(
-    reactPages.map((page) => [path.resolve(__dirname, page), `/${path.basename(page, ".html")}`])
+    reactPages.map((page) => [path.resolve(__dirname, page), `/${page.slice(0, -".html".length)}`])
   );
   let config: ResolvedConfig;
   let server: ViteDevServer;
@@ -208,8 +215,9 @@ type VercelRoute = { source: string; destination: string; permanent?: boolean };
 /** Compiles the `:name` and `:name(a|b)` sources that vercel.json uses for local pages. */
 function compileRoute({ source, destination, permanent }: VercelRoute) {
   const pattern = source.replace(
-    /:(\w+)(?:\(([^)]+)\))?|\./g,
-    (_, name?: string, choices = "[^/]+") => (name ? `(?<${name}>${choices})` : "\\.")
+    /:(\w+)(?:\(([^)]+)\))?(\*)?|\./g,
+    (_, name?: string, choices = "[^/]+", wildcard?: string) =>
+      name ? `(?<${name}>${wildcard ? ".*" : choices})` : "\\."
   );
   const matcher = new RegExp(`^${pattern}$`);
   return {
@@ -233,7 +241,8 @@ function vercelRoutes(): Plugin {
 
   function mount(
     middlewares: Connect.Server,
-    renderNotFound: (url: string) => string | Promise<string>
+    renderNotFound: (url: string) => string | Promise<string>,
+    renderCmsRoute: Connect.NextHandleFunction
   ) {
     middlewares.use((request, response, next) => {
       const [, pathname, search] = /^([^?]*)(.*)$/s.exec(request.url ?? "/") ?? [];
@@ -243,6 +252,9 @@ function vercelRoutes(): Plugin {
           response.writeHead(permanent ? 308 : 307, { Location: location + search });
           return response.end();
         }
+      }
+      if (pathname === "/blog" || pathname === "/sitemap.xml" || /^\/blog\/[^/]+$/.test(pathname)) {
+        return renderCmsRoute(request, response, next);
       }
       for (const { resolve } of rewrites) {
         const file = resolve(pathname);
@@ -277,33 +289,135 @@ function vercelRoutes(): Plugin {
     name: "vercel-routes",
     configureServer(server) {
       const template = path.resolve(__dirname, "404.html");
-      return mount(server.middlewares, (url) =>
-        server.transformIndexHtml("/404.html", readFileSync(template, "utf8"), url)
+      return mount(
+        server.middlewares,
+        (url) => server.transformIndexHtml("/404.html", readFileSync(template, "utf8"), url),
+        async (request, response) => {
+          try {
+            const runtime = (await server.ssrLoadModule(
+              "/src/blog-runtime.ts"
+            )) as typeof BlogRuntime;
+            const url = request.url ?? "/blog";
+            if (url.startsWith("/sitemap.xml")) {
+              const sitemap = readFileSync(
+                path.resolve(__dirname, "assets/public/sitemap.xml"),
+                "utf8"
+              );
+              response
+                .writeHead(200, { "Content-Type": "application/xml; charset=utf-8" })
+                .end(await runtime.renderSitemap(sitemap));
+              return;
+            }
+            const result = await runtime.renderBlog(url);
+            const html = await server.transformIndexHtml("/__blog-runtime.html", result.html, url);
+            response
+              .writeHead(result.status, { "Content-Type": "text/html; charset=utf-8" })
+              .end(html);
+          } catch {
+            if (response.headersSent) {
+              response.end();
+              return;
+            }
+            response
+              .writeHead(503, { "Content-Type": "text/plain; charset=utf-8" })
+              .end("The requested page is temporarily unavailable.");
+          }
+        }
       );
     },
     configurePreviewServer(server) {
       const outDir = path.resolve(server.config.root, server.config.build.outDir);
-      return mount(server.middlewares, () => readFileSync(path.join(outDir, "404.html"), "utf8"));
+      return mount(
+        server.middlewares,
+        () => readFileSync(path.join(outDir, "404.html"), "utf8"),
+        async (request, response, next) => {
+          if (server.config.mode === officePreviewMode) {
+            const search = request.url?.match(/\?.*$/)?.[0] ?? "";
+            if (!request.url?.startsWith("/sitemap.xml")) {
+              request.url = "/blog.html" + search;
+            }
+            return next();
+          }
+          try {
+            const url = pathToFileURL(path.resolve(__dirname, "api/blog.mjs")).href;
+            const { default: blog } = await import(url);
+            await blog(request, response);
+          } catch (error) {
+            next(error);
+          }
+        }
+      );
     },
   };
 }
 
-export default defineConfig(({ mode }) => {
+function buildBlogRuntime(mode: string): Plugin {
+  return {
+    name: "blog-runtime",
+    apply: "build",
+    async writeBundle() {
+      if (mode !== officePreviewMode) {
+        await build({
+          root: __dirname,
+          mode,
+          build: { ssr: "src/blog-runtime.ts", outDir: "server-dist", emptyOutDir: true },
+        });
+      }
+    },
+  };
+}
+
+function staticSiteMetadata(): Plugin {
+  return {
+    name: "static-site-metadata",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, context) {
+        const name = path.relative(__dirname, context.filename).replaceAll("\\", "/");
+        if (name !== "index.html" && name !== "vi/so-tay.html" && !name.startsWith("guides/")) {
+          return html;
+        }
+        const enhanced = html.replace(
+          "</head>",
+          `<script type="application/ld+json">${safeJson(siteStructuredData())}</script></head>`
+        );
+        return enhanced.replaceAll("{{site-description}}", escapeHtml(siteConfig.description));
+      },
+    },
+  };
+}
+
+export default defineConfig(({ mode, isSsrBuild }) => {
   const preview = mode === officePreviewMode;
   const baseConfig = createBaseViteConfig({
     port: 8081,
     plugins: [
       react(),
+      staticSiteMetadata(),
       landingSections(preview),
       officePages(preview),
       prerenderReactPages(),
+      buildBlogRuntime(mode),
       vercelRoutes(),
     ],
     aliases: {
       "@": path.resolve(__dirname, "./src"),
       "@corely/contracts": path.resolve(__dirname, "../../packages/contracts/src"),
+      "@corely/public-api-client": path.resolve(__dirname, "../../packages/public-api-client/src"),
+      "@corely/api-client": path.resolve(__dirname, "../../packages/api-client/src"),
     },
   });
+
+  if (isSsrBuild) {
+    return {
+      resolve: baseConfig.resolve,
+      plugins: [react()],
+      publicDir: false,
+      ssr: {
+        noExternal: ["react-router-dom", "react-router", "@remix-run/router", "@corely/web-shared"],
+      },
+    };
+  }
 
   return {
     ...baseConfig,
