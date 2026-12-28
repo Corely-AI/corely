@@ -27,7 +27,7 @@ const newLine = (line?: OrderLine): InvoiceLine => ({
   id: crypto.randomUUID(),
   description: line?.description ?? "",
   quantity: String(line?.quantity ?? 1),
-  unitPrice: line ? ((line.unitCostCents ?? 0) / 100).toFixed(2) : "",
+  unitPrice: line?.unitCostCents ? (line.unitCostCents / 100).toFixed(2) : "",
 });
 
 const post = (action: "review" | "submit", body: unknown, signal?: AbortSignal) =>

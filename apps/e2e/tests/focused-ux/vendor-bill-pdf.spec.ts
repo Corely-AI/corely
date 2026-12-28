@@ -108,6 +108,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(page.locator("#bill-supplier")).toBeDisabled();
   await expect(page.locator("#bill-supplier")).toHaveValue(bill.supplierName!);
   await expect(notes).toHaveValue(bill.notes!);
+  await expect(page.getByText("billing@example.invalid", { exact: true })).toBeVisible();
   await notes.fill("Unsaved edit.");
   await page.screenshot({ path: info.outputPath("bill-detail.png"), animations: "disabled" });
 
@@ -129,7 +130,8 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).toContainText(bill.notes!);
   await expect(printable).not.toContainText("Unsaved edit.");
   await expect(printable).toContainText("Recycled paper");
-  await expect(printable).toContainText("billing@example.invalid");
+  await expect(printable).not.toContainText("billing@example.invalid");
+  await expect(printable).not.toContainText("12 Example Street");
   await expect(printable).toContainText("00001234");
   await expect(printable).toContainText("Example Bank");
   await expect(printable).toContainText("TEST-ROUTING");
