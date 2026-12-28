@@ -111,6 +111,9 @@ test("submits a supplier invoice with an editable billing email and local bank a
         buyerName: "Example Buyer",
         orderReference: route.request().postDataJSON().token === nextToken ? "PO-2042" : "PO-1042",
         currency: "EUR",
+        ...(route.request().postDataJSON().token === nextToken
+          ? {}
+          : { billingAddress: "12 Example Street, 10115 Berlin, DE", vatId: "DE123456789" }),
         supplierName: "Example Supplier",
         billingEmail: "invitation@example.invalid",
         lineItems: [{ description: "Software development", quantity: 1, unitCostCents: 5000 }],
@@ -120,6 +123,7 @@ test("submits a supplier invoice with an editable billing email and local bank a
   await page.route("**/public/supplier-invoice-requests/submit", async (route) => {
     const body = route.request().postData() ?? "";
     expect(body).toContain('"billingEmail":"accounts@example.invalid"');
+    expect(body).toContain('"billingAddress":"24 Updated Street, 10115 Berlin, DE"');
     expect(body).not.toContain('"vatId"');
     expect(body).toContain('"method":"LOCAL"');
     expect(body).toContain('"accountNumber":"00001234"');
@@ -132,10 +136,18 @@ test("submits a supplier invoice with an editable billing email and local bank a
     });
   });
   await page.goto(`${origin}/supplier/invoice-request#${token}`);
+  const address = page.getByLabel("Billing address");
+  const vatId = page.getByLabel("VAT ID (optional)");
   const email = page.getByLabel("Billing email");
+  await expect(address).toHaveValue("12 Example Street, 10115 Berlin, DE", { timeout: 25_000 });
+  await expect(page.getByLabel("Supplier legal name")).toHaveValue("Example Supplier");
+  await expect(address).toHaveAttribute("type", "text");
+  await expect(vatId).toHaveValue("DE123456789");
+  await page.screenshot({ path: info.outputPath("billing-prefill.png"), animations: "disabled" });
   await expect(email).toHaveValue("invitation@example.invalid", { timeout: 25_000 });
   await email.fill("accounts@example.invalid");
-  await page.getByLabel("Billing address").fill("12 Example Street");
+  await address.fill("24 Updated Street, 10115 Berlin, DE");
+  await vatId.clear();
   await page.getByLabel("Invoice number").fill("INV-1042");
   await page.getByLabel("Invoice date").fill("2026-12-01");
   await page.getByLabel("Due date").fill("2026-12-31");
@@ -166,6 +178,8 @@ test("submits a supplier invoice with an editable billing email and local bank a
     }, nextToken);
     try {
       await expect(page.getByText(/PO-2042/)).toBeVisible();
+      await expect(address).toHaveValue("");
+      await expect(vatId).toHaveValue("");
     } finally {
       deferred.resolve();
     }
