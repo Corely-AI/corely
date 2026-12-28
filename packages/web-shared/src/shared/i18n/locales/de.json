@@ -7545,6 +7545,11 @@
       "no-users-found": "Keine Benutzer gefunden."
     },
     "platform-tenant-management-tenantslistpage": {
+      "platform-tenant-name": "Plattformmandant",
+      "signup-email": "Registrierungs-E-Mail",
+      "workspace-names": "Arbeitsbereiche:",
+      "no-signup-email": "Nicht verfügbar",
+      "tenant-search-placeholder": "Mandant, Slug, Workspace oder E-Mail",
       "failed-to-load-tenants": "Die Mandanten konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
       "plan": "Planen",
       "active": "aktiv",

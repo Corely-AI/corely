@@ -7598,6 +7598,11 @@
       "no-users-found": "No users found."
     },
     "platform-tenant-management-tenantslistpage": {
+      "platform-tenant-name": "Platform tenant",
+      "signup-email": "Signup email",
+      "workspace-names": "Workspaces:",
+      "no-signup-email": "Unavailable",
+      "tenant-search-placeholder": "Tenant, slug, workspace, or email",
       "failed-to-load-tenants": "Failed to load tenants. Please try again.",
       "plan": "Plan",
       "active": "active",

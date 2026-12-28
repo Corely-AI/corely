@@ -1,5 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { type ListTenantsOutput, type TenantStatus } from "@corely/contracts";
+import {
+  type BillingMethod,
+  type TenantPlan,
+  type TenantPlanStatus,
+  type ListTenantsOutput,
+  type TenantStatus,
+} from "@corely/contracts";
 import { type UseCaseContext } from "@corely/kernel";
 import {
   TENANT_REPOSITORY_TOKEN,
@@ -13,6 +19,7 @@ import {
   assertPlatformPermission,
   PLATFORM_PERMISSION_KEYS,
 } from "../policies/platform-permissions.policy";
+import { ActiveWorkspaceQuery } from "../../../workspaces/public";
 import { buildPageInfo } from "../../../../shared/http/pagination";
 
 export interface ListTenantsQuery {
@@ -29,7 +36,12 @@ export class ListTenantsUseCase {
   constructor(
     @Inject(TENANT_REPOSITORY_TOKEN) private readonly tenantRepo: TenantRepositoryPort,
     @Inject(ROLE_PERMISSION_GRANT_REPOSITORY_TOKEN)
-    private readonly grantRepo: RolePermissionGrantRepositoryPort
+    private readonly grantRepo: RolePermissionGrantRepositoryPort,
+    @Inject(ActiveWorkspaceQuery)
+    private readonly workspaces: Pick<
+      ActiveWorkspaceQuery,
+      "findTenantIdsByName" | "listNamesForTenants"
+    >
   ) {}
 
   async execute(query: ListTenantsQuery, ctx: UseCaseContext): Promise<ListTenantsOutput> {
@@ -41,13 +53,27 @@ export class ListTenantsUseCase {
     const pageSize = Math.max(query.pageSize ?? 20, 1);
     const sort = Array.isArray(query.sort) ? query.sort[0] : query.sort;
 
-    const { items, total } = await this.tenantRepo.listAll({
-      q: query.q,
+    const q = query.q?.trim();
+    const workspaceMatchTenantIds = q ? await this.workspaces.findTenantIdsByName(q) : [];
+    const { items, signupEmails, total } = await this.tenantRepo.listAll({
+      q,
+      workspaceMatchTenantIds,
       status: query.status,
       page,
       pageSize,
       sort,
     });
+
+    const workspaceNames = new Map<string, string[]>();
+    if (items.length) {
+      for (const { tenantId, name } of await this.workspaces.listNamesForTenants(
+        items.map((item) => item.getId())
+      )) {
+        const names = workspaceNames.get(tenantId) ?? [];
+        names.push(name);
+        workspaceNames.set(tenantId, names);
+      }
+    }
 
     return {
       tenants: items.map((tenant) => ({
@@ -55,9 +81,11 @@ export class ListTenantsUseCase {
         name: tenant.getName(),
         slug: tenant.getSlug(),
         status: tenant.getStatus() as TenantStatus,
-        plan: tenant.getPlan() as any,
-        planStatus: tenant.getPlanStatus() as any,
-        billingMethod: tenant.getBillingMethod() as any,
+        plan: tenant.getPlan() as TenantPlan | null,
+        planStatus: tenant.getPlanStatus() as TenantPlanStatus | null,
+        billingMethod: tenant.getBillingMethod() as BillingMethod | null,
+        signupEmail: signupEmails.get(tenant.getId()) ?? null,
+        workspaceNames: workspaceNames.get(tenant.getId()) ?? [],
         billingNote: tenant.getBillingNote(),
         planUpdatedAt: tenant.getPlanUpdatedAt()?.toISOString() ?? null,
         planUpdatedBy: tenant.getPlanUpdatedBy(),

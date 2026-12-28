@@ -1,8 +1,13 @@
-import { type TenantRepositoryPort } from "../../application/ports/tenant-repository.port";
+import {
+  type ListTenantsRepoQuery,
+  type ListTenantsRepoResult,
+  type TenantRepositoryPort,
+} from "../../application/ports/tenant-repository.port";
 import { type Tenant } from "../../domain/entities/tenant.entity";
 
 export class FakeTenantRepository implements TenantRepositoryPort {
   tenants: Tenant[] = [];
+  signupEmails = new Map<string, string>();
 
   async create(tenant: Tenant): Promise<Tenant> {
     this.tenants.push(tenant);
@@ -17,20 +22,17 @@ export class FakeTenantRepository implements TenantRepositoryPort {
     return this.tenants.find((t) => t.getSlug() === slug) ?? null;
   }
 
-  async listAll(query: {
-    q?: string;
-    status?: string;
-    page: number;
-    pageSize: number;
-    sort?: string;
-  }): Promise<{ items: Tenant[]; total: number }> {
+  async listAll(query: ListTenantsRepoQuery): Promise<ListTenantsRepoResult> {
     let items = [...this.tenants];
 
     if (query.q) {
       const q = query.q.toLowerCase();
       items = items.filter(
         (tenant) =>
-          tenant.getName().toLowerCase().includes(q) || tenant.getSlug().toLowerCase().includes(q)
+          tenant.getName().toLowerCase().includes(q) ||
+          tenant.getSlug().toLowerCase().includes(q) ||
+          this.signupEmails.get(tenant.getId())?.toLowerCase().includes(q) ||
+          query.workspaceMatchTenantIds?.includes(tenant.getId())
       );
     }
 
@@ -65,7 +67,7 @@ export class FakeTenantRepository implements TenantRepositoryPort {
     const total = items.length;
     const start = (query.page - 1) * query.pageSize;
     const paged = items.slice(start, start + query.pageSize);
-    return { items: paged, total };
+    return { items: paged, signupEmails: this.signupEmails, total };
   }
 
   async slugExists(slug: string): Promise<boolean> {

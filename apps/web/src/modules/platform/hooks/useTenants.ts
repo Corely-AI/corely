@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
-import type { ListTenantsOutput, PageInfo, TenantDto } from "@corely/contracts";
+import type { ListTenantsOutput, PageInfo, TenantDto, TenantListItem } from "@corely/contracts";
 import { tenantsQueryKeys } from "./tenants.queryKeys";
 
 export interface TenantsListParams {
@@ -12,7 +12,7 @@ export interface TenantsListParams {
 }
 
 export interface TenantsListResult {
-  tenants: TenantDto[];
+  tenants: TenantListItem[];
   pageInfo?: PageInfo;
 }
 
