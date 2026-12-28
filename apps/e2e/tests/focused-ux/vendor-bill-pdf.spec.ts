@@ -58,6 +58,34 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   const path = `/purchasing/vendor-bills/${bill.id}`;
   const origin = process.env.PURCHASING_E2E_ORIGIN ?? "http://127.0.0.1:5192";
   await legacyInvoiceTransport(context);
+  await context.route(
+    (url) => url.pathname === "/api/workspaces",
+    (route) =>
+      route.fulfill({
+        json: {
+          workspaces: [
+            {
+              id: "workspace-a",
+              name: "Linden studio",
+              legalName: "Linden Studio GmbH",
+              legalEntityId: "legal-workspace-a",
+              kind: "COMPANY",
+              email: "finance@example.invalid",
+              address: {
+                line1: "18 Example Avenue",
+                line2: "Floor 2",
+                postalCode: "10115",
+                city: "Berlin",
+                countryCode: "DE",
+              },
+              onboardingStatus: "DONE",
+              createdAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      })
+  );
   await context.addInitScript((language) => {
     localStorage.setItem("Corely One ERP-language", language);
     window.print = () => document.body.setAttribute("data-print-requested", "true");
@@ -85,6 +113,12 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await page.emulateMedia({ media: "print" });
   await expect(printable).toBeVisible();
   await expect(page.locator("#root")).toBeHidden();
+  const header = printable.locator("header");
+  await expect(header.getByRole("heading")).toHaveText("Linden Studio GmbH");
+  await expect(header.locator("p")).toHaveText("finance@example.invalid");
+  await expect(header.locator("address")).toHaveText(
+    "18 Example Avenue, Floor 2, 10115 Berlin, DE"
+  );
   await expect(printable).toContainText(bill.billNumber!);
   await expect(printable).toContainText(bill.supplierName!);
   await expect(printable).toContainText(bill.notes!);
