@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
+import { PurchaseOrderLineItemSchema } from "./purchase-order.types";
 import { VendorBillLineInputSchema } from "./create-vendor-bill.schema";
 import { SupplierInvoiceDetailsSchema } from "./supplier-invoice-details.schema";
 
@@ -18,6 +19,12 @@ const SupplierInvoiceLineSchema = VendorBillLineInputSchema.pick({
     unitCostCents: z.number().int().min(0).max(2_000_000_000),
   })
   .strict();
+
+const SuggestedOrderLineSchema = PurchaseOrderLineItemSchema.pick({
+  description: true,
+  quantity: true,
+  unitCostCents: true,
+}).strict();
 
 export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
   billNumber: z.string().trim().min(1).max(100),
@@ -67,7 +74,7 @@ export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
     currency: z.string(),
     billingEmail: z.string().email().optional(),
     supplierName: z.string().optional(),
-    lineItems: z.array(SupplierInvoiceLineSchema),
+    lineItems: z.array(SuggestedOrderLineSchema),
   }),
 ]);
 

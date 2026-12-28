@@ -91,7 +91,7 @@ test("shows the vendor recipient and queues the reviewed invoice request", async
   await expect(page.getByText("Email queued.", { exact: true })).toBeVisible();
 });
 
-test("submits a supplier invoice with an editable billing email and local bank account", async ({
+test("submits a supplier invoice from an order with a blank line description", async ({
   page,
 }, info) => {
   const origin = process.env.PURCHASING_E2E_ORIGIN ?? "http://127.0.0.1:5192";
@@ -113,7 +113,7 @@ test("submits a supplier invoice with an editable billing email and local bank a
         currency: "EUR",
         supplierName: "Example Supplier",
         billingEmail: "invitation@example.invalid",
-        lineItems: [{ description: "Software development", quantity: 1, unitCostCents: 5000 }],
+        lineItems: [{ description: "", quantity: 2, unitCostCents: 5000 }],
       },
     })
   );
@@ -123,6 +123,9 @@ test("submits a supplier invoice with an editable billing email and local bank a
     expect(body).not.toContain('"vatId"');
     expect(body).toContain('"method":"LOCAL"');
     expect(body).toContain('"accountNumber":"00001234"');
+    expect(body).toContain('"description":"Software development"');
+    expect(body).toContain('"quantity":2');
+    expect(body).toContain('"unitCostCents":5000');
     expect(body).toContain('filename="development.pdf"');
     if (reviewSwitch) {
       await deferred.promise;
@@ -134,6 +137,17 @@ test("submits a supplier invoice with an editable billing email and local bank a
   await page.goto(`${origin}/supplier/invoice-request#${token}`);
   const email = page.getByLabel("Billing email");
   await expect(email).toHaveValue("invitation@example.invalid", { timeout: 25_000 });
+  const description = page.getByLabel("Description", { exact: true });
+  await expect(description).toHaveValue("");
+  await expect(description).toHaveAttribute("required", "");
+  await expect(page.getByLabel("Quantity", { exact: true })).toHaveValue("2");
+  await expect(page.getByLabel("Unit price (EUR)", { exact: true })).toHaveValue("50.00");
+  await page.screenshot({
+    path: info.outputPath("blank-order-line.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await description.fill("Software development");
   await email.fill("accounts@example.invalid");
   await page.getByLabel("Billing address").fill("12 Example Street");
   await page.getByLabel("Invoice number").fill("INV-1042");
